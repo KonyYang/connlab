@@ -38,12 +38,12 @@ export function ProjectFilesDialog({projectId, readonly = false, onClose}: {proj
     else if (operation.status === "completed") counts.needs_input++;
   });
   const summary = operation?.summary ?? counts;
-  const warnings = [...(preview?.warnings ?? []), ...(preview?.items.flatMap(item => item.warnings) ?? []), ...(operation?.warnings ?? [])];
+  const warnings = [...(preview?.warnings ?? []), ...(operation?.warnings ?? [])];
   function change(key: ProjectFileKey, action: ProjectFileAction) {
     setActions(previous => ({...previous, [key]: action})); setConfirmReplacement(false);
   }
   return <ProjectManagementDialog title="Generate project files" onCancel={onClose} className="project-files-dialog">
-    <p className="project-management-help">Select files to generate in the associated project folder. Existing files are skipped unless you choose replacement with a backup.</p>
+    <p className="project-management-help">Select the files you need. You can generate the available files now. After correcting a missing input, choose Refresh files.</p>
     {loading ? <p role="status">Checking files…</p> : null}
     {model.error ? <p role="alert">{model.error}</p> : null}
     {readonly ? <p role="alert">This project is read-only. File generation is unavailable.</p> : null}
@@ -59,15 +59,26 @@ export function ProjectFilesDialog({projectId, readonly = false, onClose}: {proj
     {preview ? <div className="project-files-list" aria-label="Project files">
       {preview.items.map(item => {
         const action = actions[item.key] ?? "skip";
-        const unavailable = locked || item.status === "blocked" || !item.source_token;
+        const canSelect = (item.status === "ready" || item.status === "exists") && Boolean(item.source_token);
+        const unavailable = locked || !canSelect;
         const location = relativeLocation(item.target_path);
+        const stateId = `file-state-${item.key}`;
         return <section className="project-files-row" key={item.key}>
-          <label className="project-files-choice"><input type="checkbox" aria-label={item.label} checked={action !== "skip"} disabled={unavailable}
+          <label className="project-files-choice"><input type="checkbox" aria-label={item.label} aria-describedby={stateId} checked={action !== "skip"} disabled={unavailable}
             onChange={event => change(item.key, event.target.checked ? item.status === "exists" ? "replace_with_backup" : "generate_missing" : "skip")} />
             <span><strong>{item.label}</strong>{location ? <small>{location}</small> : null}</span></label>
-          <div className="project-files-state"><span>{item.status === "ready" ? "Missing · ready" : item.status === "exists" ? "Exists · skip by default" : "Needs input"}</span>
-            {item.message ? <p>{safeMessage(item.message)}</p> : null}
-            {item.status === "exists" ? <label>Existing file action<select aria-label={`${item.label} existing file action`} disabled={unavailable} value={action} onChange={event => change(item.key, event.target.value as ProjectFileAction)}>
+          <div className="project-files-state"><div id={stateId}>
+            <strong>{item.status === "not_applicable" ? "Not needed for this project" : item.status === "exists" ? (canSelect ? "Existing file" : "Existing file · cannot update") : canSelect ? "Ready to generate" : "Action needed"}</strong>
+            {!canSelect && item.message ? <p>{safeMessage(item.message)}</p> : null}
+            {item.warnings.map((warning, index) => <p key={index}>{safeMessage(warning)}</p>)}
+          </div>
+            {item.application_fields && Object.keys(item.application_fields).length > 0 ? <details>
+              <summary>View lab fields</summary>
+              <dl className="project-files-lab-fields">{Object.entries(item.application_fields).map(([label, value]) =>
+                <div key={label}><dt>{label}</dt><dd>{value || (label === "Estimated Completion Date" ? "Confirm plan dates in Matrix Editor." : "Complete and confirm Basic Information.")}</dd></div>
+              )}</dl>
+            </details> : null}
+            {item.status === "exists" && canSelect ? <label>Existing file action<select aria-label={`${item.label} existing file action`} disabled={unavailable} value={action} onChange={event => change(item.key, event.target.value as ProjectFileAction)}>
               <option value="skip">Skip existing file</option><option value="replace_with_backup">Back up and replace</option>
             </select></label> : null}
           </div>

@@ -27,6 +27,9 @@ class Components:
                                  key + "-v1" if ready else None, kind,
                                  "ready" if ready else "blocked", "Ready" if ready else "Confirm Fee")
 
+    def application_field_values(self, project_id):
+        return {}
+
     def generate(self, project_id, key, stage_dir, target_name):
         self.calls.append(key)
         result = stage_dir / target_name

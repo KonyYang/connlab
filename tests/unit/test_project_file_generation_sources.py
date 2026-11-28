@@ -260,3 +260,17 @@ def test_contact_record_does_not_promote_separate_profile_into_matrix_test_point
     assert item.status == "blocked"
     assert item.target == record.official_folder_path / "Test results" / "DL-2026-11-001 LLCR Record.xlsx"
     assert "Matrix" in item.message
+
+
+def test_record_without_matching_steps_is_optional_but_missing_matrix_requires_action(tmp_path):
+    from backend.application.matrix_editor_llcr_cr_record_projection import (
+        _draft_snapshot, MatrixEditorLlcrCrRecordGroupInput as Group, MatrixEditorLlcrCrRecordRowInput as Row,
+    )
+    sources = adapter(tmp_path, workspace=linked(tmp_path))
+    assert sources.source("P1", "llcr_record").status == "blocked"
+    sources.confirmed.value = _draft_snapshot(project_id="P1", groups=(Group("g1", "1", "2"),),
+        rows=(Row("Visual", group_values={"g1": "1"}),), point_profile=None, point_overrides=())
+    for key in ("llcr_record", "cr_record", "ir_dwv_record"):
+        item = sources.source("P1", key)
+        assert item.status == "not_applicable" and item.source_token is None
+    assert sources.source("P1", "test_status").status == "ready"

@@ -23,6 +23,22 @@ function operation(overrides: Partial<ProjectFileOperation> = {}): ProjectFileOp
 beforeEach(() => { vi.resetAllMocks(); previewMock.mockResolvedValue(preview()); startMock.mockResolvedValue(operation()); getMock.mockResolvedValue(operation()); });
 afterEach(() => {cleanup(); vi.useRealTimers();});
 describe("project file review", () => {
+ it("separates an unnecessary record from missing inputs and lets the operator inspect manual form values", async () => {
+  const data = preview();
+  data.items.push(
+   {key:"llcr_record",label:"LLCR Record",target_path:null,status:"not_applicable",default_action:"skip",source_token:null,message:"The confirmed Matrix has no LLCR steps.",warnings:[]},
+   {key:"application_form",label:"Application Form",target_path:null,status:"blocked",default_action:"skip",source_token:null,message:"Find the original Word request.",warnings:[],
+    application_fields:{"Lab Test Request Number":"DL-2099-01-001","Estimated Completion Date":""}}
+  );
+  previewMock.mockResolvedValue(data);
+  render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()}/>);
+  expect(await screen.findByText("Not needed for this project")).toBeTruthy();
+  expect(screen.getByRole("checkbox",{name:"LLCR Record"})).toHaveProperty("disabled",true);
+  await userEvent.click(screen.getByText("View lab fields"));
+  expect(screen.getByText("DL-2099-01-001").closest("details")).toHaveProperty("open",true);
+  expect(screen.getByText(/Confirm plan dates in Matrix Editor/)).toBeTruthy();
+  expect(screen.getByRole("button",{name:"Generate selected files"})).toHaveProperty("disabled",false);
+ });
  it("preselects only absent ready files and submits reviewed tokens with no paths", async () => {
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()} />);
   await screen.findByRole("checkbox",{name:"Fee Form"});

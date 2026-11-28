@@ -13,6 +13,18 @@ from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnava
 from backend.infrastructure.office.word_document_gateway import WordDocumentGateway
 
 
+def test_application_form_fills_value_after_a_merged_label(tmp_path):
+    path = tmp_path / "request.docx"
+    doc = Document()
+    row = doc.add_table(rows=1, cols=3).rows[0]
+    row.cells[0].merge(row.cells[1]).text = "Lab Personnel Assigned:"
+    doc.save(path)
+    WordDocumentGateway().write_application_form_fields(path, {"project_leader": "QA Engineer"})
+    cells = Document(path).tables[0].rows[0].cells
+    assert cells[0].text == "Lab Personnel Assigned:"
+    assert cells[2].text == "QA Engineer"
+
+
 @pytest.mark.parametrize('window_pids, prior_ids, expected_ownership, should_quit', [
     ([999, 999], [100], [999], True), ([100], [100], [], False),
     ([999], [100, 999], [], False), ([999, 100], [100], [999, None], False),

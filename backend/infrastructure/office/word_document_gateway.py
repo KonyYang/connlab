@@ -647,6 +647,9 @@ def _field_key_for_label(
 
 
 def _value_column(cells, label_column: int) -> int | None:
-    if label_column + 1 < len(cells):
-        return label_column + 1
+    # python-docx repeats a merged cell at every grid column it spans.
+    label_cell = cells[label_column]._tc
+    for index in range(label_column + 1, len(cells)):
+        if cells[index]._tc is not label_cell:
+            return index
     return None
