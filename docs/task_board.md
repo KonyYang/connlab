@@ -896,7 +896,33 @@
       "closed_at": "2026-11-28T03:08:13.034812Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_MANAGED_FOLDER_DOCS_20261128": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
+      "branch": "codex/settings-managed-folders-docs-20261128",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_MANAGED_FOLDER_DOCS_20261128",
+        "summary": "Correct the managed folder descriptions in the browser operator and development migration guides",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Document actual directory controls in development and portable browser Settings, and verify locally.",
+        "scope_paths": [
+          "packaging/README_FOR_BROWSER_OPERATOR.md",
+          "docs/development_storage_migration.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "8b77b38379d47b3784acd868e614cd709e6e2e99",
+        "started_at": "2026-11-28T03:41:42.370843Z",
+        "updated_at": "2026-11-28T03:41:42.370843Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
