@@ -899,11 +899,11 @@
   "tasks": {
     "TASK_MANAGED_FOLDER_DOCS_20261128": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
       "branch": "codex/settings-managed-folders-docs-20261128",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "b0600505fd63ac29f04caf8cf337fcbe75a2d63f",
       "task": {
         "task_id": "TASK_MANAGED_FOLDER_DOCS_20261128",
         "summary": "Correct the managed folder descriptions in the browser operator and development migration guides",
@@ -917,9 +917,44 @@
         "risk_reasons": [],
         "activation_head": "8b77b38379d47b3784acd868e614cd709e6e2e99",
         "started_at": "2026-11-28T03:41:42.370843Z",
-        "updated_at": "2026-11-28T03:41:42.370843Z",
+        "updated_at": "2026-11-28T03:44:23.553660Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_MANAGED_FOLDER_DOCS_20261128",
+          "subject": "6621b166e8c5cd41380e3d40d74c8445b2d36178",
+          "summary": "Correct the portable browser and development Settings folder guidance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/development_storage_migration.md",
+            "packaging/README_FOR_BROWSER_OPERATOR.md"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "Both guides checked against managed folder names, Settings labels and storage warning, stale wording removed, git diff --check passed"
+            },
+            {
+              "status": "passed",
+              "name": "SettingsPage.test.tsx: all 23 tests passed; retained_archives/settings-managed-folders-docs-20261128/settings-test.log"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed both guides against the Settings implementation and storage warning."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "6621b166e8c5cd41380e3d40d74c8445b2d36178",
+            "primary_before": "7a3b294c9757efa3223c331659e8bdc7cb434a0e",
+            "integrated_head": "b0600505fd63ac29f04caf8cf337fcbe75a2d63f",
+            "recovered": false
+          }
+        }
       }
     }
   }
