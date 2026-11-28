@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_INTAKE_REQUIRED_ACTIONS_20261128",
-    "tier": "standard",
-    "subject": "b7b1736c9d71082a51ff7bd749c039921e26dba0",
-    "summary": "Show actionable missing fields before applying an LTR number",
+    "task_id": "TASK_MANAGED_FOLDER_DOCS_20261128",
+    "tier": "micro",
+    "subject": "6621b166e8c5cd41380e3d40d74c8445b2d36178",
+    "summary": "Correct the managed folder descriptions in the browser operator and development migration guides",
     "disposition": "completed",
-    "decision_ref": "User accepted intake required-field actions and requested local closure only, 2026-11-28",
-    "closed_at": "2026-11-28T03:21:44.583020Z"
+    "decision_ref": "User approved local-only closure of Settings managed folder documentation task; retain document commit and validation records.",
+    "closed_at": "2026-11-28T03:48:06.711796Z"
   },
   "retained_history": [
     {
@@ -894,70 +894,18 @@
       "disposition": "completed",
       "decision_ref": "User explicitly authorized local closure of the email request auto-detection and E-3718 template revision task. Retain implementation and isolated verification, no publication.",
       "closed_at": "2026-11-28T03:08:13.034812Z"
+    },
+    {
+      "task_id": "TASK_INTAKE_REQUIRED_ACTIONS_20261128",
+      "tier": "standard",
+      "subject": "b7b1736c9d71082a51ff7bd749c039921e26dba0",
+      "summary": "Show actionable missing fields before applying an LTR number",
+      "disposition": "completed",
+      "decision_ref": "User accepted intake required-field actions and requested local closure only, 2026-11-28",
+      "closed_at": "2026-11-28T03:21:44.583020Z"
     }
   ],
-  "tasks": {
-    "TASK_MANAGED_FOLDER_DOCS_20261128": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
-      "branch": "codex/settings-managed-folders-docs-20261128",
-      "resources": [],
-      "integrated_head": "b0600505fd63ac29f04caf8cf337fcbe75a2d63f",
-      "task": {
-        "task_id": "TASK_MANAGED_FOLDER_DOCS_20261128",
-        "summary": "Correct the managed folder descriptions in the browser operator and development migration guides",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Document actual directory controls in development and portable browser Settings, and verify locally.",
-        "scope_paths": [
-          "packaging/README_FOR_BROWSER_OPERATOR.md",
-          "docs/development_storage_migration.md"
-        ],
-        "risk_reasons": [],
-        "activation_head": "8b77b38379d47b3784acd868e614cd709e6e2e99",
-        "started_at": "2026-11-28T03:41:42.370843Z",
-        "updated_at": "2026-11-28T03:44:23.553660Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_MANAGED_FOLDER_DOCS_20261128",
-          "subject": "6621b166e8c5cd41380e3d40d74c8445b2d36178",
-          "summary": "Correct the portable browser and development Settings folder guidance.",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/development_storage_migration.md",
-            "packaging/README_FOR_BROWSER_OPERATOR.md"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "Both guides checked against managed folder names, Settings labels and storage warning, stale wording removed, git diff --check passed"
-            },
-            {
-              "status": "passed",
-              "name": "SettingsPage.test.tsx: all 23 tests passed; retained_archives/settings-managed-folders-docs-20261128/settings-test.log"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed both guides against the Settings implementation and storage warning."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "6621b166e8c5cd41380e3d40d74c8445b2d36178",
-            "primary_before": "7a3b294c9757efa3223c331659e8bdc7cb434a0e",
-            "integrated_head": "b0600505fd63ac29f04caf8cf337fcbe75a2d63f",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
