@@ -26,8 +26,12 @@ containing the program. Its four folders are `Projects`, `Library`, `TemporaryPr
 and `Template`. Keep these business files when replacing the application folder.
 Upgrades use the registered locations, even when the program moves to another drive.
 
-Settings shows the business file locations and lets you change the public project directory.
-For a missing registered folder, restore access to the location shown. If several templates
+Settings hides the paths for these four managed folders. The only folder you can change
+there is **Default locations → Public Project locations**. Workbook paths, including
+**LTR registration workbook**, are available under **Public registration and record files**.
+
+If a registered folder is unavailable, **Storage needs attention** shows the affected
+path. Restore access to that folder. If several templates
 serve the same purpose, review them and keep the intended one in the template folder.
 The supplied standard templates fill missing purposes and preserve existing documents.
 
