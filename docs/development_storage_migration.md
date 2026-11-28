@@ -5,7 +5,7 @@ the packaged server and desktop launchers select release. Ports, folder names an
 contents do not choose the environment. The Vite development entry expects development;
 the built HTML expects release. A mismatched first connection does not mount business pages.
 
-| Current purpose | Development default | Release default |
+| Current purpose | Development default | Release default outside the portable browser |
 | --- | --- | --- |
 | Project output | `D:\ConnLabDevFiles\Projects` | `D:\ConnLab\Projects` |
 | Materials library | `D:\ConnLabDevFiles\Library` | `D:\ConnLab\Materials` |
@@ -15,11 +15,17 @@ the built HTML expects release. A mismatched first connection does not mount bus
 purposes should reuse that rule when implemented; this change predefines no future classes
 or Settings. Explicit operator output locations remain authoritative. First related use
 creates an unconfigured default and records its binding. Startup and opening unrelated
-pages do not create these three business directories. A saved offline location is not an
-unconfigured location. Development Settings exposes **Default locations → Public Project locations** so the public
-project directory can be changed for debugging. The materials library, temporary projects,
-project output and templates use their registered directories. To resolve an unavailable
-fixed location, restore access or arrange a controlled configuration change. The portable browser release displays its managed locations and keeps the public project directory editable. Other release launchers retain their existing controls.
+pages do not create these three business directories in development. A saved offline
+location is not an unconfigured location. On a new installation, the portable browser
+release creates its four managed folders under `ConnLabFiles` on the drive containing
+the executable. Upgrades use the registered locations.
+
+In development and in the portable browser release, Settings hides the paths for
+`Projects`, `Library`, `TemporaryProjects` and `Template`. The only editable folder
+is **Default locations → Public Project locations**. Workbook paths are configured
+separately under **Public registration and record files**. If a registered folder goes
+offline in the portable browser release, restore access to the path shown in
+**Storage needs attention**.
 
 Existing internal storage stays where it is: development uses its repository data/config/log
 locations, release uses its existing per-user ConnLab locations or explicit managed library.
