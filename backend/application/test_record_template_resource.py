@@ -38,10 +38,10 @@ def resolve_test_record_template_path(
     resource = resource_store.get_by_type(ExternalResourceType.PROJECT_FOLDER_TEMPLATE)
     if resource is None:
         raise TestRecordTemplateResourceError(
-            "Test Record template path is not configured."
+            "Test Record template path is not configured. Ask the administrator to restore the managed Template folder."
         )
     if not resource.active:
-        raise TestRecordTemplateResourceError("Template folder is inactive.")
+        raise TestRecordTemplateResourceError("Ask the administrator to reactivate the Template folder for the Test Record.")
     return discover_test_record_template(Path(resource.path))
 
 
@@ -50,16 +50,16 @@ def discover_test_record_template(template_folder: Path) -> Path:
     folder = Path(template_folder)
     if not folder.is_dir():
         raise TestRecordTemplateResourceError(
-            f"Template folder does not exist: {folder}"
+            f"Restore access to the Template folder that holds the FDQF-E-036 Test Record .docx: {folder}"
         )
     matches = matching_generation_templates(folder, "test_record")
     if not matches:
         raise TestRecordTemplateResourceError(
-            "Test Record template not found in Template folder."
+            "Test Record template not found. Place a .docx with both FDQF-E-036 and Test Record in its name in the Template folder."
         )
     if len(matches) > 1:
         names = ", ".join(path.name for path in matches)
         raise TestRecordTemplateResourceError(
-            f"Multiple Test Record templates found in Template folder: {names}"
+            f"Multiple Test Record templates found. Keep only the intended FDQF-E-036 template in the Template folder: {names}"
         )
     return matches[0]

@@ -15,6 +15,10 @@ from backend.domain import ExternalResourceType
 from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileSource
 
 
+class _RecordNotNeeded(ValueError):
+    """The confirmed Matrix contains no test of this kind."""
+
+
 class ProjectFileGenerationSources:
     def __init__(self, *, workspaces, basic_workspace, confirmed, basic, fees, resources,
                  settings, schedules, input_context, staging, application, llcr, llcr_writer,
@@ -61,13 +65,18 @@ class ProjectFileGenerationSources:
             target = self._target(project_id, key, record)
             self.files.require_safe(target.parent)
             if not self.files.is_dir(target.parent):
-                raise ValueError(f"Required output directory is missing: {target.parent}")
+                raise ValueError(f"Restore the {target.parent.name} folder in this project, then choose Refresh files.")
             target, token, warnings = self._source(project_id, key, record)
             token = self.files.fingerprint({"source": token, "parent": str(target.parent),
                                             "parent_identity": self.files.identity(target.parent)})
             return ProjectFileSource(key, label, target, token, kind, "ready", "Ready to generate.", warnings)
+        except _RecordNotNeeded as exc:
+            return ProjectFileSource(key, label, target, None, kind, "not_applicable", str(exc))
         except (ValueError, LookupError, OSError, CustomerFeedbackTemplateDiscoveryError) as exc:
             return ProjectFileSource(key, label, target, None, kind, "blocked", str(exc))
+
+    def application_field_values(self, project_id):
+        return self.application.review_fields(project_id)
 
     def _target(self, project_id, key, record):
         root, dl = record.official_folder_path, record.dl_number
@@ -100,7 +109,7 @@ class ProjectFileGenerationSources:
             if key == "customer_feedback_form":
                 resource = self.resources.get_by_type(ExternalResourceType.PROJECT_FOLDER_TEMPLATE)
                 if resource is None or not resource.active:
-                    raise ValueError("Template folder is not configured or active.")
+                    raise ValueError("Ask the administrator to restore the managed Template folder with the E-4243 .xlsx form.")
                 _template_context(discover_customer_feedback_template(Path(resource.path)), self.files)
                 context = self.input_context.context(project_id, key)
                 owner = str(basic.values.get("project_leader", "") or "").strip()
@@ -130,23 +139,24 @@ class ProjectFileGenerationSources:
         if key in {"llcr_record", "cr_record", "ir_dwv_record"}:
             matrix = self._matrix(project_id)
             record_type = key.removesuffix("_record")
+            test_name = "IR/DWV" if record_type == "ir_dwv" else record_type.upper()
             if not _has_relevant_steps(matrix, record_type):
-                raise ValueError("Not applicable: confirmed Matrix has no relevant selected test steps.")
+                raise _RecordNotNeeded(f"The confirmed Matrix has no {test_name} test steps.")
             if record_type != "ir_dwv":
                 profile = getattr(matrix.version, "point_profile", None)
                 if profile is None or not profile.categories:
-                    raise ValueError("Confirm explicit Matrix Test points / Point Profile before generating LLCR/CR records.")
+                    raise ValueError(f"In Matrix Editor, open Test points, enter the {record_type.upper()} point IDs in the Point Profile, then confirm the Matrix.")
             projection = (self.ir if record_type == "ir_dwv" else self.llcr).preview(project_id, record_type)
             diagnostics = tuple(getattr(projection, "diagnostics", ()))
             warnings = tuple(item.message for item in diagnostics
                 if getattr(item, "level", getattr(item, "severity", "info")) not in {"error", "blocker", "blocked", "review_required"})
             if projection.status == "empty":
-                raise ValueError("Not applicable: confirmed Matrix has no relevant selected test steps.")
+                raise ValueError(f"In Matrix Editor, check the selected {test_name} steps and sample quantities, then confirm the Matrix.")
             if record_type != "ir_dwv" and not getattr(projection, "point_profile_fingerprint", None):
-                raise ValueError("Confirm an explicit Point Profile before generating LLCR/CR records.")
+                raise ValueError(f"In Matrix Editor, check the {test_name} point IDs in Test points, then confirm the Matrix.")
             if (projection.status not in {"ready", "complete", "partial_compatible"}
                     or not projection.preview_fingerprint or not projection.sections):
-                errors = " ".join(item.message for item in diagnostics
+                errors = " ".join(_record_guidance(item) for item in diagnostics
                     if getattr(item, "level", getattr(item, "severity", "info")) in {"error", "blocker", "blocked", "review_required"})
                 raise ValueError(errors or "Review explicit test points and sample quantities before generation.")
             label = "IR&DWV" if record_type == "ir_dwv" else record_type.upper()
@@ -160,7 +170,7 @@ class ProjectFileGenerationSources:
     def _matrix(self, project_id):
         matrix = self.confirmed.get_active_by_project(project_id)
         if matrix is None:
-            raise ValueError("Confirm Matrix before generating this file.")
+            raise ValueError("Open Matrix Editor, check the test steps and confirm the Matrix.")
         return matrix
 
     def generate(self, project_id, key, stage_dir: Path, target_name: str) -> Path:
@@ -243,11 +253,11 @@ class ProjectFileGenerationSources:
 
     def _fee(self, project_id):
         if self.fees is None:
-            raise ValueError("Confirm Fee before generating Fee Form.")
+            raise ValueError("Open Fee Evaluation and confirm the fee for the current Matrix.")
         result = self.fees.get_latest(project_id)
         fee = getattr(result, "latest_confirmed_fee", None)
         if getattr(result, "status", None) != "current" or fee is None:
-            raise ValueError("Confirm a current Fee before generating Fee Form.")
+            raise ValueError("Open Fee Evaluation and confirm the fee for the current Matrix.")
         return fee
 
 
@@ -271,8 +281,14 @@ def _has_relevant_steps(matrix, record_type):
 def _template_context(template, files):
     files.require_safe(template)
     if not files.is_file(template):
-        raise ValueError("The configured template is unavailable.")
+        raise ValueError(f"Restore the configured template “{template.name}” in the “{template.parent.name}” folder, then choose Refresh files.")
     return {"path": str(template), "sha256": files.hash(template), "identity": files.identity(template)}
+
+
+def _record_guidance(diagnostic):
+    if getattr(diagnostic, "code", "") == "missing_measurement_pairs":
+        return "In Matrix Editor, open Test points, enter the two points for each IR/DWV measurement pair, then confirm the Matrix."
+    return diagnostic.message
 
 
 def _basic_context(basic):

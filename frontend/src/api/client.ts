@@ -6104,7 +6104,8 @@ export type ProjectFileOperation = {
 export type ProjectFilesPreview = {
   project_id: string; workspace_token: string; status: "ready" | "blocked";
   blockers: string[]; warnings: string[]; operation: ProjectFileOperation | null;
-  items: {key: ProjectFileKey; label: string; target_path: string | null; status: "ready" | "blocked" | "exists";
+  items: {key: ProjectFileKey; label: string; target_path: string | null; status: "ready" | "blocked" | "exists" | "not_applicable";
+    application_fields?: Record<string, string>;
     default_action: "generate_missing" | "skip"; source_token: string | null; message: string | null; warnings: string[]}[];
 };
 export function previewProjectFiles(projectId: string): Promise<ProjectFilesPreview> {

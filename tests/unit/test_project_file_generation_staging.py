@@ -49,6 +49,9 @@ def application_service(tmp_path, *, selected=True, basic_available=True):
             assert len(str(path)) < 240
             calls.append(dict(fields))
             path.write_bytes(b"staged Word")
+            return SimpleNamespace(changed_fields=tuple(
+                SimpleNamespace(field_key=k, new_value=v) for k, v in fields.items()
+            ), unchanged_fields=(), warnings=())
     service = ProjectApplicationFormWriteBackService(
         project_store=SimpleNamespace(get=lambda _: object()),
         workspace_store=SimpleNamespace(get_by_project=lambda _: SimpleNamespace(official_folder_path=official)),
@@ -77,10 +80,82 @@ def test_application_generation_stages_without_publishing_or_registering(tmp_pat
 def test_application_generation_does_not_accept_a_lone_unproven_docx(tmp_path):
     import pytest
     service,target,calls = application_service(tmp_path,selected=False)
-    with pytest.raises(ValueError, match="proven"):
+    with pytest.raises(ValueError, match="original.*Word|Word.*original"):
         service.prepare_staging("P1",path_guard=require_safe_output_path)
     assert target.read_bytes() == b"original Word"
     assert calls == []
+
+
+def test_missing_registered_copy_names_the_original_and_where_to_restore_it(tmp_path):
+    import pytest
+    service, target, _ = application_service(tmp_path)
+    target.unlink()
+    with pytest.raises(ValueError) as exc:
+        service.prepare_staging("P1", path_guard=require_safe_output_path)
+    assert target.name in str(exc.value) and "Submitted Material" in str(exc.value)
+
+
+def test_missing_copy_can_be_generated_from_an_intact_registered_original(tmp_path):
+    import pytest
+    service, target, _ = application_service(tmp_path)
+    original = tmp_path / "original.docx"
+    target.rename(original)
+    guard = require_safe_output_path
+    context = service.prepare_staging("P1", path_guard=guard)
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=guard)
+    assert (stage / target.name).read_bytes() == b"staged Word"
+    assert not target.exists()
+    assert original.read_bytes() == b"original Word"
+    target.write_bytes(b"manual changes")
+    with pytest.raises(ValueError, match="edited copy"):
+        service.prepare_staging("P1", path_guard=guard)
+    target.unlink()
+    original.write_bytes(b"wrong Word")
+    with pytest.raises(ValueError, match="Restore"):
+        service.prepare_staging("P1", path_guard=guard)
+
+
+def test_missing_copy_does_not_recover_a_conflicting_archived_selection(tmp_path):
+    import pytest
+    service, target, _ = application_service(tmp_path)
+    target.rename(tmp_path / "original.docx")
+    service._request_material_collections = SimpleNamespace(
+        latest_by_project=lambda _: SimpleNamespace(collection_id="C"),
+        list_items=lambda _: [SimpleNamespace(target_area="submitted_material", target_path=target,
+            source_asset_type="application_form", source_role="selected_application_form",
+            source_asset_id="other", review_required=False, sha256=None)])
+    with pytest.raises(ValueError):
+        service.prepare_staging("P1", path_guard=require_safe_output_path)
+    assert not target.exists()
+
+
+def test_manual_review_shows_lab_values_even_without_an_archived_word(tmp_path):
+    service, target, _ = application_service(tmp_path, selected=False)
+    target.unlink()
+    values = service.review_fields("P1")
+    assert len(values) == 6
+    assert values["Lab Test Request Number"] == "DL-001"
+    assert values["Estimated Completion Date"] == "20 Nov 2026"
+    service._project_schedule = None
+    assert not service.review_fields("P1")["Estimated Completion Date"]
+
+
+def test_partial_word_result_identifies_missing_field_and_never_returns_partial_file(tmp_path):
+    import pytest
+    service, target, _ = application_service(tmp_path)
+    context = service.prepare_staging("P1", path_guard=require_safe_output_path)
+    service._office = SimpleNamespace(write_word_application_form_fields_with_owned_session=lambda p, fields:
+        SimpleNamespace(changed_fields=(), unchanged_fields=tuple(
+            SimpleNamespace(field_key=k, new_value=v) for k, v in fields.items() if k != "received_date"
+        ), warnings=()))
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    with pytest.raises(ValueError, match="Date Lab Received Samples"):
+        service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
+    assert not any(stage.iterdir())
+    assert target.read_bytes() == b"original Word"
 
 
 def test_proven_application_target_remains_available_without_basic_fill_authority(tmp_path):

@@ -36,6 +36,10 @@ class ApplicationFormTargetSelectionError(ValueError):
     """Raised when the copied Application Form target cannot be selected."""
 
 
+class ApplicationFormCopyMissing(ApplicationFormTargetSelectionError):
+    """Submitted Material contains no candidate Word document."""
+
+
 def target_application_form(
     submitted_material: Path,
     project_id: str,
@@ -50,6 +54,28 @@ def target_application_form(
     )
     if from_collection is not None:
         return from_collection
+    selected_assets = selected_application_assets(assets)
+    if selected_assets:
+        selected = selected_assets[0]
+        target = submitted_material / safe_material_filename(
+            selected.original_name or selected.path.name, selected.asset_id
+        )
+        if target.is_file():
+            return SelectedApplicationFormTarget(target, _source_asset_sha256(selected, target))
+    candidates = sorted(submitted_material.glob("*.docx"))
+    candidates = [path for path in candidates if ".bak-" not in path.name]
+    if len(candidates) == 1:
+        return SelectedApplicationFormTarget(path=candidates[0])
+    if not candidates:
+        raise ApplicationFormCopyMissing(
+            f"No Application Form .docx found in Submitted Material: {submitted_material}"
+        )
+    raise ApplicationFormTargetSelectionError(
+        "Multiple .docx files exist in Submitted Material. Cannot choose the Application Form automatically."
+    )
+
+
+def selected_application_assets(assets: list[FileAsset]) -> list[FileAsset]:
     selected = [
         asset
         for asset in assets
@@ -62,28 +88,7 @@ def target_application_form(
             asset.source_role,
         )
     )
-    if selected:
-        name = safe_material_filename(
-            selected[0].original_name or selected[0].path.name,
-            selected[0].asset_id,
-        )
-        target = submitted_material / name
-        if target.is_file():
-            return SelectedApplicationFormTarget(
-                path=target,
-                source_sha256=_source_asset_sha256(selected[0], target),
-            )
-    candidates = sorted(submitted_material.glob("*.docx"))
-    candidates = [path for path in candidates if ".bak-" not in path.name]
-    if len(candidates) == 1:
-        return SelectedApplicationFormTarget(path=candidates[0])
-    if not candidates:
-        raise ApplicationFormTargetSelectionError(
-            f"No Application Form .docx found in Submitted Material: {submitted_material}"
-        )
-    raise ApplicationFormTargetSelectionError(
-        "Multiple .docx files exist in Submitted Material. Cannot choose the Application Form automatically."
-    )
+    return selected
 
 
 def _target_from_latest_collection(

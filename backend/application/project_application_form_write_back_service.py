@@ -5,6 +5,7 @@ from __future__ import annotations
 from backend.application.project_folder_generation_outcome import ProjectFolderOutputUnavailable
 
 import shutil
+import re
 from tempfile import TemporaryDirectory
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,10 +21,13 @@ from backend.application.project_basic_information_output_identity import (
 )
 from backend.application.project_schedule_output import ConfirmedProjectScheduleReader
 from backend.application.project_application_form_target_selection import (
+    ApplicationFormCopyMissing,
     ApplicationFormTargetSelectionError,
     RequestMaterialCollectionStore,
+    selected_application_assets,
     target_application_form,
 )
+from backend.application.project_request_material_collection_helpers import safe_material_filename
 from backend.application.project_application_form_write_back_support import (
     ApplicationFormWriteBackTiming,
     NullReusableApplicationFormArtifactStore,
@@ -40,6 +44,7 @@ from backend.application.project_folder_required_forms_service import RequiredFo
 from backend.domain import (
     ApplicationForm,
     FileAsset,
+    FileAssetType,
     Project,
     ProjectOutputKind,
     ProjectOutputSource,
@@ -47,15 +52,6 @@ from backend.domain import (
 )
 from backend.infrastructure.office import OfficeFacade, WordSection2FieldChange
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
-
-_APPLICATION_FORM_WRITE_BACK_FIELDS = {
-    "ltr_number",
-    "lab",
-    "project_leader",
-    "received_date",
-    "estimated_completion_date",
-    "sample_condition",
-}
 
 _APPLICATION_FORM_REQUIRED_LABELS = {
     "ltr_number": "Lab Test Request Number",
@@ -186,44 +182,91 @@ class ProjectApplicationFormWriteBackService:
         return self._write_back(project_id, preview_only=True)
 
     def staging_target(self, project_id: str, *, path_guard) -> dict:
-        """Select only a proven archived Word input, independently of fill fields."""
+        """Use a verified project copy or recover a missing copy from its registered original."""
         workspace = self._workspaces.get_by_project(project_id)
         if workspace is None:
             raise ProjectApplicationFormWriteBackNotFoundError("Existing linked directory is required.")
         submitted = workspace.official_folder_path / "Submitted Material"
         path_guard(submitted)
         summary = self._outputs.get_status_summary(project_id)
+        assets = self._assets.list_by_project(project_id)
+        missing_copy = False
         try:
             selected = target_application_form(submitted, project_id,
-                self._assets.list_by_project(project_id), self._request_material_collections)
-        except ApplicationFormTargetSelectionError:
+                assets, self._request_material_collections)
+        except ApplicationFormTargetSelectionError as exc:
             selected = None
+            missing_copy = isinstance(exc, ApplicationFormCopyMissing)
         target = selected.path if selected is not None else None
         source_sha = selected.source_sha256 if selected is not None else None
         if target is not None:
             path_guard(target)
-        proven = bool(target is not None and source_sha and sha256_file(target) == source_sha)
-        if not proven:
-            managed = []
-            for item in getattr(summary, "items", ()):
-                if (getattr(item, "output_kind", None) != ProjectOutputKind.SECTION2_WRITE_BACK
-                        or getattr(item, "status", None) != ProjectOutputStatus.CURRENT
-                        or getattr(item, "source", None) != ProjectOutputSource.SYSTEM_GENERATED
-                        or not getattr(item, "output_path", None) or not getattr(item, "output_sha256", None)):
-                    continue
-                candidate = Path(item.output_path)
+        if target and target.suffix.lower() == ".docx" and source_sha and sha256_file(target) == source_sha:
+            return {"target": target, "input": target, "source_sha256": source_sha, "selected_source_sha256": source_sha}
+        managed = {}
+        for item in getattr(summary, "items", ()):
+            if (item.output_kind != ProjectOutputKind.SECTION2_WRITE_BACK or item.status != ProjectOutputStatus.CURRENT
+                    or item.source != ProjectOutputSource.SYSTEM_GENERATED or not item.output_path or not item.output_sha256):
+                continue
+            candidate = Path(item.output_path)
+            if candidate.parent == submitted and candidate.suffix.lower() == ".docx":
                 path_guard(candidate)
-                if (candidate.parent == submitted and candidate.suffix.lower() == ".docx"
-                        and candidate.is_file() and sha256_file(candidate) == item.output_sha256):
-                    managed.append(candidate)
-            if target in managed:
-                proven = True
-            elif len(set(managed)) == 1 and not source_sha:
-                target, proven = managed[0], True
-        if not proven or target is None or target.suffix.lower() != ".docx":
+                if candidate.is_file() and sha256_file(candidate) == item.output_sha256:
+                    managed[candidate] = item.output_sha256
+        if not source_sha and len(managed) == 1:
+            target = next(iter(managed))
+        if target in managed:
+            return {"target": target, "input": target, "source_sha256": managed[target], "selected_source_sha256": source_sha}
+        if source_sha and target is not None and target.suffix.lower() == ".docx":
             raise ProjectApplicationFormWriteBackError(
-                "Application Form has no proven selected archived Word source or current managed target.")
-        return {"target": target, "selected_source_sha256": source_sha}
+                f"{target.name} differs from the registered request. Keep the edited copy. "
+                "Use View lab fields to check or complete it in Word.")
+        originals = selected_application_assets(assets)
+        if len(originals) == 1:
+            original = originals[0]
+            name = safe_material_filename(original.original_name or original.path.name, original.asset_id)
+            destination = submitted / name
+            path_guard(destination)
+            if destination.suffix.lower() != ".docx":
+                raise ProjectApplicationFormWriteBackError(
+                    f"The registered request ({name}) is not a .docx. Use View lab fields to fill a Word copy manually.")
+            if not destination.exists():
+                if (original.sha256 and original.path.suffix.lower() == ".docx"
+                        and self._matches_archived_selection(project_id, original, name)):
+                    path_guard(original.path)
+                    if original.path.is_file() and sha256_file(original.path) == original.sha256:
+                        return {"target": destination, "input": original.path, "source_sha256": original.sha256,
+                                "selected_source_sha256": original.sha256}
+                raise ProjectApplicationFormWriteBackError(
+                    f"Restore the original Word request ({name}) to Submitted Material, then choose Refresh files.")
+        reason = ("There is no Word request in this project's Submitted Material folder." if missing_copy else
+                  "ConnLab cannot match the Word files in Submitted Material to this project's original request.")
+        raise ProjectApplicationFormWriteBackError(
+            reason + " Open your original E-3718 in Word and use View lab fields to complete a copy.")
+
+    def _matches_archived_selection(self, project_id, original, name):
+        store = self._request_material_collections
+        collection = store.latest_by_project(project_id) if store else None
+        if collection is None:
+            return True
+        for item in store.list_items(collection.collection_id):
+            if (item.source_asset_type == FileAssetType.APPLICATION_FORM.value
+                    or item.source_role == "selected_application_form"):
+                if (item.source_asset_id != original.asset_id or item.review_required
+                        or Path(item.target_path).name.casefold() != name.casefold()
+                        or (item.sha256 and item.sha256 != original.sha256)):
+                    return False
+        return True
+
+    def review_fields(self, project_id: str) -> dict[str, str]:
+        """Show the same six values even when the project has no verified Word file."""
+        basic = self._basic_information.get_latest_confirmed(project_id)
+        forms = self._forms.list_by_project(project_id)
+        schedule = self._project_schedule.get_latest_confirmed(project_id) if self._project_schedule else None
+        values = _lab_field_values(forms[0] if len(forms) == 1 else None, basic, schedule)
+        if schedule is None:
+            values["estimated_completion_date"] = ""
+        return {label: values[key] for key, label in _APPLICATION_FORM_REQUIRED_LABELS.items()}
 
     def prepare_staging(self, project_id: str, *, path_guard) -> dict:
         """Resolve proven archived input and confirmed fields without publication."""
@@ -238,9 +281,10 @@ class ProjectApplicationFormWriteBackService:
             raise ProjectApplicationFormWriteBackError("Confirm Basic Information before generating Application Form.")
         schedule = self._project_schedule.get_latest_confirmed(project_id) if self._project_schedule else None
         if schedule is None:
-            raise ProjectApplicationFormWriteBackError("Confirm Matrix plan dates before generating Application Form.")
+            raise ProjectApplicationFormWriteBackError(
+                "Check Date Lab Received Samples in Basic Information, then confirm the plan dates in Matrix Editor.")
         context = source_context_signature(form, basic, source_sha256=source_sha)
-        return {"target": target, "source_sha256": sha256_file(target),
+        return {"target": target, "input": selected["input"], "source_sha256": selected["source_sha256"],
                 "context_signature": context + "|" + schedule.context_signature,
                 "fields": _fields(project, form, basic, schedule=schedule)}
 
@@ -248,7 +292,7 @@ class ProjectApplicationFormWriteBackService:
         """Write Word on a short working copy, then return only operation staging."""
         if Path(target_name).name != target_name or not target_name:
             raise ValueError("Invalid staged Application Form name.")
-        target, output = Path(context["target"]), stage_dir / target_name
+        target, output = Path(context["input"]), stage_dir / target_name
         path_guard(target)
         path_guard(stage_dir)
         if not stage_dir.is_dir() or output.exists():
@@ -261,7 +305,22 @@ class ProjectApplicationFormWriteBackService:
             shutil.copy2(target, working)
             if sha256_file(working) != expected or sha256_file(target) != expected:
                 raise ValueError("Application Form input changed during staging.")
-            self._office.write_word_application_form_fields_with_owned_session(working, context["fields"])
+            fields = context["fields"]
+            try:
+                result = self._office.write_word_application_form_fields_with_owned_session(working, fields)
+            except ValueError as exc:
+                for key, label in _APPLICATION_FORM_REQUIRED_LABELS.items():
+                    if re.search(rf"\b{key}\b", str(exc)) or (key == "ltr_number" and "header LTR" in str(exc)):
+                        raise ProjectApplicationFormWriteBackError(
+                            f"Word could not verify “{label}”. Check this field in the original E-3718, "
+                            "or use View lab fields to complete a copy manually.") from exc
+                raise
+            verified = {change.field_key: change.new_value for change in (*result.changed_fields, *result.unchanged_fields)}
+            missing = [label for key, label in _APPLICATION_FORM_REQUIRED_LABELS.items() if verified.get(key) != fields[key]]
+            if missing:
+                raise ProjectApplicationFormWriteBackError(
+                    "Word could not verify these fields: " + ", ".join(missing)
+                    + ". Use View lab fields to check the original E-3718 before retrying.")
             with working.open("rb") as source, output.open("xb") as destination:
                 shutil.copyfileobj(source, destination)
         return output
@@ -488,11 +547,11 @@ class ProjectApplicationFormWriteBackService:
 def _single_form(forms: list[ApplicationForm]) -> ApplicationForm:
     if not forms:
         raise ProjectApplicationFormWriteBackNotFoundError(
-            "Application Form is required before Word write-back."
+            "This project has no imported request data. Complete the laboratory section in a copy of the original E-3718."
         )
     if len(forms) > 1:
         raise ProjectApplicationFormWriteBackError(
-            "Multiple Application Forms exist. Select the current Application Form before Word write-back."
+            "Multiple requests are registered for this project. Check which original E-3718 applies before filling its laboratory section."
         )
     return forms[0]
 
@@ -504,15 +563,7 @@ def _fields(
     *,
     schedule=None,
 ) -> dict[str, str]:
-    values = application_form_identity(basic_information).fields
-    if not str(values.get("project_leader", "") or "").strip():
-        values["project_leader"] = form.assigned_personnel
-    if schedule is not None:
-        values["estimated_completion_date"] = schedule.estimated_completion_date
-    fields = {
-        key: str(values.get(key, "") or "").strip()
-        for key in _APPLICATION_FORM_WRITE_BACK_FIELDS
-    }
+    fields = _lab_field_values(form, basic_information, schedule)
     missing = [
         _APPLICATION_FORM_REQUIRED_LABELS[key]
         for key, value in fields.items()
@@ -520,10 +571,19 @@ def _fields(
     ]
     if missing:
         raise ProjectApplicationFormWriteBackError(
-            "Application Form write-back requires confirmed Basic Information: "
+            "In Basic Information, complete and confirm these fields: "
             + ", ".join(missing)
         )
     return fields
+
+
+def _lab_field_values(form, basic, schedule) -> dict[str, str]:
+    values = application_form_identity(basic).fields if basic else {}
+    if basic and form and not str(values.get("project_leader", "") or "").strip():
+        values["project_leader"] = form.assigned_personnel
+    if schedule is not None:
+        values["estimated_completion_date"] = schedule.estimated_completion_date
+    return {key: str(values.get(key, "") or "").strip() for key in _APPLICATION_FORM_REQUIRED_LABELS}
 
 
 def _ensure_safe_managed_target(

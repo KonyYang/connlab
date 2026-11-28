@@ -48,13 +48,18 @@ class ProjectFileGenerationService:
                     source = component.source(project_id, key)
                     item["target_path"] = self._display_path(source.target, workspace)
                     facts = self.files.facts(source.target)
-                    item.update(target_path=self._display_path(source.target, workspace),
-                        status="exists" if facts else source.status,
-                        default_action="skip" if facts else "generate_missing",
+                    status = "exists" if facts and source.status != "not_applicable" else source.status
+                    item.update(status=status,
+                        default_action="skip" if facts or source.status == "not_applicable" else "generate_missing",
                         source_token=self._review_token(source, facts), message=source.message,
                         warnings=list(source.warnings))
                 except (ValueError, OSError, LookupError) as exc:
                     item["message"] = str(exc)
+                if key == "application_form":
+                    try:
+                        item["application_fields"] = component.application_field_values(project_id)
+                    except (ValueError, OSError, LookupError):
+                        item["warnings"].append("Lab values could not be read. Check Basic Information and the plan dates in Matrix Editor.")
             items.append(item)
         state = self.journal.read(project_id)
         return {"project_id": project_id, "workspace_token": workspace["token"] if workspace else None,
