@@ -130,3 +130,38 @@ def test_invalid_saved_association_keeps_rebinding_reachable_without_open_author
             record = deps.PublicFolderWorkflowRepository(session).get_file("P1", Path("managed.txt"))
             assert record.public_path == changed / "managed.txt"
         assert not original.exists()
+
+
+@pytest.mark.parametrize("replace_mode", ["empty", "same_path_occupied", "malformed_previous_binding"])
+def test_explicit_rebinding_discards_authority_for_previous_folder(tmp_path, replace_mode):
+    from dataclasses import replace
+
+    with fixture["prepared"](tmp_path) as (client, sessions, _, public):
+        local = Path(fixture["create"](client)["official_project_folder_path"])
+        (local / "managed.docx").write_bytes(b"original")
+        prefix = "/api/projects/P1/public-folder-workflow"
+        initial = client.post(prefix + "/sync/preview").json()
+        response = client.post(prefix + "/sync/execute", json={"preview_hash": initial["preview_hash"],
+                               "confirmed": True, "confirm_directory_creation": True})
+        assert response.status_code == 200, response.text
+        folder = Path(initial["public_open_path"])
+        if replace_mode == "malformed_previous_binding":
+            with sessions() as session:
+                repo = deps.PublicFolderWorkflowRepository(session)
+                repo.save_state(replace(repo.get_state("P1"), binding_json="{invalid"))
+                session.commit()
+        folder.rename(folder.with_name("previous public folder"))
+        if replace_mode == "same_path_occupied":
+            folder.mkdir()
+            (folder / "managed.docx").write_bytes(b"original")
+        (local / "managed.docx").write_bytes(b"new local")
+        choice = client.get(prefix + "/binding/preview").json()
+        assert choice["has_previous_binding"] is True
+        selected = "create" if choice["can_create"] else choice["candidates"][0]["candidate_id"]
+        confirmed = client.post(prefix + "/binding/confirm", json={"expected_context": choice["expected_context"], "candidate_id": selected})
+        assert confirmed.status_code == 200, confirmed.text
+        sync = client.post(prefix + "/sync/preview").json()
+        managed, = (item for item in sync["items"] if item["relative_path"] == "managed.docx")
+        assert managed["action"] == ("conflict" if replace_mode == "same_path_occupied" else "add")
+        with sessions() as session:
+            assert deps.PublicFolderWorkflowRepository(session).get_file("P1", Path("managed.docx")) is None

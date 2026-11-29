@@ -980,7 +980,7 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current || preview.project_id !== projectId) return null;
     if (preview.status === "bound") { setBindingPreview(null); return "bound"; }
     if (preview.status === "blocked") throw new Error(preview.blockers.join("\n") || "The public project folder cannot be accessed.");
-    if (intent === "sync" && preview.can_create && !preview.candidates.length) {
+    if (intent === "sync" && preview.has_previous_binding === false && !preview.current_path && preview.can_create && !preview.candidates.length) {
       setBindingPreview(null);
       return "new";
     }
@@ -1118,7 +1118,7 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
           && !preview.required_confirmations.includes("confirm_existing_public_folder")
           && !preview.required_confirmations.includes("confirm_updates")
           && !preview.items.some(item => item.action === "update" || (item.relative_path === "." && item.action === "add"))
-          && preview.items.some(item => item.action === "add")) {
+          && preview.items.some(item => item.action === "add" || item.action === "reconcile")) {
         await executeReviewedPublicFolderOperation(operation, preview, epoch, request, false);
         return;
       }

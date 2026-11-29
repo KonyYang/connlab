@@ -98,13 +98,13 @@ def test_gateway_does_not_replace_directory_created_during_move(tmp_path: Path, 
     source.mkdir(parents=True)
     target.parent.mkdir(parents=True)
     (source / "file.txt").write_text("source", encoding="utf-8")
-    real_rename = gateway_module._rename_no_replace
+    real_rename = gateway_module._rename_directory_no_replace
 
     def create_target_then_rename(source_path, target_path):
         target_path.mkdir()
         return real_rename(source_path, target_path)
 
-    monkeypatch.setattr(gateway_module, "_rename_no_replace", create_target_then_rename)
+    monkeypatch.setattr(gateway_module, "_rename_directory_no_replace", create_target_then_rename)
     with pytest.raises(OSError):
         PublicFolderWorkflowGateway().move_directory_no_overwrite(source, target)
 
@@ -121,7 +121,7 @@ def test_gateway_reports_cross_device_move_without_copying(tmp_path: Path, monke
     target.parent.mkdir(parents=True)
     def cross_device(_source, _target):
         raise OSError(errno.EXDEV, "cross-device")
-    monkeypatch.setattr(gateway_module, "_rename_no_replace", cross_device)
+    monkeypatch.setattr(gateway_module, "_rename_directory_no_replace", cross_device)
     with pytest.raises(PublicFolderWorkflowTargetChangedError, match="remains unchanged"):
         PublicFolderWorkflowGateway().move_directory_no_overwrite(source, target)
     assert source.is_dir()
@@ -149,12 +149,12 @@ def test_backup_update_never_replaces_public_file_arriving_during_install(tmp_pa
     target.parent.mkdir()
     target.write_bytes(b"first")
     source.write_bytes(b"new local")
-    rename = module._rename_no_replace
+    rename = module._rename_directory_no_replace
     def concurrent_write(old, new):
         if new == target:
             target.write_bytes(b"colleague")
         rename(old, new)
-    monkeypatch.setattr(module, "_rename_no_replace", concurrent_write)
+    monkeypatch.setattr(module, "_rename_directory_no_replace", concurrent_write)
     with pytest.raises(PublicFolderWorkflowTargetChangedError, match="backup"):
         gateway.replace_managed_file(source, target, expected_public_fingerprint=gateway.fingerprint(target),
             expected_source_fingerprint=gateway.fingerprint(source), backup_path=archive, public_root=tmp_path)
@@ -172,14 +172,14 @@ def test_captured_public_edit_restored_if_it_changed_during_backup(tmp_path: Pat
     target.parent.mkdir()
     target.write_bytes(b"first")
     source.write_bytes(b"new local")
-    rename = module._rename_no_replace
+    rename = module._rename_directory_no_replace
 
     def change_during_backup(old, new):
         if old == target:
             target.write_bytes(b"colleague changed at capture")
         rename(old, new)
 
-    monkeypatch.setattr(module, "_rename_no_replace", change_during_backup)
+    monkeypatch.setattr(module, "_rename_directory_no_replace", change_during_backup)
     with pytest.raises(PublicFolderWorkflowTargetChangedError, match="restored"):
         gateway.replace_managed_file(source, target, expected_public_fingerprint=gateway.fingerprint(target),
             expected_source_fingerprint=gateway.fingerprint(source), backup_path=archive, public_root=tmp_path)

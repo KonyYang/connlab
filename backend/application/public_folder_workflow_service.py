@@ -127,6 +127,9 @@ class PublicFolderWorkflowRepositoryPort(Protocol):
     ) -> "PublicFolderWorkflowFileRecord":
         """Create or update managed file state."""
 
+    def forget_files(self, project_id: str) -> None:
+        """Discard the old file baselines when confirming a different public directory."""
+
     def rebase_files(
         self,
         *,
@@ -426,6 +429,7 @@ class PublicFolderWorkflowService:
         items = list(base.items)
         local_root = base.local_official_folder_path
         public_open = base.public_open_path
+        bound = bool(self._repository.get_state(project_id).binding_json)
         if not public_open.exists():
             items.append(_directory_item(Path("."), public_open))
         for directory in self._gateway.list_directories(local_root):
@@ -443,7 +447,8 @@ class PublicFolderWorkflowService:
                 items.append(_file_item(relative, local_file, public_open / relative, "conflict", "conflict", "Parent path is not a directory."))
             else:
                 try:
-                    items.append(self._sync_file_item(project_id, relative, local_file, public_open / relative))
+                    previous = self._repository.get_file(project_id, relative) if bound else None
+                    items.append(self._sync_file_item(relative, local_file, public_open / relative, previous))
                 except OSError as exc:
                     items.append(_file_item(relative, local_file, public_open / relative, "conflict", "conflict", f"Cannot read file for comparison: {exc}"))
 
@@ -455,7 +460,7 @@ class PublicFolderWorkflowService:
             required.append("create_missing_public_directories")
         if any(item.action == "update" for item in items):
             required.append("confirm_updates")
-        if public_open.is_dir() and not self._repository.get_state(project_id).binding_json:
+        if public_open.is_dir() and not bound:
             required.append("confirm_existing_public_folder")
         identity = _directory_identity(public_open) if public_open.is_dir() else None
         return self._final_preview(replace(base, items=tuple(items), warnings=tuple(warnings), required_confirmations=tuple(required), public_open_identity=identity))
@@ -503,6 +508,7 @@ class PublicFolderWorkflowService:
         operation_id = uuid4().hex
         errors: list[str] = []
         outcomes: list[PublicFolderWorkflowItem] = [created_root] if created_root is not None else []
+        reconciled = False
         project_root = preview.public_open_path
         assert project_root is not None
         root_needs_creation = any(item.public_path == project_root and item.action == "add" for item in preview.items)
@@ -551,7 +557,7 @@ class PublicFolderWorkflowService:
         for item in preview.items:
             if item.kind != "file":
                 continue
-            if item.action not in {"add", "update"}:
+            if item.action not in {"add", "update", "reconcile"}:
                 outcomes.append(item)
                 continue
             if any(parent == item.public_path or parent in item.public_path.parents for parent in blocked_directories if item.public_path is not None):
@@ -573,6 +579,10 @@ class PublicFolderWorkflowService:
                 if item.action == "add":
                     self._gateway.copy_new_file(local_path, public_path, expected_source_fingerprint=item.local_fingerprint)
                     message = "Copied to the public folder."
+                elif item.action == "reconcile":
+                    if self._gateway.fingerprint(public_path) != item.local_fingerprint:
+                        raise RuntimeError("Public file changed after preview. Compare both versions.")
+                    message = "Both copies match. Recorded their common version."
                 else:
                     assert preview.public_root is not None and item.public_fingerprint and item.local_fingerprint
                     backup = preview.public_root / "Sync backups" / project_root.name.split()[0] / operation_id / item.relative_path
@@ -599,13 +609,19 @@ class PublicFolderWorkflowService:
                     )
                 )
             except Exception as exc:
+                if item.action == "reconcile":
+                    raise PublicFolderWorkflowError(f"Unable to record the matching version of {item.relative_path}. Retry sync.") from exc
                 raise PublicFolderWorkflowError(
                     f"File {item.relative_path} was copied to the public folder, but its sync record could not be saved. "
                     f"{message} Review the public folder before retrying."
                 ) from exc
-            outcomes.append(replace(item, status="completed", message=message))
+            if item.action == "reconcile":
+                outcomes.append(replace(item, action="skip", status="current", message=message))
+                reconciled = True
+            else:
+                outcomes.append(replace(item, status="completed", message=message))
         file_outcomes = [item for item in outcomes if item.kind == "file"]
-        successful = any(item.status == "completed" for item in (file_outcomes or outcomes))
+        successful = reconciled or any(item.status == "completed" for item in (file_outcomes or outcomes))
         has_conflict = bool(errors) or any(item.status == "conflict" for item in outcomes)
         status = ("partial" if successful else "failed") if has_conflict else "completed"
         if status == "completed" and any(item.status == "unconfirmed" for item in outcomes):
@@ -881,13 +897,12 @@ class PublicFolderWorkflowService:
 
     def _sync_file_item(
         self,
-        project_id: str,
         relative: Path,
         local_path: Path,
         public_path: Path,
+        previous: PublicFolderWorkflowFileRecord | None,
     ) -> PublicFolderWorkflowItem:
         local_fingerprint = self._gateway.fingerprint(local_path)
-        previous = self._repository.get_file(project_id, relative)
         if not public_path.exists():
             if previous is not None and _same_path(previous.public_path, public_path):
                 return replace(_file_item(relative, local_path, public_path, "conflict", "conflict",
@@ -897,6 +912,9 @@ class PublicFolderWorkflowService:
             return _file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open path is not a file.")
         public_fingerprint = self._gateway.fingerprint(public_path)
         if public_fingerprint == local_fingerprint:
+            if (previous is not None and _same_path(previous.public_path, public_path)
+                    and (previous.public_fingerprint != public_fingerprint or previous.local_fingerprint != local_fingerprint)):
+                return replace(_file_item(relative, local_path, public_path, "reconcile", "ready", "Both copies match. Record their current version."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
             return replace(_file_item(relative, local_path, public_path, "skip", "current", "Public Open file is current."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
         if previous is None or not _same_path(previous.public_path, public_path):
             return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file is not managed by ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
@@ -995,13 +1013,13 @@ class PublicFolderWorkflowService:
         if preview.blockers:
             status = "blocked"
             next_action = "none"
-        elif conflicts and preview.operation_type == "sync" and any(item.action in {"add", "update"} and item.kind == "file" for item in items):
+        elif conflicts and preview.operation_type == "sync" and any(item.action in {"add", "update", "reconcile"} and item.kind == "file" for item in items):
             status = "partial"
             next_action = "sync"
         elif conflicts:
             status = "conflict"
             next_action = "none"
-        elif any(action in counts and counts[action] for action in ("add", "update", "move", "copy_to_history")):
+        elif any(action in counts and counts[action] for action in ("add", "update", "reconcile", "move", "copy_to_history")):
             status = "ready"
             next_action = preview.operation_type
         else:

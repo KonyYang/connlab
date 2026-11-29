@@ -83,18 +83,18 @@ class PublicFolderWorkflowGateway:
             if self.fingerprint(temporary) != expected_source_fingerprint:
                 raise PublicFolderWorkflowTargetChangedError(f"Local file changed during copy: {source}")
             _require_parents(target, target_parent, backup_path, backup_parent)
-            _rename_no_replace(target, backup_path)
+            _rename_directory_no_replace(target, backup_path)
             try:
                 _require_parents(target, target_parent, backup_path, backup_parent)
                 if not backup_path.is_file() or self.fingerprint(backup_path) != expected_public_fingerprint:
                     raise PublicFolderWorkflowTargetChangedError(f"The public version changed during backup: {target}")
                 _require_unredirected(temporary)
-                _rename_no_replace(temporary, target)
+                _rename_directory_no_replace(temporary, target)
             except (OSError, PublicFolderWorkflowTargetChangedError) as exc:
                 try:
                     _require_parents(target, target_parent, backup_path, backup_parent)
                     # Only a vacant destination may receive the acquired version again.
-                    _rename_no_replace(backup_path, target)
+                    _rename_directory_no_replace(backup_path, target)
                 except (OSError, PublicFolderWorkflowTargetChangedError) as restore_error:
                     raise PublicFolderWorkflowTargetChangedError(
                         f"Update stopped. Check the public file {target} and its retained backup {backup_path}. {exc}"
@@ -117,7 +117,7 @@ class PublicFolderWorkflowGateway:
                 f"Public Closed target already exists: {target}"
             )
         try:
-            _rename_no_replace(source, target)
+            _rename_directory_no_replace(source, target)
         except OSError as exc:
             if exc.errno == errno.EXDEV:
                 raise PublicFolderWorkflowTargetChangedError(
@@ -218,7 +218,7 @@ def _require_parents(target: Path, target_identity, backup: Path, backup_identit
         raise PublicFolderWorkflowTargetChangedError("The target or backup folder changed. Preview the sync again.")
 
 
-def _rename_no_replace(source: Path, target: Path) -> None:
+def _rename_directory_no_replace(source: Path, target: Path) -> None:
     """Move atomically without overwriting or creating a missing parent."""
     if os.name == "nt":
         os.rename(source, target)

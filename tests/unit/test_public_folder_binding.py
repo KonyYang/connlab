@@ -20,7 +20,7 @@ def binding(tmp_path, number="DL-2026-09-002"):
     commits = []
     def save(value):
         state[0] = value
-    value = PublicFolderBinding(repository=SimpleNamespace(get_state=lambda _: state[0], save_state=save),
+    value = PublicFolderBinding(repository=SimpleNamespace(get_state=lambda _: state[0], save_state=save, forget_files=lambda _: None),
         workspaces=SimpleNamespace(get_by_project=lambda _: record),
         year_resolver=SimpleNamespace(resolve=lambda _: SimpleNamespace(year=2026, blockers=[])),
         path_resolver=PublicFolderPathResolver(), public_root=root, commit=lambda: commits.append(state[0].binding_json))

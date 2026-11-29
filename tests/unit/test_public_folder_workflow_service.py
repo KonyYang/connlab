@@ -835,6 +835,9 @@ class _WorkflowRepository:
         self.files[(record.project_id, record.relative_path.as_posix())] = record
         return record
 
+    def forget_files(self, project_id: str) -> None:
+        self.files = {key: rec for key, rec in self.files.items() if key[0] != project_id}
+
     def rebase_files(self, *, project_id: str, old_root: Path, new_root: Path, operation_id: str, updated_at: str) -> None:
         for key, record in list(self.files.items()):
             if key[0] != project_id:
@@ -902,3 +905,33 @@ def test_binding_cannot_authorize_new_file_added_after_operator_preview(tmp_path
     with pytest.raises(PublicFolderWorkflowConflictError):
         service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview.preview_hash, True, True))
     assert not (preview.public_open_path / "unreviewed").exists()
+
+
+def test_converged_managed_file_records_baseline_without_writing_public_file(tmp_path):
+    service, repo, paths = _service(tmp_path)
+    local = paths["local"]
+    (local / "managed").write_bytes(b"initial")
+    preview = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview.preview_hash, True, True))
+    target = preview.public_open_path
+    for folder in (local, target):
+        (folder / "managed").write_bytes(b"matching changes")
+        (folder / "unknown").write_bytes(b"identical unowned bytes")
+
+    current = service.preview_sync("P1")
+    assert current.status == "ready"
+    assert {i.relative_path.name: i.action for i in current.items} == {"managed": "reconcile", "unknown": "skip"}
+    (target / "collision").write_bytes(b"theirs")
+    (local / "collision").write_bytes(b"mine")
+    current = service.preview_sync("P1")
+    assert current.status == "partial"
+    before = (target / "managed").stat()
+    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(current.preview_hash, True))
+    item, = (item for item in result.items if item.relative_path.name == "managed")
+    assert result.status == "partial"
+    assert (item.action, item.status) == ("skip", "current")
+    assert (target / "managed").stat().st_mtime_ns == before.st_mtime_ns
+    assert not (paths["public"] / "Sync backups").exists()
+    assert repo.get_file("P1", Path("unknown")) is None
+    (local / "managed").write_bytes(b"later local change")
+    assert next(i for i in service.preview_sync("P1").items if i.relative_path.name == "managed").action == "update"

@@ -89,14 +89,15 @@ class PublicFolderBinding:
                        public_closed_path=paths.closed_year_path / path.name)
 
     def preview(self, project_id):
+        state = self.repository.get_state(project_id)
         result = dict(project_id=project_id, status="review_required", public_folder_year=None,
+                      has_previous_binding=state.binding_json is not None,
                       full_ltr_number=None, current_path=None, proposed_path=None,
                       candidates=[], can_create=False, blockers=[])
         try:
             workspace, number, paths = self._inputs(project_id)
             result.update(public_folder_year=paths.year, full_ltr_number=number,
                           proposed_path=str(paths.public_open_path))
-            state = self.repository.get_state(project_id)
             saved = None
             try:
                 saved = self._read(state)
@@ -161,9 +162,15 @@ class PublicFolderBinding:
         binding = dict(version=1, project_id=project_id, full_ltr_number=number,
                        root=str(paths.public_root), year=paths.year, location="open", path=str(target),
                        identity=identity, year_identity=file_identity(paths.open_year_path))
-        if (previous and previous.get("project_id") == project_id
-                and previous.get("full_ltr_number") == number and previous.get("identity") == identity
-                and previous.get("path") != str(target)):
+        same_folder = (previous and not previous.get("requires_review") and candidate_id != "create"
+                       and previous.get("location") == "open" and previous.get("project_id") == project_id
+                       and previous.get("full_ltr_number") == number and previous.get("identity") == identity
+                       and previous.get("root") == str(paths.public_root) and previous.get("year") == paths.year
+                       and previous.get("year_identity") == binding["year_identity"])
+        if not same_folder:
+            # A path or imported record cannot grant write authority over a different directory.
+            self.repository.forget_files(project_id)
+        elif previous["path"] != str(target):
             self.repository.rebase_files(project_id=project_id, old_root=Path(previous["path"]),
                 new_root=target, operation_id=uuid4().hex, updated_at=datetime.now(UTC).isoformat())
         self.repository.save_state(replace(state, binding_json=json.dumps(binding, ensure_ascii=False)))
