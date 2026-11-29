@@ -6,10 +6,11 @@ import type {
   RequestMaterialPreview,
 } from "../../api/client";
 import { UiIcon } from "../../components/common/UiIcon";
-import type {
-  ProjectFolderTaskActionTarget,
-  ProjectFolderTaskKey,
-  ProjectFolderTaskRow,
+import {
+  PUBLIC_FOLDER_SYNC_LABEL,
+  type ProjectFolderTaskActionTarget,
+  type ProjectFolderTaskKey,
+  type ProjectFolderTaskRow,
 } from "./projectFolderTaskSelectors";
 
 export type ProjectFolderHeaderAction = {
@@ -151,6 +152,7 @@ function FolderOperation({
   );
   const blocker = readonlyBlocksAction ? readonlyReason ?? null : task.blockers[0] ?? null;
   const disabled = Boolean(readonlyBlocksAction || !task.actionTarget);
+  const isSync = task.operation === "sync";
   function activateTaskAction(): void {
     if (!disabled && task.actionTarget) {
       onTaskAction?.(task.actionTarget);
@@ -159,13 +161,15 @@ function FolderOperation({
 
   return (
     <article className={task.operation === "sync" ? "runtime-console-folder-operation is-public-sync" : "runtime-console-folder-operation"}>
-      {task.operation === "sync" ? null : task.actionLabel ? (
+      {task.actionLabel ? (
         <button
           className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
           type="button"
-          aria-label={task.actionLabel}
-          disabled={disabled}
-          title={blocker ?? undefined}
+          aria-label={isSync ? PUBLIC_FOLDER_SYNC_LABEL : task.actionLabel}
+          aria-description={isSync ? blocker ?? undefined : undefined}
+          aria-busy={isSync && task.confirmationBusy ? true : undefined}
+          disabled={disabled || (isSync && task.confirming)}
+          title={isSync ? PUBLIC_FOLDER_SYNC_LABEL : blocker ?? undefined}
           onClick={activateTaskAction}
         >
           <UiIcon name={task.iconName} />
@@ -178,10 +182,6 @@ function FolderOperation({
       <div className="runtime-console-folder-operation-copy">
         <div className="runtime-console-folder-operation-title">
           <h3>{task.title}</h3>
-          {task.operation === "sync" && !task.confirming ? (
-            <button className="runtime-console-folder-header-action" type="button" title={blocker ?? undefined}
-              disabled={disabled} onClick={activateTaskAction}>{task.actionLabel}</button>
-          ) : null}
           {task.operation === "sync" ? (
             <button
               className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"

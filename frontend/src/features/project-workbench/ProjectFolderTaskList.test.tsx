@@ -14,7 +14,10 @@ describe("ProjectFolderTaskList", () => {
     render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], showOpenPublicFolder: true }]} onTaskAction={onTaskAction} />);
     const button = screen.getByRole("button", { name: "Open public folder" });
     expect(button.getAttribute("title")).toBe("Open public folder");
-    expect(screen.getByRole("button", { name: "同步到公共目录" }).textContent).toBe("同步到公共目录");
+    const sync = screen.getByRole("button", { name: "同步到公共目录" });
+    expect(sync.getAttribute("title")).toBe("同步到公共目录");
+    expect(sync.textContent).toBe("");
+    expect(sync.querySelector("svg")).toBeTruthy();
     await userEvent.setup().click(button);
     expect(onTaskAction).toHaveBeenCalledWith("public_project_folder_open");
   });
@@ -29,13 +32,16 @@ describe("ProjectFolderTaskList", () => {
     expect(screen.getAllByText(message)).toHaveLength(1);
     expect(screen.getByRole("alert").textContent).toBe(message);
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-    await userEvent.setup().click(screen.getByRole("button", { name: "同步到公共目录" }));
+    const retry = screen.getByRole("button", { name: "同步到公共目录" });
+    expect(retry.getAttribute("title")).toBe("同步到公共目录");
+    await userEvent.setup().click(retry);
     expect(onTaskAction).toHaveBeenCalledWith(tasks[1].actionTarget);
   });
   it("shows all conflict details and the existing-folder confirmation", () => {
     render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], confirming: true, operation: "sync", confirmLabel: "Confirm folder and sync", detailMessages: ["Existing folder: P1", "Skip a", "Skip b", "Skip c"] }]} />);
     expect(screen.getByText("Existing folder: P1")).toBeTruthy();
     expect(screen.getByText("Skip c")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "同步到公共目录" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Confirm folder and sync" })).toBeTruthy();
   });
 
@@ -196,9 +202,9 @@ describe("ProjectFolderTaskList", () => {
     expect((screen.getByRole("button", { name: "Open" }) as HTMLButtonElement).disabled).toBe(
       false
     );
-    expect(screen.getByRole("button", { name: "同步到公共目录" }).getAttribute("title")).toBe(
-      "Activate project before editing is restored."
-    );
+    const sync = screen.getByRole("button", { name: "同步到公共目录" });
+    expect(sync.getAttribute("title")).toBe("同步到公共目录");
+    expect(sync.getAttribute("aria-description")).toBe("Activate project before editing is restored.");
   });
 
   it("disables public folder operations when the project folder is unavailable", () => {
@@ -224,7 +230,8 @@ describe("ProjectFolderTaskList", () => {
     for (const label of ["Open", "同步到公共目录", "Submit", "Pull"]) {
       const button = screen.getByRole("button", { name: label }) as HTMLButtonElement;
       expect(button.disabled).toBe(true);
-      expect(button.getAttribute("title")).toBe("Project folder is not available yet.");
+      const reason = label === "同步到公共目录" ? "aria-description" : "title";
+      expect(button.getAttribute(reason)).toBe("Project folder is not available yet.");
     }
     expect(screen.queryByRole("checkbox", { name: "Auto sync public working copy" })).toBeNull();
   });
