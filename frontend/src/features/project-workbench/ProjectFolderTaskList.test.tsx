@@ -14,7 +14,10 @@ describe("ProjectFolderTaskList", () => {
     render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], showOpenPublicFolder: true }]} onTaskAction={onTaskAction} />);
     const button = screen.getByRole("button", { name: "Open public folder" });
     expect(button.getAttribute("title")).toBe("Open public folder");
-    expect(screen.getByRole("button", { name: "同步到公共目录" }).textContent).toBe("同步到公共目录");
+    const sync = screen.getByRole("button", { name: "同步到公共目录" });
+    expect(sync.getAttribute("title")).toBe("同步到公共目录");
+    expect(sync.textContent).toBe("");
+    expect(sync.querySelector("svg")).toBeTruthy();
     await userEvent.setup().click(button);
     expect(onTaskAction).toHaveBeenCalledWith("public_project_folder_open");
   });
@@ -36,6 +39,7 @@ describe("ProjectFolderTaskList", () => {
     render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], confirming: true, operation: "sync", confirmLabel: "Confirm folder and sync", detailMessages: ["Existing folder: P1", "Skip a", "Skip b", "Skip c"] }]} />);
     expect(screen.getByText("Existing folder: P1")).toBeTruthy();
     expect(screen.getByText("Skip c")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "同步到公共目录" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Confirm folder and sync" })).toBeTruthy();
   });
 

@@ -159,13 +159,13 @@ function FolderOperation({
 
   return (
     <article className={task.operation === "sync" ? "runtime-console-folder-operation is-public-sync" : "runtime-console-folder-operation"}>
-      {task.operation === "sync" ? null : task.actionLabel ? (
+      {task.actionLabel ? (
         <button
           className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
           type="button"
           aria-label={task.actionLabel}
-          disabled={disabled}
-          title={blocker ?? undefined}
+          disabled={disabled || (task.operation === "sync" && task.confirming)}
+          title={blocker ?? (task.operation === "sync" ? task.actionLabel : undefined)}
           onClick={activateTaskAction}
         >
           <UiIcon name={task.iconName} />
@@ -178,10 +178,6 @@ function FolderOperation({
       <div className="runtime-console-folder-operation-copy">
         <div className="runtime-console-folder-operation-title">
           <h3>{task.title}</h3>
-          {task.operation === "sync" && !task.confirming ? (
-            <button className="runtime-console-folder-header-action" type="button" title={blocker ?? undefined}
-              disabled={disabled} onClick={activateTaskAction}>{task.actionLabel}</button>
-          ) : null}
           {task.operation === "sync" ? (
             <button
               className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"

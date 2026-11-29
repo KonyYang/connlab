@@ -4034,7 +4034,7 @@
 }
 
 .runtime-console-folder-operation.is-public-sync {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
 }
 
 .is-public-sync .runtime-console-folder-operation-title {
@@ -4042,7 +4042,7 @@
 }
 
 .is-public-sync .runtime-console-folder-operation-controls {
-  grid-column: 1;
+  grid-column: 2;
   justify-content: flex-start;
 }
 
