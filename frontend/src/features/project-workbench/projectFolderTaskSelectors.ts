@@ -10,6 +10,8 @@ import type {
 import type { WorkbenchVersionStatus } from "./projectWorkbenchVersionSelectors";
 import type { ProjectRuntimeConsoleModel } from "./useProjectRuntimeConsoleModel";
 
+export const PUBLIC_FOLDER_SYNC_LABEL = "同步到公共目录";
+
 export type ProjectFolderTaskKey =
   | "project_folder"
   | "public_working_copy"
@@ -230,7 +232,7 @@ function workflowDefinition(operation: PublicFolderWorkflowOperationType): {
       iconName: "cloud-sync",
       statusLabel: "Sync",
       summary: "",
-      actionLabel: "同步到公共目录",
+      actionLabel: PUBLIC_FOLDER_SYNC_LABEL,
       busyLabel: "正在同步…",
       confirmLabel: "确认同步",
       actionTarget: "public_folder_workflow_sync",
