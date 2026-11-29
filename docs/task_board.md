@@ -980,11 +980,11 @@
     },
     "TASK_BASIC_INFO_RESULTS_FORMAT_20261129": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\basic-info-results-format-20261129",
       "branch": "codex/basic-info-results-format-20261129",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "ba1f79b6fb6aca3d41c9cccd64b8762a6bb41acf",
       "task": {
         "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
         "summary": "Place the request results format beside sample disposition and narrow the copy recipients field",
@@ -1003,9 +1003,53 @@
         "risk_reasons": [],
         "activation_head": "c4733117f3aad5f842bd76c76a1282d6158c425e",
         "started_at": "2026-11-29T12:15:23.018350Z",
-        "updated_at": "2026-11-29T12:19:57.659219Z",
+        "updated_at": "2026-11-29T12:25:07.066163Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
+          "subject": "c5958a96d2f2048e7c02e9dedb46986adab0d000",
+          "summary": "Use the project request results format beside disposition and keep the compact copy recipients area multiline.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-basic-information/basicInformationFieldConfig.ts",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.tsx",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
+            "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
+            "frontend/src/workbench.css",
+            "backend/application/project_basic_information_source.py",
+            "tests/unit/test_project_basic_information_service.py"
+          ],
+          "validation": [
+            {
+              "name": "47 parser, Basic Information service, persistence and API tests passed.",
+              "status": "passed"
+            },
+            {
+              "name": "58 Basic Information UI tests passed; production frontend build passed.",
+              "status": "passed"
+            },
+            {
+              "name": "Original BK500 application checked through a hash-verified copy. Edge fixture screenshots and bounding boxes at 390, 625 and 1280 px saved in retained_archives/basic-info-results-format-20261129.",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed all seven changes. Confirmed format wins over source, missing format stays unselected, and neighboring labels and multiline control were checked in Edge."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "c5958a96d2f2048e7c02e9dedb46986adab0d000",
+            "primary_before": "24da94ebb063fefe86b6d8ce8bea50f602b2571b",
+            "integrated_head": "ba1f79b6fb6aca3d41c9cccd64b8762a6bb41acf",
+            "recovered": false
+          }
+        }
       }
     }
   }
