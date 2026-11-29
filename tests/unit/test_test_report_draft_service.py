@@ -55,7 +55,7 @@ def test_generates_report_model_from_confirmed_basic_information_and_active_matr
     assert report.finish_test_date == "2026-07-16"
     assert report.generated_on == date(2026, 7, 20)
     assert report.description_part_number == "10179696-0001LF"
-    assert report.requestor == "MP Cao"
+    assert report.requestor == "mp.cao@example.test"
     assert report.project_leader == "Even Yang"
     assert [row.product_name for row in report.sample_rows] == ["Pin", "Socket"]
     assert [row.lubricant for row in report.sample_rows] == ["No", "Yes"]
@@ -260,6 +260,7 @@ def _basic_information() -> ConfirmedBasicInformationSnapshot:
             "finish_test_date": "2026-07-15",
             "description_pn": "10179696-0001LF",
             "requested_by": "MP Cao",
+            "requestor_email": "mp.cao@example.test",
             "project_leader": "Even Yang",
         },
         source_signature='{"source":"confirmed"}',

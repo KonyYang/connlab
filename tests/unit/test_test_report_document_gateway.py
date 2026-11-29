@@ -75,7 +75,7 @@ def test_generates_e3707_draft_without_mutating_approved_template(tmp_path: Path
     ]
     assert any("DL-2026-05-011" in text for text in headers)
     assert all("WW-XXXX-YY-ZZZ" not in text for text in headers)
-    assert any("MP Cao" in text for text in headers)
+    assert document.sections[0].first_page_header.tables[0].cell(1, 0).text == "mp.cao@example.test"
     assert any("Even Yang" in text for text in headers)
     assert any("Coolpower HDF qualification testing" in text for text in headers)
     assert any("05/Dec/2025 to 03/Mar/2026" in text for text in headers)
@@ -1529,7 +1529,7 @@ def _report() -> TestReportDraftData:
         start_test_date="2025-12-05",
         finish_test_date="2026-03-03",
         description_part_number="10179696-0001LF",
-        requestor="MP Cao",
+        requestor="mp.cao@example.test",
         project_leader="Even Yang",
         confirmed_matrix_id="cmv-1",
         groups=(group1, group2),
