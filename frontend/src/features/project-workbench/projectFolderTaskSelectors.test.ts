@@ -15,8 +15,8 @@ describe("deriveProjectFolderTasks", () => {
     expect(deriveProjectFolderTasks({ ...input, publicFolderWorkflowContext: context })[1].showOpenPublicFolder).toBe(true);
   });
   it("shows only the first missing directory on its own operation", () => {
-    const first = "Required public directory is missing or not a folder: D:/PublicProject/Open projects. Check or create it manually.";
-    const second = "Required public directory is missing or not a folder: D:/PublicProject/Open projects/2026. Check or create it manually.";
+    const first = "Required public directory is missing or not a folder: D:/PublicProject/Open. Check or create it manually.";
+    const second = "Required public directory is missing or not a folder: D:/PublicProject/Open/2026. Check or create it manually.";
     const input = readyInput();
     const tasks = deriveProjectFolderTasks({ ...input,
       publicFolderWorkflowPreviews: { sync: { operation_type: "sync", status: "blocked", blockers: [first, second], conflicts: [], warnings: [], items: [], required_confirmations: [] } as never, submit: null, pull: null },

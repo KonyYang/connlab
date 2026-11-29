@@ -499,7 +499,9 @@ Do not use a dated snapshot as a substitute for the code.
   reconfirmed. Submit commits a move intent first; a restarted confirmation may finish metadata only
   when the exact Closed directory identity proves the same move.
   Workbench **同步到公共目录** previews the first association, then copies files into the confirmed Open
-  folder. Subsequent manual syncs copy new files. A local-only edit to a previously copied file requires
+  folder under `<public root>/Open/<year>`. Approval submission moves that folder to
+  `<public root>/Closed/<year>`, where approved files are read. Subsequent manual syncs copy new files.
+  A local-only edit to a previously copied file requires
   explicit approval to archive its public version under `Sync backups` before updating it. A public edit,
   a missing previously copied file, or a differing file with no prior sync record needs manual review.
   Other eligible files can still be copied. The result lists conflicting paths and backup locations.

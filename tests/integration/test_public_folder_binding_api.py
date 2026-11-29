@@ -54,7 +54,7 @@ def test_binding_confirmation_cannot_approve_raw_or_stale_path(tmp_path):
         outside = tmp_path / "outside"
         denied = client.post(prefix + "/confirm", json={"expected_context": preview["expected_context"], "candidate_id": str(outside)})
         assert denied.status_code == 409 and not outside.exists()
-        candidate = public / "Open projects" / "2026" / "DL-2026-09-002A Old description"
+        candidate = public / "Open" / "2026" / "DL-2026-09-002A Old description"
         candidate.mkdir()
         stale = client.post(prefix + "/confirm", json={"expected_context": preview["expected_context"], "candidate_id": "create"})
         assert stale.status_code == 409
@@ -67,7 +67,7 @@ def test_submit_restart_recovers_only_proven_closed_directory_metadata(tmp_path,
     with fixture["prepared"](tmp_path) as (client, sessions, _, public):
         local = Path(fixture["create"](client)["official_project_folder_path"])
         (local / "record.txt").write_bytes(b"retained result")
-        (public / "Closed projects" / "2026").mkdir(parents=True)
+        (public / "Closed" / "2026").mkdir(parents=True)
         monkeypatch.setattr(deps, "get_official_project_folder_check_service", lambda *_: SimpleNamespace(
             preview=lambda _: SimpleNamespace(status="complete", blockers=())))
         prefix = "/api/projects/P1/public-folder-workflow"
@@ -84,7 +84,7 @@ def test_submit_restart_recovers_only_proven_closed_directory_metadata(tmp_path,
         assert not submit["blockers"], submit
         with pytest.raises(RuntimeError, match="after public move"):
             client.post(prefix + "/submit/execute", json={"preview_hash": submit["preview_hash"], "confirmed": True})
-        closed = public / "Closed projects" / "2026" / local.name
+        closed = public / "Closed" / "2026" / local.name
         assert (closed / "record.txt").read_bytes() == b"retained result"
         with sessions() as fresh:
             retained = json.loads(deps.PublicFolderWorkflowRepository(fresh).get_state("P1").binding_json)
@@ -101,7 +101,7 @@ def test_submit_restart_recovers_only_proven_closed_directory_metadata(tmp_path,
             assert saved.sync_locked
             assert json.loads(saved.binding_json)["path"] == str(closed)
             assert "pending_submit" not in json.loads(saved.binding_json)
-        assert not (public / "Open projects" / "2026" / local.name).exists()
+        assert not (public / "Open" / "2026" / local.name).exists()
 
 
 def test_invalid_saved_association_keeps_rebinding_reachable_without_open_authority(tmp_path):
@@ -112,7 +112,7 @@ def test_invalid_saved_association_keeps_rebinding_reachable_without_open_author
         preview = client.post(prefix + "/sync/preview").json()
         result = client.post(prefix + "/sync/execute", json={"preview_hash": preview["preview_hash"], "confirmed": True, "confirm_directory_creation": True})
         assert result.status_code == 200, result.text
-        original = public / "Open projects" / "2026" / local.name
+        original = public / "Open" / "2026" / local.name
         changed = original.with_name("DL-2026-09-002A Manual new description")
         original.rename(changed)
         context = client.get(prefix + "/context").json()

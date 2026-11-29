@@ -378,7 +378,7 @@ class PublicFolderWorkflowService:
         if paths:
             try:
                 trusted = self.bindings.verified(project_id, paths)
-                public_available = trusted.public_open_path.is_dir()
+                public_available = not state.sync_locked and trusted.public_open_path.is_dir()
             except (ValueError, OSError):
                 pass
         local_official_folder_path = workspace.official_folder_path if workspace else None
@@ -856,6 +856,8 @@ class PublicFolderWorkflowService:
         blockers = list(year.blockers)
         if not self._workspace_available(workspace):
             blockers.append("Create local project folder before public folder workflow.")
+        if operation_type == "submit" and state.sync_locked:
+            blockers.append("Approval is complete. Use the approved folder to retrieve this package.")
         if operation_type == "sync" and state.sync_locked:
             blockers.append("Sync is locked after Submit.")
         if operation_type == "sync" and state.binding_json and self.bindings._read(state).get("pending_submit"):
@@ -1061,7 +1063,8 @@ class PublicFolderWorkflowService:
                 check_open=check_open,
                 check_closed=check_closed,
             )
-            if not self._repository.get_state(workspace.project_id).binding_json:
+            state = self._repository.get_state(workspace.project_id)
+            if not state.binding_json and not state.sync_locked:
                 if check_open:
                     reviewed = self.bindings.preview(workspace.project_id)
                     if reviewed["blockers"]:

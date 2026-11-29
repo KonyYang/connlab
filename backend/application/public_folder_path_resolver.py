@@ -51,8 +51,8 @@ class PublicFolderPathResolver:
             raise PublicFolderPathError("Project folder name is unavailable.")
 
         root = public_root.resolve()
-        open_year = root / "Open projects" / str(year)
-        closed_year = root / "Closed projects" / str(year)
+        open_year = root / "Open" / str(year)
+        closed_year = root / "Closed" / str(year)
         public_open = open_year / name
         public_closed = closed_year / name
         candidates = ((open_year, public_open) if check_open else ()) + (

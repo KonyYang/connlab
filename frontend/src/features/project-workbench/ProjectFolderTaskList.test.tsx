@@ -23,7 +23,7 @@ describe("ProjectFolderTaskList", () => {
     expect((screen.getByRole("button", { name: "Open public folder" }) as HTMLButtonElement).disabled).toBe(true);
   });
   it("shows a missing directory once and retries through the sync action", async () => {
-    const message = "Required public directory is missing or not a folder: D:/PublicProject/Open projects. Check or create it manually.";
+    const message = "Required public directory is missing or not a folder: D:/PublicProject/Open. Check or create it manually.";
     const onTaskAction = vi.fn();
     render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], blockers: [message], detailMessages: [message] }]} onTaskAction={onTaskAction} />);
     expect(screen.getAllByText(message)).toHaveLength(1);

@@ -12,7 +12,7 @@ from backend.application.public_folder_workflow_service import PublicFolderWorkf
 
 def binding(tmp_path, number="DL-2026-09-002"):
     root = tmp_path / "public"
-    year = root / "Open projects" / "2026"
+    year = root / "Open" / "2026"
     year.mkdir(parents=True)
     record = SimpleNamespace(project_id="P1", dl_number=number,
                              official_folder_path=tmp_path / (number + " Product"))
@@ -113,8 +113,8 @@ def test_changed_config_requires_review_no_automatic_new_folder(tmp_path):
     value.confirm("P1", p["expected_context"], "create")
     original = json.loads(state[0].binding_json)["path"]
     other = tmp_path / "other"
-    (other / "Open projects" / "2026").mkdir(parents=True)
+    (other / "Open" / "2026").mkdir(parents=True)
     value.root = other
     preview = value.preview("P1")
     assert preview["status"] == "review_required" and preview["current_path"] == original
-    assert not (other / "Open projects" / "2026" / record.official_folder_path.name).exists()
+    assert not (other / "Open" / "2026" / record.official_folder_path.name).exists()

@@ -56,16 +56,16 @@ def test_context_reports_public_project_folder_availability(tmp_path: Path) -> N
 def test_public_paths_use_company_directory_names(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path, existing_years=False)
     context = service.context("P1")
-    assert context.public_open_path == paths["public"] / "Open projects" / "2026" / paths["local"].name
-    assert context.public_closed_path == paths["public"] / "Closed projects" / "2026" / paths["local"].name
+    assert context.public_open_path == paths["public"] / "Open" / "2026" / paths["local"].name
+    assert context.public_closed_path == paths["public"] / "Closed" / "2026" / paths["local"].name
 
 
 def test_sync_requires_existing_open_year_and_reports_missing_path(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path, existing_years=False)
     (paths["local"] / "file.txt").write_text("data", encoding="utf-8")
-    (paths["public"] / "Open projects").mkdir()
+    (paths["public"] / "Open").mkdir()
     preview = service.preview_sync("P1")
-    missing = paths["public"] / "Open projects" / "2026"
+    missing = paths["public"] / "Open" / "2026"
     assert preview.status == "blocked"
     assert any(str(missing) in message and "create" in message.lower() for message in preview.blockers)
     with pytest.raises(PublicFolderWorkflowBlockedError):
@@ -77,7 +77,7 @@ def test_sync_requires_existing_open_year_and_reports_missing_path(tmp_path: Pat
 
 def test_sync_only_needs_open_year_and_requires_creation_confirmation(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path, existing_years=False)
-    (paths["public"] / "Open projects" / "2026").mkdir(parents=True)
+    (paths["public"] / "Open" / "2026").mkdir(parents=True)
     (paths["local"] / "nested").mkdir()
     (paths["local"] / "nested" / "file.txt").write_text("data", encoding="utf-8")
     preview = service.preview_sync("P1")
@@ -93,13 +93,13 @@ def test_sync_only_needs_open_year_and_requires_creation_confirmation(tmp_path: 
     ))
     assert result.status == "completed"
     assert (preview.public_open_path / "nested" / "file.txt").read_text(encoding="utf-8") == "data"
-    assert not (paths["public"] / "Closed projects").exists()
+    assert not (paths["public"] / "Closed").exists()
 
 
 def test_sync_ignores_unusable_closed_location(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path, existing_years=False)
-    (paths["public"] / "Open projects" / "2026").mkdir(parents=True)
-    closed = paths["public"] / "Closed projects"
+    (paths["public"] / "Open" / "2026").mkdir(parents=True)
+    closed = paths["public"] / "Closed"
     closed.write_text("not a directory", encoding="utf-8")
     (paths["local"] / "file.txt").write_text("data", encoding="utf-8")
     assert not service.context("P1").blockers
@@ -114,13 +114,13 @@ def test_sync_ignores_unusable_closed_location(tmp_path: Path) -> None:
 
 def test_submit_requires_closed_year_but_does_not_create_it(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path, existing_years=False)
-    (paths["public"] / "Open projects" / "2026").mkdir(parents=True)
+    (paths["public"] / "Open" / "2026").mkdir(parents=True)
     (paths["local"] / "file.txt").write_text("data", encoding="utf-8")
     sync = service.preview_sync("P1")
     service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
         preview_hash=sync.preview_hash, confirmed=True, confirm_directory_creation=True,
     ))
-    closed = paths["public"] / "Closed projects"
+    closed = paths["public"] / "Closed"
     preview = service.preview_submit("P1")
     assert preview.status == "blocked"
     assert any(str(closed) in message and "create" in message.lower() for message in preview.blockers)
@@ -136,7 +136,7 @@ def test_missing_year_directory_after_preview_is_never_recreated(tmp_path: Path)
     service, _, paths = _service(tmp_path)
     (paths["local"] / "file.txt").write_text("data", encoding="utf-8")
     preview = service.preview_sync("P1")
-    year = paths["public"] / "Open projects" / "2026"
+    year = paths["public"] / "Open" / "2026"
     year.rename(year.with_name("removed-year"))
     with pytest.raises(PublicFolderWorkflowBlockedError, match="create it manually") as exc:
         service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
@@ -151,7 +151,7 @@ def test_missing_year_can_be_created_manually_before_retry(tmp_path: Path) -> No
     (paths["local"] / "file.txt").write_text("data", encoding="utf-8")
     first = service.preview_sync("P1")
     assert first.status == "blocked"
-    year = paths["public"] / "Open projects" / "2026"
+    year = paths["public"] / "Open" / "2026"
     year.mkdir(parents=True)
     retry = service.preview_sync("P1")
     assert retry.status == "ready"
@@ -166,7 +166,7 @@ def test_year_removed_after_execute_preview_reports_path_without_recreating(tmp_
     service, _, paths = _service(tmp_path)
     (paths["local"] / "file.txt").write_text("data", encoding="utf-8")
     preview = service.preview_sync("P1")
-    year = paths["public"] / "Open projects" / "2026"
+    year = paths["public"] / "Open" / "2026"
     original = service.preview_sync
     def remove_year_after_preview(project_id):
         fresh = original(project_id)
@@ -186,7 +186,7 @@ def test_public_year_removed_during_file_copy_is_not_recreated(tmp_path: Path, m
     (paths["local"] / "file.txt").write_text("data", encoding="utf-8")
     preview = service.preview_sync("P1")
     original = PublicFolderWorkflowGateway.copy_new_file
-    year = paths["public"] / "Open projects" / "2026"
+    year = paths["public"] / "Open" / "2026"
     def remove_year(gateway, source, target, **kwargs):
         year.rename(year.with_name("removed-year"))
         return original(gateway, source, target, **kwargs)
@@ -207,7 +207,7 @@ def test_closed_year_removed_during_submit_is_not_recreated(tmp_path: Path, monk
         preview_hash=sync.preview_hash, confirmed=True, confirm_directory_creation=True,
     ))
     preview = service.preview_submit("P1")
-    year = paths["public"] / "Closed projects" / "2026"
+    year = paths["public"] / "Closed" / "2026"
     original = PublicFolderWorkflowGateway.move_directory_no_overwrite
     def remove_year(gateway, source, target):
         year.rename(year.with_name("removed-year"))
@@ -224,7 +224,7 @@ def test_closed_year_removed_during_submit_is_not_recreated(tmp_path: Path, monk
 
 def test_public_root_name_occupied_by_file_blocks_with_path(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path, existing_years=False)
-    open_root = paths["public"] / "Open projects"
+    open_root = paths["public"] / "Open"
     open_root.write_text("not a directory", encoding="utf-8")
     preview = service.preview_sync("P1")
     assert preview.status == "blocked"
@@ -234,7 +234,7 @@ def test_public_root_name_occupied_by_file_blocks_with_path(tmp_path: Path) -> N
 
 def test_public_year_occupied_by_file_blocks_with_path(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path, existing_years=False)
-    year = paths["public"] / "Open projects" / "2026"
+    year = paths["public"] / "Open" / "2026"
     year.parent.mkdir()
     year.write_text("not a directory", encoding="utf-8")
     preview = service.preview_sync("P1")
@@ -245,7 +245,7 @@ def test_public_year_occupied_by_file_blocks_with_path(tmp_path: Path) -> None:
 
 def test_pull_does_not_require_open_directory(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path, existing_years=False)
-    closed = paths["public"] / "Closed projects" / "2026" / paths["local"].name
+    closed = paths["public"] / "Closed" / "2026" / paths["local"].name
     closed.mkdir(parents=True)
     (closed / "approved.txt").write_text("approved", encoding="utf-8")
     preview = service.preview_pull("P1")
@@ -254,20 +254,20 @@ def test_pull_does_not_require_open_directory(tmp_path: Path) -> None:
         preview_hash=preview.preview_hash, confirmed=True,
     ))
     assert result.status == "completed"
-    assert not (paths["public"] / "Open projects").exists()
+    assert not (paths["public"] / "Open").exists()
 
 
 def test_legacy_path_record_never_authorizes_replacing_new_target(tmp_path: Path) -> None:
     service, repository, paths = _service(tmp_path)
     local = paths["local"] / "file.txt"
     local.write_text("new version", encoding="utf-8")
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name / "file.txt"
+    target = paths["public"] / "Open" / "2026" / paths["local"].name / "file.txt"
     target.parent.mkdir(parents=True)
     target.write_text("old version", encoding="utf-8")
     fingerprint = PublicFolderWorkflowGateway().fingerprint(target)
     repository.save_file(PublicFolderWorkflowFileRecord(
         project_id="P1", relative_path=Path("file.txt"),
-        public_path=paths["public"] / "Open" / "2026" / paths["local"].name / "file.txt",
+        public_path=paths["public"] / "Open projects" / "2026" / paths["local"].name / "file.txt",
         local_fingerprint=fingerprint, public_fingerprint=fingerprint,
         updated_at="2026-01-01", operation_id="legacy",
     ))
@@ -282,8 +282,8 @@ def test_sync_leaves_legacy_directories_untouched(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path)
     local = paths["local"] / "file.txt"
     local.write_text("current", encoding="utf-8")
-    old_open = paths["public"] / "Open" / "2026" / paths["local"].name
-    old_closed = paths["public"] / "Closed" / "2026" / paths["local"].name
+    old_open = paths["public"] / "Open projects" / "2026" / paths["local"].name
+    old_closed = paths["public"] / "Closed projects" / "2026" / paths["local"].name
     for folder in (old_open, old_closed):
         folder.mkdir(parents=True)
         (folder / "file.txt").write_text("legacy", encoding="utf-8")
@@ -291,7 +291,7 @@ def test_sync_leaves_legacy_directories_untouched(tmp_path: Path) -> None:
     service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
         preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True,
     ))
-    assert (paths["public"] / "Open projects" / "2026" / paths["local"].name / "file.txt").read_text(encoding="utf-8") == "current"
+    assert (paths["public"] / "Open" / "2026" / paths["local"].name / "file.txt").read_text(encoding="utf-8") == "current"
     assert (old_open / "file.txt").read_text(encoding="utf-8") == "legacy"
     assert (old_closed / "file.txt").read_text(encoding="utf-8") == "legacy"
 
@@ -322,7 +322,7 @@ def test_sync_execute_copies_to_open_and_records_operation(tmp_path: Path) -> No
         ),
     )
 
-    copied = paths["public"] / "Open projects" / "2026" / paths["local"].name / "Submitted Material" / "app.docx"
+    copied = paths["public"] / "Open" / "2026" / paths["local"].name / "Submitted Material" / "app.docx"
     assert result.status == "completed"
     assert result.counts["directory_add"] == 2  # Project root and Submitted Material.
     assert copied.read_text(encoding="utf-8") == "v1"
@@ -334,7 +334,7 @@ def test_partial_sync_skips_conflict_and_preserves_colleague_files(tmp_path: Pat
     service, repository, paths = _service(tmp_path)
     (paths["local"] / "conflict.txt").write_text("local", encoding="utf-8")
     (paths["local"] / "new.txt").write_text("new", encoding="utf-8")
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name
+    target = paths["public"] / "Open" / "2026" / paths["local"].name
     target.mkdir(parents=True)
     (target / "conflict.txt").write_text("colleague", encoding="utf-8")
     (target / "extra.txt").write_text("extra", encoding="utf-8")
@@ -359,7 +359,7 @@ def test_conflicting_directory_skips_entire_subtree_but_copies_other_files(tmp_p
     (paths["local"] / "blocked").mkdir()
     (paths["local"] / "blocked" / "nested.txt").write_text("nested", encoding="utf-8")
     (paths["local"] / "good.txt").write_text("good", encoding="utf-8")
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name
+    target = paths["public"] / "Open" / "2026" / paths["local"].name
     target.mkdir(parents=True)
     (target / "blocked").write_text("colleague", encoding="utf-8")
     preview = service.preview_sync("P1")
@@ -378,7 +378,7 @@ def test_preview_rejects_file_content_changes_even_if_action_is_unchanged(tmp_pa
     source.write_text("changed", encoding="utf-8")
     with pytest.raises(PublicFolderWorkflowConflictError, match="stale"):
         service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True))
-    assert not (paths["public"] / "Open projects" / "2026" / paths["local"].name / "new.txt").exists()
+    assert not (paths["public"] / "Open" / "2026" / paths["local"].name / "new.txt").exists()
 
 
 def test_managed_existing_file_update_is_skipped_without_overwriting(tmp_path: Path) -> None:
@@ -391,7 +391,7 @@ def test_managed_existing_file_update_is_skipped_without_overwriting(tmp_path: P
     (paths["local"] / "new.txt").write_text("new", encoding="utf-8")
     preview = service.preview_sync("P1")
     result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True))
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name
+    target = paths["public"] / "Open" / "2026" / paths["local"].name
     assert result.status == "partial"
     assert (target / "old.txt").read_text(encoding="utf-8") == "first"
     assert (target / "new.txt").read_text(encoding="utf-8") == "new"
@@ -405,7 +405,7 @@ def test_empty_conflicting_directory_is_reported(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path)
     (paths["local"] / "empty").mkdir()
     (paths["local"] / "new.txt").write_text("new", encoding="utf-8")
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name
+    target = paths["public"] / "Open" / "2026" / paths["local"].name
     target.mkdir(parents=True)
     (target / "empty").write_text("colleague", encoding="utf-8")
     preview = service.preview_sync("P1")
@@ -443,7 +443,7 @@ def test_new_target_appearing_during_sync_is_skipped_and_other_files_continue(tm
         return original(gateway, source, target, **kwargs)
     monkeypatch.setattr(PublicFolderWorkflowGateway, "copy_new_file", competing_copy)
     result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True))
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name
+    target = paths["public"] / "Open" / "2026" / paths["local"].name
     assert result.status == "partial"
     assert result.counts["add"] == 1 and result.counts["conflict"] == 1
     assert (target / "a.txt").read_text(encoding="utf-8") == "colleague a"
@@ -466,7 +466,7 @@ def test_completed_copy_is_reported_if_post_sync_refresh_fails(tmp_path: Path, m
         return original(gateway, root)
     monkeypatch.setattr(PublicFolderWorkflowGateway, "list_files", fail_refresh)
     result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True))
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name / "file.txt"
+    target = paths["public"] / "Open" / "2026" / paths["local"].name / "file.txt"
     assert target.read_text(encoding="utf-8") == "data"
     assert result.status == "partial" and result.counts["add"] == 1
     assert any("Unable to refresh" in error for error in result.errors)
@@ -477,7 +477,7 @@ def test_execute_rejects_stale_preview_hash(tmp_path: Path) -> None:
     service, _repository, paths = _service(tmp_path)
     (paths["local"] / "file.txt").write_text("v1", encoding="utf-8")
     preview = service.preview_sync("P1")
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name / "file.txt"
+    target = paths["public"] / "Open" / "2026" / paths["local"].name / "file.txt"
     target.parent.mkdir(parents=True)
     target.write_text("human", encoding="utf-8")
 
@@ -515,7 +515,7 @@ def test_submit_moves_open_to_closed_and_locks_sync(tmp_path: Path) -> None:
         ),
     )
 
-    closed_file = paths["public"] / "Closed projects" / "2026" / paths["local"].name / "file.txt"
+    closed_file = paths["public"] / "Closed" / "2026" / paths["local"].name / "file.txt"
     assert closed_file.read_text(encoding="utf-8") == "v1"
     assert repository.get_state("P1").sync_locked is True
     assert "Sync is locked after Submit." in service.preview_sync("P1").blockers
@@ -533,8 +533,8 @@ def test_submit_preview_blocks_unmanaged_public_open_file(tmp_path: Path) -> Non
             confirm_directory_creation=True,
         ),
     )
-    open_folder = paths["public"] / "Open projects" / "2026" / paths["local"].name
-    closed_folder = paths["public"] / "Closed projects" / "2026" / paths["local"].name
+    open_folder = paths["public"] / "Open" / "2026" / paths["local"].name
+    closed_folder = paths["public"] / "Closed" / "2026" / paths["local"].name
     unmanaged = open_folder / "human-extra.txt"
     unmanaged.write_text("outside ConnLab", encoding="utf-8")
 
@@ -573,8 +573,8 @@ def test_submit_execute_rejects_stale_preview_when_unmanaged_file_appears(tmp_pa
     )
     submit = service.preview_submit("P1")
     assert submit.status == "ready"
-    open_folder = paths["public"] / "Open projects" / "2026" / paths["local"].name
-    closed_folder = paths["public"] / "Closed projects" / "2026" / paths["local"].name
+    open_folder = paths["public"] / "Open" / "2026" / paths["local"].name
+    closed_folder = paths["public"] / "Closed" / "2026" / paths["local"].name
     (open_folder / "human-extra.txt").write_text("outside ConnLab", encoding="utf-8")
 
     with pytest.raises(PublicFolderWorkflowConflictError, match="stale"):
@@ -593,7 +593,7 @@ def test_submit_execute_rejects_stale_preview_when_unmanaged_file_appears(tmp_pa
 
 def test_pull_copies_closed_to_local_history_without_overwriting_current(tmp_path: Path) -> None:
     service, _repository, paths = _service(tmp_path)
-    closed = paths["public"] / "Closed projects" / "2026" / paths["local"].name
+    closed = paths["public"] / "Closed" / "2026" / paths["local"].name
     closed.mkdir(parents=True)
     (closed / "approved.txt").write_text("approved", encoding="utf-8")
     (paths["local"] / "current.txt").write_text("current", encoding="utf-8")
@@ -617,7 +617,7 @@ def test_pull_copies_closed_to_local_history_without_overwriting_current(tmp_pat
 def test_sync_rejects_project_folder_created_after_execute_preview(tmp_path: Path, monkeypatch) -> None:
     service, _, paths = _service(tmp_path)
     (paths["local"] / "file.txt").write_text("local data", encoding="utf-8")
-    parent = paths["public"] / "Open projects" / "2026"
+    parent = paths["public"] / "Open" / "2026"
     preview = service.preview_sync("P1")
     original = service.preview_sync
     target = parent / paths["local"].name
@@ -639,7 +639,7 @@ def test_sync_rejects_project_folder_created_after_execute_preview(tmp_path: Pat
 def test_existing_project_folder_replaced_after_preview_is_stale(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path)
     (paths["local"] / "new.txt").write_text("local", encoding="utf-8")
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name
+    target = paths["public"] / "Open" / "2026" / paths["local"].name
     target.mkdir(parents=True)
     (target / "existing.txt").write_text("same", encoding="utf-8")
     preview = service.preview_sync("P1")
@@ -675,7 +675,7 @@ def test_sync_skips_files_if_project_folder_identity_changes(tmp_path: Path, mon
         service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
             preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True,
         ))
-    assert not (paths["public"] / "Open projects" / "2026" / paths["local"].name / "file.txt").exists()
+    assert not (paths["public"] / "Open" / "2026" / paths["local"].name / "file.txt").exists()
 
 
 def test_sync_reports_partial_when_identity_becomes_unavailable_after_one_copy(tmp_path: Path, monkeypatch) -> None:
@@ -703,7 +703,7 @@ def test_sync_reports_partial_when_identity_becomes_unavailable_after_one_copy(t
     result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
         preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True,
     ))
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name
+    target = paths["public"] / "Open" / "2026" / paths["local"].name
     assert result.status == "partial"
     assert (target / "a.txt").read_text(encoding="utf-8") == "a.txt"
     assert not (target / "b.txt").exists()
@@ -724,7 +724,7 @@ def test_sync_record_failure_reports_copied_file_and_preserves_it(tmp_path: Path
         service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
             preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True,
         ))
-    target = paths["public"] / "Open projects" / "2026" / paths["local"].name / "file.txt"
+    target = paths["public"] / "Open" / "2026" / paths["local"].name / "file.txt"
     assert target.read_text(encoding="utf-8") == "local data"
 
 
@@ -740,8 +740,8 @@ def _service(tmp_path: Path, *, existing_years: bool = True):
     local.mkdir(parents=True)
     public.mkdir()
     if existing_years:
-        (public / "Open projects" / "2026").mkdir(parents=True)
-        (public / "Closed projects" / "2026").mkdir(parents=True)
+        (public / "Open" / "2026").mkdir(parents=True)
+        (public / "Closed" / "2026").mkdir(parents=True)
     project_repository = _Projects()
     ltr_repository = _Ltrs()
     repository = _WorkflowRepository()
@@ -884,8 +884,8 @@ def test_confirmed_local_update_saves_restorable_backup_and_keeps_other_public_e
     assert not (target / "missing").exists()
     archived, = (p for p in paths["public"].rglob("changed") if p != target / "changed")
     assert archived.read_bytes() == b"first"
-    assert not archived.is_relative_to(paths["public"] / "Open projects")
-    assert not archived.is_relative_to(paths["public"] / "Closed projects")
+    assert not archived.is_relative_to(paths["public"] / "Open")
+    assert not archived.is_relative_to(paths["public"] / "Closed")
     updated, = (i for i in result.items if i.action == "update")
     assert str(archived) in updated.message
     assert repository.get_file("P1", Path("changed")).public_fingerprint == service._gateway.fingerprint(target / "changed")
@@ -935,3 +935,70 @@ def test_converged_managed_file_records_baseline_without_writing_public_file(tmp
     assert repo.get_file("P1", Path("unknown")) is None
     (local / "managed").write_bytes(b"later local change")
     assert next(i for i in service.preview_sync("P1").items if i.relative_path.name == "managed").action == "update"
+
+
+@pytest.mark.parametrize("original_still_exists", [False, True])
+def test_legacy_approved_package_only_read_after_proven_layout_rename(tmp_path, original_still_exists):
+    from dataclasses import replace
+    service, repository, paths = _service(tmp_path)
+    (paths["local"] / "approved.txt").write_bytes(b"approved")
+    pre = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(pre.preview_hash, True, True))
+    pre = service.preview_submit("P1")
+    service.execute_submit("P1", PublicFolderWorkflowExecuteCommand(pre.preview_hash, True))
+    state = repository.get_state("P1")
+    binding = json.loads(state.binding_json)
+    current = Path(binding["path"])
+    previous = paths["public"] / "Closed projects" / "2026" / current.name
+    binding["path"] = str(previous)
+    repository.save_state(replace(state, binding_json=json.dumps(binding)))
+    if original_still_exists:
+        previous.mkdir(parents=True)
+        (previous / "approved.txt").write_bytes(b"other")
+    choices = service.binding_preview("P1")
+    if original_still_exists:
+        assert choices["status"] == "blocked"
+        assert any(str(previous) in msg and str(current) in msg for msg in choices["blockers"])
+        assert service.preview_pull("P1").blockers
+        assert (previous / "approved.txt").read_bytes() == b"other"
+    else:
+        assert choices["current_path"] == str(current)
+        preview = service.preview_pull("P1")
+        assert preview.status == "ready" and preview.public_closed_path == current
+        result = service.execute_pull("P1", PublicFolderWorkflowExecuteCommand(preview.preview_hash, True))
+        assert result.status == "completed"
+    assert repository.get_state("P1").sync_locked
+    assert json.loads(repository.get_state("P1").binding_json)["path"] == str(previous)
+    assert (current / "approved.txt").read_bytes() == b"approved"
+
+
+def test_legacy_interrupted_submit_names_both_retained_paths_and_blocks_writes(tmp_path):
+    from dataclasses import replace
+    service, repo, paths = _service(tmp_path)
+    _bind(service)
+    state = repo.get_state("P1")
+    saved = json.loads(state.binding_json)
+    previous = paths["public"] / "Open projects" / "2026" / paths["local"].name
+    pending = paths["public"] / "Closed projects" / "2026" / paths["local"].name
+    saved.update(path=str(previous), pending_submit={"target": str(pending)})
+    repo.save_state(replace(state, binding_json=json.dumps(saved)))
+    preview = service.binding_preview("P1")
+    assert preview["status"] == "blocked"
+    assert any(str(previous) in msg and str(pending) in msg for msg in preview["blockers"])
+    assert service.preview_submit("P1").status == "blocked"
+    assert not previous.exists() and not pending.exists()
+
+
+def test_submitted_legacy_project_without_an_identity_never_adopts_a_matching_closed_folder(tmp_path):
+    from dataclasses import replace
+
+    service, repository, paths = _service(tmp_path)
+    current = paths["public"] / "Closed" / "2026" / paths["local"].name
+    current.mkdir()
+    (current / "report.docx").write_bytes(b"unverified")
+    repository.save_state(replace(repository.get_state("P1"), sync_locked=True, submitted_at="2026-01-01"))
+    preview = service.preview_pull("P1")
+    assert preview.status == "blocked"
+    legacy = paths["public"] / "Closed projects" / "2026" / current.name
+    assert any(str(legacy) in reason and str(current) in reason for reason in preview.blockers)
+    assert (current / "report.docx").read_bytes() == b"unverified"
