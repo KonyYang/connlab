@@ -6022,11 +6022,22 @@
 }
 
 .basic-information-field-grid.is-application-details {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(30%, 11.5rem)), 1fr));
+  container: application-details / inline-size;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .basic-information-field-grid.is-application-details > .basic-information-field {
   grid-column: auto;
+}
+
+.basic-information-field-grid.is-application-details > :first-child {
+  grid-column: span 2;
+}
+
+@container application-details (max-width: 26rem) {
+  .basic-information-field-grid.is-application-details > .basic-information-field {
+    grid-column: 1 / -1;
+  }
 }
 
 .basic-information-field.is-quarter {
