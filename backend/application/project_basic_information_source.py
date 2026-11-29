@@ -124,6 +124,7 @@ class ProjectBasicInformationSourceAssembler:
                 "application_form",
                 latest_form.requested_completion_date if latest_form else None,
             ),
+            "results_format": ("application_form", latest_form.results_format if latest_form else None),
             "post_testing_disposition": (
                 "application_form",
                 latest_form.post_testing_disposition if latest_form else None,

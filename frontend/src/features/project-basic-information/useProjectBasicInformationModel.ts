@@ -265,10 +265,15 @@ export function useProjectBasicInformationModel({
 function selectAuthoritativeValues(
   response: ProjectBasicInformationResponse
 ): Record<string, string> {
-  if (response.latest_confirmed) {
-    return response.latest_confirmed.values;
+  if (!response.latest_confirmed) {
+    return response.draft.values;
   }
-  return response.draft.values;
+  const confirmed = response.latest_confirmed.values;
+  const requestFormat = response.field_suggestions.results_format?.source_value;
+  if (!confirmed.results_format?.trim() && requestFormat) {
+    return { ...confirmed, results_format: requestFormat };
+  }
+  return confirmed;
 }
 
 function readonlyAwareErrorMessage(err: unknown, fallback: string): string {

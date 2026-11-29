@@ -46,6 +46,7 @@ def test_application_form_completion_date_and_disposition_are_source_suggestions
         _form(
             requested_completion_date="6/19/2023",
             post_testing_disposition="Send Back to Requestor",
+            results_format="Formal Report (Customer)",
         )
     ]
     service = ProjectBasicInformationService(
@@ -61,6 +62,8 @@ def test_application_form_completion_date_and_disposition_are_source_suggestions
     result = service.get("P1")
 
     assert result.draft.values["requested_completion_date"] == "6/19/2023"
+    assert result.draft.values["results_format"] == "Formal Report (Customer)"
+    assert result.field_suggestions["results_format"].source == "application_form"
     assert result.draft.values["post_testing_disposition"] == "Send Back to Requestor"
     assert result.field_suggestions["requested_completion_date"].source == "application_form"
     assert result.field_suggestions["post_testing_disposition"].source == "application_form"
@@ -561,6 +564,7 @@ def _form(
     requester: str = "MP Cao",
     requested_completion_date: str | None = None,
     post_testing_disposition: str | None = None,
+    results_format: str | None = None,
 ) -> ApplicationForm:
     return ApplicationForm(
         form_id="F1",
@@ -586,6 +590,7 @@ def _form(
         sample_condition="Acceptable",
         requested_completion_date=requested_completion_date,
         post_testing_disposition=post_testing_disposition,
+        results_format=results_format,
     )
 
 

@@ -18,9 +18,7 @@ export type BasicInformationFieldConfig = {
   optionSource?: "testTypeInSheet";
   layout?:
     | "full"
-    | "twoThirds"
     | "third"
-    | "inlineThird"
     | "quarter"
     | "narrowQuarter"
     | "wideQuarter"
@@ -30,7 +28,7 @@ export type BasicInformationFieldConfig = {
 
 export type BasicInformationFieldGroup = {
   title: string;
-  layout?: "failedItemWithSheetType";
+  layout?: "applicationDetails" | "failedItemWithSheetType";
   fields: BasicInformationFieldConfig[];
 };
 
@@ -317,14 +315,8 @@ export const BASIC_INFORMATION_FIELD_GROUPS: BasicInformationFieldGroup[] = [
   },
   {
     title: "Application details",
+    layout: "applicationDetails",
     fields: [
-      {
-        key: "results_format",
-        label: "Results Format",
-        kind: "select",
-        layout: "third",
-        options: RESULTS_FORMAT_OPTIONS,
-      },
       {
         key: "business_unit",
         label: "Business Unit",
@@ -355,17 +347,22 @@ export const BASIC_INFORMATION_FIELD_GROUPS: BasicInformationFieldGroup[] = [
         options: POST_TESTING_DISPOSITION_OPTIONS,
       },
       {
+        key: "results_format",
+        label: "Results Format",
+        kind: "select",
+        placeholder: "Select format…",
+        options: RESULTS_FORMAT_OPTIONS,
+      },
+      {
         key: "send_copies_recipients",
         label: "Send copies of test results/reports to",
         kind: "text",
-        layout: "twoThirds",
       },
       {
         key: "confidential",
         label: "Confidential test or samples",
         kind: "radio",
         required: true,
-        layout: "inlineThird",
         options: ["Yes", "No"],
         defaultValue: "No",
       },
