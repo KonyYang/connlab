@@ -1155,27 +1155,13 @@ describe("ProjectBasicInformationWorkspace", () => {
     expect(productPanelText.indexOf("Mfg. Site")).toBeLessThan(
       productPanelText.indexOf("Business Unit")
     );
-    expect(productPanelText.indexOf("Business Unit")).toBeLessThan(
-      productPanelText.indexOf("Project #")
-    );
-    expect(productPanelText.indexOf("Project #")).toBeLessThan(
-      productPanelText.indexOf("Requested Completion Date")
-    );
-    expect(productPanelText.indexOf("Requested Completion Date")).toBeLessThan(
-      productPanelText.indexOf("Test Sample Status")
-    );
-    expect(productPanelText.indexOf("Test Sample Status")).toBeLessThan(
-      productPanelText.indexOf("Post-Testing Sample Disposition")
-    );
-    expect(productPanelText.indexOf("Post-Testing Sample Disposition")).toBeLessThan(
-      productPanelText.indexOf("Results Format")
-    );
-    expect(productPanelText.indexOf("Results Format")).toBeLessThan(
-      productPanelText.indexOf("Send copies of test results/reports to")
-    );
-    expect(
-      productPanelText.indexOf("Send copies of test results/reports to")
-    ).toBeLessThan(productPanelText.indexOf("Confidential test or samples"));
+    const applicationDetails = within(productPanel).getByLabelText("Results Format").closest("section")!;
+    const labels = applicationDetails.querySelectorAll("label.basic-information-field > span, fieldset > legend");
+    expect(Array.from(labels, (label) => label.textContent?.replace(/\s*\*$/, ""))).toEqual([
+      "Business Unit", "Results Format",
+      "Requested Completion Date", "Test Sample Status", "Post-Testing Sample Disposition",
+      "Project #", "Send copies of test results/reports to", "Confidential test or samples",
+    ]);
     expect(laboratoryPanelText.indexOf("Lab Performing")).toBeLessThan(
       laboratoryPanelText.indexOf("Project Leader")
     );

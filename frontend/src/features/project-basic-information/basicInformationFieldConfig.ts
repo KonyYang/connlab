@@ -324,7 +324,13 @@ export const BASIC_INFORMATION_FIELD_GROUPS: BasicInformationFieldGroup[] = [
         layout: "third",
         options: BUSINESS_UNIT_OPTIONS,
       },
-      { key: "project_no", label: "Project #", kind: "text", layout: "third" },
+      {
+        key: "results_format",
+        label: "Results Format",
+        kind: "select",
+        placeholder: "Select format…",
+        options: RESULTS_FORMAT_OPTIONS,
+      },
       {
         key: "requested_completion_date",
         label: "Requested Completion Date",
@@ -346,13 +352,7 @@ export const BASIC_INFORMATION_FIELD_GROUPS: BasicInformationFieldGroup[] = [
         layout: "third",
         options: POST_TESTING_DISPOSITION_OPTIONS,
       },
-      {
-        key: "results_format",
-        label: "Results Format",
-        kind: "select",
-        placeholder: "Select format…",
-        options: RESULTS_FORMAT_OPTIONS,
-      },
+      { key: "project_no", label: "Project #", kind: "text", layout: "third" },
       {
         key: "send_copies_recipients",
         label: "Send copies of test results/reports to",
