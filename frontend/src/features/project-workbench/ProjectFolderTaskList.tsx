@@ -26,16 +26,15 @@ export function ProjectFolderTaskList({
   onTaskAction,
   onTaskConfirm,
   onTaskCancel,
-  onAutoSyncChange,
 }: {
   tasks: ProjectFolderTaskRow[];
   currentTaskKey: ProjectFolderTaskKey;
   selectedTaskKey: ProjectFolderTaskKey;
   onSelectTask: (taskKey: ProjectFolderTaskKey) => void;
   onTaskAction: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType) => void;
+  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
   onTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
-  onAutoSyncChange?: (enabled: boolean) => void;
+
   requestMaterialPreview: RequestMaterialPreview | null;
   requestMaterialError: string | null;
   requestMaterialLoading: boolean;
@@ -52,7 +51,6 @@ export function ProjectFolderTaskList({
       onTaskAction={onTaskAction}
       onTaskConfirm={onTaskConfirm}
       onTaskCancel={onTaskCancel}
-      onAutoSyncChange={onAutoSyncChange}
     />
   );
 }
@@ -63,16 +61,15 @@ export function ProjectFolderActionsSurface({
   onTaskAction,
   onTaskConfirm,
   onTaskCancel,
-  onAutoSyncChange,
   readonlyReason,
   footerAction,
 }: {
   tasks: ProjectFolderTaskRow[];
   headerAction?: ProjectFolderHeaderAction;
   onTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType) => void;
+  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
   onTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
-  onAutoSyncChange?: (enabled: boolean) => void;
+
   readonlyReason?: string;
   footerAction?: ReactNode;
 }): ReactElement {
@@ -123,7 +120,6 @@ export function ProjectFolderActionsSurface({
             onTaskAction={onTaskAction}
             onTaskConfirm={onTaskConfirm}
             onTaskCancel={onTaskCancel}
-            onAutoSyncChange={onAutoSyncChange}
             readonlyReason={readonlyReason}
           />
         ))}
@@ -141,14 +137,13 @@ function FolderOperation({
   onTaskAction,
   onTaskConfirm,
   onTaskCancel,
-  onAutoSyncChange,
   readonlyReason,
 }: {
   task: ProjectFolderTaskRow;
   onTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType) => void;
+  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
   onTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
-  onAutoSyncChange?: (enabled: boolean) => void;
+
   readonlyReason?: string;
 }): ReactElement {
   const readonlyBlocksAction = Boolean(
@@ -163,8 +158,8 @@ function FolderOperation({
   }
 
   return (
-    <article className="runtime-console-folder-operation">
-      {task.actionLabel ? (
+    <article className={task.operation === "sync" ? "runtime-console-folder-operation is-public-sync" : "runtime-console-folder-operation"}>
+      {task.operation === "sync" ? null : task.actionLabel ? (
         <button
           className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
           type="button"
@@ -183,19 +178,9 @@ function FolderOperation({
       <div className="runtime-console-folder-operation-copy">
         <div className="runtime-console-folder-operation-title">
           <h3>{task.title}</h3>
-          {task.autoSync ? (
-            <label className="runtime-console-folder-auto-sync">
-              <input
-                type="checkbox"
-                checked={task.autoSync.checked}
-                disabled={readonlyReason ? true : task.autoSync.disabled}
-                aria-label="Auto sync public working copy"
-                title={task.autoSync.blocker ?? undefined}
-                onChange={(event) => onAutoSyncChange?.(event.currentTarget.checked)}
-              />
-              <span>Auto sync</span>
-              <span className="runtime-console-folder-auto-sync-track" aria-hidden="true" />
-            </label>
+          {task.operation === "sync" && !task.confirming ? (
+            <button className="runtime-console-folder-header-action" type="button" title={blocker ?? undefined}
+              disabled={disabled} onClick={activateTaskAction}>{task.actionLabel}</button>
           ) : null}
           {task.operation === "sync" ? (
             <button
@@ -214,7 +199,7 @@ function FolderOperation({
         {task.summary ? <p>{task.summary}</p> : null}
         {task.context ? <small>{task.context}</small> : null}
         {task.detailMessages && task.detailMessages.length > 0 ? (
-          <ul className="runtime-console-folder-operation-details">
+          <ul className="runtime-console-folder-operation-details" aria-live={task.operation === "sync" ? "polite" : undefined}>
             {task.detailMessages.map((message) => (
               <li key={message} role={isMissingDirectory(message) ? "alert" : undefined} style={isMissingDirectory(message) ? { color: "var(--color-danger)" } : undefined}>{message}</li>
             ))}
@@ -227,10 +212,15 @@ function FolderOperation({
             <button
               type="button"
               disabled={task.confirmationBusy}
-              onClick={() => onTaskConfirm?.(task.operation as PublicFolderWorkflowOperationType)}
+              onClick={() => task.confirmUpdates ? onTaskConfirm?.("sync", true) : onTaskConfirm?.(task.operation as PublicFolderWorkflowOperationType)}
             >
               {task.confirmLabel ?? "Confirm"}
             </button>
+            {task.allowAddOnly && (
+              <button type="button" disabled={task.confirmationBusy} onClick={() => onTaskConfirm?.("sync", false)}>
+                仅复制新增
+              </button>
+            )}
             <button
               type="button"
               disabled={task.confirmationBusy}

@@ -60,10 +60,53 @@ class PublicFolderBinding:
             if not path.is_dir():
                 raise ValueError(f"Required public directory is missing or not a folder: {path}. Check or create it manually.")
 
+    @staticmethod
+    def _unverified_approval(paths):
+        old = paths.public_root / "Closed projects" / str(paths.year) / paths.project_folder_name
+        return ValueError(f"The submitted project has no verifiable saved folder identity. Ask the project administrator "
+                          f"to check {old} and {paths.public_closed_path} before retrieving the approved package.")
+
+    def _previous_layout_path(self, binding, paths, path, parent, locked):
+        """Accept a renamed approved hierarchy for reading only when both recorded identities match."""
+        expected = parent / path.name
+        legacy_parent = paths.public_root / ("Closed projects" if binding["location"] == "closed" else "Open projects") / str(paths.year)
+        if path.parent != legacy_parent:
+            raise ValueError("Public folder settings or project identity changed. Review the public folder association.")
+        pending = binding.get("pending_submit")
+        if pending:
+            raise ValueError(
+                f"An approval move is unfinished. Keep the recorded source {path} and destination "
+                f"{pending.get('target')}. Ask the project administrator to verify where the move stopped "
+                f"before using {paths.closed_year_path / path.name}."
+            )
+        if binding["location"] == "open":
+            raise ValueError(f"Previously linked to {path}. Review and confirm the working folder at {expected} before syncing.")
+        detail = (f"Cannot verify the previously approved package at {path} as {expected}. "
+                  "Check both locations with the project administrator before retrieving it.")
+        if not locked:
+            raise ValueError(detail)
+        try:
+            require_safe_output_path(path)
+            try:
+                path.lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                raise ValueError(detail)
+            self._require_year(parent)
+            require_safe_output_path(expected)
+            if not expected.is_dir() or file_identity(expected) != binding["identity"] or file_identity(parent) != binding.get("year_identity"):
+                raise ValueError(detail)
+        except (OSError, ValueError) as exc:
+            raise ValueError(detail) from exc
+        return expected
+
     def verified(self, project_id, paths):
         state = self.repository.get_state(project_id)
         binding = self._read(state)
         if binding is None:
+            if state.sync_locked:
+                raise self._unverified_approval(paths)
             raise ValueError("Choose and confirm the public project folder before syncing.")
         if binding.get("requires_review"):
             raise ValueError("Imported public folder association requires confirmation on this installation.")
@@ -73,8 +116,10 @@ class PublicFolderBinding:
         parent = paths.closed_year_path if binding["location"] == "closed" else paths.open_year_path
         if (binding.get("project_id") != project_id or binding.get("full_ltr_number") != number
                 or binding.get("root") != str(paths.public_root) or binding.get("year") != paths.year
-                or path.parent != parent or self._number(path) != number):
+                or self._number(path) != number):
             raise ValueError("Public folder settings or project identity changed. Review the public folder association.")
+        if path.parent != parent:
+            path = self._previous_layout_path(binding, paths, path, parent, state.sync_locked)
         if binding.get("pending_submit") and self.pending_moved(project_id, paths=paths):
             return replace(paths, project_folder_name=path.name,
                            public_open_path=paths.open_year_path / path.name,
@@ -89,29 +134,34 @@ class PublicFolderBinding:
                        public_closed_path=paths.closed_year_path / path.name)
 
     def preview(self, project_id):
+        state = self.repository.get_state(project_id)
         result = dict(project_id=project_id, status="review_required", public_folder_year=None,
+                      has_previous_binding=state.binding_json is not None,
                       full_ltr_number=None, current_path=None, proposed_path=None,
                       candidates=[], can_create=False, blockers=[])
         try:
             workspace, number, paths = self._inputs(project_id)
             result.update(public_folder_year=paths.year, full_ltr_number=number,
                           proposed_path=str(paths.public_open_path))
-            state = self.repository.get_state(project_id)
             saved = None
             try:
                 saved = self._read(state)
                 if saved:
                     result["current_path"] = saved["path"]
                     verified = self.verified(project_id, paths)
-                    current = str(verified.public_closed_path) if self.pending_moved(project_id, paths=paths) else saved["path"]
+                    current = str(verified.public_closed_path if saved["location"] == "closed" or self.pending_moved(project_id, paths=paths) else verified.public_open_path)
                     result.update(status="bound", current_path=current, proposed_path=str(verified.public_open_path))
                     return {**result, "expected_context": fingerprint(result)}
             except ValueError:
+                if saved and (saved.get("pending_submit") or saved["location"] == "closed" or state.sync_locked):
+                    raise
                 # Discovery is evidence for a new explicit review, never silent repair.
                 pass
             if saved and saved.get("pending_submit"):
                 raise ValueError("An approval move needs recovery. Retain both public locations and resume Submit before uploading.")
             if state.sync_locked:
+                if saved is None:
+                    raise self._unverified_approval(paths)
                 raise ValueError("Sync is locked after Submit. Review the retained Closed folder association before further work.")
             self._require_year(paths.open_year_path)
             result["year_identity"] = file_identity(paths.open_year_path)
@@ -161,9 +211,15 @@ class PublicFolderBinding:
         binding = dict(version=1, project_id=project_id, full_ltr_number=number,
                        root=str(paths.public_root), year=paths.year, location="open", path=str(target),
                        identity=identity, year_identity=file_identity(paths.open_year_path))
-        if (previous and previous.get("project_id") == project_id
-                and previous.get("full_ltr_number") == number and previous.get("identity") == identity
-                and previous.get("path") != str(target)):
+        same_folder = (previous and not previous.get("requires_review") and candidate_id != "create"
+                       and previous.get("location") == "open" and previous.get("project_id") == project_id
+                       and previous.get("full_ltr_number") == number and previous.get("identity") == identity
+                       and previous.get("root") == str(paths.public_root) and previous.get("year") == paths.year
+                       and previous.get("year_identity") == binding["year_identity"])
+        if not same_folder:
+            # A path or imported record cannot grant write authority over a different directory.
+            self.repository.forget_files(project_id)
+        elif previous["path"] != str(target):
             self.repository.rebase_files(project_id=project_id, old_root=Path(previous["path"]),
                 new_root=target, operation_id=uuid4().hex, updated_at=datetime.now(UTC).isoformat())
         self.repository.save_state(replace(state, binding_json=json.dumps(binding, ensure_ascii=False)))

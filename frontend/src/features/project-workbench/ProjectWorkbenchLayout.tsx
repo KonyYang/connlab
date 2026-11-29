@@ -115,7 +115,6 @@ export function ProjectWorkbenchLayout({
     publicFolderWorkflowError,
     publicFolderWorkflowMessage,
     publicFolderWorkflowAutoSyncBusy,
-    onSetPublicFolderWorkflowAutoSync,
     onOpenLocalProjectFolder,
     onPreviewPublicFolderWorkflowOperation,
     onConfirmPublicFolderWorkflowOperation,
@@ -213,7 +212,6 @@ export function ProjectWorkbenchLayout({
     publicFolderWorkflowConfirmingOperation,
     publicFolderWorkflowError: publicFolderOpenError ?? publicFolderWorkflowError,
     publicFolderWorkflowMessage,
-    publicFolderWorkflowAutoSyncBusy,
     requiredFormsPreview,
     requiredFormsError,
     section2SyncPreview,
@@ -436,9 +434,9 @@ export function ProjectWorkbenchLayout({
   }
 
   function handleProjectFolderTaskConfirm(
-    operation: PublicFolderWorkflowOperationType
+    operation: PublicFolderWorkflowOperationType, approveUpdates = false
   ): void {
-    void onConfirmPublicFolderWorkflowOperation(operation);
+    void onConfirmPublicFolderWorkflowOperation(operation, approveUpdates);
   }
 
   function handleProjectFolderTaskCancel(
@@ -614,9 +612,6 @@ export function ProjectWorkbenchLayout({
               onProjectFolderTaskAction={handleProjectFolderTaskAction}
               onProjectFolderTaskConfirm={handleProjectFolderTaskConfirm}
               onProjectFolderTaskCancel={handleProjectFolderTaskCancel}
-              onPublicFolderAutoSyncChange={(enabled) =>
-                void onSetPublicFolderWorkflowAutoSync(enabled)
-              }
               projectFolderTasks={projectFolderTasks}
               projectFolderHeaderAction={projectFolderHeaderAction}
               projectId={project.project_id}
@@ -666,9 +661,6 @@ export function ProjectWorkbenchLayout({
               onProjectFolderTaskAction={handleProjectFolderTaskAction}
               onProjectFolderTaskConfirm={handleProjectFolderTaskConfirm}
               onProjectFolderTaskCancel={handleProjectFolderTaskCancel}
-              onPublicFolderAutoSyncChange={(enabled) =>
-                void onSetPublicFolderWorkflowAutoSync(enabled)
-              }
               readonlyReason={
                 lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined
               }

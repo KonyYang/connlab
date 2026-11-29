@@ -498,6 +498,13 @@ Do not use a dated snapshot as a substitute for the code.
   parents, and Submit requires existing Closed/year parents. Imported bindings are provenance until
   reconfirmed. Submit commits a move intent first; a restarted confirmation may finish metadata only
   when the exact Closed directory identity proves the same move.
+  Workbench **同步到公共目录** previews the first association, then copies files into the confirmed Open
+  folder under `<public root>/Open/<year>`. Approval submission moves that folder to
+  `<public root>/Closed/<year>`, where approved files are read. Subsequent manual syncs copy new files.
+  A local-only edit to a previously copied file requires
+  explicit approval to archive its public version under `Sync backups` before updating it. A public edit,
+  a missing previously copied file, or a differing file with no prior sync record needs manual review.
+  Other eligible files can still be copied. The result lists conflicting paths and backup locations.
 - The retained legacy Project Folder generation operation generates LLCR/CR blank workbooks and one combined
   `<registered LTR> IR&DWV Record.xlsx` in the official `Test results` folder for corresponding
   confirmed Matrix steps. LLCR/CR require explicit point IDs; IR/DWV require explicit measurement

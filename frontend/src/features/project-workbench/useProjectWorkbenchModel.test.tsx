@@ -319,13 +319,62 @@ describe("useProjectWorkbenchModel", () => {
     expect(result.current.officialWorkspaceCanResume).toBe(false);expect(result.current.legacyWorkspaceCompletion).toEqual({operationId:"legacy",issues,error:null});
     expect(apiMocks.startProjectFolderGeneration).not.toHaveBeenCalled();expect(apiMocks.createBasicProjectWorkspace).not.toHaveBeenCalled();
   });
-  it("cancels public folder selection without binding or syncing", async () => {
-    apiMocks.previewPublicProjectFolderBinding.mockResolvedValue({project_id:"project-1",status:"review_required",expected_context:"new",candidates:[],can_create:true,proposed_path:"D:/isolated/new",blockers:[]});
-    const {result}=renderHook(() => useProjectWorkbenchModel("project-1"));await waitFor(() => expect(result.current.project).toBeTruthy());
+  it("cancels first-time sync without creating the public folder", async () => {
+    apiMocks.previewPublicProjectFolderBinding.mockResolvedValue({project_id:"project-1",status:"review_required",has_previous_binding:false,expected_context:"new",candidates:[],can_create:true,proposed_path:"D:/isolated/new",blockers:[]});
+    const {result}=renderHook(() => useProjectWorkbenchModel("project-1"));
+    await waitFor(() => expect(result.current.project).toBeTruthy());
     await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
-    act(() => result.current.publicFolderBinding!.onCancel());
-    expect(result.current.publicFolderBinding?.preview).toBeNull();expect(apiMocks.confirmPublicProjectFolderBinding).not.toHaveBeenCalled();expect(apiMocks.previewPublicFolderWorkflowSync).not.toHaveBeenCalled();
+    expect(result.current.publicFolderWorkflowConfirmingOperation).toBe("sync");
+    expect(result.current.publicFolderBinding?.preview).toBeNull();
+    act(() => result.current.onCancelPublicFolderWorkflowOperation("sync"));
+    expect(apiMocks.confirmPublicProjectFolderBinding).not.toHaveBeenCalled();
+    expect(apiMocks.executePublicFolderWorkflowSync).not.toHaveBeenCalled();
   });
+  it("copies new files in a bound folder immediately and requires approval for local edits", async () => {
+    const add = {kind:"file", relative_path:"new.txt", action:"add", status:"ready"};
+    apiMocks.previewPublicFolderWorkflowSync.mockResolvedValueOnce(publicFolderWorkflowPreview("sync", {items:[add]}));
+    const {result}=renderHook(() => useProjectWorkbenchModel("project-1"));
+    await waitFor(() => expect(result.current.project).toBeTruthy());
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
+    expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenCalledTimes(1);
+    expect(apiMocks.executePublicFolderWorkflowSync.mock.calls[0][1]).not.toHaveProperty("confirm_updates");
+    apiMocks.previewPublicFolderWorkflowSync.mockResolvedValue(publicFolderWorkflowPreview("sync", {
+      items:[add,{...add,relative_path:"changed.txt",action:"update"}],required_confirmations:["confirm_updates"],
+    }));
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
+    expect(result.current.publicFolderWorkflowConfirmingOperation).toBe("sync");
+    expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenCalledTimes(1);
+    await act(() => result.current.onConfirmPublicFolderWorkflowOperation("sync", false));
+    expect(apiMocks.executePublicFolderWorkflowSync.mock.calls[1][1]).not.toHaveProperty("confirm_updates");
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
+    await act(() => result.current.onConfirmPublicFolderWorkflowOperation("sync", true));
+    expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenLastCalledWith("project-1",expect.objectContaining({confirm_updates:true}));
+  });
+  it("remembers matching managed copies when there is nothing to upload", async () => {
+    apiMocks.previewPublicFolderWorkflowSync.mockResolvedValue(publicFolderWorkflowPreview("sync", {
+      items: [{kind: "file", relative_path: "reviewed.docx", action: "reconcile", status: "ready"}],
+    }));
+    const {result} = renderHook(() => useProjectWorkbenchModel("project-1"));
+    await waitFor(() => expect(result.current.project).toBeTruthy());
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
+    expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenCalledTimes(1);
+    expect(apiMocks.executePublicFolderWorkflowSync.mock.calls[0][1]).not.toHaveProperty("confirm_updates");
+  });
+
+  it.each([null, "D:/isolated/old"])("offers reassociation after losing a registered folder (%s)", async oldPath => {
+    apiMocks.previewPublicProjectFolderBinding.mockResolvedValue({
+      project_id: "project-1", status: "review_required", expected_context: "relink",
+      has_previous_binding: true, candidates: [], can_create: true, current_path: oldPath,
+      proposed_path: "D:/isolated/replacement", blockers: [],
+    });
+    const {result} = renderHook(() => useProjectWorkbenchModel("project-1"));
+    await waitFor(() => expect(result.current.project).toBeTruthy());
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
+    expect(result.current.publicFolderBinding?.preview?.expected_context).toBe("relink");
+    expect(apiMocks.previewPublicFolderWorkflowSync).not.toHaveBeenCalled();
+    expect(apiMocks.executePublicFolderWorkflowSync).not.toHaveBeenCalled();
+  });
+
   it("blocks inaccessible public discovery instead of offering a new folder", async () => {
     apiMocks.previewPublicProjectFolderBinding.mockResolvedValue({project_id:"project-1",status:"blocked",expected_context:"blocked",candidates:[],can_create:false,blockers:["Cannot access D:/isolated/public/2026"]});
     const {result}=renderHook(() => useProjectWorkbenchModel("project-1"));await waitFor(() => expect(result.current.project).toBeTruthy());
@@ -362,7 +411,7 @@ describe("useProjectWorkbenchModel", () => {
     expect(apiMocks.previewPublicFolderWorkflowSync).toHaveBeenCalledTimes(1);
   });
   it("does not silently turn on auto sync before public binding is confirmed", async () => {
-    apiMocks.previewPublicProjectFolderBinding.mockResolvedValue({project_id:"project-1",status:"review_required",expected_context:"new",candidates:[],can_create:true,proposed_path:"D:/isolated/new",blockers:[]});
+    apiMocks.previewPublicProjectFolderBinding.mockResolvedValue({project_id:"project-1",status:"review_required",has_previous_binding:false,expected_context:"new",candidates:[],can_create:true,proposed_path:"D:/isolated/new",blockers:[]});
     const {result} = renderHook(() => useProjectWorkbenchModel("project-1"));
     await waitFor(() => expect(result.current.project).toBeTruthy());
     await act(() => result.current.onSetPublicFolderWorkflowAutoSync(true));
@@ -439,7 +488,7 @@ describe("useProjectWorkbenchModel", () => {
     await waitFor(() => expect(apiMocks.getProject).toHaveBeenCalledTimes(1));
     await act(async () => { await result.current.onPreviewPublicFolderWorkflowOperation("sync"); });
     await act(async () => { await result.current.onConfirmPublicFolderWorkflowOperation("sync"); });
-    expect(result.current.publicFolderWorkflowMessage).toContain("Partial sync");
+    expect(result.current.publicFolderWorkflowMessage).toBeNull();
     expect(result.current.publicFolderWorkflowResults.sync?.counts.conflict).toBe(1);
     expect(result.current.publicFolderWorkflowResults.sync?.items?.[0].relative_path).toBe("conflict.txt");
   });
@@ -460,24 +509,19 @@ describe("useProjectWorkbenchModel", () => {
     expect(result.current.publicFolderWorkflowConfirmingOperation).toBe("sync");
   });
 
-  it("continues new public folder association to an explicit copy confirmation", async () => {
-    const binding = {project_id:"project-1", status:"review_required", expected_context:"new-folder", candidates:[], can_create:true, blockers:[]};
+  it("creates the first public folder and copies files with one confirmation", async () => {
+    const binding = {project_id:"project-1", status:"review_required", expected_context:"new-folder", has_previous_binding:false, candidates:[], can_create:true, blockers:[]};
     apiMocks.previewPublicProjectFolderBinding.mockResolvedValue(binding);
-    let finish!: (value: typeof binding) => void;
-    apiMocks.confirmPublicProjectFolderBinding.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    apiMocks.previewPublicFolderWorkflowSync.mockResolvedValueOnce(publicFolderWorkflowPreview("sync", {required_confirmations:["create_missing_public_directories"],items:[{kind:"directory",action:"add",relative_path:"."}]}));
     const { result } = renderHook(() => useProjectWorkbenchModel("project-1"));
     await waitFor(() => expect(result.current.project).toBeTruthy());
-    await act(async () => { await result.current.onPreviewPublicFolderWorkflowOperation("sync"); });
-    let pending!: Promise<void>;
-    act(() => { pending = result.current.publicFolderBinding!.onConfirm("create"); });
-    await waitFor(() => expect(apiMocks.confirmPublicProjectFolderBinding).toHaveBeenCalledTimes(1));
-    await act(async () => { await result.current.onSetPublicFolderWorkflowAutoSync(true); });
-    await act(async () => { finish({...binding, status:"bound"}); await pending; });
-    expect(result.current.publicFolderWorkflowBusyOperation).toBeNull();
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
+    expect(result.current.publicFolderBinding?.preview).toBeNull();
     expect(result.current.publicFolderWorkflowConfirmingOperation).toBe("sync");
+    expect(apiMocks.confirmPublicProjectFolderBinding).not.toHaveBeenCalled();
     expect(apiMocks.executePublicFolderWorkflowSync).not.toHaveBeenCalled();
-    await act(async () => { await result.current.onConfirmPublicFolderWorkflowOperation("sync"); });
-    expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenCalledTimes(1);
+    await act(() => result.current.onConfirmPublicFolderWorkflowOperation("sync"));
+    expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenCalledWith("project-1",expect.objectContaining({confirm_directory_creation:true}));
   });
 
   it("keeps sync confirmation reachable when Auto sync is clicked during a slow preview", async () => {

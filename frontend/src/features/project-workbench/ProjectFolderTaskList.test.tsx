@@ -14,7 +14,7 @@ describe("ProjectFolderTaskList", () => {
     render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], showOpenPublicFolder: true }]} onTaskAction={onTaskAction} />);
     const button = screen.getByRole("button", { name: "Open public folder" });
     expect(button.getAttribute("title")).toBe("Open public folder");
-    expect(button.parentElement).toBe(screen.getByLabelText("Auto sync public working copy").closest(".runtime-console-folder-operation-title"));
+    expect(screen.getByRole("button", { name: "同步到公共目录" }).textContent).toBe("同步到公共目录");
     await userEvent.setup().click(button);
     expect(onTaskAction).toHaveBeenCalledWith("public_project_folder_open");
   });
@@ -23,13 +23,13 @@ describe("ProjectFolderTaskList", () => {
     expect((screen.getByRole("button", { name: "Open public folder" }) as HTMLButtonElement).disabled).toBe(true);
   });
   it("shows a missing directory once and retries through the sync action", async () => {
-    const message = "Required public directory is missing or not a folder: D:/PublicProject/Open projects. Check or create it manually.";
+    const message = "Required public directory is missing or not a folder: D:/PublicProject/Open. Check or create it manually.";
     const onTaskAction = vi.fn();
     render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], blockers: [message], detailMessages: [message] }]} onTaskAction={onTaskAction} />);
     expect(screen.getAllByText(message)).toHaveLength(1);
     expect(screen.getByRole("alert").textContent).toBe(message);
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Sync now" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "同步到公共目录" }));
     expect(onTaskAction).toHaveBeenCalledWith(tasks[1].actionTarget);
   });
   it("shows all conflict details and the existing-folder confirmation", () => {
@@ -37,6 +37,16 @@ describe("ProjectFolderTaskList", () => {
     expect(screen.getByText("Existing folder: P1")).toBeTruthy();
     expect(screen.getByText("Skip c")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Confirm folder and sync" })).toBeTruthy();
+  });
+
+  it("offers copying only additions alongside explicit backup approval for a mixed sync", async () => {
+    const onTaskConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], confirming: true, confirmUpdates: true,
+      allowAddOnly: true, confirmLabel: "备份并更新" }]} onTaskConfirm={onTaskConfirm} />);
+    await user.click(screen.getByRole("button", { name: "仅复制新增" }));
+    await user.click(screen.getByRole("button", { name: "备份并更新" }));
+    expect(onTaskConfirm.mock.calls).toEqual([["sync", false], ["sync", true]]);
   });
 
   it("does not offer cancellation or a second confirmation while a write is running", () => {
@@ -87,12 +97,8 @@ describe("ProjectFolderTaskList", () => {
       screen.getByText("Closed output can be pulled without overwriting local history.")
     ).toBeTruthy();
     expect((screen.getByRole("button", { name: "Open" }) as HTMLButtonElement).disabled).toBe(false);
-    expect(
-      (screen.getByRole("checkbox", {
-        name: "Auto sync public working copy",
-      }) as HTMLInputElement).disabled
-    ).toBe(false);
-    expect((screen.getByRole("button", { name: "Sync now" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole("checkbox", { name: "Auto sync public working copy" })).toBeNull();
+    expect((screen.getByRole("button", { name: "同步到公共目录" }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole("button", { name: "Pull" }) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -106,30 +112,28 @@ describe("ProjectFolderTaskList", () => {
     );
   });
 
-  it("routes Open, preview-first actions, and Auto sync changes", async () => {
+  it("routes the four manual folder actions", async () => {
     const user = userEvent.setup();
     const onTaskAction = vi.fn();
-    const onAutoSyncChange = vi.fn();
+
     render(
       <ProjectFolderTaskListHarness
         onTaskAction={onTaskAction}
-        onAutoSyncChange={onAutoSyncChange}
+
       />
     );
 
     await user.click(screen.getByRole("button", { name: "Open" }));
-    await user.click(screen.getByRole("button", { name: "Sync now" }));
+    await user.click(screen.getByRole("button", { name: "同步到公共目录" }));
     await user.click(screen.getByRole("button", { name: "Submit" }));
     await user.click(screen.getByRole("button", { name: "Pull" }));
-    await user.click(
-      screen.getByRole("checkbox", { name: "Auto sync public working copy" })
-    );
+
 
     expect(onTaskAction).toHaveBeenCalledWith("project_folder_open");
     expect(onTaskAction).toHaveBeenCalledWith("public_folder_workflow_sync");
     expect(onTaskAction).toHaveBeenCalledWith("public_folder_workflow_submit");
     expect(onTaskAction).toHaveBeenCalledWith("public_folder_workflow_pull");
-    expect(onAutoSyncChange).toHaveBeenCalledWith(false);
+
   });
 
   it("routes Project folder Open from keyboard Enter and Space activation", async () => {
@@ -192,7 +196,7 @@ describe("ProjectFolderTaskList", () => {
     expect((screen.getByRole("button", { name: "Open" }) as HTMLButtonElement).disabled).toBe(
       false
     );
-    expect(screen.getByRole("button", { name: "Sync now" }).getAttribute("title")).toBe(
+    expect(screen.getByRole("button", { name: "同步到公共目录" }).getAttribute("title")).toBe(
       "Activate project before editing is restored."
     );
   });
@@ -212,37 +216,26 @@ describe("ProjectFolderTaskList", () => {
             ...task,
             actionTarget: null,
             blockers: ["Project folder is not available yet."],
-            autoSync: task.autoSync
-              ? {
-                  ...task.autoSync,
-                  disabled: true,
-                  blocker: "Project folder is not available yet.",
-                }
-              : task.autoSync,
           })),
         ]}
       />
     );
 
-    for (const label of ["Open", "Sync now", "Submit", "Pull"]) {
+    for (const label of ["Open", "同步到公共目录", "Submit", "Pull"]) {
       const button = screen.getByRole("button", { name: label }) as HTMLButtonElement;
       expect(button.disabled).toBe(true);
       expect(button.getAttribute("title")).toBe("Project folder is not available yet.");
     }
-    expect(
-      (screen.getByRole("checkbox", {
-        name: "Auto sync public working copy",
-      }) as HTMLInputElement).disabled
-    ).toBe(true);
+    expect(screen.queryByRole("checkbox", { name: "Auto sync public working copy" })).toBeNull();
   });
 });
 
 function ProjectFolderTaskListHarness({
   onTaskAction = vi.fn(),
-  onAutoSyncChange = vi.fn(),
+
 }: {
   onTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onAutoSyncChange?: (enabled: boolean) => void;
+
 }) {
   return (
     <ProjectFolderTaskList
@@ -251,7 +244,7 @@ function ProjectFolderTaskListHarness({
       selectedTaskKey="project_folder"
       onSelectTask={vi.fn() as (taskKey: ProjectFolderTaskKey) => void}
       onTaskAction={onTaskAction}
-      onAutoSyncChange={onAutoSyncChange}
+
       requestMaterialPreview={null}
       requestMaterialError={null}
       requestMaterialLoading={false}
@@ -287,16 +280,11 @@ const tasks: ProjectFolderTaskRow[] = [
     status: "neutral",
     summary: "Keep the lab working copy aligned.",
     context: "Public Open working copy.",
-    actionLabel: "Sync now",
+    actionLabel: "同步到公共目录",
     actionTarget: "public_folder_workflow_sync",
     blockers: [],
     warnings: [],
     operation: "sync",
-    autoSync: {
-      checked: true,
-      disabled: false,
-      busy: false,
-    },
   },
   {
     key: "approval_package",

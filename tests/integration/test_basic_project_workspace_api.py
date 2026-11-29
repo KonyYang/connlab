@@ -18,7 +18,7 @@ def prepared(tmp_path):
         fixture["_seed_project"]("P1", tmp_path)
         output, public = tmp_path / "output", tmp_path / "public"
         output.mkdir()
-        (public / "Open projects" / "2026").mkdir(parents=True)
+        (public / "Open" / "2026").mkdir(parents=True)
         with sessions() as session:
             deps.LtrRecordRepository(session).create(LtrRecord("ltr", "P1", "DL-2026-09-002A", LtrStatus.REGISTERED, registered_on=date(2026, 9, 1)))
             resources = deps.ExternalResourceRepository(session)

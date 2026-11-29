@@ -78,7 +78,7 @@ def test_project_folder_open_service_blocks_without_local_path():
 
 
 def test_public_folder_open_uses_only_backend_resolved_path(tmp_path):
-    public_folder = tmp_path / "Open projects" / "2026" / "project"
+    public_folder = tmp_path / "Open" / "2026" / "project"
     public_folder.mkdir(parents=True)
     workflow = FakeWorkflowService(SimpleNamespace(public_open_path=public_folder))
     gateway = FakeOpenGateway()

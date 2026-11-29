@@ -54,7 +54,7 @@ def test_binding_confirmation_cannot_approve_raw_or_stale_path(tmp_path):
         outside = tmp_path / "outside"
         denied = client.post(prefix + "/confirm", json={"expected_context": preview["expected_context"], "candidate_id": str(outside)})
         assert denied.status_code == 409 and not outside.exists()
-        candidate = public / "Open projects" / "2026" / "DL-2026-09-002A Old description"
+        candidate = public / "Open" / "2026" / "DL-2026-09-002A Old description"
         candidate.mkdir()
         stale = client.post(prefix + "/confirm", json={"expected_context": preview["expected_context"], "candidate_id": "create"})
         assert stale.status_code == 409
@@ -67,7 +67,7 @@ def test_submit_restart_recovers_only_proven_closed_directory_metadata(tmp_path,
     with fixture["prepared"](tmp_path) as (client, sessions, _, public):
         local = Path(fixture["create"](client)["official_project_folder_path"])
         (local / "record.txt").write_bytes(b"retained result")
-        (public / "Closed projects" / "2026").mkdir(parents=True)
+        (public / "Closed" / "2026").mkdir(parents=True)
         monkeypatch.setattr(deps, "get_official_project_folder_check_service", lambda *_: SimpleNamespace(
             preview=lambda _: SimpleNamespace(status="complete", blockers=())))
         prefix = "/api/projects/P1/public-folder-workflow"
@@ -84,7 +84,7 @@ def test_submit_restart_recovers_only_proven_closed_directory_metadata(tmp_path,
         assert not submit["blockers"], submit
         with pytest.raises(RuntimeError, match="after public move"):
             client.post(prefix + "/submit/execute", json={"preview_hash": submit["preview_hash"], "confirmed": True})
-        closed = public / "Closed projects" / "2026" / local.name
+        closed = public / "Closed" / "2026" / local.name
         assert (closed / "record.txt").read_bytes() == b"retained result"
         with sessions() as fresh:
             retained = json.loads(deps.PublicFolderWorkflowRepository(fresh).get_state("P1").binding_json)
@@ -101,7 +101,7 @@ def test_submit_restart_recovers_only_proven_closed_directory_metadata(tmp_path,
             assert saved.sync_locked
             assert json.loads(saved.binding_json)["path"] == str(closed)
             assert "pending_submit" not in json.loads(saved.binding_json)
-        assert not (public / "Open projects" / "2026" / local.name).exists()
+        assert not (public / "Open" / "2026" / local.name).exists()
 
 
 def test_invalid_saved_association_keeps_rebinding_reachable_without_open_authority(tmp_path):
@@ -112,7 +112,7 @@ def test_invalid_saved_association_keeps_rebinding_reachable_without_open_author
         preview = client.post(prefix + "/sync/preview").json()
         result = client.post(prefix + "/sync/execute", json={"preview_hash": preview["preview_hash"], "confirmed": True, "confirm_directory_creation": True})
         assert result.status_code == 200, result.text
-        original = public / "Open projects" / "2026" / local.name
+        original = public / "Open" / "2026" / local.name
         changed = original.with_name("DL-2026-09-002A Manual new description")
         original.rename(changed)
         context = client.get(prefix + "/context").json()
@@ -130,3 +130,38 @@ def test_invalid_saved_association_keeps_rebinding_reachable_without_open_author
             record = deps.PublicFolderWorkflowRepository(session).get_file("P1", Path("managed.txt"))
             assert record.public_path == changed / "managed.txt"
         assert not original.exists()
+
+
+@pytest.mark.parametrize("replace_mode", ["empty", "same_path_occupied", "malformed_previous_binding"])
+def test_explicit_rebinding_discards_authority_for_previous_folder(tmp_path, replace_mode):
+    from dataclasses import replace
+
+    with fixture["prepared"](tmp_path) as (client, sessions, _, public):
+        local = Path(fixture["create"](client)["official_project_folder_path"])
+        (local / "managed.docx").write_bytes(b"original")
+        prefix = "/api/projects/P1/public-folder-workflow"
+        initial = client.post(prefix + "/sync/preview").json()
+        response = client.post(prefix + "/sync/execute", json={"preview_hash": initial["preview_hash"],
+                               "confirmed": True, "confirm_directory_creation": True})
+        assert response.status_code == 200, response.text
+        folder = Path(initial["public_open_path"])
+        if replace_mode == "malformed_previous_binding":
+            with sessions() as session:
+                repo = deps.PublicFolderWorkflowRepository(session)
+                repo.save_state(replace(repo.get_state("P1"), binding_json="{invalid"))
+                session.commit()
+        folder.rename(folder.with_name("previous public folder"))
+        if replace_mode == "same_path_occupied":
+            folder.mkdir()
+            (folder / "managed.docx").write_bytes(b"original")
+        (local / "managed.docx").write_bytes(b"new local")
+        choice = client.get(prefix + "/binding/preview").json()
+        assert choice["has_previous_binding"] is True
+        selected = "create" if choice["can_create"] else choice["candidates"][0]["candidate_id"]
+        confirmed = client.post(prefix + "/binding/confirm", json={"expected_context": choice["expected_context"], "candidate_id": selected})
+        assert confirmed.status_code == 200, confirmed.text
+        sync = client.post(prefix + "/sync/preview").json()
+        managed, = (item for item in sync["items"] if item["relative_path"] == "managed.docx")
+        assert managed["action"] == ("conflict" if replace_mode == "same_path_occupied" else "add")
+        with sessions() as session:
+            assert deps.PublicFolderWorkflowRepository(session).get_file("P1", Path("managed.docx")) is None

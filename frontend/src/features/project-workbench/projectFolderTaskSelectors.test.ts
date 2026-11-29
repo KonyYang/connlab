@@ -15,8 +15,8 @@ describe("deriveProjectFolderTasks", () => {
     expect(deriveProjectFolderTasks({ ...input, publicFolderWorkflowContext: context })[1].showOpenPublicFolder).toBe(true);
   });
   it("shows only the first missing directory on its own operation", () => {
-    const first = "Required public directory is missing or not a folder: D:/PublicProject/Open projects. Check or create it manually.";
-    const second = "Required public directory is missing or not a folder: D:/PublicProject/Open projects/2026. Check or create it manually.";
+    const first = "Required public directory is missing or not a folder: D:/PublicProject/Open. Check or create it manually.";
+    const second = "Required public directory is missing or not a folder: D:/PublicProject/Open/2026. Check or create it manually.";
     const input = readyInput();
     const tasks = deriveProjectFolderTasks({ ...input,
       publicFolderWorkflowPreviews: { sync: { operation_type: "sync", status: "blocked", blockers: [first, second], conflicts: [], warnings: [], items: [], required_confirmations: [] } as never, submit: null, pull: null },
@@ -27,15 +27,15 @@ describe("deriveProjectFolderTasks", () => {
     expect(tasks[2].detailMessages).toEqual([]);
     expect(tasks[3].detailMessages).toEqual([]);
   });
-  it("lists every uploaded, unchanged and conflict file in a partial sync result", () => {
+  it("summarizes copied files and identifies conflicts and recoverable backups", () => {
     const item = (relative_path: string, action: string, status: string) => ({
       relative_path, action, status, kind: "file", local_path: null, public_path: null, message: null,
     });
     const result = {
       project_id: "project-1", operation_id: "op", operation_type: "sync", status: "partial",
-      counts: { add: 2, conflict: 1 }, errors: [], preview: {},
+      counts: { add: 2, update: 1, conflict: 1, skip: 1 }, errors: [], preview: {},
       items: [item("a.txt", "add", "completed"), item("b.txt", "add", "completed"),
-        item("c.txt", "skip", "current"), item("d.txt", "conflict", "conflict")],
+        item("c.txt", "skip", "current"), item("d.txt", "conflict", "conflict"), {...item("e.txt", "update", "completed"), message:"Backup: archived/e.txt"}],
     } as PublicFolderWorkflowResult;
     const input = readyInput();
     const tasks = deriveProjectFolderTasks({
@@ -44,22 +44,22 @@ describe("deriveProjectFolderTasks", () => {
     });
     expect(tasks[1].showOpenPublicFolder).toBe(true);
     expect(tasks[1].detailMessages).toEqual(expect.arrayContaining([
-      "Uploaded a.txt", "Uploaded b.txt", "Unchanged c.txt", "Skipped d.txt: Conflict",
+      expect.stringContaining("新增 2"), expect.stringContaining("更新 1"), expect.stringContaining("冲突 1"), expect.stringContaining("d.txt"), expect.stringContaining("archived/e.txt"),
     ]));
   });
-  it("keeps a current sync quiet without repeating messages in other operations", () => {
+  it("reports an up-to-date sync without repeating messages in other operations", () => {
     const input = readyInput();
     const preview = { operation_type: "sync", status: "current", blockers: [], conflicts: [], warnings: [], items: [], required_confirmations: [] } as never;
     const tasks = deriveProjectFolderTasks({ ...input, publicFolderWorkflowPreviews: { sync: preview, submit: null, pull: null } });
-    expect(tasks[1].detailMessages).toEqual([]);
+    expect(tasks[1].detailMessages?.join(" ")).toContain("已是最新");
     expect(tasks[2].detailMessages).toEqual([]);
     expect(tasks[3].detailMessages).toEqual([]);
   });
-  it("keeps a completed sync quiet", () => {
+  it("reports a completed sync", () => {
     const input = readyInput();
     const result = { operation_type: "sync", status: "completed", counts: { add: 1 }, errors: [], items: [], preview: {} } as never;
     const tasks = deriveProjectFolderTasks({ ...input, publicFolderWorkflowResults: { sync: result, submit: null, pull: null } });
-    expect(tasks[1].detailMessages).toEqual([]);
+    expect(tasks[1].detailMessages?.join(" ")).toContain("新增 1");
   });
   it("returns the quiet four-operation Folder Actions model", () => {
     const tasks = deriveProjectFolderTasks(readyInput());
@@ -72,7 +72,7 @@ describe("deriveProjectFolderTasks", () => {
     ]);
     expect(tasks.map((task) => task.actionLabel)).toEqual([
       "Open",
-      "Sync now",
+      "同步到公共目录",
       "Submit",
       "Pull",
     ]);
@@ -100,10 +100,6 @@ describe("deriveProjectFolderTasks", () => {
       "public_folder_workflow_submit",
       "public_folder_workflow_pull",
     ]);
-    expect(tasks[1].autoSync).toMatchObject({
-      checked: true,
-      disabled: false,
-    });
   });
 
   it("does not expose old readiness or public upload vocabulary", () => {
@@ -145,10 +141,6 @@ describe("deriveProjectFolderTasks", () => {
       "Project folder is not available yet.",
       "Project folder is not available yet.",
     ]);
-    expect(tasks[1].autoSync).toMatchObject({
-      disabled: true,
-      blocker: "Project folder is not available yet.",
-    });
   });
 
   it("does not require legacy folderReady for project folder Open", () => {
@@ -235,7 +227,6 @@ function readyInput() {
     publicFolderWorkflowConfirmingOperation: null,
     publicFolderWorkflowError: null,
     publicFolderWorkflowMessage: null,
-    publicFolderWorkflowAutoSyncBusy: false,
     requiredFormsPreview: currentRequiredFormsPreview,
     requiredFormsError: null,
     section2SyncPreview: null,

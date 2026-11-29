@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.application.public_folder_workflow_service import (
@@ -117,6 +117,12 @@ class PublicFolderWorkflowRepository:
             row.operation_id = record.operation_id
         self._session.flush()
         return record
+
+    def forget_files(self, project_id: str) -> None:
+        """Remove claims on individual public files when their bound directory changes."""
+        self._session.execute(delete(ProjectPublicFolderWorkflowFileRecordModel).where(
+            ProjectPublicFolderWorkflowFileRecordModel.project_id == project_id
+        ))
 
     def rebase_files(
         self,

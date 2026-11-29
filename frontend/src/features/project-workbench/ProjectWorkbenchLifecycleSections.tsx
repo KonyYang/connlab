@@ -372,7 +372,7 @@ export function NoMatrixWorkspaceEmptyState({
   onProjectFolderTaskAction,
   onProjectFolderTaskConfirm,
   onProjectFolderTaskCancel,
-  onPublicFolderAutoSyncChange,
+
   readonlyReason,
   showPlaceholderSteps = true,
   ltrInformation,
@@ -381,9 +381,9 @@ export function NoMatrixWorkspaceEmptyState({
   projectFolderHeaderAction: ProjectFolderHeaderAction;
   matrixDraft: ProjectTestPlanDraft | null;
   onProjectFolderTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onProjectFolderTaskConfirm?: (operation: PublicFolderWorkflowOperationType) => void;
+  onProjectFolderTaskConfirm?: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
   onProjectFolderTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
-  onPublicFolderAutoSyncChange?: (enabled: boolean) => void;
+
   readonlyReason?: string;
   showPlaceholderSteps?: boolean;
   ltrInformation?: ReactElement;
@@ -500,7 +500,7 @@ export function NoMatrixWorkspaceEmptyState({
           onTaskAction={onProjectFolderTaskAction}
           onTaskConfirm={onProjectFolderTaskConfirm}
           onTaskCancel={onProjectFolderTaskCancel}
-          onAutoSyncChange={onPublicFolderAutoSyncChange}
+
           readonlyReason={readonlyReason}
         />
         {ltrInformation}
@@ -702,7 +702,7 @@ export function PackagePreparationMode({
   onProjectFolderTaskAction,
   onProjectFolderTaskConfirm,
   onProjectFolderTaskCancel,
-  onPublicFolderAutoSyncChange,
+
   requestMaterialPreview,
   requestMaterialError,
   requestMaterialLoading,
@@ -718,9 +718,9 @@ export function PackagePreparationMode({
   selectedProjectFolderTaskKey: ProjectFolderTaskKey;
   onSelectProjectFolderTask: (taskKey: ProjectFolderTaskKey) => void;
   onProjectFolderTaskAction: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onProjectFolderTaskConfirm?: (operation: PublicFolderWorkflowOperationType) => void;
+  onProjectFolderTaskConfirm?: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
   onProjectFolderTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
-  onPublicFolderAutoSyncChange?: (enabled: boolean) => void;
+
   requestMaterialPreview: ProjectRuntimeConsoleModel["requestMaterialPreview"];
   requestMaterialError: string | null;
   requestMaterialLoading: boolean;
@@ -741,7 +741,7 @@ export function PackagePreparationMode({
         onTaskAction={onProjectFolderTaskAction}
         onTaskConfirm={onProjectFolderTaskConfirm}
         onTaskCancel={onProjectFolderTaskCancel}
-        onAutoSyncChange={onPublicFolderAutoSyncChange}
+
         requestMaterialPreview={requestMaterialPreview}
         requestMaterialError={requestMaterialError}
         requestMaterialLoading={requestMaterialLoading}

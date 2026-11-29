@@ -731,6 +731,7 @@ export type PublicFolderWorkflowExecuteInput = {
   confirmed: boolean;
   confirm_directory_creation?: boolean;
   confirm_existing_public_folder?: boolean;
+  confirm_updates?: boolean;
   operator?: string | null;
 };
 
@@ -6062,6 +6063,7 @@ export type BasicProjectWorkspaceResult = {
 export type PublicProjectFolderBindingPreview = {
   project_id: string;
   status: "bound" | "review_required" | "blocked";
+  has_previous_binding?: boolean;
   expected_context: string;
   public_folder_year: number | null;
   full_ltr_number: string | null;

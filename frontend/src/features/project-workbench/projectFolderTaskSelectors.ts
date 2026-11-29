@@ -44,13 +44,6 @@ export type ProjectFolderWorkflowOperationMap<T> = Record<
   T
 >;
 
-export type ProjectFolderTaskAutoSyncControl = {
-  checked: boolean;
-  disabled: boolean;
-  busy: boolean;
-  blocker?: string | null;
-};
-
 export type ProjectFolderTaskRow = {
   key: ProjectFolderTaskKey;
   title: string;
@@ -64,10 +57,11 @@ export type ProjectFolderTaskRow = {
   blockers: string[];
   warnings: string[];
   operation?: PublicFolderWorkflowOperationType;
-  autoSync?: ProjectFolderTaskAutoSyncControl;
   confirming?: boolean;
   confirmationBusy?: boolean;
   confirmLabel?: string;
+  confirmUpdates?: boolean;
+  allowAddOnly?: boolean;
   cancelLabel?: string;
   detailMessages?: string[];
   showOpenPublicFolder?: boolean;
@@ -92,7 +86,6 @@ export type ProjectFolderTaskSelectorInput = {
   publicFolderWorkflowConfirmingOperation: PublicFolderWorkflowOperationType | null;
   publicFolderWorkflowError: string | null;
   publicFolderWorkflowMessage: string | null;
-  publicFolderWorkflowAutoSyncBusy: boolean;
   requiredFormsPreview: ProjectFolderRequiredFormsPreview | null;
   requiredFormsError: string | null;
   section2SyncPreview: ProjectRuntimeConsoleModel["section2SyncPreview"];
@@ -184,6 +177,10 @@ function deriveWorkflowTask(
   const blocker = readonlyReason ?? projectFolderBlocker ?? contextBlocker ?? issue;
   const definition = workflowDefinition(operation);
   const canRun = !readonlyReason && !projectFolderBlocker && !contextBlocker && Boolean(input.publicFolderWorkflowContext) && !input.publicFolderWorkflowBusyOperation;
+  const needsUpdateConsent = operation === "sync" && !!preview?.required_confirmations.includes("confirm_updates");
+  const createsPublicFolder = operation === "sync" && preview?.items.some(
+    item => item.kind === "directory" && item.action === "add" && item.relative_path === "."
+  );
   const detailMessages = [
     ...(preview && !result ? selectPreviewDetailMessages(preview) : []),
     ...(result ? selectResultDetailMessages(result) : []),
@@ -197,25 +194,19 @@ function deriveWorkflowTask(
     statusLabel: definition.statusLabel,
     status: blocker ? "blocked" : "neutral",
     summary: definition.summary,
-    context: workflowContextCopy(input, operation),
+    context: operation === "sync" && confirming && preview?.public_open_path
+      ? preview.public_open_path : workflowContextCopy(input, operation),
     actionLabel: busy ? definition.busyLabel : definition.actionLabel,
     actionTarget: canRun ? definition.actionTarget : null,
     blockers: blocker ? [blocker] : [],
     warnings: [...(input.publicFolderWorkflowContext?.warnings ?? []), ...(preview?.warnings ?? [])],
     operation,
-    autoSync:
-      operation === "sync"
-        ? {
-            checked: input.publicFolderWorkflowContext?.auto_sync_enabled ?? false,
-            disabled: Boolean(readonlyReason || projectFolderBlocker || contextBlocker || input.publicFolderWorkflowBusyOperation || input.publicFolderWorkflowAutoSyncBusy),
-            busy: input.publicFolderWorkflowAutoSyncBusy,
-            blocker: readonlyReason ?? projectFolderBlocker ?? contextBlocker,
-          }
-        : undefined,
     confirming,
     confirmationBusy: Boolean(input.publicFolderWorkflowBusyOperation),
-    confirmLabel: operation === "sync" && preview?.required_confirmations.includes("confirm_existing_public_folder") ? "Confirm folder and sync" : definition.confirmLabel,
-    cancelLabel: "Cancel",
+    confirmLabel: needsUpdateConsent ? "备份并更新" : createsPublicFolder ? "创建目录并复制" : definition.confirmLabel,
+    confirmUpdates: needsUpdateConsent,
+    allowAddOnly: needsUpdateConsent && preview?.items.some(item => item.kind === "file" && item.action === "add"),
+    cancelLabel: operation === "sync" ? "取消" : "Cancel",
     detailMessages,
     showOpenPublicFolder: operation === "sync" && Boolean(input.publicFolderWorkflowContext?.public_open_folder_available),
   };
@@ -239,9 +230,9 @@ function workflowDefinition(operation: PublicFolderWorkflowOperationType): {
       iconName: "cloud-sync",
       statusLabel: "Sync",
       summary: "",
-      actionLabel: "Sync now",
-      busyLabel: "Checking...",
-      confirmLabel: "Confirm sync",
+      actionLabel: "同步到公共目录",
+      busyLabel: "正在同步…",
+      confirmLabel: "确认同步",
       actionTarget: "public_folder_workflow_sync",
     };
   }
@@ -331,10 +322,19 @@ function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview): stri
       missingDirectoryShown = true;
       return true;
     });
+    const files = preview.items.filter(item => item.kind === "file");
+    const added = files.filter(item => item.action === "add").length;
+    const updates = files.filter(item => item.action === "update");
+    const conflicts = preview.items.filter(item => item.status === "conflict");
+    if (preview.status === "current") return [`已是最新，${files.length} 个文件无需复制。`];
+    const summary = blockers.length ? [] : [`待新增 ${added} 个文件，待更新 ${updates.length} 个文件，冲突 ${conflicts.length} 项。`];
     return [...new Set([
-      ...(preview.required_confirmations.includes("confirm_existing_public_folder") ? [`Existing folder: ${preview.public_open_path}. Confirm this is the correct project before syncing.`] : []),
+      ...summary,
+      ...(preview.required_confirmations.includes("confirm_existing_public_folder") ? [`请核对现有公共目录 ${preview.public_open_path}。`] : []),
+      ...updates.map(item => `将先备份公共旧版，再更新 ${item.relative_path}`),
       ...blockers,
-      ...preview.items.filter((item) => item.status === "conflict").map((item) => `Will skip ${item.relative_path}: ${item.message ?? "Conflict"}`),
+      ...conflicts.map(item => `跳过 ${item.relative_path} · ${item.message || "请比对本地与公共副本。"}`),
+      ...(conflicts.length ? ["请核对冲突文件的两个版本，保留所需内容后再次同步。"] : []),
       ...preview.warnings,
     ])];
   }
@@ -350,13 +350,20 @@ function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview): stri
 
 function selectResultDetailMessages(result: PublicFolderWorkflowResult): string[] {
   if (result.operation_type === "sync") {
-    if (result.status === "completed") return [];
-    const label = result.status === "partial" ? "Partial sync" : result.status === "failed" ? "Sync failed" : "Sync completed";
-    return [`${label}: ${result.counts.add ?? 0} files added, ${result.counts.update ?? 0} updated, ${(result.counts.conflict ?? 0) + (result.counts.directory_conflict ?? 0)} conflicts skipped.`,
-      ...(result.items ?? []).filter((item) => item.kind === "file" && item.status === "completed").map((item) => `Uploaded ${item.relative_path}`),
-      ...(result.items ?? []).filter((item) => item.kind === "file" && item.action === "skip" && item.status === "current").map((item) => `Unchanged ${item.relative_path}`),
-      ...(result.items ?? []).filter((item) => item.status === "conflict").map((item) => `Skipped ${item.relative_path}: ${item.message ?? "Conflict"}`),
-      ...result.errors];
+    const items = result.items ?? [];
+    const conflicts = (result.counts.conflict ?? 0) + (result.counts.directory_conflict ?? 0);
+    const pending = items.filter(item => item.status === "unconfirmed");
+    const unchanged = items.filter(item => item.kind === "file" && item.status === "current").length;
+    const label = result.status === "failed" ? "同步失败" : "本次同步";
+    return [...new Set([
+      `${label} · 新增 ${result.counts.add ?? 0}，更新 ${result.counts.update ?? 0}，未变 ${unchanged}，冲突 ${conflicts}。`,
+      ...items.filter(item => item.action === "update" && item.status === "completed")
+        .map(item => `已更新 ${item.relative_path} · ${item.message ?? "已备份公共旧版"}`),
+      ...pending.map(item => `未更新 ${item.relative_path} · 再次同步并选择“备份并更新”。`),
+      ...items.filter(item => item.status === "conflict").map(item => `跳过 ${item.relative_path} · ${item.message || "两个版本需要核对。"}`),
+      ...(conflicts ? ["请核对冲突文件的两个版本，保留所需内容后再次同步。"] : []),
+      ...result.errors.filter(error => !items.some(item => item.status === "conflict" && error === `${item.relative_path}: ${item.message}`)),
+    ])];
   }
   if (result.status === "completed") {
     return [`${operationLabel(result.operation_type)} completed.`];

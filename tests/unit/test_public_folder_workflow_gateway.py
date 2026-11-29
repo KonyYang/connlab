@@ -57,6 +57,9 @@ def test_gateway_replace_managed_file_requires_expected_fingerprint(tmp_path: Pa
             source,
             target,
             expected_public_fingerprint="not-current",
+            expected_source_fingerprint=gateway.fingerprint(source),
+            backup_path=tmp_path / "Sync backups" / "archive",
+            public_root=tmp_path,
         )
 
     assert target.read_text(encoding="utf-8") == "old"
@@ -135,3 +138,50 @@ def test_gateway_pull_uses_unique_history_target(tmp_path: Path) -> None:
     target = gateway.unique_history_target(current, "2026-06-30T01:00:00+00:00")
 
     assert target.name == "DL-1 - Pull 20260630T0100000000 (2)"
+
+
+def test_backup_update_never_replaces_public_file_arriving_during_install(tmp_path: Path, monkeypatch) -> None:
+    import backend.infrastructure.files.public_folder_workflow_gateway as module
+    gateway = PublicFolderWorkflowGateway()
+    target = tmp_path / "open" / "report.docx"
+    source = tmp_path / "local.docx"
+    archive = tmp_path / "Sync backups" / "run" / "report.docx"
+    target.parent.mkdir()
+    target.write_bytes(b"first")
+    source.write_bytes(b"new local")
+    rename = module._rename_directory_no_replace
+    def concurrent_write(old, new):
+        if new == target:
+            target.write_bytes(b"colleague")
+        rename(old, new)
+    monkeypatch.setattr(module, "_rename_directory_no_replace", concurrent_write)
+    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="backup"):
+        gateway.replace_managed_file(source, target, expected_public_fingerprint=gateway.fingerprint(target),
+            expected_source_fingerprint=gateway.fingerprint(source), backup_path=archive, public_root=tmp_path)
+    assert target.read_bytes() == b"colleague"
+    assert archive.read_bytes() == b"first"
+
+
+def test_captured_public_edit_restored_if_it_changed_during_backup(tmp_path: Path, monkeypatch) -> None:
+    import backend.infrastructure.files.public_folder_workflow_gateway as module
+
+    gateway = PublicFolderWorkflowGateway()
+    target = tmp_path / "open" / "report.docx"
+    source = tmp_path / "local.docx"
+    archive = tmp_path / "Sync backups" / "run" / "report.docx"
+    target.parent.mkdir()
+    target.write_bytes(b"first")
+    source.write_bytes(b"new local")
+    rename = module._rename_directory_no_replace
+
+    def change_during_backup(old, new):
+        if old == target:
+            target.write_bytes(b"colleague changed at capture")
+        rename(old, new)
+
+    monkeypatch.setattr(module, "_rename_directory_no_replace", change_during_backup)
+    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="restored"):
+        gateway.replace_managed_file(source, target, expected_public_fingerprint=gateway.fingerprint(target),
+            expected_source_fingerprint=gateway.fingerprint(source), backup_path=archive, public_root=tmp_path)
+    assert target.read_bytes() == b"colleague changed at capture"
+    assert not archive.exists()
