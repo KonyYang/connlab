@@ -980,11 +980,11 @@
     },
     "TASK_BASIC_INFO_RESULTS_FORMAT_20261129": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\basic-info-results-format-20261129",
       "branch": "codex/basic-info-results-format-20261129",
       "resources": [],
-      "integrated_head": "ba1f79b6fb6aca3d41c9cccd64b8762a6bb41acf",
+      "integrated_head": "e8b43c5904510bfcf9e3cfe4ab1c13bc4782bfad",
       "task": {
         "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
         "summary": "Place the request results format beside sample disposition and narrow the copy recipients field",
@@ -1003,7 +1003,7 @@
         "risk_reasons": [],
         "activation_head": "c4733117f3aad5f842bd76c76a1282d6158c425e",
         "started_at": "2026-11-29T12:15:23.018350Z",
-        "updated_at": "2026-11-29T13:32:20.894558Z",
+        "updated_at": "2026-11-29T13:35:58.335513Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1013,7 +1013,43 @@
           "summary": "User layout correction: restore the date, sample status and disposition row, use the old Project number position for Results Format and move Project number ahead of recipients.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
+          "subject": "816686b848a140efeb2f615d57d2b1a25a4f5d3e",
+          "summary": "Restore the original date, sample status and disposition row. Move Results Format into the former Project # position, with Project # immediately preceding copy recipients.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-basic-information/basicInformationFieldConfig.ts",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
+            "frontend/src/workbench.css"
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the final three-file diff and compared rendered field positions and values against the requested arrangement."
+            }
+          },
+          "validation": [
+            {
+              "name": "58 Basic Information UI tests passed; frontend production build passed.",
+              "status": "passed"
+            },
+            {
+              "name": "Four isolated Edge viewport checks passed: 625, 1280 and 1600 px restore both three-field rows; 390 px stacks the fields in the same order. Screenshots and browser-results.json are in retained_archives/basic-info-results-format-20261129/revised-rows.",
+              "status": "passed"
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "816686b848a140efeb2f615d57d2b1a25a4f5d3e",
+            "primary_before": "6ca9b4430b319a2d79cbebac49721d95b502f067",
+            "integrated_head": "e8b43c5904510bfcf9e3cfe4ab1c13bc4782bfad",
+            "recovered": false
+          }
+        }
       }
     }
   }
