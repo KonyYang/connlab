@@ -989,7 +989,7 @@
     },
     "TASK_PUBLIC_DIRECTORY_SYNC_20261129": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
       "branch": "codex/public-sync-20261129",
       "resources": [],
@@ -1032,97 +1032,17 @@
         ],
         "activation_head": "ccd1152ad559f3563a89a1d704499ee2392e91b5",
         "started_at": "2026-11-29T13:48:22.531164Z",
-        "updated_at": "2026-11-29T14:17:15.115663Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-11-29T23:40:19.356718Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
-          "subject": "946cb149723a16e8d99b040d9cd3acc86f425d7a",
-          "summary": "Manual sync to Open, explicit recoverable updates, independent conflicts and results; approval and retrieval use Closed.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_public_folder_workflow.py",
-            "backend/application/public_folder_binding.py",
-            "backend/application/public_folder_path_resolver.py",
-            "backend/application/public_folder_workflow_service.py",
-            "backend/infrastructure/files/public_folder_workflow_gateway.py",
-            "backend/infrastructure/storage/repositories/public_folder_workflow.py",
-            "docs/PROJECT_CONTEXT.md",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchActiveMatrixWorkspace.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLifecycleSections.tsx",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
-            "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
-            "frontend/src/workbench.css",
-            "tests/integration/test_basic_project_workspace_api.py",
-            "tests/integration/test_public_folder_binding_api.py",
-            "tests/integration/test_public_folder_workflow_api.py",
-            "tests/unit/test_project_folder_open_service.py",
-            "tests/unit/test_public_folder_binding.py",
-            "tests/unit/test_public_folder_workflow_gateway.py",
-            "tests/unit/test_public_folder_workflow_service.py"
-          ],
-          "validation": [
-            {
-              "name": "129 Python tests passed",
-              "status": "passed"
-            },
-            {
-              "name": "149 frontend tests in five files passed, including type check",
-              "status": "passed"
-            },
-            {
-              "name": "Frontend production build",
-              "status": "passed"
-            },
-            {
-              "name": "Browser and disk acceptance at 625 and 1280 px, Word and Excel conflict and backup hash checks",
-              "status": "passed",
-              "evidence": "run-946cb149-221205/browser-results.json"
-            },
-            {
-              "name": "Open to Closed submission and retrieval with retained legacy sentinels",
-              "status": "passed",
-              "evidence": "run-946cb149-221205/approval-and-pull.json"
-            }
-          ],
-          "roles": {
-            "reviewer": {
-              "summary": "Independent review found reconciliation and rebind defects; re-reviewed their fixes and the final public path and historical approval policy.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Independent final-subject automated tests and 625/1280 real browser acceptance with isolated files and project database.",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Independent check of 25 exact paths, subject ancestry, primary board-only delta and backup hashes.",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "Separate file service and interface changes with targeted regressions, API and entry point wiring.",
-              "status": "passed"
-            },
-            "planner": {
-              "summary": "Independent plan specified per-file authorization, backups, preview/execute and no automatic overwrites.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "946cb149723a16e8d99b040d9cd3acc86f425d7a",
-            "primary_before": "8792ef66d5147759b076212ee31ab7082b288b80",
-            "integrated_head": "21c10927f5e8861df919eea570622ba1cb3d5ba0",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "2026-11-30 Accepted UI revision: restore the cloud sync button on the left and retain separate folder opening.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
