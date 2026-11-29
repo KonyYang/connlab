@@ -992,18 +992,18 @@
         "route": "sol_direct",
         "scope": "Show the application form results format, preserve operator choices, adapt the field layout to available width, and verify with an isolated copy of the supplied application.",
         "scope_paths": [
-          "frontend/src/features/project-basic-information/basicInformationFieldConfig.ts",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
-          "frontend/src/workbench.css",
           "backend/application/project_basic_information_source.py",
-          "backend/application/project_basic_information_service.py",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.tsx",
+          "frontend/src/features/project-basic-information/basicInformationFieldConfig.ts",
+          "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
+          "frontend/src/workbench.css",
           "tests/unit/test_project_basic_information_service.py"
         ],
         "risk_reasons": [],
         "activation_head": "c4733117f3aad5f842bd76c76a1282d6158c425e",
         "started_at": "2026-11-29T12:15:23.018350Z",
-        "updated_at": "2026-11-29T12:15:23.018350Z",
+        "updated_at": "2026-11-29T12:19:57.659219Z",
         "checkpoint": null,
         "report": null
       }
