@@ -989,7 +989,7 @@
     },
     "TASK_PUBLIC_DIRECTORY_SYNC_20261129": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
       "branch": "codex/public-sync-20261129",
       "resources": [],
@@ -1032,75 +1032,17 @@
         ],
         "activation_head": "ccd1152ad559f3563a89a1d704499ee2392e91b5",
         "started_at": "2026-11-29T13:48:22.531164Z",
-        "updated_at": "2026-11-29T23:47:31.107675Z",
+        "updated_at": "2026-11-29T23:57:59.608473Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
           "stage": "revision",
           "status": "running",
-          "summary": "2026-11-30 Accepted UI revision: restore the cloud sync button on the left and retain separate folder opening.",
+          "summary": "User requests three additional view-folder icons for Approval package, Approved folder and Encrypt project files, enabled for existing targets.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
-          "subject": "064556274a6492c9c6ddecfe4e86099ea52821d8",
-          "summary": "Restore the left cloud icon as the sole public sync entry with a stable tooltip and accessible name; keep confirmation and the independent open-folder control.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "frontend/src/workbench.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "Five Workbench test files, 149 passing"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build"
-            },
-            {
-              "evidence": "icon-20261130/run-06455627-074632/icon-checks.json",
-              "name": "Isolated browser, wide/narrow cloud and open-folder inputs, confirmation, cancel, conflicts",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "summary": "Integrated the approved UI patch and preserved the accessible name on conflict and busy states; reproduced then corrected the UI regressions.",
-              "status": "passed"
-            },
-            "planner": {
-              "summary": "The existing independently planned sync contract is retained; the approved side-chat revision reuses the established Workbench icon and same click handlers.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "Independent review identified and verified the stable action name on retriable conflicts and checked separate actions and confirmation.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Independent browser QA on two widths with isolated file operations; screenshots and evidence retained.",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Independent verification of the exact four changed paths, parent and clean task worktree; only board changes on primary since the previous feature.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "064556274a6492c9c6ddecfe4e86099ea52821d8",
-            "primary_before": "a1dc4892b6a289814e863cc384bfa5c8ee6cd6c8",
-            "integrated_head": "5c1d8cb671da02a7b0ce5e23ce4c2169e5506e1c",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
