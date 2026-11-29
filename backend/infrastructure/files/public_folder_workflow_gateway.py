@@ -7,8 +7,10 @@ import errno
 import os
 import shutil
 import sys
+import stat
+import tempfile
 from pathlib import Path
-from uuid import uuid4
+from backend.infrastructure.files.recoverable_output_publisher import require_safe_output_path
 
 
 class PublicFolderWorkflowTargetChangedError(RuntimeError):
@@ -58,31 +60,50 @@ class PublicFolderWorkflowGateway:
         source: Path,
         target: Path,
         *,
-        expected_public_fingerprint: str | None,
-        expected_source_fingerprint: str | None = None,
+        expected_public_fingerprint: str,
+        expected_source_fingerprint: str,
+        backup_path: Path,
+        public_root: Path,
     ) -> None:
-        """Replace a managed public file after verifying the expected fingerprint."""
-        if expected_public_fingerprint is None:
-            raise PublicFolderWorkflowTargetChangedError(
-                "Missing previous workflow file record for managed update."
-            )
-        if not target.is_file():
-            raise PublicFolderWorkflowTargetChangedError(
-                f"Public folder target is no longer a file: {target}"
-            )
-        if self.fingerprint(target) != expected_public_fingerprint:
-            raise PublicFolderWorkflowTargetChangedError(
-                f"Public folder file changed before update: {target}"
-            )
-        temporary = self._copy_to_temporary(source, target)
+        """Acquire the old file as its backup, verify it and install the reviewed bytes."""
+        archive_root = public_root / "Sync backups"
+        if (not public_root.is_absolute() or not target.is_relative_to(public_root)
+                or not backup_path.is_relative_to(archive_root) or target.is_relative_to(archive_root)
+                or any(".." in path.parts for path in (source, public_root, target, backup_path))):
+            raise PublicFolderWorkflowTargetChangedError("Invalid public file or backup location.")
+        _require_unredirected(source, target, backup_path)
+        target_parent = _directory_identity(target.parent)
+        if not target.is_file() or self.fingerprint(target) != expected_public_fingerprint:
+            raise PublicFolderWorkflowTargetChangedError(f"Public file changed before backup: {target}")
+        _prepare_backup_parent(public_root, backup_path.parent)
+        backup_parent = _directory_identity(backup_path.parent)
+        # An interrupted update must not leave staged documents inside the approval package.
+        temporary = self._copy_to_temporary(source, backup_path)
         try:
-            if expected_source_fingerprint is not None and self.fingerprint(temporary) != expected_source_fingerprint:
+            if self.fingerprint(temporary) != expected_source_fingerprint:
                 raise PublicFolderWorkflowTargetChangedError(f"Local file changed during copy: {source}")
-            if not target.is_file() or self.fingerprint(target) != expected_public_fingerprint:
-                raise PublicFolderWorkflowTargetChangedError(f"Public folder file changed during staging: {target}")
-            os.replace(temporary, target)
+            _require_parents(target, target_parent, backup_path, backup_parent)
+            _rename_no_replace(target, backup_path)
+            try:
+                _require_parents(target, target_parent, backup_path, backup_parent)
+                if not backup_path.is_file() or self.fingerprint(backup_path) != expected_public_fingerprint:
+                    raise PublicFolderWorkflowTargetChangedError(f"The public version changed during backup: {target}")
+                _require_unredirected(temporary)
+                _rename_no_replace(temporary, target)
+            except (OSError, PublicFolderWorkflowTargetChangedError) as exc:
+                try:
+                    _require_parents(target, target_parent, backup_path, backup_parent)
+                    # Only a vacant destination may receive the acquired version again.
+                    _rename_no_replace(backup_path, target)
+                except (OSError, PublicFolderWorkflowTargetChangedError) as restore_error:
+                    raise PublicFolderWorkflowTargetChangedError(
+                        f"Update stopped. Check the public file {target} and its retained backup {backup_path}. {exc}"
+                    ) from restore_error
+                raise PublicFolderWorkflowTargetChangedError(
+                    f"Update stopped. The previous public file was restored: {target}. {exc}"
+                ) from exc
         finally:
-            if temporary.exists():
+            if temporary.exists() and _directory_identity(backup_path.parent) == backup_parent:
                 temporary.unlink()
 
     def move_directory_no_overwrite(self, source: Path, target: Path) -> None:
@@ -96,7 +117,7 @@ class PublicFolderWorkflowGateway:
                 f"Public Closed target already exists: {target}"
             )
         try:
-            _rename_directory_no_replace(source, target)
+            _rename_no_replace(source, target)
         except OSError as exc:
             if exc.errno == errno.EXDEV:
                 raise PublicFolderWorkflowTargetChangedError(
@@ -134,7 +155,9 @@ class PublicFolderWorkflowGateway:
         return candidate
 
     def _copy_to_temporary(self, source: Path, target: Path) -> Path:
-        temporary = target.with_name(f".{target.name}.connlab-{uuid4().hex}.tmp")
+        descriptor, name = tempfile.mkstemp(dir=target.parent, prefix='.cl-', suffix='.tmp')
+        os.close(descriptor)
+        temporary = Path(name)
         try:
             shutil.copy2(source, temporary)
         except Exception:
@@ -163,7 +186,39 @@ class PublicFolderWorkflowGateway:
             ) from exc
 
 
-def _rename_directory_no_replace(source: Path, target: Path) -> None:
+def _require_unredirected(*paths: Path) -> None:
+    for path in paths:
+        try:
+            require_safe_output_path(path)
+        except ValueError as exc:
+            raise PublicFolderWorkflowTargetChangedError(f"Folder or file was redirected: {path}") from exc
+
+
+def _directory_identity(path: Path) -> tuple[int, int]:
+    _require_unredirected(path)
+    info = path.stat(follow_symlinks=False)
+    if not stat.S_ISDIR(info.st_mode) or not info.st_ino:
+        raise PublicFolderWorkflowTargetChangedError(f"Cannot verify public directory: {path}")
+    return info.st_dev, info.st_ino
+
+
+def _prepare_backup_parent(root: Path, parent: Path) -> None:
+    current = root
+    for part in parent.relative_to(root).parts:
+        if not current.is_dir():
+            raise PublicFolderWorkflowTargetChangedError(f"Backup parent is unavailable: {current}")
+        current = current / part
+        _require_unredirected(current)
+        current.mkdir(exist_ok=True)
+
+
+def _require_parents(target: Path, target_identity, backup: Path, backup_identity) -> None:
+    _require_unredirected(target, backup)
+    if _directory_identity(target.parent) != target_identity or _directory_identity(backup.parent) != backup_identity:
+        raise PublicFolderWorkflowTargetChangedError("The target or backup folder changed. Preview the sync again.")
+
+
+def _rename_no_replace(source: Path, target: Path) -> None:
     """Move atomically without overwriting or creating a missing parent."""
     if os.name == "nt":
         os.rename(source, target)
@@ -181,5 +236,5 @@ def _rename_directory_no_replace(source: Path, target: Path) -> None:
             error = ctypes.get_errno()
             raise OSError(error, os.strerror(error), str(source), str(target))
     raise PublicFolderWorkflowTargetChangedError(
-        "Safe directory move is unavailable on this system; the Open project folder was not changed."
+        "This filesystem does not support a safe move that preserves an existing destination."
     )

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 
 from backend.api.dependencies import get_public_folder_workflow_service
@@ -98,6 +98,7 @@ class PublicFolderWorkflowExecuteRequest(BaseModel):
     confirmed: bool
     confirm_directory_creation: bool = False
     confirm_existing_public_folder: bool = False
+    confirm_updates: StrictBool = False
     operator: str | None = None
 
 
@@ -279,6 +280,7 @@ def _execute_command(request: PublicFolderWorkflowExecuteRequest) -> PublicFolde
         confirmed=request.confirmed,
         confirm_directory_creation=request.confirm_directory_creation,
         confirm_existing_public_folder=request.confirm_existing_public_folder,
+        confirm_updates=request.confirm_updates,
         operator=request.operator,
     )
 

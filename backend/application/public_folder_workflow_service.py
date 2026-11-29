@@ -88,10 +88,12 @@ class PublicFolderWorkflowGatewayPort(Protocol):
         source: Path,
         target: Path,
         *,
-        expected_public_fingerprint: str | None,
-        expected_source_fingerprint: str | None = None,
+        expected_public_fingerprint: str,
+        expected_source_fingerprint: str,
+        backup_path: Path,
+        public_root: Path,
     ) -> None:
-        """Replace a managed file after fingerprint validation."""
+        """Retain the verified previous version and publish without overwriting a competing write."""
 
     def move_directory_no_overwrite(self, source: Path, target: Path) -> None:
         """Move a directory without overwrite."""
@@ -277,6 +279,7 @@ class PublicFolderWorkflowExecuteCommand:
     confirm_directory_creation: bool = False
     operator: str | None = None
     confirm_existing_public_folder: bool = False
+    confirm_updates: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -439,7 +442,10 @@ class PublicFolderWorkflowService:
             elif any(parent == relative or parent in relative.parents for parent in blocked_directories):
                 items.append(_file_item(relative, local_file, public_open / relative, "conflict", "conflict", "Parent path is not a directory."))
             else:
-                items.append(self._sync_file_item(project_id, relative, local_file, public_open / relative))
+                try:
+                    items.append(self._sync_file_item(project_id, relative, local_file, public_open / relative))
+                except OSError as exc:
+                    items.append(_file_item(relative, local_file, public_open / relative, "conflict", "conflict", f"Cannot read file for comparison: {exc}"))
 
         warnings = list(base.warnings)
         if _extra_public_files(public_open, {item.relative_path for item in items if item.kind == "file"}):
@@ -447,16 +453,40 @@ class PublicFolderWorkflowService:
         required = list(base.required_confirmations)
         if any(item.kind == "directory" and item.action == "add" for item in items):
             required.append("create_missing_public_directories")
-        has_known_target = any(
-            (record := self._repository.get_file(project_id, item.relative_path)) is not None
-            and item.public_path is not None and _same_path(record.public_path, item.public_path)
-            and item.public_path.is_file() and self._gateway.fingerprint(item.public_path) == record.public_fingerprint
-            for item in items if item.kind == "file"
-        )
-        if public_open.is_dir() and not has_known_target and not self._repository.get_state(project_id).binding_json:
+        if any(item.action == "update" for item in items):
+            required.append("confirm_updates")
+        if public_open.is_dir() and not self._repository.get_state(project_id).binding_json:
             required.append("confirm_existing_public_folder")
         identity = _directory_identity(public_open) if public_open.is_dir() else None
         return self._final_preview(replace(base, items=tuple(items), warnings=tuple(warnings), required_confirmations=tuple(required), public_open_identity=identity))
+
+    def _bind_for_sync(
+        self, project_id: str, preview: PublicFolderWorkflowPreview, command: PublicFolderWorkflowExecuteCommand,
+    ) -> tuple[PublicFolderWorkflowPreview, PublicFolderWorkflowItem | None]:
+        if self._repository.get_state(project_id).binding_json:
+            return preview, None
+        binding = self.bindings.preview(project_id)
+        if binding["blockers"]:
+            raise PublicFolderWorkflowBlockedError(binding["blockers"][0])
+        if binding["expected_context"] != preview.binding_context:
+            raise PublicFolderWorkflowConflictError("Public project folder appeared or changed after preview; review again.")
+        if binding["can_create"] and command.confirm_directory_creation:
+            choice = "create"
+        elif (len(binding["candidates"]) == 1 and command.confirm_existing_public_folder
+                and binding["candidates"][0]["path"] == str(preview.public_open_path)):
+            choice = binding["candidates"][0]["candidate_id"]
+        else:
+            raise PublicFolderWorkflowBlockedError("Choose and confirm the public project folder before syncing.")
+        self.bindings.confirm(project_id, binding["expected_context"], choice)
+        bound = self.preview_sync(project_id)
+        # Binding can create the project directory, but does not authorize a different file plan.
+        created_root = next((item for item in preview.items if item.kind == "directory" and item.relative_path == Path(".") and choice == "create"), None)
+        reviewed_items = tuple(item for item in preview.items if item is not created_root)
+        if (bound.public_open_path != preview.public_open_path or bound.local_official_folder_path != preview.local_official_folder_path
+                or bound.items != reviewed_items or (choice != "create" and bound.public_open_identity != preview.public_open_identity)):
+            raise PublicFolderWorkflowConflictError("Files or folders changed during confirmation. Preview the sync again.")
+        self._validate_execute_preview(bound, replace(command, preview_hash=bound.preview_hash))
+        return bound, replace(created_root, status="completed") if created_root is not None else None
 
     def execute_sync(
         self,
@@ -468,25 +498,11 @@ class PublicFolderWorkflowService:
         ProjectLifecycleWriteGuard(self._projects).require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
         preview = self.preview_sync(project_id)
         self._validate_execute_preview(preview, command)
-        if not self._repository.get_state(project_id).binding_json:
-            binding = self.bindings.preview(project_id)
-            if binding["blockers"]:
-                raise PublicFolderWorkflowBlockedError(binding["blockers"][0])
-            if binding["expected_context"] != preview.binding_context:
-                raise PublicFolderWorkflowConflictError("Public project folder appeared or changed after preview; review again.")
-            if binding["can_create"] and command.confirm_directory_creation:
-                choice = "create"
-            elif (len(binding["candidates"]) == 1 and command.confirm_existing_public_folder
-                    and binding["candidates"][0]["path"] == str(preview.public_open_path)):
-                choice = binding["candidates"][0]["candidate_id"]
-            else:
-                raise PublicFolderWorkflowBlockedError("Choose and confirm the public project folder before syncing.")
-            self.bindings.confirm(project_id, binding["expected_context"], choice)
-            preview = self.preview_sync(project_id)
-            self._validate_execute_preview(preview, replace(command, preview_hash=preview.preview_hash))
+        reviewed_preview = preview
+        preview, created_root = self._bind_for_sync(project_id, preview, command)
         operation_id = uuid4().hex
         errors: list[str] = []
-        outcomes: list[PublicFolderWorkflowItem] = []
+        outcomes: list[PublicFolderWorkflowItem] = [created_root] if created_root is not None else []
         project_root = preview.public_open_path
         assert project_root is not None
         root_needs_creation = any(item.public_path == project_root and item.action == "add" for item in preview.items)
@@ -541,6 +557,9 @@ class PublicFolderWorkflowService:
             if any(parent == item.public_path or parent in item.public_path.parents for parent in blocked_directories if item.public_path is not None):
                 outcomes.append(replace(item, action="conflict", status="conflict", message="Parent path is unavailable."))
                 continue
+            if item.action == "update" and not command.confirm_updates:
+                outcomes.append(replace(item, action="skip", status="unconfirmed", message="Update skipped. Confirm backup and update to replace the public copy."))
+                continue
             local_path = _required_local_path(item)
             public_path = _required_public_path(item)
             try:
@@ -551,9 +570,16 @@ class PublicFolderWorkflowService:
                     raise RuntimeError("File path was redirected.")
                 if self._gateway.fingerprint(local_path) != item.local_fingerprint:
                     raise RuntimeError("Local file changed after preview.")
-                if item.action != "add":
-                    raise RuntimeError("Automatic replacement is unavailable; review this file manually.")
-                self._gateway.copy_new_file(local_path, public_path, expected_source_fingerprint=item.local_fingerprint)
+                if item.action == "add":
+                    self._gateway.copy_new_file(local_path, public_path, expected_source_fingerprint=item.local_fingerprint)
+                    message = "Copied to the public folder."
+                else:
+                    assert preview.public_root is not None and item.public_fingerprint and item.local_fingerprint
+                    backup = preview.public_root / "Sync backups" / project_root.name.split()[0] / operation_id / item.relative_path
+                    self._gateway.replace_managed_file(local_path, public_path, backup_path=backup,
+                        public_root=preview.public_root, expected_public_fingerprint=item.public_fingerprint,
+                        expected_source_fingerprint=item.local_fingerprint)
+                    message = f"Previous version backed up to {backup}"
             except (OSError, RuntimeError, PublicFolderWorkflowConflictError) as exc:
                 if not project_root.parent.is_dir():
                     exc = RuntimeError(_missing_public_directory_message(project_root.parent))
@@ -575,13 +601,15 @@ class PublicFolderWorkflowService:
             except Exception as exc:
                 raise PublicFolderWorkflowError(
                     f"File {item.relative_path} was copied to the public folder, but its sync record could not be saved. "
-                    "The file was left in place; other files may also have been copied. Review the public folder before retrying."
+                    f"{message} Review the public folder before retrying."
                 ) from exc
-            outcomes.append(replace(item, status="completed"))
+            outcomes.append(replace(item, status="completed", message=message))
         file_outcomes = [item for item in outcomes if item.kind == "file"]
         successful = any(item.status == "completed" for item in (file_outcomes or outcomes))
         has_conflict = bool(errors) or any(item.status == "conflict" for item in outcomes)
         status = ("partial" if successful else "failed") if has_conflict else "completed"
+        if status == "completed" and any(item.status == "unconfirmed" for item in outcomes):
+            status = "partial"
         try:
             refreshed_preview = self.preview_sync(project_id)
         except (OSError, RuntimeError, PublicFolderWorkflowConflictError) as exc:
@@ -589,7 +617,7 @@ class PublicFolderWorkflowService:
             status = "partial" if successful else "failed"
             refreshed_preview = replace(preview, warnings=preview.warnings + ("Public folder could not be refreshed; check the connection.",))
         try:
-            self._save_operation(operation_id, preview, status, command.operator, errors, outcomes=tuple(outcomes))
+            self._save_operation(operation_id, reviewed_preview, status, command.operator, errors, outcomes=tuple(outcomes))
             if status == "completed":
                 state = self._repository.get_state(project_id)
                 self._repository.save_state(
@@ -861,6 +889,9 @@ class PublicFolderWorkflowService:
         local_fingerprint = self._gateway.fingerprint(local_path)
         previous = self._repository.get_file(project_id, relative)
         if not public_path.exists():
+            if previous is not None and _same_path(previous.public_path, public_path):
+                return replace(_file_item(relative, local_path, public_path, "conflict", "conflict",
+                    "Previously synced public file is missing. Check the public folder and Sync backups before restoring it."), local_fingerprint=local_fingerprint)
             return replace(_file_item(relative, local_path, public_path, "add", "ready", "Will be copied to public Open."), local_fingerprint=local_fingerprint)
         if not public_path.is_file():
             return _file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open path is not a file.")
@@ -871,7 +902,9 @@ class PublicFolderWorkflowService:
             return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file is not managed by ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
         if public_fingerprint != previous.public_fingerprint:
             return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file changed outside ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
-        return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public file update requires manual review; automatic replacement is unavailable."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+        if previous.local_fingerprint != previous.public_fingerprint or local_fingerprint == previous.local_fingerprint:
+            return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "The last sync does not establish a common file version. Compare both copies."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+        return replace(_file_item(relative, local_path, public_path, "update", "ready", "Only the local file changed. Confirm to back up and update the public copy."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
 
     def _unmanaged_public_open_submit_items(
         self,

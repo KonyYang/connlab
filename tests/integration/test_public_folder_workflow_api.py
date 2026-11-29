@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
-from backend.api.dependencies import get_public_folder_workflow_service
+from backend.api.dependencies import get_public_folder_workflow_service, get_session, get_settings
 from backend.api.main import app
 from backend.application.public_folder_workflow_service import (
     PublicFolderWorkflowConflictError,
@@ -14,6 +15,33 @@ from backend.application.public_folder_workflow_service import (
     PublicFolderWorkflowResult,
     PublicFolderWorkflowState,
 )
+
+from backend.infrastructure.storage.database import create_database_engine, create_session_factory, init_db
+from backend.shared.config import Settings
+
+
+@pytest.fixture(scope="module")
+def isolated_storage(tmp_path_factory):
+    root = tmp_path_factory.mktemp("public-sync-api")
+    settings = Settings(root / "data", root / "projects", root / "templates", root / "data" / "db.sqlite3")
+    engine = create_database_engine(settings)
+    try:
+        init_db(engine)
+        yield settings, create_session_factory(engine)
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def use_isolated_storage(isolated_storage, monkeypatch):
+    settings, sessions = isolated_storage
+
+    def open_session():
+        with sessions.begin() as session:
+            yield session
+
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    monkeypatch.setitem(app.dependency_overrides, get_session, open_session)
 
 
 def test_public_folder_workflow_preview_api_returns_paths_and_hash() -> None:
@@ -65,6 +93,30 @@ def test_public_folder_sync_api_exposes_conflicts_and_existing_folder_confirmati
     assert response.status_code == 200
     assert response.json()["status"] == "partial"
     assert response.json()["items"][0]["relative_path"] == "conflict.txt"
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected_status", "approved"),
+    [({}, 200, False), ({"confirm_updates": True}, 200, True), ({"confirm_updates": "yes"}, 422, None)],
+)
+def test_public_folder_file_update_requires_explicit_approval(extra, expected_status, approved) -> None:
+    permissions = []
+
+    class RecordingService(_FakeService):
+        def execute_sync(self, project_id, command):
+            permissions.append(command.confirm_updates)
+            return super().execute_sync(project_id, command)
+
+    app.dependency_overrides[get_public_folder_workflow_service] = lambda: RecordingService()
+    try:
+        response = TestClient(app).post(
+            "/api/projects/P1/public-folder-workflow/sync/execute",
+            json={"preview_hash": "hash", "confirmed": True, **extra},
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == expected_status, response.text
+    assert permissions == ([] if approved is None else [approved])
 
 
 def test_public_folder_workflow_auto_sync_api_returns_persisted_state() -> None:

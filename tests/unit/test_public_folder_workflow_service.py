@@ -324,6 +324,7 @@ def test_sync_execute_copies_to_open_and_records_operation(tmp_path: Path) -> No
 
     copied = paths["public"] / "Open projects" / "2026" / paths["local"].name / "Submitted Material" / "app.docx"
     assert result.status == "completed"
+    assert result.counts["directory_add"] == 2  # Project root and Submitted Material.
     assert copied.read_text(encoding="utf-8") == "v1"
     assert repository.operations[-1].operation_type == "sync"
     assert repository.get_file("P1", Path("Submitted Material/app.docx")) is not None
@@ -394,10 +395,10 @@ def test_managed_existing_file_update_is_skipped_without_overwriting(tmp_path: P
     assert result.status == "partial"
     assert (target / "old.txt").read_text(encoding="utf-8") == "first"
     assert (target / "new.txt").read_text(encoding="utf-8") == "new"
-    assert any(item.relative_path == Path("old.txt") and "manual review" in item.message for item in result.items)
+    assert any(item.relative_path == Path("old.txt") and item.status == "unconfirmed" for item in result.items)
     assert repository.operations[-1].counts == result.counts
     audit = json.loads(repository.operations[-1].metadata_json)
-    assert any(item["relative_path"] == "old.txt" and item["status"] == "conflict" for item in audit["result_items"])
+    assert any(item["relative_path"] == "old.txt" and item["action"] == "skip" for item in audit["result_items"])
 
 
 def test_empty_conflicting_directory_is_reported(tmp_path: Path) -> None:
@@ -855,3 +856,49 @@ class _WorkflowRepository:
     def save_operation(self, record):
         self.operations.append(record)
         return record
+
+
+def test_confirmed_local_update_saves_restorable_backup_and_keeps_other_public_edits(tmp_path: Path) -> None:
+    service, repository, paths = _service(tmp_path)
+    for name in ("changed", "both", "missing"):
+        (paths["local"] / name).write_bytes(b"first")
+    initial = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(initial.preview_hash, True, True))
+    target = initial.public_open_path
+    (paths["local"] / "changed").write_bytes(b"second")
+    (paths["local"] / "both").write_bytes(b"new local")
+    (target / "both").write_bytes(b"colleague")
+    (target / "missing").unlink()
+    (paths["local"] / "new").write_bytes(b"fresh")
+    current = service.preview_sync("P1")
+    assert "confirm_updates" in current.required_confirmations
+    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(current.preview_hash, True, confirm_updates=True))
+    assert result.status == "partial"
+    assert (result.counts["add"], result.counts["update"], result.counts["conflict"]) == (1, 1, 2)
+    assert (target / "changed").read_bytes() == b"second"
+    assert (target / "new").read_bytes() == b"fresh"
+    assert (target / "both").read_bytes() == b"colleague"
+    assert not (target / "missing").exists()
+    archived, = (p for p in paths["public"].rglob("changed") if p != target / "changed")
+    assert archived.read_bytes() == b"first"
+    assert not archived.is_relative_to(paths["public"] / "Open projects")
+    assert not archived.is_relative_to(paths["public"] / "Closed projects")
+    updated, = (i for i in result.items if i.action == "update")
+    assert str(archived) in updated.message
+    assert repository.get_file("P1", Path("changed")).public_fingerprint == service._gateway.fingerprint(target / "changed")
+    assert "confirm_updates" not in service.preview_sync("P1").required_confirmations
+
+
+def test_binding_cannot_authorize_new_file_added_after_operator_preview(tmp_path: Path, monkeypatch) -> None:
+    service, _, paths = _service(tmp_path)
+    (paths["local"] / "expected").write_bytes(b"first")
+    original = service.bindings.confirm
+    def after_bind(*args):
+        result = original(*args)
+        (paths["local"] / "unreviewed").write_bytes(b"not in preview")
+        return result
+    monkeypatch.setattr(service.bindings, "confirm", after_bind)
+    preview = service.preview_sync("P1")
+    with pytest.raises(PublicFolderWorkflowConflictError):
+        service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview.preview_hash, True, True))
+    assert not (preview.public_open_path / "unreviewed").exists()
