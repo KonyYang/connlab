@@ -986,6 +986,42 @@
           }
         }
       }
+    },
+    "TASK_PUBLIC_DIRECTORY_SYNC_20261129": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
+      "branch": "codex/public-sync-20261129",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
+        "summary": "Manually sync new project files and back up confirmed local-only updates",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "One manual sync action with clear results, safe file-level change detection, confirmed recoverable updates and independent conflicts. Local work and isolated validation.",
+        "scope_paths": [
+          "backend/application/public_folder_workflow_service.py",
+          "backend/application/public_folder_binding.py",
+          "backend/infrastructure/files",
+          "backend/api/routes_public_folder_workflow.py",
+          "frontend/src/features/project-workbench",
+          "frontend/src/api/client.ts",
+          "frontend/src/workbench.css",
+          "tests/unit/test_public_folder_workflow_service.py",
+          "tests/unit/test_public_folder_workflow_gateway.py",
+          "tests/integration/test_public_folder_workflow_api.py",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [
+          "Updating a previously synchronized public file requires explicit consent and a recoverable verified original."
+        ],
+        "activation_head": "ccd1152ad559f3563a89a1d704499ee2392e91b5",
+        "started_at": "2026-11-29T13:48:22.531164Z",
+        "updated_at": "2026-11-29T13:48:22.531164Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
