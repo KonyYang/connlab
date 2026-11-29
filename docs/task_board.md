@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_MANAGED_FOLDER_DOCS_20261128",
-    "tier": "micro",
-    "subject": "6621b166e8c5cd41380e3d40d74c8445b2d36178",
-    "summary": "Correct the managed folder descriptions in the browser operator and development migration guides",
+    "task_id": "TASK_PROJECT_FILE_GUIDANCE_20261128",
+    "tier": "standard",
+    "subject": "dd02cab9286001c3027ffe2704e48476868acf86",
+    "summary": "Explain project file readiness and verify Application Form lab fields",
     "disposition": "completed",
-    "decision_ref": "User approved local-only closure of Settings managed folder documentation task; retain document commit and validation records.",
-    "closed_at": "2026-11-28T03:48:06.711796Z"
+    "decision_ref": "User accepted local close of project file guidance and application form write-back. Retain implementation dd02cab9, Word samples, screenshots at 874 and 390 px, and verification records in retained_archives/project-file-guidance-20261128. Local only.",
+    "closed_at": "2026-11-29T11:59:36.941615Z"
   },
   "retained_history": [
     {
@@ -903,106 +903,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted intake required-field actions and requested local closure only, 2026-11-28",
       "closed_at": "2026-11-28T03:21:44.583020Z"
+    },
+    {
+      "task_id": "TASK_MANAGED_FOLDER_DOCS_20261128",
+      "tier": "micro",
+      "subject": "6621b166e8c5cd41380e3d40d74c8445b2d36178",
+      "summary": "Correct the managed folder descriptions in the browser operator and development migration guides",
+      "disposition": "completed",
+      "decision_ref": "User approved local-only closure of Settings managed folder documentation task; retain document commit and validation records.",
+      "closed_at": "2026-11-28T03:48:06.711796Z"
     }
   ],
-  "tasks": {
-    "TASK_PROJECT_FILE_GUIDANCE_20261128": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
-      "branch": "codex/project-file-guidance-20261128",
-      "resources": [],
-      "integrated_head": "4596bc8e06c242fb03f0921e0885dfac0db83f34",
-      "task": {
-        "task_id": "TASK_PROJECT_FILE_GUIDANCE_20261128",
-        "summary": "Explain project file readiness and verify Application Form lab fields",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Improve file generation guidance and application form completeness using existing project authority. Verify against isolated copies.",
-        "scope_paths": [
-          "backend/application/project_application_form_target_selection.py",
-          "backend/application/project_application_form_write_back_service.py",
-          "backend/application/project_file_generation_service.py",
-          "backend/application/project_file_generation_sources.py",
-          "backend/application/test_record_template_resource.py",
-          "backend/infrastructure/office/word_document_gateway.py",
-          "frontend/src/api/client.ts",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-          "tests/unit/test_project_file_generation_service.py",
-          "tests/unit/test_project_file_generation_sources.py",
-          "tests/unit/test_project_file_generation_staging.py",
-          "tests/unit/test_word_document_gateway.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "0f97b852a5e3dc5226c327809fcfa5a3810c339a",
-        "started_at": "2026-11-28T04:48:36.755593Z",
-        "updated_at": "2026-11-28T05:06:40.366789Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PROJECT_FILE_GUIDANCE_20261128",
-          "subject": "dd02cab9286001c3027ffe2704e48476868acf86",
-          "scope_ok": true,
-          "summary": "Explain disabled and optional outputs, show six laboratory values, recover verified request copies and correct merged-label write-back.",
-          "changed_paths": [
-            "backend/application/project_application_form_target_selection.py",
-            "backend/application/project_application_form_write_back_service.py",
-            "backend/application/project_file_generation_service.py",
-            "backend/application/project_file_generation_sources.py",
-            "backend/application/test_record_template_resource.py",
-            "backend/infrastructure/office/word_document_gateway.py",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-            "tests/unit/test_project_file_generation_service.py",
-            "tests/unit/test_project_file_generation_sources.py",
-            "tests/unit/test_project_file_generation_staging.py",
-            "tests/unit/test_word_document_gateway.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "118 backend cases passed on isolated files, 101 frontend cases passed"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend build and local Edge 874px and 390px checks passed"
-            },
-            {
-              "status": "passed",
-              "name": "Staged real E-3718 H copy reopened, six fields verified and original fingerprint unchanged"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Reproduced merged label overwrite, partial receipt, missing registered copy and disabled state in isolated cases."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent focused review of field ownership, hash selection, staging, backup/skip policy, and UI state."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Isolated regression and browser/Word smoke on the committed subject. Evidence in retained_archives/project-file-guidance-20261128."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "dd02cab9286001c3027ffe2704e48476868acf86",
-            "primary_before": "1c87ae6f0ab931aa0e0a253e0c4164a7c2380a32",
-            "integrated_head": "4596bc8e06c242fb03f0921e0885dfac0db83f34",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
