@@ -6008,10 +6008,6 @@
   grid-column: span 12;
 }
 
-.basic-information-field.is-two-thirds {
-  grid-column: span 8;
-}
-
 .basic-information-field.is-textarea.is-compact {
   grid-column: span 6;
 }
@@ -6025,8 +6021,12 @@
   grid-column: span 4;
 }
 
-.basic-information-field.is-inline-third {
-  grid-column: span 4;
+.basic-information-field-grid.is-application-details {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(30%, 11.5rem)), 1fr));
+}
+
+.basic-information-field-grid.is-application-details > .basic-information-field {
+  grid-column: auto;
 }
 
 .basic-information-field.is-quarter {

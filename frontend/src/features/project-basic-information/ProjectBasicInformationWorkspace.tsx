@@ -191,6 +191,7 @@ function BasicInformationFieldGroupView({
   const invalidDateLabelSet = new Set(invalidDateLabels);
   const fieldGridClassName = [
     "basic-information-field-grid",
+    group.layout === "applicationDetails" ? "is-application-details" : "",
     group.layout === "failedItemWithSheetType" ? "is-failed-item-with-sheet-type" : "",
   ]
     .filter(Boolean)
@@ -257,9 +258,7 @@ function BasicInformationField({
     shouldAutoGrowText ? "is-textarea" : "",
     field.compact ? "is-compact" : "",
     field.layout === "full" ? "is-full" : "",
-    field.layout === "twoThirds" ? "is-two-thirds" : "",
     field.layout === "third" ? "is-third" : "",
-    field.layout === "inlineThird" ? "is-inline-third" : "",
     field.layout === "quarter" ? "is-quarter" : "",
     field.layout === "narrowQuarter" ? "is-narrow-quarter" : "",
     field.layout === "wideQuarter" ? "is-wide-quarter" : "",
@@ -315,6 +314,7 @@ function BasicInformationField({
           value={selectValue}
           onChange={(event) => onChange(field.key, event.target.value)}
         >
+          {field.placeholder && !selectValue && <option value="">{field.placeholder}</option>}
           {(
             shouldPreserveUnknownOption && value && !options.includes(value)
               ? [value]

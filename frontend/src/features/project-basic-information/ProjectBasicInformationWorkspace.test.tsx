@@ -78,6 +78,24 @@ describe("ProjectBasicInformationWorkspace", () => {
     expect(api.saveProjectBasicInformationDraft).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["", "Formal Report (Customer)", "Formal Report (Customer)"],
+    ["Presentation Summary", "Formal Report (Customer)", "Presentation Summary"],
+    ["", "", ""],
+  ])("shows confirmed format %s or the request selection %s", async (saved, imported, expected) => {
+    const data = response({ results_format: saved }, "confirmed");
+    api.getProjectBasicInformation.mockResolvedValue({
+      ...data,
+      draft: { values: { ...data.draft.values, results_format: "Data and Observations" } },
+      field_suggestions: imported ? { results_format: {
+        field_key: "results_format", source: "application_form", source_value: imported, needs_review: false,
+      } } : {},
+    });
+    render(<ProjectBasicInformationWorkspace projectId="P1" onBackToWorkbench={vi.fn()} />);
+    expect(await screen.findByRole("combobox", { name: "Results Format" })).toHaveProperty("value", expected);
+    expect(api.saveProjectBasicInformationDraft).not.toHaveBeenCalled();
+  });
+
   it("preserves saved initialization when no confirmed version exists", async () => {
     const savedDraft = response({ requested_by: "Cancelled draft" });
     api.getProjectBasicInformation.mockResolvedValue({
@@ -1035,12 +1053,6 @@ describe("ProjectBasicInformationWorkspace", () => {
     const locationField = screen
       .getByLabelText("Mfg. Site")
       .closest(".basic-information-field");
-    const sendCopiesField = screen
-      .getByLabelText("Send copies of test results/reports to")
-      .closest(".basic-information-field");
-    const confidentialField = screen
-      .getByRole("group", { name: "Confidential test or samples" })
-      .closest(".basic-information-field");
     const projectLeaderField = screen
       .getByLabelText("Project Leader")
       .closest(".basic-information-field");
@@ -1091,8 +1103,7 @@ describe("ProjectBasicInformationWorkspace", () => {
     expect(phoneField?.classList.contains("is-quarter")).toBe(true);
     expect(requestorEmailField?.classList.contains("is-wide-quarter")).toBe(true);
     expect(locationField?.classList.contains("is-narrow-quarter")).toBe(true);
-    expect(sendCopiesField?.classList.contains("is-two-thirds")).toBe(true);
-    expect(confidentialField?.classList.contains("is-inline-third")).toBe(true);
+    expect(screen.getByLabelText("Send copies of test results/reports to").tagName).toBe("TEXTAREA");
     expect(projectLeaderField?.classList.contains("is-quarter")).toBe(true);
     expect(labPerformingField?.classList.contains("is-quarter")).toBe(true);
     expect(sampleConditionField?.classList.contains("is-quarter")).toBe(true);
@@ -1142,9 +1153,6 @@ describe("ProjectBasicInformationWorkspace", () => {
       productPanelText.indexOf("Mfg. Site")
     );
     expect(productPanelText.indexOf("Mfg. Site")).toBeLessThan(
-      productPanelText.indexOf("Results Format")
-    );
-    expect(productPanelText.indexOf("Results Format")).toBeLessThan(
       productPanelText.indexOf("Business Unit")
     );
     expect(productPanelText.indexOf("Business Unit")).toBeLessThan(
@@ -1160,6 +1168,9 @@ describe("ProjectBasicInformationWorkspace", () => {
       productPanelText.indexOf("Post-Testing Sample Disposition")
     );
     expect(productPanelText.indexOf("Post-Testing Sample Disposition")).toBeLessThan(
+      productPanelText.indexOf("Results Format")
+    );
+    expect(productPanelText.indexOf("Results Format")).toBeLessThan(
       productPanelText.indexOf("Send copies of test results/reports to")
     );
     expect(
