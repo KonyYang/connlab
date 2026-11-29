@@ -214,7 +214,7 @@ class TestReportDraftService:
             start_test_date=(schedule.test_start_date if schedule else _value(values, "start_test_date")),
             finish_test_date=(schedule.test_complete_date if schedule else _value(values, "finish_test_date")),
             description_part_number=_value(values, "description_pn"),
-            requestor=_value(values, "requested_by"),
+            requestor=_value(values, "requestor_email"),
             project_leader=_value(values, "project_leader"),
             confirmed_matrix_id=preview.confirmed_matrix_id,
             groups=preview.groups,
