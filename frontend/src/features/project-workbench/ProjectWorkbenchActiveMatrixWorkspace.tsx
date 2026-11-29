@@ -19,9 +19,9 @@ type ProjectWorkbenchActiveMatrixWorkspaceProps = {
   effectiveFolderReady: boolean;
   officialWorkspaceStatus: NonNullable<ProjectRuntimeConsoleModel["officialWorkspacePreview"]>["status"] | null | undefined;
   onProjectFolderTaskAction: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onProjectFolderTaskConfirm: (operation: PublicFolderWorkflowOperationType) => void;
+  onProjectFolderTaskConfirm: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
   onProjectFolderTaskCancel: (operation: PublicFolderWorkflowOperationType) => void;
-  onPublicFolderAutoSyncChange: (enabled: boolean) => void;
+
   projectFolderTasks: ProjectFolderTaskRow[];
   projectFolderHeaderAction: ProjectFolderHeaderAction;
   projectId: string;
@@ -41,7 +41,7 @@ export function ProjectWorkbenchActiveMatrixWorkspace({
   onProjectFolderTaskAction,
   onProjectFolderTaskConfirm,
   onProjectFolderTaskCancel,
-  onPublicFolderAutoSyncChange,
+
   projectFolderTasks,
   projectFolderHeaderAction,
   projectId,
@@ -70,7 +70,7 @@ export function ProjectWorkbenchActiveMatrixWorkspace({
                 onTaskAction={onProjectFolderTaskAction}
                 onTaskConfirm={onProjectFolderTaskConfirm}
                 onTaskCancel={onProjectFolderTaskCancel}
-                onAutoSyncChange={onPublicFolderAutoSyncChange}
+
                 readonlyReason={
                   lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined
                 }

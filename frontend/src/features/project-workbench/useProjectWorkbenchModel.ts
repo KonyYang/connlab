@@ -282,7 +282,7 @@ export type ProjectWorkbenchModel = {
   ) => Promise<void>;
   onOpenLocalProjectFolder: () => Promise<void>;
   onConfirmPublicFolderWorkflowOperation: (
-    operation: PublicFolderWorkflowOperationType
+    operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean
   ) => Promise<void>;
   onCancelPublicFolderWorkflowOperation: (
     operation: PublicFolderWorkflowOperationType
@@ -975,15 +975,19 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     }
   }
 
-  async function ensurePublicFolderBinding(intent: "sync" | "auto_sync", epoch: number, request: number): Promise<boolean> {
+  async function ensurePublicFolderBinding(intent: "sync" | "auto_sync", epoch: number, request: number): Promise<"bound" | "new" | null> {
     const preview = await previewPublicProjectFolderBinding(projectId);
-    if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current || preview.project_id !== projectId) return false;
-    if (preview.status === "bound") { setBindingPreview(null); return true; }
+    if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current || preview.project_id !== projectId) return null;
+    if (preview.status === "bound") { setBindingPreview(null); return "bound"; }
     if (preview.status === "blocked") throw new Error(preview.blockers.join("\n") || "The public project folder cannot be accessed.");
+    if (intent === "sync" && preview.can_create && !preview.candidates.length) {
+      setBindingPreview(null);
+      return "new";
+    }
     bindingIntent.current = intent;
     setBindingError(null);
     setBindingPreview(preview);
-    return false;
+    return null;
   }
 
   async function confirmPublicBinding(candidateId: string): Promise<void> {
@@ -1076,11 +1080,17 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     const request = ++publicFolderRequestEpoch.current;
     publicFolderExecutionRef.current = { epoch, request };
     setPublicFolderWorkflowBusyOperation(operation);
+    if (operation === "sync") {
+      setPublicFolderWorkflowPreviews(previous => ({ ...previous, sync: null }));
+      setPublicFolderWorkflowResults(previous => ({ ...previous, sync: null }));
+    }
     setPublicFolderWorkflowConfirmingOperation(null);
     setPublicFolderWorkflowError(null);
     setPublicFolderWorkflowMessage(null);
     try {
-      if (operation === "sync" && !bindingConfirmed && !await ensurePublicFolderBinding("sync", epoch, request)) return;
+      const binding = operation === "sync" && !bindingConfirmed
+        ? await ensurePublicFolderBinding("sync", epoch, request) : "bound";
+      if (!binding) return;
       if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;
       const preview = await previewPublicFolderWorkflowOperation(projectId, operation);
       if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current || preview.project_id !== projectId) return;
@@ -1099,13 +1109,21 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
         return;
       }
       if ((preview.status !== "ready" && !(operation === "sync" && preview.status === "partial")) || issue || !preview.preview_hash) {
-        setPublicFolderWorkflowMessage(
-          issue ?? "Preview cannot be confirmed yet."
-        );
+        if (operation !== "sync" || (!issue && preview.status !== "conflict")) {
+          setPublicFolderWorkflowMessage(issue ?? "Preview cannot be confirmed yet.");
+        }
+        return;
+      }
+      if (operation === "sync" && binding === "bound"
+          && !preview.required_confirmations.includes("confirm_existing_public_folder")
+          && !preview.required_confirmations.includes("confirm_updates")
+          && !preview.items.some(item => item.action === "update" || (item.relative_path === "." && item.action === "add"))
+          && preview.items.some(item => item.action === "add")) {
+        await executeReviewedPublicFolderOperation(operation, preview, epoch, request, false);
         return;
       }
       setPublicFolderWorkflowConfirmingOperation(operation);
-      setPublicFolderWorkflowMessage("Preview can be confirmed.");
+      if (operation !== "sync") setPublicFolderWorkflowMessage("Preview can be confirmed.");
     } catch (err) {
       if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;
       setPublicFolderWorkflowPreviews((previous) => ({
@@ -1122,7 +1140,7 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
   }
 
   async function onConfirmPublicFolderWorkflowOperation(
-    operation: PublicFolderWorkflowOperationType
+    operation: PublicFolderWorkflowOperationType, approveUpdates = false
   ): Promise<void> {
     if (publicFolderExecutionRef.current) return;
     const preview = publicFolderWorkflowPreviews[operation];
@@ -1137,29 +1155,7 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     setPublicFolderWorkflowError(null);
     setPublicFolderWorkflowMessage(null);
     try {
-      const result = await executePublicFolderWorkflowOperation(projectId, operation, {
-        preview_hash: preview.preview_hash,
-        confirmed: true,
-        confirm_directory_creation: preview.required_confirmations.includes(
-          "create_missing_public_directories"
-        ),
-        ...(preview.required_confirmations.includes("confirm_existing_public_folder") ? { confirm_existing_public_folder: true } : {}),
-        operator: null,
-      });
-      if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current || result.project_id !== projectId) return;
-      setPublicFolderWorkflowResults((previous) => ({
-        ...previous,
-        [operation]: result,
-      }));
-      setPublicFolderWorkflowPreviews((previous) => ({
-        ...previous,
-        [operation]: result.preview,
-      }));
-      setPublicFolderWorkflowConfirmingOperation(null);
-      setPublicFolderWorkflowMessage(result.status === "partial" ? "Partial sync: some files were skipped. Review the list below." : result.status === "failed" ? "Sync failed. Review the list below." : operation === "sync" ? null : `${publicFolderWorkflowOperationLabel(operation)} completed.`);
-      await onRefreshPublicFolderWorkflowContext();
-      await onRefreshOfficialFolderCheck();
-      await onRefreshPackagePreview();
+      await executeReviewedPublicFolderOperation(operation, preview, epoch, request, approveUpdates);
     } catch (err) {
       if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;
       setPublicFolderWorkflowError(
@@ -1171,6 +1167,38 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     }
   }
 
+  async function executeReviewedPublicFolderOperation(
+    operation: PublicFolderWorkflowOperationType, preview: PublicFolderWorkflowPreview,
+    epoch: number, request: number, approvedUpdates: boolean
+  ): Promise<void> {
+    const result = await executePublicFolderWorkflowOperation(projectId, operation, {
+      preview_hash: preview.preview_hash!,
+      confirmed: true,
+      confirm_directory_creation: preview.required_confirmations.includes(
+        "create_missing_public_directories"
+      ),
+      ...(preview.required_confirmations.includes("confirm_existing_public_folder") ? { confirm_existing_public_folder: true } : {}),
+      ...(operation === "sync" && approvedUpdates && preview.required_confirmations.includes("confirm_updates") ? { confirm_updates: true } : {}),
+      operator: null,
+    });
+    if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current || result.project_id !== projectId) return;
+    setPublicFolderWorkflowResults((previous) => ({
+      ...previous,
+      [operation]: result,
+    }));
+    setPublicFolderWorkflowPreviews((previous) => ({
+      ...previous,
+      [operation]: result.preview,
+    }));
+    setPublicFolderWorkflowConfirmingOperation(null);
+    setPublicFolderWorkflowMessage(operation === "sync" ? null : `${publicFolderWorkflowOperationLabel(operation)} completed.`);
+    await onRefreshPublicFolderWorkflowContext();
+    if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;
+    await onRefreshOfficialFolderCheck();
+    if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;
+    await onRefreshPackagePreview();
+  }
+
   function onCancelPublicFolderWorkflowOperation(
     operation: PublicFolderWorkflowOperationType
   ): void {
@@ -1180,6 +1208,7 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     setPublicFolderWorkflowConfirmingOperation((previous) =>
       previous === operation ? null : previous
     );
+    if (operation === "sync") setPublicFolderWorkflowPreviews(previous => ({ ...previous, sync: null }));
     setPublicFolderWorkflowMessage(null);
   }
 

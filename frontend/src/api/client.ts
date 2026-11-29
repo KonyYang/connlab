@@ -731,6 +731,7 @@ export type PublicFolderWorkflowExecuteInput = {
   confirmed: boolean;
   confirm_directory_creation?: boolean;
   confirm_existing_public_folder?: boolean;
+  confirm_updates?: boolean;
   operator?: string | null;
 };
 

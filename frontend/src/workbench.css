@@ -4033,6 +4033,27 @@
   min-width: 0;
 }
 
+.runtime-console-folder-operation.is-public-sync {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.is-public-sync .runtime-console-folder-operation-title {
+  flex-wrap: wrap;
+}
+
+.is-public-sync .runtime-console-folder-operation-controls {
+  grid-column: 1;
+  justify-content: flex-start;
+}
+
+.is-public-sync .runtime-console-folder-operation-controls:empty {
+  display: none;
+}
+
+.is-public-sync .runtime-console-folder-operation-details {
+  overflow-wrap: anywhere;
+}
+
 .runtime-console-folder-operation-copy h3,
 .runtime-console-folder-operation-copy p,
 .runtime-console-folder-operation-copy small,
@@ -4103,74 +4124,6 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
-}
-
-.runtime-console-folder-auto-sync {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-  color: var(--color-ink-muted);
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1.2;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.runtime-console-folder-auto-sync input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  min-height: 1px;
-  padding: 0;
-  margin: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.runtime-console-folder-auto-sync-track {
-  position: relative;
-  display: inline-flex;
-  width: 36px;
-  height: 20px;
-  flex: 0 0 auto;
-  border: 1px solid color-mix(in srgb, var(--color-ink-muted) 30%, var(--color-border));
-  border-radius: 999px;
-  background: var(--color-surface-muted);
-  transition: background 120ms ease, border-color 120ms ease;
-}
-
-.runtime-console-folder-auto-sync-track::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background: var(--color-surface);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
-  transition: transform 120ms ease;
-}
-
-.runtime-console-folder-auto-sync input:checked ~ .runtime-console-folder-auto-sync-track {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-}
-
-.runtime-console-folder-auto-sync input:checked ~ .runtime-console-folder-auto-sync-track::after {
-  transform: translateX(16px);
-}
-
-.runtime-console-folder-auto-sync input:disabled ~ span {
-  opacity: 0.62;
-}
-
-.runtime-console-folder-auto-sync input:focus-visible ~ .runtime-console-folder-auto-sync-track {
-  outline: 3px solid rgba(31, 102, 209, 0.18);
-  outline-offset: 2px;
 }
 
 .runtime-console-folder-actions-blocker {
