@@ -914,7 +914,35 @@
       "closed_at": "2026-11-28T03:48:06.711796Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_INTERNAL_REPORT_REQUESTOR_EMAIL_20261129": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
+      "branch": "codex/internal-report-requestor-email-20261129",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_INTERNAL_REPORT_REQUESTOR_EMAIL_20261129",
+        "summary": "Use the confirmed requestor email in the internal Word report header",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Use E-mail of Requestor for the internal report REQUESTOR field and preserve the normal missing-value behavior. Verify internal draft and official output on isolated Word copies.",
+        "scope_paths": [
+          "backend/application/test_report_draft_service.py",
+          "tests/unit/test_test_report_draft_service.py",
+          "tests/unit/test_test_report_document_gateway.py",
+          "backend/infrastructure/office/test_report_document_gateway.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "255cf80a0a89f1df9a0e714e578f86f956d12210",
+        "started_at": "2026-11-29T12:05:42.400496Z",
+        "updated_at": "2026-11-29T12:05:42.400496Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
