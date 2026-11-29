@@ -977,6 +977,36 @@
           }
         }
       }
+    },
+    "TASK_BASIC_INFO_RESULTS_FORMAT_20261129": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\basic-info-results-format-20261129",
+      "branch": "codex/basic-info-results-format-20261129",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
+        "summary": "Place the request results format beside sample disposition and narrow the copy recipients field",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Show the application form results format, preserve operator choices, adapt the field layout to available width, and verify with an isolated copy of the supplied application.",
+        "scope_paths": [
+          "frontend/src/features/project-basic-information/basicInformationFieldConfig.ts",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
+          "frontend/src/workbench.css",
+          "backend/application/project_basic_information_source.py",
+          "backend/application/project_basic_information_service.py",
+          "tests/unit/test_project_basic_information_service.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "c4733117f3aad5f842bd76c76a1282d6158c425e",
+        "started_at": "2026-11-29T12:15:23.018350Z",
+        "updated_at": "2026-11-29T12:15:23.018350Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
