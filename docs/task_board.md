@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PROJECT_FILE_GUIDANCE_20261128",
-    "tier": "standard",
-    "subject": "dd02cab9286001c3027ffe2704e48476868acf86",
-    "summary": "Explain project file readiness and verify Application Form lab fields",
+    "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
+    "tier": "micro",
+    "subject": "816686b848a140efeb2f615d57d2b1a25a4f5d3e",
+    "summary": "Place the request results format beside sample disposition and narrow the copy recipients field",
     "disposition": "completed",
-    "decision_ref": "User accepted local close of project file guidance and application form write-back. Retain implementation dd02cab9, Word samples, screenshots at 874 and 390 px, and verification records in retained_archives/project-file-guidance-20261128. Local only.",
-    "closed_at": "2026-11-29T11:59:36.941615Z"
+    "decision_ref": "User accepted Results Format and field layout adjustments and requested a local-only close. Retain both implementation commits, screenshots and isolated validation records.",
+    "closed_at": "2026-11-29T13:42:24.808230Z"
   },
   "retained_history": [
     {
@@ -912,6 +912,15 @@
       "disposition": "completed",
       "decision_ref": "User approved local-only closure of Settings managed folder documentation task; retain document commit and validation records.",
       "closed_at": "2026-11-28T03:48:06.711796Z"
+    },
+    {
+      "task_id": "TASK_PROJECT_FILE_GUIDANCE_20261128",
+      "tier": "standard",
+      "subject": "dd02cab9286001c3027ffe2704e48476868acf86",
+      "summary": "Explain project file readiness and verify Application Form lab fields",
+      "disposition": "completed",
+      "decision_ref": "User accepted local close of project file guidance and application form write-back. Retain implementation dd02cab9, Word samples, screenshots at 874 and 390 px, and verification records in retained_archives/project-file-guidance-20261128. Local only.",
+      "closed_at": "2026-11-29T11:59:36.941615Z"
     }
   ],
   "tasks": {
@@ -973,80 +982,6 @@
             "subject": "9778290e898b05eb81b0895151996cbaf76e095f",
             "primary_before": "8dca12c4f697bca4697b1f3c54f2c929c261994d",
             "integrated_head": "7b09548b502767b013347b30ecf22582837f4b9a",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_BASIC_INFO_RESULTS_FORMAT_20261129": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\basic-info-results-format-20261129",
-      "branch": "codex/basic-info-results-format-20261129",
-      "resources": [],
-      "integrated_head": "e8b43c5904510bfcf9e3cfe4ab1c13bc4782bfad",
-      "task": {
-        "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
-        "summary": "Place the request results format beside sample disposition and narrow the copy recipients field",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Show the application form results format, preserve operator choices, adapt the field layout to available width, and verify with an isolated copy of the supplied application.",
-        "scope_paths": [
-          "backend/application/project_basic_information_source.py",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.tsx",
-          "frontend/src/features/project-basic-information/basicInformationFieldConfig.ts",
-          "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
-          "frontend/src/workbench.css",
-          "tests/unit/test_project_basic_information_service.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "c4733117f3aad5f842bd76c76a1282d6158c425e",
-        "started_at": "2026-11-29T12:15:23.018350Z",
-        "updated_at": "2026-11-29T13:35:58.335513Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User layout correction: restore the date, sample status and disposition row, use the old Project number position for Results Format and move Project number ahead of recipients.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
-          "subject": "816686b848a140efeb2f615d57d2b1a25a4f5d3e",
-          "summary": "Restore the original date, sample status and disposition row. Move Results Format into the former Project # position, with Project # immediately preceding copy recipients.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-basic-information/basicInformationFieldConfig.ts",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
-            "frontend/src/workbench.css"
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the final three-file diff and compared rendered field positions and values against the requested arrangement."
-            }
-          },
-          "validation": [
-            {
-              "name": "58 Basic Information UI tests passed; frontend production build passed.",
-              "status": "passed"
-            },
-            {
-              "name": "Four isolated Edge viewport checks passed: 625, 1280 and 1600 px restore both three-field rows; 390 px stacks the fields in the same order. Screenshots and browser-results.json are in retained_archives/basic-info-results-format-20261129/revised-rows.",
-              "status": "passed"
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "816686b848a140efeb2f615d57d2b1a25a4f5d3e",
-            "primary_before": "6ca9b4430b319a2d79cbebac49721d95b502f067",
-            "integrated_head": "e8b43c5904510bfcf9e3cfe4ab1c13bc4782bfad",
             "recovered": false
           }
         }
