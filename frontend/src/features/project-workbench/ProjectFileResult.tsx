@@ -33,18 +33,3 @@ export function ProjectFileResult({operation}: {operation: ProjectFileOperation}
     {operation.warnings.map((warning, index) => <p className="project-files-note" key={index}>{safeMessage(warning)}</p>)}
   </>;
 }
-
-export function ProjectFileProgress({operation}: {operation: ProjectFileOperation}) {
-  const interrupted = operation.status === "interrupted" || operation.status === "blocked";
-  const finished = operation.items.filter(item => ["completed", "skipped", "failed", "needs_input"].includes(item.status));
-  const active = operation.items.filter(item => item.status === "generating" || item.status === "published");
-  return <section aria-label="File generation progress" aria-live="polite">
-    {operation.items.length > 0 && <p>{finished.length} of {operation.items.length} processed</p>}
-    {active.map(item => <p key={item.key}>{item.label} · {item.status === "published" ? "Saved, registration pending" : interrupted ? "Interrupted" : "Generating…"}
-      {interrupted && item.message && <small> — {safeMessage(item.message)}</small>}</p>)}
-    {operation.message && <p className="project-files-note">{safeMessage(operation.message)}</p>}
-    {finished.filter(item => item.status === "failed" || item.status === "needs_input").map(item =>
-      <p className="project-files-note" key={item.key}>{item.label} · {safeMessage(item.message || "Review file requirements.")}</p>)}
-    {operation.warnings.map((warning, index) => <p className="project-files-note" key={index}>{safeMessage(warning)}</p>)}
-  </section>;
-}

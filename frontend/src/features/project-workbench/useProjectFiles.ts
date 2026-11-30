@@ -7,8 +7,10 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
   const [preview, setPreview] = useState<ProjectFilesPreview | null>(reviewed);
   const [operation, setOperation] = useState<ProjectFileOperation | null>(reviewed?.operation ?? null);
   const [result, setResult] = useState<ProjectFileOperation | null>(null);
+  const [receiptAwaitingCheck, setReceiptAwaitingCheck] = useState(false);
   const [latestRunNotice, setLatestRunNotice] = useState(false);
   const [loading, setLoading] = useState(!reviewed);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const epoch = useRef(0);
@@ -19,25 +21,33 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
   const request = useRef<{signature: string; id: string; previousOperation?: string} | null>(null);
   const active = (token: number) => mounted.current && token === epoch.current && project.current === projectId;
 
-  function showLiveOperation(next: ProjectFileOperation) {
+  function showLiveOperation(next: ProjectFileOperation, filesChecked = false) {
     setOperation(next);
     setLatestRunNotice(false);
     if (next.status === "completed") {
       setResult(next);
+      setReceiptAwaitingCheck(!filesChecked);
       request.current = null;
     }
   }
 
-  async function refresh() {
+  async function refresh(manual = false) {
     const token = epoch.current;
     setLoading(true);
     try {
       const next = await previewProjectFiles(projectId);
-      if (!active(token) || next.project_id !== projectId) return;
-      setPreview(next); setOperation(next.operation); setError(null);
+      if (!active(token)) return;
+      if (next.project_id !== projectId) {
+        setCheckFailed(true);
+        setError("The file list belongs to another project. Refresh this project before generating.");
+        return;
+      }
+      setPreview(next); setOperation(next.operation); setError(null); setCheckFailed(false);
+      setReceiptAwaitingCheck(false);
+      if (manual) setResult(null);
       if (next.operation?.status === "completed") {
         if (operation && operation.status !== "completed" && next.operation.operation_id === operation.operation_id) {
-          showLiveOperation(next.operation);
+          showLiveOperation(next.operation, true);
         } else if (request.current && next.operation.operation_id !== request.current.previousOperation) {
           // Without the start acknowledgement the journal may belong to a different tab.
           // Offer the saved batch as history without claiming it is this request's receipt.
@@ -46,12 +56,12 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
         }
       }
     } catch {
-      if (active(token)) { setPreview(null); setError("Could not check project files. Check the connection and refresh before generating."); }
+      if (active(token)) { setCheckFailed(true); setError("Could not check project files. Check the connection and refresh before generating."); }
     } finally { if (active(token)) setLoading(false); }
   }
   useEffect(() => {
     mounted.current = true; changing.current = false; request.current = null;
-    setPreview(reviewed); setOperation(reviewed?.operation ?? null); setResult(null); setLatestRunNotice(false); setError(null); setBusy(false);
+    setPreview(reviewed); setOperation(reviewed?.operation ?? null); setResult(null); setLatestRunNotice(false); setError(null); setCheckFailed(false); setBusy(false);
     if (reviewed) setLoading(false);
     else void refresh();
     return () => { mounted.current = false; epoch.current++; };
@@ -85,7 +95,7 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
   }, [projectId, operation?.operation_id, running]);
 
   async function submit(items: ProjectFileSelection[]) {
-    if (!preview || preview.project_id !== projectId || preview.status !== "ready" || changing.current || running
+    if (!preview || checkFailed || preview.project_id !== projectId || preview.status !== "ready" || changing.current || running
       || (operation && operation.status !== "completed")) return;
     const token = epoch.current;
     const signature = JSON.stringify({workspace_token: preview.workspace_token, items});
@@ -117,11 +127,7 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
       if (active(token)) setError("Could not resume saved progress. Close any open output documents and refresh to check again.");
     } finally { if (active(token)) { changing.current = false; setBusy(false); } }
   }
-  function chooseMore() {
-    setResult(null);
-    if (!loading) void refresh();
-  }
   return {preview: preview?.project_id === projectId ? preview : null,
-    result: result?.project_id === projectId ? result : null, chooseMore, latestRunNotice,
-    operation: operation?.project_id === projectId ? operation : null, loading, busy, running, error, refresh, submit, resume};
+    result: result?.project_id === projectId ? result : null, receiptAwaitingCheck, latestRunNotice,
+    operation: operation?.project_id === projectId ? operation : null, loading, checkFailed, busy, running, error, refresh, submit, resume};
 }

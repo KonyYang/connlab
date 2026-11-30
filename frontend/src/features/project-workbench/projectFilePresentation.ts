@@ -17,10 +17,13 @@ export function filesLabel(count: number) {
 export function completedTitle(operation: ProjectFileOperation) {
   const generated = operation.summary?.generated ?? operation.items.filter(item => item.status === "completed" && item.outcome === "generated").length;
   const replaced = operation.summary?.replaced ?? operation.items.filter(item => item.status === "completed" && item.outcome === "replaced").length;
-  if (operation.outcome === "partial" || operation.summary?.failed || operation.summary?.needs_input ||
-    operation.items.some(item => item.status === "failed" || item.status === "needs_input")) return "Generation needs attention";
-  if (generated && replaced) return generated + " generated · " + replaced + " replaced";
-  if (generated) return filesLabel(generated) + " generated";
-  if (replaced) return filesLabel(replaced) + " replaced";
-  return "No files generated";
+  const failed = operation.summary?.failed ?? operation.items.filter(item => item.status === "failed").length;
+  const needsInput = operation.summary?.needs_input ?? operation.items.filter(item => item.status === "needs_input").length;
+  const totals = [];
+  if (generated) totals.push(filesLabel(generated) + " generated");
+  if (replaced) totals.push(filesLabel(replaced) + " replaced");
+  if (needsInput) totals.push(needsInput + " needing input");
+  if (failed) totals.push(failed + " failed");
+  if (operation.outcome === "partial" && !needsInput && !failed) totals.push("Check file details");
+  return totals.join(" · ") || "No files generated";
 }
