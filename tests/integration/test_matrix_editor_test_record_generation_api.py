@@ -1,27 +1,26 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from io import BytesIO
 from pathlib import Path
+
+import pytest
 
 from docx import Document
 
 from backend.api.dependencies import get_settings
 from backend.api.main import app
 from backend.application.official_project_workspace_service import OfficialWorkspaceRecord
-from backend.domain import (
-    ExternalResource,
-    ExternalResourceType,
-    ExternalResourceValidationStatus,
-)
-from backend.infrastructure.storage.repositories import ExternalResourceRepository
 from backend.infrastructure.storage.repositories.project_output_record import (
     ProjectOutputRecordRepository,
 )
 from backend.infrastructure.storage.repositories.official_workspace import (
     ProjectOfficialWorkspaceRepository,
 )
-from backend.shared.config import Settings, TestRecordSettings
+from backend.shared.config import TestRecordSettings
 from tests.integration.test_confirmed_matrix_test_record_generation_api import (
     _build_template,
+    _managed_template_path,
     _seed_basic_information,
     _seed_header_metadata_sources,
 )
@@ -34,16 +33,9 @@ from tests.integration.test_confirmed_matrix_test_record_preview_api import (
 def test_matrix_editor_test_record_generation_uses_current_ui_payload(
     tmp_path: Path,
 ) -> None:
-    client, engine, _ = _client(tmp_path)
+    client, engine, session_factory = _client(tmp_path)
     try:
-        template_path = _build_template(tmp_path / "template.docx")
-        app.dependency_overrides[get_settings] = lambda: Settings(
-            data_dir=tmp_path / "data",
-            projects_dir=tmp_path / "projects",
-            templates_dir=tmp_path / "templates",
-            database_path=tmp_path / "connlab.sqlite3",
-            test_record=TestRecordSettings(template_path=template_path),
-        )
+        _build_template(_managed_template_path(tmp_path, session_factory))
         _seed_project("P1", tmp_path)
         _seed_header_metadata_sources("P1", tmp_path)
 
@@ -99,17 +91,11 @@ def test_matrix_editor_test_record_generation_uses_current_ui_payload(
 
 
 def test_test_record_download_fills_saved_basic_draft_without_confirmation_or_output_registration(tmp_path):
-    from io import BytesIO
     from backend.infrastructure.storage.repositories.project_basic_information import ProjectBasicInformationRepository
 
     client, engine, sessions = _client(tmp_path)
     try:
-        template = _build_template(tmp_path / 'template.docx')
-        app.dependency_overrides[get_settings] = lambda: Settings(
-            data_dir=tmp_path / 'data', projects_dir=tmp_path / 'projects',
-            templates_dir=tmp_path / 'templates', database_path=tmp_path / 'connlab.sqlite3',
-            test_record=TestRecordSettings(template_path=template),
-        )
+        _build_template(_managed_template_path(tmp_path, sessions))
         _seed_project('P1', tmp_path)
         _seed_header_metadata_sources('P1', tmp_path)
         saved = client.put('/api/projects/P1/basic-information/draft', json={'values': {
@@ -143,16 +129,10 @@ def test_test_record_download_fills_saved_basic_draft_without_confirmation_or_ou
 
 
 def test_matrix_editor_step_text_draft_docx_and_invalid_identity_are_scoped(tmp_path: Path):
-    from io import BytesIO
 
-    client, engine, _ = _client(tmp_path)
+    client, engine, session_factory = _client(tmp_path)
     try:
-        template = _build_template(tmp_path / "template.docx")
-        app.dependency_overrides[get_settings] = lambda: Settings(
-            data_dir=tmp_path / "data", projects_dir=tmp_path / "projects",
-            templates_dir=tmp_path / "templates", database_path=tmp_path / "connlab.sqlite3",
-            test_record=TestRecordSettings(template_path=template),
-        )
+        _build_template(_managed_template_path(tmp_path, session_factory))
         _seed_project("P1", tmp_path)
         payload = {
             "source": "matrix_editor_current_ui_state",
@@ -181,18 +161,10 @@ def test_matrix_editor_step_text_draft_docx_and_invalid_identity_are_scoped(tmp_
 def test_matrix_editor_preview_uses_confirmed_header_in_all_active_header_variants(
     tmp_path: Path,
 ) -> None:
-    from io import BytesIO
 
     client, engine, session_factory = _client(tmp_path)
     try:
-        template = _build_header_variant_template(tmp_path / "template-variants.docx")
-        app.dependency_overrides[get_settings] = lambda: Settings(
-            data_dir=tmp_path / "data",
-            projects_dir=tmp_path / "projects",
-            templates_dir=tmp_path / "templates",
-            database_path=tmp_path / "connlab.sqlite3",
-            test_record=TestRecordSettings(template_path=template),
-        )
+        _build_header_variant_template(_managed_template_path(tmp_path, session_factory))
         _seed_project("P1", tmp_path)
         _seed_header_metadata_sources("P1", tmp_path)
         _seed_basic_information("P1", tmp_path)
@@ -223,15 +195,23 @@ def test_matrix_editor_preview_uses_confirmed_header_in_all_active_header_varian
         engine.dispose()
 
 
-def test_matrix_editor_test_record_generation_uses_settings_template_folder(
-    tmp_path: Path,
+@pytest.mark.parametrize("legacy_exists", [False, True])
+def test_matrix_editor_test_record_uses_managed_folder_despite_legacy_override(
+    tmp_path: Path, legacy_exists: bool,
 ) -> None:
     client, engine, session_factory = _client(tmp_path)
     try:
-        template_folder = tmp_path / "template-folder"
-        template_folder.mkdir()
-        _build_template(template_folder / "FDQF-E-036 Test Record Template-Even.docx")
-        _seed_template_folder(session_factory, template_folder)
+        managed = _build_template(_managed_template_path(tmp_path, session_factory))
+        managed_word = Document(managed)
+        managed_word.core_properties.subject = "Managed Test Record fixture"
+        managed_word.save(managed)
+        legacy = tmp_path / "old-location.docx"
+        if legacy_exists:
+            _build_template(legacy)
+        current = app.dependency_overrides[get_settings]()
+        app.dependency_overrides[get_settings] = lambda: replace(
+            current, test_record=TestRecordSettings(template_path=legacy)
+        )
         _seed_project("P1", tmp_path)
         _seed_header_metadata_sources("P1", tmp_path)
 
@@ -261,6 +241,7 @@ def test_matrix_editor_test_record_generation_uses_settings_template_folder(
 
         assert response.status_code == 200
         assert "Preview" in response.headers["content-disposition"]
+        assert Document(BytesIO(response.content)).core_properties.subject == "Managed Test Record fixture"
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
@@ -313,14 +294,6 @@ def test_publication_downloads_current_ui_draft_when_matrix_is_unconfirmed(
 ) -> None:
     client, engine, session_factory = _client(tmp_path)
     try:
-        template_path = _build_template(tmp_path / "template.docx")
-        app.dependency_overrides[get_settings] = lambda: Settings(
-            data_dir=tmp_path / "data",
-            projects_dir=tmp_path / "projects",
-            templates_dir=tmp_path / "templates",
-            database_path=tmp_path / "connlab.sqlite3",
-            test_record=TestRecordSettings(template_path=template_path),
-        )
         _seed_project("P1", tmp_path)
         _seed_basic_information("P1", tmp_path)
         workspace = _seed_workspace(session_factory, tmp_path)
@@ -348,14 +321,6 @@ def test_unconfirmed_matrix_does_not_replace_existing_official_test_record(
 ) -> None:
     client, engine, session_factory = _client(tmp_path)
     try:
-        template_path = _build_template(tmp_path / "template.docx")
-        app.dependency_overrides[get_settings] = lambda: Settings(
-            data_dir=tmp_path / "data",
-            projects_dir=tmp_path / "projects",
-            templates_dir=tmp_path / "templates",
-            database_path=tmp_path / "connlab.sqlite3",
-            test_record=TestRecordSettings(template_path=template_path),
-        )
         _seed_project("P1", tmp_path)
         _seed_basic_information("P1", tmp_path)
         workspace = _seed_workspace(session_factory, tmp_path)
@@ -377,20 +342,6 @@ def test_unconfirmed_matrix_does_not_replace_existing_official_test_record(
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
-
-
-def _seed_template_folder(session_factory, template_folder: Path) -> None:
-    with session_factory() as session:
-        ExternalResourceRepository(session).upsert(
-            ExternalResource(
-                resource_id="template-folder",
-                resource_type=ExternalResourceType.PROJECT_FOLDER_TEMPLATE,
-                path=template_folder,
-                active=True,
-                validation_status=ExternalResourceValidationStatus.VALID,
-            )
-        )
-        session.commit()
 
 
 def _draft_payload(method: str) -> dict[str, object]:

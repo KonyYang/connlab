@@ -188,8 +188,7 @@ def _seed_layout(folder: Path, directories: list[Path], identity: os.stat_result
             parent = dest
 
 
-def seed_browser_templates(template_dir: Path, bundle: Path, *,
-                           overrides: dict[str, Path] | None = None) -> list[str]:
+def seed_browser_templates(template_dir: Path, bundle: Path) -> list[str]:
     """Return actionable setup warnings; retain all previously registered destinations."""
     try:
         require_safe_output_path(template_dir)
@@ -205,13 +204,6 @@ def seed_browser_templates(template_dir: Path, bundle: Path, *,
 
     warnings = []
     for purpose, (name, data) in templates.items():
-        override = (overrides or {}).get(purpose)
-        if override is not None:
-            try:
-                _check_office_file(override, purpose)
-            except (OSError, BadZipFile, KeyError, RuntimeError, ValueError) as exc:
-                warnings.append(f"{_PURPOSES[purpose]}: check the configured template {override}: {exc}")
-            continue
         try:
             _check_folder(template_dir, identity)
             _seed_file(template_dir, purpose, name, data, identity)

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -99,23 +100,48 @@ def test_interrupted_fresh_setup_cannot_adopt_unrelated_legacy_paths_on_retry(tm
 
 
 
-def test_explicit_per_file_overrides_match_generation_precedence(tmp_path, install):
+@pytest.mark.skipif(os.name != "nt", reason="The browser launcher uses Windows drive roots.")
+def test_browser_startup_seeds_managed_forms_despite_obsolete_individual_paths(tmp_path, install, monkeypatch):
     from dataclasses import replace
+    from types import SimpleNamespace
+    from docx import Document
+    from backend.api import dependencies
+    from backend.desktop import packaged_server
     from backend.shared.config import TestRecordSettings
+    from tests.unit.test_browser_template_seed import make_bundle
+
     settings, sessions = install
-    word = tmp_path / "custom-document.docx"
+    word = tmp_path / "obsolete-test-record.docx"
+    Document().save(word)
+    external_bytes = word.read_bytes()
     settings = replace(settings, test_record=TestRecordSettings(template_path=word))
     root = tmp_path / "ConnLabFiles"
-    ir = tmp_path / "approved" / "override.xlsx"
+    register_browser_storage(settings, sessions, root, {})
+    missing_ir = tmp_path / "obsolete-ir.xlsx"
     with sessions.begin() as session:
-        ExternalResourceRepository(session).upsert(ExternalResource("ir", Kind.IR_DWV_RECORD_TEMPLATE, ir))
-    storage = register_browser_storage(settings, sessions, root, {})
-    assert storage.template_overrides == {"test_record": word, "ir_dwv": ir}
-    with sessions.begin() as session:
-        discovered = storage.locations["Template"] / "FDQF-E-033 template.xlsx"
-        ExternalResourceRepository(session).upsert(ExternalResource("ir", Kind.IR_DWV_RECORD_TEMPLATE, discovered))
-    assert register_browser_storage(settings, sessions, root, {}).template_overrides == {"test_record": word}
+        ExternalResourceRepository(session).upsert(ExternalResource("ir", Kind.IR_DWV_RECORD_TEMPLATE, missing_ir))
 
+    manifest, bundle = make_bundle(tmp_path)
+    bundle.rename(tmp_path / "browser_templates.zip")
+    paths = SimpleNamespace(app_root=tmp_path, logs_dir=tmp_path)
+    app = SimpleNamespace(state=SimpleNamespace(runtime_binding=SimpleNamespace()))
+    monkeypatch.setattr(packaged_server, "prepare_packaged_runtime_environment", lambda *args, **kwargs: None)
+    monkeypatch.setenv("CONNLAB_LOCAL_CONFIG_PATH", str(tmp_path / "connlab.local.toml"))
+    monkeypatch.setattr(packaged_server, "configure_packaged_logging", lambda **kwargs: None)
+    monkeypatch.setattr(packaged_server, "create_packaged_server_app", lambda paths: app)
+    monkeypatch.setattr(packaged_server, "_apply_browser_storage_paths", lambda *args: None)
+    monkeypatch.setattr(dependencies, "get_settings", lambda: settings)
+    monkeypatch.setattr(dependencies, "get_session_factory", lambda: sessions)
+
+    packaged_server._initialize_browser_app(paths, tmp_path / "ConnLab.exe")
+    storage = app.state.runtime_binding.browser_storage
+    assert storage.warnings == []
+    for purpose in ("test_record", "ir_dwv"):
+        assert (root / "Template" / manifest["files"][purpose]["name"]).is_file()
+    assert word.read_bytes() == external_bytes
+    assert not missing_ir.exists()
+    with sessions() as session:
+        assert ExternalResourceRepository(session).get_by_type(Kind.IR_DWV_RECORD_TEMPLATE).path == missing_ir
 
 
 def test_operator_template_junction_remains_unavailable_even_if_settings_resolved_it(tmp_path, install, monkeypatch):

@@ -53,6 +53,22 @@ def test_test_record_gateway_generates_docx(tmp_path: Path) -> None:
     assert result.status == "generated"
 
 
+def test_unreadable_word_template_names_source_and_preserves_destination(tmp_path: Path) -> None:
+    template = tmp_path / "FDQF-E-036 Test Record.docx"
+    template.write_bytes(b"damaged Word document")
+    output = tmp_path / "previous.docx"
+    output.write_bytes(b"previous output")
+
+    with pytest.raises(ValueError, match="Test Record template") as error:
+        TestRecordDocumentGateway().generate(
+            template_path=template, output_path=output, source_document_name="request.docx",
+            groups=(), warnings=(),
+        )
+
+    assert str(template) in str(error.value)
+    assert output.read_bytes() == b"previous output"
+
+
 def test_test_record_gateway_rejects_non_docx_template(tmp_path: Path) -> None:
     template = tmp_path / "template.txt"
     template.write_text("x", encoding="utf-8")

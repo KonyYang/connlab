@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 from backend.api.main import app
 
 
-def seed_ir_dwv_project(session, root: Path, *, project_id="IR-DWV-SMOKE", official=True, samples="5+5(d)", discover_template=False):
+def seed_ir_dwv_project(session, root: Path, *, project_id="IR-DWV-SMOKE", official=True, samples="5+5(d)", template_folder=None):
     """Reusable isolated repository fixture; never bind a business folder or template."""
     from backend.domain import Project, LtrRecord, LtrStatus, ConfirmedMatrixCell, ConfirmedMatrixStatus, ExternalResourceType
     from backend.application.external_resource_service import ExternalResourceService
@@ -31,14 +31,11 @@ def seed_ir_dwv_project(session, root: Path, *, project_id="IR-DWV-SMOKE", offic
     from backend.infrastructure.storage.repositories import SourceMatrixImportRepository
     from backend.infrastructure.official_workspace_manifest import OfficialWorkspaceManifest, OfficialWorkspaceManifestGateway, stable_folder_identity
     root = Path(root)
-    template = root / "templates" / "IR&DWV Template.xlsx"
+    template = (template_folder or root / "templates") / "IR&DWV Template.xlsx"
     template.parent.mkdir(parents=True)
     shutil.copyfile(Path(__file__).parents[1] / "fixtures" / "ir_dwv" / "IR_DWV_Template.xlsx", template)
     resources = ExternalResourceService(ExternalResourceRepository(session))
-    if discover_template:
-        resources.upsert_resource(ExternalResourceType.PROJECT_FOLDER_TEMPLATE, template.parent, True)
-    else:
-        resources.upsert_resource(ExternalResourceType.IR_DWV_RECORD_TEMPLATE, template, True)
+    resources.upsert_resource(ExternalResourceType.PROJECT_FOLDER_TEMPLATE, template.parent, True)
     dl = "DL-2026-10-IRDWV"
     ProjectRepository(session).create(Project(project_id=project_id, project_no=dl, product_name="Isolated IR DWV connector", requestor="Requestor"))
     LtrRecordRepository(session).create(LtrRecord("smoke-ltr", project_id, dl, LtrStatus.REGISTERED, date(2026, 10, 1)))
@@ -113,7 +110,6 @@ def real_project(tmp_path, request):
         engine.dispose()
 
 
-@pytest.mark.parametrize("real_project", [{"discover_template": True}], indirect=True)
 @pytest.mark.parametrize("name, saved_duplicate", [
     ("Lab IR&DWV master.xlsx", False),
     ("FDQF-E-033 approved.xlsx", True),
@@ -141,11 +137,16 @@ def test_ir_dwv_operation_discovers_approved_template_by_name_or_number(real_pro
     assert approved.read_bytes() == template_bytes
 
 
-@pytest.mark.parametrize("real_project", [{"discover_template": True}], indirect=True)
-@pytest.mark.parametrize("problem", ["missing", "incompatible", "ambiguous"])
+@pytest.mark.parametrize("problem", ["missing", "incompatible", "ambiguous", "inactive", "unavailable"])
 def test_ir_dwv_operation_explains_which_template_problem_to_fix(real_project, problem):
     client, seeded, _ = real_project
-    if problem == "missing":
+    if problem == "inactive":
+        update = client.put("/api/external-resources/project_folder_template",
+                            json={"path": str(seeded.template.parent), "active": False})
+        assert update.status_code == 200, update.text
+    elif problem == "unavailable":
+        seeded.template.parent.rename(seeded.template.parent.with_name("moved"))
+    elif problem == "missing":
         seeded.template.rename(seeded.template.with_name("Unrelated register.xlsx"))
     elif problem == "incompatible":
         seeded.template.write_bytes(b"not an Excel workbook")
@@ -158,7 +159,12 @@ def test_ir_dwv_operation_explains_which_template_problem_to_fix(real_project, p
     assert preview["status"] == "blocked"
     explanation = " ".join(preview["blockers"])
     assert "Template folder" in explanation
-    if problem == "missing":
+    assert str(seeded.template.parent) in explanation
+    if problem == "inactive":
+        assert "inactive" in explanation
+    elif problem == "unavailable":
+        assert "folder" in explanation and "access" in explanation
+    elif problem == "missing":
         assert "IR&DWV" in explanation and "FDQF-E-033" in explanation and ".xlsx" in explanation
     elif problem == "incompatible":
         assert "IR&DWV Template.xlsx" in explanation and "compatible" in explanation
@@ -167,19 +173,28 @@ def test_ir_dwv_operation_explains_which_template_problem_to_fix(real_project, p
     assert not seeded.target.exists()
 
 
-@pytest.mark.parametrize("real_project", [{"discover_template": True}], indirect=True)
-def test_ir_dwv_operation_preserves_an_explicit_template_outside_the_folder(real_project):
+def test_ir_dwv_operation_rechecks_managed_folder_with_a_saved_external_override(real_project):
     client, seeded, _ = real_project
     override = seeded.template.parent.parent / "Previously approved.xlsx"
     shutil.copyfile(seeded.template, override)
-    shutil.copyfile(seeded.template, seeded.template.with_name("FDQF-E-033 other compatible copy.xlsx"))
+    ambiguous = seeded.template.with_name("FDQF-E-033 other compatible copy.xlsx")
+    shutil.copyfile(seeded.template, ambiguous)
     save = client.put("/api/external-resources/ir_dwv_record_template", json={"path": str(override), "active": True})
     assert save.status_code == 200, save.text
 
     response = client.post(f"/api/projects/{seeded.project_id}/matrix-editor/ir-dwv-record-publication/preview",
                            json=seeded.request)
     assert response.status_code == 200, response.text
+    assert response.json()["status"] == "blocked", response.json()
+    assert ambiguous.name in " ".join(response.json()["blockers"])
+    ambiguous.unlink()
+    override.unlink()
+    response = client.post(f"/api/projects/{seeded.project_id}/matrix-editor/ir-dwv-record-publication/preview",
+                           json=seeded.request)
+    assert response.status_code == 200, response.text
     assert response.json()["status"] == "ready", response.json()
+    saved = client.get("/api/external-resources").json()
+    assert any(item["resource_type"] == "ir_dwv_record_template" and item["path"] == str(override) for item in saved)
 
 
 @pytest.mark.parametrize("real_project,pending,edited_samples,authority,file_name", [

@@ -158,7 +158,7 @@ def _initialize_browser_app(paths, executable_location):
     _apply_browser_storage_paths(settings, storage.locations)
     if "Template" not in storage.unavailable:
         storage.warnings.extend(seed_browser_templates(
-            storage.locations["Template"], paths.app_root / "browser_templates.zip", overrides=storage.template_overrides
+            storage.locations["Template"], paths.app_root / "browser_templates.zip"
         ))
     app.state.runtime_binding.browser_storage = storage
     for warning in storage.warnings:

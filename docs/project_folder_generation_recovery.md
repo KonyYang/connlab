@@ -154,8 +154,14 @@ automatically replaced; the proven pre-publication staging cleanup described abo
 project files or recovery backups.
 
 The existing Fee Form `.xls` template identity policy is retained: controlled revision/path plus size
-allow legacy Excel OLE metadata churn. Other input/template bytes are hashed. Configured Test Record
-templates outside the resource folder are also bound to the operation.
+allow legacy Excel OLE metadata churn. The operation hashes source application files and templates in
+the registered Template folder. New operations ignore retired single-file registrations and overrides,
+including a redundant IR/DWV registration inside that folder. For an unfinished pre-upgrade operation
+the original approval must match exactly. ConnLab can verify old digests that also included the
+unused application-template registration, an unused IR/DWV file, or an effective template that was
+already the managed one. A selected external workbook, a different Word template, changed managed
+bytes, or an old digest that cannot be reconstructed still requires review. A newly reviewed
+replacement always uses the current managed inputs.
 
 The retained direct `/official-workspace/create` backup route keeps its legacy manifest guard and
 does not rename an old folder to a newly confirmed description. The Workbench Create folder path

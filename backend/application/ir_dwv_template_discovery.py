@@ -23,8 +23,8 @@ def discover_ir_dwv_template(
 ) -> Path:
     if folder is None:
         raise ValueError(
-            "IR/DWV template not found. Set Template folder in Settings, then place the approved "
-            f".xlsx file named with IR&DWV or {IR_DWV_FORM_NUMBER} directly in that folder."
+            "The managed Template folder is not registered. Restore the managed folder registration "
+            f"and place the approved {IR_DWV_FORM_NUMBER} .xlsx workbook in it."
         )
     try:
         candidates = sorted(
@@ -33,13 +33,13 @@ def discover_ir_dwv_template(
         )
     except OSError as exc:
         raise ValueError(
-            f"ConnLab cannot open Template folder: {folder}. "
-            "In Settings, select a folder this computer can read."
+            f"Cannot access the IR/DWV Template folder ({exc.strerror}). "
+            f"Check that it exists and this computer can read it. Template folder: {folder}"
         ) from exc
     if not candidates:
         raise ValueError(
-            f"IR/DWV template not found in Template folder: {folder}. "
-            f"Place the approved .xlsx file named with IR&DWV or {IR_DWV_FORM_NUMBER} directly in that folder."
+            "IR/DWV template not found. Place the approved .xlsx file named with "
+            f"IR&DWV or {IR_DWV_FORM_NUMBER} directly in the managed folder. Template folder: {folder}"
         )
     if len(candidates) == 1:
         # The caller validates the selected workbook when opening it for use.
@@ -58,10 +58,10 @@ def discover_ir_dwv_template(
     names = ", ".join(path.name for path in compatible or candidates)
     if compatible:
         raise ValueError(
-            f"Multiple compatible IR/DWV templates in Template folder: {names}. "
-            f"Keep only the approved {IR_DWV_FORM_NUMBER} workbook in that folder."
+            f"Multiple compatible IR/DWV templates: {names}. "
+            f"Keep only the approved {IR_DWV_FORM_NUMBER} workbook. Template folder: {folder}"
         )
     raise ValueError(
-        f"No compatible {IR_DWV_FORM_NUMBER} IR/DWV template in Template folder: {names}. "
-        "Add the approved workbook with the original form layout."
+        f"No compatible {IR_DWV_FORM_NUMBER} IR/DWV template among {names}. "
+        f"Add the approved workbook with the original form layout. Template folder: {folder}"
     )

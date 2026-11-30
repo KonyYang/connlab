@@ -33,7 +33,8 @@ def seed_create_folder_ir_dwv_project(root, monkeypatch, *, pairs="Odd&Even，P1
     client, engine, sessions = fixture["_client"](root)
     settings = app.dependency_overrides[deps.get_settings]()
     with sessions() as session:
-        seeded = electrical["seed_ir_dwv_project"](session, root, project_id="P1", official=False, samples=samples)
+        seeded = electrical["seed_ir_dwv_project"](session, root, project_id="P1", official=False, samples=samples,
+                                                    template_folder=root / "folder-template")
     seed = _ok(client.get("/api/projects/P1/matrix-editor/session"))
     payload = {**seed["editor_draft"],
         "source_import_id": seed["editor_source_import_id"], "source_snapshot_id": seed["editor_source_snapshot_id"],

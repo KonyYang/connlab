@@ -8,7 +8,6 @@ from uuid import uuid4
 
 from sqlalchemy import text
 
-from backend.application.ir_dwv_template_discovery import is_ir_dwv_template_name
 from backend.domain import ExternalResource, ExternalResourceType
 from backend.infrastructure.files.default_storage_directory import DefaultStorageDirectory
 from backend.infrastructure.project_library.files import checked_path
@@ -27,7 +26,6 @@ class BrowserStorage:
     locations: dict[str, Path] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     unavailable: set[str] = field(default_factory=set)
-    template_overrides: dict[str, Path] = field(default_factory=dict)
 
     @property
     def common_root(self) -> Path | None:
@@ -95,12 +93,6 @@ def register_browser_storage(settings, sessions, root: Path, overrides: dict[str
                             active=row is None or row.active)
             if row is None:
                 resources.create_default_if_absent(ExternalResource(uuid4().hex, kind, path))
-
-        ir = resources.get_by_type(ExternalResourceType.IR_DWV_RECORD_TEMPLATE)
-        if ir and ir.active and not (ir.path.parent == storage.locations["Template"] and is_ir_dwv_template_name(ir.path)):
-            storage.template_overrides["ir_dwv"] = ir.path
-        if settings.test_record.template_path:
-            storage.template_overrides["test_record"] = settings.test_record.template_path
 
         receipt = session.get(MaterialReceiptSettingsModel, "default")
         existing = Path(receipt.root_path) if receipt and receipt.root_path else prior_folder("Library")

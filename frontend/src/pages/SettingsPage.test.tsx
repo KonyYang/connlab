@@ -185,11 +185,9 @@ it.each([true, false])("development exposes the public project folder and valida
   for (const label of ["Temporary materials folder", "Materials library folder", "Project default save location", "Template folder"]) {
     expect(screen.queryByLabelText(label + " path")).toBeNull();
   }
-  const overrideInput = within(recordFiles).queryByLabelText("IR/DWV record template override path") as HTMLInputElement | null;
-  if (independent) expect(overrideInput?.value).toBe(override.path);
-  else expect(overrideInput).toBeNull();
+  expect(screen.queryByLabelText("IR/DWV record template override path")).toBeNull();
   await waitFor(() => expect(validateExternalResource).toHaveBeenCalledWith("ltr_workbook"));
-  expect(vi.mocked(validateExternalResource).mock.calls.map(([type]) => type)).toEqual(independent ? ["official_public_drive_root", "ir_dwv_record_template", "ltr_workbook"] : ["official_public_drive_root", "ltr_workbook"]);
+  expect(vi.mocked(validateExternalResource).mock.calls.map(([type]) => type)).toEqual(["official_public_drive_root", "ltr_workbook"]);
   expect(receipts.getReceiptRuntime).not.toHaveBeenCalled();
 });
 
@@ -206,10 +204,10 @@ it("release keeps all five folder settings and loads the receiver location", asy
 describe("Automatic location validation", () => {
   beforeEach(() => {vi.mocked(listExternalResources).mockReset(); vi.mocked(validateExternalResource).mockReset(); vi.mocked(saveExternalResource).mockReset();});
 
-it.each([false, true])("uses Template folder without a duplicate IR/DWV field (saved template: %s)", async (saved) => {
+it.each([null, "D:/Source/Template/IR&DWV Template.xlsx", "D:/Legacy/ir.xlsx"])("uses Template folder without editing or validating a legacy IR/DWV file (%s)", async (legacyPath) => {
   const folder = locationResource({resource_id:"tpl", resource_type:"project_folder_template", path:"D:\\Source\\Template"});
-  const template = locationResource({resource_id:"ir", resource_type:"ir_dwv_record_template", path:"d:/source/template/IR&DWV Template.xlsx"});
-  vi.mocked(listExternalResources).mockResolvedValue(saved ? [folder, template] : [folder]);
+  const template = locationResource({resource_id:"ir", resource_type:"ir_dwv_record_template", path:legacyPath ?? ""});
+  vi.mocked(listExternalResources).mockResolvedValue(legacyPath ? [folder, template] : [folder]);
   vi.mocked(validateExternalResource).mockResolvedValue({...folder, validation_status:"valid", validation_failure_reason:null});
   render(<SettingsPage />);
   expect(await screen.findByLabelText("Template folder path")).toBeTruthy();
@@ -265,20 +263,20 @@ it("serializes full validation and continues after one resource fails", async ()
   const resource = locationResource();
   const standard = locationResource({resource_id:"std", resource_type:"standard_record_excel", path:"D:/standard.xlsx"});
   const output = locationResource({resource_id:"output", resource_type:"project_output_root", path:"D:/projects"});
-  const template = locationResource({resource_id:"ir", resource_type:"ir_dwv_record_template", path:"D:/IR.xlsx"});
+  const equipment = locationResource({resource_id:"eq", resource_type:"equipment_calibration_excel", path:"D:/Equipment.xlsx"});
   let finish!: (value: ExternalResource) => void;
-  vi.mocked(listExternalResources).mockResolvedValue([resource, standard, output, template]);
+  vi.mocked(listExternalResources).mockResolvedValue([resource, standard, output, equipment]);
   vi.mocked(validateExternalResource).mockReturnValueOnce(new Promise(resolve => {finish=resolve;}))
     .mockResolvedValueOnce({...output, validation_status:"valid", validation_failure_reason:null})
     .mockRejectedValueOnce(new Error("Workbook could not be checked"))
-    .mockResolvedValueOnce({...template, validation_status:"valid", validation_failure_reason:null});
+    .mockResolvedValueOnce({...equipment, validation_status:"valid", validation_failure_reason:null});
   render(<SettingsPage />);
   await screen.findByLabelText("Temporary materials folder path");
   await waitFor(() => expect(validateExternalResource).toHaveBeenCalledTimes(1));
   finish({...resource, validation_status:"valid", validation_failure_reason:null});
   await waitFor(() => expect(validateExternalResource).toHaveBeenCalledTimes(4));
   expect(screen.getByLabelText("Standard version file path").getAttribute("title")).toBe("Workbook could not be checked");
-  await waitFor(() => expect(screen.getByLabelText("IR/DWV record template override path").getAttribute("aria-invalid")).toBe("false"));
+  await waitFor(() => expect(screen.getByLabelText("Equipment calibration Excel path").getAttribute("aria-invalid")).toBe("false"));
 });
 
 it("does not apply an old validation result to a newly edited and saved path", async () => {

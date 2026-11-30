@@ -40,10 +40,7 @@ def generate_confirmed_matrix_test_record_draft(
 ) -> FileResponse:
     """Generate and return one Word Test Record draft from active ConfirmedMatrix."""
     try:
-        template_path = resolve_test_record_template_path(
-            template_resource_store,
-            configured_template_path=settings.test_record.template_path,
-        )
+        template_path = resolve_test_record_template_path(template_resource_store)
     except TestRecordTemplateResourceError as exc:
         raise HTTPException(
             status_code=422,

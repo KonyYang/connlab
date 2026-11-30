@@ -6,8 +6,11 @@ import shutil
 import re
 from copy import deepcopy
 from pathlib import Path
+from zipfile import BadZipFile
 
 from docx import Document
+from docx.opc.exceptions import PackageNotFoundError
+from lxml.etree import XMLSyntaxError
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -44,8 +47,7 @@ class TestRecordDocumentGateway:
         if not target.parent.exists():
             raise FileNotFoundError(f"Output directory does not exist: {target.parent}")
 
-        shutil.copy2(template, target)
-        document = Document(target)
+        document = _open_test_record_template(template)
         document.add_paragraph("ConnLab Generated Test Record")
         document.add_paragraph(f"Source document: {source_document_name}")
         for group in groups:
@@ -72,6 +74,7 @@ class TestRecordDocumentGateway:
             document.add_paragraph("Warnings:")
             for warning in warnings:
                 document.add_paragraph(f"- {warning}")
+        shutil.copy2(template, target)
         document.save(target)
         return TestRecordDocumentWriteResult(
             output_path=target,
@@ -102,8 +105,7 @@ class TestRecordDocumentGateway:
         if not template.is_file():
             raise FileNotFoundError(f"Template does not exist: {template}")
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(template, target)
-        document = Document(target)
+        document = _open_test_record_template(template)
         _fill_header_metadata(document, header_metadata)
         if len(document.tables) < 2:
             raise ValueError("Template must contain at least two tables.")
@@ -158,6 +160,7 @@ class TestRecordDocumentGateway:
                 equipment_table=equipment_table,
                 group=group,
             )
+        shutil.copy2(template, target)
         document.save(target)
         return target
 
@@ -207,6 +210,15 @@ class TestRecordDocumentGateway:
                 row[8], getattr(step, "requirement", "") if getattr(step, "requirement_is_override", False)
                 else _remark_requirement_only_if_numeric(requirement_text)
             )
+
+
+def _open_test_record_template(template: Path) -> Document:
+    try:
+        return Document(template)
+    except (BadZipFile, PackageNotFoundError, KeyError, XMLSyntaxError, ValueError) as exc:
+        raise ValueError(
+            f"Cannot open the Test Record template. Restore a valid Word .docx file at the following location.\n{template}"
+        ) from exc
 
 
 def _remark_requirement_only_if_numeric(requirement_text: str) -> str:
