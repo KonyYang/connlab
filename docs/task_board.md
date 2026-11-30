@@ -971,11 +971,11 @@
   "tasks": {
     "TASK_GENERATE_FILES_PREVIEW_20261130": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
       "branch": "codex/generate-files-preview-20261130",
       "resources": [],
-      "integrated_head": "8f3bd345acadecf989c78efe01b8dc192c2bcb94",
+      "integrated_head": "1e229c6ba820c3cb4c26b6bbf2d384017c356af9",
       "task": {
         "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
         "summary": "Check project files before opening the selection dialog",
@@ -988,7 +988,7 @@
         "risk_reasons": [],
         "activation_head": "d4eb3061323ecbe367f62c4d88477780fe24f2b6",
         "started_at": "2026-11-30T13:20:02.458932Z",
-        "updated_at": "2026-11-30T14:56:54.725534Z",
+        "updated_at": "2026-11-30T15:07:27.717613Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -998,7 +998,63 @@
           "summary": "Approved one file table, inline results and explicit single-file backup replacement",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
+          "subject": "d067452fbedca69d1292a68c8d076f67f74f6b7d",
+          "summary": "Generate project files uses one ordered table for selection, progress and results. Individual replacement requires review and a history backup.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFileChoices.tsx",
+            "frontend/src/features/project-workbench/ProjectFileResult.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+            "frontend/src/features/project-workbench/projectFilePresentation.ts",
+            "frontend/src/features/project-workbench/useProjectFiles.ts"
+          ],
+          "validation": [
+            {
+              "name": "332 project workbench tests including 29 project-file dialog cases",
+              "status": "passed"
+            },
+            {
+              "name": "TypeScript and Vite production build",
+              "status": "passed"
+            },
+            {
+              "name": "24 isolated file generation service and backup protocol tests on temporary files",
+              "status": "passed"
+            },
+            {
+              "name": "Edge 320, 390, 785 and 1280 px; isolated APIs; screenshots, script and browser-results.json in retained_archives/generate-files-preview-20261130/single-page",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "note": "Reproduced split-screen and stale-success defects with failing dialog tests, then verified the new workflow."
+            },
+            "reviewer": {
+              "status": "passed",
+              "note": "Independent diff review caught stale preview after completion; reviewed corrected receipt handling and confirmed resolution."
+            },
+            "qa": {
+              "status": "passed",
+              "note": "Independent isolated Edge QA verified consecutive batches, confirmation/cancel, partial results, refresh failure and four viewport widths. Workbench suite, backup protocol and build passed."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "d067452fbedca69d1292a68c8d076f67f74f6b7d",
+            "primary_before": "eb3cdb34d36acc8814c4e021e6d0b54e6f191e36",
+            "integrated_head": "1e229c6ba820c3cb4c26b6bbf2d384017c356af9",
+            "recovered": false
+          }
+        }
       }
     }
   }
