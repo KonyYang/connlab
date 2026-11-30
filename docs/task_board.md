@@ -1007,11 +1007,11 @@
     },
     "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
       "branch": "codex/network-public-directory-layout-20261130",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "01b59cb4632bebf478a77acd9742a8e4da0b1ebc",
       "task": {
         "task_id": "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130",
         "summary": "Use the actual Open projects and Closed Projects folders on the laboratory public share",
@@ -1033,9 +1033,62 @@
         ],
         "activation_head": "7b924dbbe9a0d1de86aae9e374ccf099c699f30d",
         "started_at": "2026-11-30T10:32:04.909948Z",
-        "updated_at": "2026-11-30T10:32:04.909948Z",
+        "updated_at": "2026-11-30T10:40:45.393111Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130",
+          "subject": "bb5ec5584734752fc6b3ccadb99b4478ff4a0ea6",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/public_folder_binding.py",
+            "backend/application/public_folder_path_resolver.py",
+            "docs/PROJECT_CONTEXT.md",
+            "tests/unit/test_public_folder_workflow_service.py"
+          ],
+          "summary": "Resolve laboratory share packages below Open projects and Closed Projects. Ordinary local public projects keep Open and Closed. Existing binding and identity checks apply throughout sync, approval, viewing and retrieval.",
+          "validation": [
+            {
+              "name": "8 affected backend suites, 100 tests passed on the final commit",
+              "status": "passed"
+            },
+            {
+              "name": "Two isolated Edge and API flows, laboratory-share layout and ordinary local layout: first sync copied four verified files, approval, folder views, historical retrieval, missing directory feedback and unchanged alternate-tree sentinels",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "summary": "Traced the actual public folder names, the shared path resolver and the compatibility boundary for existing associations.",
+              "status": "passed"
+            },
+            "developer": {
+              "summary": "Implemented the laboratory layout and retained ordinary local behavior, with regression protection.",
+              "status": "passed"
+            },
+            "reviewer": {
+              "summary": "Independent review passed on the exact candidate bb5ec558.",
+              "status": "passed"
+            },
+            "integrator": {
+              "summary": "Verified the four in-scope paths, exact commit and clean task tree, completed prior button task, disjoint peer scope, and board-only primary divergence before guarded local integration.",
+              "status": "passed"
+            },
+            "qa": {
+              "summary": "Independent isolated real Edge and API verification and regression results are retained in retained_archives/network-public-folder-layout-20261130/QA-bb5ec558.md.",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "bb5ec5584734752fc6b3ccadb99b4478ff4a0ea6",
+            "primary_before": "27199e07d03f4f4f8ab8ed09c315e62612cdf431",
+            "integrated_head": "01b59cb4632bebf478a77acd9742a8e4da0b1ebc",
+            "recovered": false
+          }
+        }
       }
     }
   }
