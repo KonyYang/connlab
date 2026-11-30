@@ -6,6 +6,8 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
   const reviewed = initialPreview?.project_id === projectId ? initialPreview : null;
   const [preview, setPreview] = useState<ProjectFilesPreview | null>(reviewed);
   const [operation, setOperation] = useState<ProjectFileOperation | null>(reviewed?.operation ?? null);
+  const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [needsFileCheck, setNeedsFileCheck] = useState(false);
   const [loading, setLoading] = useState(!reviewed);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -14,23 +16,42 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
   if (project.current !== projectId) { project.current = projectId; epoch.current++; }
   const mounted = useRef(false);
   const changing = useRef(false);
-  const request = useRef<{signature: string; id: string} | null>(null);
+  const request = useRef<{signature: string; id: string; previousOperation?: string} | null>(null);
   const active = (token: number) => mounted.current && token === epoch.current && project.current === projectId;
 
-  async function refresh() {
+  function observe(next: ProjectFileOperation) {
+    setOperation(next);
+    if (next.status === "completed") {
+      setReceiptId(next.operation_id);
+      setNeedsFileCheck(true);
+      request.current = null;
+    }
+  }
+
+  async function refresh(completedId?: string) {
     const token = epoch.current;
     setLoading(true);
     try {
       const next = await previewProjectFiles(projectId);
-      if (!active(token) || next.project_id !== projectId) return;
+      if (!active(token)) return;
+      if (next.project_id !== projectId) {
+        setNeedsFileCheck(true);
+        setError("The file list belongs to another project. Refresh this project before generating.");
+        return;
+      }
       setPreview(next); setOperation(next.operation); setError(null);
-      if (next.operation?.status === "completed") request.current = null;
+      setNeedsFileCheck(false);
+      // A preview can contain a previous session's run. Only mark results observed in this dialog.
+      const observedId = completedId ?? (operation?.status !== "completed" ? operation?.operation_id : null);
+      setReceiptId(next.operation?.status === "completed" && next.operation.operation_id === observedId ? observedId : null);
+      if (next.operation?.status === "completed" && request.current?.previousOperation !== next.operation.operation_id) request.current = null;
     } catch {
-      if (active(token)) { setPreview(null); setError("Could not check project files. Check the connection and refresh before generating."); }
+      if (active(token)) { setNeedsFileCheck(true); setError("Could not check project files. Check the connection and refresh before generating."); }
     } finally { if (active(token)) setLoading(false); }
   }
   useEffect(() => {
     mounted.current = true; changing.current = false; request.current = null;
+    setReceiptId(null); setNeedsFileCheck(false);
     setPreview(reviewed); setOperation(reviewed?.operation ?? null); setError(null); setBusy(false);
     if (reviewed) setLoading(false);
     else void refresh();
@@ -48,11 +69,10 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
       try {
         const next = await getProjectFilesOperation(projectId, operationId);
         if (disposed || !active(token) || next.project_id !== projectId) return;
-        setOperation(next); setError(null);
+        observe(next); setError(null);
         if (next.status === "completed") {
-          request.current = null;
           // Reload facts before offering another batch; GET never resumes work.
-          await refresh();
+          await refresh(next.operation_id);
         } else if (["queued", "running"].includes(next.status)) timer = setTimeout(poll, 1000);
       } catch {
         if (!disposed && active(token)) {
@@ -66,34 +86,38 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
   }, [projectId, operation?.operation_id, running]);
 
   async function submit(items: ProjectFileSelection[]) {
-    if (!preview || preview.project_id !== projectId || preview.status !== "ready" || changing.current || running
+    if (!preview || needsFileCheck || loading || preview.project_id !== projectId || preview.status !== "ready" || changing.current || running
       || (operation && operation.status !== "completed")) return;
     const token = epoch.current;
     const signature = JSON.stringify({workspace_token: preview.workspace_token, items});
-    if (request.current?.signature !== signature) request.current = {signature, id: crypto.randomUUID()};
-    changing.current = true; setBusy(true); setError(null);
+    if (request.current?.signature !== signature) request.current = {signature, id: crypto.randomUUID(), previousOperation: operation?.operation_id};
+    changing.current = true; setBusy(true); setError(null); setReceiptId(null);
     try {
       const next = await startProjectFiles(projectId, {request_id: request.current.id, workspace_token: preview.workspace_token, items});
-      if (active(token) && next.project_id === projectId) { setOperation(next); if (next.status === "completed") await refresh(); }
+      if (active(token) && next.project_id === projectId) { observe(next); if (next.status === "completed") await refresh(next.operation_id); }
     } catch {
       if (active(token)) setError("Could not start this batch. Refresh to check saved progress and review the latest file conditions.");
     } finally { if (active(token)) { changing.current = false; setBusy(false); } }
   }
   async function resume() {
-    if (!operation?.can_resume || operation.status !== "interrupted" || changing.current) return;
+    if (!operation?.can_resume || operation.status !== "interrupted" || changing.current || loading || needsFileCheck) return;
     const token = epoch.current; const id = operation.operation_id;
     changing.current = true; setBusy(true); setError(null);
     try {
       const latest = await getProjectFilesOperation(projectId, id);
       if (!active(token)) return;
       if (latest.project_id !== projectId) return;
-      if (latest.status !== "interrupted" || !latest.can_resume) { setOperation(latest); return; }
+      if (latest.status !== "interrupted" || !latest.can_resume) {
+        observe(latest);
+        if (latest.status === "completed") await refresh(latest.operation_id);
+        return;
+      }
       const next = await resumeProjectFilesOperation(projectId, id);
-      if (active(token) && next.project_id === projectId) {setOperation(next); if (next.status === "completed") await refresh();}
+      if (active(token) && next.project_id === projectId) {observe(next); if (next.status === "completed") await refresh(next.operation_id);}
     } catch {
       if (active(token)) setError("Could not resume saved progress. Close any open output documents and refresh to check again.");
     } finally { if (active(token)) { changing.current = false; setBusy(false); } }
   }
-  return {preview: preview?.project_id === projectId ? preview : null,
+  return {preview: preview?.project_id === projectId ? preview : null, receiptId, needsFileCheck,
     operation: operation?.project_id === projectId ? operation : null, loading, busy, running, error, refresh, submit, resume};
 }

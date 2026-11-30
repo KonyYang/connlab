@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ProjectFileAction, ProjectFileKey, ProjectFilesPreview } from "../../api/client";
+import type { ProjectFileAction, ProjectFileKey, ProjectFileOperation, ProjectFilesPreview } from "../../api/client";
 import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
 import { useProjectFiles } from "./useProjectFiles";
 import "./ProjectFilesDialog.css";
@@ -18,7 +18,10 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
     setConfirmReplacement(false);
   }, [preview]);
   const recovering = Boolean(operation && operation.status !== "completed" && !running);
-  const locked = loading || busy || running || recovering || readonly || preview?.status !== "ready";
+  const locked = loading || model.needsFileCheck || busy || running || recovering || readonly || preview?.status !== "ready";
+  const batch = operation && (operation.status !== "completed" || operation.operation_id === model.receiptId) ? operation : null;
+  const checkedAfterBatch = batch?.status === "completed" && preview?.operation?.status === "completed"
+    && preview.operation.operation_id === batch.operation_id;
   useEffect(() => {
     const close = closeButton.current;
     const dialog = close?.closest('[role="dialog"]');
@@ -30,16 +33,6 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   const selections = (preview?.items ?? []).map(item => ({key: item.key, source_token: item.source_token, action: actions[item.key] ?? "skip" as ProjectFileAction}));
   const replacements = selections.filter(item => item.action === "replace_with_backup");
   const selected = selections.filter(item => item.action !== "skip");
-  const counts = {generated: 0, replaced: 0, skipped: 0, needs_input: 0, failed: 0};
-  operation?.items.forEach(item => {
-    if (item.status === "failed") counts.failed++;
-    else if (item.status === "needs_input") counts.needs_input++;
-    else if (item.status === "completed" && item.outcome === "generated") counts.generated++;
-    else if (item.status === "completed" && item.outcome === "replaced") counts.replaced++;
-    else if (item.status === "skipped") counts.skipped++;
-    else if (operation.status === "completed") counts.needs_input++;
-  });
-  const summary = operation?.summary ?? counts;
   const warnings = [...(preview?.warnings ?? []), ...(operation?.warnings ?? [])];
   function change(key: ProjectFileKey, action: ProjectFileAction) {
     setActions(previous => ({...previous, [key]: action})); setConfirmReplacement(false);
@@ -50,12 +43,10 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
     {model.error ? <p role="alert">{model.error}</p> : null}
     {readonly ? <p role="alert">This project is read-only. File generation is unavailable.</p> : null}
     {preview?.blockers.map((text, i) => <p role="alert" key={i}>{safeMessage(text)}</p>)}
-    {operation ? <section className="project-files-progress" aria-label="File generation progress" aria-live="polite">
-      <strong>{running ? "Generating files…" : recovering ? "Saved operation needs recovery" : operation.outcome === "partial" ? "Batch completed with issues" : "Batch completed"}</strong>
-      <p>{summary.generated} generated · {summary.replaced} replaced · {summary.skipped} skipped · {summary.needs_input} need input · {summary.failed} failed</p>
-      {operation.message ? <p>{safeMessage(operation.message)}</p> : null}
-      <ul>{operation.items.map(item => <li key={item.key}><strong>{item.label}</strong>: {operationStatus(item.status, item.outcome)}{item.message ? ` — ${safeMessage(item.message)}` : ""}</li>)}</ul>
-      {recovering ? <button type="button" className="secondary-action" disabled={busy || readonly || !operation.can_resume || operation.status !== "interrupted"} onClick={() => void model.resume()}>Resume saved operation</button> : null}
+    {batch ? <section className="project-files-progress" aria-label="File generation progress" aria-live="polite">
+      <strong>{running ? "Generating files…" : recovering ? "Saved operation needs recovery" : batchSummary(batch)}</strong>
+      {batch.message ? <p>{safeMessage(batch.message)}</p> : null}
+      {recovering ? <button type="button" className="secondary-action" disabled={loading || model.needsFileCheck || busy || readonly || !batch.can_resume || batch.status !== "interrupted"} onClick={() => void model.resume()}>Resume saved operation</button> : null}
       {running ? <p>You can close this dialog. Generation continues in the background.</p> : null}
     </section> : null}
     {preview ? <div className="project-files-list" aria-label="Project files">
@@ -65,13 +56,19 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
         const unavailable = locked || !canSelect;
         const location = relativeLocation(item.target_path);
         const stateId = `file-state-${item.key}`;
+        const result = batch?.items.find(file => file.key === item.key && file.action !== "skip");
+        const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
+        const guidance = !canSelect && item.message ? safeMessage(item.message) : null;
         return <section className="project-files-row" key={item.key}>
-          <label className="project-files-choice"><input type="checkbox" aria-label={item.label} aria-describedby={stateId} checked={action !== "skip"} disabled={unavailable}
+          <label className="project-files-choice"><input type="checkbox" aria-label={item.label} aria-describedby={stateId} checked={action !== "skip" && !(locked && state.tone === "success")} disabled={unavailable}
             onChange={event => change(item.key, event.target.checked ? item.status === "exists" ? "replace_with_backup" : "generate_missing" : "skip")} />
             <span><strong>{item.label}</strong>{location ? <small>{location}</small> : null}</span></label>
           <div className="project-files-state"><div id={stateId}>
-            <strong>{item.status === "not_applicable" ? "Not needed for this project" : item.status === "exists" ? (canSelect ? "Existing file" : "Existing file · cannot update") : canSelect ? "Ready to generate" : "Action needed"}</strong>
-            {!canSelect && item.message ? <p>{safeMessage(item.message)}</p> : null}
+            <strong className={state.tone ? `project-files-status-${state.tone}` : undefined}>
+              {state.tone === "success" && <span aria-hidden="true">✓ </span>}{state.label}
+            </strong>
+            {state.message && <p>{state.message}</p>}
+            {guidance && guidance !== state.message && <p>{guidance}</p>}
             {item.warnings.map((warning, index) => <p key={index}>{safeMessage(warning)}</p>)}
           </div>
             {item.application_fields && Object.keys(item.application_fields).length > 0 ? <details>
@@ -117,6 +114,42 @@ export function safeMessage(value: string) {
   // Keep diagnostic identifiers, native stacks and local paths out of the operator guidance.
   return value.replace(/(?:[a-z]:[\\/]|\\\\)[^\n]*|Traceback[\s\S]*|\[(?:Windows error|Office HRESULT|Stage:|Diagnostic ID:)[\s\S]*/gi, "").trim() || "Review file conditions and try again.";
 }
-function operationStatus(status: string, outcome: string | null) {
-  return status === "published" ? "Output saved; registration pending" : status === "needs_input" ? "Needs input" : outcome === "generated" ? "Generated" : outcome === "replaced" ? "Replaced with backup" : status === "failed" ? "Failed" : status === "skipped" ? "Skipped" : status === "generating" ? "Generating" : status === "completed" ? "Completed" : "Pending";
+function batchSummary(batch: ProjectFileOperation) {
+  const counts = batch.summary ?? {generated: 0, replaced: 0, skipped: 0, needs_input: 0, failed: 0};
+  if (!batch.summary) {
+    for (const item of batch.items) {
+      if (item.status === "completed" && item.outcome) counts[item.outcome]++;
+      else if (item.status === "failed" || item.status === "needs_input" || item.status === "skipped") counts[item.status]++;
+    }
+  }
+  const labels = {generated: "generated", replaced: "replaced", skipped: "skipped", needs_input: "need input", failed: "failed"} as const;
+  return (Object.keys(labels) as (keyof typeof labels)[]).filter(key => counts[key] > 0)
+    .map(key => `${counts[key]} ${labels[key]}`).join(" · ") || "Batch completed";
+}
+
+function fileState(item: ProjectFilesPreview["items"][number], selectable: boolean,
+  result: ProjectFileOperation["items"][number] | undefined, checkedAfterBatch: boolean, recovering: boolean
+): {label: string; tone?: "success" | "warning" | "error"; message?: string} {
+  if (result?.status === "completed" && result.outcome && result.target_path === item.target_path
+    && (!checkedAfterBatch || item.status === "exists")) {
+    return {label: result.outcome === "generated" ? "Generated" : "Replaced with backup", tone: "success"};
+  }
+  if (result?.status === "failed" || result?.status === "needs_input") {
+    return {label: result.status === "failed" ? "Failed" : "Action needed", tone: result.status === "failed" ? "error" : "warning",
+      message: result.message ? safeMessage(result.message) : "Review the file requirements and refresh before trying again."};
+  }
+  if (result?.status === "published") {
+    return {
+      label: "Output saved; registration pending",
+      tone: recovering ? "warning" : undefined,
+      message: recovering && result.message ? safeMessage(result.message) : undefined,
+    };
+  }
+  if (result?.status === "pending" || result?.status === "generating") {
+    if (recovering) return {label: "Waiting for recovery", tone: "warning", message: result.message ? safeMessage(result.message) : undefined};
+    return {label: result.status === "pending" ? "Pending" : "Generating…"};
+  }
+  if (item.status === "not_applicable") return {label: "Not needed for this project"};
+  if (item.status === "exists") return selectable ? {label: "Existing file"} : {label: "Existing file · cannot update", tone: "warning"};
+  return selectable ? {label: "Ready to generate"} : {label: "Action needed", tone: "warning"};
 }

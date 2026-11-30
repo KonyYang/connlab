@@ -12,7 +12,12 @@
 .project-files-lab-fields div { margin-top: 5px; }
 .project-files-lab-fields dt { color: var(--color-ink-muted); }
 .project-files-lab-fields dd { margin: 0; overflow-wrap: anywhere; }
-.project-files-progress, .project-files-replacement { padding: 12px; border: 1px solid var(--color-border); border-radius: 10px; display: grid; gap: 8px; }
+.project-files-progress { display: grid; gap: 4px; }
+.project-files-progress > button { justify-self: start; }
+.project-files-status-success { color: var(--color-success); }
+.project-files-status-warning { color: var(--color-warning); }
+.project-files-status-error { color: var(--color-danger); }
+.project-files-replacement { padding: 12px; border: 1px solid var(--color-border); border-radius: 10px; display: grid; gap: 8px; }
 .project-files-dialog ul { margin: 0; padding-left: 20px; }
 .project-files-dialog button:focus-visible, .project-files-dialog input:focus-visible, .project-files-dialog select:focus-visible { outline: 3px solid rgba(31, 102, 209, .3); outline-offset: 2px; }
 .runtime-console-folder-header-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
