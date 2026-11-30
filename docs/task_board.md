@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
-    "tier": "high_risk",
-    "subject": "51cc91b6f804920643d134a70dc79670ad050ed4",
-    "summary": "Manually sync new project files and back up confirmed local-only updates",
+    "task_id": "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130",
+    "tier": "micro",
+    "subject": "e9c47e5f349940998ee5e5a4aa319968349d2bbe",
+    "summary": "Align the Project folder open button with the Workbench folder shortcuts",
     "disposition": "completed",
-    "decision_ref": "User accepted public directory sync and Workbench folder browsing; close this task locally only. Retain implementation commits, 625/1280 screenshots and isolated acceptance evidence.",
-    "closed_at": "2026-11-30T07:06:58.368538Z"
+    "decision_ref": "User accepts the Project folder button alignment and explicitly requested local close before correcting network public directory names.",
+    "closed_at": "2026-11-30T10:31:06.642748Z"
   },
   "retained_history": [
     {
@@ -930,6 +930,15 @@
       "disposition": "completed",
       "decision_ref": "User accepted Results Format and field layout adjustments and requested a local-only close. Retain both implementation commits, screenshots and isolated validation records.",
       "closed_at": "2026-11-29T13:42:24.808230Z"
+    },
+    {
+      "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
+      "tier": "high_risk",
+      "subject": "51cc91b6f804920643d134a70dc79670ad050ed4",
+      "summary": "Manually sync new project files and back up confirmed local-only updates",
+      "disposition": "completed",
+      "decision_ref": "User accepted public directory sync and Workbench folder browsing; close this task locally only. Retain implementation commits, 625/1280 screenshots and isolated acceptance evidence.",
+      "closed_at": "2026-11-30T07:06:58.368538Z"
     }
   ],
   "tasks": {
@@ -991,68 +1000,6 @@
             "subject": "9778290e898b05eb81b0895151996cbaf76e095f",
             "primary_before": "8dca12c4f697bca4697b1f3c54f2c929c261994d",
             "integrated_head": "7b09548b502767b013347b30ecf22582837f4b9a",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
-      "branch": "codex/project-folder-open-position-20261130",
-      "resources": [],
-      "integrated_head": "d0bf5e9b1f2b3d49bbf3402c2d4ff2de4048cdae",
-      "task": {
-        "task_id": "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130",
-        "summary": "Align the Project folder open button with the Workbench folder shortcuts",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Position the existing Project folder open action at the trailing end of the title, including unavailable and resolution states.",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
-          "frontend/src/workbench.css"
-        ],
-        "risk_reasons": [],
-        "activation_head": "137133075f62151404a43790a28c9d003b4d60b8",
-        "started_at": "2026-11-30T07:12:12.427806Z",
-        "updated_at": "2026-11-30T07:18:28.736714Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130",
-          "subject": "e9c47e5f349940998ee5e5a4aa319968349d2bbe",
-          "summary": "Move the Project folder open icon to the right of its title. Keep it visible and disabled during folder recovery; align with all four following rows.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx"
-          ],
-          "validation": [
-            {
-              "name": "Frontend regression (117 checks) and TypeScript/Vite production frontend build",
-              "status": "passed"
-            },
-            {
-              "evidence": "retained_archives/project-folder-open-alignment-20261130/run-e9c47e5f-151735/alignment.json",
-              "name": "Edge at 625 and 1280 px; title, 5 right edges, available/missing states, registered open path, unchanged project data",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "summary": "Implemented and self-reviewed the two-file diff and inspected the rendered isolated page, preserving original open and recheck behavior.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "e9c47e5f349940998ee5e5a4aa319968349d2bbe",
-            "primary_before": "35321b6865360ae1b0cf8eac83c470b36a114775",
-            "integrated_head": "d0bf5e9b1f2b3d49bbf3402c2d4ff2de4048cdae",
             "recovered": false
           }
         }
