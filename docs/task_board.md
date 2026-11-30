@@ -971,11 +971,11 @@
   "tasks": {
     "TASK_GENERATE_FILES_PREVIEW_20261130": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
       "branch": "codex/generate-files-preview-20261130",
       "resources": [],
-      "integrated_head": "5b0dda3717af9e11554e2ef92761688c12f9eae8",
+      "integrated_head": "422c004997dae53ce2fb5ee2ffa877dee5d671f8",
       "task": {
         "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
         "summary": "Check project files before opening the selection dialog",
@@ -988,7 +988,7 @@
         "risk_reasons": [],
         "activation_head": "d4eb3061323ecbe367f62c4d88477780fe24f2b6",
         "started_at": "2026-11-30T13:20:02.458932Z",
-        "updated_at": "2026-11-30T15:40:42.978890Z",
+        "updated_at": "2026-11-30T15:48:23.971233Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -998,7 +998,56 @@
           "summary": "Approved compact batch summary and per-file result text within original Generate project files dialog",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
+          "subject": "4ce31f7ea68fbe5a0710d58a214e8bd057eaff76",
+          "summary": "Retain the original single-page project file dialog. Summarize nonzero batch counts once and show each current result in its existing file row.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+            "frontend/src/features/project-workbench/useProjectFiles.ts"
+          ],
+          "validation": [
+            {
+              "name": "327 workbench regression tests across 23 files passed, including 24 project-file tests; frontend TypeScript check and production build passed.",
+              "status": "passed"
+            },
+            {
+              "name": "Isolated Edge at 625 and 390 px with synthetic API and actual workbench: 16 checks at each width, including 3 generated and 5 skipped, replacement confirmation, current receipt, retry, and interrupted registration.",
+              "status": "passed"
+            },
+            {
+              "name": "Staged diff whitespace check and scope review passed.",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "note": "Regression cases reproduced duplicate/missing outcomes and hidden interrupted-registration reason before fixes."
+            },
+            "reviewer": {
+              "status": "passed",
+              "note": "Independent review identified missing per-file recovery cause. Fixed and successfully re-reviewed."
+            },
+            "qa": {
+              "status": "passed",
+              "note": "Independent Edge smoke used isolated data. Screenshots and browser-results.json are alongside this report."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4ce31f7ea68fbe5a0710d58a214e8bd057eaff76",
+            "primary_before": "afb23a0b45a03554c2b065ff5d71748747c27f6e",
+            "integrated_head": "422c004997dae53ce2fb5ee2ffa877dee5d671f8",
+            "recovered": false
+          }
+        }
       }
     }
   }
