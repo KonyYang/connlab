@@ -96,6 +96,24 @@ describe("ProjectBasicInformationWorkspace", () => {
     expect(api.saveProjectBasicInformationDraft).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [undefined, "CP.Mao"],
+    ["Manually chosen", "Manually chosen"],
+    ["", ""],
+  ] as const)("shows report recipients on reopening (saved %s)", async (saved, expected) => {
+    const data = response({ send_copies_recipients: saved ?? "" }, "confirmed");
+    if (saved === undefined) delete data.latest_confirmed!.values.send_copies_recipients;
+    api.getProjectBasicInformation.mockResolvedValue({
+      ...data,
+      field_suggestions: { send_copies_recipients: {
+        field_key: "send_copies_recipients", source: "application_form", source_value: "CP.Mao", needs_review: true,
+      } },
+    });
+    render(<ProjectBasicInformationWorkspace projectId="P1" onBackToWorkbench={vi.fn()} />);
+    expect(await screen.findByRole("textbox", { name: "Send copies of test results/reports to" })).toHaveProperty("value", expected);
+    expect(api.saveProjectBasicInformationDraft).not.toHaveBeenCalled();
+  });
+
   it("preserves saved initialization when no confirmed version exists", async () => {
     const savedDraft = response({ requested_by: "Cancelled draft" });
     api.getProjectBasicInformation.mockResolvedValue({

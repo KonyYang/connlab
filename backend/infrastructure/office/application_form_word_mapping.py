@@ -1,5 +1,8 @@
 """Application Form Word field mapping constants."""
 
+# The legacy Section 2 API and the project Workbench use different keys for this field.
+PERSONNEL_LABELS = ("lab personnel assigned", "assigned personnel", "assigned engineer", "test engineer", "tested by")
+
 APPLICATION_FORM_FIELD_LABELS: dict[str, tuple[str, ...]] = {
     "ltr_number": ("ltr number", "lab test request number", "dl number"),
     "project_number": ("project number", "project no"),
@@ -25,13 +28,8 @@ APPLICATION_FORM_FIELD_LABELS: dict[str, tuple[str, ...]] = {
         "send copies of test results/reports to",
     ),
     "lab": ("lab", "laboratory", "lab performing the tests"),
-    "project_leader": (
-        "lab personnel assigned",
-        "assigned personnel",
-        "assigned engineer",
-        "test engineer",
-        "tested by",
-    ),
+    "project_leader": PERSONNEL_LABELS,
+    "assigned_personnel": PERSONNEL_LABELS,
     "received_date": (
         "date lab received samples",
         "received date",
@@ -58,6 +56,7 @@ APPLICATION_FORM_CRITICAL_FIELDS = {
     "ltr_number",
     "lab",
     "project_leader",
+    "assigned_personnel",
     "received_date",
     "estimated_completion_date",
     "sample_condition",

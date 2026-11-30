@@ -103,6 +103,10 @@ class ProjectBasicInformationSourceAssembler:
                 "application_form",
                 latest_form.email if latest_form else None,
             ),
+            "send_copies_recipients": (
+                "application_form",
+                latest_form.send_copies_recipients if latest_form else None,
+            ),
             "location": (
                 "application_form",
                 latest_form.manufacturing_site if latest_form else None,

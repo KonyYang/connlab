@@ -37,16 +37,17 @@ class ApplicationFormWordTargetIndex:
         """Build a target index by scanning Word document tables once."""
         wanted = {key for key in field_keys if key in APPLICATION_FORM_FIELD_LABELS}
         targets: dict[str, ApplicationFormWordTarget] = {}
+        legacy_personnel: dict[str, ApplicationFormWordTarget] = {}
         tables = com_iter(getattr(document, "Tables", None))
         for table_index, table in enumerate(tables, start=1):
-            _collect_table_targets(table, table_index, wanted, targets)
+            _collect_table_targets(table, table_index, wanted, targets, legacy_personnel)
             if wanted <= targets.keys():
                 break
         if wanted & {"location", "manufacturing_site"} and not (
             {"location", "manufacturing_site"} & targets.keys()
         ):
             _collect_business_unit_location_targets(tables, wanted, targets)
-        return cls(targets=targets)
+        return cls(targets=legacy_personnel | targets)
 
     def target_for(self, field_key: str) -> ApplicationFormWordTarget | None:
         """Return the resolved target for a field, if present."""
@@ -111,6 +112,7 @@ def _collect_table_targets(
     table_index: int,
     wanted: set[str],
     targets: dict[str, ApplicationFormWordTarget],
+    legacy_personnel: dict[str, ApplicationFormWordTarget],
 ) -> None:
     for row_index, column_index, cell in iter_com_table_cells(table):
         if wanted <= targets.keys():
@@ -125,12 +127,17 @@ def _collect_table_targets(
             target_cell = com_table_cell(table, target_row, target_column)
             if target_cell is None:
                 continue
-            targets[field_key] = ApplicationFormWordTarget(
+            target = ApplicationFormWordTarget(
                 field_key=field_key,
                 cell=target_cell,
                 label=label_text,
                 location=f"table[{table_index}].cell[{target_row},{target_column}]",
             )
+            if normalize_label(label_text) == "tested by":
+                if normalize_label(target_cell.Range.Text) != "date":
+                    legacy_personnel.setdefault(field_key, target)
+            else:
+                targets[field_key] = target
 
 
 def _collect_business_unit_location_targets(

@@ -484,10 +484,11 @@ def _missing_required_labels(missing_fields: tuple[str, ...]) -> tuple[str, ...]
 
 
 def _clean_values(values: dict[str, str]) -> dict[str, str]:
+    # A deliberately cleared recipient list must survive reopening the imported form.
     return {
         str(key): str(value).strip()
         for key, value in values.items()
-        if value is not None and str(value).strip()
+        if value is not None and (str(value).strip() or key == "send_copies_recipients")
     }
 
 

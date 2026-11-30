@@ -37,7 +37,22 @@ def test_existing_project_without_records_returns_assembled_unconfirmed_draft() 
     )
     assert result.draft.values["requested_by"] == "MP Cao"
     assert result.draft.values["phone"] == "1234"
+    assert result.draft.values["send_copies_recipients"] == "CP.Mao; Lab Operations"
+    assert result.field_suggestions["send_copies_recipients"].source == "application_form"
     assert result.latest_confirmed is None
+
+
+def test_operator_can_clear_imported_recipients_and_reopen_the_form() -> None:
+    service = _service()
+    values = _complete_values(send_copies_recipients="")
+    service.save_draft(SaveProjectBasicInformationDraftCommand(project_id="P1", values=values))
+    assert service.get("P1").draft.values["send_copies_recipients"] == ""
+
+    confirmed = service.confirm(
+        ConfirmProjectBasicInformationCommand(project_id="P1", values=values, confirmed_by="Lab User")
+    ).latest_confirmed
+    assert confirmed is not None
+    assert confirmed.values["send_copies_recipients"] == ""
 
 
 def test_application_form_completion_date_and_disposition_are_source_suggestions() -> None:
@@ -585,6 +600,7 @@ def _form(
         subcontract="Yes",
         lab="Dongguan",
         assigned_personnel="Even Yang",
+        send_copies_recipients="CP.Mao; Lab Operations",
         received_date="20 Jun 2026",
         estimated_completion_date="20 Jun 2026",
         sample_condition="Acceptable",
