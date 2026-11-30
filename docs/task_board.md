@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130",
-    "tier": "micro",
-    "subject": "e9c47e5f349940998ee5e5a4aa319968349d2bbe",
-    "summary": "Align the Project folder open button with the Workbench folder shortcuts",
+    "task_id": "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130",
+    "tier": "high_risk",
+    "subject": "bb5ec5584734752fc6b3ccadb99b4478ff4a0ea6",
+    "summary": "Use the actual Open projects and Closed Projects folders on the laboratory public share",
     "disposition": "completed",
-    "decision_ref": "User accepts the Project folder button alignment and explicitly requested local close before correcting network public directory names.",
-    "closed_at": "2026-11-30T10:31:06.642748Z"
+    "decision_ref": "User accepted the laboratory public directory layout fix and requested final Close. Retain verified implementation and isolated acceptance evidence.",
+    "closed_at": "2026-11-30T10:53:41.267103Z"
   },
   "retained_history": [
     {
@@ -939,6 +939,15 @@
       "disposition": "completed",
       "decision_ref": "User accepted public directory sync and Workbench folder browsing; close this task locally only. Retain implementation commits, 625/1280 screenshots and isolated acceptance evidence.",
       "closed_at": "2026-11-30T07:06:58.368538Z"
+    },
+    {
+      "task_id": "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130",
+      "tier": "micro",
+      "subject": "e9c47e5f349940998ee5e5a4aa319968349d2bbe",
+      "summary": "Align the Project folder open button with the Workbench folder shortcuts",
+      "disposition": "completed",
+      "decision_ref": "User accepts the Project folder button alignment and explicitly requested local close before correcting network public directory names.",
+      "closed_at": "2026-11-30T10:31:06.642748Z"
     }
   ],
   "tasks": {
@@ -1000,92 +1009,6 @@
             "subject": "9778290e898b05eb81b0895151996cbaf76e095f",
             "primary_before": "8dca12c4f697bca4697b1f3c54f2c929c261994d",
             "integrated_head": "7b09548b502767b013347b30ecf22582837f4b9a",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
-      "branch": "codex/network-public-directory-layout-20261130",
-      "resources": [],
-      "integrated_head": "01b59cb4632bebf478a77acd9742a8e4da0b1ebc",
-      "task": {
-        "task_id": "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130",
-        "summary": "Use the actual Open projects and Closed Projects folders on the laboratory public share",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Correct network laboratory shared-root layout for sync, submit, approved browsing and retrieval. Preserve established local paths and protect existing associations. Isolated validation; no network writes or packaging.",
-        "scope_paths": [
-          "backend/application/public_folder_path_resolver.py",
-          "backend/application/public_folder_binding.py",
-          "backend/application/public_folder_workflow_service.py",
-          "tests/unit/test_public_folder_workflow_service.py",
-          "tests/unit/test_public_folder_binding.py",
-          "tests/integration/test_public_folder_binding_api.py",
-          "tests/integration/test_public_folder_workflow_api.py",
-          "docs/PROJECT_CONTEXT.md"
-        ],
-        "risk_reasons": [
-          "These paths determine which external package can be synchronized or moved."
-        ],
-        "activation_head": "7b924dbbe9a0d1de86aae9e374ccf099c699f30d",
-        "started_at": "2026-11-30T10:32:04.909948Z",
-        "updated_at": "2026-11-30T10:40:45.393111Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130",
-          "subject": "bb5ec5584734752fc6b3ccadb99b4478ff4a0ea6",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/public_folder_binding.py",
-            "backend/application/public_folder_path_resolver.py",
-            "docs/PROJECT_CONTEXT.md",
-            "tests/unit/test_public_folder_workflow_service.py"
-          ],
-          "summary": "Resolve laboratory share packages below Open projects and Closed Projects. Ordinary local public projects keep Open and Closed. Existing binding and identity checks apply throughout sync, approval, viewing and retrieval.",
-          "validation": [
-            {
-              "name": "8 affected backend suites, 100 tests passed on the final commit",
-              "status": "passed"
-            },
-            {
-              "name": "Two isolated Edge and API flows, laboratory-share layout and ordinary local layout: first sync copied four verified files, approval, folder views, historical retrieval, missing directory feedback and unchanged alternate-tree sentinels",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "summary": "Traced the actual public folder names, the shared path resolver and the compatibility boundary for existing associations.",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "Implemented the laboratory layout and retained ordinary local behavior, with regression protection.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "Independent review passed on the exact candidate bb5ec558.",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Verified the four in-scope paths, exact commit and clean task tree, completed prior button task, disjoint peer scope, and board-only primary divergence before guarded local integration.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Independent isolated real Edge and API verification and regression results are retained in retained_archives/network-public-folder-layout-20261130/QA-bb5ec558.md.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "bb5ec5584734752fc6b3ccadb99b4478ff4a0ea6",
-            "primary_before": "27199e07d03f4f4f8ab8ed09c315e62612cdf431",
-            "integrated_head": "01b59cb4632bebf478a77acd9742a8e4da0b1ebc",
             "recovered": false
           }
         }
