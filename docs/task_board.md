@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130",
+    "task_id": "TASK_APPLICATION_FORM_FIELD_CORRECTIONS_20261130",
     "tier": "high_risk",
-    "subject": "bb5ec5584734752fc6b3ccadb99b4478ff4a0ea6",
-    "summary": "Use the actual Open projects and Closed Projects folders on the laboratory public share",
+    "subject": "d2d02d3700da5a697f3a3dc3bfc4e70755c834e3",
+    "summary": "Correct request form recipients, assigned personnel and estimated date",
     "disposition": "completed",
-    "decision_ref": "User accepted the laboratory public directory layout fix and requested final Close. Retain verified implementation and isolated acceptance evidence.",
-    "closed_at": "2026-11-30T10:53:41.267103Z"
+    "decision_ref": "User accepted application form recipient and lab field repairs and requested local close only, 2026-11-30",
+    "closed_at": "2026-11-30T11:25:05.780751Z"
   },
   "retained_history": [
     {
@@ -948,6 +948,15 @@
       "disposition": "completed",
       "decision_ref": "User accepts the Project folder button alignment and explicitly requested local close before correcting network public directory names.",
       "closed_at": "2026-11-30T10:31:06.642748Z"
+    },
+    {
+      "task_id": "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130",
+      "tier": "high_risk",
+      "subject": "bb5ec5584734752fc6b3ccadb99b4478ff4a0ea6",
+      "summary": "Use the actual Open projects and Closed Projects folders on the laboratory public share",
+      "disposition": "completed",
+      "decision_ref": "User accepted the laboratory public directory layout fix and requested final Close. Retain verified implementation and isolated acceptance evidence.",
+      "closed_at": "2026-11-30T10:53:41.267103Z"
     }
   ],
   "tasks": {
@@ -1009,110 +1018,6 @@
             "subject": "9778290e898b05eb81b0895151996cbaf76e095f",
             "primary_before": "8dca12c4f697bca4697b1f3c54f2c929c261994d",
             "integrated_head": "7b09548b502767b013347b30ecf22582837f4b9a",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_APPLICATION_FORM_FIELD_CORRECTIONS_20261130": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
-      "branch": "codex/application-form-field-corrections-20261130",
-      "resources": [],
-      "integrated_head": "f38d3cbac4c89d0ece35eaf19dd838afeb4c78f2",
-      "task": {
-        "task_id": "TASK_APPLICATION_FORM_FIELD_CORRECTIONS_20261130",
-        "summary": "Correct request form recipients, assigned personnel and estimated date",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Read recipients and fill assigned personnel and estimated completion on isolated Word copies with confirmed project values.",
-        "scope_paths": [
-          "backend/application/project_application_form_write_back_support.py",
-          "backend/application/project_basic_information_service.py",
-          "backend/application/project_basic_information_source.py",
-          "backend/infrastructure/office/application_form_word_mapping.py",
-          "backend/infrastructure/office/application_form_word_targets.py",
-          "backend/infrastructure/office/word_document_gateway.py",
-          "backend/modules/intake/application_form_parser.py",
-          "backend/modules/intake/application_form_parser_patterns.py",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
-          "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
-          "tests/unit/test_application_form_parser.py",
-          "tests/unit/test_application_form_word_targets.py",
-          "tests/unit/test_project_application_form_write_back_service.py",
-          "tests/unit/test_project_basic_information_service.py",
-          "tests/unit/test_word_document_section2_write_gateway.py"
-        ],
-        "risk_reasons": [
-          "Authoritative external Word forms"
-        ],
-        "activation_head": "29bc689b800fb14901e4cca8674357603f104829",
-        "started_at": "2026-11-30T10:57:59.500588Z",
-        "updated_at": "2026-11-30T11:15:52.541907Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_APPLICATION_FORM_FIELD_CORRECTIONS_20261130",
-          "subject": "d2d02d3700da5a697f3a3dc3bfc4e70755c834e3",
-          "summary": "Read recipients from E-3718 into Basic Information, preserve edits, and safely fill lab personnel and dates in Word.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/project_application_form_write_back_support.py",
-            "backend/application/project_basic_information_service.py",
-            "backend/application/project_basic_information_source.py",
-            "backend/infrastructure/office/application_form_word_mapping.py",
-            "backend/infrastructure/office/application_form_word_targets.py",
-            "backend/infrastructure/office/word_document_gateway.py",
-            "backend/modules/intake/application_form_parser.py",
-            "backend/modules/intake/application_form_parser_patterns.py",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
-            "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
-            "tests/unit/test_application_form_parser.py",
-            "tests/unit/test_application_form_word_targets.py",
-            "tests/unit/test_project_application_form_write_back_service.py",
-            "tests/unit/test_project_basic_information_service.py",
-            "tests/unit/test_word_document_section2_write_gateway.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "115 backend tests passed across the affected modules. Four isolated Word and HTTP workflows passed on the final commit using the supplied request; actual saved control dates, staff, recipients, equipment header and original hash checked."
-            },
-            {
-              "status": "passed",
-              "name": "51 Basic Information UI tests passed and TypeScript/Vite built successfully on the identical final frontend tree. Records in retained_archives/application-form-field-corrections-20261130."
-            }
-          ],
-          "roles": {
-            "qa": {
-              "status": "passed",
-              "summary": "Independent SQLite/API and reopened Word smoke on d2d02d37, plus related regression suites. Field values, on-disk controls and original safety verified."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Separate intake and Word write-back changes with failing/passing regressions and corrections for multiline recipients, true placeholder flags, and legacy personnel labels."
-            },
-            "planner": {
-              "status": "passed",
-              "summary": "Independent field-source and real form layout diagnosis, inbox and submitted copies distinguished."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent review repeated all three findings against final d2d02d37 and approved."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Independent candidate and parent preflight passed for 15 scoped files, no overlap with peer or primary code divergence."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "d2d02d3700da5a697f3a3dc3bfc4e70755c834e3",
-            "primary_before": "4b0e647a66fc05867ededbce78b6a8e810e0bcf6",
-            "integrated_head": "f38d3cbac4c89d0ece35eaf19dd838afeb4c78f2",
             "recovered": false
           }
         }
