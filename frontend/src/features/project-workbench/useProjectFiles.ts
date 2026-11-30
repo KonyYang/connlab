@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { previewProjectFiles, startProjectFiles, getProjectFilesOperation, resumeProjectFilesOperation,
   type ProjectFilesPreview, type ProjectFileOperation, type ProjectFileSelection } from "../../api/client";
 
-export function useProjectFiles(projectId: string) {
-  const [preview, setPreview] = useState<ProjectFilesPreview | null>(null);
-  const [operation, setOperation] = useState<ProjectFileOperation | null>(null);
-  const [loading, setLoading] = useState(true);
+export function useProjectFiles(projectId: string, initialPreview?: ProjectFilesPreview) {
+  const reviewed = initialPreview?.project_id === projectId ? initialPreview : null;
+  const [preview, setPreview] = useState<ProjectFilesPreview | null>(reviewed);
+  const [operation, setOperation] = useState<ProjectFileOperation | null>(reviewed?.operation ?? null);
+  const [loading, setLoading] = useState(!reviewed);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const epoch = useRef(0);
@@ -30,10 +31,11 @@ export function useProjectFiles(projectId: string) {
   }
   useEffect(() => {
     mounted.current = true; changing.current = false; request.current = null;
-    setPreview(null); setOperation(null); setError(null); setBusy(false);
-    void refresh();
+    setPreview(reviewed); setOperation(reviewed?.operation ?? null); setError(null); setBusy(false);
+    if (reviewed) setLoading(false);
+    else void refresh();
     return () => { mounted.current = false; epoch.current++; };
-  }, [projectId]);
+  }, [projectId, reviewed]);
 
   const running = operation?.status === "queued" || operation?.status === "running";
   useEffect(() => {

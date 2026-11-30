@@ -10,7 +10,7 @@ import {
   type TemporaryProjectDeletePreview,
 } from "../../api/client";
 import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
-import { ProjectFilesDialog } from "./ProjectFilesDialog";
+import { ProjectFilesAction } from "./ProjectFilesAction";
 import { ProjectFolderResolutionDialog } from "./ProjectFolderResolutionDialog";
 import { ProjectPublicFolderBindingDialog } from "./ProjectPublicFolderBindingDialog";
 import { UiIcon } from "../../components/common/UiIcon";
@@ -70,7 +70,6 @@ export function ProjectWorkbenchLayout({
     useState<TemporaryProjectDeletePreview | null>(null);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
-  const [filesDialogProject, setFilesDialogProject] = useState<string | null>(null);
   const [showBasicFolderReview, setShowBasicFolderReview] = useState(false);
   const [resolutionProject, setResolutionProject] = useState<string | null>(null);
   const [showRegistration, setShowRegistration] = useState(false);
@@ -276,12 +275,10 @@ export function ProjectWorkbenchLayout({
   const projectFolderHeaderAction = {
     resolution: registeredPath ? {registeredPath, recheckDisabled: Boolean(basicWorkspace?.loading || folderWriteBusy),
       onRecheck: () => { void recheckProjectFolder(); }} : undefined,
-    secondaryAction: {
-      label: "Generate files",
-      disabled: lifecycleReadonlyView.readonly || !basicWorkspace?.directoryAvailable || Boolean(basicWorkspace?.busy || basicWorkspace?.loading) || legacyRecovery || officialWorkspaceCreating,
-      title: lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : !basicWorkspace?.directoryAvailable ? "Create or link the project folder before generating files." : undefined,
-      onClick: () => setFilesDialogProject(project.project_id),
-    },
+    secondaryAction: <ProjectFilesAction key={project.project_id} projectId={project.project_id}
+      readonly={lifecycleReadonlyView.readonly}
+      disabled={lifecycleReadonlyView.readonly || !basicWorkspace?.directoryAvailable || Boolean(basicWorkspace?.busy || basicWorkspace?.loading) || legacyRecovery || officialWorkspaceCreating}
+      title={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : !basicWorkspace?.directoryAvailable ? "Create or link the project folder before generating files." : undefined} />,
     label: registeredPath ? (basicPreview?.resolution_operation_id ? "Resume folder change…" : "Resolve folder…")
       : legacyRecovery ? "Resume folder operation" : "Create folder",
     disabled: lifecycleReadonlyView.readonly || officialWorkspaceCreating || checkingRecoveryPreview
@@ -465,7 +462,6 @@ export function ProjectWorkbenchLayout({
   useEffect(() => {
     setShowBasicFolderReview(false);
     setResolutionProject(null);
-    setFilesDialogProject(null);
     setShowRegistration(false);
   }, [project.project_id]);
 
@@ -681,7 +677,6 @@ export function ProjectWorkbenchLayout({
         )}
       </section>
 
-      {filesDialogProject === project.project_id ? <ProjectFilesDialog key={project.project_id} projectId={project.project_id} readonly={lifecycleReadonlyView.readonly} onClose={() => setFilesDialogProject(null)} /> : null}
       {officialWorkspaceCreating ? (
         <ProjectFolderProgressDialog currentStep={officialWorkspaceProgressLabel} />
       ) : null}

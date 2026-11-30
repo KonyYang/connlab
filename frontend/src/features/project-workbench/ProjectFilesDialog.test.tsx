@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectFilesDialog } from "./ProjectFilesDialog";
+import { ProjectFilesAction } from "./ProjectFilesAction";
 import { previewProjectFiles, startProjectFiles, getProjectFilesOperation, resumeProjectFilesOperation,
   type ProjectFilesPreview, type ProjectFileOperation } from "../../api/client";
 vi.mock("../../api/client", () => ({previewProjectFiles: vi.fn(), startProjectFiles: vi.fn(), getProjectFilesOperation: vi.fn(), resumeProjectFilesOperation: vi.fn()}));
@@ -22,6 +23,53 @@ function operation(overrides: Partial<ProjectFileOperation> = {}): ProjectFileOp
 }
 beforeEach(() => { vi.resetAllMocks(); previewMock.mockResolvedValue(preview()); startMock.mockResolvedValue(operation()); getMock.mockResolvedValue(operation()); });
 afterEach(() => {cleanup(); vi.useRealTimers();});
+describe("checking files from the workbench", () => {
+ it("shows the failure at the entry and retries with a fresh check before allowing any write", async () => {
+  previewMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  previewMock.mockResolvedValueOnce({...preview(), status: "blocked", blockers: ["Reconnect the project folder."]});
+  render(<ProjectFilesAction projectId="p1" readonly={false} disabled={false}/>);
+  const trigger = screen.getByRole("button", {name: "Generate files"});
+  await userEvent.click(trigger);
+  expect((await screen.findByRole("alert")).textContent).toContain("connection");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await userEvent.click(screen.getByRole("button", {name: "Retry"}));
+  expect((await screen.findByRole("alert")).textContent).toBe("Reconnect the project folder.");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await userEvent.click(screen.getByRole("button", {name: "Retry"}));
+  const dialog = await screen.findByRole("dialog");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(within(dialog).queryByText("Checking files…")).toBeNull();
+  expect(within(dialog).getByRole("checkbox", {name: "Customer Feedback Form"})).toHaveProperty("checked", false);
+  await userEvent.click(within(dialog).getByRole("button", {name: "Close"}));
+  expect(document.activeElement).toBe(trigger);
+  await userEvent.click(trigger);
+  expect(await screen.findByRole("dialog")).toBeTruthy();
+  expect(previewMock).toHaveBeenCalledTimes(4);
+  expect(startMock).not.toHaveBeenCalled();
+ });
+
+ it("discards a late result when the folder stops being available", async () => {
+  let resolve!: (list: ProjectFilesPreview) => void;
+  previewMock.mockReturnValueOnce(new Promise(done => {resolve = done;}));
+  const view = render(<ProjectFilesAction projectId="p1" disabled={false} readonly={false}/>);
+  await userEvent.click(screen.getByRole("button", {name: "Generate files"}));
+  view.rerender(<ProjectFilesAction projectId="p1" disabled readonly/>);
+  await act(async () => resolve(preview()));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+ });
+
+ it("keeps interrupted generation accessible when another batch cannot start", async () => {
+  previewMock.mockResolvedValueOnce({...preview(), status: "blocked", blockers: ["Resume saved progress."],
+    operation: operation({status: "interrupted", can_resume: true})});
+  render(<ProjectFilesAction projectId="p1" disabled={false} readonly={false}/>);
+  await userEvent.click(screen.getByRole("button", {name: "Generate files"}));
+  expect(await screen.findByRole("button", {name: "Resume saved operation"})).toHaveProperty("disabled", false);
+  expect(screen.getByRole("button", {name: "Generate selected files"})).toHaveProperty("disabled", true);
+  expect(resumeMock).not.toHaveBeenCalled();
+ });
+});
+
 describe("project file review", () => {
  it("separates an unnecessary record from missing inputs and lets the operator inspect manual form values", async () => {
   const data = preview();

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import type { ProjectFileAction, ProjectFileKey } from "../../api/client";
+import type { ProjectFileAction, ProjectFileKey, ProjectFilesPreview } from "../../api/client";
 import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
 import { useProjectFiles } from "./useProjectFiles";
 import "./ProjectFilesDialog.css";
 
-export function ProjectFilesDialog({projectId, readonly = false, onClose}: {projectId: string; readonly?: boolean; onClose: () => void}) {
-  const model = useProjectFiles(projectId);
+export function ProjectFilesDialog({projectId, initialPreview, readonly = false, onClose}: {
+  projectId: string; initialPreview?: ProjectFilesPreview; readonly?: boolean; onClose: () => void;
+}) {
+  const model = useProjectFiles(projectId, initialPreview);
   const {preview, operation, loading, busy, running} = model;
   const [actions, setActions] = useState<Partial<Record<ProjectFileKey, ProjectFileAction>>>({});
   const [confirmReplacement, setConfirmReplacement] = useState(false);
@@ -111,7 +113,7 @@ function relativeLocation(value: string | null) {
   if (!value || /^[a-z]:|^[/\\]/i.test(value) || value.split(/[/\\]/).includes("..")) return null;
   return value;
 }
-function safeMessage(value: string) {
+export function safeMessage(value: string) {
   // Keep diagnostic identifiers, native stacks and local paths out of the operator guidance.
   return value.replace(/(?:[a-z]:[\\/]|\\\\)[^\n]*|Traceback[\s\S]*|\[(?:Windows error|Office HRESULT|Stage:|Diagnostic ID:)[\s\S]*/gi, "").trim() || "Review file conditions and try again.";
 }

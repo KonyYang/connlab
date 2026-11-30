@@ -16,7 +16,7 @@ import {
 
 export type ProjectFolderHeaderAction = {
   resolution?: {registeredPath: string; recheckDisabled: boolean; onRecheck: () => void};
-  secondaryAction?: Omit<ProjectFolderHeaderAction, "secondaryAction">;
+  secondaryAction?: ReactNode;
   label: string;
   disabled: boolean;
   title?: string;
@@ -91,13 +91,7 @@ export function ProjectFolderActionsSurface({
           >
             {headerAction.label}
           </button>}
-          {headerAction.secondaryAction ? (
-            <button className="runtime-console-folder-header-action" type="button"
-              disabled={headerAction.secondaryAction.disabled} title={headerAction.secondaryAction.title}
-              onClick={headerAction.secondaryAction.onClick}>
-              {headerAction.secondaryAction.label}
-            </button>
-          ) : null}
+          {headerAction.secondaryAction}
           </div>
         ) : null}
       </header>

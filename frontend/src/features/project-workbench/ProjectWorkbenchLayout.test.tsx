@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,10 +16,11 @@ import type {
   ProjectLifecycleResponse,
   ProjectTestPlanDraft,
   ProjectOutputStatusSummary,
+  ProjectFilesPreview,
 } from "../../api/client";
 import { openLocalProjectFolder, openPublicProjectFolder, openClosedProjectFolder,
   previewTemporaryProjectDelete, fetchOfficialWorkspaceRelocationPreview,
-  relocateOfficialWorkspace, getProjectFolderGeneration } from "../../api/client";
+  relocateOfficialWorkspace, getProjectFolderGeneration, previewProjectFiles } from "../../api/client";
 import { AppShell } from "../../components/layout/AppShell";
 import { ProjectWorkbenchLayout } from "./ProjectWorkbenchLayout";
 import type { ProjectRuntimeConsoleModel } from "./useProjectRuntimeConsoleModel";
@@ -40,6 +41,27 @@ it("labels a transferred LTR as former in the project details", () => {
 function basicDirectory(overrides: Partial<NonNullable<ProjectRuntimeConsoleModel["basicWorkspace"]>> = {}): NonNullable<ProjectRuntimeConsoleModel["basicWorkspace"]> {
  return {projectId:project.project_id, preview:{project_id:project.project_id,status:"ready" as const,directory_available:false,official_project_folder_path:"D:/isolated/basic",target_identity:null,blockers:[],operation_id:null,expected_context:"basic"},result:null,error:null,loading:false,busy:false,directoryAvailable:false,folderPath:"D:/isolated/basic",refresh:vi.fn().mockResolvedValue(undefined),create:vi.fn().mockResolvedValue(undefined),...overrides};
 }
+it("opens file selection only after a single workbench check returns the file list", async () => {
+  let complete!: (value: ProjectFilesPreview) => void;
+  const check = vi.mocked(previewProjectFiles);
+  check.mockReturnValueOnce(new Promise(resolve => { complete = resolve; }));
+  renderWorkbench({basicWorkspace: basicDirectory({directoryAvailable: true})});
+  const trigger = screen.getByRole("button", {name: "Generate files"});
+  await userEvent.dblClick(trigger);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(await screen.findByRole("button", {name: "Checking…"})).toHaveProperty("disabled", true);
+  await act(async () => complete({project_id: project.project_id, workspace_token: "isolated",
+    status: "ready", blockers: [], warnings: [], operation: null, items: [{
+      key: "fee_form", label: "Fee Form", target_path: "Fee.xlsx", status: "ready",
+      default_action: "generate_missing", source_token: "fee", message: null, warnings: []
+    }]}));
+  const dialog = screen.getByRole("dialog", {name: "Generate project files"});
+  expect(within(dialog).getByRole("checkbox", {name: "Fee Form"})).toHaveProperty("checked", true);
+  expect(check).toHaveBeenCalledTimes(1);
+  await userEvent.keyboard("{Escape}");
+  expect(document.activeElement).toBe(trigger);
+});
+
 it("creates a basic folder without confirmed Matrix, Fee, Basic Information or Office templates", async () => {
  const basic = basicDirectory(); const legacy = vi.fn();
  renderWorkbench({basicWorkspace:basic,confirmedFeeLatest:null,basicInformation:null,officialWorkspacePreview:{...folderReview().preview.workspace_preview,status:"blocked",blockers:["Office template missing"]},onUpdateOfficialWorkspace:legacy});
@@ -178,6 +200,7 @@ vi.mock("./TestReportDraftButton", () => ({
 }));
 
 vi.mock("../../api/client", () => ({
+  previewProjectFiles: vi.fn(),
   openLocalProjectFolder: vi.fn().mockResolvedValue({status: "opened"}),
   openPublicProjectFolder: vi.fn().mockResolvedValue({status: "opened"}),
   openClosedProjectFolder: vi.fn().mockResolvedValue({status: "opened"}),
