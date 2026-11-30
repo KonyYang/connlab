@@ -995,6 +995,32 @@
           }
         }
       }
+    },
+    "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
+      "branch": "codex/project-folder-open-position-20261130",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130",
+        "summary": "Align the Project folder open button with the Workbench folder shortcuts",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Position the existing Project folder open action at the trailing end of the title, including unavailable and resolution states.",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
+          "frontend/src/workbench.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "137133075f62151404a43790a28c9d003b4d60b8",
+        "started_at": "2026-11-30T07:12:12.427806Z",
+        "updated_at": "2026-11-30T07:12:12.427806Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
