@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StrictBool
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 
-from backend.api.dependencies import get_public_folder_workflow_service
+from backend.api.dependencies import get_public_folder_context_service, get_public_folder_workflow_service
 from backend.application.public_folder_workflow_service import (
     PublicFolderAutoSyncCommand,
     PublicFolderWorkflowBlockedError,
@@ -165,7 +165,7 @@ class PublicFolderWorkflowResultResponse(BaseModel):
 @router.get("/context", response_model=PublicFolderWorkflowContextResponse)
 def get_public_folder_workflow_context(
     project_id: str,
-    service: PublicFolderWorkflowService = Depends(get_public_folder_workflow_service),
+    service: PublicFolderWorkflowService = Depends(get_public_folder_context_service),
 ) -> PublicFolderWorkflowContextResponse:
     """Return public folder workflow context."""
     try:

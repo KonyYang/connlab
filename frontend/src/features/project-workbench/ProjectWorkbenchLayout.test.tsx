@@ -134,7 +134,7 @@ it("reports a vanished folder in the clicked row and refreshes availability", as
   const row = within(screen.getByRole("heading", { name: "Approved folder" }).closest("article")!);
   expect((await row.findByRole("alert")).textContent).toBe("The approved folder is unavailable.");
   expect(screen.getAllByText("The approved folder is unavailable.")).toHaveLength(1);
-  expect(refresh).toHaveBeenCalled();
+  expect(refresh).toHaveBeenCalledWith("browse_only");
 });
 
 it("keeps old completed generation issues separate from basic folder availability", () => {

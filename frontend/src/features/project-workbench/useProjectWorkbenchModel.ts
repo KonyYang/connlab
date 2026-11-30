@@ -275,7 +275,7 @@ export type ProjectWorkbenchModel = {
   onRefreshOfficialFolderCheck: () => Promise<void>;
   onRepairOfficialFolderStructure: () => Promise<void>;
   onRefreshPublicDriveUploadPreview: () => Promise<void>;
-  onRefreshPublicFolderWorkflowContext: () => Promise<void>;
+  onRefreshPublicFolderWorkflowContext: (mode?: "browse_only") => Promise<void>;
   onSetPublicFolderWorkflowAutoSync: (enabled: boolean) => Promise<void>;
   onPreviewPublicFolderWorkflowOperation: (
     operation: PublicFolderWorkflowOperationType
@@ -955,14 +955,16 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     }
   }
 
-  async function onRefreshPublicFolderWorkflowContext(): Promise<void> {
+  async function onRefreshPublicFolderWorkflowContext(mode?: "browse_only"): Promise<void> {
     const epoch = lifecycleEpoch.current;
     setPublicFolderWorkflowContextLoading(true);
     try {
-      const context = await getPublicFolderWorkflowContext(projectId);
+      const context = await getPublicFolderWorkflowContext(projectId, mode);
       if (epoch !== lifecycleEpoch.current || context.project_id !== projectId) return;
       setPublicFolderWorkflowContext(context);
-      window.dispatchEvent(new CustomEvent("connlab:project-folder-changed", { detail: projectId }));
+      if (mode !== "browse_only") {
+        window.dispatchEvent(new CustomEvent("connlab:project-folder-changed", { detail: projectId }));
+      }
       setPublicFolderWorkflowContextError(null);
     } catch (err) {
       if (epoch !== lifecycleEpoch.current) return;

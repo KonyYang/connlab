@@ -4652,10 +4652,11 @@ function publicFolderWorkflowPath(
 }
 
 export function getPublicFolderWorkflowContext(
-  projectId: string
+  projectId: string,
+  mode?: "browse_only"
 ): Promise<PublicFolderWorkflowContext> {
   return requestJson<PublicFolderWorkflowContext>(
-    publicFolderWorkflowPath(projectId, "/context"),
+    publicFolderWorkflowPath(projectId, mode === "browse_only" ? "/context?browse_only=true" : "/context"),
     { cache: "no-store" }
   );
 }

@@ -384,7 +384,7 @@ export function ProjectWorkbenchLayout({
       return;
     }
     if (actionTarget === "folder_availability_refresh") {
-      void runtimeModel.onRefreshPublicFolderWorkflowContext();
+      void runtimeModel.onRefreshPublicFolderWorkflowContext("browse_only");
       return;
     }
     if (actionTarget === "request_material") {
