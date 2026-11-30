@@ -37,16 +37,17 @@ class ApplicationFormWordTargetIndex:
         """Build a target index by scanning Word document tables once."""
         wanted = {key for key in field_keys if key in APPLICATION_FORM_FIELD_LABELS}
         targets: dict[str, ApplicationFormWordTarget] = {}
+        legacy_personnel: dict[str, ApplicationFormWordTarget] = {}
         tables = com_iter(getattr(document, "Tables", None))
         for table_index, table in enumerate(tables, start=1):
-            _collect_table_targets(table, table_index, wanted, targets)
+            _collect_table_targets(table, table_index, wanted, targets, legacy_personnel)
             if wanted <= targets.keys():
                 break
         if wanted & {"location", "manufacturing_site"} and not (
             {"location", "manufacturing_site"} & targets.keys()
         ):
             _collect_business_unit_location_targets(tables, wanted, targets)
-        return cls(targets=targets)
+        return cls(targets=legacy_personnel | targets)
 
     def target_for(self, field_key: str) -> ApplicationFormWordTarget | None:
         """Return the resolved target for a field, if present."""
@@ -57,12 +58,6 @@ def label_matches_aliases(value: str, aliases: tuple[str, ...]) -> bool:
     """Return true when a Word label text exactly matches a known alias."""
     normalized = normalize_label(value)
     return normalized in {normalize_label(alias) for alias in aliases}
-
-
-def is_personnel_value(label: str, *, first_column: bool, value: str) -> bool:
-    # In the equipment log "Tested By | Date" is a pair of column headers.
-    # Older forms also use "Tested By" as the left-hand label of a personnel field.
-    return normalize_label(label) != "tested by" or (first_column and normalize_label(value) != "date")
 
 
 def normalize_label(value: str) -> str:
@@ -117,6 +112,7 @@ def _collect_table_targets(
     table_index: int,
     wanted: set[str],
     targets: dict[str, ApplicationFormWordTarget],
+    legacy_personnel: dict[str, ApplicationFormWordTarget],
 ) -> None:
     for row_index, column_index, cell in iter_com_table_cells(table):
         if wanted <= targets.keys():
@@ -131,16 +127,17 @@ def _collect_table_targets(
             target_cell = com_table_cell(table, target_row, target_column)
             if target_cell is None:
                 continue
-            if field_key in {"assigned_personnel", "project_leader"} and not is_personnel_value(
-                label_text, first_column=column_index == 1, value=target_cell.Range.Text
-            ):
-                continue
-            targets[field_key] = ApplicationFormWordTarget(
+            target = ApplicationFormWordTarget(
                 field_key=field_key,
                 cell=target_cell,
                 label=label_text,
                 location=f"table[{table_index}].cell[{target_row},{target_column}]",
             )
+            if normalize_label(label_text) == "tested by":
+                if normalize_label(target_cell.Range.Text) != "date":
+                    legacy_personnel.setdefault(field_key, target)
+            else:
+                targets[field_key] = target
 
 
 def _collect_business_unit_location_targets(

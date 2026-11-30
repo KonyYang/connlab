@@ -20,7 +20,6 @@ from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_FIELD_LABELS,
     APPLICATION_FORM_NEXT_ROW_FIELDS,
 )
-from backend.infrastructure.office.application_form_word_targets import is_personnel_value
 from backend.infrastructure.office.models import (
     WordDocumentSnapshot,
     WordHeaderCellResult,
@@ -548,6 +547,7 @@ def _locate_labeled_fields(
     next_row_fields: set[str] | None = None,
 ) -> dict[str, tuple[int, int, int, int]]:
     locations: dict[str, tuple[int, int, int, int]] = {}
+    legacy_personnel: dict[str, tuple[int, int, int, int]] = {}
     requested = set(fields)
     next_row_fields = next_row_fields or set()
     for table_index, table in enumerate(document.tables):
@@ -577,17 +577,14 @@ def _locate_labeled_fields(
                 value_column = _value_column(cells, column_index)
                 if value_column is None:
                     continue
-                if field_key in {"assigned_personnel", "project_leader"} and not is_personnel_value(
-                    cell.text, first_column=column_index == 0, value=cells[value_column].text
-                ):
-                    continue
-                locations[field_key] = (
-                    table_index,
-                    row_index,
-                    column_index,
-                    value_column,
-                )
-    return locations
+                location = (table_index, row_index, column_index, value_column)
+                if normalize_label(cell.text) == "tested by":
+                    # Equipment tables use "Tested By | Date" as adjacent column headers.
+                    if normalize_label(cells[value_column].text) != "date":
+                        legacy_personnel.setdefault(field_key, location)
+                else:
+                    locations[field_key] = location
+    return legacy_personnel | locations
 
 
 def _field_key_for_label(

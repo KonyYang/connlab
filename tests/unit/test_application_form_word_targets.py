@@ -29,6 +29,21 @@ def test_target_index_scans_body_tables_once_for_multiple_fields() -> None:
     assert table.cell_call_count <= 8
 
 
+def test_com_personnel_target_skips_signature_header_and_uses_legacy_field_as_fallback() -> None:
+    equipment = _CountingTable([["Equipment Used", "Tested By", "Date"]])
+    legacy = _CountingTable([["Lab", "Dongguan", "Tested By", "Previous Engineer"]])
+    assignment = _CountingTable([["Lab Personnel Assigned", "Confirmed Engineer"]])
+
+    for tables, expected in [
+        ([equipment, legacy], "Previous Engineer"),
+        ([legacy, assignment], "Confirmed Engineer"),
+    ]:
+        index = ApplicationFormWordTargetIndex.build(_FakeDocument(tables), field_keys={"project_leader"})
+        target = index.target_for("project_leader")
+        assert target is not None
+        assert target.visible_text() == expected
+
+
 def test_target_index_applies_location_fallback_once_for_known_business_unit_shape() -> None:
     table = _CountingTable(
         [["Business Unit:", "Mobility", "", "Project #:", "DL-1", "Dongguan"]],

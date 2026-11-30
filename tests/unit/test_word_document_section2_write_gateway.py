@@ -92,6 +92,25 @@ def test_section2_preserves_entered_personnel_when_preview_has_no_assignment(tmp
     assert values["Estimated Completion Date"] == "2026-12-15"
 
 
+@pytest.mark.parametrize("explicit_label", [False, True])
+def test_legacy_tested_by_field_can_share_a_row_but_defers_to_assignment(tmp_path, explicit_label):
+    path = tmp_path / "legacy.docx"
+    document = Document()
+    row = document.add_table(rows=1, cols=4).rows[0]
+    for cell, text in zip(row.cells, ["Lab", "Dongguan", "Tested By", "Previous Engineer"]):
+        cell.text = text
+    if explicit_label:
+        document.add_table(rows=1, cols=2).cell(0, 0).text = "Lab Personnel Assigned:"
+    document.save(path)
+
+    WordDocumentGateway().write_section2_fields(path, {"assigned_personnel": "New Engineer"})
+
+    saved = Document(path)
+    assert saved.tables[0].cell(0, 3).text == ("Previous Engineer" if explicit_label else "New Engineer")
+    if explicit_label:
+        assert saved.tables[1].cell(0, 1).text == "New Engineer"
+
+
 def test_word_gateway_matches_lab_performing_the_tests_label(tmp_path: Path) -> None:
     """Real Section 2 label text maps to the existing lab field."""
     path = _section2_docx(
