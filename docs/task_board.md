@@ -968,7 +968,32 @@
       "closed_at": "2026-11-30T11:25:05.780751Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_GENERATE_FILES_PREVIEW_20261130": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
+      "branch": "codex/generate-files-preview-20261130",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
+        "summary": "Check project files before opening the selection dialog",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Workbench Generate files checks, busy and retry feedback, preview handoff and isolated tests",
+        "scope_paths": [
+          "frontend/src/features/project-workbench"
+        ],
+        "risk_reasons": [],
+        "activation_head": "d4eb3061323ecbe367f62c4d88477780fe24f2b6",
+        "started_at": "2026-11-30T13:20:02.458932Z",
+        "updated_at": "2026-11-30T13:20:02.458932Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
