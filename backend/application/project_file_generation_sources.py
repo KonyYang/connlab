@@ -21,11 +21,11 @@ class _RecordNotNeeded(ValueError):
 
 class ProjectFileGenerationSources:
     def __init__(self, *, workspaces, basic_workspace, confirmed, basic, fees, resources,
-                 settings, schedules, input_context, staging, application, llcr, llcr_writer,
+                 schedules, input_context, staging, application, llcr, llcr_writer,
                  ir, outputs, commit, files, forms=None):
         self.workspaces, self.basic_workspace = workspaces, basic_workspace
         self.confirmed, self.basic, self.fees = confirmed, basic, fees
-        self.resources, self.settings, self.schedules = resources, settings, schedules
+        self.resources, self.schedules = resources, schedules
         self.input_context, self.staging = input_context, staging
         self.application, self.llcr, self.llcr_writer, self.ir = application, llcr, llcr_writer, ir
         self.outputs, self.commit, self.forms, self.files = outputs, commit, forms, files
@@ -122,8 +122,7 @@ class ProjectFileGenerationSources:
                 return target, self.files.fingerprint({"basic": _basic_context(basic), "inputs": context, "owner": owner}), ()
             matrix = self._matrix(project_id)
             if key == "test_record":
-                _template_context(resolve_test_record_template_path(self.resources,
-                    configured_template_path=self.settings.test_record.template_path), self.files)
+                _template_context(resolve_test_record_template_path(self.resources), self.files)
                 context = self.input_context.context(project_id, key)
                 target = record.official_folder_path / "Submitted Material" / f"{record.dl_number} Test Record.docx"
                 return target, self.files.fingerprint({"matrix": _matrix_context(matrix), "basic": _basic_context(basic), "inputs": context}), ()

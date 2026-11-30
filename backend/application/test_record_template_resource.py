@@ -28,20 +28,17 @@ class TestRecordTemplateResourceStore(Protocol):
 
 def resolve_test_record_template_path(
     resource_store: TestRecordTemplateResourceStore,
-    *,
-    configured_template_path: Path | None = None,
 ) -> Path:
-    """Return the Test Record template from config or the Settings Template folder."""
-    if configured_template_path is not None:
-        return configured_template_path
-
+    """Find the Test Record template in the active managed Template folder."""
     resource = resource_store.get_by_type(ExternalResourceType.PROJECT_FOLDER_TEMPLATE)
     if resource is None:
         raise TestRecordTemplateResourceError(
-            "Test Record template path is not configured. Ask the administrator to restore the managed Template folder."
+            "The managed Template folder is not registered. Ask the administrator to restore it for Test Record generation."
         )
     if not resource.active:
-        raise TestRecordTemplateResourceError("Ask the administrator to reactivate the Template folder for the Test Record.")
+        raise TestRecordTemplateResourceError(
+            f"The managed Template folder is inactive. Ask the administrator to reactivate it.\n{resource.path}"
+        )
     return discover_test_record_template(Path(resource.path))
 
 
@@ -50,16 +47,23 @@ def discover_test_record_template(template_folder: Path) -> Path:
     folder = Path(template_folder)
     if not folder.is_dir():
         raise TestRecordTemplateResourceError(
-            f"Restore access to the Template folder that holds the FDQF-E-036 Test Record .docx: {folder}"
+            f"The managed Template folder is missing or inaccessible. Restore access to the folder.\n{folder}"
         )
-    matches = matching_generation_templates(folder, "test_record")
+    try:
+        matches = matching_generation_templates(folder, "test_record")
+    except OSError as exc:
+        raise TestRecordTemplateResourceError(
+            f"The managed Template folder cannot be read. Check access and try again.\n{folder}"
+        ) from exc
     if not matches:
         raise TestRecordTemplateResourceError(
-            "Test Record template not found. Place a .docx with both FDQF-E-036 and Test Record in its name in the Template folder."
+            "Test Record template not found. Place a .docx with both FDQF-E-036 and Test Record in its name "
+            f"in the managed Template folder.\n{folder}"
         )
     if len(matches) > 1:
         names = ", ".join(path.name for path in matches)
         raise TestRecordTemplateResourceError(
-            f"Multiple Test Record templates found. Keep only the intended FDQF-E-036 template in the Template folder: {names}"
+            f"Multiple Test Record templates found ({names}). Keep only the intended FDQF-E-036 template "
+            f"in the managed Template folder.\n{folder}"
         )
     return matches[0]

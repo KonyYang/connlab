@@ -7,6 +7,8 @@ import os
 
 from backend.api import dependencies as deps
 from backend.api.project_folder_preflight import package_preflight
+from backend.application.ir_dwv_template_discovery import is_ir_dwv_template_name
+from backend.application.test_record_template_resource import discover_test_record_template
 from backend.application.project_folder_generation_service import (
     ProjectFolderGenerationService,
     basic_information_generation_blocker,
@@ -18,7 +20,7 @@ from backend.application.project_folder_required_forms_service import GenerateRe
 from backend.application.project_request_material_collection_types import MISSING_APPLICATION_SOURCE
 from backend.application.project_output_record_service import RegisterProjectOutputCommand
 from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
-from backend.domain import ProjectOutputKind, ProjectOutputSource, ProjectOutputStatus
+from backend.domain import ExternalResourceType, ProjectOutputKind, ProjectOutputSource, ProjectOutputStatus
 from backend.infrastructure.files.generation_journal import GenerationJournal, fingerprint
 from backend.infrastructure.files.recoverable_output_publisher import RecoverableOutputPublisher, file_hash, file_identity, require_safe_output_path
 from backend.infrastructure.files.recoverable_workspace_publisher import RecoverableWorkspacePublisher, tree_hash
@@ -44,6 +46,7 @@ class ProjectFolderGenerationRunner:
         return ProjectFolderGenerationService(
             self.journal, self.context, self.run_step, self.pool.submit,
             self.preview_context, self.preview, self.finalize, self._prepare_start,
+            recovery_context=self.context, recovery_preview=self.preview,
         )
 
     def _prepare_start(self, project_id, strategy, preview):
@@ -59,7 +62,7 @@ class ProjectFolderGenerationRunner:
 
     def finalize(self, state):
         def verify_context():
-            if self.context(state["project_id"]) != state["context"]:
+            if self.context(state["project_id"], state) != state["context"]:
                 raise ValueError("Generation inputs changed before final cleanup.")
 
         verify_context()
@@ -71,7 +74,7 @@ class ProjectFolderGenerationRunner:
                 ).verify_completed()
         RecoverableWorkspacePublisher(self.journal, state, verify_context=verify_context).finalize()
 
-    def context(self, project_id):
+    def context(self, project_id, recovery=None):
         from backend.application.project_file_generation_guard import require_project_file_generation_clear
         from backend.infrastructure.files.project_file_generation_journal import ProjectFileGenerationJournal
         require_project_file_generation_clear(ProjectFileGenerationJournal(self.settings.data_dir / "project_file_generation"), project_id)
@@ -89,17 +92,17 @@ class ProjectFolderGenerationRunner:
                 fee_template = None
             matrix = deps.ConfirmedMatrixAuthorityRepository(session).get_active_by_project(project_id)
             schedule = deps.get_project_schedule_output_reader(session).get_latest_confirmed(project_id)
-            template_files = []
-            relevant_resources = []
-            for resource in resources:
-                kind = str(resource.resource_type)
-                if not any(word in kind for word in ("template", "project_output_root", "public_drive_root")):
-                    continue
-                relevant_resources.append(resource)
-                if resource.active and "template" in kind:
-                    path = Path(resource.path)
-                    template_files.append((str(path), self._template_context(path, fee_template)))
-            return fingerprint({
+            managed_types = {
+                ExternalResourceType.PROJECT_FOLDER_TEMPLATE,
+                ExternalResourceType.PROJECT_OUTPUT_ROOT,
+                ExternalResourceType.OFFICIAL_PUBLIC_DRIVE_ROOT,
+            }
+            relevant_resources = [item for item in resources if item.resource_type in managed_types]
+            template_files = [
+                (str(item.path), self._template_context(item.path, fee_template))
+                for item in relevant_resources if item.active and item.resource_type is ExternalResourceType.PROJECT_FOLDER_TEMPLATE
+            ]
+            inputs = {
                 "project": deps.ProjectRepository(session).get(project_id),
                 "assets": assets,
                 "source_files": [(str(asset.path), file_hash(Path(asset.path))) for asset in assets],
@@ -111,9 +114,52 @@ class ProjectFolderGenerationRunner:
                 "fee": (deps.get_confirmed_fee_version_service(session).get_latest(project_id)
                         if matrix is not None else deps.ConfirmedFeeAuthorityRepository(session).get_latest_by_project(project_id)),
                 "resources": relevant_resources, "templates": template_files,
-                "test_record_template": (str(self.settings.test_record.template_path),
-                    file_hash(self.settings.test_record.template_path) if self.settings.test_record.template_path else None),
-            })
+                # Keep the digest shape of journals created without an external override.
+                "test_record_template": ("None", None),
+            }
+            current = fingerprint(inputs)
+            if (recovery and recovery.get("input_context_version", 1) == 1
+                    and recovery["status"] != "completed" and current != recovery["context"]
+                    and self._matches_old_template_inputs(recovery, inputs, resources, fee_template)):
+                return recovery["context"]
+            return current
+
+    def _matches_old_template_inputs(self, state, inputs, resources, fee_template):
+        # Old approvals hashed unused single-file registrations alongside the managed tree.
+        # Reproduce that digest only for a verified equivalent set of effective sources.
+        singles = {ExternalResourceType.APPLICATION_FORM_TEMPLATE, ExternalResourceType.IR_DWV_RECORD_TEMPLATE}
+        old_resources = [item for item in resources if item.resource_type in singles or item in inputs["resources"]]
+        managed = dict(inputs["templates"])
+        folder = next((Path(path) for path in managed), None)
+        approved_ir = (state.get("contact_record_targets") or {}).get("ir_dwv") or {}
+        uses_ir = state.get("preview_context_version") == 4 and approved_ir.get("action") in {"generate", "archive_generate"}
+        old_templates = []
+        try:
+            for item in old_resources:
+                if not item.active:
+                    continue
+                path = item.path
+                if item.resource_type in singles:
+                    if item.resource_type is ExternalResourceType.IR_DWV_RECORD_TEMPLATE and uses_ir:
+                        # The former resolver already used managed discovery for these registrations.
+                        if path.parent != folder or not is_ir_dwv_template_name(path):
+                            return False
+                    require_safe_output_path(path)
+                    old_templates.append((str(path), self._template_context(path, fee_template)))
+                elif item.resource_type is ExternalResourceType.PROJECT_FOLDER_TEMPLATE:
+                    old_templates.append((str(path), managed[str(path)]))
+            previous = {**inputs, "resources": old_resources, "templates": old_templates}
+            if fingerprint(previous) == state["context"]:
+                return True
+            if folder is not None:
+                # An old explicit Word path is equivalent only when it is today's discovered file.
+                word = discover_test_record_template(folder)
+                previous["test_record_template"] = (str(word), file_hash(word))
+                return fingerprint(previous) == state["context"]
+        except (OSError, ValueError):
+            # Inaccessible old files cannot prove an old approval. New operations never read them.
+            pass
+        return False
 
     @staticmethod
     def _template_context(path, fee_template):
@@ -134,8 +180,8 @@ class ProjectFolderGenerationRunner:
     def preview_context(self, project_id, intent="create"):
         return self.preview(project_id, intent)["expected_context"]
 
-    def preview_context_matches(self, project_id, expected_context, intent="create", *, allow_legacy=False, allow_contact=False):
-        preview = self.preview(project_id, intent)
+    def preview_context_matches(self, project_id, expected_context, intent="create", *, allow_legacy=False, allow_contact=False, recovery=None):
+        preview = self.preview(project_id, intent, recovery)
         if preview["expected_context"] == expected_context:
             return True
         if allow_contact and preview.get("contact_expected_context") == expected_context:
@@ -145,7 +191,7 @@ class ProjectFolderGenerationRunner:
             preview.get("previous_expected_context"),
         }
 
-    def preview(self, project_id, intent="create"):
+    def preview(self, project_id, intent="create", recovery_state=None):
         if intent not in {"create", "backup_rebuild", "update_in_place"}:
             raise ValueError("Unsupported project folder preview intent.")
         rebuilding = intent == "backup_rebuild"
@@ -193,13 +239,16 @@ class ProjectFolderGenerationRunner:
                 if rebuilding
                 else ()
             )
-            current_context = self.context(project_id)
+            current_context = self.context(project_id, recovery_state)
             saved_operation = self.journal.read(project_id)
             recovery = None
             if saved_operation and saved_operation["status"] != "completed":
+                inputs_match = saved_operation["context"] == current_context
+                if not inputs_match and recovery_state is None and saved_operation.get("input_context_version", 1) == 1:
+                    inputs_match = self.context(project_id, saved_operation) == saved_operation["context"]
                 recovery = {
                     "operation_id": saved_operation["operation_id"],
-                    "inputs_match": saved_operation["context"] == current_context,
+                    "inputs_match": inputs_match,
                     "rebuild_pending": saved_operation.get("strategy") in {"backup_and_recreate", "overwrite_rebuild"}
                         and "workspace" not in saved_operation["completed_steps"],
                 }
@@ -330,7 +379,7 @@ class ProjectFolderGenerationRunner:
             try:
                 deps.get_project_lifecycle_write_guard(session).require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
                 def verify_context():
-                    if self.context(project_id) != state["context"]:
+                    if self.context(project_id, state) != state["context"]:
                         raise ValueError("Generation inputs changed before publication. No further target was written.")
                     if name != "workspace":
                         if workspace_record is None:
@@ -374,6 +423,7 @@ class ProjectFolderGenerationRunner:
                             intent,
                             allow_legacy=state.get("preview_context_version") in {None, 2},
                             allow_contact=state.get("preview_context_version") == 3,
+                            recovery=state,
                         ):
                             raise ValueError("Workspace preview or target changed. Refresh and review before generating.")
                     workspace = RecoverableWorkspacePublisher(self.journal, state, verify_context, verify_initial_preview)

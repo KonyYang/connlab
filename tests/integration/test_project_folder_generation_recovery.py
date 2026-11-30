@@ -42,6 +42,159 @@ def tmp_path(portable_tmp_path):
     return portable_tmp_path
 
 
+def test_recovery_identity_ignores_unused_template_locations_but_tracks_managed_files(tmp_path):
+    from dataclasses import replace
+    from backend.shared.config import TestRecordSettings
+
+    settings = _settings(tmp_path)
+    engine = create_engine(f"sqlite:///{settings.database_path.as_posix()}")
+    Base.metadata.create_all(engine)
+    bootstrap_project_schedule_schema(engine)
+    sessions = create_session_factory(engine)
+    folder = tmp_path / "Template"
+    folder.mkdir()
+    word = folder / "FDQF-E-036 Test Record.docx"
+    word.write_bytes(b"approved")
+    external_word, external_ir = tmp_path / "old.docx", tmp_path / "old.xlsx"
+    external_word.write_bytes(b"old record")
+    external_ir.write_bytes(b"old insulation form")
+    with sessions.begin() as session:
+        deps.ProjectRepository(session).create(Project("P1", "DL-001", "Connector", "Test", ProjectStatus.DRAFT))
+        deps.ExternalResourceRepository(session).upsert(
+            ExternalResource("template", ExternalResourceType.PROJECT_FOLDER_TEMPLATE, folder))
+    runner = ProjectFolderGenerationRunner(sessions, settings)
+    try:
+        expected = runner.context("P1")
+        runner.settings = replace(settings, test_record=TestRecordSettings(template_path=external_word))
+        assert runner.context("P1") == expected
+        with sessions.begin() as session:
+            deps.ExternalResourceRepository(session).upsert(
+                ExternalResource("ir", ExternalResourceType.IR_DWV_RECORD_TEMPLATE, external_ir))
+        assert runner.context("P1") == expected
+        with sessions.begin() as session:
+            deps.ExternalResourceRepository(session).upsert(
+                ExternalResource("application", ExternalResourceType.APPLICATION_FORM_TEMPLATE, external_word))
+        assert runner.context("P1") == expected
+        external_word.unlink()
+        external_ir.unlink()
+        assert runner.context("P1") == expected
+        managed_ir = folder / "FDQF-E-033 IR&DWV.xlsx"
+        managed_ir.write_bytes(b"managed workbook")
+        before_registration = runner.context("P1")
+        with sessions.begin() as session:
+            deps.ExternalResourceRepository(session).upsert(
+                ExternalResource("ir", ExternalResourceType.IR_DWV_RECORD_TEMPLATE, managed_ir))
+        assert runner.context("P1") == before_registration
+        word.write_bytes(b"revised")
+        assert runner.context("P1") != before_registration
+    finally:
+        runner.pool.shutdown()
+        engine.dispose()
+
+
+@pytest.mark.parametrize("change,can_resume", [
+    ("application_only", True), ("application_directory", True), ("application_directory_changed", False),
+    ("ir_not_selected", True), ("managed_ir_selected", True),
+    ("managed_ir_alias_missing", True), ("managed_word_selected", True), ("external_ir_selected", False),
+    ("external_word_selected", False), ("managed_word_changed", False),
+    ("unreadable_old_resource", False),
+])
+def test_resume_historical_templates_requires_exact_original_inputs(tmp_path, monkeypatch, change, can_resume):
+    from backend.infrastructure.files.generation_journal import fingerprint
+
+    settings = _settings(tmp_path)
+    engine = create_engine(f"sqlite:///{settings.database_path.as_posix()}")
+    Base.metadata.create_all(engine)
+    bootstrap_project_schedule_schema(engine)
+    sessions = create_session_factory(engine)
+    folder = settings.templates_dir
+    folder.mkdir()
+    managed_word = folder / "FDQF-E-036 Test Record.docx"
+    managed_word.write_bytes(b"approved Word")
+    app_template = tmp_path / "obsolete E-3718.docx"
+    if change.startswith("application_directory"):
+        app_template = tmp_path / "Old templates"
+        app_template.mkdir()
+        (app_template / "request.docx").write_bytes(b"old application template")
+    else:
+        app_template.write_bytes(b"old application template")
+    external_ir = tmp_path / "old IR&DWV.xlsx"
+    external_ir.write_bytes(b"different IR source")
+    resources = [ExternalResource("application", ExternalResourceType.APPLICATION_FORM_TEMPLATE, app_template)]
+    selected_ir = change in {"external_ir_selected", "managed_ir_selected", "managed_ir_alias_missing"}
+    if selected_ir or change == "ir_not_selected":
+        ir_path = external_ir
+        if change == "managed_ir_selected":
+            ir_path = folder / "FDQF-E-033 IR&DWV.xlsx"
+            ir_path.write_bytes(b"managed IR form")
+        if change == "managed_ir_alias_missing":
+            ir_path = folder / "FDQF-E-033 old IR&DWV.xlsx"
+            (folder / "FDQF-E-033 active IR&DWV.xlsx").write_bytes(b"current managed IR form")
+        resources.append(ExternalResource("ir", ExternalResourceType.IR_DWV_RECORD_TEMPLATE, ir_path))
+    resources.extend([
+        ExternalResource("template", ExternalResourceType.PROJECT_FOLDER_TEMPLATE, folder),
+        ExternalResource("output", ExternalResourceType.PROJECT_OUTPUT_ROOT, settings.projects_dir),
+    ])
+    with sessions.begin() as session:
+        project = Project("P1", "DL-001", "Fixture", "Test", ProjectStatus.DRAFT)
+        deps.ProjectRepository(session).create(project)
+        for resource in resources:
+            deps.ExternalResourceRepository(session).upsert(resource)
+        project = deps.ProjectRepository(session).get("P1")
+    # A frozen pre-upgrade approval for this empty project, independent of the new resolver.
+    def hash_file(path):
+        return sha256(path.read_bytes()).hexdigest() if path.exists() else None
+
+    old_word_path = {"external_word_selected": app_template, "managed_word_selected": managed_word}.get(change)
+    old_word = (str(old_word_path), hash_file(old_word_path)) if old_word_path else ("None", None)
+    def old_template_hash(path):
+        if path.is_dir():
+            return fingerprint([(item.name, hash_file(item)) for item in sorted(path.iterdir())])
+        return hash_file(path)
+
+    original = fingerprint({
+        "project": project, "assets": [], "source_files": [], "forms": [], "ltrs": [],
+        "matrix": None, "schedule": None, "basic": None, "fee": None,
+        "resources": resources, "templates": [
+            (str(item.path), old_template_hash(item.path))
+            for item in resources if item.resource_type is not ExternalResourceType.PROJECT_OUTPUT_ROOT
+        ],
+        "test_record_template": old_word,
+    })
+    runner = ProjectFolderGenerationRunner(sessions, settings)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(runner, "context", lambda *_args: original)
+            approved_preview = runner.preview("P1")["expected_context"]
+        state = runner.journal.create("P1", None, original)
+        state.update(status="blocked", preview_context=approved_preview, preview_context_version=4,
+                     contact_record_targets={"ir_dwv": {"action": "generate"}} if selected_ir else {})
+        runner.journal.save(state)
+        if change == "application_directory_changed":
+            (app_template / "request.docx").write_bytes(b"changed")
+        if change == "managed_word_changed":
+            managed_word.write_bytes(b"changed")
+        if change == "unreadable_old_resource":
+            app_template.unlink()
+        assert runner.preview("P1")["recovery"]["inputs_match"] is can_resume
+        service = runner.service()
+        pending = []
+        service.dispatch = pending.append
+        if can_resume:
+            assert service.resume("P1", state["operation_id"])["status"] == "queued"
+            assert len(pending) == 1
+            # New starts (including an explicitly reviewed replacement) keep managed-only inputs.
+            assert runner.context("P1") != original
+        else:
+            with pytest.raises(ValueError, match="inputs changed"):
+                service.resume("P1", state["operation_id"])
+            assert not pending
+        assert runner.journal.read("P1")["context"] == original
+    finally:
+        runner.pool.shutdown()
+        engine.dispose()
+
+
 def _settings(root):
     return Settings(data_dir=root / "data", projects_dir=root / "projects", templates_dir=root / "templates",
                     database_path=root / "fixture.sqlite")
@@ -257,7 +410,7 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_registr
         deps.ProjectOfficialWorkspaceRepository(session).save(record)
         session.commit()
     runner = ProjectFolderGenerationRunner(sessions, settings)
-    runner.context = lambda _: "confirmed-matrix"
+    runner.context = lambda *_: "confirmed-matrix"
     state = runner.journal.create("P1", "update_in_place", "confirmed-matrix")
     state["completed_steps"] = ["workspace"]
     state["workspace_directories"] = {
@@ -876,7 +1029,7 @@ def test_runner_rebuild_uses_latest_confirmed_name_and_never_copies_old_business
         ))
         session.commit()
     runner = ProjectFolderGenerationRunner(sessions, settings)
-    runner.context = lambda _project_id: "confirmed authority"
+    runner.context = lambda *_: "confirmed authority"
     runner.preview_context_matches = lambda *_args, **_kwargs: True
     try:
         actual_preview = runner.preview("P1", "backup_rebuild")
@@ -899,7 +1052,7 @@ def test_runner_rebuild_uses_latest_confirmed_name_and_never_copies_old_business
             "directory_identity": stable_folder_identity(old), "record": record,
         }
         relocation_journal.save(pending)
-        runner.preview = lambda _project_id, _intent="create": {
+        runner.preview = lambda *_: {
             "expected_context": actual_preview["expected_context"],
             "start_blockers": [], "review_conflicts": [],
             "workspace_preview": {"status": "completed", "conflict_paths": [str(old)]},
@@ -984,7 +1137,7 @@ def test_legacy_pre_effect_rebuild_resume_keeps_original_folder_target(tmp_path)
         ))
         session.commit()
     runner = ProjectFolderGenerationRunner(sessions, settings)
-    runner.context = lambda _project_id: "approved historical inputs"
+    runner.context = lambda *_: "approved historical inputs"
     try:
         state = runner.journal.create("P1", "backup_and_recreate", "approved historical inputs")
         historical_preview = runner.preview("P1", "backup_rebuild")
@@ -1055,7 +1208,7 @@ def test_runner_update_in_place_reuses_verified_custom_folder_without_rebuilding
         deps.ProjectOfficialWorkspaceRepository(session).save(record)
         session.commit()
     runner = ProjectFolderGenerationRunner(sessions, settings)
-    runner.context = lambda _project_id: "fixture"
+    runner.context = lambda *_: "fixture"
     runner.preview_context_matches = lambda *_args, **_kwargs: True
     state = runner.journal.create("P1", "update_in_place", "fixture")
     state.update(preview_context="fixture", preview_context_version=2)
@@ -1192,7 +1345,7 @@ def test_materials_step_keeps_available_sources_and_reports_missing_attachments(
                 tmp_path / "missing.pdf", original_name="missing.pdf", source_role="supporting_attachment"))
         session.commit()
     runner = ProjectFolderGenerationRunner(sessions, settings)
-    runner.context = lambda _: "fixture authority"
+    runner.context = lambda *_: "fixture authority"
     state = runner.journal.create("P1", None, "fixture authority")
     try:
         runner.run_step(state, "materials")
@@ -1219,7 +1372,7 @@ def _child(root, mode):
     fixtures = runpy.run_path(str(Path(__file__).parents[1] / "unit" / "test_project_folder_required_forms_service.py"))
     runner = ProjectFolderGenerationRunner(sessions, settings)
     state = runner.journal.read("P1")
-    runner.context = lambda _: "fixture authority"
+    runner.context = lambda *_: "fixture authority"
     generator = fixtures["_Generator"](root)
     if mode == "recover":
         def reject_repeat(**kwargs):
@@ -1242,7 +1395,7 @@ def _application_child(root, mode):
     engine = create_engine(f"sqlite:///{settings.database_path.as_posix()}")
     runner = ProjectFolderGenerationRunner(create_session_factory(engine), settings)
     state = runner.journal.read("P1")
-    runner.context = lambda _: "fixture authority"
+    runner.context = lambda *_: "fixture authority"
     fixtures = runpy.run_path(str(Path(__file__).parents[1] / "unit" / "test_project_application_form_write_back_service.py"))
     official, source = root / "official", root / "source.docx"
     target = official / "Submitted Material" / "application.docx"

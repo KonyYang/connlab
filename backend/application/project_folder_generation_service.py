@@ -18,7 +18,8 @@ class ProjectFolderInUseError(PermissionError):
 class ProjectFolderGenerationService:
     """Start, observe and resume one project operation; callers never drive its steps."""
 
-    def __init__(self, journal, context, run_step, dispatch, preview_context=None, preview=None, finalize=None, prepare_start=None):
+    def __init__(self, journal, context, run_step, dispatch, preview_context=None, preview=None, finalize=None, prepare_start=None,
+                 recovery_context=None, recovery_preview=None):
         self.journal, self.context = journal, context
         self.run_step, self.dispatch = run_step, dispatch
         self.owner = uuid4().hex
@@ -28,6 +29,8 @@ class ProjectFolderGenerationService:
                 "expected_context": self.preview_context(project_id)
             }
         )
+        self.recovery_context = recovery_context or (lambda project_id, state: self.context(project_id))
+        self.recovery_preview = recovery_preview or (lambda project_id, intent, state: self.preview(project_id, intent))
         self.finalize = finalize or (lambda state: None)
         self.prepare_start = prepare_start or (lambda _project_id, _strategy, _preview: None)
 
@@ -62,6 +65,7 @@ class ProjectFolderGenerationService:
             self.prepare_start(project_id, strategy, current_preview)
             state = self.journal.create(project_id, strategy, context)
             state.update(
+                input_context_version=2,
                 request_id=request_id,
                 owner=self.owner,
                 preview_context=expected_context,
@@ -94,11 +98,11 @@ class ProjectFolderGenerationService:
                 raise ValueError("The generation operation no longer matches this project.")
             if state["status"] == "completed":
                 return self._view(state)
-            if self.context(project_id) != state["context"]:
+            if self.recovery_context(project_id, state) != state["context"]:
                 raise ValueError("Generation inputs changed. Review the operation before recovery; no files were written.")
             if ("workspace" not in state.get("completed_steps", ())
                     and "workspace" not in state.get("effects", {})):
-                preview = self.preview(project_id, self._preview_intent(state.get("strategy")))
+                preview = self.recovery_preview(project_id, self._preview_intent(state.get("strategy")), state)
                 expected = state.get("preview_context")
                 matches_current = preview.get("expected_context") == expected
                 matches_legacy = (
@@ -136,7 +140,7 @@ class ProjectFolderGenerationService:
                     state.update(status="running", message=None)
                     self.journal.save(state)
                     while state["step"] < len(GENERATION_STEPS):
-                        if self.context(project_id) != state["context"]:
+                        if self.recovery_context(project_id, state) != state["context"]:
                             raise ValueError("Generation inputs changed. No further files were written; review before recovery.")
                         name = GENERATION_STEPS[state["step"]]
                         with stage("folder_" + name):

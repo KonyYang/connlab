@@ -40,9 +40,13 @@ from backend.infrastructure.office.ir_dwv_record_workbook_layout import (
 class IrDwvRecordWorkbookGateway:
     """Build a blank record workbook without mutating its registered template."""
 
-    def __init__(self, template_path: Path | None, *, template_folder: Path | None = None) -> None:
+    def __init__(
+        self, template_path: Path | None = None, *, template_folder: Path | None = None,
+        template_folder_active: bool = True,
+    ) -> None:
         self._template_path = Path(template_path) if template_path is not None else None
         self._template_folder = template_folder
+        self._template_folder_active = template_folder_active
 
     def template_fingerprint(self) -> str:
         """Read and validate one consistent template snapshot without changing it."""
@@ -51,12 +55,17 @@ class IrDwvRecordWorkbookGateway:
         return f"{path.resolve()}:{sha256(payload).hexdigest()}"
 
     def _load_template(self):
+        if self._template_folder is not None and not self._template_folder_active:
+            raise ValueError(
+                "The managed IR/DWV Template folder is inactive. Restore its registration. "
+                f"Template folder: {self._template_folder}"
+            )
         path = self._template_path or discover_ir_dwv_template(
             self._template_folder, validate_layout=self._validate_discovery_candidate,
         )
         lock = path.with_name(f"~${path.name}")
         if lock.exists():
-            raise ValueError(f"blocked: 请关闭 Excel 中的 {path.name}")
+            raise ValueError(f"blocked: 请关闭 Excel 中的 {path.name}。Template folder: {path.parent}")
         workbook, payload = self._read_template(path)
         return path, workbook, payload
 
@@ -71,13 +80,13 @@ class IrDwvRecordWorkbookGateway:
             payload = path.read_bytes()
         except FileNotFoundError as exc:
             raise FileNotFoundError(
-                f"IR/DWV template not found: {path}. "
-                "Restore the approved .xlsx workbook there or correct its location in Settings."
+                f"IR/DWV template {path.name} is missing. Restore the approved .xlsx workbook. "
+                f"Template folder: {path.parent}"
             ) from exc
         except OSError as exc:
             raise OSError(
-                f"Cannot read IR/DWV template: {path}. "
-                "Close the workbook in Excel and check that this computer can read it."
+                f"Cannot read IR/DWV template {path.name}. Close the workbook in Excel "
+                f"and check that this computer can read it. Template folder: {path.parent}"
             ) from exc
         incompatible = (
             f"IR/DWV template {path.name} is not compatible with {IR_DWV_FORM_NUMBER}. "
@@ -88,7 +97,7 @@ class IrDwvRecordWorkbookGateway:
         except (BadZipFile, InvalidFileException, SyntaxError, KeyError) as exc:
             raise ValueError(
                 f"IR/DWV template {path.name} is not a readable .xlsx workbook. "
-                f"Place a compatible {IR_DWV_FORM_NUMBER} workbook in Template folder."
+                f"Restore a compatible {IR_DWV_FORM_NUMBER} workbook. Template folder: {path.parent}"
             ) from exc
         try:
             if not workbook.worksheets:
@@ -96,7 +105,7 @@ class IrDwvRecordWorkbookGateway:
             _validate_template_fingerprint(workbook.worksheets[0])
         except ValueError as exc:
             workbook.close()
-            raise ValueError(f"{incompatible} {exc}") from exc
+            raise ValueError(f"{incompatible} {exc} Template folder: {path.parent}") from exc
         return workbook, payload
 
     def validate_projection(self, projection: IrDwvRecordProjection) -> None:

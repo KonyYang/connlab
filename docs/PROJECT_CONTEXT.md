@@ -467,9 +467,13 @@ Do not use a dated snapshot as a substitute for the code.
   Measurement pairs are entered and reviewed manually in Matrix Editor, then become authority through
   `Confirm Matrix`. Automatic extraction from specifications is not part of the required workflow.
 - IR/DWV blank-record workbook generation is implemented through `IR&DWV Form` in Matrix Editor,
-  using the configured Excel template and Matrix groups, sample quantities, measurement pairs,
+  using the IR/DWV Excel template discovered in the active managed Template folder and Matrix groups, sample quantities, measurement pairs,
   conditions and requirements. IR and DWV share each round's form; measured results remain blank.
   The writer uses `openpyxl`, not Excel COM.
+- Matrix Editor and Workbench resolve Test Record (FDQF-E-036) and IR/DWV (FDQF-E-033)
+  from the active managed Template folder. Fee and Customer Feedback also use the managed folder.
+  Application Form uses the verified request Word file for this project. LLCR, CR and Test Status
+  build their workbooks from Matrix data without a separate Office template.
 - LLCR/CR and IR/DWV form actions in Matrix Editor first check whether the current on-screen Matrix
   matches the confirmed authority. Unconfirmed edits stay in a browser-downloaded preview; a verified confirmed
   Matrix may publish into its `Test results` folder. A same-name formal form requires explicit approval

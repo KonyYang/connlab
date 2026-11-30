@@ -183,10 +183,7 @@ from backend.application.fee_evaluation_template_resource import (
 from backend.application.fee_evaluation_current_pricing_draft_guard import (
     CurrentFeePricingDraftGuard,
 )
-from backend.application.test_record_template_resource import (
-    TestRecordTemplateResourceStore,
-    resolve_test_record_template_path,
-)
+from backend.application.test_record_template_resource import TestRecordTemplateResourceStore
 from backend.application.test_report_draft_service import TestReportDraftService
 from backend.application.llcr_result_dataset_service import (
     LlcrImportPreviewRegistry,
@@ -1839,18 +1836,16 @@ def get_matrix_editor_ir_dwv_record_generation_service(
     session: Session = Depends(get_session), settings: Settings = Depends(get_settings),
 ):
     from backend.application.matrix_editor_ir_dwv_record_generation_service import MatrixEditorIrDwvRecordGenerationService
-    from backend.application.ir_dwv_template_discovery import is_ir_dwv_template_name
     from backend.infrastructure.office.ir_dwv_record_workbook_gateway import IrDwvRecordWorkbookGateway
     from backend.infrastructure.files.ir_dwv_record_artifact_store import IrDwvRecordArtifactStore
-    resources = ExternalResourceRepository(session)
-    directory = _active_resource_path(resources, ExternalResourceType.PROJECT_FOLDER_TEMPLATE)
-    override = _active_resource_path(resources, ExternalResourceType.IR_DWV_RECORD_TEMPLATE)
-    if override is not None and override.parent == directory and is_ir_dwv_template_name(override):
-        override = None
+    folder = ExternalResourceRepository(session).get_by_type(ExternalResourceType.PROJECT_FOLDER_TEMPLATE)
     return MatrixEditorIrDwvRecordGenerationService(
         confirmed_store=ConfirmedMatrixAuthorityRepository(session),
         basic_information_store=get_download_basic_information_reader(session), ltr_store=LtrRecordRepository(session),
-        workbook_gateway=IrDwvRecordWorkbookGateway(override, template_folder=directory),
+        workbook_gateway=IrDwvRecordWorkbookGateway(
+            template_folder=folder.path if folder else None,
+            template_folder_active=folder.active if folder else False,
+        ),
         artifact_store=IrDwvRecordArtifactStore(settings.data_dir / "generated_ir_dwv_record_drafts"),
     )
 
@@ -2418,7 +2413,7 @@ def get_project_folder_required_forms_service(
         reusable_fee_form_reader=_ReusableFeeFormArtifactReader(output_service),
         lifecycle_write_guard=ProjectLifecycleWriteGuard(ProjectRepository(session)),
         file_context_reader=_RequiredFormsInputContextReader(
-            ExternalResourceRepository(session), settings,
+            ExternalResourceRepository(session),
             get_project_schedule_output_reader(session), test_record_service),
     )
 

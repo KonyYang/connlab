@@ -31,7 +31,7 @@ def adapter(tmp_path, *, matrix=None, workspace=None):
         workspaces=Store(workspace), basic_workspace=SimpleNamespace(
             _record=lambda _: workspace, _verify_record=BasicProjectWorkspaceService._verify_record),
         confirmed=Store(matrix), basic=Store(), fees=None, resources=None,
-        settings=SimpleNamespace(), schedules=None, input_context=None, staging=None,
+        schedules=None, input_context=None, staging=None,
         application=None, llcr=None, llcr_writer=None, ir=None,
         outputs=None, commit=lambda: None, files=Files())
 
@@ -58,6 +58,34 @@ def test_test_status_needs_only_active_confirmed_matrix(tmp_path):
     assert item.target == record.official_folder_path / "Submitted Material" / "DL-2026-11-001 test status.xlsx"
     assert item.source_token
     assert sources.source("P1", "fee_form").status == "blocked"
+
+
+@pytest.mark.parametrize(
+    ("template_names", "reason"),
+    [
+        ((), "not found"),
+        (("FDQF-E-036 Test Record A.docx", "FDQF-E-036 Test Record B.docx"), "Multiple"),
+    ],
+)
+def test_template_problem_blocks_only_test_record_in_project_files(tmp_path, template_names, reason):
+    from backend.application.project_basic_information_output import ConfirmedBasicInformationSnapshot
+
+    matrix = SimpleNamespace(version=SimpleNamespace(confirmed_matrix_id="matrix-1", confirmed_revision=1))
+    sources = adapter(tmp_path, workspace=linked(tmp_path), matrix=matrix)
+    sources.basic.value = ConfirmedBasicInformationSnapshot("P1", 1, {}, "basic-source", None, None)
+    folder = tmp_path / "Template"
+    folder.mkdir()
+    for name in template_names:
+        (folder / name).touch()
+    sources.resources = SimpleNamespace(get_by_type=lambda _: SimpleNamespace(active=True, path=folder))
+
+    item = sources.source("P1", "test_record")
+    assert item.status == "blocked"
+    assert item.source_token is None
+    assert reason in item.message
+    assert str(folder) in item.message
+    assert all(name in item.message for name in template_names)
+    assert sources.source("P1", "test_status").status == "ready"
 
 
 def test_unlinked_workspace_cannot_be_created_by_file_generation(tmp_path):
@@ -91,7 +119,7 @@ def test_feedback_is_independent_of_fee_and_tracks_only_its_template_and_schedul
     sources.basic.value = ConfirmedBasicInformationSnapshot("P1", 1,
         {"project_leader":"Even Yang"}, "basic-source", None, None)
     sources.schedules = Store(SimpleNamespace(context_signature="schedule-1"))
-    sources.input_context = RequiredFormsInputContextReader(sources.resources, sources.settings, sources.schedules, None)
+    sources.input_context = RequiredFormsInputContextReader(sources.resources, sources.schedules, None)
     first = sources.source("P1", "customer_feedback_form")
     status = sources.source("P1", "test_status")
     assert first.status == "ready"

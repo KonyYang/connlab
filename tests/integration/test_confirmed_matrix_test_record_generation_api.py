@@ -6,13 +6,13 @@ import json
 
 from docx import Document
 
-from backend.api.dependencies import get_settings
 from backend.api.main import app
-from backend.domain import IntakeCase, IntakeDraft, LtrRecord
+from backend.domain import ExternalResource, ExternalResourceType, ExternalResourceValidationStatus, IntakeCase, IntakeDraft, LtrRecord
 from backend.domain.enums import IntakeCaseStatus, LtrStatus
 from backend.application.project_basic_information_service import ProjectBasicInformationRecord
 from backend.infrastructure.storage.database import create_database_engine, create_session_factory
 from backend.infrastructure.storage.repositories import (
+    ExternalResourceRepository,
     LtrRecordRepository,
     ProjectBasicInformationRepository,
 )
@@ -20,7 +20,7 @@ from backend.infrastructure.storage.repositories.intake_package import (
     IntakeCaseRepository,
     IntakeDraftRepository,
 )
-from backend.shared.config import Settings, TestRecordSettings
+from backend.shared.config import Settings
 from tests.integration.test_confirmed_matrix_test_record_preview_api import (
     _client,
     _fill_matrix_dates,
@@ -30,16 +30,9 @@ from tests.integration.test_confirmed_matrix_test_record_preview_api import (
 
 
 def test_confirmed_matrix_test_record_generation_api_downloads_docx(tmp_path: Path) -> None:
-    client, engine, _ = _client(tmp_path)
+    client, engine, session_factory = _client(tmp_path)
     try:
-        template_path = _build_template(tmp_path / "template.docx")
-        app.dependency_overrides[get_settings] = lambda: Settings(
-            data_dir=tmp_path / "data",
-            projects_dir=tmp_path / "projects",
-            templates_dir=tmp_path / "templates",
-            database_path=tmp_path / "connlab.sqlite3",
-            test_record=TestRecordSettings(template_path=template_path),
-        )
+        _build_template(_managed_template_path(tmp_path, session_factory))
         _seed_project("P1", tmp_path)
         _seed_header_metadata_sources("P1", tmp_path)
         _seed_basic_information("P1", tmp_path)
@@ -94,16 +87,9 @@ def test_confirmed_matrix_test_record_generation_api_downloads_docx(tmp_path: Pa
 def test_confirmed_matrix_test_record_generation_api_returns_404_without_active_matrix(
     tmp_path: Path,
 ) -> None:
-    client, engine, _ = _client(tmp_path)
+    client, engine, session_factory = _client(tmp_path)
     try:
-        template_path = _build_template(tmp_path / "template.docx")
-        app.dependency_overrides[get_settings] = lambda: Settings(
-            data_dir=tmp_path / "data",
-            projects_dir=tmp_path / "projects",
-            templates_dir=tmp_path / "templates",
-            database_path=tmp_path / "connlab.sqlite3",
-            test_record=TestRecordSettings(template_path=template_path),
-        )
+        _build_template(_managed_template_path(tmp_path, session_factory))
         _seed_project("P1", tmp_path)
         _seed_basic_information("P1", tmp_path)
         response = client.post("/api/projects/P1/confirmed-matrix/test-record-draft/generate")
@@ -116,16 +102,9 @@ def test_confirmed_matrix_test_record_generation_api_returns_404_without_active_
 def test_confirmed_matrix_download_uses_unconfirmed_basic_draft_without_requiring_confirmation(
     tmp_path: Path,
 ) -> None:
-    client, engine, _ = _client(tmp_path)
+    client, engine, session_factory = _client(tmp_path)
     try:
-        template_path = _build_template(tmp_path / "template.docx")
-        app.dependency_overrides[get_settings] = lambda: Settings(
-            data_dir=tmp_path / "data",
-            projects_dir=tmp_path / "projects",
-            templates_dir=tmp_path / "templates",
-            database_path=tmp_path / "connlab.sqlite3",
-            test_record=TestRecordSettings(template_path=template_path),
-        )
+        _build_template(_managed_template_path(tmp_path, session_factory))
         _seed_project("P1", tmp_path)
         saved = client.put('/api/projects/P1/basic-information/draft', json={'values': {
             'product_description': 'Unconfirmed draft connector', 'applicable_specifications': 'GS-DRAFT',
@@ -167,10 +146,27 @@ def test_confirmed_matrix_test_record_generation_api_returns_422_without_templat
         _seed_project("P1", tmp_path)
         response = client.post("/api/projects/P1/confirmed-matrix/test-record-draft/generate")
         assert response.status_code == 422
-        assert response.json()["detail"] == "Test Record template path is not configured."
+        assert "managed Template folder is not registered" in response.json()["detail"]
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def _managed_template_path(tmp_path: Path, session_factory) -> Path:
+    folder = tmp_path / "Template"
+    folder.mkdir()
+    with session_factory() as session:
+        ExternalResourceRepository(session).upsert(
+            ExternalResource(
+                resource_id="template-folder",
+                resource_type=ExternalResourceType.PROJECT_FOLDER_TEMPLATE,
+                path=folder,
+                active=True,
+                validation_status=ExternalResourceValidationStatus.VALID,
+            )
+        )
+        session.commit()
+    return folder / "FDQF-E-036 Test Record Template.docx"
 
 
 def _build_template(path: Path) -> Path:

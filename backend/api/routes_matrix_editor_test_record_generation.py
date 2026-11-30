@@ -165,7 +165,7 @@ def publish_matrix_editor_test_record(
 ) -> MatrixEditorTestRecordPublicationResultResponse:
     """Publish after validating the preview token and explicit conflict action."""
     _require_current_ui_source(request.source)
-    template_path = _resolve_template(settings, template_resource_store)
+    template_path = _resolve_template(template_resource_store)
     draft_request = MatrixEditorTestRecordDraftRequest.model_validate(
         request.model_dump(include={"source", "groups", "rows", "step_text_overrides"})
     )
@@ -239,16 +239,7 @@ def generate_matrix_editor_test_record_draft_preview(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except MatrixEditorTestRecordPublicationConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    try:
-        template_path = resolve_test_record_template_path(
-            template_resource_store,
-            configured_template_path=settings.test_record.template_path,
-        )
-    except TestRecordTemplateResourceError as exc:
-        raise HTTPException(
-            status_code=422,
-            detail=str(exc),
-        ) from exc
+    template_path = _resolve_template(template_resource_store)
     try:
         result = service.generate(
             GenerateMatrixEditorTestRecordDocumentCommand(
@@ -298,15 +289,9 @@ def _require_current_ui_source(source: str) -> None:
         )
 
 
-def _resolve_template(
-    settings: Settings,
-    template_resource_store: TestRecordTemplateResourceStore,
-):
+def _resolve_template(template_resource_store: TestRecordTemplateResourceStore):
     try:
-        return resolve_test_record_template_path(
-            template_resource_store,
-            configured_template_path=settings.test_record.template_path,
-        )
+        return resolve_test_record_template_path(template_resource_store)
     except TestRecordTemplateResourceError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

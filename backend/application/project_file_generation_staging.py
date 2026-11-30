@@ -19,15 +19,14 @@ from backend.application.customer_feedback_form_generation_service import Custom
 class RequiredFormsInputContextReader:
     """Bind each form to its own template and additional document inputs."""
 
-    def __init__(self, resources, settings, schedules, test_record):
-        self.resources, self.settings = resources, settings
+    def __init__(self, resources, schedules, test_record):
+        self.resources = resources
         self.schedules, self.test_record = schedules, test_record
 
     def context(self, project_id, key):
         import json
         if key == "test_record":
-            template = resolve_test_record_template_path(
-                self.resources, configured_template_path=self.settings.test_record.template_path)
+            template = resolve_test_record_template_path(self.resources)
             inputs = self.test_record.preview_inputs(project_id)
         elif key == "customer_feedback_form":
             resource = self.resources.get_by_type(ExternalResourceType.PROJECT_FOLDER_TEMPLATE)
@@ -85,10 +84,7 @@ class RequiredFormsStagingGenerator:
         output_dir = stage_dir if stage_dir is not None else self._settings.data_dir / "staged_required_forms" / project_id
         output_dir.mkdir(parents=True, exist_ok=True)
         if key == "test_record":
-            template_path = resolve_test_record_template_path(
-                self._test_record_template_resource_store,
-                configured_template_path=self._settings.test_record.template_path,
-            )
+            template_path = resolve_test_record_template_path(self._test_record_template_resource_store)
             result = self._test_record_service.generate(
                 GenerateConfirmedMatrixTestRecordDocumentCommand(
                     project_id=project_id,

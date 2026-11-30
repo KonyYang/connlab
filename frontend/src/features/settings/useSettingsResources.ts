@@ -80,7 +80,7 @@ export function useSettingsResources(showDefaultLocations: boolean) {
         return next;
       });
       // Queue each probe separately so an operator save can run before the next Office check.
-      const displayedTypes = new Set(visibleSettingsResourceConfigs(loaded, showDefaultLocations).map(row => row.resourceType));
+      const displayedTypes = new Set(visibleSettingsResourceConfigs(showDefaultLocations).map(row => row.resourceType));
       const probes = [...loaded].sort((a, b) => {
         const isFolder = (type: ExternalResourceType) => SHARED_RESOURCE_CONFIGS.find(row => row.resourceType === type)?.expectedKind === "Folder";
         return Number(isFolder(b.resource_type)) - Number(isFolder(a.resource_type));
