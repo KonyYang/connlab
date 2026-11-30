@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
-    "tier": "micro",
-    "subject": "816686b848a140efeb2f615d57d2b1a25a4f5d3e",
-    "summary": "Place the request results format beside sample disposition and narrow the copy recipients field",
+    "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
+    "tier": "high_risk",
+    "subject": "51cc91b6f804920643d134a70dc79670ad050ed4",
+    "summary": "Manually sync new project files and back up confirmed local-only updates",
     "disposition": "completed",
-    "decision_ref": "User accepted Results Format and field layout adjustments and requested a local-only close. Retain both implementation commits, screenshots and isolated validation records.",
-    "closed_at": "2026-11-29T13:42:24.808230Z"
+    "decision_ref": "User accepted public directory sync and Workbench folder browsing; close this task locally only. Retain implementation commits, 625/1280 screenshots and isolated acceptance evidence.",
+    "closed_at": "2026-11-30T07:06:58.368538Z"
   },
   "retained_history": [
     {
@@ -921,6 +921,15 @@
       "disposition": "completed",
       "decision_ref": "User accepted local close of project file guidance and application form write-back. Retain implementation dd02cab9, Word samples, screenshots at 874 and 390 px, and verification records in retained_archives/project-file-guidance-20261128. Local only.",
       "closed_at": "2026-11-29T11:59:36.941615Z"
+    },
+    {
+      "task_id": "TASK_BASIC_INFO_RESULTS_FORMAT_20261129",
+      "tier": "micro",
+      "subject": "816686b848a140efeb2f615d57d2b1a25a4f5d3e",
+      "summary": "Place the request results format beside sample disposition and narrow the copy recipients field",
+      "disposition": "completed",
+      "decision_ref": "User accepted Results Format and field layout adjustments and requested a local-only close. Retain both implementation commits, screenshots and isolated validation records.",
+      "closed_at": "2026-11-29T13:42:24.808230Z"
     }
   ],
   "tasks": {
@@ -982,146 +991,6 @@
             "subject": "9778290e898b05eb81b0895151996cbaf76e095f",
             "primary_before": "8dca12c4f697bca4697b1f3c54f2c929c261994d",
             "integrated_head": "7b09548b502767b013347b30ecf22582837f4b9a",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_PUBLIC_DIRECTORY_SYNC_20261129": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
-      "branch": "codex/public-sync-20261129",
-      "resources": [],
-      "integrated_head": "f4bda154336a724c29204d8337476a4f1d0fb3a6",
-      "task": {
-        "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
-        "summary": "Manually sync new project files and back up confirmed local-only updates",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "One manual sync action with clear results, safe file-level change detection, confirmed recoverable updates and independent conflicts. Local work and isolated validation.",
-        "scope_paths": [
-          "backend/api/dependencies.py",
-          "backend/api/project_registry_access_guard.py",
-          "backend/api/routes_folder.py",
-          "backend/api/routes_public_folder_workflow.py",
-          "backend/application/project_folder_open_service.py",
-          "backend/application/public_folder_binding.py",
-          "backend/application/public_folder_workflow_service.py",
-          "frontend/src/api/client.ts",
-          "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
-          "frontend/src/features/project-workbench/ProjectFolderRowHeading.tsx",
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchActiveMatrixWorkspace.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-          "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
-          "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
-          "frontend/src/workbench.css",
-          "tests/integration/test_project_file_generation_api.py",
-          "tests/integration/test_public_folder_binding_api.py",
-          "tests/integration/test_public_folder_workflow_api.py",
-          "tests/unit/test_project_folder_open_service.py",
-          "tests/unit/test_public_folder_workflow_service.py"
-        ],
-        "risk_reasons": [
-          "Updating a previously synchronized public file requires explicit consent and a recoverable verified original."
-        ],
-        "activation_head": "ccd1152ad559f3563a89a1d704499ee2392e91b5",
-        "started_at": "2026-11-29T13:48:22.531164Z",
-        "updated_at": "2026-11-30T05:02:21.803604Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requests three additional view-folder icons for Approval package, Approved folder and Encrypt project files, enabled for existing targets.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
-          "subject": "51cc91b6f804920643d134a70dc79670ad050ed4",
-          "scope_ok": true,
-          "summary": "Approval package, Approved folder and Encrypt project files have right-aligned folder actions. Resolution, availability checks and retries validate the exact Open, Closed or official local directory without changing files or business state.",
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/project_registry_access_guard.py",
-            "backend/api/routes_folder.py",
-            "backend/api/routes_public_folder_workflow.py",
-            "backend/application/project_folder_open_service.py",
-            "backend/application/public_folder_binding.py",
-            "backend/application/public_folder_workflow_service.py",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderRowHeading.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchActiveMatrixWorkspace.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
-            "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
-            "frontend/src/workbench.css",
-            "tests/integration/test_project_file_generation_api.py",
-            "tests/integration/test_public_folder_binding_api.py",
-            "tests/integration/test_public_folder_workflow_api.py",
-            "tests/unit/test_project_folder_open_service.py",
-            "tests/unit/test_public_folder_workflow_service.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "11 backend suites, 116 tests passed on this commit"
-            },
-            {
-              "status": "passed",
-              "name": "7 frontend suites, 166 tests passed on this commit"
-            },
-            {
-              "status": "passed",
-              "name": "Production frontend build succeeded"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 625 and 1280 px, real API and independent data, 22 checks: 12 correct launcher paths and 10 expected blocks, zero file, folder identity or business data changes. OS launch recorded."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "summary": "Mapped each row to its authorized project location and specified read-only, stale-location and responsive behavior.",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "Implemented folder actions and read-only resolution. Corrected the rename side effect found on the first isolated acceptance run.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "Independent review passed on exact implementation 51cc91b6.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Independent final acceptance and retained initial reproduction at retained_archives/public-sync-20261129/folder-open-actions-20261130/QA-51cc91b6.md.",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Verified the clean task commit and ancestry, exact 25-file scope, primary board-only divergence, disjoint peer scope and final isolated evidence before the guarded local merge.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "51cc91b6f804920643d134a70dc79670ad050ed4",
-            "primary_before": "bd65b0efdd3c8db5c60627fc8114cf85bd274ea7",
-            "integrated_head": "f4bda154336a724c29204d8337476a4f1d0fb3a6",
             "recovered": false
           }
         }
