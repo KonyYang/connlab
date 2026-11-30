@@ -13,7 +13,7 @@ from backend.application.project_basic_information_output import (
 )
 from backend.domain import ApplicationForm, ProjectOutputSource, ProjectOutputStatus
 
-APPLICATION_FORM_OUTPUT_MODE = "application-form-output:lab_section_v1"
+APPLICATION_FORM_OUTPUT_MODE = "application-form-output:lab_section_v2"
 
 
 class ReusableApplicationFormArtifactStore(Protocol):

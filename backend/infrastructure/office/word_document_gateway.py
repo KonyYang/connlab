@@ -20,6 +20,7 @@ from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_FIELD_LABELS,
     APPLICATION_FORM_NEXT_ROW_FIELDS,
 )
+from backend.infrastructure.office.application_form_word_targets import is_personnel_value
 from backend.infrastructure.office.models import (
     WordDocumentSnapshot,
     WordHeaderCellResult,
@@ -35,21 +36,7 @@ from backend.infrastructure.office.word_numbering import paragraph_texts_with_nu
 from backend.shared.office_document_password import OFFICE_DOCUMENT_PASSWORD
 
 
-SECTION2_FIELD_LABELS: dict[str, tuple[str, ...]] = {
-    "lab": ("lab", "laboratory", "lab performing the tests"),
-    "assigned_personnel": (
-        "assigned personnel",
-        "assigned engineer",
-        "test engineer",
-        "tested by",
-    ),
-    "received_date": ("received date", "sample received date"),
-    "estimated_completion_date": (
-        "estimated completion date",
-        "estimated complete date",
-    ),
-    "sample_condition": ("sample condition", "sample received condition"),
-}
+SECTION2_FIELDS = {"lab", "assigned_personnel", "received_date", "estimated_completion_date", "sample_condition"}
 
 
 class WordDocumentGateway:
@@ -160,7 +147,7 @@ class WordDocumentGateway:
             raise ValueError(f"Only .docx files are supported by the Word gateway: {path}")
         if not path.is_file():
             raise FileNotFoundError(f"Word document does not exist: {path}")
-        unknown = sorted(key for key in fields if key not in SECTION2_FIELD_LABELS)
+        unknown = sorted(key for key in fields if key not in SECTION2_FIELDS)
         if unknown:
             raise ValueError(f"Unsupported Section 2 field(s): {', '.join(unknown)}")
 
@@ -170,39 +157,11 @@ class WordDocumentGateway:
                 path,
                 temporary,
             )
-            document = Document(temporary)
-            locations = _locate_section2_fields(document, fields)
-            missing = [key for key in fields if key not in locations]
-            if missing:
-                raise ValueError(
-                    "Section 2 field location(s) not found: "
-                    + ", ".join(sorted(missing))
-                )
-
-            changed: list[WordSection2FieldChange] = []
-            unchanged: list[WordSection2FieldChange] = []
-            for field_key, new_value in fields.items():
-                table_index, row_index, label_column, value_column = locations[field_key]
-                row = document.tables[table_index].rows[row_index]
-                label = _clean(row.cells[label_column].text)
-                cell = row.cells[value_column]
-                old_value = _clean(cell.text)
-                update = WordSection2FieldChange(
-                    field_key=field_key,
-                    label=label,
-                    old_value=old_value,
-                    new_value=new_value,
-                    location=(
-                        f"table[{table_index}].row[{row_index}].cell[{value_column}]"
-                    ),
-                )
-                if old_value == new_value:
-                    unchanged.append(update)
-                else:
-                    cell.text = new_value
-                    changed.append(update)
-
-            document.save(temporary)
+            provided = {key: value for key, value in fields.items() if value.strip()}
+            if application_form_requires_com(temporary):
+                result = write_application_form_fields_with_com(temporary, provided)
+            else:
+                result = _write_plain_application_form(temporary, provided)
             self._protected_package_gateway.restore_password_protection(
                 temporary,
                 protection_state,
@@ -210,10 +169,7 @@ class WordDocumentGateway:
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
-        return WordSection2WriteResult(
-            changed_fields=tuple(changed),
-            unchanged_fields=tuple(unchanged),
-        )
+        return result
 
     def write_application_form_fields(
         self,
@@ -249,47 +205,7 @@ class WordDocumentGateway:
                 path,
                 temporary,
             )
-            document = Document(temporary)
-            locations = _locate_labeled_fields(
-                document,
-                normalized_fields,
-                APPLICATION_FORM_FIELD_LABELS,
-                next_row_fields=APPLICATION_FORM_NEXT_ROW_FIELDS,
-            )
-
-            changed: list[WordSection2FieldChange] = []
-            unchanged: list[WordSection2FieldChange] = []
-            warnings: list[str] = []
-            for field_key, new_value in normalized_fields.items():
-                location = locations.get(field_key)
-                if location is None:
-                    message = f"Application Form field location not found: {field_key}"
-                    if field_key in APPLICATION_FORM_CRITICAL_FIELDS:
-                        raise ValueError(message)
-                    warnings.append(message)
-                    continue
-                table_index, row_index, label_column, value_column = location
-                row = document.tables[table_index].rows[row_index]
-                label = _clean(row.cells[label_column].text)
-                cell = row.cells[value_column]
-                old_value = _clean(cell.text)
-                update = WordSection2FieldChange(
-                    field_key=field_key,
-                    label=label,
-                    old_value=old_value,
-                    new_value=new_value,
-                    location=(
-                        f"table[{table_index}].row[{row_index}].cell[{value_column}]"
-                    ),
-                )
-                if old_value == new_value:
-                    unchanged.append(update)
-                else:
-                    cell.text = new_value
-                    changed.append(update)
-
-            if changed:
-                document.save(temporary)
+            result = _write_plain_application_form(temporary, normalized_fields)
             self._protected_package_gateway.restore_password_protection(
                 temporary,
                 protection_state,
@@ -297,11 +213,55 @@ class WordDocumentGateway:
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
-        return WordSection2WriteResult(
-            changed_fields=tuple(changed),
-            unchanged_fields=tuple(unchanged),
-            warnings=tuple(warnings),
+        return result
+
+
+def _write_plain_application_form(path: Path, fields: dict[str, str]) -> WordSection2WriteResult:
+    document = Document(path)
+    locations = _locate_labeled_fields(
+        document,
+        fields,
+        APPLICATION_FORM_FIELD_LABELS,
+        next_row_fields=APPLICATION_FORM_NEXT_ROW_FIELDS,
+    )
+
+    changed: list[WordSection2FieldChange] = []
+    unchanged: list[WordSection2FieldChange] = []
+    warnings: list[str] = []
+    for field_key, new_value in fields.items():
+        location = locations.get(field_key)
+        if location is None:
+            message = f"Application Form field location not found: {field_key}"
+            if field_key in APPLICATION_FORM_CRITICAL_FIELDS:
+                raise ValueError(message)
+            warnings.append(message)
+            continue
+        table_index, row_index, label_column, value_column = location
+        row = document.tables[table_index].rows[row_index]
+        label = _clean(row.cells[label_column].text)
+        cell = row.cells[value_column]
+        old_value = _clean(cell.text)
+        update = WordSection2FieldChange(
+            field_key=field_key,
+            label=label,
+            old_value=old_value,
+            new_value=new_value,
+            location=(
+                f"table[{table_index}].row[{row_index}].cell[{value_column}]"
+            ),
         )
+        if old_value == new_value:
+            unchanged.append(update)
+        else:
+            cell.text = new_value
+            changed.append(update)
+
+    if changed:
+        document.save(path)
+    return WordSection2WriteResult(
+        changed_fields=tuple(changed), unchanged_fields=tuple(unchanged), warnings=tuple(warnings)
+    )
+
 
 def _table_rows(table) -> list[list[str]]:
     return [[_clean(cell.text) for cell in row.cells] for row in table.rows]
@@ -580,10 +540,6 @@ def _clean(value: str) -> str:
     return re.sub(r"\s+", " ", value.replace("\x07", " ")).strip()
 
 
-def _locate_section2_fields(document, fields: dict[str, str]) -> dict[str, tuple[int, int, int, int]]:
-    return _locate_labeled_fields(document, fields, SECTION2_FIELD_LABELS)
-
-
 def _locate_labeled_fields(
     document,
     fields: dict[str, str],
@@ -620,6 +576,10 @@ def _locate_labeled_fields(
                     continue
                 value_column = _value_column(cells, column_index)
                 if value_column is None:
+                    continue
+                if field_key in {"assigned_personnel", "project_leader"} and not is_personnel_value(
+                    cell.text, first_column=column_index == 0, value=cells[value_column].text
+                ):
                     continue
                 locations[field_key] = (
                     table_index,

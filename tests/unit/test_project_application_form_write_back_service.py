@@ -64,7 +64,7 @@ def test_application_form_write_back_updates_copied_submitted_material_docx(
     assert output_store.commands[-1].source_context_signature == (
         "application-form:F1@source:unknown|"
         "basic:2@394f0d9772b800b7086b0d43d7a5bb748f33efafc474c39e9e25d4dc481712fe"
-        "|application-form-output:lab_section_v1|schedule:psr-1@fp"
+        "|application-form-output:lab_section_v2|schedule:psr-1@fp"
     )
     assert output_store.commands[-1].status is ProjectOutputStatus.CURRENT
     assert output_store.commands[-1].source is ProjectOutputSource.SYSTEM_GENERATED
@@ -747,7 +747,7 @@ def _context(source_sha: str = "unknown") -> str:
     return (
         f"application-form:F1@source:{source_sha}|"
         "basic:2@394f0d9772b800b7086b0d43d7a5bb748f33efafc474c39e9e25d4dc481712fe"
-        "|application-form-output:lab_section_v1"
+        "|application-form-output:lab_section_v2"
     )
 
 

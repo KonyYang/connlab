@@ -42,6 +42,56 @@ def test_word_gateway_writes_section2_fields(tmp_path: Path) -> None:
     assert result.unchanged_fields == ()
 
 
+def test_section2_fills_assigned_personnel_and_keeps_equipment_approval_headers(tmp_path: Path) -> None:
+    path = tmp_path / "request.docx"
+    document = Document()
+    personnel = document.add_table(rows=1, cols=2)
+    personnel.cell(0, 0).text = "Lab Personnel Assigned:"
+    equipment = document.add_table(rows=1, cols=3)
+    for cell, label in zip(equipment.rows[0].cells, ["Equipment Used (ID No.s)", "Tested By", "Date"]):
+        cell.text = label
+    document.save(path)
+
+    result = WordDocumentGateway().write_section2_fields(path, {"assigned_personnel": "Lab Engineer"})
+
+    saved = Document(path)
+    assert saved.tables[0].cell(0, 1).text == "Lab Engineer"
+    assert saved.tables[1].cell(0, 2).text == "Date"
+    assert [field.field_key for field in result.changed_fields] == ["assigned_personnel"]
+
+
+@pytest.mark.parametrize("field", ["assigned_personnel", "project_leader"])
+def test_equipment_signature_header_is_never_an_assigned_personnel_target(tmp_path: Path, field: str) -> None:
+    path = tmp_path / "missing-personnel.docx"
+    document = Document()
+    row = document.add_table(rows=1, cols=3).rows[0]
+    for cell, label in zip(row.cells, ["Equipment Used (ID No.s)", "Tested By", "Date"]):
+        cell.text = label
+    document.save(path)
+    original = path.read_bytes()
+    office = WordDocumentGateway()
+    write = office.write_section2_fields if field == "assigned_personnel" else office.write_application_form_fields
+
+    with pytest.raises(ValueError, match=field):
+        write(path, {field: "Lab Engineer"})
+    assert path.read_bytes() == original
+
+
+def test_section2_preserves_entered_personnel_when_preview_has_no_assignment(tmp_path: Path) -> None:
+    path = _section2_docx(tmp_path / "request.docx")
+    document = Document(path)
+    document.tables[0].cell(1, 1).text = "Assigned in Word"
+    document.save(path)
+
+    WordDocumentGateway().write_section2_fields(
+        path, {"assigned_personnel": "", "estimated_completion_date": "2026-12-15"}
+    )
+
+    values = _table_values(path)
+    assert values["Assigned Personnel"] == "Assigned in Word"
+    assert values["Estimated Completion Date"] == "2026-12-15"
+
+
 def test_word_gateway_matches_lab_performing_the_tests_label(tmp_path: Path) -> None:
     """Real Section 2 label text maps to the existing lab field."""
     path = _section2_docx(

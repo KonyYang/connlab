@@ -59,6 +59,12 @@ def label_matches_aliases(value: str, aliases: tuple[str, ...]) -> bool:
     return normalized in {normalize_label(alias) for alias in aliases}
 
 
+def is_personnel_value(label: str, *, first_column: bool, value: str) -> bool:
+    # In the equipment log "Tested By | Date" is a pair of column headers.
+    # Older forms also use "Tested By" as the left-hand label of a personnel field.
+    return normalize_label(label) != "tested by" or (first_column and normalize_label(value) != "date")
+
+
 def normalize_label(value: str) -> str:
     """Normalize Word labels for deterministic matching."""
     text = clean_word_text(value).lower().rstrip(":")
@@ -124,6 +130,10 @@ def _collect_table_targets(
             target_column = column_index if field_key in APPLICATION_FORM_NEXT_ROW_FIELDS else column_index + 1
             target_cell = com_table_cell(table, target_row, target_column)
             if target_cell is None:
+                continue
+            if field_key in {"assigned_personnel", "project_leader"} and not is_personnel_value(
+                label_text, first_column=column_index == 1, value=target_cell.Range.Text
+            ):
                 continue
             targets[field_key] = ApplicationFormWordTarget(
                 field_key=field_key,
