@@ -102,19 +102,9 @@ export function ProjectFolderActionsSurface({
         ) : null}
       </header>
       <div className="runtime-console-folder-operation-list">
-        {tasks.map((task) => task.key === "project_folder" && headerAction?.resolution ? (
-          <article key={task.key} className="runtime-console-folder-operation">
-            <span className="runtime-console-folder-operation-icon" aria-hidden="true"><UiIcon name="folder" /></span>
-            <div className="runtime-console-folder-operation-copy">
-              <h3>Project folder</h3>
-              <p>The registered folder is unavailable. Reconnect its drive or resolve the folder location.</p>
-              <small className="project-basic-folder-path">{headerAction.resolution.registeredPath}</small>
-              <div className="project-folder-resolution-actions">
-                <button className="runtime-console-folder-header-action is-primary" type="button" disabled={headerAction.disabled} title={headerAction.title} onClick={headerAction.onClick}>{headerAction.label}</button>
-                <button className="runtime-console-folder-header-action" type="button" disabled={headerAction.resolution.recheckDisabled} onClick={headerAction.resolution.onRecheck}>Recheck</button>
-              </div>
-            </div>
-          </article>
+        {tasks.map((task) => task.key === "project_folder" ? (
+          <ProjectFolderOperation key={task.key} task={task} headerAction={headerAction}
+            onTaskAction={onTaskAction} />
         ) : (
           <FolderOperation
             key={task.key}
@@ -134,6 +124,47 @@ export function ProjectFolderActionsSurface({
   );
 }
 
+function ProjectFolderOperation({ task, headerAction, onTaskAction }: {
+  task: ProjectFolderTaskRow;
+  headerAction?: ProjectFolderHeaderAction;
+  onTaskAction?: (action: ProjectFolderTaskActionTarget) => void;
+}): ReactElement {
+  const resolution = headerAction?.resolution;
+  const canOpen = task.actionTarget === "project_folder_open" && !resolution;
+  return (
+    <article className="runtime-console-folder-operation has-folder-shortcut">
+      <span className="runtime-console-folder-operation-icon" aria-hidden="true" />
+      <div className="runtime-console-folder-operation-copy">
+        <div className="runtime-console-folder-operation-title">
+          <h3>{task.title}</h3>
+          <button className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
+            type="button" aria-label="Open" title={task.blockers[0] ?? (resolution ? "Project folder is not available yet." : undefined)}
+            disabled={!canOpen} onClick={() => onTaskAction?.("project_folder_open")}>
+            <UiIcon name="folder" />
+          </button>
+        </div>
+        {resolution && headerAction ? (
+          <>
+            <p>The registered folder is unavailable. Reconnect its drive or resolve the folder location.</p>
+            <small className="project-basic-folder-path">{resolution.registeredPath}</small>
+            <div className="project-folder-resolution-actions">
+              <button className="runtime-console-folder-header-action is-primary" type="button"
+                disabled={headerAction.disabled} title={headerAction.title} onClick={headerAction.onClick}>{headerAction.label}</button>
+              <button className="runtime-console-folder-header-action" type="button"
+                disabled={resolution.recheckDisabled} onClick={resolution.onRecheck}>Recheck</button>
+            </div>
+          </>
+        ) : (
+          <>
+            {task.summary && <p>{task.summary}</p>}
+            {task.context && <small>{task.context}</small>}
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
 function FolderOperation({
   task,
   onTaskAction,
@@ -148,11 +179,8 @@ function FolderOperation({
 
   readonlyReason?: string;
 }): ReactElement {
-  const readonlyBlocksAction = Boolean(
-    readonlyReason && task.actionTarget !== "project_folder_open"
-  );
-  const blocker = readonlyBlocksAction ? readonlyReason ?? null : task.blockers[0] ?? null;
-  const disabled = Boolean(readonlyBlocksAction || !task.actionTarget);
+  const blocker = readonlyReason || task.blockers[0] || null;
+  const disabled = Boolean(readonlyReason || !task.actionTarget);
   const isSync = task.operation === "sync";
   function activateTaskAction(): void {
     if (!disabled && task.actionTarget) {

@@ -152,6 +152,22 @@ describe("ProjectFolderTaskList", () => {
 
   });
 
+  it("keeps Open visible and disabled beside the project title during folder recovery", async () => {
+    const open = vi.fn();
+    const recheck = vi.fn();
+    render(<ProjectFolderActionsSurface tasks={[tasks[0]]} onTaskAction={open}
+      headerAction={{ label: "Resolve folder", disabled: false, onClick: vi.fn(),
+        resolution: { registeredPath: "D:/Missing", recheckDisabled: false, onRecheck: recheck } }} />);
+
+    const row = within(screen.getByRole("heading", { name: "Project folder" }).closest("article")!);
+    const button = row.getByRole("button", { name: "Open" });
+    expect(button).toHaveProperty("disabled", true);
+    await userEvent.click(button);
+    await userEvent.click(row.getByRole("button", { name: "Recheck" }));
+    expect(open).not.toHaveBeenCalled();
+    expect(recheck).toHaveBeenCalledOnce();
+  });
+
   it("routes Project folder Open from keyboard Enter and Space activation", async () => {
     const user = userEvent.setup();
     const onTaskAction = vi.fn();
