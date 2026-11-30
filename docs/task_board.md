@@ -977,7 +977,34 @@
       "closed_at": "2026-11-30T11:38:34.454290Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_GENERATE_FILES_LAYOUT_20261201": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
+      "branch": "codex/project-files-dialog-layout-20261201",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_GENERATE_FILES_LAYOUT_20261201",
+        "summary": "Widen the project files dialog and keep its actions visible",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Only the project files dialog layout, access to the footer and backup confirmation.",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.css",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "d473153076984a5638a5b85240d2f89868e7be9f",
+        "started_at": "2026-11-30T23:14:11.784001Z",
+        "updated_at": "2026-11-30T23:14:11.784001Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
