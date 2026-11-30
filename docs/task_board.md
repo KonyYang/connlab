@@ -980,11 +980,11 @@
   "tasks": {
     "TASK_GENERATE_FILES_LAYOUT_20261201": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
       "branch": "codex/project-files-dialog-layout-20261201",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "c2782fbcd526694293ca85af0bcb5937c29dd942",
       "task": {
         "task_id": "TASK_GENERATE_FILES_LAYOUT_20261201",
         "summary": "Widen the project files dialog and keep its actions visible",
@@ -999,9 +999,53 @@
         "risk_reasons": [],
         "activation_head": "d473153076984a5638a5b85240d2f89868e7be9f",
         "started_at": "2026-11-30T23:14:11.784001Z",
-        "updated_at": "2026-11-30T23:14:11.784001Z",
+        "updated_at": "2026-11-30T23:19:17.708568Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_GENERATE_FILES_LAYOUT_20261201",
+          "subject": "c18d8acd3ca0c870c1e0d57427105f6f933d31d0",
+          "summary": "Widen the dialog and confine scrolling to its contents so that the three footer actions remain visible; focus the backup review and guard against accidental double-click confirmation.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
+          ],
+          "validation": [
+            {
+              "name": "124 project files, workbench layout, and shared dialog tests passed; TypeScript/Vite build passed.",
+              "status": "passed"
+            },
+            {
+              "name": "Edge with isolated in-memory data at 625x813, 390x813 and 1280x813: measured before/after, footer accessible from top/middle/bottom, file and warning details, backup review and keyboard navigation, successful green results and reopening. Actual double-click produced no writes until a separate confirmation.",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "note": "Resolved the original offscreen footer and regression-tested review focus and double-click protection."
+            },
+            "reviewer": {
+              "status": "passed",
+              "note": "Independent layout review identified double-click risk; developer fixed and tested; Edge QA verified real pointer events."
+            },
+            "qa": {
+              "status": "passed",
+              "note": "Measurements and screenshots are retained beside this report in final-measurements.json and final-*.png."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "c18d8acd3ca0c870c1e0d57427105f6f933d31d0",
+            "primary_before": "8131a1d6da094679f214bdb5aed71b5ab2bbab55",
+            "integrated_head": "c2782fbcd526694293ca85af0bcb5937c29dd942",
+            "recovered": false
+          }
+        }
       }
     }
   }
