@@ -12,6 +12,11 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   const [actions, setActions] = useState<Partial<Record<ProjectFileKey, ProjectFileAction>>>({});
   const [confirmReplacement, setConfirmReplacement] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const generateButton = useRef<HTMLButtonElement>(null);
+  const replacementPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (confirmReplacement) replacementPanel.current?.focus();
+  }, [confirmReplacement]);
   useEffect(() => {
     setActions(Object.fromEntries((preview?.items ?? []).map(item => [item.key,
       item.status === "ready" && item.default_action === "generate_missing" && item.source_token ? "generate_missing" : "skip"])));
@@ -38,69 +43,79 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
     setActions(previous => ({...previous, [key]: action})); setConfirmReplacement(false);
   }
   return <ProjectManagementDialog title="Generate project files" onCancel={onClose} className="project-files-dialog">
-    <p className="project-management-help">Select the files you need. You can generate the available files now. After correcting a missing input, choose Refresh files.</p>
-    {loading ? <p role="status">Checking files…</p> : null}
-    {model.error ? <p role="alert">{model.error}</p> : null}
-    {readonly ? <p role="alert">This project is read-only. File generation is unavailable.</p> : null}
-    {preview?.blockers.map((text, i) => <p role="alert" key={i}>{safeMessage(text)}</p>)}
-    {batch ? <section className="project-files-progress" aria-label="File generation progress" aria-live="polite">
-      <strong>{running ? "Generating files…" : recovering ? "Saved operation needs recovery" : batchSummary(batch)}</strong>
-      {batch.message ? <p>{safeMessage(batch.message)}</p> : null}
-      {recovering ? <button type="button" className="secondary-action" disabled={loading || model.needsFileCheck || busy || readonly || !batch.can_resume || batch.status !== "interrupted"} onClick={() => void model.resume()}>Resume saved operation</button> : null}
-      {running ? <p>You can close this dialog. Generation continues in the background.</p> : null}
-    </section> : null}
-    {preview ? <div className="project-files-list" aria-label="Project files">
-      {preview.items.map(item => {
-        const action = actions[item.key] ?? "skip";
-        const canSelect = (item.status === "ready" || item.status === "exists") && Boolean(item.source_token);
-        const unavailable = locked || !canSelect;
-        const location = relativeLocation(item.target_path);
-        const stateId = `file-state-${item.key}`;
-        const result = batch?.items.find(file => file.key === item.key && file.action !== "skip");
-        const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
-        const guidance = !canSelect && item.message ? safeMessage(item.message) : null;
-        return <section className="project-files-row" key={item.key}>
-          <label className="project-files-choice"><input type="checkbox" aria-label={item.label} aria-describedby={stateId} checked={action !== "skip" && !(locked && state.tone === "success")} disabled={unavailable}
-            onChange={event => change(item.key, event.target.checked ? item.status === "exists" ? "replace_with_backup" : "generate_missing" : "skip")} />
-            <span><strong>{item.label}</strong>{location ? <small>{location}</small> : null}</span></label>
-          <div className="project-files-state"><div id={stateId}>
-            <strong className={state.tone ? `project-files-status-${state.tone}` : undefined}>
-              {state.tone === "success" && <span aria-hidden="true">✓ </span>}{state.label}
-            </strong>
-            {state.message && <p>{state.message}</p>}
-            {guidance && guidance !== state.message && <p>{guidance}</p>}
-            {item.warnings.map((warning, index) => <p key={index}>{safeMessage(warning)}</p>)}
-          </div>
-            {item.application_fields && Object.keys(item.application_fields).length > 0 ? <details>
-              <summary>View lab fields</summary>
-              <dl className="project-files-lab-fields">{Object.entries(item.application_fields).map(([label, value]) =>
-                <div key={label}><dt>{label}</dt><dd>{value || (label === "Estimated Completion Date" ? "Confirm plan dates in Matrix Editor." : "Complete and confirm Basic Information.")}</dd></div>
-              )}</dl>
-            </details> : null}
-            {item.status === "exists" && canSelect ? <label>Existing file action<select aria-label={`${item.label} existing file action`} disabled={unavailable} value={action} onChange={event => change(item.key, event.target.value as ProjectFileAction)}>
-              <option value="skip">Skip existing file</option><option value="replace_with_backup">Back up and replace</option>
-            </select></label> : null}
-          </div>
-        </section>;
-      })}
-    </div> : null}
-    {confirmReplacement ? <section className="project-files-replacement" aria-label="Confirm replacements">
-      <strong>Back up and replace {replacements.length} existing file{replacements.length === 1 ? "" : "s"}?</strong>
-      <ul>{preview?.items.filter(item => replacements.some(selectedItem => selectedItem.key === item.key)).map(item => <li key={item.key}>{item.label} — {relativeLocation(item.target_path)}</li>)}</ul>
-      <p>Each original is saved to History before its replacement is published. Other files remain unchanged.</p>
-      <button type="button" disabled={locked} onClick={() => setConfirmReplacement(false)}>Back to selection</button>
-    </section> : null}
-    {operation || warnings.length ? <details><summary>Technical details and warnings</summary>
-      {operation ? <p>Operation reference: {operation.operation_id}</p> : null}
-      <ul>{warnings.map((text, i) => <li key={i}>{safeMessage(text)}</li>)}
-        {operation?.items.filter(item => relativeLocation(item.backup_path ?? null)).map(item => <li key={`backup-${item.key}`}>{item.label} backup: {relativeLocation(item.backup_path ?? null)}</li>)}
-      </ul>
-    </details> : null}
+    <div className="project-files-body">
+      <p className="project-management-help">Select the files you need. You can generate the available files now. After correcting a missing input, choose Refresh files.</p>
+      {loading ? <p role="status">Checking files…</p> : null}
+      {model.error ? <p role="alert">{model.error}</p> : null}
+      {readonly ? <p role="alert">This project is read-only. File generation is unavailable.</p> : null}
+      {preview?.blockers.map((text, i) => <p role="alert" key={i}>{safeMessage(text)}</p>)}
+      {batch ? <section className="project-files-progress" aria-label="File generation progress" aria-live="polite">
+        <strong>{running ? "Generating files…" : recovering ? "Saved operation needs recovery" : batchSummary(batch)}</strong>
+        {batch.message ? <p>{safeMessage(batch.message)}</p> : null}
+        {recovering ? <button type="button" className="secondary-action" disabled={loading || model.needsFileCheck || busy || readonly || !batch.can_resume || batch.status !== "interrupted"} onClick={() => void model.resume()}>Resume saved operation</button> : null}
+        {running ? <p>You can close this dialog. Generation continues in the background.</p> : null}
+      </section> : null}
+      {preview ? <div className="project-files-list" aria-label="Project files">
+        {preview.items.map(item => {
+          const action = actions[item.key] ?? "skip";
+          const canSelect = (item.status === "ready" || item.status === "exists") && Boolean(item.source_token);
+          const unavailable = locked || !canSelect;
+          const location = relativeLocation(item.target_path);
+          const stateId = `file-state-${item.key}`;
+          const result = batch?.items.find(file => file.key === item.key && file.action !== "skip");
+          const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
+          const guidance = !canSelect && item.message ? safeMessage(item.message) : null;
+          return <section className="project-files-row" key={item.key}>
+            <label className="project-files-choice"><input type="checkbox" aria-label={item.label} aria-describedby={stateId} checked={action !== "skip" && !(locked && state.tone === "success")} disabled={unavailable}
+              onChange={event => change(item.key, event.target.checked ? item.status === "exists" ? "replace_with_backup" : "generate_missing" : "skip")} />
+              <span><strong>{item.label}</strong>{location ? <small>{location}</small> : null}</span></label>
+            <div className="project-files-state"><div id={stateId}>
+              <strong className={state.tone ? `project-files-status-${state.tone}` : undefined}>
+                {state.tone === "success" && <span aria-hidden="true">✓ </span>}{state.label}
+              </strong>
+              {state.message && <p>{state.message}</p>}
+              {guidance && guidance !== state.message && <p>{guidance}</p>}
+              {item.warnings.map((warning, index) => <p key={index}>{safeMessage(warning)}</p>)}
+            </div>
+              {item.application_fields && Object.keys(item.application_fields).length > 0 ? <details>
+                <summary>View lab fields</summary>
+                <dl className="project-files-lab-fields">{Object.entries(item.application_fields).map(([label, value]) =>
+                  <div key={label}><dt>{label}</dt><dd>{value || (label === "Estimated Completion Date" ? "Confirm plan dates in Matrix Editor." : "Complete and confirm Basic Information.")}</dd></div>
+                )}</dl>
+              </details> : null}
+              {item.status === "exists" && canSelect ? <label>Existing file action<select aria-label={`${item.label} existing file action`} disabled={unavailable} value={action} onChange={event => change(item.key, event.target.value as ProjectFileAction)}>
+                <option value="skip">Skip existing file</option><option value="replace_with_backup">Back up and replace</option>
+              </select></label> : null}
+            </div>
+          </section>;
+        })}
+      </div> : null}
+      {confirmReplacement ? <section ref={replacementPanel} tabIndex={-1} className="project-files-replacement" aria-label="Confirm replacements">
+        <strong>Back up and replace {replacements.length} existing file{replacements.length === 1 ? "" : "s"}?</strong>
+        <ul>{preview?.items.filter(item => replacements.some(selectedItem => selectedItem.key === item.key)).map(item => <li key={item.key}>{item.label} — {relativeLocation(item.target_path)}</li>)}</ul>
+        <p>Each original is saved to History before its replacement is published. Other files remain unchanged.</p>
+        <button type="button" disabled={locked} onClick={() => {
+          setConfirmReplacement(false);
+          generateButton.current?.focus();
+        }}>Back to selection</button>
+      </section> : null}
+      {operation || warnings.length ? <details><summary>Technical details and warnings</summary>
+        {operation ? <p>Operation reference: {operation.operation_id}</p> : null}
+        <ul>{warnings.map((text, i) => <li key={i}>{safeMessage(text)}</li>)}
+          {operation?.items.filter(item => relativeLocation(item.backup_path ?? null)).map(item => <li key={`backup-${item.key}`}>{item.label} backup: {relativeLocation(item.backup_path ?? null)}</li>)}
+        </ul>
+      </details> : null}
+    </div>
     <div className="project-management-dialog-actions">
       <button ref={closeButton} type="button" className="secondary-action" onClick={onClose}>Close</button>
       <button type="button" className="secondary-action" disabled={loading || busy || running} onClick={() => void model.refresh()}>Refresh files</button>
-      <button type="button" className="primary-action" disabled={locked || !selected.length} onClick={() => {
+      <button ref={generateButton} type="button" className="primary-action" disabled={locked || !selected.length} onClick={event => {
         if (replacements.length && !confirmReplacement) {setConfirmReplacement(true); return;}
+        // The button stays under the pointer when it changes from generate to confirm.
+        if (confirmReplacement && event.detail > 1) {
+          replacementPanel.current?.focus();
+          return;
+        }
         setConfirmReplacement(false); void model.submit(selections);
       }}>{confirmReplacement ? "Confirm backup and generate" : "Generate selected files"}</button>
     </div>

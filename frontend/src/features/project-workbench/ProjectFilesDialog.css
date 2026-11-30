@@ -1,4 +1,35 @@
-.project-files-dialog { width: min(820px, 100%); }
+.project-management-dialog-backdrop:has(> .project-files-dialog) {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: clamp(6px, 1vw, 16px);
+}
+.project-management-dialog.project-files-dialog {
+  --files-gutter: clamp(12px, 2vw, 22px);
+  width: min(1080px, 100%);
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.project-files-dialog > h2 { padding: 14px var(--files-gutter) 10px; }
+.project-files-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px var(--files-gutter) 12px;
+}
+.project-files-dialog .project-management-dialog-actions {
+  flex-direction: row;
+  gap: 6px;
+  padding: 10px var(--files-gutter);
+  border-top: 1px solid var(--color-border);
+}
 .project-files-list { display: grid; border: 1px solid var(--color-border); border-radius: 10px; }
 .project-files-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; padding: 12px; border-bottom: 1px solid var(--color-border); }
 .project-files-row:last-child { border-bottom: 0; }
@@ -6,7 +37,7 @@
 .project-files-choice input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; padding: 0; flex: 0 0 18px; margin: 3px 0 0; }
 .project-files-choice span { min-width: 0; }
 .project-files-choice small { display: block; color: var(--color-ink-muted); overflow-wrap: anywhere; }
-.project-files-state { display: grid; gap: 6px; font-size: 13px; }
+.project-files-state { display: grid; min-width: 0; gap: 6px; font-size: 13px; }
 .project-files-state p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .project-files-lab-fields { margin: 6px 0; }
 .project-files-lab-fields div { margin-top: 5px; }

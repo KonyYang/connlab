@@ -206,9 +206,13 @@ describe("project file review", () => {
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()} />);
   const select = await screen.findByRole("combobox",{name:"Customer Feedback Form existing file action"});
   await userEvent.selectOptions(select,"replace_with_backup");
-  await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
+  await userEvent.dblClick(screen.getByRole("button",{name:"Generate selected files"}));
   expect(startMock).not.toHaveBeenCalled();
-  expect(screen.getByRole("region",{name:"Confirm replacements"})).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("region",{name:"Confirm replacements"}));
+  await userEvent.click(screen.getByRole("button",{name:"Back to selection"}));
+  expect(document.activeElement).toBe(screen.getByRole("button",{name:"Generate selected files"}));
+  expect(startMock).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
   await userEvent.click(screen.getByRole("checkbox",{name:"Fee Form"}));
   expect(screen.queryByRole("button",{name:"Confirm backup and generate"})).toBeNull();
   await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
