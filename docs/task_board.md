@@ -1047,6 +1047,41 @@
           }
         }
       }
+    },
+    "TASK_MANAGED_PROJECT_FILE_TEMPLATES_20261201": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\managed-project-file-templates-20261201",
+      "branch": "codex/managed-project-file-templates-20261201",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_MANAGED_PROJECT_FILE_TEMPLATES_20261201",
+        "summary": "Use the registered managed Template folder for project document and workbook generation",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Resolve templates for project files consistently across Matrix, workbench and startup; preserve genuine project sources, recovery safety and site templates; correct the obsolete development configuration.",
+        "scope_paths": [
+          "backend/api",
+          "backend/application",
+          "backend/shared/config.py",
+          "backend/desktop",
+          "backend/infrastructure",
+          "frontend/src/features/settings",
+          "frontend/src/pages/SettingsPage.test.tsx",
+          "docs/project_folder_generation_recovery.md",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/packaging_notes.md",
+          "tests/unit",
+          "tests/integration"
+        ],
+        "risk_reasons": [],
+        "activation_head": "796910d721323b6cbc0354248a976a30d1495c3f",
+        "started_at": "2026-11-30T23:31:51.999197Z",
+        "updated_at": "2026-11-30T23:31:51.999197Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
