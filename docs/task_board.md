@@ -971,7 +971,7 @@
   "tasks": {
     "TASK_GENERATE_FILES_PREVIEW_20261130": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
       "branch": "codex/generate-files-preview-20261130",
       "resources": [],
@@ -988,71 +988,17 @@
         "risk_reasons": [],
         "activation_head": "d4eb3061323ecbe367f62c4d88477780fe24f2b6",
         "started_at": "2026-11-30T13:20:02.458932Z",
-        "updated_at": "2026-11-30T14:16:50.490591Z",
+        "updated_at": "2026-11-30T14:56:54.725534Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
           "stage": "revision",
           "status": "running",
-          "summary": "User approved the selection, results and backup confirmation redesign in the existing Generate files workflow.",
+          "summary": "Approved one file table, inline results and explicit single-file backup replacement",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
-          "subject": "b49750e584f6b0ddb19bbdc92c44f0be9fb04b1c",
-          "summary": "Grouped selection, separate batch receipts and explicit backup review. Prior runs reopen as history, and partial/recoverable batches retain actionable guidance.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFileChoices.tsx",
-            "frontend/src/features/project-workbench/ProjectFileResult.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesAction.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/projectFilePresentation.ts",
-            "frontend/src/features/project-workbench/useProjectFiles.ts"
-          ],
-          "validation": [
-            {
-              "name": "117 workbench and project file tests passed",
-              "status": "passed"
-            },
-            {
-              "name": "TypeScript and Vite build",
-              "status": "passed"
-            },
-            {
-              "name": "Isolated Edge, 785/390 px; eight captures and browser-results.json in retained_archives/generate-files-preview-20261130/redesign",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "qa": {
-              "note": "Real Edge isolated sample API exercised new batch, skipped, partial, reopen, narrow layout and keyboard/double-click backup; final tests and build passed.",
-              "status": "passed"
-            },
-            "developer": {
-              "note": "Regression reproduced on historical result; implementation and automated tests on the real dialog entry.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "note": "Focused review of dialog and operation lifecycle; addressed stale journal attribution, confirmation focus, recovery refresh and partial styling.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b49750e584f6b0ddb19bbdc92c44f0be9fb04b1c",
-            "primary_before": "b06f5e78b7d0beed03a388f75aab7faa863829ac",
-            "integrated_head": "8f3bd345acadecf989c78efe01b8dc192c2bcb94",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
