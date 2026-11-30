@@ -24,6 +24,14 @@ class PublicFolderPaths:
     public_closed_path: Path
     missing_directories: tuple[Path, ...]
 
+    def previous_year_path(self, *, closed: bool) -> Path:
+        """Return the alternate layout only for reviewing a previously saved association."""
+        if self.open_year_path.parent.name == "Open":
+            name = "Closed projects" if closed else "Open projects"
+        else:
+            name = "Closed" if closed else "Open"
+        return self.public_root / name / str(self.year)
+
 
 class PublicFolderPathResolver:
     """Resolve workflow paths and keep them inside the configured root."""
@@ -51,8 +59,12 @@ class PublicFolderPathResolver:
             raise PublicFolderPathError("Project folder name is unavailable.")
 
         root = public_root.resolve()
-        open_year = root / "Open" / str(year)
-        closed_year = root / "Closed" / str(year)
+        if _is_lab_projects_folder(public_root) or _is_lab_projects_folder(root):
+            open_name, closed_name = "Open projects", "Closed Projects"
+        else:
+            open_name, closed_name = "Open", "Closed"
+        open_year = root / open_name / str(year)
+        closed_year = root / closed_name / str(year)
         public_open = open_year / name
         public_closed = closed_year / name
         candidates = ((open_year, public_open) if check_open else ()) + (
@@ -75,6 +87,12 @@ class PublicFolderPathResolver:
             public_closed_path=public_closed,
             missing_directories=missing,
         )
+
+
+def _is_lab_projects_folder(path: Path) -> bool:
+    # At a UNC share root pathlib puts the share name in the drive, leaving name empty.
+    leaf = path.name or path.drive.rsplit("\\", 1)[-1]
+    return leaf.casefold() == "lab projects folder"
 
 
 def _ensure_under_root(root: Path, candidate: Path) -> None:

@@ -11,6 +11,11 @@ from backend.infrastructure.files.recoverable_output_publisher import file_ident
 from backend.modules.ltr import parse_ltr_number
 
 
+def _matches_saved_path(saved: object, expected: Path) -> bool:
+    """Compare persisted paths using native path semantics without following aliases."""
+    return isinstance(saved, str) and Path(saved) == expected
+
+
 class PublicFolderBinding:
     def __init__(self, *, repository, workspaces, year_resolver, path_resolver, public_root, commit):
         self.repository, self.workspaces = repository, workspaces
@@ -62,14 +67,14 @@ class PublicFolderBinding:
 
     @staticmethod
     def _unverified_approval(paths):
-        old = paths.public_root / "Closed projects" / str(paths.year) / paths.project_folder_name
+        old = paths.previous_year_path(closed=True) / paths.project_folder_name
         return ValueError(f"The submitted project has no verifiable saved folder identity. Ask the project administrator "
                           f"to check {old} and {paths.public_closed_path} before retrieving the approved package.")
 
     def _previous_layout_path(self, binding, paths, path, parent, locked):
         """Accept a renamed approved hierarchy for reading only when both recorded identities match."""
         expected = parent / path.name
-        legacy_parent = paths.public_root / ("Closed projects" if binding["location"] == "closed" else "Open projects") / str(paths.year)
+        legacy_parent = paths.previous_year_path(closed=binding["location"] == "closed")
         if path.parent != legacy_parent:
             raise ValueError("Public folder settings or project identity changed. Review the public folder association.")
         pending = binding.get("pending_submit")
@@ -120,7 +125,7 @@ class PublicFolderBinding:
         path = Path(binding["path"])
         parent = paths.closed_year_path if binding["location"] == "closed" else paths.open_year_path
         if (binding.get("project_id") != project_id or binding.get("full_ltr_number") != number
-                or binding.get("root") != str(paths.public_root) or binding.get("year") != paths.year
+                or not _matches_saved_path(binding.get("root"), paths.public_root) or binding.get("year") != paths.year
                 or self._number(path) != number):
             raise ValueError("Public folder settings or project identity changed. Review the public folder association.")
         if path.parent != parent:
@@ -219,12 +224,12 @@ class PublicFolderBinding:
         same_folder = (previous and not previous.get("requires_review") and candidate_id != "create"
                        and previous.get("location") == "open" and previous.get("project_id") == project_id
                        and previous.get("full_ltr_number") == number and previous.get("identity") == identity
-                       and previous.get("root") == str(paths.public_root) and previous.get("year") == paths.year
+                       and _matches_saved_path(previous.get("root"), paths.public_root) and previous.get("year") == paths.year
                        and previous.get("year_identity") == binding["year_identity"])
         if not same_folder:
             # A path or imported record cannot grant write authority over a different directory.
             self.repository.forget_files(project_id)
-        elif previous["path"] != str(target):
+        elif not _matches_saved_path(previous["path"], target):
             self.repository.rebase_files(project_id=project_id, old_root=Path(previous["path"]),
                 new_root=target, operation_id=uuid4().hex, updated_at=datetime.now(UTC).isoformat())
         self.repository.save_state(replace(state, binding_json=json.dumps(binding, ensure_ascii=False)))
@@ -250,8 +255,8 @@ class PublicFolderBinding:
         intent = binding["pending_submit"]
         source = Path(binding["path"])
         target = paths.closed_year_path / source.name
-        if (binding.get("root") != str(paths.public_root) or binding.get("year") != paths.year
-                or intent.get("target") != str(target)):
+        if (not _matches_saved_path(binding.get("root"), paths.public_root) or binding.get("year") != paths.year
+                or not _matches_saved_path(intent.get("target"), target)):
             raise ValueError("Pending approval destination changed; retain files and review recovery.")
         self._require_year(paths.closed_year_path)
         if file_identity(paths.closed_year_path) != intent.get("year_identity"):

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -53,7 +54,129 @@ def test_context_reports_public_project_folder_availability(tmp_path: Path) -> N
     assert service.context("P1").public_open_folder_available is True
 
 
-def test_public_paths_use_company_directory_names(tmp_path: Path) -> None:
+def test_laboratory_share_sync_submit_and_pull_use_the_named_year_folders(tmp_path):
+    service, repository, paths = _service(tmp_path, existing_years=False, public_name="Lab Projects Folder")
+    root = paths["public"]
+    short = root / "Open" / "2026" / paths["local"].name
+    short.mkdir(parents=True)
+    (short / "manual.txt").write_bytes(b"keep")
+    (paths["local"] / "report.docx").write_bytes(b"approved content")
+    opened = root / "Open projects" / "2026" / paths["local"].name
+    closed = root / "Closed Projects" / "2026" / paths["local"].name
+
+    preview = service.preview_sync("P1")
+    assert preview.public_open_path == opened
+    assert any(str(opened.parent.parent) in msg for msg in preview.blockers)
+    assert not opened.parent.parent.exists()
+    opened.parent.mkdir(parents=True)
+    preview = service.preview_sync("P1")
+    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview.preview_hash, True, True))
+    assert result.status == "completed"
+    assert service.context("P1").public_open_folder_available
+    assert (opened / "report.docx").read_bytes() == b"approved content"
+
+    (root / "Closed" / "2026").mkdir(parents=True)
+    pending = service.preview_submit("P1")
+    assert pending.public_closed_path == closed
+    assert any(str(closed.parent.parent) in msg for msg in pending.blockers)
+    assert not closed.parent.parent.exists()
+    closed.parent.mkdir(parents=True)
+    pending = service.preview_submit("P1")
+    assert service.execute_submit("P1", PublicFolderWorkflowExecuteCommand(pending.preview_hash, True)).status == "completed"
+    assert not opened.exists()
+    assert (closed / "report.docx").read_bytes() == b"approved content"
+    assert service.context("P1").public_closed_folder_available
+    assert Path(json.loads(repository.get_state("P1").binding_json)["path"]) == closed
+    pull = service.preview_pull("P1")
+    assert service.execute_pull("P1", PublicFolderWorkflowExecuteCommand(pull.preview_hash, True)).status == "completed"
+    assert (pull.target_path / "report.docx").read_bytes() == b"approved content"
+    assert list(short.iterdir()) == [short / "manual.txt"]
+    assert (short / "manual.txt").read_bytes() == b"keep"
+    assert not list((root / "Closed" / "2026").iterdir())
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows UNC and mapped drive semantics")
+@pytest.mark.parametrize(("configured", "resolved", "open_name"), [
+    (r"\\ap-don-lab02\DGRDLAB\DG Product Test Laboratory\Lab Projects Folder",
+     r"\\ap-don-lab02\DGRDLAB\DG Product Test Laboratory\Lab Projects Folder", "Open projects"),
+    (r"\\server\LAB PROJECTS FOLDER", r"\\server\LAB PROJECTS FOLDER", "Open projects"),
+    ("Z:/", r"\\?\UNC\server\Lab Projects Folder", "Open projects"),
+    ("Z:/", r"\\server\public\Lab Projects Folder", "Open projects"),
+    (r"\\server\public\Other", r"\\server\public\Other", "Open"),
+    (r"\\server\Lab Projects Folder\Unrelated", r"\\server\Lab Projects Folder\Unrelated", "Open"),
+])
+def test_windows_public_roots_select_layout_without_probing_the_share(
+    configured, resolved, open_name, monkeypatch,
+):
+    configured_path = Path(configured)
+    resolved_path = Path(resolved)
+    monkeypatch.setattr(Path, "is_dir", lambda path: path == configured_path)
+    monkeypatch.setattr(Path, "resolve", lambda path: resolved_path if path == configured_path else pytest.fail(str(path)))
+    paths = PublicFolderPathResolver().resolve(public_root=configured_path, year=2026,
+        project_folder_name="DL-2026-11-101 Product", check_open=False, check_closed=False)
+    assert paths.open_year_path == resolved_path / open_name / "2026"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows compares directory names case-insensitively")
+def test_lab_working_association_retains_baseline_after_root_case_change_and_review(tmp_path):
+    from dataclasses import replace
+
+    service, repo, paths = _service(tmp_path, public_name="Lab Projects Folder", existing_years=False)
+    root = paths["public"]
+    (root / "Open projects" / "2026").mkdir(parents=True)
+    file = paths["local"] / "managed.txt"
+    file.write_text("original", encoding="utf-8")
+    preview = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview.preview_hash, True, True))
+
+    state = repo.get_state("P1")
+    saved = json.loads(state.binding_json)
+    saved["root"] = str(root.with_name("LAB PROJECTS FOLDER"))
+    repo.save_state(replace(state, binding_json=json.dumps(saved)))
+    assert service.context("P1").public_open_folder_available
+    assert service.binding_preview("P1")["status"] == "bound"
+
+    # A registered short layout requires a review, even when its year and project
+    # directory were moved intact to the corrected location.
+    saved["path"] = str(root / "Open" / "2026" / paths["local"].name)
+    repo.save_state(replace(state, binding_json=json.dumps(saved)))
+    assert not service.context("P1").public_open_folder_available
+    choice = service.binding_preview("P1")
+    assert choice["status"] == "review_required"
+    service.confirm_binding("P1", choice["expected_context"], choice["candidates"][0]["candidate_id"])
+
+    file.write_text("changed locally", encoding="utf-8")
+    preview = service.preview_sync("P1")
+    item = next(i for i in preview.items if i.relative_path == Path("managed.txt"))
+    assert item.action == "update"
+    assert item.public_path.read_text(encoding="utf-8") == "original"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows compares directory names case-insensitively")
+def test_pending_lab_submit_can_resume_with_prior_closed_spelling(tmp_path):
+    from dataclasses import replace
+
+    service, repo, paths = _service(tmp_path, public_name="Lab Projects Folder", existing_years=False)
+    root = paths["public"]
+    (root / "Open projects" / "2026").mkdir(parents=True)
+    (root / "Closed Projects" / "2026").mkdir(parents=True)
+    _bind(service)
+    closed = service.context("P1").public_closed_path
+    service.bindings.prepare_submit("P1", closed)
+    state = repo.get_state("P1")
+    binding = json.loads(state.binding_json)
+    binding["root"] = str(root.with_name("LAB PROJECTS FOLDER"))
+    binding["pending_submit"]["target"] = str(root / "Closed projects" / "2026" / closed.name)
+    repo.save_state(replace(state, binding_json=json.dumps(binding)))
+    Path(binding["path"]).rename(closed)
+
+    preview = service.preview_submit("P1")
+    assert preview.status == "ready"
+    assert service.execute_submit("P1", PublicFolderWorkflowExecuteCommand(preview.preview_hash, True)).status == "completed"
+    assert service.context("P1").public_closed_folder_available
+
+
+def test_public_paths_use_short_names_for_local_public_root(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path, existing_years=False)
     context = service.context("P1")
     assert context.public_open_path == paths["public"] / "Open" / "2026" / paths["local"].name
@@ -734,9 +857,9 @@ def _bind(service):
     service.confirm_binding("P1", preview["expected_context"], choice)
 
 
-def _service(tmp_path: Path, *, existing_years: bool = True):
+def _service(tmp_path: Path, *, existing_years: bool = True, public_name: str = "PublicProject"):
     local = tmp_path / "local" / "DL-2026-06-001 Product"
-    public = tmp_path / "PublicProject"
+    public = tmp_path / public_name
     local.mkdir(parents=True)
     public.mkdir()
     if existing_years:
@@ -937,10 +1060,18 @@ def test_converged_managed_file_records_baseline_without_writing_public_file(tmp
     assert next(i for i in service.preview_sync("P1").items if i.relative_path.name == "managed").action == "update"
 
 
+@pytest.mark.parametrize("public_name,previous_parent,open_parent,closed_parent", [
+    ("PublicProject", "Closed projects", "Open", "Closed"),
+    ("Lab Projects Folder", "Closed", "Open projects", "Closed Projects"),
+])
 @pytest.mark.parametrize("original_still_exists", [False, True])
-def test_legacy_approved_package_only_read_after_proven_layout_rename(tmp_path, original_still_exists):
+def test_legacy_approved_package_only_read_after_proven_layout_rename(
+    tmp_path, original_still_exists, public_name, previous_parent, open_parent, closed_parent,
+):
     from dataclasses import replace
-    service, repository, paths = _service(tmp_path)
+    service, repository, paths = _service(tmp_path, public_name=public_name, existing_years=False)
+    for parent in [open_parent, closed_parent]:
+        (paths["public"] / parent / "2026").mkdir(parents=True)
     (paths["local"] / "approved.txt").write_bytes(b"approved")
     pre = service.preview_sync("P1")
     service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(pre.preview_hash, True, True))
@@ -949,7 +1080,7 @@ def test_legacy_approved_package_only_read_after_proven_layout_rename(tmp_path, 
     state = repository.get_state("P1")
     binding = json.loads(state.binding_json)
     current = Path(binding["path"])
-    previous = paths["public"] / "Closed projects" / "2026" / current.name
+    previous = paths["public"] / previous_parent / "2026" / current.name
     binding["path"] = str(previous)
     repository.save_state(replace(state, binding_json=json.dumps(binding)))
     if original_still_exists:
@@ -975,14 +1106,21 @@ def test_legacy_approved_package_only_read_after_proven_layout_rename(tmp_path, 
     assert (current / "approved.txt").read_bytes() == b"approved"
 
 
-def test_legacy_interrupted_submit_names_both_retained_paths_and_blocks_writes(tmp_path):
+@pytest.mark.parametrize("public_name,current_open,prior_open,prior_closed", [
+    ("PublicProject", "Open", "Open projects", "Closed projects"),
+    ("Lab Projects Folder", "Open projects", "Open", "Closed"),
+])
+def test_legacy_interrupted_submit_names_both_retained_paths_and_blocks_writes(
+    tmp_path, public_name, current_open, prior_open, prior_closed,
+):
     from dataclasses import replace
-    service, repo, paths = _service(tmp_path)
+    service, repo, paths = _service(tmp_path, public_name=public_name, existing_years=False)
+    (paths["public"] / current_open / "2026").mkdir(parents=True)
     _bind(service)
     state = repo.get_state("P1")
     saved = json.loads(state.binding_json)
-    previous = paths["public"] / "Open projects" / "2026" / paths["local"].name
-    pending = paths["public"] / "Closed projects" / "2026" / paths["local"].name
+    previous = paths["public"] / prior_open / "2026" / paths["local"].name
+    pending = paths["public"] / prior_closed / "2026" / paths["local"].name
     saved.update(path=str(previous), pending_submit={"target": str(pending)})
     repo.save_state(replace(state, binding_json=json.dumps(saved)))
     preview = service.binding_preview("P1")
@@ -992,17 +1130,23 @@ def test_legacy_interrupted_submit_names_both_retained_paths_and_blocks_writes(t
     assert not previous.exists() and not pending.exists()
 
 
-def test_submitted_legacy_project_without_an_identity_never_adopts_a_matching_closed_folder(tmp_path):
+@pytest.mark.parametrize("public_name,current_parent,previous_parent", [
+    ("PublicProject", "Closed", "Closed projects"),
+    ("Lab Projects Folder", "Closed Projects", "Closed"),
+])
+def test_submitted_legacy_project_without_an_identity_never_adopts_a_matching_closed_folder(
+    tmp_path, public_name, current_parent, previous_parent,
+):
     from dataclasses import replace
 
-    service, repository, paths = _service(tmp_path)
-    current = paths["public"] / "Closed" / "2026" / paths["local"].name
-    current.mkdir()
+    service, repository, paths = _service(tmp_path, public_name=public_name, existing_years=False)
+    current = paths["public"] / current_parent / "2026" / paths["local"].name
+    current.mkdir(parents=True)
     (current / "report.docx").write_bytes(b"unverified")
     repository.save_state(replace(repository.get_state("P1"), sync_locked=True, submitted_at="2026-01-01"))
     preview = service.preview_pull("P1")
     assert preview.status == "blocked"
     assert not service.context("P1").public_closed_folder_available
-    legacy = paths["public"] / "Closed projects" / "2026" / current.name
+    legacy = paths["public"] / previous_parent / "2026" / current.name
     assert any(str(legacy) in reason and str(current) in reason for reason in preview.blockers)
     assert (current / "report.docx").read_bytes() == b"unverified"
