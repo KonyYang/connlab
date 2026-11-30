@@ -998,11 +998,11 @@
     },
     "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
       "branch": "codex/project-folder-open-position-20261130",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "d0bf5e9b1f2b3d49bbf3402c2d4ff2de4048cdae",
       "task": {
         "task_id": "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130",
         "summary": "Align the Project folder open button with the Workbench folder shortcuts",
@@ -1017,9 +1017,45 @@
         "risk_reasons": [],
         "activation_head": "137133075f62151404a43790a28c9d003b4d60b8",
         "started_at": "2026-11-30T07:12:12.427806Z",
-        "updated_at": "2026-11-30T07:12:12.427806Z",
+        "updated_at": "2026-11-30T07:18:28.736714Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECT_FOLDER_OPEN_ALIGNMENT_20261130",
+          "subject": "e9c47e5f349940998ee5e5a4aa319968349d2bbe",
+          "summary": "Move the Project folder open icon to the right of its title. Keep it visible and disabled during folder recovery; align with all four following rows.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx"
+          ],
+          "validation": [
+            {
+              "name": "Frontend regression (117 checks) and TypeScript/Vite production frontend build",
+              "status": "passed"
+            },
+            {
+              "evidence": "retained_archives/project-folder-open-alignment-20261130/run-e9c47e5f-151735/alignment.json",
+              "name": "Edge at 625 and 1280 px; title, 5 right edges, available/missing states, registered open path, unchanged project data",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "summary": "Implemented and self-reviewed the two-file diff and inspected the rendered isolated page, preserving original open and recheck behavior.",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "e9c47e5f349940998ee5e5a4aa319968349d2bbe",
+            "primary_before": "35321b6865360ae1b0cf8eac83c470b36a114775",
+            "integrated_head": "d0bf5e9b1f2b3d49bbf3402c2d4ff2de4048cdae",
+            "recovered": false
+          }
+        }
       }
     }
   }
