@@ -498,9 +498,14 @@ Do not use a dated snapshot as a substitute for the code.
   parents, and Submit requires existing Closed/year parents. Imported bindings are provenance until
   reconfirmed. Submit commits a move intent first; a restarted confirmation may finish metadata only
   when the exact Closed directory identity proves the same move.
-  Workbench **同步到公共目录** previews the first association, then copies files into the confirmed Open
-  folder under `<public root>/Open/<year>`. Approval submission moves that folder to
-  `<public root>/Closed/<year>`, where approved files are read. Subsequent manual syncs copy new files.
+  Workbench **同步到公共目录** previews the first association, then copies files to the working directory
+  for the project year. A configured public root named `Lab Projects Folder` uses `Open projects/<year>`
+  for working copies and `Closed Projects/<year>` for approved packages. The name is matched without
+  regard to case on both the configured path and its resolved location, including a mapped drive or
+  UNC share root. Other public roots use `Open/<year>` and `Closed/<year>`. A missing year directory
+  is reported at the expected path even when the alternate layout exists. An earlier working-folder
+  association in the alternate layout requires explicit review before syncing. Approval submission
+  moves the confirmed package to its approved directory. Subsequent manual syncs copy new files.
   A local-only edit to a previously copied file requires
   explicit approval to archive its public version under `Sync backups` before updating it. A public edit,
   a missing previously copied file, or a differing file with no prior sync record needs manual review.
