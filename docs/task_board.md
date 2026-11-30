@@ -1004,6 +1004,39 @@
           }
         }
       }
+    },
+    "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
+      "branch": "codex/network-public-directory-layout-20261130",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_NETWORK_PUBLIC_FOLDER_LAYOUT_20261130",
+        "summary": "Use the actual Open projects and Closed Projects folders on the laboratory public share",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Correct network laboratory shared-root layout for sync, submit, approved browsing and retrieval. Preserve established local paths and protect existing associations. Isolated validation; no network writes or packaging.",
+        "scope_paths": [
+          "backend/application/public_folder_path_resolver.py",
+          "backend/application/public_folder_binding.py",
+          "backend/application/public_folder_workflow_service.py",
+          "tests/unit/test_public_folder_workflow_service.py",
+          "tests/unit/test_public_folder_binding.py",
+          "tests/integration/test_public_folder_binding_api.py",
+          "tests/integration/test_public_folder_workflow_api.py",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [
+          "These paths determine which external package can be synchronized or moved."
+        ],
+        "activation_head": "7b924dbbe9a0d1de86aae9e374ccf099c699f30d",
+        "started_at": "2026-11-30T10:32:04.909948Z",
+        "updated_at": "2026-11-30T10:32:04.909948Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
