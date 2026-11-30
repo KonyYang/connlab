@@ -275,7 +275,7 @@ export function ProjectWorkbenchLayout({
   const projectFolderHeaderAction = {
     resolution: registeredPath ? {registeredPath, recheckDisabled: Boolean(basicWorkspace?.loading || folderWriteBusy),
       onRecheck: () => { void recheckProjectFolder(); }} : undefined,
-    secondaryAction: <ProjectFilesAction key={project.project_id} projectId={project.project_id} projectNumber={projectNumber}
+    secondaryAction: <ProjectFilesAction key={project.project_id} projectId={project.project_id}
       readonly={lifecycleReadonlyView.readonly}
       disabled={lifecycleReadonlyView.readonly || !basicWorkspace?.directoryAvailable || Boolean(basicWorkspace?.busy || basicWorkspace?.loading) || legacyRecovery || officialWorkspaceCreating}
       title={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : !basicWorkspace?.directoryAvailable ? "Create or link the project folder before generating files." : undefined} />,

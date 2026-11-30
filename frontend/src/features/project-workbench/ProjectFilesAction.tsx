@@ -1,15 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { previewProjectFiles, type ProjectFilesPreview } from "../../api/client";
-import { ProjectFilesDialog } from "./ProjectFilesDialog";
-import { safeMessage } from "./projectFilePresentation";
+import { ProjectFilesDialog, safeMessage } from "./ProjectFilesDialog";
 
 type FileCheck =
   | {state: "idle" | "checking" | "slow"}
   | {state: "error"; reason: string}
   | {state: "review"; preview: ProjectFilesPreview};
 
-export function ProjectFilesAction({projectId, projectNumber, disabled, readonly, title}: {
-  projectId: string; projectNumber?: string | null; disabled: boolean; readonly: boolean; title?: string;
+export function ProjectFilesAction({projectId, disabled, readonly, title}: {
+  projectId: string; disabled: boolean; readonly: boolean; title?: string;
 }) {
   const [check, setCheck] = useState<FileCheck>({state: "idle"});
   const pending = useRef<symbol | null>(null);
@@ -68,7 +67,7 @@ export function ProjectFilesAction({projectId, projectNumber, disabled, readonly
       <span role="alert">{check.reason}</span>
       <button type="button" className="runtime-console-folder-header-action" onClick={checkFiles} disabled={disabled}>Retry</button>
     </div>}
-    {check.state === "review" && <ProjectFilesDialog projectId={projectId} projectNumber={projectNumber} initialPreview={check.preview}
+    {check.state === "review" && <ProjectFilesDialog projectId={projectId} initialPreview={check.preview}
       readonly={readonly} onClose={() => { returnFocus.current = true; setCheck({state: "idle"}); }} />}
   </>;
 }
