@@ -971,7 +971,7 @@
   "tasks": {
     "TASK_GENERATE_FILES_PREVIEW_20261130": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
       "branch": "codex/generate-files-preview-20261130",
       "resources": [],
@@ -988,62 +988,17 @@
         "risk_reasons": [],
         "activation_head": "d4eb3061323ecbe367f62c4d88477780fe24f2b6",
         "started_at": "2026-11-30T13:20:02.458932Z",
-        "updated_at": "2026-11-30T13:27:25.438277Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-11-30T14:04:04.458346Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
-          "subject": "6ab65a2b27378a27996bbc7679486f9ba802f7f0",
-          "summary": "Check from the workbench before opening file selection; show delayed busy feedback or inline retry. Backup approval and saved operation recovery verified.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFilesAction.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/useProjectFiles.ts"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "109 workbench and project file tests passed"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite build"
-            },
-            {
-              "status": "passed",
-              "name": "Isolated Edge 785px and 390px; retained_archives/generate-files-preview-20261130/browser-results.json"
-            }
-          ],
-          "roles": {
-            "reviewer": {
-              "status": "passed",
-              "note": "Focused same-agent review of exact diff, stale responses, recovery, readonly controls and backup confirmation"
-            },
-            "qa": {
-              "status": "passed",
-              "note": "Full affected suites, build and browser fixture verified in the same task context"
-            },
-            "developer": {
-              "status": "passed",
-              "note": "Observed empty-dialog regression before fix and passing targeted tests after"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "6ab65a2b27378a27996bbc7679486f9ba802f7f0",
-            "primary_before": "73073212d0781932d7173a50d771e9b8005f1dfe",
-            "integrated_head": "6666d778fd17e63cb6ca279c86ee46ff00a71b7e",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User approved the selection, results and backup confirmation redesign in the existing Generate files workflow.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
