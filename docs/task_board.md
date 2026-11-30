@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_APPLICATION_FORM_FIELD_CORRECTIONS_20261130",
-    "tier": "high_risk",
-    "subject": "d2d02d3700da5a697f3a3dc3bfc4e70755c834e3",
-    "summary": "Correct request form recipients, assigned personnel and estimated date",
+    "task_id": "TASK_INTERNAL_REPORT_REQUESTOR_EMAIL_20261129",
+    "tier": "micro",
+    "subject": "9778290e898b05eb81b0895151996cbaf76e095f",
+    "summary": "Use the confirmed requestor email in the internal Word report header",
     "disposition": "completed",
-    "decision_ref": "User accepted application form recipient and lab field repairs and requested local close only, 2026-11-30",
-    "closed_at": "2026-11-30T11:25:05.780751Z"
+    "decision_ref": "User requested local close of verified internal report REQUESTOR email task only, 2026-11-30",
+    "closed_at": "2026-11-30T11:38:34.454290Z"
   },
   "retained_history": [
     {
@@ -957,73 +957,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted the laboratory public directory layout fix and requested final Close. Retain verified implementation and isolated acceptance evidence.",
       "closed_at": "2026-11-30T10:53:41.267103Z"
+    },
+    {
+      "task_id": "TASK_APPLICATION_FORM_FIELD_CORRECTIONS_20261130",
+      "tier": "high_risk",
+      "subject": "d2d02d3700da5a697f3a3dc3bfc4e70755c834e3",
+      "summary": "Correct request form recipients, assigned personnel and estimated date",
+      "disposition": "completed",
+      "decision_ref": "User accepted application form recipient and lab field repairs and requested local close only, 2026-11-30",
+      "closed_at": "2026-11-30T11:25:05.780751Z"
     }
   ],
-  "tasks": {
-    "TASK_INTERNAL_REPORT_REQUESTOR_EMAIL_20261129": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
-      "branch": "codex/internal-report-requestor-email-20261129",
-      "resources": [],
-      "integrated_head": "7b09548b502767b013347b30ecf22582837f4b9a",
-      "task": {
-        "task_id": "TASK_INTERNAL_REPORT_REQUESTOR_EMAIL_20261129",
-        "summary": "Use the confirmed requestor email in the internal Word report header",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Use E-mail of Requestor for the internal report REQUESTOR field and preserve the normal missing-value behavior. Verify internal draft and official output on isolated Word copies.",
-        "scope_paths": [
-          "backend/application/test_report_draft_service.py",
-          "tests/unit/test_test_report_draft_service.py",
-          "tests/unit/test_test_report_document_gateway.py",
-          "backend/infrastructure/office/test_report_document_gateway.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "255cf80a0a89f1df9a0e714e578f86f956d12210",
-        "started_at": "2026-11-29T12:05:42.400496Z",
-        "updated_at": "2026-11-29T12:08:13.465778Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_INTERNAL_REPORT_REQUESTOR_EMAIL_20261129",
-          "subject": "9778290e898b05eb81b0895151996cbaf76e095f",
-          "summary": "Use the confirmed Basic Information requestor email for the internal report header.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/test_report_draft_service.py",
-            "tests/unit/test_test_report_document_gateway.py",
-            "tests/unit/test_test_report_draft_service.py"
-          ],
-          "validation": [
-            {
-              "name": "96 passed across internal report draft and official generation, Word and API suites. Regression reproduced against old mapping.",
-              "status": "passed"
-            },
-            {
-              "name": "Reopened three isolated reports from a real E-3707_H template copy; verified the REQUESTOR cell for draft, official and missing email. Source template hash preserved.",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the shared internal report mapping, exact header cell assertion and legacy empty email behavior. Sample and verification logs in retained_archives/internal-report-requestor-email-20261129."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "9778290e898b05eb81b0895151996cbaf76e095f",
-            "primary_before": "8dca12c4f697bca4697b1f3c54f2c929c261994d",
-            "integrated_head": "7b09548b502767b013347b30ecf22582837f4b9a",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
