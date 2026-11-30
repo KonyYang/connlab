@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from docx import Document
+from docx.oxml.ns import qn
+from lxml import etree
 
 from backend.modules.intake.application_form_parser_patterns import (
     LABEL_ALIASES,
@@ -177,17 +179,55 @@ def _extract_label_values(document) -> dict[str, str]:
         _merge_pair(values, paragraph.text)
     for table in _iter_document_tables(document):
         for row in table.rows:
-            # Word can wrap an entire value cell in a content control; row.cells omits it.
-            if row._tr.xpath("./w:sdt/w:sdtContent/w:tc"):
-                cells = [
-                    _body_child_text(cell)
-                    for cell in row._tr.xpath("./w:tc | ./w:sdt/w:sdtContent/w:tc")
-                ]
-            else:
-                cells = [_clean(cell.text) for cell in row.cells]
-            _merge_table_row(values, cells)
+            _merge_word_table_row(values, row)
     _merge_content_control_values(values, document)
     return values
+
+
+def _merge_word_table_row(values: dict[str, str], row) -> None:
+    if not row._tr.xpath(".//w:sdt"):
+        _merge_table_row(values, [cell.text for cell in row.cells])
+        return
+    # row.cells expands merged cells but omits whole cells wrapped in a content control.
+    if row._tr.xpath("./w:sdt/w:sdtContent/w:tc"):
+        cells = row._tr.xpath("./w:tc | ./w:sdt[w:sdtContent/w:tc]")
+    else:
+        cells = [cell._tc for cell in row.cells]
+    texts: list[str] = []
+    for cell in cells:
+        text, had_placeholder = _word_field_text(cell)
+        if had_placeholder and not text and texts:
+            key = _canonical_label(texts[-1], LABEL_ALIASES)
+            if key:
+                # Reserve this explicitly empty field ahead of positional fallbacks.
+                values.setdefault(key, "")
+        texts.append(text)
+    _merge_table_row(values, texts)
+
+
+def _shows_placeholder(control) -> bool:
+    flag = control.find(f"{qn('w:sdtPr')}/{qn('w:showingPlcHdr')}")
+    return flag is not None and flag.get(qn("w:val"), "1").lower() not in {"0", "false", "off"}
+
+
+def _word_field_text(element) -> tuple[str, bool]:
+    """Read visible text, including nested controls, while preserving Word line boundaries."""
+    parts: list[str] = []
+    had_placeholder = False
+    walker = etree.iterwalk(element, events=("start",))
+    for _, node in walker:
+        if node.tag in (qn("w:pPr"), qn("w:rPr"), qn("w:sdtPr"), qn("w:del")):
+            walker.skip_subtree()
+        elif node.tag == qn("w:sdt") and _shows_placeholder(node):
+            had_placeholder = True
+            walker.skip_subtree()
+        elif node.tag == qn("w:t"):
+            parts.append(node.text or "")
+        elif node.tag in (qn("w:p"), qn("w:br"), qn("w:cr")):
+            parts.append("\n")
+        elif node.tag == qn("w:tab"):
+            parts.append("\t")
+    return "".join(parts).strip(), had_placeholder
 
 
 def _merge_table_row(values: dict[str, str], cells: list[str]) -> None:
@@ -219,8 +259,8 @@ def _merge_pair(values: dict[str, str], text: str) -> None:
     if not cleaned:
         return
     for separator in (":", "："):
-        if separator in cleaned:
-            label, value = cleaned.split(separator, 1)
+        if separator in text:
+            label, value = text.split(separator, 1)
             _set_value(values, label, value)
             return
     for key, aliases in LABEL_ALIASES.items():
@@ -234,7 +274,10 @@ def _merge_pair(values: dict[str, str], text: str) -> None:
 def _set_value(values: dict[str, str], label: str, value: str) -> None:
     """Set a normalized label value if both label and value are meaningful."""
     key = _canonical_label(label, LABEL_ALIASES)
-    cleaned = _clean(value)
+    if key == "send_copies_recipients":
+        cleaned = "\n".join(_clean(line) for line in value.splitlines() if line.strip())
+    else:
+        cleaned = _clean(value)
     if key and cleaned and not _is_known_label(cleaned):
         # A labeled empty date or dropdown must not inherit another positional control.
         values.setdefault(key, "" if _is_placeholder_value(cleaned) else cleaned)
@@ -377,7 +420,9 @@ def _merge_content_control_values(values: dict[str, str], document) -> None:
         "test type": "test_type",
     }
     ordered_values: list[str] = []
-    for control in document.element.xpath('.//*[local-name()="sdt"]'):
+    for control in document.element.xpath(".//w:sdt"):
+        if any(_shows_placeholder(parent) for parent in control.iterancestors(qn("w:sdt"))):
+            continue
         names = [
             *_control_attribute_values(control, "alias"),
             *_control_attribute_values(control, "tag"),
@@ -390,7 +435,8 @@ def _merge_content_control_values(values: dict[str, str], document) -> None:
             ),
             None,
         )
-        value = _clean("".join(control.xpath('./*[local-name()="sdtContent"]//*[local-name()="t"]/text()')))
+        text, _ = _word_field_text(control)
+        value = _clean(text)
         is_placeholder = not value or _is_placeholder_value(value)
         ordered_values.append("" if is_placeholder else value)
         if is_placeholder:

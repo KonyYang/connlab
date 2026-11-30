@@ -1,6 +1,7 @@
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
 from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -108,6 +109,62 @@ def test_application_form_parser_reads_dates_by_label_from_wrapped_word_cells(tm
     lab = ApplicationFormParser().parse(path).lab_section
     assert lab.received_date == "11/2/2026"
     assert lab.estimated_completion_date == "11/20/2026"
+
+
+@pytest.mark.parametrize("wrap_recipients", [False, True])
+def test_application_form_parser_keeps_recipient_boundaries_in_mixed_control_rows(
+    tmp_path: Path, wrap_recipients: bool,
+) -> None:
+    document = Document()
+    table = document.add_table(rows=1, cols=3)
+    label, recipients, date_label = table.rows[0].cells
+    label.text = "Send copies of test results/reports to:"
+    first = recipients.paragraphs[0]
+    first.add_run("one@")
+    first.add_run("example.org")
+    second = recipients.add_paragraph("two@")
+    inline = OxmlElement("w:sdt")
+    content = OxmlElement("w:sdtContent")
+    content.append(second.add_run("example.org")._r)
+    inline.append(content)
+    second._p.append(inline)
+    second.add_run().add_break()
+    second.add_run("three@example.org")
+    if wrap_recipients:
+        wrapper = _content_control_cell("", "")
+        recipients._tc.addprevious(wrapper)
+        wrapper_content = wrapper.find(qn("w:sdtContent"))
+        wrapper_content.replace(wrapper_content[0], recipients._tc)
+    date_label.text = "Estimated Completion Date:"
+    date_label._tc.addnext(_content_control_cell("", "11/20/2026"))
+    path = tmp_path / "recipients.docx"
+    document.save(path)
+
+    parsed = ApplicationFormParser().parse(path)
+    assert parsed.send_copies_recipients == "one@example.org\ntwo@example.org\nthree@example.org"
+
+
+def test_application_form_parser_ignores_custom_word_date_placeholder(tmp_path: Path) -> None:
+    document = Document()
+    _add_key_value_table(document, [("Requested Testing Completion Date:", "12/31/2026")])
+    # A date in the legacy positional slot must not replace this labeled blank.
+    for value in [
+        "11/2/2026", "Power", "Dongguan", "Formal Report (Internal)", "12/31/2026",
+        "Customer Specific Testing", "Production", "Product Extension", "Scrap",
+        "Yes", "No", "Dongguan", "11/3/2026", "12/9/2026",
+    ]:
+        _add_content_control_paragraph(document, value)
+    table = document.add_table(rows=1, cols=1)
+    table.cell(0, 0).text = "Estimated Completion Date:"
+    placeholder = _content_control_cell("", "2026-12-07")
+    placeholder.find(qn("w:sdtPr")).append(OxmlElement("w:showingPlcHdr"))
+    table.rows[0]._tr.append(placeholder)
+    path = tmp_path / "custom-placeholder.docx"
+    document.save(path)
+
+    parsed = ApplicationFormParser().parse(path)
+    assert parsed.requested_completion_date == "12/31/2026"
+    assert parsed.lab_section.estimated_completion_date is None
 
 
 def test_application_form_parser_uses_readable_copy_for_protected_word_input(
