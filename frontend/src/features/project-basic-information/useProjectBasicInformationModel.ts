@@ -268,12 +268,15 @@ function selectAuthoritativeValues(
   if (!response.latest_confirmed) {
     return response.draft.values;
   }
-  const confirmed = response.latest_confirmed.values;
-  const requestFormat = response.field_suggestions.results_format?.source_value;
-  if (!confirmed.results_format?.trim() && requestFormat) {
-    return { ...confirmed, results_format: requestFormat };
+  const values = { ...response.latest_confirmed.values };
+  const suggestions = response.field_suggestions;
+  if (!values.results_format?.trim() && suggestions.results_format) {
+    values.results_format = suggestions.results_format.source_value;
   }
-  return confirmed;
+  if (values.send_copies_recipients === undefined && suggestions.send_copies_recipients) {
+    values.send_copies_recipients = suggestions.send_copies_recipients.source_value;
+  }
+  return values;
 }
 
 function readonlyAwareErrorMessage(err: unknown, fallback: string): string {

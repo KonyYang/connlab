@@ -44,8 +44,10 @@ LABEL_ALIASES: dict[str, set[str]] = {
         "send copies of test results/reports to",
     },
     "lab": {"lab", "lab performing the tests"},
-    "assigned_personnel": {"assigned personnel", "assigned person", "project leader"},
-    "received_date": {"received date"},
+    "assigned_personnel": {
+        "assigned personnel", "lab personnel assigned", "assigned person", "project leader",
+    },
+    "received_date": {"received date", "date lab received samples"},
     "estimated_completion_date": {"estimated completion date"},
     "sample_condition": {"sample condition"},
 }

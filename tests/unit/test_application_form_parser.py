@@ -85,6 +85,31 @@ def test_application_form_parser_extracts_fields_and_sample_row(tmp_path: Path) 
     assert parsed.samples[0].quantity == "12"
 
 
+def test_application_form_parser_reads_lab_personnel_assigned_from_the_request(tmp_path: Path) -> None:
+    document = Document()
+    _add_key_value_table(document, [("Lab Personnel Assigned:", "Lab Engineer")])
+    path = tmp_path / "request.docx"
+    document.save(path)
+
+    assert ApplicationFormParser().parse(path).lab_section.assigned_personnel == "Lab Engineer"
+
+
+def test_application_form_parser_reads_dates_by_label_from_wrapped_word_cells(tmp_path: Path) -> None:
+    document = Document()
+    table = document.add_table(rows=1, cols=2)
+    received, estimated = table.rows[0].cells
+    received.text = "Date Lab Received Samples:"
+    estimated.text = "Estimated Completion Date:"
+    received._tc.addnext(_content_control_cell("", "11/2/2026"))
+    estimated._tc.addnext(_content_control_cell("", "11/20/2026"))
+    path = tmp_path / "dates.docx"
+    document.save(path)
+
+    lab = ApplicationFormParser().parse(path).lab_section
+    assert lab.received_date == "11/2/2026"
+    assert lab.estimated_completion_date == "11/20/2026"
+
+
 def test_application_form_parser_uses_readable_copy_for_protected_word_input(
     tmp_path: Path,
 ) -> None:

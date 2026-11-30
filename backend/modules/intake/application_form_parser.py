@@ -177,7 +177,14 @@ def _extract_label_values(document) -> dict[str, str]:
         _merge_pair(values, paragraph.text)
     for table in _iter_document_tables(document):
         for row in table.rows:
-            cells = [_clean(cell.text) for cell in row.cells]
+            # Word can wrap an entire value cell in a content control; row.cells omits it.
+            if row._tr.xpath("./w:sdt/w:sdtContent/w:tc"):
+                cells = [
+                    _body_child_text(cell)
+                    for cell in row._tr.xpath("./w:tc | ./w:sdt/w:sdtContent/w:tc")
+                ]
+            else:
+                cells = [_clean(cell.text) for cell in row.cells]
             _merge_table_row(values, cells)
     _merge_content_control_values(values, document)
     return values
@@ -229,7 +236,8 @@ def _set_value(values: dict[str, str], label: str, value: str) -> None:
     key = _canonical_label(label, LABEL_ALIASES)
     cleaned = _clean(value)
     if key and cleaned and not _is_known_label(cleaned):
-        values.setdefault(key, cleaned)
+        # A labeled empty date or dropdown must not inherit another positional control.
+        values.setdefault(key, "" if _is_placeholder_value(cleaned) else cleaned)
 
 
 def _extract_sample_rows(document) -> list[ParsedSampleInfo]:
@@ -628,7 +636,7 @@ def _normalize_label(value: str) -> str:
 
 def _get(values: dict[str, str], key: str) -> str | None:
     """Return a parsed value or None when missing."""
-    return values.get(key)
+    return values.get(key) or None
 
 
 def _is_placeholder_value(value: str) -> bool:
