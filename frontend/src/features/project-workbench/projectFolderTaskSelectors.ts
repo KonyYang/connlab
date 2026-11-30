@@ -7,6 +7,7 @@ import type {
   PublicFolderWorkflowResult,
   RequestMaterialPreview,
 } from "../../api/client";
+import type { ProjectFolderShortcut } from "./ProjectFolderRowHeading";
 import type { WorkbenchVersionStatus } from "./projectWorkbenchVersionSelectors";
 import type { ProjectRuntimeConsoleModel } from "./useProjectRuntimeConsoleModel";
 
@@ -29,7 +30,7 @@ export type ProjectFolderTaskIconName =
 export type ProjectFolderTaskActionTarget =
   | "folder"
   | "project_folder_open"
-  | "public_project_folder_open"
+  | "folder_availability_refresh"
   | "request_material"
   | "fee"
   | "required_forms_generate"
@@ -66,7 +67,7 @@ export type ProjectFolderTaskRow = {
   allowAddOnly?: boolean;
   cancelLabel?: string;
   detailMessages?: string[];
-  showOpenPublicFolder?: boolean;
+  folderShortcut?: ProjectFolderShortcut;
 };
 
 export type ProjectFolderTaskSelectorInput = {
@@ -210,7 +211,21 @@ function deriveWorkflowTask(
     allowAddOnly: needsUpdateConsent && preview?.items.some(item => item.kind === "file" && item.action === "add"),
     cancelLabel: operation === "sync" ? "取消" : "Cancel",
     detailMessages,
-    showOpenPublicFolder: operation === "sync" && Boolean(input.publicFolderWorkflowContext?.public_open_folder_available),
+    folderShortcut: workflowFolderShortcut(operation, input.publicFolderWorkflowContext),
+  };
+}
+
+function workflowFolderShortcut(
+  operation: PublicFolderWorkflowOperationType,
+  context: PublicFolderWorkflowContext | null
+): ProjectFolderShortcut {
+  const closed = operation === "pull" || (operation === "submit" && context?.sync_locked);
+  const labels = { sync: "Open public folder", submit: "Open approval package folder", pull: "Open approved folder" };
+  return {
+    label: labels[operation],
+    location: closed ? "closed" : "open",
+    projectId: context?.project_id,
+    available: Boolean(closed ? context?.public_closed_folder_available : context?.public_open_folder_available),
   };
 }
 

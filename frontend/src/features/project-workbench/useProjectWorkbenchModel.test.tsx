@@ -639,6 +639,22 @@ describe("useProjectWorkbenchModel", () => {
     expect(result.current.publicFolderWorkflowError).toBeNull();
   });
 
+  it("rechecks after a blocked folder view without announcing a folder change", async () => {
+    const {result} = renderHook(() => useProjectWorkbenchModel("project-1"));
+    await waitFor(() => expect(result.current.publicFolderWorkflowContext?.project_id).toBe("project-1"));
+    const onChange = vi.fn();
+    window.addEventListener("connlab:project-folder-changed", onChange);
+    try {
+      await act(() => result.current.onRefreshPublicFolderWorkflowContext("browse_only"));
+      expect(apiMocks.getPublicFolderWorkflowContext).toHaveBeenLastCalledWith("project-1", "browse_only");
+      expect(onChange).not.toHaveBeenCalled();
+      await act(() => result.current.onRefreshPublicFolderWorkflowContext());
+      expect(onChange).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener("connlab:project-folder-changed", onChange);
+    }
+  });
+
   it("refreshes Folder Actions after creating the project folder", async () => {
     apiMocks.getPublicFolderWorkflowContext
       .mockResolvedValueOnce(

@@ -10,9 +10,9 @@ import type { WorkbenchVersionStatus } from "./projectWorkbenchVersionSelectors"
 describe("deriveProjectFolderTasks", () => {
   it("offers opening an existing public folder without requiring a new sync", () => {
     const input = readyInput();
-    expect(deriveProjectFolderTasks(input)[1].showOpenPublicFolder).toBe(false);
+    expect(deriveProjectFolderTasks(input)[1].folderShortcut?.available).toBe(false);
     const context = { ...input.publicFolderWorkflowContext!, public_open_folder_available: true };
-    expect(deriveProjectFolderTasks({ ...input, publicFolderWorkflowContext: context })[1].showOpenPublicFolder).toBe(true);
+    expect(deriveProjectFolderTasks({ ...input, publicFolderWorkflowContext: context })[1].folderShortcut?.available).toBe(true);
   });
   it("shows only the first missing directory on its own operation", () => {
     const first = "Required public directory is missing or not a folder: D:/PublicProject/Open. Check or create it manually.";
@@ -42,7 +42,7 @@ describe("deriveProjectFolderTasks", () => {
       ...input, publicFolderWorkflowContext: { ...input.publicFolderWorkflowContext!, public_open_folder_available: true },
       publicFolderWorkflowResults: { sync: result, submit: null, pull: null },
     });
-    expect(tasks[1].showOpenPublicFolder).toBe(true);
+    expect(tasks[1].folderShortcut?.available).toBe(true);
     expect(tasks[1].detailMessages).toEqual(expect.arrayContaining([
       expect.stringContaining("新增 2"), expect.stringContaining("更新 1"), expect.stringContaining("冲突 1"), expect.stringContaining("d.txt"), expect.stringContaining("archived/e.txt"),
     ]));

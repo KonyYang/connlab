@@ -70,13 +70,18 @@ class ProjectFolderOpenService:
         """Open the project-specific public folder resolved by the workflow."""
         context = self._workflow_service.context(project_id)
         path = context.public_open_path
-        if path is None or not getattr(context, "public_open_folder_available", True):
-            return ProjectFolderOpenResult(
-                project_id=project_id,
-                status="blocked",
-                message="Public project folder is not available yet.",
-                local_official_folder_path=None,
-            )
+        return self._open_public(project_id, path, context.public_open_folder_available, "Public project folder")
+
+    def open_closed_project_folder(self, project_id: str) -> ProjectFolderOpenResult:
+        """Open the verified Closed package for this project."""
+        context = self._workflow_service.context(project_id)
+        return self._open_public(project_id, context.public_closed_path, context.public_closed_folder_available,
+                                 "Approved project folder")
+
+    def _open_public(self, project_id: str, path: Path | None, available: bool,
+                     label: str) -> ProjectFolderOpenResult:
+        if path is None or not available:
+            return ProjectFolderOpenResult(project_id, "blocked", f"{label} is not available yet.", None)
         result = self._gateway.open_directory(path)
         return ProjectFolderOpenResult(
             project_id=project_id,

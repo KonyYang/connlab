@@ -46,6 +46,108 @@ def test_binding_is_committed_before_partial_sync_and_description_change_does_no
         assert client.get(prefix + "/binding/preview").json()["current_path"] == str(destination)
 
 
+def test_browsing_does_not_relink_a_renamed_local_folder(tmp_path, monkeypatch):
+    from hashlib import sha256
+
+    with fixture["prepared"](tmp_path) as (client, sessions, _, public):
+        local = Path(fixture["create"](client)["official_project_folder_path"])
+        prefix = "/api/projects/P1/public-folder-workflow"
+        binding = client.get(prefix + "/binding/preview").json()
+        confirmed = client.post(prefix + "/binding/confirm", json={
+            "candidate_id": "create", "expected_context": binding["expected_context"]})
+        assert confirmed.status_code == 200, confirmed.text
+        parked = local.with_name(local.name + ".qa-parked")
+        local.rename(parked)
+        registered_manifest = parked.parent / ".connlab" / "manifest.json"
+
+        def signatures():
+            with sessions() as session:
+                sqlite = session.connection().connection.driver_connection
+                rows = "\n".join(sqlite.iterdump()).encode("utf-8")
+            return sha256(rows).digest(), sha256(registered_manifest.read_bytes()).digest()
+
+        launched = []
+        monkeypatch.setattr("backend.infrastructure.files.local_folder_open_gateway._windows_startfile",
+                            lambda path: launched.append(Path(path)))
+        initial = signatures()
+        response = client.get(prefix + "/context", params={"browse_only": "true"})
+        assert response.status_code == 200, response.text
+        context = response.json()
+        assert not context["local_official_folder_available"]
+        assert Path(context["local_official_folder_path"]) == local
+        assert context["public_open_folder_available"]
+        assert signatures() == initial
+        for route, expected in (("open-local", "blocked"), ("open-public", "opened"), ("open-closed", "blocked")):
+            response = client.post(f"/api/projects/P1/folder/{route}")
+            assert response.status_code == 200, response.text
+            assert response.json()["status"] == expected
+            assert signatures() == initial
+        assert launched == [public / "Open" / "2026" / local.name]
+        assert parked.is_dir() and not local.exists()
+
+
+def test_only_verified_approval_folder_can_be_opened_before_and_after_submission(tmp_path, monkeypatch):
+    from backend.application.project_folder_open_service import ProjectFolderOpenResult
+    from backend.infrastructure.files.generation_journal import GenerationJournal
+
+    launched = []
+
+    def record_open(self, path):
+        launched.append(path)
+        return ProjectFolderOpenResult("", "opened", "Opened", path)
+
+    monkeypatch.setattr(deps.LocalFolderOpenGateway, "open_directory", record_open)
+    monkeypatch.setattr(deps, "get_official_project_folder_check_service", lambda *_: SimpleNamespace(
+        preview=lambda _: SimpleNamespace(status="complete", blockers=())))
+    with fixture["prepared"](tmp_path) as (client, _, _, public):
+        local = Path(fixture["create"](client)["official_project_folder_path"])
+        (local / "report.docx").write_bytes(b"local original")
+        opened = public / "Open" / "2026" / "DL-2026-09-002A Confirmed name"
+        closed = public / "Closed" / "2026" / opened.name
+        opened.mkdir()
+        closed.mkdir(parents=True)
+        prefix = "/api/projects/P1/public-folder-workflow"
+        browse = "/api/projects/P1/folder/"
+        def ctx():
+            return client.get(prefix + "/context").json()
+
+        assert client.post(browse + "open-closed").json()["status"] == "blocked"
+        binding = client.get(prefix + "/binding/preview").json()
+        selected, = binding["candidates"]
+        result = client.post(prefix + "/binding/confirm", json={
+            "candidate_id": selected["candidate_id"], "expected_context": binding["expected_context"]})
+        assert result.status_code == 200, result.text
+        before = ctx()
+        assert before["public_open_folder_available"] and not before["public_closed_folder_available"]
+        assert client.post(browse + "open-public").json()["status"] == "opened"
+        assert client.post(browse + "open-closed").json()["status"] == "blocked"
+        assert launched == [opened]
+
+        closed.rmdir()
+        sync = client.post(prefix + "/sync/preview").json()
+        synced = client.post(prefix + "/sync/execute", json={
+            "preview_hash": sync["preview_hash"], "confirmed": True, "confirm_directory_creation": True})
+        assert synced.status_code == 200, synced.text
+        submit = client.post(prefix + "/submit/preview").json()
+        submitted = client.post(prefix + "/submit/execute", json={
+            "preview_hash": submit["preview_hash"], "confirmed": True})
+        assert submitted.status_code == 200, submitted.text
+        opened.mkdir()  # An unrelated replacement under Open cannot grant access.
+        after = ctx()
+        assert not after["public_open_folder_available"] and after["public_closed_folder_available"]
+        assert Path(after["public_closed_path"]) == closed
+        assert client.post(browse + "open-public").json()["status"] == "blocked"
+        with GenerationJournal(tmp_path / "data" / "project_folder_generation").lock("P1"):
+            assert client.post(browse + "open-closed", json={"path": str(local)}).json()["status"] == "opened"
+        assert launched == [opened, closed]
+        assert (closed / "report.docx").read_bytes() == (local / "report.docx").read_bytes() == b"local original"
+        closed.rename(closed.with_name("moved aside"))
+        assert not ctx()["public_closed_folder_available"]
+        closed.mkdir()
+        assert client.post(browse + "open-closed").json()["status"] == "blocked"
+        assert launched == [opened, closed]
+
+
 def test_binding_confirmation_cannot_approve_raw_or_stale_path(tmp_path):
     with fixture["prepared"](tmp_path) as (client, sessions, _, public):
         fixture["create"](client)
@@ -90,6 +192,9 @@ def test_submit_restart_recovers_only_proven_closed_directory_metadata(tmp_path,
             retained = json.loads(deps.PublicFolderWorkflowRepository(fresh).get_state("P1").binding_json)
             assert retained["pending_submit"]["target"] == str(closed)
         monkeypatch.setattr(PublicFolderWorkflowRepository, "save_state", original)
+        interrupted = client.get(prefix + "/context").json()
+        assert not interrupted["public_open_folder_available"] and not interrupted["public_closed_folder_available"]
+        assert client.post("/api/projects/P1/folder/open-closed").json()["status"] == "blocked"
         assert client.post(prefix + "/sync/preview").json()["blockers"]
         restarted = client.post(prefix + "/submit/preview").json()
         assert restarted["status"] == "ready", restarted

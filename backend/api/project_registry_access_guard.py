@@ -32,6 +32,7 @@ _BODY_PROJECT_FIELDS = {
 _READ_ONLY_FOLDER_OPENS = {
     "/api/projects/{project_id}/folder/open-local",
     "/api/projects/{project_id}/folder/open-public",
+    "/api/projects/{project_id}/folder/open-closed",
 }
 logger = logging.getLogger(__name__)
 

@@ -17,7 +17,8 @@ import type {
   ProjectTestPlanDraft,
   ProjectOutputStatusSummary,
 } from "../../api/client";
-import { previewTemporaryProjectDelete, fetchOfficialWorkspaceRelocationPreview,
+import { openLocalProjectFolder, openPublicProjectFolder, openClosedProjectFolder,
+  previewTemporaryProjectDelete, fetchOfficialWorkspaceRelocationPreview,
   relocateOfficialWorkspace, getProjectFolderGeneration } from "../../api/client";
 import { AppShell } from "../../components/layout/AppShell";
 import { ProjectWorkbenchLayout } from "./ProjectWorkbenchLayout";
@@ -91,6 +92,51 @@ it("shows the actual legacy completion refresh failure without gating basic crea
   renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true}),legacyWorkspaceCompletion:{operationId:"old-operation",issues:[],error}});
   expect(screen.getByRole("alert").textContent).toContain(error);expect(getProjectFolderCommandButton()).toHaveProperty("disabled",false);expect(screen.queryByRole("button",{name:"Backup and Rebuild"})).toBeNull();
 });
+it.each([
+  { submitted: false, open: true, closed: false, local: true },
+  { submitted: true, open: false, closed: true, local: true },
+  { submitted: true, open: false, closed: false, local: false },
+])("only opens verified row folders (submitted=$submitted, closed=$closed, local=$local)", async ({submitted, open, closed, local}) => {
+  const context = buildRuntimeModel({}).publicFolderWorkflowContext!;
+  const preview = vi.fn();
+  renderWorkbench({
+    activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+    basicWorkspace: basicDirectory({ directoryAvailable: local }),
+    publicFolderWorkflowContext: { ...context, sync_locked: submitted, public_open_folder_available: open,
+      public_closed_folder_available: closed, local_official_folder_available: local },
+    onPreviewPublicFolderWorkflowOperation: preview,
+  });
+  const user = userEvent.setup();
+  for (const [label, enabled] of [
+    ["Open approval package folder", submitted ? closed : open],
+    ["Open approved folder", closed],
+    ["Open project files folder", local],
+  ] as const) {
+    const button = screen.getByRole("button", { name: label });
+    expect(button).toHaveProperty("disabled", !enabled);
+    await user.click(button);
+  }
+  expect(openPublicProjectFolder).toHaveBeenCalledTimes(!submitted && open ? 1 : 0);
+  expect(openClosedProjectFolder).toHaveBeenCalledTimes(closed ? 2 : 0);
+  expect(openLocalProjectFolder).toHaveBeenCalledTimes(local ? 1 : 0);
+  expect(preview).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("reports a vanished folder in the clicked row and refreshes availability", async () => {
+  const context = buildRuntimeModel({}).publicFolderWorkflowContext!;
+  const refresh = vi.fn();
+  renderWorkbench({ publicFolderWorkflowContext: { ...context, sync_locked: true, public_closed_folder_available: true },
+    onRefreshPublicFolderWorkflowContext: refresh });
+  vi.mocked(openClosedProjectFolder).mockResolvedValueOnce({project_id: project.project_id, status: "blocked",
+    message: "The approved folder is unavailable.", local_official_folder_path: null});
+  await userEvent.click(screen.getByRole("button", { name: "Open approved folder" }));
+  const row = within(screen.getByRole("heading", { name: "Approved folder" }).closest("article")!);
+  expect((await row.findByRole("alert")).textContent).toBe("The approved folder is unavailable.");
+  expect(screen.getAllByText("The approved folder is unavailable.")).toHaveLength(1);
+  expect(refresh).toHaveBeenCalledWith("browse_only");
+});
+
 it("keeps old completed generation issues separate from basic folder availability", () => {
  renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true}),officialWorkspaceIssues:[{key:"ir",label:"IR",message:"Old template failure"}]});
  expect(screen.queryByText("Old template failure")).toBeNull();expect(getProjectFolderCommandButton()).toHaveProperty("disabled",false);
@@ -132,6 +178,9 @@ vi.mock("./TestReportDraftButton", () => ({
 }));
 
 vi.mock("../../api/client", () => ({
+  openLocalProjectFolder: vi.fn().mockResolvedValue({status: "opened"}),
+  openPublicProjectFolder: vi.fn().mockResolvedValue({status: "opened"}),
+  openClosedProjectFolder: vi.fn().mockResolvedValue({status: "opened"}),
   previewTemporaryProjectDelete: vi.fn(() => new Promise(() => {})),
   fetchOfficialWorkspaceRelocationPreview: vi.fn().mockResolvedValue({ status: "not_needed" }),
   relocateOfficialWorkspace: vi.fn().mockResolvedValue({ workspace_id: "updated" }),
@@ -159,6 +208,9 @@ function getProjectFolderCommandButton(): HTMLButtonElement {
 }
 
 beforeEach(() => {
+  vi.mocked(openLocalProjectFolder).mockClear();
+  vi.mocked(openPublicProjectFolder).mockClear();
+  vi.mocked(openClosedProjectFolder).mockClear();
   vi.mocked(fetchOfficialWorkspaceRelocationPreview).mockReset().mockResolvedValue({
     status: "not_needed", current_path: null, suggested_path: null, candidate_path: null,
     blockers: [], warnings: [], expected_context: null, actions: [],

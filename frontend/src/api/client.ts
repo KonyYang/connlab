@@ -708,6 +708,7 @@ export type PublicFolderWorkflowContext = {
   local_official_folder_path: string | null;
   local_official_folder_available: boolean;
   public_open_folder_available?: boolean;
+  public_closed_folder_available?: boolean;
   public_open_path: string | null;
   public_closed_path: string | null;
   blockers: string[];
@@ -4135,6 +4136,13 @@ export function openPublicProjectFolder(projectId: string): Promise<ProjectFolde
   );
 }
 
+export function openClosedProjectFolder(projectId: string): Promise<ProjectFolderOpenResponse> {
+  return requestJson<ProjectFolderOpenResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/folder/open-closed`,
+    { method: "POST" }
+  );
+}
+
 export function previewEvidencePlacement(projectId: string): Promise<EvidencePlacementPlan> {
   return requestJson<EvidencePlacementPlan>(
     `/api/projects/${encodeURIComponent(projectId)}/evidence/placement-preview`,
@@ -4644,10 +4652,11 @@ function publicFolderWorkflowPath(
 }
 
 export function getPublicFolderWorkflowContext(
-  projectId: string
+  projectId: string,
+  mode?: "browse_only"
 ): Promise<PublicFolderWorkflowContext> {
   return requestJson<PublicFolderWorkflowContext>(
-    publicFolderWorkflowPath(projectId, "/context"),
+    publicFolderWorkflowPath(projectId, mode === "browse_only" ? "/context?browse_only=true" : "/context"),
     { cache: "no-store" }
   );
 }

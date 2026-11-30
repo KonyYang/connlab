@@ -101,13 +101,18 @@ class PublicFolderBinding:
             raise ValueError(detail) from exc
         return expected
 
-    def verified(self, project_id, paths):
+    def verified(self, project_id, paths, *, browse_location=None):
         state = self.repository.get_state(project_id)
         binding = self._read(state)
         if binding is None:
             if state.sync_locked:
                 raise self._unverified_approval(paths)
             raise ValueError("Choose and confirm the public project folder before syncing.")
+        if browse_location is not None:
+            if binding.get("pending_submit"):
+                raise ValueError("Finish the interrupted approval move before opening the package folder.")
+            if binding["location"] != browse_location:
+                raise ValueError("The saved folder and approval status disagree. Review the public folder association.")
         if binding.get("requires_review"):
             raise ValueError("Imported public folder association requires confirmation on this installation.")
         workspace = self.workspaces.get_by_project(project_id)

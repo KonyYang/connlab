@@ -2141,7 +2141,23 @@ def get_public_folder_workflow_service(
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> PublicFolderWorkflowService:
-    """Build the TASK_346C public folder workflow service."""
+    """Build the workflow with its normal description-rename recovery."""
+    workspaces = _description_aware_workspace_repository(session, settings)
+    return _build_public_folder_workflow_service(session, settings, workspaces)
+
+
+def get_public_folder_context_service(
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    browse_only: bool = False,
+) -> PublicFolderWorkflowService:
+    """Browse saved locations without triggering description-based relocation."""
+    if browse_only:
+        return _build_public_folder_workflow_service(session, settings, ProjectOfficialWorkspaceRepository(session))
+    return get_public_folder_workflow_service(session, settings)
+
+
+def _build_public_folder_workflow_service(session, settings, workspaces) -> PublicFolderWorkflowService:
     resources = ExternalResourceRepository(session)
     project_repository = ProjectRepository(session)
     ltr_repository = LtrRecordRepository(session)
@@ -2154,7 +2170,7 @@ def get_public_folder_workflow_service(
             raise ValueError("Local project folder registration changed; review its association.")
     return PublicFolderWorkflowService(
         project_repository=project_repository,
-        workspace_repository=_description_aware_workspace_repository(session, settings),
+        workspace_repository=workspaces,
         year_resolver=PublicFolderYearResolver(
             project_repository=project_repository,
             ltr_repository=ltr_repository,
@@ -2173,13 +2189,12 @@ def get_public_folder_workflow_service(
 
 
 def get_project_folder_open_service(
-    workflow_service: PublicFolderWorkflowService = Depends(
-        get_public_folder_workflow_service
-    ),
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> ProjectFolderOpenService:
-    """Build the non-mutating local project-folder open service."""
+    """Opening a folder must never repair or relink its saved registration."""
     return ProjectFolderOpenService(
-        workflow_service=workflow_service,
+        workflow_service=get_public_folder_context_service(session, settings, browse_only=True),
         gateway=LocalFolderOpenGateway(),
     )
 

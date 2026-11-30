@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.api.dependencies import get_public_folder_workflow_service, get_session, get_settings
+from backend.api.dependencies import (
+    get_public_folder_context_service,
+    get_public_folder_workflow_service,
+    get_session,
+    get_settings,
+)
 from backend.api.main import app
 from backend.application.public_folder_workflow_service import (
     PublicFolderWorkflowConflictError,
@@ -136,7 +141,7 @@ def test_public_folder_workflow_auto_sync_api_returns_persisted_state() -> None:
 
 def test_public_folder_workflow_context_api_returns_local_folder_availability() -> None:
     service = _FakeService()
-    app.dependency_overrides[get_public_folder_workflow_service] = lambda: service
+    app.dependency_overrides[get_public_folder_context_service] = lambda: service
     try:
         response = TestClient(app).get("/api/projects/P1/public-folder-workflow/context")
     finally:
