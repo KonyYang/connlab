@@ -989,11 +989,11 @@
     },
     "TASK_PUBLIC_DIRECTORY_SYNC_20261129": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-20261129",
       "branch": "codex/public-sync-20261129",
       "resources": [],
-      "integrated_head": "5c1d8cb671da02a7b0ce5e23ce4c2169e5506e1c",
+      "integrated_head": "f4bda154336a724c29204d8337476a4f1d0fb3a6",
       "task": {
         "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
         "summary": "Manually sync new project files and back up confirmed local-only updates",
@@ -1032,7 +1032,7 @@
         ],
         "activation_head": "ccd1152ad559f3563a89a1d704499ee2392e91b5",
         "started_at": "2026-11-29T13:48:22.531164Z",
-        "updated_at": "2026-11-30T05:01:27.030552Z",
+        "updated_at": "2026-11-30T05:02:21.803604Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1042,7 +1042,89 @@
           "summary": "User requests three additional view-folder icons for Approval package, Approved folder and Encrypt project files, enabled for existing targets.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PUBLIC_DIRECTORY_SYNC_20261129",
+          "subject": "51cc91b6f804920643d134a70dc79670ad050ed4",
+          "scope_ok": true,
+          "summary": "Approval package, Approved folder and Encrypt project files have right-aligned folder actions. Resolution, availability checks and retries validate the exact Open, Closed or official local directory without changing files or business state.",
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/api/project_registry_access_guard.py",
+            "backend/api/routes_folder.py",
+            "backend/api/routes_public_folder_workflow.py",
+            "backend/application/project_folder_open_service.py",
+            "backend/application/public_folder_binding.py",
+            "backend/application/public_folder_workflow_service.py",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
+            "frontend/src/features/project-workbench/ProjectFolderRowHeading.tsx",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchActiveMatrixWorkspace.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+            "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
+            "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
+            "frontend/src/workbench.css",
+            "tests/integration/test_project_file_generation_api.py",
+            "tests/integration/test_public_folder_binding_api.py",
+            "tests/integration/test_public_folder_workflow_api.py",
+            "tests/unit/test_project_folder_open_service.py",
+            "tests/unit/test_public_folder_workflow_service.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "11 backend suites, 116 tests passed on this commit"
+            },
+            {
+              "status": "passed",
+              "name": "7 frontend suites, 166 tests passed on this commit"
+            },
+            {
+              "status": "passed",
+              "name": "Production frontend build succeeded"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 625 and 1280 px, real API and independent data, 22 checks: 12 correct launcher paths and 10 expected blocks, zero file, folder identity or business data changes. OS launch recorded."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "summary": "Mapped each row to its authorized project location and specified read-only, stale-location and responsive behavior.",
+              "status": "passed"
+            },
+            "developer": {
+              "summary": "Implemented folder actions and read-only resolution. Corrected the rename side effect found on the first isolated acceptance run.",
+              "status": "passed"
+            },
+            "reviewer": {
+              "summary": "Independent review passed on exact implementation 51cc91b6.",
+              "status": "passed"
+            },
+            "qa": {
+              "summary": "Independent final acceptance and retained initial reproduction at retained_archives/public-sync-20261129/folder-open-actions-20261130/QA-51cc91b6.md.",
+              "status": "passed"
+            },
+            "integrator": {
+              "summary": "Verified the clean task commit and ancestry, exact 25-file scope, primary board-only divergence, disjoint peer scope and final isolated evidence before the guarded local merge.",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "51cc91b6f804920643d134a70dc79670ad050ed4",
+            "primary_before": "bd65b0efdd3c8db5c60627fc8114cf85bd274ea7",
+            "integrated_head": "f4bda154336a724c29204d8337476a4f1d0fb3a6",
+            "recovered": false
+          }
+        }
       }
     }
   }
