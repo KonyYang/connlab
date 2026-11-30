@@ -4033,24 +4033,29 @@
   min-width: 0;
 }
 
-.runtime-console-folder-operation.is-public-sync {
+.runtime-console-folder-operation.has-folder-shortcut,
+.project-file-encryption-action.has-folder-shortcut {
   grid-template-columns: auto minmax(0, 1fr);
 }
 
-.is-public-sync .runtime-console-folder-operation-title {
-  flex-wrap: wrap;
+.has-folder-shortcut .runtime-console-folder-operation-title > button {
+  margin-left: auto;
 }
 
-.is-public-sync .runtime-console-folder-operation-controls {
+.has-folder-shortcut .project-folder-open-error {
+  color: var(--color-danger);
+}
+
+.has-folder-shortcut .runtime-console-folder-operation-controls {
   grid-column: 2;
   justify-content: flex-start;
 }
 
-.is-public-sync .runtime-console-folder-operation-controls:empty {
+.has-folder-shortcut .runtime-console-folder-operation-controls:empty {
   display: none;
 }
 
-.is-public-sync .runtime-console-folder-operation-details {
+.has-folder-shortcut .runtime-console-folder-operation-details {
   overflow-wrap: anywhere;
 }
 

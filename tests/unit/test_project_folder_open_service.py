@@ -80,7 +80,7 @@ def test_project_folder_open_service_blocks_without_local_path():
 def test_public_folder_open_uses_only_backend_resolved_path(tmp_path):
     public_folder = tmp_path / "Open" / "2026" / "project"
     public_folder.mkdir(parents=True)
-    workflow = FakeWorkflowService(SimpleNamespace(public_open_path=public_folder))
+    workflow = FakeWorkflowService(SimpleNamespace(public_open_path=public_folder, public_open_folder_available=True))
     gateway = FakeOpenGateway()
     result = ProjectFolderOpenService(workflow_service=workflow, gateway=gateway).open_public_project_folder("project-1")
     assert result.status == "opened"
@@ -90,7 +90,7 @@ def test_public_folder_open_uses_only_backend_resolved_path(tmp_path):
 
 def test_public_folder_open_blocks_without_resolved_path():
     gateway = FakeOpenGateway()
-    workflow = FakeWorkflowService(SimpleNamespace(public_open_path=None))
+    workflow = FakeWorkflowService(SimpleNamespace(public_open_path=None, public_open_folder_available=False))
     result = ProjectFolderOpenService(workflow_service=workflow, gateway=gateway).open_public_project_folder("project-1")
     assert result.status == "blocked"
     assert gateway.opened == []

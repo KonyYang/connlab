@@ -5,15 +5,20 @@ import {
   type ProjectFileEncryptionPreview,
   type ProjectFileEncryptionResult,
 } from "../../api/client";
+import { ProjectFolderRowHeading } from "./ProjectFolderRowHeading";
 import { UiIcon } from "../../components/common/UiIcon";
 
 export function ProjectFileEncryptionAction({
   projectId,
   available,
+  folderAvailable,
+  onFolderUnavailable,
   readonlyReason,
 }: {
   projectId: string;
   available: boolean;
+  folderAvailable?: boolean;
+  onFolderUnavailable?: () => void;
   readonlyReason?: string;
 }): ReactElement {
   const [preview, setPreview] = useState<ProjectFileEncryptionPreview | null>(null);
@@ -76,14 +81,14 @@ export function ProjectFileEncryptionAction({
 
   return (
     <>
-      <article className="project-file-encryption-action">
+      <article className="project-file-encryption-action has-folder-shortcut">
         <span className="runtime-console-folder-operation-icon" aria-hidden="true">
           <UiIcon name="file" />
         </span>
         <div className="runtime-console-folder-operation-copy">
-          <div className="runtime-console-folder-operation-title">
-            <h3>Encrypt project files</h3>
-          </div>
+          <ProjectFolderRowHeading title="Encrypt project files" shortcut={{
+            label: "Open project files folder", projectId, location: "local", available: Boolean(folderAvailable),
+          }} onUnavailable={() => onFolderUnavailable?.()} />
           <p>Protect supported current-layer Office files with controlled project passwords.</p>
           <small>Subfolders and macro-enabled files are never processed.</small>
           {result ? (

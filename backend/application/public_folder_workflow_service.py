@@ -271,6 +271,7 @@ class PublicFolderWorkflowContext:
     warnings: tuple[str, ...]
     local_official_folder_available: bool = False
     public_open_folder_available: bool = False
+    public_closed_folder_available: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -372,15 +373,11 @@ class PublicFolderWorkflowService:
         blockers = list(year.blockers)
         warnings = list(year.warnings)
         path_issues = []
-        paths = self._resolve_paths(workspace, year, path_issues, check_open=False, check_closed=False)
+        location = "closed" if state.sync_locked else "open"
+        paths = self._resolve_paths(workspace, year, path_issues, state=state, check_open=False,
+                                    check_closed=False, browse_location=location)
         (warnings if paths else blockers).extend(path_issues)
-        public_available = False
-        if paths:
-            try:
-                trusted = self.bindings.verified(project_id, paths)
-                public_available = not state.sync_locked and trusted.public_open_path.is_dir()
-            except (ValueError, OSError):
-                pass
+        can_browse = bool(paths and state.binding_json and not path_issues)
         local_official_folder_path = workspace.official_folder_path if workspace else None
         return PublicFolderWorkflowContext(
             project_id=project_id,
@@ -398,7 +395,8 @@ class PublicFolderWorkflowService:
             blockers=tuple(blockers),
             warnings=tuple(warnings),
             local_official_folder_available=self._workspace_available(workspace),
-            public_open_folder_available=public_available,
+            public_open_folder_available=can_browse and location == "open",
+            public_closed_folder_available=can_browse and location == "closed",
         )
 
     def set_auto_sync(
@@ -862,7 +860,8 @@ class PublicFolderWorkflowService:
             blockers.append("Sync is locked after Submit.")
         if operation_type == "sync" and state.binding_json and self.bindings._read(state).get("pending_submit"):
             blockers.append("Finish the interrupted approval Submit before syncing.")
-        paths = self._resolve_paths(workspace, year, blockers, check_open=operation_type != "pull", check_closed=operation_type != "sync")
+        paths = self._resolve_paths(workspace, year, blockers, state=state,
+                                    check_open=operation_type != "pull", check_closed=operation_type != "sync")
         if paths:
             required_year = paths.open_year_path if operation_type == "sync" else paths.closed_year_path
             for directory in (required_year.parent, required_year):
@@ -1050,8 +1049,10 @@ class PublicFolderWorkflowService:
         year: PublicFolderYearResolution,
         blockers: list[str],
         *,
+        state: PublicFolderWorkflowState,
         check_open: bool,
         check_closed: bool,
+        browse_location: str | None = None,
     ) -> PublicFolderPaths | None:
         if workspace is None:
             return None
@@ -1063,7 +1064,6 @@ class PublicFolderWorkflowService:
                 check_open=check_open,
                 check_closed=check_closed,
             )
-            state = self._repository.get_state(workspace.project_id)
             if not state.binding_json and not state.sync_locked:
                 if check_open:
                     reviewed = self.bindings.preview(workspace.project_id)
@@ -1073,7 +1073,7 @@ class PublicFolderWorkflowService:
                             or reviewed["candidates"][0]["path"] != str(paths.public_open_path))):
                         blockers.append("Choose and confirm the existing public project folder before syncing.")
                 return paths
-            return self.bindings.verified(workspace.project_id, paths)
+            return self.bindings.verified(workspace.project_id, paths, browse_location=browse_location)
         except (PublicFolderPathError, ValueError, OSError) as exc:
             blockers.append(str(exc))
             if not check_open and not check_closed and "paths" in locals():

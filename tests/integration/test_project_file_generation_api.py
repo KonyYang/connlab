@@ -45,10 +45,12 @@ def test_new_operation_fences_retained_writers_even_without_live_worker(tmp_path
         app.dependency_overrides.clear()
 
 
-@pytest.mark.parametrize("suffix", ["open-local", "open-public"])
+@pytest.mark.parametrize(("suffix", "folder"), [
+    ("open-local", "local"), ("open-public", "public"), ("open-closed", "approved"),
+])
 @pytest.mark.parametrize("live_lock", [False, True])
 @pytest.mark.parametrize("registry_state", ["active", "trash"])
-def test_folder_open_during_generation_preserves_registry_access_without_explorer(tmp_path, suffix, live_lock, registry_state):
+def test_folder_open_during_generation_preserves_registry_access_without_explorer(tmp_path, suffix, folder, live_lock, registry_state):
     from contextlib import nullcontext
     from types import SimpleNamespace
     from sqlalchemy import create_engine
@@ -78,7 +80,11 @@ def test_folder_open_during_generation_preserves_registry_access_without_explore
     def open_directory(path):
         opened.append(path)
         return ProjectFolderOpenResult("p1", "opened", "Opened", path)
-    context = SimpleNamespace(local_official_folder_path=tmp_path / "local", public_open_path=tmp_path / "public")
+    context = SimpleNamespace(
+        local_official_folder_path=tmp_path / "local", local_official_folder_available=True,
+        public_open_path=tmp_path / "public", public_open_folder_available=True,
+        public_closed_path=tmp_path / "approved", public_closed_folder_available=True,
+    )
     service = ProjectFolderOpenService(workflow_service=SimpleNamespace(context=lambda _: context),
         gateway=SimpleNamespace(open_directory=open_directory))
     app.dependency_overrides[deps.get_settings] = lambda: settings
@@ -90,7 +96,7 @@ def test_folder_open_during_generation_preserves_registry_access_without_explore
             response = TestClient(app).post(f"/api/projects/p1/folder/{suffix}")
         if registry_state == "active":
             assert response.status_code == 200, response.text
-            assert opened == [tmp_path / ("local" if suffix == "open-local" else "public")]
+            assert opened == [tmp_path / folder]
         else:
             assert response.status_code == 409, response.text
             assert response.json()["detail"]["code"] == "project_registry_read_only"

@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { useTopBarActionsRoot } from "../../components/layout/TopBarActionsContext";
 import {
   deleteTemporaryProject,
-  openPublicProjectFolder,
   previewTemporaryProjectDelete,
   type PublicFolderWorkflowOperationType,
   type ProjectCloseReasonCategory,
@@ -75,7 +74,6 @@ export function ProjectWorkbenchLayout({
   const [showBasicFolderReview, setShowBasicFolderReview] = useState(false);
   const [resolutionProject, setResolutionProject] = useState<string | null>(null);
   const [showRegistration, setShowRegistration] = useState(false);
-  const [publicFolderOpenError, setPublicFolderOpenError] = useState<string | null>(null);
   const [recoveryPreviewCheckedProject, setRecoveryPreviewCheckedProject] = useState<string | null>(null);
   const topBarActionsRoot = useTopBarActionsRoot();
 
@@ -197,20 +195,21 @@ export function ProjectWorkbenchLayout({
     lifecycleReadonlyView,
     { hasRegisteredProject: Boolean(projectNumber) }
   );
+  const currentFolderContext = publicFolderWorkflowContext?.project_id === project.project_id ? publicFolderWorkflowContext : null;
   const projectFolderWorkflowTasks = deriveProjectFolderTasks({
     folderReady: effectiveFolderReady,
     matrixAuthorityReady: Boolean(projectNumber) && activeMatrixAuthorityReady,
     officialFolderCheckPreview,
     requestMaterialPreview,
     requestMaterialError,
-    publicFolderWorkflowContext,
+    publicFolderWorkflowContext: currentFolderContext,
     publicFolderWorkflowContextLoading,
     publicFolderWorkflowContextError,
     publicFolderWorkflowPreviews,
     publicFolderWorkflowResults,
     publicFolderWorkflowBusyOperation,
     publicFolderWorkflowConfirmingOperation,
-    publicFolderWorkflowError: publicFolderOpenError ?? publicFolderWorkflowError,
+    publicFolderWorkflowError,
     publicFolderWorkflowMessage,
     requiredFormsPreview,
     requiredFormsError,
@@ -384,16 +383,8 @@ export function ProjectWorkbenchLayout({
       void onOpenLocalProjectFolder();
       return;
     }
-    if (actionTarget === "public_project_folder_open") {
-      setPublicFolderOpenError(null);
-      const targetProjectId = project.project_id;
-      void openPublicProjectFolder(targetProjectId).then((result) => {
-        if (currentFolderProject.current !== targetProjectId) return;
-        if (result.status !== "opened") setPublicFolderOpenError(result.message);
-      }).catch((error: unknown) => {
-        if (currentFolderProject.current !== targetProjectId) return;
-        setPublicFolderOpenError(error instanceof Error ? error.message : "Could not open the public folder.");
-      });
+    if (actionTarget === "folder_availability_refresh") {
+      void runtimeModel.onRefreshPublicFolderWorkflowContext();
       return;
     }
     if (actionTarget === "request_material") {
@@ -475,7 +466,6 @@ export function ProjectWorkbenchLayout({
     setShowBasicFolderReview(false);
     setResolutionProject(null);
     setFilesDialogProject(null);
-    setPublicFolderOpenError(null);
     setShowRegistration(false);
   }, [project.project_id]);
 
@@ -608,6 +598,7 @@ export function ProjectWorkbenchLayout({
           <>
             <ProjectWorkbenchActiveMatrixWorkspace
               effectiveFolderReady={effectiveFolderReady}
+              localFolderAvailable={Boolean(currentFolderContext?.local_official_folder_available)}
               officialWorkspaceStatus={officialWorkspacePreview?.status}
               onProjectFolderTaskAction={handleProjectFolderTaskAction}
               onProjectFolderTaskConfirm={handleProjectFolderTaskConfirm}

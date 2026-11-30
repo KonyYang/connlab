@@ -5,6 +5,7 @@ import type {
   PublicDriveUploadPreview,
   RequestMaterialPreview,
 } from "../../api/client";
+import { ProjectFolderRowHeading } from "./ProjectFolderRowHeading";
 import { UiIcon } from "../../components/common/UiIcon";
 import {
   PUBLIC_FOLDER_SYNC_LABEL,
@@ -160,7 +161,7 @@ function FolderOperation({
   }
 
   return (
-    <article className={task.operation === "sync" ? "runtime-console-folder-operation is-public-sync" : "runtime-console-folder-operation"}>
+    <article className={task.folderShortcut ? "runtime-console-folder-operation has-folder-shortcut" : "runtime-console-folder-operation"}>
       {task.actionLabel ? (
         <button
           className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
@@ -180,22 +181,8 @@ function FolderOperation({
         </span>
       )}
       <div className="runtime-console-folder-operation-copy">
-        <div className="runtime-console-folder-operation-title">
-          <h3>{task.title}</h3>
-          {task.operation === "sync" ? (
-            <button
-              className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
-              style={{ marginLeft: "auto" }}
-              type="button"
-              aria-label="Open public folder"
-              title="Open public folder"
-              disabled={!task.showOpenPublicFolder}
-              onClick={() => onTaskAction?.("public_project_folder_open")}
-            >
-              <UiIcon name="folder" />
-            </button>
-          ) : null}
-        </div>
+        <ProjectFolderRowHeading title={task.title} shortcut={task.folderShortcut}
+          onUnavailable={() => onTaskAction?.("folder_availability_refresh")} />
         {task.summary ? <p>{task.summary}</p> : null}
         {task.context ? <small>{task.context}</small> : null}
         {task.detailMessages && task.detailMessages.length > 0 ? (

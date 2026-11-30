@@ -956,6 +956,9 @@ def test_legacy_approved_package_only_read_after_proven_layout_rename(tmp_path, 
         previous.mkdir(parents=True)
         (previous / "approved.txt").write_bytes(b"other")
     choices = service.binding_preview("P1")
+    context = service.context("P1")
+    assert context.public_closed_folder_available is (not original_still_exists)
+    assert not context.public_open_folder_available
     if original_still_exists:
         assert choices["status"] == "blocked"
         assert any(str(previous) in msg and str(current) in msg for msg in choices["blockers"])
@@ -999,6 +1002,7 @@ def test_submitted_legacy_project_without_an_identity_never_adopts_a_matching_cl
     repository.save_state(replace(repository.get_state("P1"), sync_locked=True, submitted_at="2026-01-01"))
     preview = service.preview_pull("P1")
     assert preview.status == "blocked"
+    assert not service.context("P1").public_closed_folder_available
     legacy = paths["public"] / "Closed projects" / "2026" / current.name
     assert any(str(legacy) in reason and str(current) in reason for reason in preview.blockers)
     assert (current / "report.docx").read_bytes() == b"unverified"

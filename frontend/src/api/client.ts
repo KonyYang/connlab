@@ -708,6 +708,7 @@ export type PublicFolderWorkflowContext = {
   local_official_folder_path: string | null;
   local_official_folder_available: boolean;
   public_open_folder_available?: boolean;
+  public_closed_folder_available?: boolean;
   public_open_path: string | null;
   public_closed_path: string | null;
   blockers: string[];
@@ -4131,6 +4132,13 @@ export function openLocalProjectFolder(
 export function openPublicProjectFolder(projectId: string): Promise<ProjectFolderOpenResponse> {
   return requestJson<ProjectFolderOpenResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/folder/open-public`,
+    { method: "POST" }
+  );
+}
+
+export function openClosedProjectFolder(projectId: string): Promise<ProjectFolderOpenResponse> {
+  return requestJson<ProjectFolderOpenResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/folder/open-closed`,
     { method: "POST" }
   );
 }

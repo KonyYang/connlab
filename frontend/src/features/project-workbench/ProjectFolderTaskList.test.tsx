@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectFolderActionsSurface, ProjectFolderTaskList } from "./ProjectFolderTaskList";
+import * as api from "../../api/client";
 import type {
   ProjectFolderTaskActionTarget,
   ProjectFolderTaskKey,
@@ -11,7 +12,12 @@ import type {
 describe("ProjectFolderTaskList", () => {
   it("opens the public folder from a completed sync", async () => {
     const onTaskAction = vi.fn();
-    render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], showOpenPublicFolder: true }]} onTaskAction={onTaskAction} />);
+    const open = vi.spyOn(api, "openPublicProjectFolder").mockResolvedValue({
+      project_id: "P1", status: "opened", message: "", local_official_folder_path: null,
+    });
+    render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], folderShortcut: {
+      label: "Open public folder", location: "open", available: true, projectId: "P1",
+    } }]} onTaskAction={onTaskAction} />);
     const button = screen.getByRole("button", { name: "Open public folder" });
     expect(button.getAttribute("title")).toBe("Open public folder");
     const sync = screen.getByRole("button", { name: "同步到公共目录" });
@@ -19,10 +25,14 @@ describe("ProjectFolderTaskList", () => {
     expect(sync.textContent).toBe("");
     expect(sync.querySelector("svg")).toBeTruthy();
     await userEvent.setup().click(button);
-    expect(onTaskAction).toHaveBeenCalledWith("public_project_folder_open");
+    expect(open).toHaveBeenCalledWith("P1");
+    expect(onTaskAction).not.toHaveBeenCalled();
+    open.mockRestore();
   });
   it("disables the public folder icon when the folder is unavailable", () => {
-    render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], showOpenPublicFolder: false }]} />);
+    render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], folderShortcut: {
+      label: "Open public folder", location: "open", available: false, projectId: "P1",
+    } }]} />);
     expect((screen.getByRole("button", { name: "Open public folder" }) as HTMLButtonElement).disabled).toBe(true);
   });
   it("shows a missing directory once and retries through the sync action", async () => {
