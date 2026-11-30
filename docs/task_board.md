@@ -1039,6 +1039,7 @@
           "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
           "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
           "tests/unit/test_application_form_parser.py",
+          "tests/unit/test_application_form_word_targets.py",
           "tests/unit/test_project_application_form_write_back_service.py",
           "tests/unit/test_project_basic_information_service.py",
           "tests/unit/test_word_document_section2_write_gateway.py"
@@ -1048,7 +1049,7 @@
         ],
         "activation_head": "29bc689b800fb14901e4cca8674357603f104829",
         "started_at": "2026-11-30T10:57:59.500588Z",
-        "updated_at": "2026-11-30T11:08:17.719059Z",
+        "updated_at": "2026-11-30T11:14:37.187617Z",
         "checkpoint": null,
         "report": null
       }
