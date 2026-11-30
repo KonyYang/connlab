@@ -971,11 +971,11 @@
   "tasks": {
     "TASK_GENERATE_FILES_PREVIEW_20261130": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
       "branch": "codex/generate-files-preview-20261130",
       "resources": [],
-      "integrated_head": "1e229c6ba820c3cb4c26b6bbf2d384017c356af9",
+      "integrated_head": "5b0dda3717af9e11554e2ef92761688c12f9eae8",
       "task": {
         "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
         "summary": "Check project files before opening the selection dialog",
@@ -988,7 +988,7 @@
         "risk_reasons": [],
         "activation_head": "d4eb3061323ecbe367f62c4d88477780fe24f2b6",
         "started_at": "2026-11-30T13:20:02.458932Z",
-        "updated_at": "2026-11-30T15:16:49.576113Z",
+        "updated_at": "2026-11-30T15:18:38.952920Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -998,7 +998,61 @@
           "summary": "Restore the original Generate project files dialog for further design discussion; retain the previously approved preflight",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
+          "subject": "a0ce3d0917fade8456dbae8b6fec3a50c8e3e568",
+          "summary": "Restore the original Generate project files dialog from before the two design revisions. Keep the independently approved preflight and retry behavior.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFileChoices.tsx",
+            "frontend/src/features/project-workbench/ProjectFileResult.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesAction.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/projectFilePresentation.ts",
+            "frontend/src/features/project-workbench/useProjectFiles.ts"
+          ],
+          "validation": [
+            {
+              "name": "Full frontend tree identical to 6ab65a2b; no backend changes",
+              "status": "passed"
+            },
+            {
+              "name": "322 workbench regression tests and TypeScript/Vite build",
+              "status": "passed"
+            },
+            {
+              "name": "Isolated Edge at 785 and 390 px, original file list with batch summary and backup confirmation; 9 checks per width",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "note": "Restored only nine reviewed paths as a new commit, without altering prior commits."
+            },
+            "reviewer": {
+              "status": "passed",
+              "note": "Independent comparison matched screenshot to the pre-design baseline; exact frontend identity and clean diff checks succeeded."
+            },
+            "qa": {
+              "status": "passed",
+              "note": "Independent Edge fixture verified both widths, preflight, default skip, backup authorization, and batch summary with the checklist. Screenshots in retained_archives/generate-files-preview-20261130/original-dialog."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "a0ce3d0917fade8456dbae8b6fec3a50c8e3e568",
+            "primary_before": "8c10e45a98beb897c5a01c87df876aa7e433eb60",
+            "integrated_head": "5b0dda3717af9e11554e2ef92761688c12f9eae8",
+            "recovered": false
+          }
+        }
       }
     }
   }
