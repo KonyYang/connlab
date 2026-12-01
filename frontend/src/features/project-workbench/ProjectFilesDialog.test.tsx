@@ -83,6 +83,50 @@ describe("checking files from the workbench", () => {
 });
 
 describe("project file review", () => {
+ it("shows refresh guidance only beside a file that needs a fix", async () => {
+  const initial = preview();
+  initial.items.push(
+    {...readyItem("application_form","Application Form"),status:"exists",source_token:null,default_action:"skip",
+      message:"Restore the original Word request, then choose Refresh files."},
+    {...readyItem("llcr_record","LLCR Record"),status:"not_applicable",source_token:null,default_action:"skip",
+      message:"The confirmed Matrix has no LLCR steps."},
+  );
+  previewMock.mockResolvedValue({...initial,items:initial.items.map(item =>
+    item.key === "test_record" ? readyItem("test_record","Test Record") : item)});
+  render(<ProjectFilesDialog projectId="p1" initialPreview={initial} onClose={vi.fn()} />);
+
+  expect(screen.queryByText(/Select the files you need/i)).toBeNull();
+  expect(screen.getByRole("checkbox", {name:"Test Record",
+    description:/Action needed Confirm the Matrix before generating this file\. After correcting this, choose Refresh files\./i}))
+    .toHaveProperty("disabled",true);
+  expect(screen.getByRole("checkbox", {name:"Application Form",
+    description:/^Existing file · cannot update Restore the original Word request, then choose Refresh files\.$/i})).toBeTruthy();
+  for (const name of ["Fee Form", "Customer Feedback Form", "LLCR Record"]) {
+    expect(screen.queryByRole("checkbox", {name,description:/Refresh files/i})).toBeNull();
+  }
+
+  await userEvent.click(screen.getByRole("button", {name:"Refresh files"}));
+  expect(await screen.findByRole("checkbox", {name:"Test Record",description:"Ready to generate"}))
+    .toHaveProperty("disabled",false);
+  expect(screen.queryByRole("checkbox", {name:"Test Record",description:/Refresh files/i})).toBeNull();
+ });
+
+ it("shows current availability after a completed batch rechecks a missing condition", async () => {
+  const receipt = operation({status:"completed",outcome:"partial",items:[
+    {key:"fee_form",label:"Fee Form",status:"needs_input",action:"generate_missing",outcome:null,
+      target_path:"Fee/Fee.xlsx",message:"Restore the template, then choose Refresh files."},
+  ]});
+  startMock.mockResolvedValue(receipt);
+  previewMock.mockResolvedValue({...preview(),operation:receipt});
+  render(<ProjectFilesDialog projectId="p1" initialPreview={preview()} onClose={vi.fn()} />);
+
+  await userEvent.click(screen.getByRole("button", {name:"Generate selected files"}));
+  expect(await screen.findByText("1 need input")).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole("checkbox", {name:"Fee Form",description:"Ready to generate"}))
+    .toHaveProperty("disabled",false));
+  expect(screen.queryByText(/Restore the template/)).toBeNull();
+ });
+
  it("shows only three generated and five skipped in the summary, with each file's result in its original row", async () => {
   const first = preview();
   first.items = [

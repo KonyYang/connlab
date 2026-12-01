@@ -44,7 +44,6 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   }
   return <ProjectManagementDialog title="Generate project files" onCancel={onClose} className="project-files-dialog">
     <div className="project-files-body">
-      <p className="project-management-help">Select the files you need. You can generate the available files now. After correcting a missing input, choose Refresh files.</p>
       {loading ? <p role="status">Checking files…</p> : null}
       {model.error ? <p role="alert">{model.error}</p> : null}
       {readonly ? <p role="alert">This project is read-only. File generation is unavailable.</p> : null}
@@ -62,9 +61,15 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const unavailable = locked || !canSelect;
           const location = relativeLocation(item.target_path);
           const stateId = `file-state-${item.key}`;
-          const result = batch?.items.find(file => file.key === item.key && file.action !== "skip");
+          // Once rechecked, current file conditions replace the batch's missing-input notice.
+          const result = batch?.items.find(file => file.key === item.key && file.action !== "skip" &&
+            !(checkedAfterBatch && file.status === "needs_input"));
           const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
           const guidance = !canSelect && item.message ? safeMessage(item.message) : null;
+          const needsInput = item.status !== "not_applicable" &&
+            (!canSelect || result?.status === "needs_input");
+          const showRefreshHint = preview.status === "ready" && !readonly && needsInput &&
+            ![state.message, guidance].some(message => message && /\bRefresh files\b/i.test(message));
           return <section className="project-files-row" key={item.key}>
             <label className="project-files-choice"><input type="checkbox" aria-label={item.label} aria-describedby={stateId} checked={action !== "skip" && !(locked && state.tone === "success")} disabled={unavailable}
               onChange={event => change(item.key, event.target.checked ? item.status === "exists" ? "replace_with_backup" : "generate_missing" : "skip")} />
@@ -75,6 +80,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
               </strong>
               {state.message && <p>{state.message}</p>}
               {guidance && guidance !== state.message && <p>{guidance}</p>}
+              {showRefreshHint && <p>After correcting this, choose Refresh files.</p>}
               {item.warnings.map((warning, index) => <p key={index}>{safeMessage(warning)}</p>)}
             </div>
               {item.application_fields && Object.keys(item.application_fields).length > 0 ? <details>
