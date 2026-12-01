@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
+    "task_id": "TASK_MANAGED_PROJECT_FILE_TEMPLATES_20261201",
     "tier": "standard",
-    "subject": "4ce31f7ea68fbe5a0710d58a214e8bd057eaff76",
-    "summary": "Check project files before opening the selection dialog",
+    "subject": "b6a3f5f7146548ea91bb9ffa8d31e525b23fef64",
+    "summary": "Use the registered managed Template folder for project document and workbook generation",
     "disposition": "completed",
-    "decision_ref": "user-20261201-local-close-generate-files",
-    "closed_at": "2026-11-30T22:50:13.106091Z"
+    "decision_ref": "User approved local template task closure and Explorer foreground repair without publication.",
+    "closed_at": "2026-12-01T05:04:09.569767Z"
   },
   "retained_history": [
     {
@@ -975,6 +975,15 @@
       "disposition": "completed",
       "decision_ref": "User requested local close of verified internal report REQUESTOR email task only, 2026-11-30",
       "closed_at": "2026-11-30T11:38:34.454290Z"
+    },
+    {
+      "task_id": "TASK_GENERATE_FILES_PREVIEW_20261130",
+      "tier": "standard",
+      "subject": "4ce31f7ea68fbe5a0710d58a214e8bd057eaff76",
+      "summary": "Check project files before opening the selection dialog",
+      "disposition": "completed",
+      "decision_ref": "user-20261201-local-close-generate-files",
+      "closed_at": "2026-11-30T22:50:13.106091Z"
     }
   ],
   "tasks": {
@@ -1048,123 +1057,30 @@
         }
       }
     },
-    "TASK_MANAGED_PROJECT_FILE_TEMPLATES_20261201": {
+    "TASK_EXPLORER_FOREGROUND_20261201": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\managed-project-file-templates-20261201",
-      "branch": "codex/managed-project-file-templates-20261201",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\explorer-foreground-20261201",
+      "branch": "codex/explorer-foreground-20261201",
       "resources": [],
-      "integrated_head": "15f6a0a35b4835018122b35460bf45bf3b8114f1",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_MANAGED_PROJECT_FILE_TEMPLATES_20261201",
-        "summary": "Use the registered managed Template folder for project document and workbook generation",
+        "task_id": "TASK_EXPLORER_FOREGROUND_20261201",
+        "summary": "Bring the requested Windows Explorer folder to the foreground",
         "tier": "standard",
         "route": "sol_build_review_qa",
-        "scope": "Resolve templates for project files consistently across Matrix, workbench and startup; preserve genuine project sources, recovery safety and site templates; correct the obsolete development configuration.",
+        "scope": "Only interactive Windows folder launching and its tests. Retain path matching, public API behavior and Office document opening.",
         "scope_paths": [
-          "backend/api",
-          "backend/application",
-          "backend/shared/config.py",
-          "backend/desktop",
-          "backend/infrastructure",
-          "frontend/src/features/settings",
-          "frontend/src/pages/SettingsPage.test.tsx",
-          "docs/project_folder_generation_recovery.md",
-          "docs/PROJECT_CONTEXT.md",
-          "docs/packaging_notes.md",
-          "tests/unit",
-          "tests/integration"
+          "backend/infrastructure/files/local_folder_open_gateway.py",
+          "backend/infrastructure/project_library/search_files.py",
+          "tests/unit/test_local_folder_open_gateway.py"
         ],
         "risk_reasons": [],
-        "activation_head": "796910d721323b6cbc0354248a976a30d1495c3f",
-        "started_at": "2026-11-30T23:31:51.999197Z",
-        "updated_at": "2026-11-30T23:52:21.298174Z",
+        "activation_head": "069e71de736edde3e85fa77efa4ede4088ce7538",
+        "started_at": "2026-12-01T05:04:09.907074Z",
+        "updated_at": "2026-12-01T05:04:09.907074Z",
         "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_MANAGED_PROJECT_FILE_TEMPLATES_20261201",
-          "subject": "b6a3f5f7146548ea91bb9ffa8d31e525b23fef64",
-          "summary": "Use the active managed folder for Test Record and IR/DWV in Matrix and Workbench, preserve project-specific original Word input, workbook generation and safe legacy recovery.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/project_file_generation_composition.py",
-            "backend/api/project_folder_generation_composition.py",
-            "backend/api/routes_confirmed_matrix_test_record_generation.py",
-            "backend/api/routes_matrix_editor_test_record_generation.py",
-            "backend/application/ir_dwv_template_discovery.py",
-            "backend/application/project_file_generation_sources.py",
-            "backend/application/project_file_generation_staging.py",
-            "backend/application/project_folder_generation_service.py",
-            "backend/application/test_record_template_resource.py",
-            "backend/desktop/browser_storage.py",
-            "backend/desktop/packaged_server.py",
-            "backend/infrastructure/files/browser_template_seed.py",
-            "backend/infrastructure/office/ir_dwv_record_workbook_gateway.py",
-            "backend/infrastructure/office/test_record_document_gateway.py",
-            "docs/PROJECT_CONTEXT.md",
-            "docs/project_folder_generation_recovery.md",
-            "frontend/src/features/settings/settingsResourceConfig.ts",
-            "frontend/src/features/settings/settingsSelectors.ts",
-            "frontend/src/features/settings/useSettingsResources.ts",
-            "frontend/src/pages/SettingsPage.test.tsx",
-            "tests/integration/test_confirmed_matrix_test_record_generation_api.py",
-            "tests/integration/test_matrix_editor_ir_dwv_record_generation_api.py",
-            "tests/integration/test_matrix_editor_test_record_generation_api.py",
-            "tests/integration/test_project_folder_generation_complete_chain.py",
-            "tests/integration/test_project_folder_generation_recovery.py",
-            "tests/unit/test_browser_storage_registration.py",
-            "tests/unit/test_browser_template_seed.py",
-            "tests/unit/test_project_file_generation_sources.py",
-            "tests/unit/test_test_record_document_gateway.py",
-            "tests/unit/test_test_record_template_resource.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "check": "602 backend checks passed; 3 Windows CopyFile2-specific tests skipped. See qa-final.json."
-            },
-            {
-              "status": "passed",
-              "check": "27 frontend settings tests; production UI build passed."
-            },
-            {
-              "status": "passed",
-              "check": "Independent Word and Excel reopen, managed template hashes and obsolete configuration removal. Matrix damage scenario returned 422 with the exact managed filename."
-            },
-            {
-              "status": "passed",
-              "check": "Workbench API: preview eight files, generate E-036 Word and Test Status Excel together, reopen both."
-            },
-            {
-              "status": "passed",
-              "check": "Legacy recovery checked against pre-fix 796910d7, including outdated folder/file registrations and changed actual sources."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Scoped source selection, seeds and recovery regression tests; verified actual Word and Excel and Workbench file generation against isolated project data."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent review compared original and new recovery hashes. Verified active/inactive obsolete registrations, an old registration naming a directory, a missing IR alias, actual input changes and malformed Word files."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent backend and frontend regression, UI build, reopened archived Word and Excel and compared template hashes. Final affected groups rerun after review."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b6a3f5f7146548ea91bb9ffa8d31e525b23fef64",
-            "primary_before": "af5d7826c00bbdb15d05e91289567be82935fdde",
-            "integrated_head": "15f6a0a35b4835018122b35460bf45bf3b8114f1",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
