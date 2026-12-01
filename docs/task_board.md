@@ -1130,6 +1130,31 @@
           }
         }
       }
+    },
+    "TASK_PROJECT_FILES_HIDE_EXISTING_20261202": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\project-files-hide-existing-20261202",
+      "branch": "codex/project-files-hide-existing-20261202",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PROJECT_FILES_HIDE_EXISTING_20261202",
+        "summary": "Hide the routine existing-file status in the project files dialog",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Project files dialog routine row status and focused regression coverage",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "e7d9045f4803c6326756d829b99ae4b80c64b61b",
+        "started_at": "2026-12-01T23:37:55.981964Z",
+        "updated_at": "2026-12-01T23:37:55.981964Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
