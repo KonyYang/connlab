@@ -66,33 +66,41 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
             !(checkedAfterBatch && file.status === "needs_input"));
           const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
           const replacing = !unavailable && action === "replace_with_backup";
+          const statusLabel = replacing ? "Back up and replace" : state.label;
           const tone = replacing ? "warning" : state.tone;
           const guidance = !canSelect && item.message ? safeMessage(item.message) : null;
           const needsInput = item.status !== "not_applicable" &&
             (!canSelect || result?.status === "needs_input");
           const showRefreshHint = preview.status === "ready" && !readonly && needsInput &&
             ![state.message, guidance].some(message => message && /\bRefresh files\b/i.test(message));
+          const showState = Boolean(statusLabel || state.message || guidance || showRefreshHint || item.warnings.length);
+          const existingDescriptionId = statusLabel ? undefined : `${stateId}-existing`;
+          const descriptionIds = [existingDescriptionId, showState ? stateId : undefined].filter(Boolean).join(" ");
+          const labFields = Object.entries(item.application_fields ?? {});
           return <section className="project-files-row" key={item.key}>
-            <label className="project-files-choice"><input type="checkbox" aria-label={item.label} aria-describedby={stateId} checked={action !== "skip" && !(locked && state.tone === "success")} disabled={unavailable}
+            <label className="project-files-choice"><input type="checkbox" aria-label={item.label} aria-describedby={descriptionIds} checked={action !== "skip" && !(locked && state.tone === "success")} disabled={unavailable}
               onChange={event => change(item.key, event.target.checked ? item.status === "exists" ? "replace_with_backup" : "generate_missing" : "skip")} />
-              <span><strong>{item.label}</strong>{location ? <small>{location}</small> : null}</span></label>
-            <div className="project-files-state"><div id={stateId}>
-              <strong className={tone ? `project-files-status-${tone}` : undefined}>
-                {tone === "success" && <span aria-hidden="true">✓ </span>}
-                {replacing ? "Back up and replace" : state.label}
-              </strong>
-              {state.message && <p>{state.message}</p>}
-              {guidance && guidance !== state.message && <p>{guidance}</p>}
-              {showRefreshHint && <p>After correcting this, choose Refresh files.</p>}
-              {item.warnings.map((warning, index) => <p key={index}>{safeMessage(warning)}</p>)}
-            </div>
-              {item.application_fields && Object.keys(item.application_fields).length > 0 ? <details>
+              <span><strong>{item.label}</strong>{location ? <small>{location}</small> : null}</span>
+              {existingDescriptionId && <span id={existingDescriptionId} hidden>Existing file</span>}
+            </label>
+            {(showState || labFields.length > 0) && <div className="project-files-state">
+              {showState && <div id={stateId}>
+                {statusLabel && <strong className={tone ? `project-files-status-${tone}` : undefined}>
+                  {tone === "success" && <span aria-hidden="true">✓ </span>}
+                  {statusLabel}
+                </strong>}
+                {state.message && <p>{state.message}</p>}
+                {guidance && guidance !== state.message && <p>{guidance}</p>}
+                {showRefreshHint && <p>After correcting this, choose Refresh files.</p>}
+                {item.warnings.map((warning, index) => <p key={index}>{safeMessage(warning)}</p>)}
+              </div>}
+              {labFields.length > 0 && <details>
                 <summary>View lab fields</summary>
-                <dl className="project-files-lab-fields">{Object.entries(item.application_fields).map(([label, value]) =>
-                  <div key={label}><dt>{label}</dt><dd>{value || (label === "Estimated Completion Date" ? "Confirm plan dates in Matrix Editor." : "Complete and confirm Basic Information.")}</dd></div>
-                )}</dl>
-              </details> : null}
-            </div>
+                <dl className="project-files-lab-fields">{labFields.map(([label, value]) =>
+                  <div key={label}><dt>{label}</dt><dd>{value || (label === "Estimated Completion Date" ? "Confirm plan dates in Matrix Editor." : "Complete and confirm Basic Information.")}</dd></div>)}
+                </dl>
+              </details>}
+            </div>}
           </section>;
         })}
       </div> : null}
@@ -150,7 +158,7 @@ function batchSummary(batch: ProjectFileOperation) {
 
 function fileState(item: ProjectFilesPreview["items"][number], selectable: boolean,
   result: ProjectFileOperation["items"][number] | undefined, checkedAfterBatch: boolean, recovering: boolean
-): {label: string; tone?: "success" | "warning" | "error"; message?: string} {
+): {label?: string; tone?: "success" | "warning" | "error"; message?: string} {
   if (result?.status === "completed" && result.outcome && result.target_path === item.target_path
     && (!checkedAfterBatch || item.status === "exists")) {
     return {label: result.outcome === "generated" ? "Generated" : "Replaced with backup", tone: "success"};
@@ -171,6 +179,6 @@ function fileState(item: ProjectFilesPreview["items"][number], selectable: boole
     return {label: result.status === "pending" ? "Pending" : "Generating…"};
   }
   if (item.status === "not_applicable") return {label: "Not needed for this project"};
-  if (item.status === "exists") return selectable ? {label: "Existing file"} : {label: "Existing file · cannot update", tone: "warning"};
+  if (item.status === "exists") return selectable ? {} : {label: "Existing file · cannot update", tone: "warning"};
   return selectable ? {label: "Ready to generate"} : {label: "Action needed", tone: "warning"};
 }

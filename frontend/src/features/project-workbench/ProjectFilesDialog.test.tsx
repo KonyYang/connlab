@@ -252,11 +252,18 @@ describe("project file review", () => {
   ]});
   startMock.mockResolvedValue(replaced);
   const initial = preview();
-  initial.items.push({...readyItem("test_status","Test Status"),status:"exists",default_action:"skip"});
+  initial.items.push(
+    {...readyItem("test_status","Test Status"),status:"exists",default_action:"skip"},
+    {...readyItem("application_form","Application Form"),status:"exists",default_action:"skip",
+      application_fields:{"Lab Test Request Number":"DL-2099-01-001"}},
+  );
   previewMock.mockResolvedValueOnce(initial).mockResolvedValue({...initial,operation:replaced});
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()} />);
   const feedback = await screen.findByRole("checkbox",{name:"Customer Feedback Form",description:"Existing file"});
   const testStatus = screen.getByRole("checkbox",{name:"Test Status",description:"Existing file"});
+  expect(screen.queryAllByText("Existing file",{exact:true}).filter(element => !element.hidden)).toHaveLength(0);
+  await userEvent.click(screen.getByText("View lab fields"));
+  expect(screen.getByText("DL-2099-01-001").closest("details")).toHaveProperty("open",true);
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(feedback).toHaveProperty("checked",false);
   expect(testStatus).toHaveProperty("checked",false);
@@ -279,6 +286,7 @@ describe("project file review", () => {
   await userEvent.click(generate);
   await userEvent.click(testStatus);
   expect(screen.getByRole("checkbox",{name:"Test Status",description:"Existing file"})).toHaveProperty("checked",false);
+  expect(screen.queryAllByText("Existing file",{exact:true}).filter(element => !element.hidden)).toHaveLength(0);
   expect(screen.queryByRole("region",{name:"Confirm replacements"})).toBeNull();
 
   await userEvent.click(generate);
