@@ -1103,6 +1103,30 @@
           }
         }
       }
+    },
+    "TASK_SIDEBAR_LIBRARY_LABEL_20261202": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\sidebar-library-label-20261202",
+      "branch": "codex/sidebar-library-label-20261202",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_SIDEBAR_LIBRARY_LABEL_20261202",
+        "summary": "Shorten the sidebar label to Library",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Sidebar display label only",
+        "scope_paths": [
+          "frontend/src/components/layout/Sidebar.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "8285cc5e5a4ffb0dc412590abde46a88c32f9e8e",
+        "started_at": "2026-12-01T22:55:34.215469Z",
+        "updated_at": "2026-12-01T22:55:34.215469Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
