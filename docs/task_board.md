@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_BASIC_REVIEW_ENTRY_20261201",
-    "tier": "standard",
-    "subject": "4f772e489d8c8386fd73288dfdd1c22197da8b36",
-    "summary": "Move Basic Information source review to a contextual Workbench reminder and focus the changed field",
+    "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
+    "tier": "high_risk",
+    "subject": "1777859639a2fe73d8b81d1e8dad5222e9797f7b",
+    "summary": "Reduce public working copy synchronization time on shared drives",
     "disposition": "completed",
-    "decision_ref": "User accepted and requested closure of the Basic Information review entry task. Retain implementation and local acceptance evidence.",
-    "closed_at": "2026-12-01T14:09:39.253102Z"
+    "decision_ref": "User accepted the public synchronization optimization and conflict dialog and requested local closure only, retaining implementation and evidence.",
+    "closed_at": "2026-12-01T16:09:04.645588Z"
   },
   "retained_history": [
     {
@@ -1011,6 +1011,15 @@
       "disposition": "completed",
       "decision_ref": "User confirmed closing the validated Workbench encryption task. Retain the local implementation and acceptance evidence.",
       "closed_at": "2026-12-01T12:12:11.971682Z"
+    },
+    {
+      "task_id": "TASK_BASIC_REVIEW_ENTRY_20261201",
+      "tier": "standard",
+      "subject": "4f772e489d8c8386fd73288dfdd1c22197da8b36",
+      "summary": "Move Basic Information source review to a contextual Workbench reminder and focus the changed field",
+      "disposition": "completed",
+      "decision_ref": "User accepted and requested closure of the Basic Information review entry task. Retain implementation and local acceptance evidence.",
+      "closed_at": "2026-12-01T14:09:39.253102Z"
     }
   ],
   "tasks": {
@@ -1079,131 +1088,6 @@
             "subject": "c18d8acd3ca0c870c1e0d57427105f6f933d31d0",
             "primary_before": "8131a1d6da094679f214bdb5aed71b5ab2bbab55",
             "integrated_head": "c2782fbcd526694293ca85af0bcb5937c29dd942",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_PUBLIC_SYNC_SPEED_20261201": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-speed-20261201",
-      "branch": "codex/public-sync-speed-20261201",
-      "resources": [],
-      "integrated_head": "5e844273ad4603e5dd4b6c446c11682eb0c5a13c",
-      "task": {
-        "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
-        "summary": "Reduce public working copy synchronization time on shared drives",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Optimize project-file comparison and publication of new files within existing sync behavior. Preserve content validation, confirmations, backup and conflict handling; measure development baseline and improvement with isolated files.",
-        "scope_paths": [
-          "backend/api/dependencies.py",
-          "backend/api/routes_public_folder_workflow.py",
-          "backend/application/public_folder_workflow_service.py",
-          "backend/application/public_sync_conflicts.py",
-          "backend/infrastructure/files/public_folder_workflow_gateway.py",
-          "backend/infrastructure/files/sync_conflict_inspection.py",
-          "frontend/src/api/client.ts",
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-          "frontend/src/features/project-workbench/PublicSyncConflictReview.test.tsx",
-          "frontend/src/features/project-workbench/PublicSyncConflictReview.tsx",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-          "frontend/src/features/project-workbench/useProjectRuntimeConsoleModel.ts",
-          "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
-          "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
-          "frontend/src/workbench.css",
-          "tests/integration/test_public_folder_workflow_api.py",
-          "tests/unit/test_public_folder_workflow_service.py",
-          "tests/unit/test_sync_conflict_inspection.py"
-        ],
-        "risk_reasons": [
-          "authoritative_external_mutation"
-        ],
-        "activation_head": "9b0323414c6fd0c31fd0dfb012903a78ec21e7b7",
-        "started_at": "2026-12-01T14:23:05.105965Z",
-        "updated_at": "2026-12-01T16:06:50.246790Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User approved the single conflict review dialog: summary stays on the working copy, select and confirm missing files once in the dialog.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
-          "subject": "1777859639a2fe73d8b81d1e8dad5222e9797f7b",
-          "summary": "Keep the public sync summary on the workbench. Use a single explicit, accessible dialog to select and restore missing files or compare and recheck a difference. Closing without confirming leaves the public copy untouched.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/PublicSyncConflictReview.test.tsx",
-            "frontend/src/features/project-workbench/PublicSyncConflictReview.tsx",
-            "frontend/src/workbench.css"
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Independent planner checked existing standard dialog and focus, selection, long-list, read-only and restore boundaries."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Seven focused tests pass on the three-file frontend change. Prior implementation failed six relevant expectations."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Reviewed exact three-file delta and Edge evidence on partial-completion focus, in-flight Escape and focus return."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "170 component tests and build passed. Production HTTP and isolated files/SQLite in Edge; independent 1280x813 and 587x813 projects, including 36-file lists."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Verified candidate ancestry, reserved paths, separation from the ready micro task and preserved guide hash; compared local acceptance evidence before integration."
-            }
-          },
-          "validation": [
-            {
-              "name": "Behavioral regression test cycle",
-              "status": "passed",
-              "evidence": [
-                "dialog-red.txt",
-                "dialog-green.txt"
-              ]
-            },
-            {
-              "name": "Frontend regression tests and TypeScript/Vite",
-              "status": "passed",
-              "count": 170,
-              "evidence": [
-                "vitest-1777859639a2.txt",
-                "compile-1777859639a2.txt"
-              ]
-            },
-            {
-              "name": "Wide and narrow Edge, real HTTP and isolated file and SQLite operations",
-              "status": "passed",
-              "evidence": [
-                "edge-1777859639a2.json",
-                "edge-klp2frof/browser.json",
-                "edge-klp2frof/missing-files-587.png",
-                "edge-klp2frof/long-list-viewport-1280.png"
-              ],
-              "note": "One request on repeat, partial restore, changed public copy preserved, view dispatch paths verified, scoped read-only recheck, Escape/focus, 36 files and footer visibility. No Office/Explorer process launched."
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "1777859639a2fe73d8b81d1e8dad5222e9797f7b",
-            "primary_before": "fd8e8d1ee2c7a98488eb0c01ea3d01ae059fb409",
-            "integrated_head": "5e844273ad4603e5dd4b6c446c11682eb0c5a13c",
             "recovered": false
           }
         }
