@@ -36,7 +36,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
     openLtrWorkbookBasicInformationSyncReadonlyMock.mockReset();
   });
 
-  it("shows unconfirmed state without an inline edit action", () => {
+  it("keeps the registered workbook preview available before first confirmation", () => {
     render(
       <ProjectBasicInformationSummaryCard
         projectId="P1"
@@ -49,9 +49,8 @@ describe("ProjectBasicInformationSummaryCard", () => {
 
     expect(screen.getByLabelText("LTR Information")).toBeTruthy();
     expect(screen.queryByText("LTR Information")).toBeNull();
-    expect(screen.getByText("Unconfirmed")).toBeTruthy();
-    expect(screen.getByText("Confirm from Basic Information")).toBeTruthy();
-    expect(screen.getByText("Project Leader")).toBeTruthy();
+    expect(screen.queryByText("Unconfirmed")).toBeNull();
+    expect(screen.queryByText("Project Leader")).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.getByRole("button", { name: "LTR update preview" }).hasAttribute("disabled")).toBe(false);
   });
@@ -180,7 +179,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
     expect(screen.queryByText("OK")).toBeNull();
   });
 
-  it("shows needs-review state and changed field count", () => {
+  it("keeps source review separate from the workbook preview", () => {
     render(
       <ProjectBasicInformationSummaryCard
         projectId="P1"
@@ -190,9 +189,9 @@ describe("ProjectBasicInformationSummaryCard", () => {
       />
     );
 
-    expect(screen.getByText("Needs review")).toBeTruthy();
-    expect(screen.getByText("1 source field changed")).toBeTruthy();
-    expect(screen.getByText("Confirm from Basic Information")).toBeTruthy();
+    expect(screen.queryByText("Needs review")).toBeNull();
+    expect(screen.queryByText("1 source field changed")).toBeNull();
+    expect(screen.queryByText("Confirm from Basic Information")).toBeNull();
     expect(screen.getByRole("button", { name: "LTR update preview" }).hasAttribute("disabled")).toBe(true);
   });
 

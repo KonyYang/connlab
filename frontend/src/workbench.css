@@ -2577,6 +2577,32 @@
   color: var(--color-action-secondary-text);
 }
 
+.runtime-console-basic-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.runtime-console-commandbar-actions .source-review-action,
+.basic-information-review-nav button {
+  max-width: 100%;
+  border: 1px solid #e3cf9f;
+  border-radius: 6px;
+  background: #fff9eb;
+  color: #785014;
+  box-shadow: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.runtime-console-commandbar-actions .source-review-action:hover,
+.basic-information-review-nav button:hover {
+  border-color: var(--color-warning);
+}
+
 .runtime-console-commandbar-actions button.is-review-required {
   border-color: color-mix(in srgb, var(--color-danger) 70%, var(--color-border));
   background: color-mix(in srgb, var(--color-danger) 14%, var(--color-surface-muted));
@@ -2830,7 +2856,6 @@
 .runtime-console-active-matrix .runtime-console-main,
 .runtime-console-active-matrix .runtime-console-step-workspace,
 .runtime-console-active-matrix .runtime-console-fee,
-.runtime-console-basic-information,
 .runtime-console-folder-inspector {
   min-width: 0;
   border: 1px solid var(--color-border);
@@ -2865,8 +2890,8 @@
 
 .runtime-console-basic-information {
   display: grid;
+  min-width: 0;
   gap: 8px;
-  padding: 14px;
 }
 
 .runtime-console-card-header {
@@ -2880,39 +2905,13 @@
   margin: 0;
 }
 
-.runtime-console-basic-information .eyebrow {
-  text-transform: none;
-}
-
-.runtime-console-basic-information-status {
-  border-radius: 999px;
-  background: var(--color-surface-muted);
-  color: var(--color-ink-muted);
-  font-size: 11px;
-  padding: 3px 8px;
-}
-
-.runtime-console-basic-information-status.status-confirmed {
-  background: rgba(47, 143, 104, 0.08);
-  color: var(--color-success);
-}
-
-.runtime-console-basic-information-status.status-needs_review {
-  background: rgba(194, 65, 58, 0.08);
-  color: var(--color-danger);
-}
-
-.runtime-console-basic-information p,
-.runtime-console-basic-information-error,
-.runtime-console-basic-information-muted,
-.runtime-console-basic-information-warning {
+.runtime-console-basic-information p {
   margin: 0;
   color: var(--color-ink-muted);
   font-size: 12px;
 }
 
-.runtime-console-basic-information-error,
-.runtime-console-basic-information-warning {
+.runtime-console-basic-information .runtime-console-basic-information-error {
   color: var(--color-danger);
   font-weight: 700;
 }
@@ -6164,6 +6163,67 @@
   border-color: rgba(154, 100, 28, 0.28);
   background: rgba(154, 100, 28, 0.08);
   color: var(--color-warning);
+}
+
+.basic-information-review-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.basic-information-review-nav button {
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.basic-information-review-values {
+  display: grid;
+  align-self: start;
+  gap: 3px;
+  padding: 5px 8px;
+  border-inline-start: 2px solid #c6933f;
+  background: #fff9eb;
+  overflow-wrap: anywhere;
+}
+
+.basic-information-review-values > span {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  align-items: baseline;
+}
+
+.basic-information-review-values strong {
+  color: #785014;
+  font-size: 12px;
+}
+
+.basic-information-review-values > span > span {
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 400;
+  white-space: pre-line;
+}
+
+.basic-information-review-other {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.basic-information-review-other h3,
+.basic-information-review-other p {
+  margin: 0;
+}
+
+.basic-information-review-other h3 {
+  font-size: 15px;
+}
+
+.basic-information-field.has-source-review,
+.basic-information-review-other {
+  scroll-margin-block: 12px 72px;
 }
 
 .basic-information-alert.is-danger {

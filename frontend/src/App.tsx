@@ -81,6 +81,7 @@ type Route =
       name: "projectBasicInformation";
       projectId: string;
       initialValuesMode?: "draft" | "authoritative";
+      reviewField?: string;
     }
   | { name: "projectReportWorkspace"; projectId: string }
   | { name: "settings" }
@@ -205,6 +206,7 @@ function parseCurrentRoute(): Route {
   const entryMode = getRuntimeEnvironment() && window.history.state?.connlabRuntimeScope===storageNamespace("history") ? window.history.state?.basicInformationInitialValuesMode : undefined;
   return {
     ...route,
+    reviewField: new URLSearchParams(window.location.search).get("review") || undefined,
     initialValuesMode: entryMode === "draft" ? "draft" : "authoritative",
   };
 }
@@ -276,8 +278,9 @@ export default function App(): ReactElement {
     navigate(path);
   }
 
-  function openBasicInformation(projectId: string): void {
-    navigate(`/projects/${encodeURIComponent(projectId)}/basic-information`);
+  function openBasicInformation(projectId: string, reviewField?: string): void {
+    const query = reviewField ? `?${new URLSearchParams({ review: reviewField })}` : "";
+    navigate(`/projects/${encodeURIComponent(projectId)}/basic-information${query}`);
   }
 
   const activeRoute =
@@ -406,8 +409,8 @@ export default function App(): ReactElement {
           onOpenFeeEvaluation={() =>
             navigate(`/projects/${encodeURIComponent(route.projectId)}/fee-evaluation`)
           }
-          onOpenBasicInformation={() =>
-            openBasicInformation(route.projectId)
+          onOpenBasicInformation={(field) =>
+            openBasicInformation(route.projectId, field)
           }
           onOpenReportWorkspace={() =>
             navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace`)
@@ -432,6 +435,7 @@ export default function App(): ReactElement {
         <ProjectBasicInformationPage
           projectId={route.projectId}
           initialValuesMode={route.initialValuesMode ?? "authoritative"}
+          reviewField={route.reviewField}
           onDraftSaved={() => {
             const current = parseRoute(window.location.pathname);
             if (current.name !== "projectBasicInformation" || current.projectId !== route.projectId) {

@@ -7,12 +7,6 @@ import {
   type LtrWorkbookBasicInformationSyncPreview,
   type ProjectBasicInformationResponse,
 } from "../../api/client";
-import {
-  selectBasicInformationMissingLabels,
-  selectBasicInformationStatusLabel,
-  selectChangedSourceFieldLabels,
-} from "./basicInformationSelectors";
-
 type ProjectBasicInformationSummaryCardProps = {
   projectId: string;
   basicInformation: ProjectBasicInformationResponse | null;
@@ -36,14 +30,10 @@ export function ProjectBasicInformationSummaryCard({
   const [ltrSyncError, setLtrSyncError] = useState<string | null>(null);
   const [ltrSyncResult, setLtrSyncResult] =
     useState<LtrWorkbookBasicInformationSyncCommit | null>(null);
-  const statusLabel = selectBasicInformationStatusLabel(basicInformation);
-  const missingLabels = selectBasicInformationMissingLabels(basicInformation);
-  const changedLabels = selectChangedSourceFieldLabels(basicInformation);
   const hasConfirmed = Boolean(basicInformation?.latest_confirmed);
   const hasRegisteredLtr = Boolean(registeredLtrNumber);
   const canUpdateLtr = basicInformation?.status === "confirmed" && hasConfirmed;
   const canPreviewLtr = canUpdateLtr || hasRegisteredLtr;
-  const showStatusBadge = loading || basicInformation?.status !== "confirmed";
   const hasLtrPreviewChanges = Boolean(
     ltrPreview?.comparison_values.some((value) => value.changed)
   );
@@ -115,38 +105,8 @@ export function ProjectBasicInformationSummaryCard({
   }
 
   return (
-    <section className="runtime-console-basic-information" aria-label="LTR Information">
-      {showStatusBadge ? (
-        <div className="runtime-console-card-header">
-          <strong className={`runtime-console-basic-information-status status-${basicInformation?.status ?? "none"}`}>
-            {loading ? "Loading" : statusLabel}
-          </strong>
-        </div>
-      ) : null}
-      {error ? <p className="runtime-console-basic-information-error">{error}</p> : null}
-      {!loading && !error && !hasConfirmed ? (
-        <>
-          <p>Confirm from Basic Information</p>
-          {missingLabels.length > 0 ? (
-            <div className="runtime-console-basic-information-muted">
-              <span>Missing</span>
-              <ul>
-                {missingLabels.map((label) => (
-                  <li key={label}>{label}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-      {!loading && !error && basicInformation?.status === "needs_review" ? (
-        <>
-          <p className="runtime-console-basic-information-warning">
-            {changedLabels.length} source field{changedLabels.length === 1 ? "" : "s"} changed
-          </p>
-          <p>Confirm from Basic Information</p>
-        </>
-      ) : null}
+    <section className="runtime-console-basic-information" aria-label="LTR Information" aria-busy={loading}>
+      {error && <p role="alert" className="runtime-console-basic-information-error">{error}</p>}
       {!loading && !error ? (
         <div className="runtime-console-basic-information-actions">
           <button

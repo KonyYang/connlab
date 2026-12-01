@@ -41,6 +41,7 @@ import {
 import type { ProjectRuntimeConsoleModel } from "./useProjectRuntimeConsoleModel";
 import { TestReportDraftButton } from "./TestReportDraftButton";
 import { TemporaryProjectRegistrationDialog } from "./TemporaryProjectRegistrationDialog";
+import { sourceReviewFieldLabel } from "../project-basic-information/basicInformationSelectors";
 import { ProjectBasicInformationSummaryCard } from "../project-basic-information/ProjectBasicInformationSummaryCard";
 
 type ProjectWorkbenchLayoutProps = {
@@ -49,7 +50,7 @@ type ProjectWorkbenchLayoutProps = {
   onBack: () => void;
   onOpenMatrixEditor: () => void;
   onOpenFeeEvaluation: () => void;
-  onOpenBasicInformation: () => void;
+  onOpenBasicInformation: (reviewField?: string) => void;
   onOpenReportWorkspace: () => void;
   onOpenSettings: () => void;
 };
@@ -465,6 +466,12 @@ export function ProjectWorkbenchLayout({
     setShowRegistration(false);
   }, [project.project_id]);
 
+  const { basicInformation, basicInformationLoading, basicInformationError } = runtimeModel;
+  const reviewFields = !basicInformationLoading && !basicInformationError &&
+    basicInformation?.project_id === project.project_id && basicInformation.status === "needs_review"
+    ? basicInformation.changed_source_fields
+    : [];
+
   const runtimeConsoleTopbar = (
     <div className="runtime-console-topbar">
       <div className="runtime-console-app-title">
@@ -505,9 +512,19 @@ export function ProjectWorkbenchLayout({
         >
           Fee Evaluation
         </button>
-        <button type="button" onClick={onOpenBasicInformation}>
-          Basic Information
-        </button>
+        <div className="runtime-console-basic-actions">
+          <button type="button" onClick={() => onOpenBasicInformation()}>
+            Basic Information
+          </button>
+          {reviewFields.length > 0 && (
+            <button type="button" className="source-review-action"
+              onClick={() => onOpenBasicInformation(reviewFields[0])}>
+              {reviewFields.length === 1
+                ? `Review ${sourceReviewFieldLabel(reviewFields[0])}`
+                : `Review ${reviewFields.length} fields`}
+            </button>
+          )}
+        </div>
         <TestReportDraftButton onOpen={onOpenReportWorkspace} />
       </div>
     </div>

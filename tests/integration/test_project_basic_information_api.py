@@ -1,8 +1,14 @@
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
+from dataclasses import replace
+from pathlib import Path
 
-from backend.api.dependencies import get_project_basic_information_service
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from backend.api.dependencies import get_project_basic_information_service, get_session
 from backend.api.main import app
 from backend.application.project_lifecycle_write_guard import (
     ProjectLifecycleReadonlyError,
@@ -17,7 +23,10 @@ from backend.application.project_basic_information_service import (
     ProjectBasicInformationResult,
     ProjectBasicInformationSampleRow,
 )
-from backend.domain import ProjectLifecycleState
+from backend.domain import Project, ProjectLifecycleState, SampleInfo
+from backend.infrastructure.storage.database import init_db
+from backend.infrastructure.storage.models import SampleInfoModel
+from backend.infrastructure.storage.repositories import ProjectRepository, SampleInfoRepository
 
 
 def test_get_basic_information_returns_typed_unconfirmed_draft() -> None:
@@ -34,6 +43,43 @@ def test_get_basic_information_returns_typed_unconfirmed_draft() -> None:
     assert payload["status"] == "unconfirmed"
     assert payload["draft"]["values"]["dl_number"] == "DL-2026-05-011"
     assert payload["draft"]["sample_rows"][0]["product_name"] == "Pin"
+
+
+def test_review_shows_changed_and_removed_source_samples_without_changing_the_confirmed_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'sample-review.sqlite3'}")
+    try:
+        init_db(engine)
+        with Session(engine) as session:
+            monkeypatch.setitem(app.dependency_overrides, get_session, lambda: session)
+            client = TestClient(app)
+            project_id = "review-samples"
+            path = f"/api/projects/{project_id}/basic-information"
+            ProjectRepository(session).create(Project(project_id, None, "Connector", "Lab User"))
+            samples = SampleInfoRepository(session)
+            sample = samples.create(SampleInfo("sample-1", project_id, "Connector", "PN-1"))
+            confirmation = client.post(path + "/confirm", json={
+                "values": {**_complete_values(), "tests_to_be_performed": "Qualification Testing"},
+                "confirmed_by": "Lab User",
+            })
+            assert confirmation.status_code == 200, confirmation.text
+
+            samples.update(replace(sample, part_number="PN-2"))
+            changed = client.get(path).json()
+            assert changed["status"] == "needs_review"
+            assert "sample_information" in changed["changed_source_fields"]
+            assert changed["latest_confirmed"]["sample_rows"][0]["part_number"] == "PN-1"
+            assert changed["current_source_sample_rows"][0]["part_number"] == "PN-2"
+
+            session.delete(session.get(SampleInfoModel, "sample-1"))
+            session.flush()
+            removed = client.get(path).json()
+            assert removed["latest_confirmed"]["sample_rows"][0]["part_number"] == "PN-1"
+            assert removed["latest_confirmed"]["version"] == 1
+            assert removed["current_source_sample_rows"] == []
+    finally:
+        engine.dispose()
 
 
 def test_put_basic_information_draft_saves_values() -> None:
@@ -257,6 +303,7 @@ def _result(
                 needs_review=False,
             )
         },
+        current_source_sample_rows=sample_rows,
         changed_source_fields=tuple(),
         missing_required_fields=tuple(),
         missing_required_labels=tuple(),
