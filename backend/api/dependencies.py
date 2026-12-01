@@ -2198,9 +2198,14 @@ def get_project_file_encryption_service(
     session: Session = Depends(get_session),
 ) -> ProjectFileEncryptionService:
     """Build trusted-path project-file encryption service."""
+    from backend.infrastructure.official_workspace_manifest import OfficialWorkspaceManifestGateway
+
+    protector = OfficeFilePasswordGateway()
     return ProjectFileEncryptionService(
         workspace_repository=ProjectOfficialWorkspaceRepository(session),
-        gateway=LocalProjectFileEncryptionGateway(OfficeFilePasswordGateway()),
+        gateway=LocalProjectFileEncryptionGateway(protector),
+        is_encrypted=protector.is_encrypted,
+        verify_registration=OfficialWorkspaceManifestGateway().verify_report_workspace,
     )
 
 

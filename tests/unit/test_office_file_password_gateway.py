@@ -3,12 +3,14 @@ from __future__ import annotations
 from pathlib import Path
 from io import BytesIO
 import struct
+import zipfile
 
 import msoffcrypto
 import pytest
 from docx import Document
 
 from backend.infrastructure.office.office_file_password_gateway import (
+    OfficeFilePasswordError,
     OfficeFilePasswordGateway,
 )
 
@@ -272,3 +274,42 @@ def test_binary_powerpoint_verifies_encryption_marker_before_accepting_copy(tmp_
             gateway.encrypt_and_verify(source_path=source, output_path=output, password="DGLAB", office_kind="powerpoint")
         assert not output.exists()
     assert app.quit and runtime.initialized == runtime.uninitialized == 1
+
+
+def test_workbench_inspects_protection_and_verifies_decryptable_content(tmp_path):
+    source = tmp_path / "report.docx"
+    report = Document()
+    report.add_paragraph("Operator results")
+    report.save(source)
+    protected = tmp_path / "stage.docx"
+    gateway = OfficeFilePasswordGateway()
+    gateway.encrypt_and_verify(source_path=source, output_path=protected, password="1234", office_kind="word")
+
+    assert not gateway.is_encrypted(source)
+    assert gateway.is_encrypted(protected)
+    gateway.verify_workbench_output(protected, "1234")
+    with pytest.raises(OfficeFilePasswordError):
+        gateway.verify_workbench_output(protected, "wrong password")
+    with pytest.raises(OfficeFilePasswordError):
+        gateway.verify_workbench_output(source, "1234")
+
+    renamed = tmp_path / "incorrect.xlsx"
+    protected.rename(renamed)
+    with pytest.raises(OfficeFilePasswordError):
+        gateway.verify_workbench_output(renamed, "1234")
+
+
+def test_workbench_rejects_encrypted_package_with_unreadable_document_content(tmp_path):
+    template = tmp_path / "template.docx"
+    Document().save(template)
+    source = tmp_path / "damaged.docx"
+    with zipfile.ZipFile(template) as intact, zipfile.ZipFile(source, "w") as damaged:
+        for part in intact.infolist():
+            data = b"unreadable document content" if part.filename == "word/document.xml" else intact.read(part)
+            damaged.writestr(part, data)
+    gateway = OfficeFilePasswordGateway()
+    stage = tmp_path / "stage.docx"
+    gateway.encrypt_and_verify(source_path=source, output_path=stage, password="1234", office_kind="word")
+
+    with pytest.raises(OfficeFilePasswordError):
+        gateway.verify_workbench_output(stage, "1234")
