@@ -685,7 +685,24 @@ export type PublicFolderWorkflowItem = {
   action: string;
   status: string;
   message: string | null;
+  reason?: string | null;
+  restore_token?: string | null;
 };
+
+export type PublicSyncRestoreSelection = {
+  relative_path: string;
+  restore_token: string;
+};
+
+export type PublicSyncRestoreOutcome = {
+  relative_path: string;
+  status: "restored" | "current" | "changed" | "blocked";
+  message: string;
+  item?: PublicFolderWorkflowItem | null;
+};
+
+export type PublicSyncRestoreResult = { items: PublicSyncRestoreOutcome[] };
+export type PublicSyncConflictLocation = "public_parent" | "local_file" | "public_file";
 
 export type PublicFolderWorkflowPreview = {
   project_id: string;
@@ -4712,6 +4729,27 @@ export function executePublicFolderWorkflowSync(
       method: "POST",
       body: JSON.stringify(input),
     }
+  );
+}
+
+export function restorePublicSyncMissing(
+  projectId: string,
+  items: PublicSyncRestoreSelection[]
+): Promise<PublicSyncRestoreResult> {
+  return requestJson<PublicSyncRestoreResult>(
+    publicFolderWorkflowPath(projectId, "/sync/restore-missing"),
+    { method: "POST", body: JSON.stringify({ items }) }
+  );
+}
+
+export function inspectPublicSyncConflict(
+  projectId: string,
+  relativePath: string,
+  location: PublicSyncConflictLocation
+): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    publicFolderWorkflowPath(projectId, "/sync/inspect-conflict"),
+    { method: "POST", body: JSON.stringify({ relative_path: relativePath, location }) }
   );
 }
 
