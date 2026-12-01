@@ -26,7 +26,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Projects", route: "projects", hint: null, icon: "project-overview" },
   { label: "Reports", route: "reports", hint: null, icon: "reports", disabled: true },
   { label: "Tools", route: "tools", hint: null, icon: "tools" },
-  { label: "Reference Library", route: "reference", hint: null, icon: "library" },
+  { label: "Library", route: "reference", hint: null, icon: "library" },
   { label: "Settings", route: "settings", hint: null, icon: "settings" }
 ];
 
