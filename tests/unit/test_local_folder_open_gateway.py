@@ -252,6 +252,7 @@ def test_explorer_accepts_equivalent_roots_and_the_actual_launch_alias(
     r"C:\RECORD~3",
     r"\\?\C:\records.",
     r"\\?\C:\other\..\records",
+    r"\\?\C:\.\records",
 ])
 def test_unverified_tab_paths_disqualify_a_shared_window(desktop, other_tab) -> None:
     from backend.infrastructure.files.local_folder_open_gateway import open_explorer_folder
@@ -262,5 +263,28 @@ def test_unverified_tab_paths_disqualify_a_shared_window(desktop, other_tab) -> 
     add_window(20, r"C:\RECORD~1")
 
     open_explorer_folder(r"C:\records", launch_path=r"C:\RECORD~1")
+
+    api.SetForegroundWindow.assert_called_once_with(20)
+
+
+@pytest.mark.parametrize(("display", "verbatim"), [
+    (r"C:\records", r"\\?\C:\records"),
+    (r"\\files\NUL\records", r"\\?\UNC\files\NUL\records"),
+])
+def test_modern_windows_path_check_accepts_drive_and_share_anchors(
+    desktop, monkeypatch: pytest.MonkeyPatch, display: str, verbatim: str,
+) -> None:
+    import ntpath
+    from pathlib import PureWindowsPath
+
+    from backend.infrastructure.files.local_folder_open_gateway import open_explorer_folder
+
+    # The newer Windows path API treats a colon and a DOS device name as reserved.
+    monkeypatch.setattr(ntpath, "isreserved", lambda part: ":" in part or part.lower() == "nul", raising=False)
+    monkeypatch.setattr(PureWindowsPath, "is_reserved", None, raising=False)
+    api, add_window = desktop
+    add_window(20, verbatim)
+
+    open_explorer_folder(display)
 
     api.SetForegroundWindow.assert_called_once_with(20)

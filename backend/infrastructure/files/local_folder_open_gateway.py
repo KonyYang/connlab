@@ -112,9 +112,13 @@ def _explorer_path_key(path: str) -> str:
             ordinary = tail
         else:
             return name
-        if any(part.endswith((".", " ")) or PureWindowsPath(part).is_reserved()
-               for part in ordinary.split("\\")):
-            return name
+        # Inspect the raw components below the drive/share; parsing them as a Path drops ".".
+        _, relative = ntpath.splitdrive(ordinary)
+        for part in relative.split("\\"):
+            reserved = (ntpath.isreserved(part) if hasattr(ntpath, "isreserved")
+                        else PureWindowsPath(part).is_reserved())
+            if reserved or part.endswith((".", " ")):
+                return name
         name = ordinary
 
     # PureWindowsPath gives a UNC share root a consistent trailing separator.
