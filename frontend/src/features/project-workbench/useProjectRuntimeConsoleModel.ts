@@ -100,6 +100,7 @@ export type ProjectRuntimeConsoleModel = Pick<
   | "onOpenLocalProjectFolder"
   | "onPreviewPublicFolderWorkflowOperation"
   | "onConfirmPublicFolderWorkflowOperation"
+  | "onRestorePublicSyncMissing"
   | "onCancelPublicFolderWorkflowOperation"
   | "onRefreshBasicInformation"
   | "onUploadPublicDriveProjectFolder"
@@ -212,6 +213,7 @@ export function selectProjectRuntimeConsoleModel(
     onOpenLocalProjectFolder: model.onOpenLocalProjectFolder,
     onPreviewPublicFolderWorkflowOperation:
       model.onPreviewPublicFolderWorkflowOperation,
+    onRestorePublicSyncMissing: model.onRestorePublicSyncMissing,
     onConfirmPublicFolderWorkflowOperation:
       model.onConfirmPublicFolderWorkflowOperation,
     onCancelPublicFolderWorkflowOperation:

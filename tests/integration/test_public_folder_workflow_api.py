@@ -247,3 +247,39 @@ class _FakeService:
 
     def execute_pull(self, project_id: str, command) -> PublicFolderWorkflowResult:
         return self.execute_sync(project_id, command)
+
+def test_selected_missing_restore_api_and_inspection_use_reviewed_paths(monkeypatch):
+    from backend.api import routes_public_folder_workflow as routes
+    from backend.application.public_sync_conflicts import RestoreOutcome
+    path = Path("Submitted Material/a.pdf")
+    token = "a"*64
+    events = []
+    class ReviewService:
+        def restore_missing(self, project_id, selections):
+            assert selections == [(path.as_posix(), token)]
+            item = PublicFolderWorkflowItem("file", path, Path("local")/path, Path("public")/path, "conflict",
+                                           "conflict", "Changed", reason="content_differs")
+            events.append(("restore", project_id))
+            return [RestoreOutcome(path, "changed", "公共文件已保留。", item)]
+        def recheck_conflicts(self, project_id, names):
+            assert names == [path.as_posix()]
+            return [RestoreOutcome(path, "current", "两边相同。")]
+        def inspect_conflict(self, project_id, relative, location):
+            assert relative == path.as_posix() and location == "local_file"
+            return Path("local")/path
+    monkeypatch.setitem(app.dependency_overrides, routes.get_public_folder_conflict_service, ReviewService)
+    monkeypatch.setattr(routes, "open_sync_conflict_target", lambda p, side: events.append((p, side)) or "已打开")
+    client = TestClient(app)
+    prefix = "/api/projects/P1/public-folder-workflow/sync"
+    restored = client.post(prefix+"/restore-missing", json={"items":[{"relative_path":path.as_posix(), "restore_token":token}]})
+    assert restored.status_code == 200, restored.text
+    row = restored.json()["items"][0]
+    assert (row["relative_path"], row["status"], row["item"]["reason"]) == (path.as_posix(), "changed", "content_differs")
+    assert client.post(prefix+"/restore-missing", json={"items":[]}).status_code == 422
+    assert client.post(prefix+"/restore-missing", json={"items":[{"relative_path":path.as_posix()}]}).status_code == 422
+    checked = client.post(prefix+"/recheck-conflicts", json={"relative_paths": [path.as_posix()]})
+    assert checked.status_code == 200 and checked.json()["items"][0]["status"] == "current"
+    assert client.post(prefix+"/recheck-conflicts", json={"relative_paths": []}).status_code == 422
+    opened = client.post(prefix+"/inspect-conflict", json={"relative_path":path.as_posix(),"location":"local_file"})
+    assert opened.status_code == 200 and opened.json()["message"] == "已打开"
+    assert events == [("restore", "P1"),(Path("local")/path, "local_file")]

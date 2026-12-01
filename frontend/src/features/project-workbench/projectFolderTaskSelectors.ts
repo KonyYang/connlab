@@ -2,6 +2,9 @@ import type {
   OfficialFolderCheckPreview,
   ProjectFolderRequiredFormsPreview,
   PublicFolderWorkflowContext,
+  PublicFolderWorkflowItem,
+  PublicSyncRestoreResult,
+  PublicSyncRestoreSelection,
   PublicFolderWorkflowOperationType,
   PublicFolderWorkflowPreview,
   PublicFolderWorkflowResult,
@@ -47,6 +50,14 @@ export type ProjectFolderWorkflowOperationMap<T> = Record<
   T
 >;
 
+export type SyncConflictReview = {
+  projectId: string;
+  version: string;
+  summary: string;
+  items: PublicFolderWorkflowItem[];
+  restore?: (items: PublicSyncRestoreSelection[]) => Promise<PublicSyncRestoreResult | null>;
+};
+
 export type ProjectFolderTaskRow = {
   key: ProjectFolderTaskKey;
   title: string;
@@ -68,6 +79,7 @@ export type ProjectFolderTaskRow = {
   cancelLabel?: string;
   detailMessages?: string[];
   folderShortcut?: ProjectFolderShortcut;
+  syncReview?: SyncConflictReview;
 };
 
 export type ProjectFolderTaskSelectorInput = {
@@ -95,6 +107,7 @@ export type ProjectFolderTaskSelectorInput = {
   versionStatus: WorkbenchVersionStatus;
   confirmedFeeAuthorityStatus: "missing" | "confirmed" | "stale" | "unknown";
   lifecycleReadonlyReason?: string | null;
+  restoreSyncMissing?: SyncConflictReview["restore"];
 };
 
 export function deriveProjectFolderTasks(
@@ -184,9 +197,11 @@ function deriveWorkflowTask(
   const createsPublicFolder = operation === "sync" && preview?.items.some(
     item => item.kind === "directory" && item.action === "add" && item.relative_path === "."
   );
+  const syncReview = operation === "sync" ? selectConflictReview(input, preview, result) : undefined;
+  const displayedConflicts = new Set(syncReview?.items.map(item => item.relative_path));
   const detailMessages = [
-    ...(preview && !result ? selectPreviewDetailMessages(preview) : []),
-    ...(result ? selectResultDetailMessages(result) : []),
+    ...(preview && !result ? selectPreviewDetailMessages(preview, displayedConflicts) : []),
+    ...(result ? selectResultDetailMessages(result, displayedConflicts) : []),
     ...selectOperationFeedback(input, operation),
   ];
 
@@ -211,6 +226,7 @@ function deriveWorkflowTask(
     allowAddOnly: needsUpdateConsent && preview?.items.some(item => item.kind === "file" && item.action === "add"),
     cancelLabel: operation === "sync" ? "取消" : "Cancel",
     detailMessages,
+    syncReview,
     folderShortcut: workflowFolderShortcut(operation, input.publicFolderWorkflowContext),
   };
 }
@@ -327,10 +343,37 @@ function selectPreviewIssue(
   if (!preview) {
     return null;
   }
-  return preview.blockers[0] ?? (preview.operation_type === "sync" && preview.status === "partial" ? null : preview.conflicts[0]) ?? null;
+  const reviewable = preview.operation_type === "sync" && (
+    preview.status === "partial" || preview.items?.some(isReviewableConflict)
+  );
+  return preview.blockers[0] ?? (reviewable ? null : preview.conflicts[0]) ?? null;
 }
 
-function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview): string[] {
+function isReviewableConflict(item: PublicFolderWorkflowItem): boolean {
+  return item.kind === "file" && item.status === "conflict" &&
+    (item.reason === "public_missing" || item.reason === "content_differs");
+}
+
+function selectConflictReview(input: ProjectFolderTaskSelectorInput, preview: PublicFolderWorkflowPreview | null, result: PublicFolderWorkflowResult | null): SyncConflictReview | undefined {
+  const latest = preview ?? result?.preview;
+  const projectId = input.publicFolderWorkflowContext?.project_id;
+  if (!projectId || latest?.project_id !== projectId || (result && result.project_id !== projectId)) return;
+  if (latest.blockers?.length) return;
+  const items = latest.items?.filter(isReviewableConflict) ?? [];
+  if (!items.length) return;
+  const counts = result?.counts ?? latest.counts ?? {};
+  const parts: string[] = [];
+  if (counts.add) parts.push(`${result ? "已新增" : "待新增"} ${counts.add} 个`);
+  if (counts.update) parts.push(`${result ? "已更新" : "待更新"} ${counts.update} 个`);
+  const unchanged = (result?.items ?? latest.items).filter(item => item.kind === "file" && item.status === "current").length;
+  if (unchanged) parts.push(`${unchanged} 个未变`);
+  return {
+    projectId, version: `${projectId}/${result?.operation_id ?? ""}/${latest.preview_hash}/${Boolean(input.lifecycleReadonlyReason)}`,
+    items, summary: parts.join("，"), restore: input.restoreSyncMissing,
+  };
+}
+
+function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview, displayedConflicts: ReadonlySet<string>): string[] {
   if (preview.operation_type === "sync") {
     let missingDirectoryShown = false;
     const blockers = preview.blockers.filter((message) => {
@@ -344,14 +387,13 @@ function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview): stri
     const updates = files.filter(item => item.action === "update");
     const conflicts = preview.items.filter(item => item.status === "conflict");
     if (preview.status === "current") return [`已是最新，${files.length} 个文件无需复制。`];
-    const summary = blockers.length ? [] : [`待新增 ${added} 个文件，待更新 ${updates.length} 个文件，冲突 ${conflicts.length} 项。`];
+    const summary = blockers.length || displayedConflicts.size ? [] : [`待新增 ${added} 个文件，待更新 ${updates.length} 个文件，冲突 ${conflicts.length} 项。`];
     return [...new Set([
       ...summary,
       ...(preview.required_confirmations.includes("confirm_existing_public_folder") ? [`请核对现有公共目录 ${preview.public_open_path}。`] : []),
       ...updates.map(item => `将先备份公共旧版，再更新 ${item.relative_path}`),
       ...blockers,
-      ...conflicts.map(item => `跳过 ${item.relative_path} · ${item.message || "请比对本地与公共副本。"}`),
-      ...(conflicts.length ? ["请核对冲突文件的两个版本，保留所需内容后再次同步。"] : []),
+      ...conflicts.filter(item => !displayedConflicts.has(item.relative_path)).map(item => `跳过 ${item.relative_path} · ${item.message || "请检查这个路径后重试。"}`),
       ...preview.warnings,
     ])];
   }
@@ -365,7 +407,7 @@ function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview): stri
   ];
 }
 
-function selectResultDetailMessages(result: PublicFolderWorkflowResult): string[] {
+function selectResultDetailMessages(result: PublicFolderWorkflowResult, displayedConflicts: ReadonlySet<string>): string[] {
   if (result.operation_type === "sync") {
     const items = result.items ?? [];
     const conflicts = (result.counts.conflict ?? 0) + (result.counts.directory_conflict ?? 0);
@@ -373,12 +415,11 @@ function selectResultDetailMessages(result: PublicFolderWorkflowResult): string[
     const unchanged = items.filter(item => item.kind === "file" && item.status === "current").length;
     const label = result.status === "failed" ? "同步失败" : "本次同步";
     return [...new Set([
-      `${label} · 新增 ${result.counts.add ?? 0}，更新 ${result.counts.update ?? 0}，未变 ${unchanged}，冲突 ${conflicts}。`,
+      ...(displayedConflicts.size ? [] : [`${label} · 新增 ${result.counts.add ?? 0}，更新 ${result.counts.update ?? 0}，未变 ${unchanged}，冲突 ${conflicts}。`]),
       ...items.filter(item => item.action === "update" && item.status === "completed")
         .map(item => `已更新 ${item.relative_path} · ${item.message ?? "已备份公共旧版"}`),
       ...pending.map(item => `未更新 ${item.relative_path} · 再次同步并选择“备份并更新”。`),
-      ...items.filter(item => item.status === "conflict").map(item => `跳过 ${item.relative_path} · ${item.message || "两个版本需要核对。"}`),
-      ...(conflicts ? ["请核对冲突文件的两个版本，保留所需内容后再次同步。"] : []),
+      ...items.filter(item => item.status === "conflict" && !displayedConflicts.has(item.relative_path)).map(item => `跳过 ${item.relative_path} · ${item.message || "请检查这个路径后重试。"}`),
       ...result.errors.filter(error => !items.some(item => item.status === "conflict" && error === `${item.relative_path}: ${item.message}`)),
     ])];
   }

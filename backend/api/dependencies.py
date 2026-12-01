@@ -2152,6 +2152,14 @@ def get_public_folder_context_service(
     return get_public_folder_workflow_service(session, settings)
 
 
+def get_public_folder_conflict_service(
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> PublicFolderWorkflowService:
+    """Resolve selected files without relocating or repairing a registered workspace."""
+    return get_public_folder_context_service(session, settings, browse_only=True)
+
+
 def _build_public_folder_workflow_service(session, settings, workspaces) -> PublicFolderWorkflowService:
     resources = ExternalResourceRepository(session)
     project_repository = ProjectRepository(session)

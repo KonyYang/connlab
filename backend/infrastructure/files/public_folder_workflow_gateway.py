@@ -44,13 +44,19 @@ class PublicFolderWorkflowGateway:
         """Create a preview-listed directory."""
         target.mkdir(exist_ok=True)
 
-    def copy_new_file(self, source: Path, target: Path, *, expected_source_fingerprint: str | None = None) -> None:
+    def copy_new_file(self, source: Path, target: Path, *, expected_source_fingerprint: str | None = None,
+                      expected_root: tuple[Path, tuple[int, int]] | None = None,
+                      expected_parent_identity: tuple[int, int] | None = None) -> None:
         """Copy a file only when the target is still missing."""
+        if expected_root and (not target.is_relative_to(expected_root[0]) or _directory_identity(expected_root[0]) != expected_root[1]):
+            raise PublicFolderWorkflowTargetChangedError("The associated public project folder changed.")
         if target.exists():
             raise PublicFolderWorkflowTargetChangedError(
                 f"Public folder target appeared before copy: {target}"
             )
         parent_identity = _directory_identity(target.parent)
+        if expected_parent_identity is not None and parent_identity != expected_parent_identity:
+            raise PublicFolderWorkflowTargetChangedError(f"The reviewed public folder changed before copy: {target.parent}")
         temporary = self._copy_to_temporary(source, target)
         try:
             staged = temporary.lstat()
@@ -65,7 +71,7 @@ class PublicFolderWorkflowGateway:
             if expected_source_fingerprint is not None and self.fingerprint(temporary) != expected_source_fingerprint:
                 raise PublicFolderWorkflowTargetChangedError(f"Local file changed during copy: {source}")
             # Both names share this parent. The install primitive rejects any occupied target, including links.
-            if _directory_identity(target.parent) != parent_identity:
+            if (expected_root and _directory_identity(expected_root[0]) != expected_root[1]) or _directory_identity(target.parent) != parent_identity:
                 raise PublicFolderWorkflowTargetChangedError(f"The public folder changed during copy: {target}")
             current = temporary.lstat()
             if (_redirected(current) or not os.path.samestat(staged, current)

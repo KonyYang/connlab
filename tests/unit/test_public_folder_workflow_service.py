@@ -1217,3 +1217,184 @@ def test_submitted_legacy_project_without_an_identity_never_adopts_a_matching_cl
     legacy = paths["public"] / previous_parent / "2026" / current.name
     assert any(str(legacy) in reason and str(current) in reason for reason in preview.blockers)
     assert (current / "report.docx").read_bytes() == b"unverified"
+
+def _missing_conflicts(tmp_path):
+    service, repository, paths = _service(tmp_path)
+    _bind(service)
+    relative = [Path("Submitted Material") / name for name in ("A 请求.pdf", "B 请求.pptx", "C 请求.pdf")]
+    local = paths["local"]
+    (local / relative[0].parent).mkdir()
+    for index, name in enumerate(relative):
+        (local / name).write_bytes(bytes([index]))
+    pre = service.preview_sync("P1")
+    public = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(pre.preview_hash, True, True)).preview.public_open_path
+    for name in relative:
+        (public / name).unlink()
+    conflicts = [i for i in service.preview_sync("P1").items if i.kind == "file"]
+    assert all(i.reason == "public_missing" and i.restore_token for i in conflicts)
+    return service, repository, local, public, relative, {i.relative_path: i.restore_token for i in conflicts}
+
+
+def test_restore_selected_missing_copies_only_reviewed_files_and_records_actual_outcomes(tmp_path):
+    service, repo, local, public, names, tokens = _missing_conflicts(tmp_path)
+    a, b, untouched = names
+    (local / "unrelated.txt").write_text("unsynced", encoding="utf-8")
+    (public / b).write_bytes(b"coworker")
+    result = service.restore_missing("P1", [(p.as_posix(), tokens[p]) for p in (b, a)])
+    assert [i.status for i in result] == ["changed", "restored"]
+    assert result[0].item.reason == "content_differs"
+    assert (public / b).read_bytes() == b"coworker"
+    assert (public / a).read_bytes() == (local / a).read_bytes()
+    assert not (public / untouched).exists() and not (public / "unrelated.txt").exists()
+    assert repo.operations[-1].operation_type == "restore_missing"
+    assert repo.get_file("P1", a).operation_id == repo.operations[-1].operation_id
+    repeated = service.restore_missing("P1", [(a.as_posix(), tokens[a])])
+    assert repeated[0].status == "current"
+
+
+def test_restore_requires_fresh_file_content_and_never_writes_through_changed_folder(tmp_path):
+    service, repo, local, public, names, tokens = _missing_conflicts(tmp_path)
+    a, b, c = names
+    old_stat = (local / a).stat()
+    (local / a).write_bytes(b"x")
+    os.utime(local / a, ns=(old_stat.st_atime_ns, old_stat.st_mtime_ns))
+    (public / b).write_bytes((local / b).read_bytes())
+    result = service.restore_missing("P1", [(p.as_posix(), tokens[p]) for p in (a,b)])
+    assert result[0].status == "changed" and result[0].item.restore_token != tokens[a]
+    assert not (public / a).exists()
+    assert result[1].status == "current"
+    old_public = public.with_name(public.name+"-moved")
+    public.rename(old_public)
+    public.mkdir()
+    with pytest.raises(PublicFolderWorkflowBlockedError):
+        service.restore_missing("P1", [(c.as_posix(), tokens[c])])
+    assert not list(public.iterdir())
+
+
+@pytest.mark.parametrize("invalid", ["../escape.pdf", "/absolute.pdf", "C:drive.pdf", "docs/file:stream", "CON.txt", "a/../b.pdf", "file.pdf."])
+def test_conflict_actions_refuse_unsafe_names(tmp_path, invalid):
+    service, _, _, public, names, tokens = _missing_conflicts(tmp_path)
+    with pytest.raises(ValueError):
+        service.restore_missing("P1", [(names[0].as_posix(), tokens[names[0]]), (invalid, "0"*64)])
+    with pytest.raises(ValueError):
+        service.inspect_conflict("P1", invalid, "public_parent")
+    assert not (public / names[0]).exists()
+
+
+def test_conflict_inspection_resolves_only_available_locations(tmp_path):
+    service, _, local, public, names, _ = _missing_conflicts(tmp_path)
+    a = names[0]
+    assert service.inspect_conflict("P1", a.as_posix(), "public_parent") == (public / a).parent
+    with pytest.raises(ValueError):
+        service.inspect_conflict("P1", a.as_posix(), "public_file")
+    (public / a).write_bytes(b"coworker")
+    assert service.inspect_conflict("P1", a.as_posix(), "local_file") == local / a
+    assert service.inspect_conflict("P1", a.as_posix(), "public_file") == public / a
+
+def test_restore_keeps_arrivals_at_publish_and_continues_without_scanning_other_files(tmp_path, monkeypatch):
+    service, _, local, public, names, tokens = _missing_conflicts(tmp_path)
+    a, b, c = names
+    def forbid_scan(_root):
+        pytest.fail("Resolving two files must not rescan the project")
+    monkeypatch.setattr(service._gateway, "list_files", forbid_scan)
+    publish = service._gateway.copy_new_file
+    def arrive_during_copy(source, target, **kwargs):
+        if target == public / a:
+            target.write_bytes(b"kept")
+        return publish(source, target, **kwargs)
+    monkeypatch.setattr(service._gateway, "copy_new_file", arrive_during_copy)
+    result = service.restore_missing("P1", [(p.as_posix(), tokens[p]) for p in (a,b)])
+    assert [o.status for o in result] == ["changed", "restored"]
+    assert (public / a).read_bytes() == b"kept"
+    assert (public / b).read_bytes() == (local / b).read_bytes()
+    assert not (public / c).exists()
+
+
+def test_restore_cannot_adopt_or_create_unmanaged_files(tmp_path):
+    service, repo, local, public, names, tokens = _missing_conflicts(tmp_path)
+    fname = "not-managed.pdf"
+    (local / fname).write_bytes(b"local")
+    result = service.restore_missing("P1", [(fname, tokens[names[0]])])
+    assert result[0].status == "blocked" and not (public / fname).exists()
+    assert repo.get_file("P1", Path(fname)) is None
+
+
+def test_unreviewed_token_cannot_reconcile_a_common_changed_version(tmp_path):
+    service, repo, local, public, names, tokens = _missing_conflicts(tmp_path)
+    file = names[0]
+    previous = repo.get_file("P1", file)
+    (local / file).write_bytes(b"new")
+    (public / file).write_bytes(b"new")
+    outcomes = service.restore_missing("P1", [(file.as_posix(), tokens[file])])
+    assert outcomes[0].status == "current"
+    assert repo.get_file("P1", file) == previous
+
+
+@pytest.mark.parametrize("replacement", ["missing", "replaced", "during_publish"])
+def test_restore_requires_the_same_existing_public_parent(tmp_path, monkeypatch, replacement):
+    service, _, local, public, names, tokens = _missing_conflicts(tmp_path)
+    file = names[0]
+    folder = (public / file).parent
+    independent = Path("independent.pdf")
+    (local / independent).write_bytes(b"independent")
+    preview = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview.preview_hash, True, True))
+    (public / independent).unlink()
+    independent_token = next(i.restore_token for i in service.preview_sync("P1").items
+                             if i.relative_path == independent)
+
+    def move_folder():
+        folder.rename(folder.with_name("relocated"))
+        if replacement != "missing":
+            folder.mkdir()
+
+    if replacement == "during_publish":
+        publish = service._gateway.copy_new_file
+        def swap_before_publish(source, target, **options):
+            if target == public / file:
+                move_folder()
+            return publish(source, target, **options)
+        monkeypatch.setattr(service._gateway, "copy_new_file", swap_before_publish)
+    else:
+        move_folder()
+    if replacement == "missing":
+        missing = next(i for i in service.preview_sync("P1").items if i.relative_path == file)
+        assert missing.restore_token is None and "公共目录" in missing.message
+    outcomes = service.restore_missing("P1", [(file.as_posix(), tokens[file]),
+                                                (independent.as_posix(), independent_token)])
+    assert [item.status for item in outcomes] == ["blocked", "restored"]
+    assert outcomes[0].item is None and "公共目录" in outcomes[0].message
+    assert not (public / file).exists()
+    assert folder.exists() == (replacement != "missing")
+
+
+def test_recheck_reads_only_requested_conflicts_and_does_not_record_changes(tmp_path, monkeypatch):
+    service, repository, local, public, names, _ = _missing_conflicts(tmp_path)
+    a, b, c = names
+    previous = repository.get_file("P1", b)
+    (public / b).write_bytes(b"coworker")
+    initial_operations = len(repository.operations)
+    monkeypatch.setattr(service._gateway, "list_files", lambda *_: pytest.fail("Unexpected full project scan"))
+    (local / c).unlink()
+    def check():
+        return service.recheck_conflicts("P1", [name.as_posix() for name in (c, b, a)])
+    blocked, different, missing = check()
+    assert blocked.status == "blocked"
+    assert different.item.reason == "content_differs" and missing.item.restore_token
+    assert not (public / a).exists()
+    (local / b).write_bytes(b"coworker")
+    assert check()[1].status == "current"
+    assert len(repository.operations) == initial_operations
+    assert repository.get_file("P1", b) == previous
+
+
+def test_conflict_actions_announce_a_missing_project(tmp_path):
+    from backend.application.public_folder_workflow_service import PublicFolderWorkflowNotFoundError
+    service, _, _ = _service(tmp_path)
+    for action in (
+        lambda: service.recheck_conflicts("no-project", ["unknown.pdf"]),
+        lambda: service.restore_missing("no-project", [("unknown.pdf", "0" * 64)]),
+        lambda: service.inspect_conflict("no-project", "unknown.pdf", "public_file"),
+    ):
+        with pytest.raises(PublicFolderWorkflowNotFoundError):
+            action()
