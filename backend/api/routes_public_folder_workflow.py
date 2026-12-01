@@ -236,6 +236,16 @@ class RestoreItemResponse(BaseModel):
 class RestoreMissingResponse(BaseModel):
     items: list[RestoreItemResponse]
 
+    @classmethod
+    def from_outcomes(cls, outcomes):
+        return cls(items=[
+            RestoreItemResponse(relative_path=i.relative_path.as_posix(), status=i.status, message=i.message,
+                                item=_item_response(i.item) if i.item else None) for i in outcomes])
+
+
+class RecheckConflictsRequest(BaseModel):
+    relative_paths: list[str] = Field(min_length=1)
+
 
 class InspectConflictRequest(BaseModel):
     relative_path: str = Field(min_length=1)
@@ -248,9 +258,18 @@ def restore_missing(project_id: str, request: RestoreMissingRequest,
                     service: PublicFolderWorkflowService = Depends(get_public_folder_conflict_service)):
     try:
         outcomes = service.restore_missing(project_id, [(i.relative_path, i.restore_token) for i in request.items])
-        return RestoreMissingResponse(items=[
-            RestoreItemResponse(relative_path=i.relative_path.as_posix(), status=i.status, message=i.message,
-                                item=_item_response(i.item) if i.item else None) for i in outcomes])
+        return RestoreMissingResponse.from_outcomes(outcomes)
+    except PublicFolderWorkflowNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/sync/recheck-conflicts", response_model=RestoreMissingResponse)
+def recheck_conflicts(project_id: str, request: RecheckConflictsRequest,
+                      service: PublicFolderWorkflowService = Depends(get_public_folder_conflict_service)):
+    try:
+        return RestoreMissingResponse.from_outcomes(service.recheck_conflicts(project_id, request.relative_paths))
     except PublicFolderWorkflowNotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
     except (ValueError, OSError, RuntimeError) as exc:

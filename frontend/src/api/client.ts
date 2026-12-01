@@ -4742,6 +4742,16 @@ export function restorePublicSyncMissing(
   );
 }
 
+export function recheckPublicSyncConflicts(
+  projectId: string,
+  relativePaths: string[]
+): Promise<PublicSyncRestoreResult> {
+  return requestJson<PublicSyncRestoreResult>(
+    publicFolderWorkflowPath(projectId, "/sync/recheck-conflicts"),
+    { method: "POST", body: JSON.stringify({ relative_paths: relativePaths }) }
+  );
+}
+
 export function inspectPublicSyncConflict(
   projectId: string,
   relativePath: string,

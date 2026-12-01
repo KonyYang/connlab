@@ -516,17 +516,25 @@ class PublicFolderWorkflowService:
     def _conflict_review(self, project_id):
         from backend.application.public_sync_conflicts import PublicSyncConflictReview
 
+        base = self._base_preview(project_id, "sync")
         if not self._repository.get_state(project_id).binding_json:
             raise PublicFolderWorkflowBlockedError("请先确认此项目关联的公共目录。")
-        base = self._base_preview(project_id, "sync")
         if base.blockers or not base.public_open_path or not base.local_official_folder_path:
             raise PublicFolderWorkflowBlockedError(next(iter(base.blockers), "项目目录不可用。"))
         return PublicSyncConflictReview(base, self._repository, self._gateway)
 
     def restore_missing(self, project_id: str, selections: list[tuple[str, str]]):
-        from backend.application.project_lifecycle_write_guard import ProjectLifecycleWriteGuard, LifecycleWriteOperation
-        ProjectLifecycleWriteGuard(self._projects).require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
+        from backend.application.project_lifecycle_write_guard import (
+            LifecycleWriteOperation, ProjectLifecycleWriteGuard, ProjectLifecycleWriteGuardNotFoundError,
+        )
+        try:
+            ProjectLifecycleWriteGuard(self._projects).require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
+        except ProjectLifecycleWriteGuardNotFoundError as exc:
+            raise PublicFolderWorkflowNotFoundError(str(exc)) from exc
         return self._conflict_review(project_id).restore(selections, self._save_operation, self._commit)
+
+    def recheck_conflicts(self, project_id: str, relative_paths: list[str]):
+        return self._conflict_review(project_id).recheck(relative_paths)
 
     def inspect_conflict(self, project_id: str, relative_path: str, location: str) -> Path:
         return self._conflict_review(project_id).inspect_location(relative_path, location)

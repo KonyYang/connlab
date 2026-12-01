@@ -101,6 +101,23 @@ class PublicSyncConflictReview:
             file = replace(file, restore_token=token, message=file.message if token else _PARENT_REVIEW)
         return file, token, parent
 
+    def recheck(self, names: list[str]) -> list[RestoreOutcome]:
+        outcomes = []
+        for name in names:
+            relative = _relative_file(name)
+            try:
+                file, _, _ = self._inspect(relative)
+            except (OSError, ValueError, RuntimeError) as exc:
+                outcomes.append(RestoreOutcome(relative, "blocked", f"无法核对文件。{exc}"))
+                continue
+            if file.reason == "public_missing":
+                status = "changed" if file.restore_token else "blocked"
+                message = "公共目录缺少此文件。" if file.restore_token else file.message
+                outcomes.append(RestoreOutcome(relative, status, message, file))
+            else:
+                outcomes.append(self._classify_existing(file))
+        return outcomes
+
     def inspect_location(self, name, location):
         relative = _relative_file(name)
         file, _, _ = self._inspect(relative)

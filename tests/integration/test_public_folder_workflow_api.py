@@ -261,6 +261,9 @@ def test_selected_missing_restore_api_and_inspection_use_reviewed_paths(monkeypa
                                            "conflict", "Changed", reason="content_differs")
             events.append(("restore", project_id))
             return [RestoreOutcome(path, "changed", "公共文件已保留。", item)]
+        def recheck_conflicts(self, project_id, names):
+            assert names == [path.as_posix()]
+            return [RestoreOutcome(path, "current", "两边相同。")]
         def inspect_conflict(self, project_id, relative, location):
             assert relative == path.as_posix() and location == "local_file"
             return Path("local")/path
@@ -274,6 +277,9 @@ def test_selected_missing_restore_api_and_inspection_use_reviewed_paths(monkeypa
     assert (row["relative_path"], row["status"], row["item"]["reason"]) == (path.as_posix(), "changed", "content_differs")
     assert client.post(prefix+"/restore-missing", json={"items":[]}).status_code == 422
     assert client.post(prefix+"/restore-missing", json={"items":[{"relative_path":path.as_posix()}]}).status_code == 422
+    checked = client.post(prefix+"/recheck-conflicts", json={"relative_paths": [path.as_posix()]})
+    assert checked.status_code == 200 and checked.json()["items"][0]["status"] == "current"
+    assert client.post(prefix+"/recheck-conflicts", json={"relative_paths": []}).status_code == 422
     opened = client.post(prefix+"/inspect-conflict", json={"relative_path":path.as_posix(),"location":"local_file"})
     assert opened.status_code == 200 and opened.json()["message"] == "已打开"
     assert events == [("restore", "P1"),(Path("local")/path, "local_file")]

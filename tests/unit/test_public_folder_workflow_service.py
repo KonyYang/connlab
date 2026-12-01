@@ -1366,3 +1366,35 @@ def test_restore_requires_the_same_existing_public_parent(tmp_path, monkeypatch,
     assert outcomes[0].item is None and "公共目录" in outcomes[0].message
     assert not (public / file).exists()
     assert folder.exists() == (replacement != "missing")
+
+
+def test_recheck_reads_only_requested_conflicts_and_does_not_record_changes(tmp_path, monkeypatch):
+    service, repository, local, public, names, _ = _missing_conflicts(tmp_path)
+    a, b, c = names
+    previous = repository.get_file("P1", b)
+    (public / b).write_bytes(b"coworker")
+    initial_operations = len(repository.operations)
+    monkeypatch.setattr(service._gateway, "list_files", lambda *_: pytest.fail("Unexpected full project scan"))
+    (local / c).unlink()
+    def check():
+        return service.recheck_conflicts("P1", [name.as_posix() for name in (c, b, a)])
+    blocked, different, missing = check()
+    assert blocked.status == "blocked"
+    assert different.item.reason == "content_differs" and missing.item.restore_token
+    assert not (public / a).exists()
+    (local / b).write_bytes(b"coworker")
+    assert check()[1].status == "current"
+    assert len(repository.operations) == initial_operations
+    assert repository.get_file("P1", b) == previous
+
+
+def test_conflict_actions_announce_a_missing_project(tmp_path):
+    from backend.application.public_folder_workflow_service import PublicFolderWorkflowNotFoundError
+    service, _, _ = _service(tmp_path)
+    for action in (
+        lambda: service.recheck_conflicts("no-project", ["unknown.pdf"]),
+        lambda: service.restore_missing("no-project", [("unknown.pdf", "0" * 64)]),
+        lambda: service.inspect_conflict("no-project", "unknown.pdf", "public_file"),
+    ):
+        with pytest.raises(PublicFolderWorkflowNotFoundError):
+            action()
