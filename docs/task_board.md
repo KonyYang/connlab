@@ -1115,11 +1115,11 @@
     },
     "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\project-files-row-guidance-20261202",
       "branch": "codex/project-files-row-guidance-20261202",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "b3c717e5836de40e8ce02376faee91e8a8d2ad85",
       "task": {
         "task_id": "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202",
         "summary": "Move file generation help into blocked rows",
@@ -1133,9 +1133,45 @@
         "risk_reasons": [],
         "activation_head": "6c80683a39474f4ce1566dc83294dbf06b87960e",
         "started_at": "2026-12-01T23:09:39.776787Z",
-        "updated_at": "2026-12-01T23:09:39.776787Z",
+        "updated_at": "2026-12-01T23:13:43.040747Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202",
+          "subject": "5c5fe4b2bfa1521e1c2c1663d0ab4a735052d5f7",
+          "summary": "Remove the standard intro and limit Refresh files guidance to rows with unmet requirements. Use current readiness after a completed batch recheck.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "119 Workbench and ProjectFilesDialog frontend tests passed. Frontend compilation passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Edge at 576x813 and 1280x813 on isolated preview fixtures. List immediately below title, per-row guidance without repeats, refresh clears the resolved row. No generation writes.",
+              "evidence": "retained_archives/project-files-row-guidance-20261202/edge-3hji2bla/browser-results.json"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Exact frontend diff self-reviewed. Reproduced both always-visible copy and obsolete missing-input guidance before fixing."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "5c5fe4b2bfa1521e1c2c1663d0ab4a735052d5f7",
+            "primary_before": "efa8a0bc7de754e502af02d8871cc4f1f753a1e6",
+            "integrated_head": "b3c717e5836de40e8ce02376faee91e8a8d2ad85",
+            "recovered": false
+          }
+        }
       }
     }
   }
