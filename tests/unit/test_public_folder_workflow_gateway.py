@@ -145,6 +145,33 @@ def test_failed_fallback_copy_retains_destination_for_review(tmp_path: Path, mon
     assert target.read_bytes() == b"partial"
 
 
+@pytest.mark.parametrize("winerror", [1, 50, 120, 5, None])
+def test_windows_share_uses_exclusive_copy_only_when_rename_is_unsupported(tmp_path: Path, monkeypatch, winerror) -> None:
+    import backend.infrastructure.files.public_folder_workflow_gateway as module
+
+    source, target = tmp_path / "local", tmp_path / "public" / "file"
+    target.parent.mkdir()
+    source.write_bytes(b"requested")
+    error = OSError(errno.EINVAL if winerror != 5 else errno.EACCES, "rename refused")
+    if winerror is not None:
+        error.winerror = winerror
+
+    def fail_rename(staged, destination):
+        raise error
+
+    monkeypatch.setattr(module, "_rename_directory_no_replace", fail_rename)
+    gateway = PublicFolderWorkflowGateway()
+    digest = gateway.fingerprint(source)
+    if winerror in {1, 50, 120}:
+        gateway.copy_new_file(source, target, expected_source_fingerprint=digest)
+        assert target.read_bytes() == b"requested"
+    else:
+        with pytest.raises(OSError) as failure:
+            gateway.copy_new_file(source, target, expected_source_fingerprint=digest)
+        assert failure.value is error
+        assert not target.exists()
+
+
 def test_gateway_replace_managed_file_requires_expected_fingerprint(tmp_path: Path) -> None:
     gateway = PublicFolderWorkflowGateway()
     source = tmp_path / "local.txt"

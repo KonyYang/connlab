@@ -52,14 +52,23 @@ class PublicFolderWorkflowGateway:
             )
         parent_identity = _directory_identity(target.parent)
         temporary = self._copy_to_temporary(source, target)
-        staged = temporary.lstat()
+        try:
+            staged = temporary.lstat()
+        except OSError as exc:
+            raise PublicFolderWorkflowTargetChangedError(
+                f"Cannot verify the staged file. Check the public folder for {temporary} before retrying."
+            ) from exc
+        if not staged.st_ino or not stat.S_ISREG(staged.st_mode) or _redirected(staged):
+            raise PublicFolderWorkflowTargetChangedError(f"Cannot identify the staged file. Check {temporary} before retrying.")
         moved = False
         try:
             if expected_source_fingerprint is not None and self.fingerprint(temporary) != expected_source_fingerprint:
                 raise PublicFolderWorkflowTargetChangedError(f"Local file changed during copy: {source}")
-            _require_unredirected(temporary, target)
+            # Both names share this parent. The install primitive rejects any occupied target, including links.
+            if _directory_identity(target.parent) != parent_identity:
+                raise PublicFolderWorkflowTargetChangedError(f"The public folder changed during copy: {target}")
             current = temporary.lstat()
-            if (_directory_identity(target.parent) != parent_identity or not os.path.samestat(staged, current)
+            if (_redirected(current) or not os.path.samestat(staged, current)
                     or (staged.st_size, staged.st_mtime_ns) != (current.st_size, current.st_mtime_ns)):
                 raise PublicFolderWorkflowTargetChangedError(f"The public folder or staged file changed during copy: {target}")
             try:
@@ -71,7 +80,12 @@ class PublicFolderWorkflowGateway:
             except _NoReplaceMoveUnavailable:
                 self._place_new_file_without_overwrite(temporary, target)
             except OSError as exc:
-                if exc.errno not in {errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP}:
+                # Windows maps unsupported SMB operations and unrelated errors to EINVAL.
+                winerror = getattr(exc, "winerror", None)
+                if winerror is not None:
+                    if winerror not in {1, 50, 120}:
+                        raise
+                elif exc.errno not in {errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP}:
                     raise
                 self._place_new_file_without_overwrite(temporary, target)
         finally:
@@ -218,10 +232,19 @@ def _require_unredirected(*paths: Path) -> None:
             raise PublicFolderWorkflowTargetChangedError(f"Folder or file was redirected: {path}") from exc
 
 
+def _redirected(info: os.stat_result) -> bool:
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def _directory_identity(path: Path) -> tuple[int, int]:
-    _require_unredirected(path)
-    info = path.stat(follow_symlinks=False)
-    if not stat.S_ISDIR(info.st_mode) or not info.st_ino:
+    # Each network ancestor needs a single no-follow lookup, including the directory whose identity we return.
+    for directory in (*reversed(path.parents), path):
+        info = directory.lstat()
+        if _redirected(info):
+            raise PublicFolderWorkflowTargetChangedError(f"Folder or file was redirected: {directory}")
+        if not stat.S_ISDIR(info.st_mode):
+            raise PublicFolderWorkflowTargetChangedError(f"Cannot verify public directory: {directory}")
+    if not info.st_ino:
         raise PublicFolderWorkflowTargetChangedError(f"Cannot verify public directory: {path}")
     return info.st_dev, info.st_ino
 

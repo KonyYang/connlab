@@ -1123,7 +1123,8 @@ def _missing_public_directory_message(path: Path) -> str:
 
 def _directory_identity(path: Path) -> tuple[int, int]:
     info = path.stat(follow_symlinks=False)
-    if not info.st_ino or not path.is_dir() or path.is_symlink():
+    if (not info.st_ino or not stat.S_ISDIR(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise PublicFolderWorkflowConflictError("Cannot verify the public project folder identity; preview again.")
     return (info.st_dev, info.st_ino)
 
