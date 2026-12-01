@@ -4065,8 +4065,22 @@
 }
 .public-sync-conflict-content legend { font-weight: 700; padding-inline-end: 8px; }
 .public-sync-conflict-file { display: grid; gap: 2px; padding-block: 4px; }
-.public-sync-conflict-file label { display: flex; gap: 7px; align-items: baseline; cursor: pointer; }
-.public-sync-conflict-file input { flex: none; margin: 0; }
+.public-sync-conflict-file label {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: 7px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.public-sync-conflict-file input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+}
 .public-sync-conflicts .public-sync-restore {
   background: var(--color-primary);
   color: white;
