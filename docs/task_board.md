@@ -1121,6 +1121,31 @@
           }
         }
       }
+    },
+    "TASK_PROJECT_FILES_CHECKBOX_REPLACEMENT_20261202": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\project-files-checkbox-replacement-20261202",
+      "branch": "codex/project-files-checkbox-replacement-20261202",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PROJECT_FILES_CHECKBOX_REPLACEMENT_20261202",
+        "summary": "Select existing project files for backup and replacement by checkbox",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Project files dialog selection and replacement confirmation, with focused frontend regressions",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "53035e07e1ad345572c10ba8a0b9b8b9ec5b0bb3",
+        "started_at": "2026-12-01T23:27:20.464352Z",
+        "updated_at": "2026-12-01T23:27:20.464352Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
