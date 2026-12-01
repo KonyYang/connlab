@@ -64,6 +64,22 @@ describe("deriveProjectFolderTasks", () => {
     expect(onlyPreview.blockers).not.toContain("backend detail");
   });
 
+  it.each([false, true])("retains individual conflict details outside the displayed review (blocked %s)", blocked => {
+    const input = readyInput();
+    const missing = {kind:"file", action:"conflict", status:"conflict", relative_path:"first.pdf", reason:"public_missing", message:"Missing copy"};
+    const differs = {...missing, relative_path:"second.pdf", reason:"content_differs", message:"Both versions changed"};
+    const preview = {project_id:"project-1",operation_type:"sync",status:"partial",preview_hash:"fresh",items:[missing],
+      blockers:blocked ? ["Check access"] : [],conflicts:[],warnings:[],required_confirmations:[]} as never;
+    const result = {project_id:"project-1",operation_id:"op",operation_type:"sync",status:"partial",
+      counts:{conflict:2},items:[missing,differs],errors:["second.pdf: Both versions changed","Other error"],preview} as never;
+    const task = deriveProjectFolderTasks({...input, publicFolderWorkflowPreviews:{sync:preview,submit:null,pull:null},
+      publicFolderWorkflowResults:{sync:result,submit:null,pull:null}})[1];
+    expect(task.syncReview?.items.length ?? 0).toBe(blocked ? 0 : 1);
+    expect(task.detailMessages?.filter(message => message.includes("first.pdf"))).toHaveLength(blocked ? 1 : 0);
+    expect(task.detailMessages?.filter(message => message.includes("second.pdf"))).toEqual(["跳过 second.pdf · Both versions changed"]);
+    expect(task.detailMessages).toContain("Other error");
+  });
+
   it("reports an up-to-date sync without repeating messages in other operations", () => {
     const input = readyInput();
     const preview = { operation_type: "sync", status: "current", blockers: [], conflicts: [], warnings: [], items: [], required_confirmations: [] } as never;

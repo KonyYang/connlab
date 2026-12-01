@@ -198,9 +198,10 @@ function deriveWorkflowTask(
     item => item.kind === "directory" && item.action === "add" && item.relative_path === "."
   );
   const syncReview = operation === "sync" ? selectConflictReview(input, preview, result) : undefined;
+  const displayedConflicts = new Set(syncReview?.items.map(item => item.relative_path));
   const detailMessages = [
-    ...(preview && !result ? selectPreviewDetailMessages(preview, !!syncReview) : []),
-    ...(result ? selectResultDetailMessages(result, !!syncReview) : []),
+    ...(preview && !result ? selectPreviewDetailMessages(preview, displayedConflicts) : []),
+    ...(result ? selectResultDetailMessages(result, displayedConflicts) : []),
     ...selectOperationFeedback(input, operation),
   ];
 
@@ -372,7 +373,7 @@ function selectConflictReview(input: ProjectFolderTaskSelectorInput, preview: Pu
   };
 }
 
-function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview, hasReview: boolean): string[] {
+function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview, displayedConflicts: ReadonlySet<string>): string[] {
   if (preview.operation_type === "sync") {
     let missingDirectoryShown = false;
     const blockers = preview.blockers.filter((message) => {
@@ -386,13 +387,13 @@ function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview, hasRe
     const updates = files.filter(item => item.action === "update");
     const conflicts = preview.items.filter(item => item.status === "conflict");
     if (preview.status === "current") return [`已是最新，${files.length} 个文件无需复制。`];
-    const summary = blockers.length || hasReview ? [] : [`待新增 ${added} 个文件，待更新 ${updates.length} 个文件，冲突 ${conflicts.length} 项。`];
+    const summary = blockers.length || displayedConflicts.size ? [] : [`待新增 ${added} 个文件，待更新 ${updates.length} 个文件，冲突 ${conflicts.length} 项。`];
     return [...new Set([
       ...summary,
       ...(preview.required_confirmations.includes("confirm_existing_public_folder") ? [`请核对现有公共目录 ${preview.public_open_path}。`] : []),
       ...updates.map(item => `将先备份公共旧版，再更新 ${item.relative_path}`),
       ...blockers,
-      ...conflicts.filter(item => !hasReview || !isReviewableConflict(item)).map(item => `跳过 ${item.relative_path} · ${item.message || "请检查这个路径后重试。"}`),
+      ...conflicts.filter(item => !displayedConflicts.has(item.relative_path)).map(item => `跳过 ${item.relative_path} · ${item.message || "请检查这个路径后重试。"}`),
       ...preview.warnings,
     ])];
   }
@@ -406,7 +407,7 @@ function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview, hasRe
   ];
 }
 
-function selectResultDetailMessages(result: PublicFolderWorkflowResult, hasReview: boolean): string[] {
+function selectResultDetailMessages(result: PublicFolderWorkflowResult, displayedConflicts: ReadonlySet<string>): string[] {
   if (result.operation_type === "sync") {
     const items = result.items ?? [];
     const conflicts = (result.counts.conflict ?? 0) + (result.counts.directory_conflict ?? 0);
@@ -414,11 +415,11 @@ function selectResultDetailMessages(result: PublicFolderWorkflowResult, hasRevie
     const unchanged = items.filter(item => item.kind === "file" && item.status === "current").length;
     const label = result.status === "failed" ? "同步失败" : "本次同步";
     return [...new Set([
-      ...(hasReview ? [] : [`${label} · 新增 ${result.counts.add ?? 0}，更新 ${result.counts.update ?? 0}，未变 ${unchanged}，冲突 ${conflicts}。`]),
+      ...(displayedConflicts.size ? [] : [`${label} · 新增 ${result.counts.add ?? 0}，更新 ${result.counts.update ?? 0}，未变 ${unchanged}，冲突 ${conflicts}。`]),
       ...items.filter(item => item.action === "update" && item.status === "completed")
         .map(item => `已更新 ${item.relative_path} · ${item.message ?? "已备份公共旧版"}`),
       ...pending.map(item => `未更新 ${item.relative_path} · 再次同步并选择“备份并更新”。`),
-      ...items.filter(item => item.status === "conflict" && !isReviewableConflict(item)).map(item => `跳过 ${item.relative_path} · ${item.message || "请检查这个路径后重试。"}`),
+      ...items.filter(item => item.status === "conflict" && !displayedConflicts.has(item.relative_path)).map(item => `跳过 ${item.relative_path} · ${item.message || "请检查这个路径后重试。"}`),
       ...result.errors.filter(error => !items.some(item => item.status === "conflict" && error === `${item.relative_path}: ${item.message}`)),
     ])];
   }

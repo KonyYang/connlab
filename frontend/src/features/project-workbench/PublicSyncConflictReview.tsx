@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { inspectPublicSyncConflict, previewPublicFolderWorkflowSync } from "../../api/client";
+import { inspectPublicSyncConflict, recheckPublicSyncConflicts } from "../../api/client";
 import type { PublicFolderWorkflowItem, PublicSyncConflictLocation, PublicSyncRestoreOutcome } from "../../api/client";
 import type { SyncConflictReview } from "./projectFolderTaskSelectors";
 
@@ -78,32 +78,28 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
     void run(async () => {
       const result = await submit(items);
       if (!active.current || !result) return;
-      const outcomes = new Map(result.items.map(outcome => [outcome.relative_path, outcome]));
-      setRows(previous => previous.map(row => {
-        const next = outcomes.get(row.file.relative_path);
-        if (!next) return row;
-        // Only a fresh missing-file token may authorize another attempt.
-        const file = next.item ?? {...row.file, reason: null, restore_token: null};
-        return {file, state: next.status, note: next.message};
-      }));
-      setSelected([]);
+      applyOutcomes(result.items, items.map(item => item.relative_path));
     });
   }
+  function applyOutcomes(outcomes: PublicSyncRestoreOutcome[], requestedPaths: string[]) {
+    const requested = new Set(requestedPaths);
+    const byPath = new Map(outcomes.map(outcome => [outcome.relative_path, outcome]));
+    setRows(previous => previous.map(row => {
+      const path = row.file.relative_path;
+      if (!requested.has(path)) return row;
+      const outcome = byPath.get(path);
+      // Only a fresh missing-file token may authorize another attempt.
+      const file = outcome?.item ?? {...row.file, reason: null, restore_token: null};
+      return {file, state: outcome?.status ?? "blocked", note: outcome?.message || "这份文件尚未核实，请重新检查。"};
+    }));
+    setSelected([]);
+  }
   function recheck() {
+    const paths = remaining.map(row => row.file.relative_path);
     void run(async () => {
-      const preview = await previewPublicFolderWorkflowSync(review.projectId);
-      if (!active.current || preview.project_id !== review.projectId) return;
-      if (preview.blockers.length) throw new Error(preview.blockers.join(" "));
-      const fresh = new Map(preview.items.map(file => [file.relative_path, file]));
-      setRows(previous => previous.map(row => {
-        if (row.state === "restored" || row.state === "current") return row;
-        const file = fresh.get(row.file.relative_path);
-        if (file?.status === "current" || file?.action === "reconcile") return {file, state: "current"};
-        if (file?.status === "conflict" && (file.reason === "public_missing" || file.reason === "content_differs")) return {file};
-        return {file: {...row.file, reason: null, restore_token: null}, state: "blocked",
-          note: file?.message || "当前无法核实这份文件，请检查两边目录后重试。"};
-      }));
       setSelected([]);
+      const result = await recheckPublicSyncConflicts(review.projectId, paths);
+      if (active.current) applyOutcomes(result.items, paths);
     });
   }
   return <div className="public-sync-conflicts">
@@ -147,8 +143,7 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
       <div className="public-sync-file-actions">
         {missing > 0 && <button type="button" disabled={locked || !selected.length || !review.restore}
           onClick={restore} className="public-sync-restore">从本地补回所选文件{selected.length > 0 ? `（${selected.length}）` : ""}</button>}
-        {remaining.some(row => row.state === "blocked" || row.state === "changed" || (row.file.reason === "public_missing" && !row.file.restore_token)) &&
-          <button type="button" disabled={locked} onClick={recheck}>重新检查</button>}
+        <button type="button" disabled={locked} onClick={recheck}>重新检查</button>
         <button type="button" disabled={locked} onClick={() => {setExpanded(false); setSelected([]); setError(""); setViewFeedback(null);}}>暂不处理</button>
       </div>
     </div>}

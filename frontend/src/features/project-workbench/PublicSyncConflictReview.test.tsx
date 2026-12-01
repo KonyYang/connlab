@@ -41,6 +41,14 @@ describe("resolving sync conflicts in the working-copy row", () => {
     expect(restore).toHaveBeenCalledWith([{relative_path:pdf.relative_path,restore_token:"original-pdf"}]);
     expect(screen.getByRole("status").textContent).toMatch(/公共目录缺少 1 个文件.*已补回 1 个文件/);
     expect(screen.queryByRole("checkbox",{name:"需求.pdf"})).toBeNull();
+    const recheck = vi.spyOn(api,"recheckPublicSyncConflicts").mockResolvedValue({items:[
+      {relative_path:ppt.relative_path,status:"changed",message:"可补回",item:{...ppt,restore_token:"fresh"}}
+    ]});
+    await user.click(screen.getByRole("checkbox",{name:"需求.pptx"}));
+    await user.click(screen.getByRole("button",{name:"重新检查"}));
+    expect(recheck).toHaveBeenCalledWith("P1",[ppt.relative_path]);
+    expect(screen.getByRole("checkbox",{name:"需求.pptx"})).toHaveProperty("checked",false);
+    expect(restore).toHaveBeenCalledTimes(1);
   });
   it("only offers viewing the two files after a colleague creates a different public copy and retains blocked outcomes", async () => {
     const user = userEvent.setup();
@@ -60,9 +68,27 @@ describe("resolving sync conflicts in the working-copy row", () => {
     expect(inspect.mock.calls).toEqual([["P1",pdf.relative_path,"local_file"],["P1",pdf.relative_path,"public_file"]]);
     expect(screen.getByText("公共目录暂时不可用")).toBeTruthy();
     const fresh = {...ppt,restore_token:"new-pptx"};
-    vi.spyOn(api, "previewPublicFolderWorkflowSync").mockResolvedValue({project_id:"P1",blockers:[],items:[fresh,{...pdf,reason:"content_differs"}]} as never);
+    const recheck = vi.spyOn(api, "recheckPublicSyncConflicts").mockResolvedValue({items:[
+      {relative_path:pdf.relative_path,status:"changed",message:"两个版本内容不同",item:{...pdf,reason:"content_differs",restore_token:null}},
+      {relative_path:ppt.relative_path,status:"changed",message:"可从本地补回",item:fresh}
+    ]});
     await user.click(screen.getByRole("button",{name:"重新检查"}));
+    expect(recheck).toHaveBeenCalledWith("P1",[pdf.relative_path,ppt.relative_path]);
     expect(screen.getByRole("checkbox",{name:"需求.pptx"})).toHaveProperty("checked",false);
+  });
+  it("rechecks a content difference directly and recognizes a manual reconciliation", async () => {
+    const user = userEvent.setup();
+    const restore = vi.fn();
+    const recheck = vi.spyOn(api,"recheckPublicSyncConflicts").mockResolvedValue({items:[
+      {relative_path:pdf.relative_path,status:"current",message:"两边内容已一致"}
+    ]});
+    render(surface({...base,items:[{...pdf,reason:"content_differs",restore_token:null}],restore}));
+    await user.click(screen.getByRole("button",{name:"处理 1 个文件"}));
+    await user.click(screen.getByRole("button",{name:"重新检查"}));
+    expect(recheck).toHaveBeenCalledWith("P1",[pdf.relative_path]);
+    expect(restore).not.toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toContain("1 个文件两边已一致");
+    expect(screen.queryByRole("button",{name:"查看本地文件"})).toBeNull();
   });
   it("explains an unavailable restore and reports when viewing a file opens its folder", async () => {
     const user = userEvent.setup();
