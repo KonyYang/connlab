@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -437,21 +438,10 @@ class PublicFolderWorkflowService:
             else:
                 items.append(_directory_item(relative, public_open / relative))
         blocked_directories = {item.relative_path for item in items if item.kind == "directory" and item.status == "conflict"}
-        for local_file in self._gateway.list_files(local_root):
-            relative = local_file.relative_to(local_root)
-            if not _safe_child(local_root, local_file) or not _safe_child(base.public_root, public_open / relative):
-                items.append(_file_item(relative, local_file, public_open / relative, "conflict", "conflict", "Redirected file cannot be synchronized."))
-            elif any(parent == relative or parent in relative.parents for parent in blocked_directories):
-                items.append(_file_item(relative, local_file, public_open / relative, "conflict", "conflict", "Parent path is not a directory."))
-            else:
-                try:
-                    previous = self._repository.get_file(project_id, relative) if bound else None
-                    items.append(self._sync_file_item(relative, local_file, public_open / relative, previous))
-                except OSError as exc:
-                    items.append(_file_item(relative, local_file, public_open / relative, "conflict", "conflict", f"Cannot read file for comparison: {exc}"))
+        items.extend(self._preview_sync_files(project_id, local_root, public_open, base.public_root, blocked_directories, bound))
 
         warnings = list(base.warnings)
-        if _extra_public_files(public_open, {item.relative_path for item in items if item.kind == "file"}):
+        if _has_extra_public_files(public_open, {item.relative_path for item in items if item.kind == "file"}):
             warnings.append("Public Open folder contains extra unmanaged files.")
         required = list(base.required_confirmations)
         if any(item.kind == "directory" and item.action == "add" for item in items):
@@ -462,6 +452,53 @@ class PublicFolderWorkflowService:
             required.append("confirm_existing_public_folder")
         identity = _directory_identity(public_open) if public_open.is_dir() else None
         return self._final_preview(replace(base, items=tuple(items), warnings=tuple(warnings), required_confirmations=tuple(required), public_open_identity=identity))
+
+    def _preview_sync_files(
+        self,
+        project_id: str,
+        local_root: Path,
+        public_open: Path,
+        public_root: Path | None,
+        blocked_directories: set[Path],
+        bound: bool,
+    ) -> list[PublicFolderWorkflowItem]:
+        local_files = self._gateway.list_files(local_root)
+
+        def inspect_file(local_file: Path) -> tuple[str, str | None] | PublicFolderWorkflowItem:
+            relative = local_file.relative_to(local_root)
+            public_file = public_open / relative
+            if not _safe_child(local_root, local_file) or not _safe_child(public_root, public_file):
+                return _file_item(relative, local_file, public_file, "conflict", "conflict", "Redirected file cannot be synchronized.")
+            if any(parent in blocked_directories for parent in (relative, *relative.parents)):
+                return _file_item(relative, local_file, public_file, "conflict", "conflict", "Parent path is not a directory.")
+            try:
+                local_digest = self._gateway.fingerprint(local_file)
+                try:
+                    public_info = public_file.stat()
+                except FileNotFoundError:
+                    return local_digest, None
+                if not stat.S_ISREG(public_info.st_mode):
+                    return _file_item(relative, local_file, public_file, "conflict", "conflict", "Public Open path is not a file.")
+                return local_digest, self._gateway.fingerprint(public_file)
+            except OSError as exc:
+                return _file_item(relative, local_file, public_file, "conflict", "conflict", f"Cannot read file for comparison: {exc}")
+
+        items = []
+        # Overlap share latency while keeping database access and preview order on this thread.
+        with ThreadPoolExecutor(max_workers=4) as readers:
+            for local_file, inspected in zip(local_files, readers.map(inspect_file, local_files), strict=True):
+                if isinstance(inspected, PublicFolderWorkflowItem):
+                    items.append(inspected)
+                    continue
+                relative = local_file.relative_to(local_root)
+                public_file = public_open / relative
+                try:
+                    previous = self._repository.get_file(project_id, relative) if bound else None
+                except OSError as exc:
+                    items.append(_file_item(relative, local_file, public_file, "conflict", "conflict", f"Cannot read file for comparison: {exc}"))
+                    continue
+                items.append(_sync_file_item(relative, local_file, public_file, previous, *inspected))
+        return items
 
     def _bind_for_sync(
         self, project_id: str, preview: PublicFolderWorkflowPreview, command: PublicFolderWorkflowExecuteCommand,
@@ -572,12 +609,12 @@ class PublicFolderWorkflowService:
                     raise RuntimeError("Public project folder identity changed; preview again.")
                 if not _safe_child(preview.local_official_folder_path, local_path) or not _safe_child(preview.public_root, public_path):
                     raise RuntimeError("File path was redirected.")
-                if self._gateway.fingerprint(local_path) != item.local_fingerprint:
-                    raise RuntimeError("Local file changed after preview.")
                 if item.action == "add":
                     self._gateway.copy_new_file(local_path, public_path, expected_source_fingerprint=item.local_fingerprint)
                     message = "Copied to the public folder."
                 elif item.action == "reconcile":
+                    if self._gateway.fingerprint(local_path) != item.local_fingerprint:
+                        raise RuntimeError("Local file changed after preview.")
                     if self._gateway.fingerprint(public_path) != item.local_fingerprint:
                         raise RuntimeError("Public file changed after preview. Compare both versions.")
                     message = "Both copies match. Recorded their common version."
@@ -896,35 +933,6 @@ class PublicFolderWorkflowService:
             )
         )
 
-    def _sync_file_item(
-        self,
-        relative: Path,
-        local_path: Path,
-        public_path: Path,
-        previous: PublicFolderWorkflowFileRecord | None,
-    ) -> PublicFolderWorkflowItem:
-        local_fingerprint = self._gateway.fingerprint(local_path)
-        if not public_path.exists():
-            if previous is not None and _same_path(previous.public_path, public_path):
-                return replace(_file_item(relative, local_path, public_path, "conflict", "conflict",
-                    "Previously synced public file is missing. Check the public folder and Sync backups before restoring it."), local_fingerprint=local_fingerprint)
-            return replace(_file_item(relative, local_path, public_path, "add", "ready", "Will be copied to public Open."), local_fingerprint=local_fingerprint)
-        if not public_path.is_file():
-            return _file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open path is not a file.")
-        public_fingerprint = self._gateway.fingerprint(public_path)
-        if public_fingerprint == local_fingerprint:
-            if (previous is not None and _same_path(previous.public_path, public_path)
-                    and (previous.public_fingerprint != public_fingerprint or previous.local_fingerprint != local_fingerprint)):
-                return replace(_file_item(relative, local_path, public_path, "reconcile", "ready", "Both copies match. Record their current version."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
-            return replace(_file_item(relative, local_path, public_path, "skip", "current", "Public Open file is current."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
-        if previous is None or not _same_path(previous.public_path, public_path):
-            return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file is not managed by ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
-        if public_fingerprint != previous.public_fingerprint:
-            return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file changed outside ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
-        if previous.local_fingerprint != previous.public_fingerprint or local_fingerprint == previous.local_fingerprint:
-            return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "The last sync does not establish a common file version. Compare both copies."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
-        return replace(_file_item(relative, local_path, public_path, "update", "ready", "Only the local file changed. Confirm to back up and update the public copy."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
-
     def _unmanaged_public_open_submit_items(
         self,
         project_id: str,
@@ -1163,13 +1171,37 @@ def _file_item(
     return PublicFolderWorkflowItem("file", relative, local_path, public_path, action, status, message)
 
 
-def _extra_public_files(public_folder: Path, planned_files: set[Path]) -> tuple[Path, ...]:
-    if not public_folder.is_dir():
-        return tuple()
-    return tuple(
-        path.relative_to(public_folder)
+def _sync_file_item(
+    relative: Path,
+    local_path: Path,
+    public_path: Path,
+    previous: PublicFolderWorkflowFileRecord | None,
+    local_fingerprint: str,
+    public_fingerprint: str | None,
+) -> PublicFolderWorkflowItem:
+    if public_fingerprint is None:
+        if previous is not None and _same_path(previous.public_path, public_path):
+            return replace(_file_item(relative, local_path, public_path, "conflict", "conflict",
+                "Previously synced public file is missing. Check the public folder and Sync backups before restoring it."), local_fingerprint=local_fingerprint)
+        return replace(_file_item(relative, local_path, public_path, "add", "ready", "Will be copied to public Open."), local_fingerprint=local_fingerprint)
+    if public_fingerprint == local_fingerprint:
+        if (previous is not None and _same_path(previous.public_path, public_path)
+                and (previous.public_fingerprint != public_fingerprint or previous.local_fingerprint != local_fingerprint)):
+            return replace(_file_item(relative, local_path, public_path, "reconcile", "ready", "Both copies match. Record their current version."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+        return replace(_file_item(relative, local_path, public_path, "skip", "current", "Public Open file is current."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+    if previous is None or not _same_path(previous.public_path, public_path):
+        return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file is not managed by ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+    if public_fingerprint != previous.public_fingerprint:
+        return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file changed outside ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+    if previous.local_fingerprint != previous.public_fingerprint or local_fingerprint == previous.local_fingerprint:
+        return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "The last sync does not establish a common file version. Compare both copies."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+    return replace(_file_item(relative, local_path, public_path, "update", "ready", "Only the local file changed. Confirm to back up and update the public copy."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+
+
+def _has_extra_public_files(public_folder: Path, planned_files: set[Path]) -> bool:
+    return public_folder.is_dir() and any(
+        path.relative_to(public_folder) not in planned_files and path.is_file()
         for path in public_folder.rglob("*")
-        if path.is_file() and path.relative_to(public_folder) not in planned_files
     )
 
 

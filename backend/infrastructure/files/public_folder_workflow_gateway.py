@@ -17,6 +17,10 @@ class PublicFolderWorkflowTargetChangedError(RuntimeError):
     """Raised when a previewed filesystem target changes before execute."""
 
 
+class _NoReplaceMoveUnavailable(PublicFolderWorkflowTargetChangedError):
+    """Atomic no-replace rename is unavailable on this platform."""
+
+
 class PublicFolderWorkflowGateway:
     """Conservative file operations for Sync, Submit, and Pull."""
 
@@ -46,14 +50,34 @@ class PublicFolderWorkflowGateway:
             raise PublicFolderWorkflowTargetChangedError(
                 f"Public folder target appeared before copy: {target}"
             )
+        parent_identity = _directory_identity(target.parent)
         temporary = self._copy_to_temporary(source, target)
+        staged = temporary.lstat()
+        moved = False
         try:
             if expected_source_fingerprint is not None and self.fingerprint(temporary) != expected_source_fingerprint:
                 raise PublicFolderWorkflowTargetChangedError(f"Local file changed during copy: {source}")
-            self._place_new_file_without_overwrite(temporary, target)
+            _require_unredirected(temporary, target)
+            current = temporary.lstat()
+            if (_directory_identity(target.parent) != parent_identity or not os.path.samestat(staged, current)
+                    or (staged.st_size, staged.st_mtime_ns) != (current.st_size, current.st_mtime_ns)):
+                raise PublicFolderWorkflowTargetChangedError(f"The public folder or staged file changed during copy: {target}")
+            try:
+                # Install the already verified bytes on the share without downloading and uploading them again.
+                _rename_directory_no_replace(temporary, target)
+                moved = True
+            except FileExistsError as exc:
+                raise PublicFolderWorkflowTargetChangedError(f"Public folder target appeared before copy: {target}") from exc
+            except _NoReplaceMoveUnavailable:
+                self._place_new_file_without_overwrite(temporary, target)
+            except OSError as exc:
+                if exc.errno not in {errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP}:
+                    raise
+                self._place_new_file_without_overwrite(temporary, target)
         finally:
-            if temporary.exists():
-                temporary.unlink()
+            if not moved and _directory_identity(target.parent) == parent_identity and temporary.exists():
+                if os.path.samestat(staged, temporary.lstat()):
+                    temporary.unlink()
 
     def replace_managed_file(
         self,
@@ -235,6 +259,6 @@ def _rename_directory_no_replace(source: Path, target: Path) -> None:
                 return
             error = ctypes.get_errno()
             raise OSError(error, os.strerror(error), str(source), str(target))
-    raise PublicFolderWorkflowTargetChangedError(
+    raise _NoReplaceMoveUnavailable(
         "This filesystem does not support a safe move that preserves an existing destination."
     )

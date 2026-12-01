@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 import json
 import os
+import threading
 from pathlib import Path
 
 import pytest
@@ -502,6 +503,72 @@ def test_preview_rejects_file_content_changes_even_if_action_is_unchanged(tmp_pa
     with pytest.raises(PublicFolderWorkflowConflictError, match="stale"):
         service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True))
     assert not (paths["public"] / "Open" / "2026" / paths["local"].name / "new.txt").exists()
+
+
+def test_sync_preview_overlaps_file_reads_and_keeps_order_and_conflicts(tmp_path: Path, monkeypatch) -> None:
+    service, repository, paths = _service(tmp_path)
+    _bind(service)
+    target = paths["public"] / "Open" / "2026" / paths["local"].name
+    for index in range(10):
+        name = f"{index:02}.txt"
+        (paths["local"] / name).write_bytes(b"local")
+        (target / name).write_bytes(b"local")
+
+    fingerprint = service._gateway.fingerprint
+    main_thread = threading.get_ident()
+    get_record = repository.get_file
+    two_reads_reached = threading.Event()
+    active = peak = 0
+    lock = threading.Lock()
+
+    def read_record(*args):
+        assert threading.get_ident() == main_thread
+        return get_record(*args)
+
+    def read_file(path):
+        nonlocal active, peak
+        if path.parent != target:
+            return fingerprint(path)
+        with lock:
+            active += 1
+            peak = max(peak, active)
+            if active >= 2:
+                two_reads_reached.set()
+        try:
+            if path.name in {"00.txt", "01.txt"}:
+                two_reads_reached.wait(2)
+            elif path.name == "02.txt":
+                raise OSError("offline file")
+            return fingerprint(path)
+        finally:
+            with lock:
+                active -= 1
+
+    monkeypatch.setattr(service._gateway, "fingerprint", read_file)
+    monkeypatch.setattr(repository, "get_file", read_record)
+    preview = service.preview_sync("P1")
+    files = [item for item in preview.items if item.kind == "file"]
+    assert two_reads_reached.is_set() and 2 <= peak <= 4
+    assert [item.relative_path.name for item in files] == [f"{index:02}.txt" for index in range(10)]
+    assert files[2].action == "conflict" and "offline file" in files[2].message
+    assert sum(item.action == "skip" for item in files) == 9
+
+
+def test_same_size_public_edit_with_restored_mtime_is_still_a_conflict(tmp_path: Path) -> None:
+    service, _, paths = _service(tmp_path)
+    source = paths["local"] / "report.docx"
+    source.write_bytes(b"first")
+    _bind(service)
+    preview = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview_hash=preview.preview_hash, confirmed=True))
+    public = preview.public_open_path / source.name
+    timestamp = public.stat()
+    public.write_bytes(b"other")
+    os.utime(public, ns=(timestamp.st_atime_ns, timestamp.st_mtime_ns))
+
+    checked = service.preview_sync("P1")
+    assert checked.items[0].action == "conflict"
+    assert public.read_bytes() == b"other"
 
 
 def test_managed_existing_file_update_is_skipped_without_overwriting(tmp_path: Path) -> None:
