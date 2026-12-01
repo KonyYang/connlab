@@ -54,9 +54,17 @@ describe("ProjectFileEncryptionAction", () => {
 
   it("processes available files in one click, skips existing secured copies and reports outcomes", async () => {
     const user = userEvent.setup();
-    render(<ProjectFileEncryptionAction projectId="P1" available />);
+    render(<ProjectFileEncryptionAction projectId="P1" available folderAvailable />);
     expect(screen.getByText(/Source Book/)).toBeTruthy();
-    await user.click(encryptButton());
+    const lock = encryptButton();
+    expect(lock.title).toBe("Encrypt files");
+    expect(lock.textContent).toBe("");
+    expect(screen.getAllByRole("button")).toEqual([
+      lock, screen.getByRole("button", { name: "Open project files folder" }),
+    ]);
+    await user.tab();
+    expect(document.activeElement).toBe(lock);
+    await user.keyboard("{Enter}");
 
     expect(preview).toHaveBeenCalledWith("P1");
     expect(execute).toHaveBeenCalledExactlyOnceWith("P1", {
@@ -131,7 +139,7 @@ describe("ProjectFileEncryptionAction", () => {
     render(<ProjectFileEncryptionAction projectId="P1" available />);
     await user.click(encryptButton());
     await user.click(reviewButton());
-    expect(await screen.findByText(/encrypt files again/i)).toBeTruthy();
+    expect(await screen.findByText(/select the lock button/i)).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(execute).toHaveBeenCalledTimes(1);
   });
@@ -154,7 +162,9 @@ describe("ProjectFileEncryptionAction", () => {
     preview.mockReturnValueOnce(new Promise(resolve => { resolvePreview = resolve; }));
     const view = render(<ProjectFileEncryptionAction projectId="P1" available />);
     await user.click(encryptButton());
-    expect((screen.getByRole("button", { name: /working|encrypting/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect(encryptButton()).toHaveProperty("disabled", true);
+    expect(encryptButton().getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByRole("status").textContent).toBe("Working…");
 
     view.rerender(<ProjectFileEncryptionAction projectId="P2" available />);
     await act(async () => { resolvePreview(plan); });

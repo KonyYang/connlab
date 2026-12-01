@@ -18,6 +18,7 @@ export type UiIconName =
   | "grid"
   | "help"
   | "hourglass"
+  | "lock"
   | "list"
   | "new-project"
   | "package"
@@ -148,6 +149,12 @@ const PATHS: Record<UiIconName, ReactElement> = {
     <>
       <path d="M6 4h12M6 20h12M8 4c0 4 4 5 4 8s-4 4-4 8" />
       <path d="M16 4c0 4-4 5-4 8s4 4 4 8" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="10" width="14" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
     </>
   ),
   list: (
