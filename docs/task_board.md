@@ -1098,17 +1098,33 @@
         "route": "full_chain",
         "scope": "Optimize project-file comparison and publication of new files within existing sync behavior. Preserve content validation, confirmations, backup and conflict handling; measure development baseline and improvement with isolated files.",
         "scope_paths": [
+          "backend/api/dependencies.py",
+          "backend/api/routes_public_folder_workflow.py",
           "backend/application/public_folder_workflow_service.py",
+          "backend/application/public_sync_conflicts.py",
           "backend/infrastructure/files/public_folder_workflow_gateway.py",
+          "backend/infrastructure/files/sync_conflict_inspection.py",
+          "frontend/src/api/client.ts",
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+          "frontend/src/features/project-workbench/PublicSyncConflictReview.test.tsx",
+          "frontend/src/features/project-workbench/PublicSyncConflictReview.tsx",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+          "frontend/src/features/project-workbench/useProjectRuntimeConsoleModel.ts",
+          "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
+          "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
+          "frontend/src/workbench.css",
+          "tests/integration/test_public_folder_workflow_api.py",
           "tests/unit/test_public_folder_workflow_service.py",
-          "tests/unit/test_public_folder_workflow_gateway.py"
+          "tests/unit/test_sync_conflict_inspection.py"
         ],
         "risk_reasons": [
           "authoritative_external_mutation"
         ],
         "activation_head": "9b0323414c6fd0c31fd0dfb012903a78ec21e7b7",
         "started_at": "2026-12-01T14:23:05.105965Z",
-        "updated_at": "2026-12-01T14:59:00.020839Z",
+        "updated_at": "2026-12-01T15:13:59.506292Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
