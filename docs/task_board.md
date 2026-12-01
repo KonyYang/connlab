@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_SIDEBAR_LIBRARY_LABEL_20261202",
+    "task_id": "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202",
     "tier": "micro",
-    "subject": "89bfcb90373d4fae2968c9d39d8994031e0f3df4",
-    "summary": "Shorten the sidebar label to Library",
+    "subject": "5c5fe4b2bfa1521e1c2c1663d0ab4a735052d5f7",
+    "summary": "Move file generation help into blocked rows",
     "disposition": "completed",
-    "decision_ref": "User confirmed closing the verified sidebar Library label task.",
-    "closed_at": "2026-12-01T23:01:33.512985Z"
+    "decision_ref": "User authorized local-only closure and retention of the verified implementation and isolated wide and narrow screenshots.",
+    "closed_at": "2026-12-01T23:15:35.604060Z"
   },
   "retained_history": [
     {
@@ -1047,6 +1047,15 @@
       "disposition": "completed",
       "decision_ref": "User confirmed final Close of the verified Workbench narrow header and partial public sync dialog focus task.",
       "closed_at": "2026-12-01T22:47:29.026829Z"
+    },
+    {
+      "task_id": "TASK_SIDEBAR_LIBRARY_LABEL_20261202",
+      "tier": "micro",
+      "subject": "89bfcb90373d4fae2968c9d39d8994031e0f3df4",
+      "summary": "Shorten the sidebar label to Library",
+      "disposition": "completed",
+      "decision_ref": "User confirmed closing the verified sidebar Library label task.",
+      "closed_at": "2026-12-01T23:01:33.512985Z"
     }
   ],
   "tasks": {
@@ -1108,67 +1117,6 @@
             "subject": "48224b4f5841c2663d9cc7d23adf81c21a536441",
             "primary_before": "23e82eafb1027d647bff1f3a1a98e1e59ed4fc46",
             "integrated_head": "2157ba7dc53a9e16644af7302a7b7d9874e8620c",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\project-files-row-guidance-20261202",
-      "branch": "codex/project-files-row-guidance-20261202",
-      "resources": [],
-      "integrated_head": "b3c717e5836de40e8ce02376faee91e8a8d2ad85",
-      "task": {
-        "task_id": "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202",
-        "summary": "Move file generation help into blocked rows",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Project files dialog copy, contextual refresh hints, and focused regression tests",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "6c80683a39474f4ce1566dc83294dbf06b87960e",
-        "started_at": "2026-12-01T23:09:39.776787Z",
-        "updated_at": "2026-12-01T23:13:43.040747Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202",
-          "subject": "5c5fe4b2bfa1521e1c2c1663d0ab4a735052d5f7",
-          "summary": "Remove the standard intro and limit Refresh files guidance to rows with unmet requirements. Use current readiness after a completed batch recheck.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "119 Workbench and ProjectFilesDialog frontend tests passed. Frontend compilation passed."
-            },
-            {
-              "status": "passed",
-              "summary": "Edge at 576x813 and 1280x813 on isolated preview fixtures. List immediately below title, per-row guidance without repeats, refresh clears the resolved row. No generation writes.",
-              "evidence": "retained_archives/project-files-row-guidance-20261202/edge-3hji2bla/browser-results.json"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Exact frontend diff self-reviewed. Reproduced both always-visible copy and obsolete missing-input guidance before fixing."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "5c5fe4b2bfa1521e1c2c1663d0ab4a735052d5f7",
-            "primary_before": "efa8a0bc7de754e502af02d8871cc4f1f753a1e6",
-            "integrated_head": "b3c717e5836de40e8ce02376faee91e8a8d2ad85",
             "recovered": false
           }
         }
