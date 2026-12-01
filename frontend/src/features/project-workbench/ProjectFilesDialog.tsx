@@ -65,6 +65,8 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const result = batch?.items.find(file => file.key === item.key && file.action !== "skip" &&
             !(checkedAfterBatch && file.status === "needs_input"));
           const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
+          const replacing = !unavailable && action === "replace_with_backup";
+          const tone = replacing ? "warning" : state.tone;
           const guidance = !canSelect && item.message ? safeMessage(item.message) : null;
           const needsInput = item.status !== "not_applicable" &&
             (!canSelect || result?.status === "needs_input");
@@ -75,8 +77,9 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
               onChange={event => change(item.key, event.target.checked ? item.status === "exists" ? "replace_with_backup" : "generate_missing" : "skip")} />
               <span><strong>{item.label}</strong>{location ? <small>{location}</small> : null}</span></label>
             <div className="project-files-state"><div id={stateId}>
-              <strong className={state.tone ? `project-files-status-${state.tone}` : undefined}>
-                {state.tone === "success" && <span aria-hidden="true">✓ </span>}{state.label}
+              <strong className={tone ? `project-files-status-${tone}` : undefined}>
+                {tone === "success" && <span aria-hidden="true">✓ </span>}
+                {replacing ? "Back up and replace" : state.label}
               </strong>
               {state.message && <p>{state.message}</p>}
               {guidance && guidance !== state.message && <p>{guidance}</p>}
@@ -89,9 +92,6 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
                   <div key={label}><dt>{label}</dt><dd>{value || (label === "Estimated Completion Date" ? "Confirm plan dates in Matrix Editor." : "Complete and confirm Basic Information.")}</dd></div>
                 )}</dl>
               </details> : null}
-              {item.status === "exists" && canSelect ? <label>Existing file action<select aria-label={`${item.label} existing file action`} disabled={unavailable} value={action} onChange={event => change(item.key, event.target.value as ProjectFileAction)}>
-                <option value="skip">Skip existing file</option><option value="replace_with_backup">Back up and replace</option>
-              </select></label> : null}
             </div>
           </section>;
         })}
@@ -99,7 +99,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
       {confirmReplacement ? <section ref={replacementPanel} tabIndex={-1} className="project-files-replacement" aria-label="Confirm replacements">
         <strong>Back up and replace {replacements.length} existing file{replacements.length === 1 ? "" : "s"}?</strong>
         <ul>{preview?.items.filter(item => replacements.some(selectedItem => selectedItem.key === item.key)).map(item => <li key={item.key}>{item.label} — {relativeLocation(item.target_path)}</li>)}</ul>
-        <p>Each original is saved to History before its replacement is published. Other files remain unchanged.</p>
+        <p>Originals are backed up under <code>History/Files</code> in the local project workspace. Each run gets its own backup folder.</p>
         <button type="button" disabled={locked} onClick={() => {
           setConfirmReplacement(false);
           generateButton.current?.focus();

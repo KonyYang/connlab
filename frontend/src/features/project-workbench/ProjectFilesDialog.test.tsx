@@ -152,12 +152,17 @@ describe("project file review", () => {
   expect(screen.queryByText(/File generated and registered|File generation skipped/i)).toBeNull();
   for (const name of ["Customer Feedback Form","Fee Form","Test Status"]) {
     expect(screen.getByRole("checkbox",{name,description:/Generated/i})).toBeTruthy();
-    expect(screen.getByRole("combobox",{name:name + " existing file action"})).toHaveProperty("value","skip");
+    expect(screen.getByRole("checkbox",{name})).toHaveProperty("checked",false);
     expect(screen.getAllByText(name)).toHaveLength(1);
   }
   expect(screen.getByRole("checkbox",{name:"Test Record",description:/Action needed.*Confirm the Matrix/i})).toBeTruthy();
   expect(screen.getByRole("checkbox",{name:"Application Form",description:/Existing file/})).toBeTruthy();
   expect(screen.getByRole("checkbox",{name:"LLCR Record",description:/Not needed/i})).toBeTruthy();
+  const fee = screen.getByRole("checkbox",{name:"Fee Form"});
+  await userEvent.click(fee);
+  expect(screen.getByRole("checkbox",{name:"Fee Form",description:/Back up and replace/i})).toBe(fee);
+  await userEvent.click(fee);
+  expect(screen.getByRole("checkbox",{name:"Fee Form",description:/Generated/i})).toBe(fee);
  });
 
  it("opens on current file facts without attributing a previous batch to this session", async () => {
@@ -246,22 +251,44 @@ describe("project file review", () => {
       outcome:"replaced",target_path:"Feedback.docx",backup_path:"History/Feedback.docx",message:null},
   ]});
   startMock.mockResolvedValue(replaced);
-  previewMock.mockResolvedValueOnce(preview()).mockResolvedValue({...preview(),operation:replaced});
+  const initial = preview();
+  initial.items.push({...readyItem("test_status","Test Status"),status:"exists",default_action:"skip"});
+  previewMock.mockResolvedValueOnce(initial).mockResolvedValue({...initial,operation:replaced});
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()} />);
-  const select = await screen.findByRole("combobox",{name:"Customer Feedback Form existing file action"});
-  await userEvent.selectOptions(select,"replace_with_backup");
+  const feedback = await screen.findByRole("checkbox",{name:"Customer Feedback Form",description:"Existing file"});
+  const testStatus = screen.getByRole("checkbox",{name:"Test Status",description:"Existing file"});
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(feedback).toHaveProperty("checked",false);
+  expect(testStatus).toHaveProperty("checked",false);
+  await userEvent.click(feedback);
+  await userEvent.click(testStatus);
+  expect(screen.getByRole("checkbox",{name:"Customer Feedback Form",description:"Back up and replace"})).toBe(feedback);
+  expect(screen.getByRole("checkbox",{name:"Test Status",description:"Back up and replace"})).toBe(testStatus);
   await userEvent.dblClick(screen.getByRole("button",{name:"Generate selected files"}));
+  const confirmation = screen.getByRole("region",{name:"Confirm replacements"});
+  expect(document.activeElement).toBe(confirmation);
+  expect(within(confirmation).getByText(/Customer Feedback Form.*Feedback\.docx/)).toBeTruthy();
+  expect(within(confirmation).getByText(/Test Status.*Test Status\.xlsx/)).toBeTruthy();
+  expect(within(confirmation).getByText("History/Files")).toBeTruthy();
   expect(startMock).not.toHaveBeenCalled();
-  expect(document.activeElement).toBe(screen.getByRole("region",{name:"Confirm replacements"}));
-  await userEvent.click(screen.getByRole("button",{name:"Back to selection"}));
-  expect(document.activeElement).toBe(screen.getByRole("button",{name:"Generate selected files"}));
+
+  await userEvent.click(within(confirmation).getByRole("button",{name:"Back to selection"}));
+  const generate = screen.getByRole("button",{name:"Generate selected files"});
+  expect(document.activeElement).toBe(generate);
   expect(startMock).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
-  await userEvent.click(screen.getByRole("checkbox",{name:"Fee Form"}));
-  expect(screen.queryByRole("button",{name:"Confirm backup and generate"})).toBeNull();
-  await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
+  await userEvent.click(generate);
+  await userEvent.click(testStatus);
+  expect(screen.getByRole("checkbox",{name:"Test Status",description:"Existing file"})).toHaveProperty("checked",false);
+  expect(screen.queryByRole("region",{name:"Confirm replacements"})).toBeNull();
+
+  await userEvent.click(generate);
+  const updatedConfirmation = screen.getByRole("region",{name:"Confirm replacements"});
+  expect(within(updatedConfirmation).queryByText(/Test Status/)).toBeNull();
+  expect(startMock).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button",{name:"Confirm backup and generate"}));
+  expect(startMock).toHaveBeenCalledOnce();
   expect(startMock.mock.calls[0][1].items).toContainEqual({key:"customer_feedback_form",source_token:"feedback-v1",action:"replace_with_backup"});
+  expect(startMock.mock.calls[0][1].items).toContainEqual({key:"test_status",source_token:"test_status-v1",action:"skip"});
   expect(await screen.findByText("1 replaced")).toBeTruthy();
   expect(screen.getByRole("checkbox",{name:"Customer Feedback Form",description:/Replaced with backup/i})).toBeTruthy();
  });
@@ -404,7 +431,7 @@ describe("project file review", () => {
  });
  it("requires fresh review after file facts change during replacement confirmation", async () => {
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()}/>);
-  await userEvent.selectOptions(await screen.findByRole("combobox",{name:"Customer Feedback Form existing file action"}),"replace_with_backup");
+  await userEvent.click(await screen.findByRole("checkbox",{name:"Customer Feedback Form"}));
   await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
   previewMock.mockResolvedValue({...preview(),workspace_token:"changed-target",items:preview().items.map(item=>({...item,source_token:item.source_token ? "new-source-fact" : null}))});
   await userEvent.click(screen.getByRole("button",{name:"Refresh files"}));
