@@ -1112,6 +1112,31 @@
           }
         }
       }
+    },
+    "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\project-files-row-guidance-20261202",
+      "branch": "codex/project-files-row-guidance-20261202",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202",
+        "summary": "Move file generation help into blocked rows",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Project files dialog copy, contextual refresh hints, and focused regression tests",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "6c80683a39474f4ce1566dc83294dbf06b87960e",
+        "started_at": "2026-12-01T23:09:39.776787Z",
+        "updated_at": "2026-12-01T23:09:39.776787Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
