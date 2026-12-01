@@ -1031,7 +1031,34 @@
       "closed_at": "2026-12-01T16:09:04.645588Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_RELEASE_UI_REGRESSIONS_20261202": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\release-ui-regressions-20261202",
+      "branch": "codex/release-ui-regressions-20261202",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_RELEASE_UI_REGRESSIONS_20261202",
+        "summary": "Keep public sync conflict keyboard focus and make project file generation reachable at narrow widths",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Frontend conflict review focus, Workbench narrow top bar, and targeted UI regression coverage",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/PublicSyncConflictReview.tsx",
+          "frontend/src/features/project-workbench/PublicSyncConflictReview.test.tsx",
+          "frontend/src/workbench.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "44b27aee3b0b29ff2dfa825748055cdf80d53077",
+        "started_at": "2026-12-01T22:40:17.539501Z",
+        "updated_at": "2026-12-01T22:40:17.539501Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
