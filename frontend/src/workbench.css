@@ -10599,6 +10599,37 @@
     max-width: 240px;
   }
 }
+
+@media (max-width: 520px) {
+  .top-bar-workbench:has(.runtime-console-topbar),
+  .top-bar-workbench .top-bar-actions:has(.runtime-console-topbar) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .top-bar-workbench .top-bar-actions:has(.runtime-console-topbar) {
+    overflow: visible;
+  }
+
+  .top-bar-workbench .runtime-console-topbar {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .top-bar-workbench .runtime-console-project-identity {
+    max-width: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .top-bar-workbench .runtime-console-commandbar-actions {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
 .temporary-ltr-modal {
   position: fixed;
   inset: 0;

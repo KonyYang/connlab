@@ -26,6 +26,7 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
   const active = useRef(true);
   const pending = useRef(false);
   const summaryRef = useRef<HTMLSpanElement>(null);
+  const dismissRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     active.current = true;
     return () => { active.current = false; };
@@ -53,6 +54,16 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
       summaryRef.current?.focus();
     }
   }, [dialogOpen, outstanding]);
+
+  useEffect(() => {
+    if (!dialogOpen || busy || outstanding === 0) return;
+    const dismissButton = dismissRef.current;
+    const focused = document.activeElement;
+    // Updating the list can remove or disable the action that had focus.
+    if (dismissButton && (!dismissButton.closest("[role=dialog]")?.contains(focused) || focused?.matches(":disabled"))) {
+      dismissButton.focus({preventScroll: true});
+    }
+  }, [dialogOpen, busy, outstanding]);
 
   function dismiss() {
     if (pending.current) return;
@@ -167,7 +178,7 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
         {error && <p className="public-sync-conflict-error" role="alert">{error}</p>}
         <div className="public-sync-review-actions">
           {missing > 0 && <button type="button" className="public-sync-text-action" disabled={locked} onClick={recheck}>重新检查</button>}
-          <button type="button" className="secondary-action ui-secondary-action" disabled={busy} onClick={dismiss}>稍后处理</button>
+          <button ref={dismissRef} type="button" className="secondary-action ui-secondary-action" disabled={busy} onClick={dismiss}>稍后处理</button>
           {missing > 0
             ? <button type="button" className="primary-action ui-primary-action" disabled={locked || !selected.length || !review.restore}
                 onClick={restore}>补回所选文件（{selected.length}）</button>
