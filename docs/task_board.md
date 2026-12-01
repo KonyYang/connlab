@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PROJECT_FILES_HIDE_EXISTING_20261202",
+    "task_id": "TASK_WORKBENCH_ENCRYPT_LOCK_20261202",
     "tier": "micro",
-    "subject": "0bf117ebbabbda287231b3ddada3c62ce337b997",
-    "summary": "Hide the routine existing-file status in the project files dialog",
+    "subject": "48224b4f5841c2663d9cc7d23adf81c21a536441",
+    "summary": "Replace the Workbench Encrypt files control with a lock button",
     "disposition": "completed",
-    "decision_ref": "User requested local-only closure of the Existing file status row task, retaining the implementation and isolated wide and narrow acceptance evidence.",
-    "closed_at": "2026-12-01T23:45:38.170296Z"
+    "decision_ref": "User requested local-only closure after rechecking the lock-button implementation, 116 tests, and isolated UI verification at both widths. Retain the implementation, screenshots, and acceptance records.",
+    "closed_at": "2026-12-01T23:49:04.775005Z"
   },
   "retained_history": [
     {
@@ -1074,73 +1074,18 @@
       "disposition": "completed",
       "decision_ref": "User requested local-only closure of the project files checkbox replacement task, retaining the implementation and isolated wide and narrow acceptance evidence.",
       "closed_at": "2026-12-01T23:34:40.038006Z"
+    },
+    {
+      "task_id": "TASK_PROJECT_FILES_HIDE_EXISTING_20261202",
+      "tier": "micro",
+      "subject": "0bf117ebbabbda287231b3ddada3c62ce337b997",
+      "summary": "Hide the routine existing-file status in the project files dialog",
+      "disposition": "completed",
+      "decision_ref": "User requested local-only closure of the Existing file status row task, retaining the implementation and isolated wide and narrow acceptance evidence.",
+      "closed_at": "2026-12-01T23:45:38.170296Z"
     }
   ],
-  "tasks": {
-    "TASK_WORKBENCH_ENCRYPT_LOCK_20261202": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\workbench-encrypt-lock-20261202",
-      "branch": "codex/workbench-encrypt-lock-20261202",
-      "resources": [],
-      "integrated_head": "2157ba7dc53a9e16644af7302a7b7d9874e8620c",
-      "task": {
-        "task_id": "TASK_WORKBENCH_ENCRYPT_LOCK_20261202",
-        "summary": "Replace the Workbench Encrypt files control with a lock button",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Lock icon, the existing Workbench encryption action, and focused interaction tests",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
-          "frontend/src/features/project-workbench/ProjectFileEncryptionAction.test.tsx",
-          "frontend/src/components/common/UiIcon.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "1c07ee7ed6435e35540acb9e5d76f68027d69795",
-        "started_at": "2026-12-01T22:50:57.673875Z",
-        "updated_at": "2026-12-01T22:53:52.080657Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_ENCRYPT_LOCK_20261202",
-          "subject": "48224b4f5841c2663d9cc7d23adf81c21a536441",
-          "summary": "Move the Workbench encryption trigger to a named left lock button. Keep the independent right folder shortcut, operating feedback and secured-copy review.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/components/common/UiIcon.tsx",
-            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "116 tests across Workbench layout, folder actions and project encryption. Production frontend build passed."
-            },
-            {
-              "status": "passed",
-              "summary": "Edge at 579 and 1280 pixels: keyboard/mouse lock activation, no repeated write request, result, and independent folder action. Isolated data with mocked encryption and Explorer calls.",
-              "evidence": "retained_archives/workbench-encrypt-lock-20261202/edge-suqodrb2/browser-results.json"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Scoped frontend-only change. Red/green regression for sole named lock control, keyboard, busy state, and unchanged replacement/skip semantics. Exact diff self-reviewed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "48224b4f5841c2663d9cc7d23adf81c21a536441",
-            "primary_before": "23e82eafb1027d647bff1f3a1a98e1e59ed4fc46",
-            "integrated_head": "2157ba7dc53a9e16644af7302a7b7d9874e8620c",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
