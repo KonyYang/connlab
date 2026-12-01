@@ -1059,11 +1059,11 @@
     },
     "TASK_EXPLORER_FOREGROUND_20261201": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\explorer-foreground-20261201",
       "branch": "codex/explorer-foreground-20261201",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "349c0ebe314e9456982de1be6fd8583fc1e472f2",
       "task": {
         "task_id": "TASK_EXPLORER_FOREGROUND_20261201",
         "summary": "Bring the requested Windows Explorer folder to the foreground",
@@ -1078,7 +1078,7 @@
         "risk_reasons": [],
         "activation_head": "069e71de736edde3e85fa77efa4ede4088ce7538",
         "started_at": "2026-12-01T05:04:09.907074Z",
-        "updated_at": "2026-12-01T05:20:12.352563Z",
+        "updated_at": "2026-12-01T11:12:38.362897Z",
         "checkpoint": {
           "version": 1,
           "task_id": "TASK_EXPLORER_FOREGROUND_20261201",
@@ -1088,7 +1088,55 @@
           "schema": "connlab.sol-task-checkpoint",
           "stage": "desktop_acceptance"
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_EXPLORER_FOREGROUND_20261201",
+          "subject": "23ac8463c9510aed355efc8165b8843df17d2b78",
+          "summary": "Windows folder opens now bring the path-matched Explorer window in front of the browser. Six unlocked desktop scenarios passed, including minimized window reuse and UNC.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/infrastructure/files/local_folder_open_gateway.py",
+            "backend/infrastructure/project_library/search_files.py",
+            "tests/unit/test_local_folder_open_gateway.py"
+          ],
+          "validation": [
+            {
+              "name": "12 Windows regression suites: 172 passed, 1 skipped because the host disallows test symlinks",
+              "status": "passed"
+            },
+            {
+              "name": "6 isolated HTTP/Shell background cases, including local UNC",
+              "status": "passed"
+            },
+            {
+              "name": "6 unlocked desktop cases: maximized Edge to the correct Explorer for new, reused, minimized, two homonymous directory cases, and real loopback SMB. All 6 returned 200/opened.",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and regression-tested directory matching, focus and associated document opening."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent final review of 23ac8463 found no outstanding issues; checked thread cleanup, UNC and long paths, multi-tab ambiguity and Python compatibility."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent isolated background QA and primary real unlocked-desktop acceptance on 23ac8463. The six foreground HWNDs matched the requested folders. Records: retained_archives/explorer-foreground-20261201."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "23ac8463c9510aed355efc8165b8843df17d2b78",
+            "primary_before": "1d07cf5e3c1ec1c0664c5b312330ff119a7b25d8",
+            "integrated_head": "349c0ebe314e9456982de1be6fd8583fc1e472f2",
+            "recovered": false
+          }
+        }
       }
     }
   }
