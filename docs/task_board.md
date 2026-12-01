@@ -1034,11 +1034,11 @@
   "tasks": {
     "TASK_RELEASE_UI_REGRESSIONS_20261202": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\release-ui-regressions-20261202",
       "branch": "codex/release-ui-regressions-20261202",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "555e1f96d71a374a350ca74c35aa36ed0343edb8",
       "task": {
         "task_id": "TASK_RELEASE_UI_REGRESSIONS_20261202",
         "summary": "Keep public sync conflict keyboard focus and make project file generation reachable at narrow widths",
@@ -1053,9 +1053,54 @@
         "risk_reasons": [],
         "activation_head": "44b27aee3b0b29ff2dfa825748055cdf80d53077",
         "started_at": "2026-12-01T22:40:17.539501Z",
-        "updated_at": "2026-12-01T22:40:17.539501Z",
+        "updated_at": "2026-12-01T22:45:42.854120Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_RELEASE_UI_REGRESSIONS_20261202",
+          "subject": "b41b6f396ef86ed599d88384d829bf7466e77d95",
+          "summary": "Restore focus after a partial public sync conflict resolution so Escape dismisses it, and keep the Generate files button reachable in a narrow Workbench.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/PublicSyncConflictReview.test.tsx",
+            "frontend/src/features/project-workbench/PublicSyncConflictReview.tsx",
+            "frontend/src/workbench.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "33 affected Vitest suites, 399 tests. Final focus checks: 8 of 8. Vite production build passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Real Edge isolated cases: 390/587/1280 mouse Generate files; 587/1280 real confirm restore, Escape while busy and after partial result, final result focus.",
+              "evidence": "retained_archives/release-ui-regressions-20261202/edge-dzledvvx/browser-results.json"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Two issues reproduced on 44b27aee. Narrow CSS and isolated conflict-dialog focus fallback implemented and self-reviewed."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent source review. No blocking findings; test formatting corrected and revalidated."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent real Edge baseline replay and 5 passing isolated candidate cases."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b41b6f396ef86ed599d88384d829bf7466e77d95",
+            "primary_before": "3ba950c87134053a7d60e6c06b044b3f577e20b3",
+            "integrated_head": "555e1f96d71a374a350ca74c35aa36ed0343edb8",
+            "recovered": false
+          }
+        }
       }
     }
   }
