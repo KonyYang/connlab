@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_RELEASE_UI_REGRESSIONS_20261202",
-    "tier": "standard",
-    "subject": "b41b6f396ef86ed599d88384d829bf7466e77d95",
-    "summary": "Keep public sync conflict keyboard focus and make project file generation reachable at narrow widths",
+    "task_id": "TASK_SIDEBAR_LIBRARY_LABEL_20261202",
+    "tier": "micro",
+    "subject": "89bfcb90373d4fae2968c9d39d8994031e0f3df4",
+    "summary": "Shorten the sidebar label to Library",
     "disposition": "completed",
-    "decision_ref": "User confirmed final Close of the verified Workbench narrow header and partial public sync dialog focus task.",
-    "closed_at": "2026-12-01T22:47:29.026829Z"
+    "decision_ref": "User confirmed closing the verified sidebar Library label task.",
+    "closed_at": "2026-12-01T23:01:33.512985Z"
   },
   "retained_history": [
     {
@@ -1038,6 +1038,15 @@
       "disposition": "completed",
       "decision_ref": "User authorized closing the verified Generate project files dialog layout task locally only, retaining the implementation, responsive screenshots, and isolated acceptance evidence.",
       "closed_at": "2026-12-01T16:12:26.358376Z"
+    },
+    {
+      "task_id": "TASK_RELEASE_UI_REGRESSIONS_20261202",
+      "tier": "standard",
+      "subject": "b41b6f396ef86ed599d88384d829bf7466e77d95",
+      "summary": "Keep public sync conflict keyboard focus and make project file generation reachable at narrow widths",
+      "disposition": "completed",
+      "decision_ref": "User confirmed final Close of the verified Workbench narrow header and partial public sync dialog focus task.",
+      "closed_at": "2026-12-01T22:47:29.026829Z"
     }
   ],
   "tasks": {
@@ -1099,61 +1108,6 @@
             "subject": "48224b4f5841c2663d9cc7d23adf81c21a536441",
             "primary_before": "23e82eafb1027d647bff1f3a1a98e1e59ed4fc46",
             "integrated_head": "2157ba7dc53a9e16644af7302a7b7d9874e8620c",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_SIDEBAR_LIBRARY_LABEL_20261202": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\sidebar-library-label-20261202",
-      "branch": "codex/sidebar-library-label-20261202",
-      "resources": [],
-      "integrated_head": "615b6b7f8d89f6ec6eac45d8482998bd002c8e39",
-      "task": {
-        "task_id": "TASK_SIDEBAR_LIBRARY_LABEL_20261202",
-        "summary": "Shorten the sidebar label to Library",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Sidebar display label only",
-        "scope_paths": [
-          "frontend/src/components/layout/Sidebar.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "8285cc5e5a4ffb0dc412590abde46a88c32f9e8e",
-        "started_at": "2026-12-01T22:55:34.215469Z",
-        "updated_at": "2026-12-01T22:56:54.556171Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_SIDEBAR_LIBRARY_LABEL_20261202",
-          "subject": "89bfcb90373d4fae2968c9d39d8994031e0f3df4",
-          "summary": "The sidebar displays Library and still goes to /reference.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/components/layout/Sidebar.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "35 sidebar and app tests passed, including two direct name and route checks in expanded and collapsed states.",
-              "evidence": "retained_archives/sidebar-library-label-20261202/frontend-tests.log"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Verified the local diff is exactly one label value, leaving the route and icon unchanged."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "89bfcb90373d4fae2968c9d39d8994031e0f3df4",
-            "primary_before": "a9c5e5f352b120c5e51599b8dc48f2322e5954d3",
-            "integrated_head": "615b6b7f8d89f6ec6eac45d8482998bd002c8e39",
             "recovered": false
           }
         }
