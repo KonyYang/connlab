@@ -1133,11 +1133,11 @@
     },
     "TASK_PROJECT_FILES_HIDE_EXISTING_20261202": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\project-files-hide-existing-20261202",
       "branch": "codex/project-files-hide-existing-20261202",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "5c7e53374bae1b189bb9d2941b537dbc2442e7bf",
       "task": {
         "task_id": "TASK_PROJECT_FILES_HIDE_EXISTING_20261202",
         "summary": "Hide the routine existing-file status in the project files dialog",
@@ -1151,9 +1151,45 @@
         "risk_reasons": [],
         "activation_head": "e7d9045f4803c6326756d829b99ae4b80c64b61b",
         "started_at": "2026-12-01T23:37:55.981964Z",
-        "updated_at": "2026-12-01T23:37:55.981964Z",
+        "updated_at": "2026-12-01T23:42:58.614606Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECT_FILES_HIDE_EXISTING_20261202",
+          "subject": "0bf117ebbabbda287231b3ddada3c62ce337b997",
+          "summary": "Hide the unselected ordinary existing-file status and keep replacement warnings, blocked states, results and the confirmation.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "119 Workbench and project files frontend tests passed. Frontend compilation passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Independent real Edge at 555x813 and 1280x813 with isolated backend and project directories. No visible or empty existing status row. Confirmed two replacements, checked original bytes against both backups, and verified no writes on cancel.",
+              "evidence": "retained_archives/project-files-hide-existing-20261202/验收记录.md"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Exact frontend diff self-reviewed. Baseline reproduction and targeted regression retain accessible description and independent Application Form details."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "0bf117ebbabbda287231b3ddada3c62ce337b997",
+            "primary_before": "b2239ac02e30e304054dcf4173ffd9d8c0e6574f",
+            "integrated_head": "5c7e53374bae1b189bb9d2941b537dbc2442e7bf",
+            "recovered": false
+          }
+        }
       }
     }
   }
