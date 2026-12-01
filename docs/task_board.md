@@ -1074,6 +1074,46 @@
           }
         }
       }
+    },
+    "TASK_BASIC_REVIEW_ENTRY_20261201": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\basic-review-entry-20261201",
+      "branch": "codex/basic-review-entry-20261201",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_BASIC_REVIEW_ENTRY_20261201",
+        "summary": "Move Basic Information source review to a contextual Workbench reminder and focus the changed field",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Show an actionable amber field-specific review entry alongside Basic Information, show confirmed and current source values including sample changes in the form, and keep the LTR workbook preview independent. Validate with isolated data on wide and narrow screens.",
+        "scope_paths": [
+          "frontend/src/App.tsx",
+          "frontend/src/App.test.tsx",
+          "frontend/src/pages/ProjectWorkbenchPage.tsx",
+          "frontend/src/pages/ProjectBasicInformationPage.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+          "frontend/src/features/project-basic-information/BasicInformationSourceReview.tsx",
+          "frontend/src/features/project-basic-information/basicInformationSelectors.ts",
+          "frontend/src/workbench.css",
+          "frontend/src/api/client.ts",
+          "backend/application/project_basic_information_service.py",
+          "backend/api/routes_project_basic_information.py",
+          "tests/integration/test_project_basic_information_api.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "9832ae07e855ed950c9a4057795ba2343119d4ad",
+        "started_at": "2026-12-01T12:33:45.440130Z",
+        "updated_at": "2026-12-01T12:33:45.440130Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
