@@ -64,6 +64,20 @@ describe("resolving sync conflicts in the working-copy row", () => {
     await user.click(screen.getByRole("button",{name:"重新检查"}));
     expect(screen.getByRole("checkbox",{name:"需求.pptx"})).toHaveProperty("checked",false);
   });
+  it("explains an unavailable restore and reports when viewing a file opens its folder", async () => {
+    const user = userEvent.setup();
+    const note = "公共父目录已变化，请打开项目公共目录核对。";
+    vi.spyOn(api, "inspectPublicSyncConflict").mockResolvedValue({message:"已打开所在目录，可在其中查看 需求.pptx。"});
+    render(surface({...base,restore:vi.fn(),items:[
+      {...pdf,restore_token:null,message:note},{...ppt,reason:"content_differs",restore_token:null}
+    ]}));
+    await user.click(screen.getByRole("button",{name:"处理 2 个文件"}));
+    expect(screen.getByRole("checkbox",{name:"需求.pdf"})).toHaveProperty("disabled",true);
+    expect(screen.getByText(note)).toBeTruthy();
+    await user.click(screen.getByRole("button",{name:"查看公共文件"}));
+    expect(screen.getByText("已打开所在目录，可在其中查看 需求.pptx。")).toBeTruthy();
+  });
+
   it("locks restore on double click and clears selections and late responses when the review changes", async () => {
     const user = userEvent.setup();
     let resolve!: (value: api.PublicSyncRestoreResult) => void;

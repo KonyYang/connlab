@@ -21,6 +21,7 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [viewFeedback, setViewFeedback] = useState<{path: string; message: string} | null>(null);
   const active = useRef(true);
   const pending = useRef(false);
   const sectionId = useId();
@@ -52,6 +53,7 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
     pending.current = true;
     setBusy(true);
     setError("");
+    setViewFeedback(null);
     try {
       await action();
     } catch (cause) {
@@ -62,7 +64,10 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
     }
   }
   function open(path: string, location: PublicSyncConflictLocation) {
-    void run(async () => { await inspectPublicSyncConflict(review.projectId, path, location); });
+    void run(async () => {
+      const response = await inspectPublicSyncConflict(review.projectId, path, location);
+      if (active.current) setViewFeedback({path, message: response.message});
+    });
   }
   function restore() {
     const items = remaining.flatMap(({file, state}) =>
@@ -110,7 +115,7 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
     {expanded && !!remaining.length && <div className="public-sync-conflict-content" id={sectionId}>
       {missing > 0 && <p>缺少的文件仍在本地，可勾选需要补回的文件。</p>}
       {[...groups].map(([folder, lines]) => {
-        const firstMissing = lines.find(row => row.file.reason === "public_missing");
+        const firstMissing = lines.find(row => row.file.reason === "public_missing" && row.file.restore_token);
         return <fieldset key={folder}>
           <legend>{folder}</legend>
           {firstMissing && <div className="public-sync-folder-action">
@@ -119,6 +124,8 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
           {lines.map(({file, state, note}) => {
             const path = file.relative_path;
             const {name} = splitPath(path);
+            const reason = note || (file.reason === "public_missing" && !file.restore_token
+              ? file.message || "请打开项目公共目录核对位置，再重新检查。" : "");
             return <div className="public-sync-conflict-file" key={path}>
               {file.reason === "public_missing" ? <label><input type="checkbox" checked={selected.includes(path)}
                 disabled={locked || !file.restore_token || !review.restore || state === "blocked"}
@@ -131,7 +138,8 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
                 <button type="button" disabled={locked} onClick={() => open(path, "local_file")}>查看本地文件</button>
                 <button type="button" disabled={locked} onClick={() => open(path, "public_file")}>查看公共文件</button>
               </div>}
-              {!!note && <small>{note}</small>}
+              {!!reason && <small>{reason}</small>}
+              {viewFeedback?.path === path && <small aria-live="polite">{viewFeedback.message}</small>}
             </div>;
           })}
         </fieldset>;
@@ -141,7 +149,7 @@ export function PublicSyncConflictReview({ review, disabled }: { review: SyncCon
           onClick={restore} className="public-sync-restore">从本地补回所选文件{selected.length > 0 ? `（${selected.length}）` : ""}</button>}
         {remaining.some(row => row.state === "blocked" || row.state === "changed" || (row.file.reason === "public_missing" && !row.file.restore_token)) &&
           <button type="button" disabled={locked} onClick={recheck}>重新检查</button>}
-        <button type="button" disabled={locked} onClick={() => {setExpanded(false); setSelected([]); setError("");}}>暂不处理</button>
+        <button type="button" disabled={locked} onClick={() => {setExpanded(false); setSelected([]); setError(""); setViewFeedback(null);}}>暂不处理</button>
       </div>
     </div>}
     {error && <p className="public-sync-conflict-error" role="alert">{error}</p>}

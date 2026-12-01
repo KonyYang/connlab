@@ -367,7 +367,7 @@ function selectConflictReview(input: ProjectFolderTaskSelectorInput, preview: Pu
   const unchanged = (result?.items ?? latest.items).filter(item => item.kind === "file" && item.status === "current").length;
   if (unchanged) parts.push(`${unchanged} 个未变`);
   return {
-    projectId, version: `${projectId}/${result?.operation_id ?? ""}/${latest.preview_hash}`,
+    projectId, version: `${projectId}/${result?.operation_id ?? ""}/${latest.preview_hash}/${Boolean(input.lifecycleReadonlyReason)}`,
     items, summary: parts.join("，"), restore: input.restoreSyncMissing,
   };
 }

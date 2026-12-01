@@ -208,7 +208,7 @@ function FolderOperation({
           onUnavailable={() => onTaskAction?.("folder_availability_refresh")} />
         {task.summary ? <p>{task.summary}</p> : null}
         {task.context ? <small>{task.context}</small> : null}
-        {task.syncReview && <PublicSyncConflictReview key={task.syncReview.version} review={task.syncReview}
+        {task.syncReview && <PublicSyncConflictReview key={`${task.syncReview.version}/${Boolean(readonlyReason)}`} review={task.syncReview}
           disabled={!!readonlyReason || !!task.confirmationBusy || !task.actionTarget} />}
         {task.detailMessages && task.detailMessages.length > 0 ? (
           <ul className="runtime-console-folder-operation-details" aria-live={task.operation === "sync" ? "polite" : undefined}>
