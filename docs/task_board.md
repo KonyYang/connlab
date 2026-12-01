@@ -1040,7 +1040,34 @@
       "closed_at": "2026-12-01T16:12:26.358376Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_WORKBENCH_ENCRYPT_LOCK_20261202": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\workbench-encrypt-lock-20261202",
+      "branch": "codex/workbench-encrypt-lock-20261202",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORKBENCH_ENCRYPT_LOCK_20261202",
+        "summary": "Replace the Workbench Encrypt files control with a lock button",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Lock icon, the existing Workbench encryption action, and focused interaction tests",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
+          "frontend/src/features/project-workbench/ProjectFileEncryptionAction.test.tsx",
+          "frontend/src/components/common/UiIcon.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "1c07ee7ed6435e35540acb9e5d76f68027d69795",
+        "started_at": "2026-12-01T22:50:57.673875Z",
+        "updated_at": "2026-12-01T22:50:57.673875Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
