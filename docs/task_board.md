@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202",
+    "task_id": "TASK_PROJECT_FILES_CHECKBOX_REPLACEMENT_20261202",
     "tier": "micro",
-    "subject": "5c5fe4b2bfa1521e1c2c1663d0ab4a735052d5f7",
-    "summary": "Move file generation help into blocked rows",
+    "subject": "5f85f3fa3579b5fbe0abb70ad6edc8066b397eb4",
+    "summary": "Select existing project files for backup and replacement by checkbox",
     "disposition": "completed",
-    "decision_ref": "User authorized local-only closure and retention of the verified implementation and isolated wide and narrow screenshots.",
-    "closed_at": "2026-12-01T23:15:35.604060Z"
+    "decision_ref": "User requested local-only closure of the project files checkbox replacement task, retaining the implementation and isolated wide and narrow acceptance evidence.",
+    "closed_at": "2026-12-01T23:34:40.038006Z"
   },
   "retained_history": [
     {
@@ -1056,6 +1056,15 @@
       "disposition": "completed",
       "decision_ref": "User confirmed closing the verified sidebar Library label task.",
       "closed_at": "2026-12-01T23:01:33.512985Z"
+    },
+    {
+      "task_id": "TASK_PROJECT_FILES_ROW_GUIDANCE_20261202",
+      "tier": "micro",
+      "subject": "5c5fe4b2bfa1521e1c2c1663d0ab4a735052d5f7",
+      "summary": "Move file generation help into blocked rows",
+      "disposition": "completed",
+      "decision_ref": "User authorized local-only closure and retention of the verified implementation and isolated wide and narrow screenshots.",
+      "closed_at": "2026-12-01T23:15:35.604060Z"
     }
   ],
   "tasks": {
@@ -1117,67 +1126,6 @@
             "subject": "48224b4f5841c2663d9cc7d23adf81c21a536441",
             "primary_before": "23e82eafb1027d647bff1f3a1a98e1e59ed4fc46",
             "integrated_head": "2157ba7dc53a9e16644af7302a7b7d9874e8620c",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_PROJECT_FILES_CHECKBOX_REPLACEMENT_20261202": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\project-files-checkbox-replacement-20261202",
-      "branch": "codex/project-files-checkbox-replacement-20261202",
-      "resources": [],
-      "integrated_head": "4d231ec65bcc9a27e2bd4ed234bea474d43f47b8",
-      "task": {
-        "task_id": "TASK_PROJECT_FILES_CHECKBOX_REPLACEMENT_20261202",
-        "summary": "Select existing project files for backup and replacement by checkbox",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Project files dialog selection and replacement confirmation, with focused frontend regressions",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "53035e07e1ad345572c10ba8a0b9b8b9ec5b0bb3",
-        "started_at": "2026-12-01T23:27:20.464352Z",
-        "updated_at": "2026-12-01T23:32:55.047980Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PROJECT_FILES_CHECKBOX_REPLACEMENT_20261202",
-          "subject": "5f85f3fa3579b5fbe0abb70ad6edc8066b397eb4",
-          "summary": "Use a single checkbox for existing project file replacements, show the selected replacement state, and keep same-dialog confirmation with the backup location.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "119 Workbench and project files frontend tests passed. Frontend compilation passed."
-            },
-            {
-              "status": "passed",
-              "summary": "Real Edge 576x813 and 1280x813, actual backend and isolated project data. Confirm only starts one operation, selects two replacements, backs up both originals byte-for-byte to History/Files, and leaves the unselected file untouched.",
-              "evidence": "retained_archives/project-files-checkbox-replacement-20261202/验收记录.md"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Exact diff is limited to the Dialog and regression coverage. Red/green checkbox and confirmation behavior; separate focused review found no blockers."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "5f85f3fa3579b5fbe0abb70ad6edc8066b397eb4",
-            "primary_before": "391f4833d6f4057b0803a31e03762ea922092300",
-            "integrated_head": "4d231ec65bcc9a27e2bd4ed234bea474d43f47b8",
             "recovered": false
           }
         }
