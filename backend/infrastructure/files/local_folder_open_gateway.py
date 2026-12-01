@@ -6,7 +6,7 @@ import logging
 import ntpath
 import os
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Callable
 
 from backend.application.project_folder_open_service import ProjectFolderOpenResult
@@ -64,26 +64,30 @@ def open_explorer_folder(path: str, *, launch_path: str | None = None) -> None:
     launcher = getattr(os, "startfile", None)
     if launcher is None:
         raise RuntimeError("Open folder is only available on the local Windows workstation.")
-    launcher(launch_path if launch_path is not None else path)
+    shell_path = launch_path if launch_path is not None else path
+    launcher(shell_path)
     try:
-        _show_explorer_folder(path)
+        _show_explorer_folder(path, shell_path)
     except Exception:
         # Once the shell accepts the launch, desktop/COM failures are best effort.
         logger.debug("Could not bring the opened Explorer folder forward", exc_info=True)
 
 
-def _show_explorer_folder(path: str) -> None:
+def _show_explorer_folder(path: str, shell_path: str) -> None:
     import pythoncom
     import win32com.client
 
-    target = ntpath.normcase(ntpath.abspath(path))
+    targets = set()
+    for candidate in (path, shell_path):
+        absolute = candidate if ntpath.isabs(candidate) else ntpath.abspath(candidate)
+        targets.add(_explorer_path_key(absolute))
     # HTTP workers initialize and release Shell.Application on their own thread.
     pythoncom.CoInitializeEx(pythoncom.COINIT_APARTMENTTHREADED)
     try:
         shell = win32com.client.Dispatch("Shell.Application")
         deadline = time.monotonic() + 3.0
         while True:
-            hwnd = _find_explorer_window(shell, target)
+            hwnd = _find_explorer_window(shell, targets)
             if hwnd is not None:
                 _activate_explorer_window(hwnd)
                 return
@@ -97,7 +101,27 @@ def _show_explorer_folder(path: str) -> None:
         pythoncom.CoUninitialize()
 
 
-def _find_explorer_window(shell, target: str) -> int | None:
+def _explorer_path_key(path: str) -> str:
+    name = ntpath.normcase(path)
+    if name.startswith("\\\\?\\"):
+        # A verbatim-only name may address a different folder from its ordinary spelling.
+        tail = name[4:]
+        if tail.startswith("unc\\"):
+            ordinary = "\\\\" + tail[4:]
+        elif tail[:1].isascii() and tail[:1].isalpha() and tail[1:3] == ":\\":
+            ordinary = tail
+        else:
+            return name
+        if any(part.endswith((".", " ")) or PureWindowsPath(part).is_reserved()
+               for part in ordinary.split("\\")):
+            return name
+        name = ordinary
+
+    # PureWindowsPath gives a UNC share root a consistent trailing separator.
+    return str(PureWindowsPath(ntpath.normpath(name)))
+
+
+def _find_explorer_window(shell, targets: set[str]) -> int | None:
     import pywintypes
     import win32gui
 
@@ -113,11 +137,11 @@ def _find_explorer_window(shell, target: str) -> int | None:
             path = window.Document.Folder.Self.Path
         except (AttributeError, pywintypes.com_error):
             path = None
-        normalized = ntpath.normcase(ntpath.normpath(path)) if path else None
+        normalized = _explorer_path_key(path) if path else None
         paths_by_window.setdefault(hwnd, set()).add(normalized)
 
     # Multiple tabs can expose the same top-level HWND. Raising it cannot select a tab.
-    return next((hwnd for hwnd, paths in paths_by_window.items() if paths == {target}), None)
+    return next((hwnd for hwnd, paths in paths_by_window.items() if paths.issubset(targets)), None)
 
 
 def _activate_explorer_window(hwnd: int) -> None:

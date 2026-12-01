@@ -220,3 +220,47 @@ def test_explorer_can_register_after_a_slow_folder_launch(
 
     assert result.status == "opened"
     api.SetForegroundWindow.assert_called_once_with(20)
+
+
+@pytest.mark.parametrize(("requested", "launch_alias", "tabs"), [
+    ("\\\\files\\projects\\", None, [r"\\files\projects"]),
+    (r"\\files\projects", None, [r"\\?\UNC\files\projects" + "\\"]),
+    (r"C:\project records", r"C:\PROJEC~1", [r"C:\PROJEC~1"]),
+    (r"C:\project records", r"C:\PROJEC~1", [r"C:\project records", r"\\?\C:\PROJEC~1"]),
+    (r"\\files\shared folder", r"\\?\UNC\files\shared folder", [
+        r"\\?\UNC\files\shared folder", r"\\files\shared folder",
+    ]),
+    (r"\\?\C:\project records", None, [r"C:\project records"]),
+])
+def test_explorer_accepts_equivalent_roots_and_the_actual_launch_alias(
+    desktop, requested, launch_alias, tabs,
+) -> None:
+    from backend.infrastructure.files.local_folder_open_gateway import open_explorer_folder
+
+    api, add_window = desktop
+    for path in tabs:
+        add_window(20, path)
+
+    open_explorer_folder(requested, launch_path=launch_alias)
+
+    api.open.assert_called_once_with(launch_alias or requested)
+    api.SetForegroundWindow.assert_called_once_with(20)
+
+
+@pytest.mark.parametrize("other_tab", [
+    r"C:\another\records",
+    r"C:\RECORD~3",
+    r"\\?\C:\records.",
+    r"\\?\C:\other\..\records",
+])
+def test_unverified_tab_paths_disqualify_a_shared_window(desktop, other_tab) -> None:
+    from backend.infrastructure.files.local_folder_open_gateway import open_explorer_folder
+
+    api, add_window = desktop
+    add_window(12, r"C:\records")
+    add_window(12, other_tab)
+    add_window(20, r"C:\RECORD~1")
+
+    open_explorer_folder(r"C:\records", launch_path=r"C:\RECORD~1")
+
+    api.SetForegroundWindow.assert_called_once_with(20)
