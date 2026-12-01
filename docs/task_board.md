@@ -1086,11 +1086,11 @@
     },
     "TASK_PUBLIC_SYNC_SPEED_20261201": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-speed-20261201",
       "branch": "codex/public-sync-speed-20261201",
       "resources": [],
-      "integrated_head": "80bb94f02e09f86c4a944f7c5750cfb60cd7c6f3",
+      "integrated_head": "80bd3b4c1a46e9618b9d214d2b65b42a39fa8903",
       "task": {
         "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
         "summary": "Reduce public working copy synchronization time on shared drives",
@@ -1124,7 +1124,7 @@
         ],
         "activation_head": "9b0323414c6fd0c31fd0dfb012903a78ec21e7b7",
         "started_at": "2026-12-01T14:23:05.105965Z",
-        "updated_at": "2026-12-01T15:13:59.506292Z",
+        "updated_at": "2026-12-01T15:26:54.328144Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1134,7 +1134,102 @@
           "summary": "User approved the public sync inline conflict resolution plan: selected missing files may be restored without overwrite; differing files can be inspected; skip and remaining items stay visible.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
+          "subject": "55b8235ee72b8e53df955d31d6da3f26f733f2c2",
+          "summary": "Resolve public working-copy conflicts inline. Select previously synced missing files to restore without overwrite, compare differing copies, and recheck only outstanding file paths. Retain other files, public arrivals, and operation history.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/api/routes_public_folder_workflow.py",
+            "backend/application/public_folder_workflow_service.py",
+            "backend/application/public_sync_conflicts.py",
+            "backend/infrastructure/files/public_folder_workflow_gateway.py",
+            "backend/infrastructure/files/sync_conflict_inspection.py",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/PublicSyncConflictReview.test.tsx",
+            "frontend/src/features/project-workbench/PublicSyncConflictReview.tsx",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+            "frontend/src/features/project-workbench/useProjectRuntimeConsoleModel.ts",
+            "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
+            "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
+            "frontend/src/workbench.css",
+            "tests/integration/test_public_folder_workflow_api.py",
+            "tests/unit/test_public_folder_workflow_service.py",
+            "tests/unit/test_sync_conflict_inspection.py"
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Independent plan covered selection, version-specific review and parent identity, a read-only inspector and isolated acceptance."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Developed and tested non-overwrite restore, partial outcome handling, safe inspection and responsive workbench actions. Regression tests caught absent parent identity, missing row feedback, and absence of a selected-path recheck."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent exact-candidate review of 55b8235e after fixing missing row detail, read-only recheck, deleted project response and compact checkbox sizing."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent isolated database, filesystem and HTTP checks, 1280x813 and 587x813 Edge browser runs. Compact card at actual 266px and 444px; no horizontal overflow."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Independent preflight compared the 20 reserved files and exact candidate to primary, checked isolation, tested evidence, separate micro task and the user-guide digest."
+            }
+          },
+          "validation": [
+            {
+              "name": "Affected backend regression suite",
+              "status": "passed",
+              "count": 142,
+              "evidence": "pytest-c924cd202c34.xml",
+              "note": "Only frontend CSS changed after the recorded run."
+            },
+            {
+              "name": "Frontend regression suite and TypeScript/Vite compilation on final commit",
+              "status": "passed",
+              "count": 168,
+              "evidence": [
+                "vitest-55b8235ee72b.txt",
+                "compile-55b8235ee72b.txt"
+              ]
+            },
+            {
+              "name": "HTTP, real files and isolated SQLite",
+              "status": "passed",
+              "count": 9,
+              "evidence": "api-c924cd202c34.json",
+              "note": "Includes missing/replaced parents, concurrent returns, reused tokens and read-only recheck verifying history and bytes."
+            },
+            {
+              "name": "Edge workflow at 1280 and 587 pixels",
+              "status": "passed",
+              "evidence": [
+                "edge-55b8235ee72b.json",
+                "edge-wrpl8_f4/browser.json",
+                "edge-wrpl8_f4/missing-files-viewport-1280.png",
+                "edge-wrpl8_f4/missing-files-viewport-587.png"
+              ],
+              "note": "Checked exact local/public/parent opener paths. External Windows applications were not launched."
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "55b8235ee72b8e53df955d31d6da3f26f733f2c2",
+            "primary_before": "fa9c0e66c262cc0696ab060cc67563ca7b33c5e7",
+            "integrated_head": "80bd3b4c1a46e9618b9d214d2b65b42a39fa8903",
+            "recovered": false
+          }
+        }
       }
     }
   }
