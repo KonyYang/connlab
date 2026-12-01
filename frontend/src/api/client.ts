@@ -1570,6 +1570,7 @@ export type LlcrCrRecordWorkbookRow = {
 
 export type ProjectFileEncryptionItem = {
   file_name: string;
+  target_file_name: string;
   location: "official_root" | "test_results";
   office_kind: "word" | "excel" | "powerpoint";
   mode: "replace_in_place" | "secured_copy";
@@ -4458,6 +4459,7 @@ export function executeProjectFileEncryption(
   input: {
     expected_plan_token: string;
     conflict_action: "overwrite" | "skip";
+    conflicts_only?: boolean;
   }
 ): Promise<ProjectFileEncryptionResult> {
   return requestJson<ProjectFileEncryptionResult>(

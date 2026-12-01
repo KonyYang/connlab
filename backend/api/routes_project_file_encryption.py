@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.api.dependencies import get_project_file_encryption_service
+from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.application.project_file_encryption_service import (
     ProjectFileEncryptionBlockedError,
     ProjectFileEncryptionCommand,
@@ -30,6 +31,7 @@ class ProjectFileEncryptionItemResponse(BaseModel):
     """Path-free preview for one candidate file."""
 
     file_name: str
+    target_file_name: str
     location: Literal["official_root", "test_results"]
     office_kind: Literal["word", "excel", "powerpoint"]
     mode: Literal["replace_in_place", "secured_copy"]
@@ -53,6 +55,7 @@ class ProjectFileEncryptionExecuteRequest(BaseModel):
 
     expected_plan_token: str = Field(min_length=1)
     conflict_action: Literal["overwrite", "skip"]
+    conflicts_only: bool = False
 
 
 class ProjectFileEncryptionResultItemResponse(BaseModel):
@@ -88,7 +91,10 @@ def preview_project_file_encryption(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/execute", response_model=ProjectFileEncryptionResultResponse)
+@router.post(
+    "/execute", response_model=ProjectFileEncryptionResultResponse,
+    dependencies=[Depends(require_project_folder_write_slot)],
+)
 def execute_project_file_encryption(
     project_id: str,
     request: ProjectFileEncryptionExecuteRequest,
@@ -102,6 +108,7 @@ def execute_project_file_encryption(
                     project_id=project_id,
                     expected_plan_token=request.expected_plan_token,
                     conflict_action=request.conflict_action,
+                    conflicts_only=request.conflicts_only,
                 )
             )
         )
@@ -122,6 +129,7 @@ def _preview_response(preview: ProjectFileEncryptionPreview) -> ProjectFileEncry
         items=[
             ProjectFileEncryptionItemResponse(
                 file_name=item.file_name,
+                target_file_name=item.target_path.name,
                 location=item.location,
                 office_kind=item.office_kind,
                 mode=item.mode,

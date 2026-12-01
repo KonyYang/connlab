@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import stat
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +15,8 @@ from backend.application.official_project_workspace_service import OfficialWorks
 from backend.modules.ltr import LtrNumberError, excel_password_for_dl_number
 from backend.shared.office_document_password import OFFICE_DOCUMENT_PASSWORD
 
+
+_log = logging.getLogger(__name__)
 
 ConflictAction = Literal["overwrite", "skip"]
 FileLocation = Literal["official_root", "test_results"]
@@ -47,6 +51,10 @@ class ProjectFileEncryptionBlockedError(ProjectFileEncryptionError):
     """Raised when a blocked preview is submitted for execution."""
 
 
+class ProjectFileEncryptionRecoveryRequiredError(ProjectFileEncryptionError):
+    """Original files need operator attention after an interrupted rollback."""
+
+
 class OfficialWorkspaceRepositoryPort(Protocol):
     """Workspace lookup required by the encryption service."""
 
@@ -57,6 +65,9 @@ class OfficialWorkspaceRepositoryPort(Protocol):
 class ProjectFileEncryptionGatewayPort(Protocol):
     """Transactional file-mutation boundary used by the service."""
 
+    def recovery_blockers(self, *, source_book: Path, official: Path) -> tuple[str, ...]:
+        """Return path-safe recovery instructions for any unfinished transactions."""
+
     def encrypt(
         self,
         *,
@@ -64,6 +75,7 @@ class ProjectFileEncryptionGatewayPort(Protocol):
         password: str,
         history_root: Path,
         overwrite: bool,
+        source_book: Path,
     ) -> Path:
         """Encrypt one planned item and return its final path."""
 
@@ -81,6 +93,7 @@ class ProjectFileEncryptionPlanItem:
     conflict: bool
     source_fingerprint: str
     target_fingerprint: str | None
+    inspection_error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +106,7 @@ class ProjectFileEncryptionPreview:
     items: tuple[ProjectFileEncryptionPlanItem, ...]
     blockers: tuple[str, ...]
     warnings: tuple[str, ...]
+    workspace_signature: tuple[str, ...] = ()
 
     @property
     def conflict_count(self) -> int:
@@ -106,6 +120,7 @@ class ProjectFileEncryptionCommand:
     project_id: str
     expected_plan_token: str
     conflict_action: ConflictAction
+    conflicts_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,45 +152,39 @@ class ProjectFileEncryptionService:
         *,
         workspace_repository: OfficialWorkspaceRepositoryPort,
         gateway: ProjectFileEncryptionGatewayPort,
+        is_encrypted: Callable[[Path], bool],
+        verify_registration: Callable[[OfficialWorkspaceRecord, str], object],
         now: Callable[[], datetime] | None = None,
     ) -> None:
         self._workspace_repository = workspace_repository
         self._gateway = gateway
+        self._is_encrypted = is_encrypted
+        self._verify_registration = verify_registration
         self._now = now or datetime.now
 
     def preview(self, project_id: str) -> ProjectFileEncryptionPreview:
         """Build a nonrecursive plan from the trusted official workspace record."""
-        workspace = self._workspace(project_id)
-        blockers = self._validate_workspace(workspace)
-        if blockers:
-            return ProjectFileEncryptionPreview(
-                project_id=project_id,
-                status="blocked",
-                plan_token=_plan_token((), blockers),
-                items=(),
-                blockers=blockers,
-                warnings=(),
-            )
+        return self._preview(self._workspace(project_id))
 
-        official = workspace.official_folder_path.resolve()
-        results = (official / "Test results").resolve()
-        items = tuple(
-            sorted(
-                (
-                    *self._scan_layer(
-                        official,
-                        location="official_root",
-                        file_kinds=_ROOT_FILE_KINDS,
-                    ),
-                    *self._scan_layer(
-                        results,
-                        location="test_results",
-                        file_kinds=_TEST_RESULTS_FILE_KINDS,
-                    ),
-                ),
-                key=lambda item: (item.location, item.file_name.casefold()),
+    def _preview(self, workspace: OfficialWorkspaceRecord) -> ProjectFileEncryptionPreview:
+        project_id = workspace.project_id
+        official = workspace.official_folder_path
+        results = official / "Test results"
+        try:
+            authority = self._workspace_signature(workspace)
+            blockers = self._gateway.recovery_blockers(
+                source_book=workspace.source_book_path, official=official,
             )
-        )
+            if blockers:
+                return self._blocked_preview(project_id, blockers)
+            items = tuple(sorted((
+                *self._scan_layer(official, location="official_root", file_kinds=_ROOT_FILE_KINDS),
+                *self._scan_layer(results, location="test_results", file_kinds=_TEST_RESULTS_FILE_KINDS),
+            ), key=lambda item: (item.location, item.file_name.casefold())))
+        except (OSError, ProjectFileEncryptionBlockedError) as exc:
+            message = (str(exc) if isinstance(exc, ProjectFileEncryptionBlockedError) else
+                       "The registered folders cannot be read. Check their location and access, then retry.")
+            return self._blocked_preview(project_id, (message,))
         status: Literal["ready", "conflict", "empty", "blocked"]
         if not items:
             status = "empty"
@@ -186,7 +195,8 @@ class ProjectFileEncryptionService:
         return ProjectFileEncryptionPreview(
             project_id=project_id,
             status=status,
-            plan_token=_plan_token(items, ()),
+            plan_token=_plan_token(items, authority),
+            workspace_signature=authority,
             items=items,
             blockers=(),
             warnings=(
@@ -194,18 +204,25 @@ class ProjectFileEncryptionService:
             ),
         )
 
+    @staticmethod
+    def _blocked_preview(project_id: str, blockers: tuple[str, ...]) -> ProjectFileEncryptionPreview:
+        return ProjectFileEncryptionPreview(
+            project_id=project_id, status="blocked", plan_token=_plan_token((), blockers),
+            items=(), blockers=blockers, warnings=(),
+        )
+
     def execute(self, command: ProjectFileEncryptionCommand) -> ProjectFileEncryptionResult:
         """Execute an unchanged preview using one timestamped History location."""
         if command.conflict_action not in {"overwrite", "skip"}:
             raise ValueError("conflict_action must be 'overwrite' or 'skip'.")
-        preview = self.preview(command.project_id)
+        workspace = self._workspace(command.project_id)
+        preview = self._preview(workspace)
         if preview.status == "blocked":
             raise ProjectFileEncryptionBlockedError(preview.blockers[0])
         if preview.plan_token != command.expected_plan_token:
             raise ProjectFileEncryptionPlanStaleError(
-                "Project files changed after preview. Preview the encryption plan again."
+                "Project files changed. Choose Encrypt files again to check the current files."
             )
-        workspace = self._workspace(command.project_id)
         timestamp = self._now().strftime("%Y%m%d%H%M%S%f")
         history_root = (
             workspace.local_workspace_path
@@ -217,6 +234,13 @@ class ProjectFileEncryptionService:
         excel_password = _derive_excel_password(workspace.dl_number)
         outcomes: list[ProjectFileEncryptionItemResult] = []
         for item in preview.items:
+            if command.conflicts_only and not item.conflict:
+                continue
+            if item.inspection_error:
+                outcomes.append(ProjectFileEncryptionItemResult(
+                    item.file_name, item.location, "failed", item.inspection_error,
+                ))
+                continue
             if item.conflict and command.conflict_action == "skip":
                 outcomes.append(
                     ProjectFileEncryptionItemResult(
@@ -227,13 +251,18 @@ class ProjectFileEncryptionService:
                     )
                 )
                 continue
-            if not _item_matches_preview(item):
+            try:
+                matches = (self._workspace_signature(workspace) == preview.workspace_signature
+                           and _item_matches_preview(item))
+            except (OSError, ProjectFileEncryptionBlockedError):
+                matches = False
+            if not matches:
                 outcomes.append(
                     ProjectFileEncryptionItemResult(
                         file_name=item.file_name,
                         location=item.location,
                         status="failed",
-                        message="The file changed during encryption; it was left unchanged. Preview again.",
+                        message="The file or project folder changed. Choose Encrypt files again to check the current files.",
                     )
                 )
                 continue
@@ -247,9 +276,11 @@ class ProjectFileEncryptionService:
                     item=item,
                     password=password,
                     history_root=history_root,
-                    overwrite=command.conflict_action == "overwrite",
+                    overwrite=item.conflict and command.conflict_action == "overwrite",
+                    source_book=workspace.source_book_path,
                 )
             except Exception as exc:
+                _log.warning("Cannot encrypt project file %s (%s)", item.file_name, type(exc).__name__)
                 outcomes.append(
                     ProjectFileEncryptionItemResult(
                         file_name=item.file_name,
@@ -283,16 +314,28 @@ class ProjectFileEncryptionService:
             )
         return workspace
 
-    def _validate_workspace(self, workspace: OfficialWorkspaceRecord) -> tuple[str, ...]:
-        local = workspace.local_workspace_path.resolve()
-        official = workspace.official_folder_path.resolve()
-        if official == local or not official.is_relative_to(local):
-            return ("The indexed official project folder is outside the trusted local workspace.",)
-        if not official.is_dir():
-            return ("The indexed official project folder is missing.",)
-        if not (official / "Test results").is_dir():
-            return ("The official project folder is missing its Test results folder.",)
-        return ()
+    def _workspace_signature(self, workspace: OfficialWorkspaceRecord) -> tuple[str, ...]:
+        local = workspace.local_workspace_path
+        official = workspace.official_folder_path
+        book = workspace.source_book_path
+        results = official / "Test results"
+        try:
+            self._verify_registration(workspace, workspace.project_id)
+        except (OSError, ValueError) as exc:
+            raise ProjectFileEncryptionBlockedError(
+                "The registered project folder identity could not be verified. Restore or link the correct folder."
+            ) from exc
+        if official.name.casefold() in {"source book", ".connlab", "history"}:
+            raise ProjectFileEncryptionBlockedError("The registered official project folder is a reserved workspace folder.")
+        if not book.is_dir():
+            raise ProjectFileEncryptionBlockedError("The registered Source Book folder is missing. Restore it before encrypting.")
+        if _is_redirected(results) or not results.is_dir():
+            raise ProjectFileEncryptionBlockedError("Test results must be a direct, accessible folder in the official project.")
+        signature = [workspace.project_id, workspace.workspace_id, workspace.dl_number]
+        for path in (local, official, results, book):
+            info = path.lstat()
+            signature.extend((str(path), str(info.st_dev), str(info.st_ino)))
+        return tuple(signature)
 
     def _scan_layer(
         self,
@@ -304,13 +347,8 @@ class ProjectFileEncryptionService:
         items: list[ProjectFileEncryptionPlanItem] = []
         for source in directory.iterdir():
             suffix = source.suffix.lower()
-            if (
-                not source.is_file()
-                or source.is_symlink()
-                or source.name.startswith("~$")
-                or source.stem.casefold().endswith("_secured")
-                or suffix not in file_kinds
-            ):
+            if (suffix not in file_kinds or source.name.casefold().startswith(("~$", ".connlab-encryption-"))
+                    or source.stem.casefold().endswith("_secured")):
                 continue
             if location == "official_root":
                 target = source
@@ -318,11 +356,24 @@ class ProjectFileEncryptionService:
             else:
                 target = source.with_name(f"{source.stem}_Secured{source.suffix}")
                 mode = "secured_copy"
-            target_fingerprint = (
-                _file_fingerprint(target)
-                if target != source and target.is_file()
-                else None
-            )
+            source_fingerprint = ""
+            target_fingerprint = None
+            inspection_error = None
+            try:
+                if _is_redirected(source) or not source.is_file():
+                    continue
+                source_fingerprint = project_file_encryption_fingerprint(source)
+                if self._is_encrypted(source):
+                    continue
+                if target != source:
+                    if _is_redirected(target) or (target.exists() and not target.is_file()):
+                        raise ValueError("Unsafe secured output path.")
+                    if target.is_file():
+                        target_fingerprint = project_file_encryption_fingerprint(target)
+            except (OSError, ValueError) as exc:
+                _log.warning("Cannot inspect project file %s (%s)", source.name, type(exc).__name__)
+                inspection_error = ("Could not safely inspect the source or its output. "
+                                    "Check the file and its location, then choose Encrypt files again.")
             items.append(
                 ProjectFileEncryptionPlanItem(
                     source_path=source,
@@ -332,8 +383,9 @@ class ProjectFileEncryptionService:
                     office_kind=file_kinds[suffix],
                     mode=mode,
                     conflict=target_fingerprint is not None,
-                    source_fingerprint=_file_fingerprint(source),
+                    source_fingerprint=source_fingerprint,
                     target_fingerprint=target_fingerprint,
+                    inspection_error=inspection_error,
                 )
             )
         return tuple(items)
@@ -348,12 +400,23 @@ def _derive_excel_password(dl_number: str) -> str:
         ) from exc
 
 
-def _file_fingerprint(path: Path) -> str:
-    stat = path.stat()
+def _is_redirected(path: Path) -> bool:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def project_file_encryption_fingerprint(path: Path, *, original_name: str | None = None) -> str:
+    """Content and modification signature, also valid for a claimed file under its original name."""
+    metadata = path.stat()
     digest = hashlib.sha256()
-    digest.update(path.name.encode("utf-8"))
-    digest.update(str(stat.st_size).encode("ascii"))
-    digest.update(str(stat.st_mtime_ns).encode("ascii"))
+    digest.update((original_name or path.name).encode("utf-8"))
+    digest.update(str(metadata.st_size).encode("ascii"))
+    digest.update(str(metadata.st_mtime_ns).encode("ascii"))
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
@@ -362,10 +425,10 @@ def _file_fingerprint(path: Path) -> str:
 
 def _plan_token(
     items: tuple[ProjectFileEncryptionPlanItem, ...],
-    blockers: tuple[str, ...],
+    context: tuple[str, ...],
 ) -> str:
     payload = {
-        "blockers": blockers,
+        "context": context,
         "items": [
             {
                 "location": item.location,
@@ -374,6 +437,7 @@ def _plan_token(
                 "mode": item.mode,
                 "source": item.source_fingerprint,
                 "target": item.target_fingerprint,
+                "inspection_error": item.inspection_error,
             }
             for item in items
         ],
@@ -383,24 +447,27 @@ def _plan_token(
 
 
 def _safe_error_message(exc: Exception) -> str:
-    del exc
+    if isinstance(exc, ProjectFileEncryptionRecoveryRequiredError):
+        return ("Could not restore all original file locations. Keep the Source Book, History and "
+                "transaction files. Choose Encrypt files again for recovery instructions.")
     return (
-        "Encryption failed; the source file was kept unchanged. "
+        "Encryption failed. Check the source and existing copies. "
         "Close the file in Microsoft Office and try again."
     )
 
 
 def _item_matches_preview(item: ProjectFileEncryptionPlanItem) -> bool:
-    if not item.source_path.is_file() or item.source_path.is_symlink():
+    if not item.source_path.is_file() or _is_redirected(item.source_path):
         return False
-    if _file_fingerprint(item.source_path) != item.source_fingerprint:
+    if project_file_encryption_fingerprint(item.source_path) != item.source_fingerprint:
         return False
     if item.target_path == item.source_path:
         return True
+    if _is_redirected(item.target_path):
+        return False
     if item.target_fingerprint is None:
         return not item.target_path.exists()
     return (
         item.target_path.is_file()
-        and not item.target_path.is_symlink()
-        and _file_fingerprint(item.target_path) == item.target_fingerprint
+        and project_file_encryption_fingerprint(item.target_path) == item.target_fingerprint
     )

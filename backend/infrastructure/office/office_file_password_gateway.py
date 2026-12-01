@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 import struct
 from typing import Callable
+from urllib.parse import unquote
+from xml.etree import ElementTree
+import zipfile
 
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
 
@@ -26,6 +30,48 @@ class OfficeFilePasswordGateway:
         self._dispatch = dispatch
         self._com_runtime = com_runtime
         self._output_verifier = output_verifier or _verify_password_protected_output
+
+    @staticmethod
+    def is_encrypted(path: Path) -> bool:
+        """Inspect existing Office protection without opening an Office application."""
+        import msoffcrypto
+
+        try:
+            if not _office_encryption_marker(path):
+                return False
+            with path.open("rb") as source:
+                return msoffcrypto.OfficeFile(source).is_encrypted()
+        except Exception as exc:
+            raise ValueError("Cannot read the Office encryption metadata.") from exc
+
+    @staticmethod
+    def verify_workbench_output(path: Path, password: str) -> None:
+        """Decrypt the stage and check its Office content before publishing or archiving."""
+        import msoffcrypto
+        import olefile
+
+        suffix = path.suffix.lower()
+        try:
+            with path.open("rb") as source, BytesIO() as plain:
+                package = msoffcrypto.OfficeFile(source)
+                if not package.is_encrypted():
+                    raise ValueError("Unprotected file")
+                if suffix in {".docx", ".xlsx", ".pptx"}:
+                    package.load_key(password=password, verify_password=True)
+                    package.decrypt(plain, verify_integrity=True)
+                    _verify_ooxml_content(plain, suffix)
+                else:
+                    package.load_key(password=password)
+                    package.decrypt(plain)
+                    plain.seek(0)
+                    with olefile.OleFileIO(plain) as compound:
+                        streams = ("WordDocument",) if suffix == ".doc" else ("Workbook", "Book")
+                        if not any(compound.exists(name) and compound.get_size(name) for name in streams):
+                            raise ValueError("Missing Office document stream")
+        except Exception:
+            raise OfficeFilePasswordError(
+                "The protected output could not be read with the project password."
+            ) from None
 
     def encrypt_and_verify(
         self,
@@ -219,6 +265,24 @@ def _kind_from_suffix(suffix: str) -> str | None:
     return None
 
 
+def _verify_ooxml_content(plain: BytesIO, suffix: str) -> None:
+    """Check the main Office part selected by the package relationship and the remaining ZIP entries."""
+    expected_root = {".docx": "document", ".xlsx": "workbook", ".pptx": "presentation"}[suffix]
+    with zipfile.ZipFile(plain) as archive:
+        relationships = ElementTree.fromstring(archive.read("_rels/.rels"))
+        main_parts = [
+            unquote(link.attrib["Target"]).lstrip("/")
+            for link in relationships
+            if link.get("Type", "").endswith("/officeDocument") and link.get("TargetMode") != "External"
+        ]
+        if len(main_parts) != 1:
+            raise ValueError("Missing main Office document relationship")
+        with archive.open(main_parts[0]) as main:
+            root = ElementTree.parse(main).getroot()
+        if root.tag.rsplit("}", 1)[-1] != expected_root or archive.testzip() is not None:
+            raise ValueError("Invalid Office document content")
+
+
 def _encrypt_ooxml_package(
     source: Path,
     output: Path,
@@ -235,12 +299,22 @@ def _encrypt_ooxml_package(
 
 def _verify_password_protected_output(path: Path, office_kind: str) -> None:
     """Verify Office's documented encryption marker without reopening a password dialog."""
+    marker = _office_encryption_marker(path)
+    if marker is None:
+        raise OfficeFilePasswordError("Office output is not a password-protected container.")
+    if not marker:
+        raise OfficeFilePasswordError(
+            f"{office_kind.title()} output does not contain Office password-encryption data."
+        )
+
+
+def _office_encryption_marker(path: Path) -> bool | None:
     try:
         import olefile
     except ImportError as exc:  # pragma: no cover - declared runtime dependency
         raise OfficeFilePasswordError("Encrypted PowerPoint verification requires olefile.") from exc
     if not path.is_file() or not olefile.isOleFile(str(path)):
-        raise OfficeFilePasswordError("Office output is not a password-protected container.")
+        return None
     with olefile.OleFileIO(str(path)) as compound:
         streams = {"/".join(parts) for parts in compound.listdir()}
         suffix = path.suffix.lower()
@@ -261,10 +335,7 @@ def _verify_password_protected_output(path: Path, office_kind: str) -> None:
                 and struct.unpack_from("<I", header, 12)[0] == 0xF3D1C4DF)
         else:
             protected = False
-    if not protected:
-        raise OfficeFilePasswordError(
-            f"{office_kind.title()} output does not contain Office password-encryption data."
-        )
+    return protected
 
 
 def _xls_stream_has_filepass(data: bytes) -> bool:
