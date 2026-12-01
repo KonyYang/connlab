@@ -1,0 +1,82 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as api from "../../api/client";
+import { ProjectFolderActionsSurface } from "./ProjectFolderTaskList";
+import type { ProjectFolderTaskRow, SyncConflictReview } from "./projectFolderTaskSelectors";
+
+function missing(name: string, token: string): api.PublicFolderWorkflowItem {
+  return { kind: "file", action: "conflict", status: "conflict", relative_path: `Submitted Material/${name}`,
+    local_path: null, public_path: null, message: "", reason: "public_missing", restore_token: token };
+}
+const pdf = missing("需求.pdf", "original-pdf");
+const ppt = missing("需求.pptx", "original-pptx");
+const base: SyncConflictReview = {projectId: "P1", version: "P1/a", summary: "已新增 1 个，15 个未变", items: [pdf, ppt]};
+function surface(review: SyncConflictReview) {
+  const row: ProjectFolderTaskRow = {title:"Public working copy", key:"public_working_copy", iconName:"cloud-sync",
+    statusLabel:"", status:"neutral", summary:"", context:"", blockers:[], warnings:[], operation:"sync",
+    actionTarget:"public_folder_workflow_sync", syncReview: review};
+  return <ProjectFolderActionsSurface tasks={[row]} />;
+}
+afterEach(() => {vi.restoreAllMocks();});
+
+describe("resolving sync conflicts in the working-copy row", () => {
+  it("groups the missing files, opens their parent, dismisses without writing, and restores only the next selection", async () => {
+    const user = userEvent.setup();
+    const inspect = vi.spyOn(api, "inspectPublicSyncConflict").mockResolvedValue({message:"opened"});
+    const restore = vi.fn().mockResolvedValue({items:[{relative_path:pdf.relative_path,status:"restored",message:"done"}]});
+    render(surface({...base, restore}));
+    await user.click(screen.getByRole("button", {name:"处理 2 个文件"}));
+    expect(screen.getAllByRole("group", {name:"Submitted Material"})).toHaveLength(1);
+    expect(screen.getByRole("button", {name:"从本地补回所选文件"})).toHaveProperty("disabled",true);
+    await user.click(screen.getByRole("button", {name:"打开公共目录中的这个文件夹"}));
+    expect(inspect).toHaveBeenCalledWith("P1",pdf.relative_path,"public_parent");
+    await user.click(screen.getByRole("checkbox", {name:"需求.pptx"}));
+    await user.click(screen.getByRole("button", {name:"暂不处理"}));
+    expect(restore).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", {name:"处理 2 个文件"}));
+    expect(screen.getByRole("checkbox",{name:"需求.pptx"})).toHaveProperty("checked",false);
+    await user.click(screen.getByRole("checkbox",{name:"需求.pdf"}));
+    await user.click(screen.getByRole("button",{name:/从本地补回所选文件/}));
+    expect(restore).toHaveBeenCalledWith([{relative_path:pdf.relative_path,restore_token:"original-pdf"}]);
+    expect(screen.getByRole("status").textContent).toMatch(/公共目录缺少 1 个文件.*已补回 1 个文件/);
+    expect(screen.queryByRole("checkbox",{name:"需求.pdf"})).toBeNull();
+  });
+  it("only offers viewing the two files after a colleague creates a different public copy and retains blocked outcomes", async () => {
+    const user = userEvent.setup();
+    const inspect = vi.spyOn(api, "inspectPublicSyncConflict").mockResolvedValue({message:"opened"});
+    const restore = vi.fn().mockResolvedValue({items:[
+      {relative_path:pdf.relative_path,status:"changed",message:"同名文件已出现",item:{...pdf,reason:"content_differs",restore_token:null}},
+      {relative_path:ppt.relative_path,status:"blocked",message:"公共目录暂时不可用"}]});
+    render(surface({...base,restore}));
+    await user.click(screen.getByRole("button",{name:"处理 2 个文件"}));
+    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
+    await user.click(screen.getByRole("button",{name:/从本地补回所选文件/}));
+    expect(restore.mock.calls[0][0]).toHaveLength(2);
+    expect(screen.getByRole("status").textContent).toContain("1 个文件内容不同");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await user.click(screen.getByRole("button",{name:"查看本地文件"}));
+    await user.click(screen.getByRole("button",{name:"查看公共文件"}));
+    expect(inspect.mock.calls).toEqual([["P1",pdf.relative_path,"local_file"],["P1",pdf.relative_path,"public_file"]]);
+    expect(screen.getByText("公共目录暂时不可用")).toBeTruthy();
+    const fresh = {...ppt,restore_token:"new-pptx"};
+    vi.spyOn(api, "previewPublicFolderWorkflowSync").mockResolvedValue({project_id:"P1",blockers:[],items:[fresh,{...pdf,reason:"content_differs"}]} as never);
+    await user.click(screen.getByRole("button",{name:"重新检查"}));
+    expect(screen.getByRole("checkbox",{name:"需求.pptx"})).toHaveProperty("checked",false);
+  });
+  it("locks restore on double click and clears selections and late responses when the review changes", async () => {
+    const user = userEvent.setup();
+    let resolve!: (value: api.PublicSyncRestoreResult) => void;
+    const restore = vi.fn().mockImplementation(() => new Promise(done => {resolve=done;}));
+    const {rerender}=render(surface({...base,restore}));
+    await user.click(screen.getByRole("button",{name:"处理 2 个文件"}));
+    await user.click(screen.getByRole("checkbox",{name:"需求.pdf"}));
+    await user.dblClick(screen.getByRole("button",{name:/从本地补回所选文件/}));
+    expect(restore).toHaveBeenCalledTimes(1);
+    rerender(surface({...base,projectId:"P2",version:"P2/new",restore}));
+    await act(async () => {resolve({items:[{relative_path:pdf.relative_path,status:"restored",message:"done"}]});});
+    expect(screen.queryByText(/已补回/)).toBeNull();
+    await user.click(screen.getByRole("button",{name:"处理 2 个文件"}));
+    await waitFor(() => expect(screen.getByRole("checkbox",{name:"需求.pdf"})).toHaveProperty("checked",false));
+  });
+});

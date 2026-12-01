@@ -48,6 +48,9 @@ import {
   previewPublicFolderWorkflowPull,
   previewPublicFolderWorkflowSubmit,
   previewPublicFolderWorkflowSync,
+  restorePublicSyncMissing,
+  type PublicSyncRestoreSelection,
+  type PublicSyncRestoreResult,
   repairOfficialFolderStructure,
   setPublicFolderWorkflowAutoSync,
   syncProjectSection2FromConfirmedMatrix,
@@ -284,6 +287,7 @@ export type ProjectWorkbenchModel = {
   onConfirmPublicFolderWorkflowOperation: (
     operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean
   ) => Promise<void>;
+  onRestorePublicSyncMissing?: (items: PublicSyncRestoreSelection[]) => Promise<PublicSyncRestoreResult | null>;
   onCancelPublicFolderWorkflowOperation: (
     operation: PublicFolderWorkflowOperationType
   ) => void;
@@ -1201,6 +1205,27 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     await onRefreshPackagePreview();
   }
 
+  async function onRestorePublicSyncMissing(items: PublicSyncRestoreSelection[]): Promise<PublicSyncRestoreResult | null> {
+    if (!items.length || publicFolderExecutionRef.current) return null;
+    const epoch = lifecycleEpoch.current;
+    const request = ++publicFolderRequestEpoch.current;
+    publicFolderExecutionRef.current = { epoch, request };
+    setPublicFolderWorkflowBusyOperation("sync");
+    setPublicFolderWorkflowError(null);
+    try {
+      const result = await restorePublicSyncMissing(projectId, items);
+      if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return null;
+      // A restore changes the file plan; any earlier whole-project approval is now stale.
+      setPublicFolderWorkflowConfirmingOperation(null);
+      return result;
+    } finally {
+      if (publicFolderExecutionRef.current?.epoch === epoch && publicFolderExecutionRef.current.request === request) {
+        publicFolderExecutionRef.current = null;
+        setPublicFolderWorkflowBusyOperation(null);
+      }
+    }
+  }
+
   function onCancelPublicFolderWorkflowOperation(
     operation: PublicFolderWorkflowOperationType
   ): void {
@@ -1793,6 +1818,7 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     onOpenLocalProjectFolder,
     onPreviewPublicFolderWorkflowOperation,
     onConfirmPublicFolderWorkflowOperation,
+    onRestorePublicSyncMissing,
     onCancelPublicFolderWorkflowOperation,
     onRefreshBasicInformation,
     onUploadPublicDriveProjectFolder,

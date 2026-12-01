@@ -47,6 +47,23 @@ describe("deriveProjectFolderTasks", () => {
       expect.stringContaining("新增 2"), expect.stringContaining("更新 1"), expect.stringContaining("冲突 1"), expect.stringContaining("d.txt"), expect.stringContaining("archived/e.txt"),
     ]));
   });
+  it("uses refreshed conflict facts without duplicating outcomes or inventing a restore action", () => {
+    const input = readyInput();
+    const item = {kind:"file", action:"conflict", status:"conflict", relative_path:"A/report.pdf",
+      local_path:"D:/A/report.pdf", public_path:"N:/A/report.pdf", message:"backend detail", reason:"public_missing", restore_token:"old"};
+    const preview = {project_id:"project-1", operation_type:"sync", status:"conflict", preview_hash:"hash", warnings:[],
+      required_confirmations:[], items:[{...item, reason:"content_differs", restore_token:null}], blockers:[], conflicts:["backend detail"]} as never;
+    const result = {project_id:"project-1", operation_id:"op", operation_type:"sync", status:"partial",
+      counts:{add:1, conflict:1}, items:[item], errors:[], preview} as never;
+    const row = deriveProjectFolderTasks({...input, publicFolderWorkflowPreviews:{sync:preview,submit:null,pull:null},
+      publicFolderWorkflowResults:{sync:result,submit:null,pull:null}})[1];
+    expect(row.syncReview?.items).toMatchObject([{reason:"content_differs", restore_token:null}]);
+    expect(row.detailMessages?.join(" ")).not.toMatch(/backend detail|核对冲突文件的两个版本/);
+    const onlyPreview = deriveProjectFolderTasks({...input, publicFolderWorkflowPreviews:{sync:preview,submit:null,pull:null}})[1];
+    expect(onlyPreview.syncReview?.items).toHaveLength(1);
+    expect(onlyPreview.blockers).not.toContain("backend detail");
+  });
+
   it("reports an up-to-date sync without repeating messages in other operations", () => {
     const input = readyInput();
     const preview = { operation_type: "sync", status: "current", blockers: [], conflicts: [], warnings: [], items: [], required_confirmations: [] } as never;

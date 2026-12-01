@@ -36,6 +36,7 @@ const apiMocks = vi.hoisted(() => ({
   executePublicFolderWorkflowPull: vi.fn(),
   executePublicFolderWorkflowSubmit: vi.fn(),
   executePublicFolderWorkflowSync: vi.fn(),
+  restorePublicSyncMissing: vi.fn(),
   executeApprovalPackage: vi.fn(),
   fetchActiveConfirmedMatrixSnapshot: vi.fn(),
   fetchConfirmedMatrixRuntimeProjectionSnapshot: vi.fn(),
@@ -330,6 +331,24 @@ describe("useProjectWorkbenchModel", () => {
     expect(apiMocks.confirmPublicProjectFolderBinding).not.toHaveBeenCalled();
     expect(apiMocks.executePublicFolderWorkflowSync).not.toHaveBeenCalled();
   });
+  it("locks ordinary sync while a selected restore is pending and ignores results from another project", async () => {
+    const {result, rerender} = renderHook(({id}) => useProjectWorkbenchModel(id), {initialProps:{id:"project-1"}});
+    await waitFor(() => expect(result.current.project).toBeTruthy());
+    const selection = [{relative_path:"Submitted Material/a.pdf", restore_token:"reviewed"}];
+    let resolve!: (value: {items: never[]}) => void;
+    apiMocks.restorePublicSyncMissing.mockImplementationOnce(() => new Promise(done => {resolve=done;}));
+    let pending!: Promise<unknown>;
+    act(() => {pending = result.current.onRestorePublicSyncMissing!(selection);});
+    expect(result.current.publicFolderWorkflowBusyOperation).toBe("sync");
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
+    expect(apiMocks.previewPublicFolderWorkflowSync).not.toHaveBeenCalled();
+    expect(apiMocks.restorePublicSyncMissing).toHaveBeenCalledWith("project-1", selection);
+    rerender({id:"project-2"});
+    await act(async () => {resolve({items:[]}); expect(await pending).toBeNull();});
+    expect(result.current.publicFolderWorkflowBusyOperation).toBeNull();
+    expect(apiMocks.executePublicFolderWorkflowSync).not.toHaveBeenCalled();
+  });
+
   it("copies new files in a bound folder immediately and requires approval for local edits", async () => {
     const add = {kind:"file", relative_path:"new.txt", action:"add", status:"ready"};
     apiMocks.previewPublicFolderWorkflowSync.mockResolvedValueOnce(publicFolderWorkflowPreview("sync", {items:[add]}));
