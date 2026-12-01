@@ -1106,11 +1106,11 @@
     },
     "TASK_SIDEBAR_LIBRARY_LABEL_20261202": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\sidebar-library-label-20261202",
       "branch": "codex/sidebar-library-label-20261202",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "615b6b7f8d89f6ec6eac45d8482998bd002c8e39",
       "task": {
         "task_id": "TASK_SIDEBAR_LIBRARY_LABEL_20261202",
         "summary": "Shorten the sidebar label to Library",
@@ -1123,9 +1123,40 @@
         "risk_reasons": [],
         "activation_head": "8285cc5e5a4ffb0dc412590abde46a88c32f9e8e",
         "started_at": "2026-12-01T22:55:34.215469Z",
-        "updated_at": "2026-12-01T22:55:34.215469Z",
+        "updated_at": "2026-12-01T22:56:54.556171Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_SIDEBAR_LIBRARY_LABEL_20261202",
+          "subject": "89bfcb90373d4fae2968c9d39d8994031e0f3df4",
+          "summary": "The sidebar displays Library and still goes to /reference.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/components/layout/Sidebar.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "35 sidebar and app tests passed, including two direct name and route checks in expanded and collapsed states.",
+              "evidence": "retained_archives/sidebar-library-label-20261202/frontend-tests.log"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Verified the local diff is exactly one label value, leaving the route and icon unchanged."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "89bfcb90373d4fae2968c9d39d8994031e0f3df4",
+            "primary_before": "a9c5e5f352b120c5e51599b8dc48f2322e5954d3",
+            "integrated_head": "615b6b7f8d89f6ec6eac45d8482998bd002c8e39",
+            "recovered": false
+          }
+        }
       }
     }
   }
