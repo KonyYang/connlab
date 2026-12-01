@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORKBENCH_ENCRYPT_SOURCE_20261201",
-    "tier": "high_risk",
-    "subject": "9edbc126912eeedbbe18ede85df9c79540d9b393",
-    "summary": "Encrypt workbench files with verified local Source Book originals and one-click default conflict skipping",
+    "task_id": "TASK_BASIC_REVIEW_ENTRY_20261201",
+    "tier": "standard",
+    "subject": "4f772e489d8c8386fd73288dfdd1c22197da8b36",
+    "summary": "Move Basic Information source review to a contextual Workbench reminder and focus the changed field",
     "disposition": "completed",
-    "decision_ref": "User confirmed closing the validated Workbench encryption task. Retain the local implementation and acceptance evidence.",
-    "closed_at": "2026-12-01T12:12:11.971682Z"
+    "decision_ref": "User accepted and requested closure of the Basic Information review entry task. Retain implementation and local acceptance evidence.",
+    "closed_at": "2026-12-01T14:09:39.253102Z"
   },
   "retained_history": [
     {
@@ -1002,6 +1002,15 @@
       "disposition": "completed",
       "decision_ref": "User explicitly authorized local-only close of Explorer foreground and implementation of the Source Book encryption workflow.",
       "closed_at": "2026-12-01T11:39:52.032598Z"
+    },
+    {
+      "task_id": "TASK_WORKBENCH_ENCRYPT_SOURCE_20261201",
+      "tier": "high_risk",
+      "subject": "9edbc126912eeedbbe18ede85df9c79540d9b393",
+      "summary": "Encrypt workbench files with verified local Source Book originals and one-click default conflict skipping",
+      "disposition": "completed",
+      "decision_ref": "User confirmed closing the validated Workbench encryption task. Retain the local implementation and acceptance evidence.",
+      "closed_at": "2026-12-01T12:12:11.971682Z"
     }
   ],
   "tasks": {
@@ -1070,132 +1079,6 @@
             "subject": "c18d8acd3ca0c870c1e0d57427105f6f933d31d0",
             "primary_before": "8131a1d6da094679f214bdb5aed71b5ab2bbab55",
             "integrated_head": "c2782fbcd526694293ca85af0bcb5937c29dd942",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_BASIC_REVIEW_ENTRY_20261201": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\basic-review-entry-20261201",
-      "branch": "codex/basic-review-entry-20261201",
-      "resources": [],
-      "integrated_head": "784b4f1a420a94a2d9b364db5b5a2846d5fa6327",
-      "task": {
-        "task_id": "TASK_BASIC_REVIEW_ENTRY_20261201",
-        "summary": "Move Basic Information source review to a contextual Workbench reminder and focus the changed field",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Show an actionable amber field-specific review entry alongside Basic Information, show confirmed and current source values including sample changes in the form, and keep the LTR workbook preview independent. Validate with isolated data on wide and narrow screens.",
-        "scope_paths": [
-          "frontend/src/App.tsx",
-          "frontend/src/App.test.tsx",
-          "frontend/src/pages/ProjectWorkbenchPage.tsx",
-          "frontend/src/pages/ProjectBasicInformationPage.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
-          "frontend/src/features/project-basic-information/BasicInformationSourceReview.tsx",
-          "frontend/src/features/project-basic-information/basicInformationSelectors.ts",
-          "frontend/src/workbench.css",
-          "frontend/src/api/client.ts",
-          "backend/application/project_basic_information_service.py",
-          "backend/api/routes_project_basic_information.py",
-          "tests/integration/test_project_basic_information_api.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "9832ae07e855ed950c9a4057795ba2343119d4ad",
-        "started_at": "2026-12-01T12:33:45.440130Z",
-        "updated_at": "2026-12-01T12:43:48.921673Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_BASIC_REVIEW_ENTRY_20261201",
-          "subject": "4f772e489d8c8386fd73288dfdd1c22197da8b36",
-          "summary": "Review changed project information from the workbench header. Navigate to the affected field and compare its confirmed and source values. The LTR workbook preview retains its own entry.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_project_basic_information.py",
-            "backend/application/project_basic_information_service.py",
-            "frontend/src/App.test.tsx",
-            "frontend/src/App.tsx",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-basic-information/BasicInformationSourceReview.tsx",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.tsx",
-            "frontend/src/features/project-basic-information/basicInformationSelectors.ts",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/pages/ProjectBasicInformationPage.tsx",
-            "frontend/src/pages/ProjectWorkbenchPage.tsx",
-            "frontend/src/workbench.css",
-            "tests/integration/test_project_basic_information_api.py"
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Worked from the red route, reminder and field interaction tests. The existing confirmation, autosave and workbook procedures remain the only write paths."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent inspection of 9832ae07..4f772e48 covered exact scope, direct navigation, accessibility, sample index, removed rows, read-only and cancellation. No blocking findings."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent Microsoft Edge walkthrough at 1280 and 587 CSS pixels, private fixture with synthetic responses. Backend tests exercised a separate temporary database."
-            }
-          },
-          "validation": [
-            {
-              "name": "Five frontend regression suites",
-              "status": "passed",
-              "count": 188,
-              "evidence": "frontend-tests.txt"
-            },
-            {
-              "name": "Four Basic Information and LTR workbook service and API suites",
-              "status": "passed",
-              "count": 57,
-              "evidence": "backend-tests.xml"
-            },
-            {
-              "name": "Frontend TypeScript check",
-              "status": "passed",
-              "result": "tsc -b returned 0."
-            },
-            {
-              "name": "Real Edge, independent LTR preview and field focus",
-              "status": "passed",
-              "evidence": [
-                "browser.json",
-                "workbench-1280.png",
-                "workbench-587.png",
-                "field-587.png",
-                "multiple-587.png",
-                "sample-587.png"
-              ],
-              "result": "Confirmed widths 1280 and 587. The single, multiple and sample review cases locate the right control or read-only comparison. Only explicit confirmation sends a confirmation request. No horizontal page overflow."
-            },
-            {
-              "name": "Results Format persisted confirmation",
-              "status": "passed",
-              "result": "Actual API and isolated SQLite: v1 empty, application form introduced Formal Report (Internal), review reported only results_format, explicit confirmation created v2; a new connection read the saved value and no changed fields.",
-              "evidence": "results-format-api.json"
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "4f772e489d8c8386fd73288dfdd1c22197da8b36",
-            "primary_before": "bebebb661ea3f2f01f51f2f16e25cd7e5db6dabe",
-            "integrated_head": "784b4f1a420a94a2d9b364db5b5a2846d5fa6327",
             "recovered": false
           }
         }
