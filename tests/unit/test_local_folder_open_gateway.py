@@ -1,5 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -29,54 +30,193 @@ def test_local_folder_open_gateway_blocks_missing_directory(tmp_path: Path) -> N
     assert opened_paths == []
 
 
-@pytest.mark.parametrize("foreground_denied", [False, True])
-def test_default_windows_open_restores_and_raises_only_the_requested_folder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, foreground_denied: bool,
-) -> None:
-    win32gui = pytest.importorskip("win32gui")
+@pytest.fixture
+def desktop(monkeypatch: pytest.MonkeyPatch):
+    import ctypes
     import os
 
+    win32gui = pytest.importorskip("win32gui")
+    import win32api
     import win32com.client
-    import win32con
+    import win32process
 
-    target = tmp_path / "中文 folder"
-    target.mkdir()
-    events = []
-
-    def explorer_window(hwnd: int, path: str):
-        return SimpleNamespace(
-            HWND=hwnd, Document=SimpleNamespace(
-                Folder=SimpleNamespace(Self=SimpleNamespace(Path=path)),
-            ),
-        )
-
-    windows = [
-        explorer_window(10, str(tmp_path / "other" / target.name)),
-        explorer_window(20, str(target).upper()),
-    ]
+    # Replace the desktop boundary so these tests never move real windows.
+    api = Mock()
+    windows = []
+    foreground = 100
 
     def activate(hwnd):
-        events.append(("activate", hwnd))
-        if foreground_denied:
-            raise win32gui.error(0, "SetForegroundWindow", "Access denied")
+        nonlocal foreground
+        foreground = hwnd
 
-    monkeypatch.setattr(os, "startfile", lambda path: events.append(("open", path)))
+    api.GetForegroundWindow.side_effect = lambda: foreground
+    api.SetForegroundWindow.side_effect = activate
+    api.GetClassName.side_effect = lambda hwnd: "OtherClass" if hwnd == 11 else "CabinetWClass"
+    api.IsIconic.return_value = False
+    api.GetCurrentThreadId.return_value = 1
+    api.GetWindowThreadProcessId.side_effect = {100: (2, 200), 20: (3, 300)}.__getitem__
+    for module, names in [
+        (win32api, ["GetCurrentThreadId"]),
+        (win32process, ["GetWindowThreadProcessId", "AttachThreadInput"]),
+        (win32gui, ["GetClassName", "GetForegroundWindow", "IsIconic", "ShowWindow",
+                    "BringWindowToTop", "SetForegroundWindow", "SetWindowPos"]),
+    ]:
+        for name in names:
+            monkeypatch.setattr(module, name, getattr(api, name))
+    monkeypatch.setattr(ctypes.windll.user32, "ShowWindowAsync", api.ShowWindowAsync)
+    monkeypatch.setattr(os, "startfile", api.open)
     monkeypatch.setattr(win32com.client, "Dispatch", lambda _: SimpleNamespace(Windows=lambda: windows))
-    monkeypatch.setattr(win32gui, "GetClassName", lambda _: "CabinetWClass")
-    monkeypatch.setattr(win32gui, "IsIconic", lambda _: True)
-    monkeypatch.setattr(win32gui, "ShowWindow", lambda hwnd, mode: events.append(("show", hwnd, mode)))
-    monkeypatch.setattr(win32gui, "SetForegroundWindow", activate)
-    monkeypatch.setattr(
-        win32gui, "SetWindowPos",
-        lambda hwnd, order, *_: events.append(("raise", hwnd, order)),
-    )
 
-    result = LocalFolderOpenGateway().open_directory(target)
+    def add_window(hwnd, path):
+        windows.append(SimpleNamespace(HWND=hwnd, Document=SimpleNamespace(
+            Folder=SimpleNamespace(Self=SimpleNamespace(Path=str(path))),
+        )))
+
+    return api, add_window
+
+
+@pytest.mark.parametrize("unc", [False, True])
+def test_windows_open_raises_only_the_matching_explorer_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, desktop, unc: bool,
+) -> None:
+    api, add_window = desktop
+    target = tmp_path / "中文 folder"
+    if unc:
+        target = Path(r"\\host\share\中文 folder")
+        monkeypatch.setattr(Path, "exists", lambda path: path == target)
+        monkeypatch.setattr(Path, "is_dir", lambda path: path == target)
+    else:
+        target.mkdir()
+    add_window(10, target.parent / "other" / target.name)
+    add_window(11, target)
+    add_window(20, str(target).upper())
+
+    gateway = LocalFolderOpenGateway()
+    assert gateway.open_directory(target).status == "opened"
+
+    assert api.AttachThreadInput.call_args_list[:2] == [call(1, 2, True), call(1, 3, True)]
+    api.BringWindowToTop.assert_called_once_with(20)
+    api.SetForegroundWindow.assert_called_once_with(20)
+    assert api.AttachThreadInput.call_args_list[-2:] == [call(1, 3, False), call(1, 2, False)]
+    activation = api.method_calls.index(call.SetForegroundWindow(20))
+    assert call.GetForegroundWindow() in api.method_calls[activation + 1:]
+    api.ShowWindowAsync.assert_not_called()
+
+    api.reset_mock()
+    assert gateway.open_directory(target).status == "opened"
+    api.open.assert_called_once_with(str(target))
+    api.ShowWindowAsync.assert_not_called()
+    assert api.GetForegroundWindow() == 20
+
+
+@pytest.mark.parametrize("shared_thread", [1, 2])
+def test_minimized_explorer_restores_and_skips_self_or_duplicate_input_threads(
+    tmp_path: Path, desktop, shared_thread: int,
+) -> None:
+    import win32con
+
+    api, add_window = desktop
+    add_window(20, tmp_path)
+    api.IsIconic.return_value = True
+    api.GetWindowThreadProcessId.side_effect = lambda _: (shared_thread, 200)
+
+    assert LocalFolderOpenGateway().open_directory(tmp_path).status == "opened"
+
+    assert api.AttachThreadInput.call_args_list == (
+        [] if shared_thread == 1 else [call(1, 2, True), call(1, 2, False)]
+    )
+    api.ShowWindowAsync.assert_called_once_with(20, win32con.SW_RESTORE)
+    restore = api.method_calls.index(call.ShowWindowAsync(20, win32con.SW_RESTORE))
+    assert restore < api.method_calls.index(call.BringWindowToTop(20))
+    api.SetForegroundWindow.assert_called_once_with(20)
+
+
+@pytest.mark.parametrize("failure", ["attach", "activate", "detach", "silent_denial"])
+def test_optional_focus_failure_preserves_open_result_and_releases_input(
+    tmp_path: Path, desktop, failure: str,
+) -> None:
+    import win32gui
+
+    api, add_window = desktop
+    add_window(20, tmp_path)
+
+    def attach(_current, thread, attaching):
+        operation = "attach" if attaching else "detach"
+        if thread == 3 and failure == operation:
+            raise win32gui.error(5, "AttachThreadInput", "Denied")
+
+    api.AttachThreadInput.side_effect = attach
+    if failure == "activate":
+        api.SetForegroundWindow.side_effect = win32gui.error(5, "SetForegroundWindow", "Denied")
+    elif failure == "silent_denial":
+        api.SetForegroundWindow.side_effect = lambda _: None
+
+    assert LocalFolderOpenGateway().open_directory(tmp_path).status == "opened"
+    expected = [call(1, 2, True), call(1, 3, True)]
+    if failure != "attach":
+        expected.append(call(1, 3, False))
+    assert api.AttachThreadInput.call_args_list == expected + [call(1, 2, False)]
+    api.BringWindowToTop.assert_called_once_with(20)
+    api.SetForegroundWindow.assert_called_once_with(20)
+    if failure == "silent_denial":
+        activation = api.method_calls.index(call.SetForegroundWindow(20))
+        assert call.GetForegroundWindow() in api.method_calls[activation + 1:]
+
+
+def test_failed_shell_launch_is_reported_without_trying_to_activate(tmp_path: Path, desktop) -> None:
+    api, _ = desktop
+    api.open.side_effect = OSError("Shell could not open folder")
+
+    result = LocalFolderOpenGateway().open_directory(tmp_path)
+
+    assert result.status == "blocked"
+    assert "Shell could not open folder" in result.message
+    api.GetForegroundWindow.assert_not_called()
+
+
+def test_library_opens_folder_and_associated_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, desktop,
+) -> None:
+    from backend.infrastructure.project_library import search_files
+
+    api, add_window = desktop
+    folder = tmp_path / "folder with spaces"
+    folder.mkdir()
+    document = folder / "report.docx"
+    document.touch()
+    alias = str(tmp_path / "FOLDER~1")
+    monkeypatch.setattr(search_files, "shell_path", lambda path: alias if path == folder else str(path))
+    add_window(20, folder)
+
+    search_files.open_document(folder)
+    search_files.open_document(document)
+
+    assert api.open.call_args_list == [call(alias), call(str(document))]
+    api.SetForegroundWindow.assert_called_once_with(20)
+
+
+def test_explorer_with_ambiguous_tabs_is_skipped(tmp_path: Path, desktop) -> None:
+    api, add_window = desktop
+    add_window(12, tmp_path)
+    add_window(12, tmp_path / "a different tab")
+    add_window(20, tmp_path)
+
+    assert LocalFolderOpenGateway().open_directory(tmp_path).status == "opened"
+
+    api.SetForegroundWindow.assert_called_once_with(20)
+
+
+def test_explorer_can_register_after_a_slow_folder_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, desktop,
+) -> None:
+    import time
+
+    api, add_window = desktop
+    clock = iter([0.0, 2.2])
+    with monkeypatch.context() as timer:
+        timer.setattr(time, "monotonic", lambda: next(clock))
+        timer.setattr(time, "sleep", lambda _: add_window(20, tmp_path))
+        result = LocalFolderOpenGateway().open_directory(tmp_path)
 
     assert result.status == "opened"
-    assert events[:3] == [
-        ("open", str(target)),
-        ("show", 20, win32con.SW_RESTORE),
-        ("activate", 20),
-    ]
-    assert events[3:] == ([("raise", 20, win32con.HWND_TOP)] if foreground_denied else [])
+    api.SetForegroundWindow.assert_called_once_with(20)
