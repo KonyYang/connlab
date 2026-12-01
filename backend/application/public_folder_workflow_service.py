@@ -81,7 +81,9 @@ class PublicFolderWorkflowGatewayPort(Protocol):
     def create_directory(self, target: Path) -> None:
         """Create a directory."""
 
-    def copy_new_file(self, source: Path, target: Path, *, expected_source_fingerprint: str | None = None) -> None:
+    def copy_new_file(self, source: Path, target: Path, *, expected_source_fingerprint: str | None = None,
+                      expected_root: tuple[Path, tuple[int, int]] | None = None,
+                      expected_parent_identity: tuple[int, int] | None = None) -> None:
         """Copy a new file without overwrite."""
 
     def replace_managed_file(
@@ -220,6 +222,8 @@ class PublicFolderWorkflowItem:
     message: str
     local_fingerprint: str | None = None
     public_fingerprint: str | None = None
+    reason: str | None = None
+    restore_token: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -342,9 +346,10 @@ class PublicFolderWorkflowService:
         self._gateway = gateway
         self._validate_workspace = workspace_validator or (lambda workspace: None)
         from backend.application.public_folder_binding import PublicFolderBinding
+        self._commit = commit or (lambda: None)
         self.bindings = PublicFolderBinding(repository=self._repository, workspaces=self._workspaces,
             year_resolver=self._year_resolver, path_resolver=self._path_resolver, public_root=self._public_root,
-            commit=commit or (lambda: None))
+            commit=self._commit)
 
     def _workspace(self, project_id):
         try:
@@ -483,7 +488,10 @@ class PublicFolderWorkflowService:
             except OSError as exc:
                 return _file_item(relative, local_file, public_file, "conflict", "conflict", f"Cannot read file for comparison: {exc}")
 
+        from backend.application.public_sync_conflicts import missing_file_review
+
         items = []
+        root_identities = None
         # Overlap share latency while keeping database access and preview order on this thread.
         with ThreadPoolExecutor(max_workers=4) as readers:
             for local_file, inspected in zip(local_files, readers.map(inspect_file, local_files), strict=True):
@@ -497,8 +505,31 @@ class PublicFolderWorkflowService:
                 except OSError as exc:
                     items.append(_file_item(relative, local_file, public_file, "conflict", "conflict", f"Cannot read file for comparison: {exc}"))
                     continue
-                items.append(_sync_file_item(relative, local_file, public_file, previous, *inspected))
+                file = _sync_file_item(relative, local_file, public_file, previous, *inspected)
+                if file.reason == "public_missing":
+                    if root_identities is None:
+                        root_identities = _directory_identity(local_root), _directory_identity(public_open)
+                    file = missing_file_review(project_id, local_root, public_open, root_identities, file, previous)
+                items.append(file)
         return items
+
+    def _conflict_review(self, project_id):
+        from backend.application.public_sync_conflicts import PublicSyncConflictReview
+
+        if not self._repository.get_state(project_id).binding_json:
+            raise PublicFolderWorkflowBlockedError("请先确认此项目关联的公共目录。")
+        base = self._base_preview(project_id, "sync")
+        if base.blockers or not base.public_open_path or not base.local_official_folder_path:
+            raise PublicFolderWorkflowBlockedError(next(iter(base.blockers), "项目目录不可用。"))
+        return PublicSyncConflictReview(base, self._repository, self._gateway)
+
+    def restore_missing(self, project_id: str, selections: list[tuple[str, str]]):
+        from backend.application.project_lifecycle_write_guard import ProjectLifecycleWriteGuard, LifecycleWriteOperation
+        ProjectLifecycleWriteGuard(self._projects).require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
+        return self._conflict_review(project_id).restore(selections, self._save_operation, self._commit)
+
+    def inspect_conflict(self, project_id: str, relative_path: str, location: str) -> Path:
+        return self._conflict_review(project_id).inspect_location(relative_path, location)
 
     def _bind_for_sync(
         self, project_id: str, preview: PublicFolderWorkflowPreview, command: PublicFolderWorkflowExecuteCommand,
@@ -1183,7 +1214,7 @@ def _sync_file_item(
     if public_fingerprint is None:
         if previous is not None and _same_path(previous.public_path, public_path):
             return replace(_file_item(relative, local_path, public_path, "conflict", "conflict",
-                "Previously synced public file is missing. Check the public folder and Sync backups before restoring it."), local_fingerprint=local_fingerprint)
+                "Previously synced public file is missing. Check the public folder and Sync backups before restoring it."), local_fingerprint=local_fingerprint, reason="public_missing")
         return replace(_file_item(relative, local_path, public_path, "add", "ready", "Will be copied to public Open."), local_fingerprint=local_fingerprint)
     if public_fingerprint == local_fingerprint:
         if (previous is not None and _same_path(previous.public_path, public_path)
@@ -1191,11 +1222,11 @@ def _sync_file_item(
             return replace(_file_item(relative, local_path, public_path, "reconcile", "ready", "Both copies match. Record their current version."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
         return replace(_file_item(relative, local_path, public_path, "skip", "current", "Public Open file is current."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
     if previous is None or not _same_path(previous.public_path, public_path):
-        return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file is not managed by ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+        return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file is not managed by ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint, reason="content_differs")
     if public_fingerprint != previous.public_fingerprint:
-        return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file changed outside ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+        return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "Public Open file changed outside ConnLab."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint, reason="content_differs")
     if previous.local_fingerprint != previous.public_fingerprint or local_fingerprint == previous.local_fingerprint:
-        return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "The last sync does not establish a common file version. Compare both copies."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
+        return replace(_file_item(relative, local_path, public_path, "conflict", "conflict", "The last sync does not establish a common file version. Compare both copies."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint, reason="content_differs")
     return replace(_file_item(relative, local_path, public_path, "update", "ready", "Only the local file changed. Confirm to back up and update the public copy."), local_fingerprint=local_fingerprint, public_fingerprint=public_fingerprint)
 
 

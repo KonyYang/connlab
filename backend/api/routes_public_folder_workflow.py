@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StrictBool
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 
-from backend.api.dependencies import get_public_folder_context_service, get_public_folder_workflow_service
+from backend.api.dependencies import get_public_folder_conflict_service, get_public_folder_context_service, get_public_folder_workflow_service
+from backend.infrastructure.files.sync_conflict_inspection import open_sync_conflict_target
 from backend.application.public_folder_workflow_service import (
     PublicFolderAutoSyncCommand,
     PublicFolderWorkflowBlockedError,
@@ -41,6 +43,8 @@ class PublicFolderWorkflowItemResponse(BaseModel):
     action: str
     status: str
     message: str
+    reason: str | None = None
+    restore_token: str | None = None
 
 
 class PublicFolderWorkflowPreviewResponse(BaseModel):
@@ -213,6 +217,58 @@ def execute_sync(
     return _result_route(lambda: service.execute_sync(project_id, _execute_command(request)))
 
 
+class MissingFileSelection(BaseModel):
+    relative_path: str = Field(min_length=1)
+    restore_token: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class RestoreMissingRequest(BaseModel):
+    items: list[MissingFileSelection] = Field(min_length=1)
+
+
+class RestoreItemResponse(BaseModel):
+    relative_path: str
+    status: Literal["current", "restored", "changed", "blocked"]
+    message: str
+    item: PublicFolderWorkflowItemResponse | None = None
+
+
+class RestoreMissingResponse(BaseModel):
+    items: list[RestoreItemResponse]
+
+
+class InspectConflictRequest(BaseModel):
+    relative_path: str = Field(min_length=1)
+    location: Literal["public_parent", "local_file", "public_file"]
+
+
+@router.post("/sync/restore-missing", response_model=RestoreMissingResponse,
+             dependencies=[Depends(require_project_folder_write_slot)])
+def restore_missing(project_id: str, request: RestoreMissingRequest,
+                    service: PublicFolderWorkflowService = Depends(get_public_folder_conflict_service)):
+    try:
+        outcomes = service.restore_missing(project_id, [(i.relative_path, i.restore_token) for i in request.items])
+        return RestoreMissingResponse(items=[
+            RestoreItemResponse(relative_path=i.relative_path.as_posix(), status=i.status, message=i.message,
+                                item=_item_response(i.item) if i.item else None) for i in outcomes])
+    except PublicFolderWorkflowNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/sync/inspect-conflict")
+def inspect_conflict(project_id: str, request: InspectConflictRequest,
+                     service: PublicFolderWorkflowService = Depends(get_public_folder_conflict_service)):
+    try:
+        path = service.inspect_conflict(project_id, request.relative_path, request.location)
+        return {"message": open_sync_conflict_target(path, request.location)}
+    except PublicFolderWorkflowNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @router.post("/submit/preview", response_model=PublicFolderWorkflowPreviewResponse)
 def preview_submit(
     project_id: str,
@@ -371,6 +427,8 @@ def _item_response(item: PublicFolderWorkflowItem) -> PublicFolderWorkflowItemRe
         action=item.action,
         status=item.status,
         message=item.message,
+        reason=item.reason,
+        restore_token=item.restore_token,
     )
 
 
