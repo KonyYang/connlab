@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
-    "tier": "high_risk",
-    "subject": "1777859639a2fe73d8b81d1e8dad5222e9797f7b",
-    "summary": "Reduce public working copy synchronization time on shared drives",
+    "task_id": "TASK_GENERATE_FILES_LAYOUT_20261201",
+    "tier": "micro",
+    "subject": "c18d8acd3ca0c870c1e0d57427105f6f933d31d0",
+    "summary": "Widen the project files dialog and keep its actions visible",
     "disposition": "completed",
-    "decision_ref": "User accepted the public synchronization optimization and conflict dialog and requested local closure only, retaining implementation and evidence.",
-    "closed_at": "2026-12-01T16:09:04.645588Z"
+    "decision_ref": "User authorized closing the verified Generate project files dialog layout task locally only, retaining the implementation, responsive screenshots, and isolated acceptance evidence.",
+    "closed_at": "2026-12-01T16:12:26.358376Z"
   },
   "retained_history": [
     {
@@ -1020,80 +1020,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted and requested closure of the Basic Information review entry task. Retain implementation and local acceptance evidence.",
       "closed_at": "2026-12-01T14:09:39.253102Z"
+    },
+    {
+      "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
+      "tier": "high_risk",
+      "subject": "1777859639a2fe73d8b81d1e8dad5222e9797f7b",
+      "summary": "Reduce public working copy synchronization time on shared drives",
+      "disposition": "completed",
+      "decision_ref": "User accepted the public synchronization optimization and conflict dialog and requested local closure only, retaining implementation and evidence.",
+      "closed_at": "2026-12-01T16:09:04.645588Z"
     }
   ],
-  "tasks": {
-    "TASK_GENERATE_FILES_LAYOUT_20261201": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\project-folder-foreground\\connlab",
-      "branch": "codex/project-files-dialog-layout-20261201",
-      "resources": [],
-      "integrated_head": "c2782fbcd526694293ca85af0bcb5937c29dd942",
-      "task": {
-        "task_id": "TASK_GENERATE_FILES_LAYOUT_20261201",
-        "summary": "Widen the project files dialog and keep its actions visible",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Only the project files dialog layout, access to the footer and backup confirmation.",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "d473153076984a5638a5b85240d2f89868e7be9f",
-        "started_at": "2026-11-30T23:14:11.784001Z",
-        "updated_at": "2026-11-30T23:19:17.708568Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_GENERATE_FILES_LAYOUT_20261201",
-          "subject": "c18d8acd3ca0c870c1e0d57427105f6f933d31d0",
-          "summary": "Widen the dialog and confine scrolling to its contents so that the three footer actions remain visible; focus the backup review and guard against accidental double-click confirmation.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
-          ],
-          "validation": [
-            {
-              "name": "124 project files, workbench layout, and shared dialog tests passed; TypeScript/Vite build passed.",
-              "status": "passed"
-            },
-            {
-              "name": "Edge with isolated in-memory data at 625x813, 390x813 and 1280x813: measured before/after, footer accessible from top/middle/bottom, file and warning details, backup review and keyboard navigation, successful green results and reopening. Actual double-click produced no writes until a separate confirmation.",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "note": "Resolved the original offscreen footer and regression-tested review focus and double-click protection."
-            },
-            "reviewer": {
-              "status": "passed",
-              "note": "Independent layout review identified double-click risk; developer fixed and tested; Edge QA verified real pointer events."
-            },
-            "qa": {
-              "status": "passed",
-              "note": "Measurements and screenshots are retained beside this report in final-measurements.json and final-*.png."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "c18d8acd3ca0c870c1e0d57427105f6f933d31d0",
-            "primary_before": "8131a1d6da094679f214bdb5aed71b5ab2bbab55",
-            "integrated_head": "c2782fbcd526694293ca85af0bcb5937c29dd942",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
