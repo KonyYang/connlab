@@ -1086,11 +1086,11 @@
     },
     "TASK_PUBLIC_SYNC_SPEED_20261201": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-speed-20261201",
       "branch": "codex/public-sync-speed-20261201",
       "resources": [],
-      "integrated_head": "80bd3b4c1a46e9618b9d214d2b65b42a39fa8903",
+      "integrated_head": "5e844273ad4603e5dd4b6c446c11682eb0c5a13c",
       "task": {
         "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
         "summary": "Reduce public working copy synchronization time on shared drives",
@@ -1124,7 +1124,7 @@
         ],
         "activation_head": "9b0323414c6fd0c31fd0dfb012903a78ec21e7b7",
         "started_at": "2026-12-01T14:23:05.105965Z",
-        "updated_at": "2026-12-01T15:59:37.698129Z",
+        "updated_at": "2026-12-01T16:06:50.246790Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1134,7 +1134,79 @@
           "summary": "User approved the single conflict review dialog: summary stays on the working copy, select and confirm missing files once in the dialog.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
+          "subject": "1777859639a2fe73d8b81d1e8dad5222e9797f7b",
+          "summary": "Keep the public sync summary on the workbench. Use a single explicit, accessible dialog to select and restore missing files or compare and recheck a difference. Closing without confirming leaves the public copy untouched.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/PublicSyncConflictReview.test.tsx",
+            "frontend/src/features/project-workbench/PublicSyncConflictReview.tsx",
+            "frontend/src/workbench.css"
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Independent planner checked existing standard dialog and focus, selection, long-list, read-only and restore boundaries."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Seven focused tests pass on the three-file frontend change. Prior implementation failed six relevant expectations."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Reviewed exact three-file delta and Edge evidence on partial-completion focus, in-flight Escape and focus return."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "170 component tests and build passed. Production HTTP and isolated files/SQLite in Edge; independent 1280x813 and 587x813 projects, including 36-file lists."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Verified candidate ancestry, reserved paths, separation from the ready micro task and preserved guide hash; compared local acceptance evidence before integration."
+            }
+          },
+          "validation": [
+            {
+              "name": "Behavioral regression test cycle",
+              "status": "passed",
+              "evidence": [
+                "dialog-red.txt",
+                "dialog-green.txt"
+              ]
+            },
+            {
+              "name": "Frontend regression tests and TypeScript/Vite",
+              "status": "passed",
+              "count": 170,
+              "evidence": [
+                "vitest-1777859639a2.txt",
+                "compile-1777859639a2.txt"
+              ]
+            },
+            {
+              "name": "Wide and narrow Edge, real HTTP and isolated file and SQLite operations",
+              "status": "passed",
+              "evidence": [
+                "edge-1777859639a2.json",
+                "edge-klp2frof/browser.json",
+                "edge-klp2frof/missing-files-587.png",
+                "edge-klp2frof/long-list-viewport-1280.png"
+              ],
+              "note": "One request on repeat, partial restore, changed public copy preserved, view dispatch paths verified, scoped read-only recheck, Escape/focus, 36 files and footer visibility. No Office/Explorer process launched."
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "1777859639a2fe73d8b81d1e8dad5222e9797f7b",
+            "primary_before": "fd8e8d1ee2c7a98488eb0c01ea3d01ae059fb409",
+            "integrated_head": "5e844273ad4603e5dd4b6c446c11682eb0c5a13c",
+            "recovered": false
+          }
+        }
       }
     }
   }
