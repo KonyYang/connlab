@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../api/client";
@@ -21,6 +21,48 @@ function surface(review: SyncConflictReview) {
 afterEach(() => {vi.restoreAllMocks();});
 
 describe("resolving sync conflicts in the working-copy row", () => {
+  it("waits for the operator, confines selection to one dialog and returns focus on Escape", async () => {
+    const user = userEvent.setup();
+    const restore = vi.fn();
+    render(surface({...base, restore}));
+    const trigger = screen.getByRole("button", {name:"处理 2 个文件"});
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await user.click(trigger);
+    const dialog = screen.getByRole("dialog", {name:"公共目录缺少 2 个文件"});
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    const selectPdf = within(dialog).getByRole("checkbox", {name:"需求.pdf"});
+    expect(selectPdf).toHaveProperty("checked", false);
+    await user.click(selectPdf);
+    expect(within(dialog).getByRole("button", {name:"补回所选文件（1）"})).toHaveProperty("disabled", false);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(restore).not.toHaveBeenCalled();
+    await user.click(trigger);
+    expect(within(screen.getByRole("dialog")).getByRole("button", {name:"补回所选文件（0）"})).toHaveProperty("disabled", true);
+  });
+
+  it("shows a recoverable error in the same dialog and retries the original selection", async () => {
+    const user = userEvent.setup();
+    const restore = vi.fn().mockRejectedValueOnce(new Error("公共目录暂时离线"))
+      .mockResolvedValueOnce({items:[{relative_path:pdf.relative_path, status:"restored", message:"done"}]});
+    render(surface({...base, items:[pdf], restore}));
+    await user.click(screen.getByRole("button", {name:"处理 1 个文件"}));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("checkbox", {name:"需求.pdf"}));
+    const confirm = within(dialog).getByRole("button", {name:"补回所选文件（1）"});
+    await user.click(confirm);
+    expect(within(dialog).getByRole("alert").textContent).toBe("公共目录暂时离线");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    await user.click(confirm);
+    expect(restore).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("status"));
+    expect(screen.getByRole("status").textContent).toContain("已补回 1 个文件");
+  });
+
   it("groups the missing files, opens their parent, dismisses without writing, and restores only the next selection", async () => {
     const user = userEvent.setup();
     const inspect = vi.spyOn(api, "inspectPublicSyncConflict").mockResolvedValue({message:"opened"});
@@ -28,18 +70,18 @@ describe("resolving sync conflicts in the working-copy row", () => {
     render(surface({...base, restore}));
     await user.click(screen.getByRole("button", {name:"处理 2 个文件"}));
     expect(screen.getAllByRole("group", {name:"Submitted Material"})).toHaveLength(1);
-    expect(screen.getByRole("button", {name:"从本地补回所选文件"})).toHaveProperty("disabled",true);
-    await user.click(screen.getByRole("button", {name:"打开公共目录中的这个文件夹"}));
+    expect(screen.getByRole("button", {name:"补回所选文件（0）"})).toHaveProperty("disabled",true);
+    await user.click(screen.getByRole("button", {name:"打开所在目录"}));
     expect(inspect).toHaveBeenCalledWith("P1",pdf.relative_path,"public_parent");
     await user.click(screen.getByRole("checkbox", {name:"需求.pptx"}));
-    await user.click(screen.getByRole("button", {name:"暂不处理"}));
+    await user.click(screen.getByRole("button", {name:"稍后处理"}));
     expect(restore).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", {name:"处理 2 个文件"}));
     expect(screen.getByRole("checkbox",{name:"需求.pptx"})).toHaveProperty("checked",false);
     await user.click(screen.getByRole("checkbox",{name:"需求.pdf"}));
-    await user.click(screen.getByRole("button",{name:/从本地补回所选文件/}));
+    await user.click(screen.getByRole("button",{name:/补回所选文件/}));
     expect(restore).toHaveBeenCalledWith([{relative_path:pdf.relative_path,restore_token:"original-pdf"}]);
-    expect(screen.getByRole("status").textContent).toMatch(/公共目录缺少 1 个文件.*已补回 1 个文件/);
+    expect(within(screen.getByRole("dialog", {name:"公共目录缺少 1 个文件"})).getByRole("status").textContent).toContain("已补回 1 个文件");
     expect(screen.queryByRole("checkbox",{name:"需求.pdf"})).toBeNull();
     const recheck = vi.spyOn(api,"recheckPublicSyncConflicts").mockResolvedValue({items:[
       {relative_path:ppt.relative_path,status:"changed",message:"可补回",item:{...ppt,restore_token:"fresh"}}
@@ -59,9 +101,9 @@ describe("resolving sync conflicts in the working-copy row", () => {
     render(surface({...base,restore}));
     await user.click(screen.getByRole("button",{name:"处理 2 个文件"}));
     for (const box of screen.getAllByRole("checkbox")) await user.click(box);
-    await user.click(screen.getByRole("button",{name:/从本地补回所选文件/}));
+    await user.click(screen.getByRole("button",{name:/补回所选文件/}));
     expect(restore.mock.calls[0][0]).toHaveLength(2);
-    expect(screen.getByRole("status").textContent).toContain("1 个文件内容不同");
+    expect(within(screen.getByRole("dialog")).getByText("同名文件已出现")).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();
     await user.click(screen.getByRole("button",{name:"查看本地文件"}));
     await user.click(screen.getByRole("button",{name:"查看公共文件"}));
@@ -87,6 +129,8 @@ describe("resolving sync conflicts in the working-copy row", () => {
     await user.click(screen.getByRole("button",{name:"重新检查"}));
     expect(recheck).toHaveBeenCalledWith("P1",[pdf.relative_path]);
     expect(restore).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("status"));
     expect(screen.getByRole("status").textContent).toContain("1 个文件两边已一致");
     expect(screen.queryByRole("button",{name:"查看本地文件"})).toBeNull();
   });
@@ -111,8 +155,10 @@ describe("resolving sync conflicts in the working-copy row", () => {
     const {rerender}=render(surface({...base,restore}));
     await user.click(screen.getByRole("button",{name:"处理 2 个文件"}));
     await user.click(screen.getByRole("checkbox",{name:"需求.pdf"}));
-    await user.dblClick(screen.getByRole("button",{name:/从本地补回所选文件/}));
+    await user.dblClick(screen.getByRole("button",{name:/补回所选文件/}));
     expect(restore).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeTruthy();
     rerender(surface({...base,projectId:"P2",version:"P2/new",restore}));
     await act(async () => {resolve({items:[{relative_path:pdf.relative_path,status:"restored",message:"done"}]});});
     expect(screen.queryByText(/已补回/)).toBeNull();
