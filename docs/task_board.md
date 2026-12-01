@@ -1124,11 +1124,11 @@
     },
     "TASK_PROJECT_FILES_CHECKBOX_REPLACEMENT_20261202": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\project-files-checkbox-replacement-20261202",
       "branch": "codex/project-files-checkbox-replacement-20261202",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "4d231ec65bcc9a27e2bd4ed234bea474d43f47b8",
       "task": {
         "task_id": "TASK_PROJECT_FILES_CHECKBOX_REPLACEMENT_20261202",
         "summary": "Select existing project files for backup and replacement by checkbox",
@@ -1142,9 +1142,45 @@
         "risk_reasons": [],
         "activation_head": "53035e07e1ad345572c10ba8a0b9b8b9ec5b0bb3",
         "started_at": "2026-12-01T23:27:20.464352Z",
-        "updated_at": "2026-12-01T23:27:20.464352Z",
+        "updated_at": "2026-12-01T23:32:55.047980Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECT_FILES_CHECKBOX_REPLACEMENT_20261202",
+          "subject": "5f85f3fa3579b5fbe0abb70ad6edc8066b397eb4",
+          "summary": "Use a single checkbox for existing project file replacements, show the selected replacement state, and keep same-dialog confirmation with the backup location.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "119 Workbench and project files frontend tests passed. Frontend compilation passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Real Edge 576x813 and 1280x813, actual backend and isolated project data. Confirm only starts one operation, selects two replacements, backs up both originals byte-for-byte to History/Files, and leaves the unselected file untouched.",
+              "evidence": "retained_archives/project-files-checkbox-replacement-20261202/验收记录.md"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Exact diff is limited to the Dialog and regression coverage. Red/green checkbox and confirmation behavior; separate focused review found no blockers."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "5f85f3fa3579b5fbe0abb70ad6edc8066b397eb4",
+            "primary_before": "391f4833d6f4057b0803a31e03762ea922092300",
+            "integrated_head": "4d231ec65bcc9a27e2bd4ed234bea474d43f47b8",
+            "recovered": false
+          }
+        }
       }
     }
   }
