@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_EXPLORER_FOREGROUND_20261201",
-    "tier": "standard",
-    "subject": "23ac8463c9510aed355efc8165b8843df17d2b78",
-    "summary": "Bring the requested Windows Explorer folder to the foreground",
+    "task_id": "TASK_WORKBENCH_ENCRYPT_SOURCE_20261201",
+    "tier": "high_risk",
+    "subject": "9edbc126912eeedbbe18ede85df9c79540d9b393",
+    "summary": "Encrypt workbench files with verified local Source Book originals and one-click default conflict skipping",
     "disposition": "completed",
-    "decision_ref": "User explicitly authorized local-only close of Explorer foreground and implementation of the Source Book encryption workflow.",
-    "closed_at": "2026-12-01T11:39:52.032598Z"
+    "decision_ref": "User confirmed closing the validated Workbench encryption task. Retain the local implementation and acceptance evidence.",
+    "closed_at": "2026-12-01T12:12:11.971682Z"
   },
   "retained_history": [
     {
@@ -993,6 +993,15 @@
       "disposition": "completed",
       "decision_ref": "User approved local template task closure and Explorer foreground repair without publication.",
       "closed_at": "2026-12-01T05:04:09.569767Z"
+    },
+    {
+      "task_id": "TASK_EXPLORER_FOREGROUND_20261201",
+      "tier": "standard",
+      "subject": "23ac8463c9510aed355efc8165b8843df17d2b78",
+      "summary": "Bring the requested Windows Explorer folder to the foreground",
+      "disposition": "completed",
+      "decision_ref": "User explicitly authorized local-only close of Explorer foreground and implementation of the Source Book encryption workflow.",
+      "closed_at": "2026-12-01T11:39:52.032598Z"
     }
   ],
   "tasks": {
@@ -1061,141 +1070,6 @@
             "subject": "c18d8acd3ca0c870c1e0d57427105f6f933d31d0",
             "primary_before": "8131a1d6da094679f214bdb5aed71b5ab2bbab55",
             "integrated_head": "c2782fbcd526694293ca85af0bcb5937c29dd942",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_WORKBENCH_ENCRYPT_SOURCE_20261201": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\workbench-encrypt-source-20261201",
-      "branch": "codex/workbench-encrypt-source-20261201",
-      "resources": [],
-      "integrated_head": "46408762316d1f1b8088e0ca01ee124af72a33e1",
-      "task": {
-        "task_id": "TASK_WORKBENCH_ENCRYPT_SOURCE_20261201",
-        "summary": "Encrypt workbench files with verified local Source Book originals and one-click default conflict skipping",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Preserve checked originals in registered Source Book and Source Book/Test results, keep official file names and approved file scope, retain prior versions and explicit replacement, simplify workbench entry and verify separate Tools and public sync with isolated data.",
-        "scope_paths": [
-          "backend/application/project_file_encryption_service.py",
-          "backend/infrastructure/files/project_file_encryption_gateway.py",
-          "backend/infrastructure/office/office_file_password_gateway.py",
-          "backend/api/routes_project_file_encryption.py",
-          "backend/api/dependencies.py",
-          "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
-          "frontend/src/features/project-workbench/ProjectFileEncryptionAction.test.tsx",
-          "tests/unit/test_project_file_encryption_service.py",
-          "tests/unit/test_project_file_encryption_gateway.py",
-          "tests/unit/test_office_file_password_gateway.py",
-          "tests/integration/test_project_file_encryption_api.py",
-          "frontend/src/api/client.ts"
-        ],
-        "risk_reasons": [
-          "Verified mutation of authoritative Office files; preservation of local plaintext source and recoverable encrypted replacements."
-        ],
-        "activation_head": "9d0a684a0cfd3225b820455ec607c80215c7ed23",
-        "started_at": "2026-12-01T11:39:52.299685Z",
-        "updated_at": "2026-12-01T12:07:15.909782Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_ENCRYPT_SOURCE_20261201",
-          "subject": "9edbc126912eeedbbe18ede85df9c79540d9b393",
-          "summary": "Workbench Encrypt files protects two directory levels and retains byte-identical originals in the registered Source Book. Official reports keep their names. Results get a secured copy and conflicts require explicit replacement.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/routes_project_file_encryption.py",
-            "backend/application/project_file_encryption_service.py",
-            "backend/infrastructure/files/project_file_encryption_gateway.py",
-            "backend/infrastructure/office/office_file_password_gateway.py",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
-            "tests/integration/test_project_file_encryption_api.py",
-            "tests/unit/test_office_file_password_gateway.py",
-            "tests/unit/test_project_file_encryption_gateway.py",
-            "tests/unit/test_project_file_encryption_service.py"
-          ],
-          "validation": [
-            {
-              "name": "Backend and standalone Tools regression",
-              "status": "passed",
-              "result": "124 passed, 0 failed, 0 skipped. One Starlette dependency deprecation warning.",
-              "evidence": "tests-4c26805f/pytest.xml"
-            },
-            {
-              "name": "Frontend interaction and API regression",
-              "status": "passed",
-              "result": "39 passed. TypeScript project check passed separately.",
-              "evidence": "frontend-tests.txt"
-            },
-            {
-              "name": "Workbench browser interaction at 1280px and 430px",
-              "status": "passed",
-              "result": "Headless Edge, isolated API responses. Default action, cancel and explicitly limited replacement verified.",
-              "evidence": [
-                "browser-acceptance.json",
-                "workbench-1280.png",
-                "workbench-430.png"
-              ]
-            },
-            {
-              "name": "Real Word and Excel round trip",
-              "status": "passed",
-              "result": "Two reports, one result. Three wrong passwords rejected, three known passwords read correct content; original bytes match. Default ran 2 and skipped 1, confirmed replacement ran 1 and retained previous protected copy. Stale plan returned 409.",
-              "evidence": "r/fe2b3fb0/acceptance.json"
-            },
-            {
-              "name": "Actual public directory sync",
-              "status": "passed",
-              "result": "Fresh private simulated public directory contained the verified protected report; the plaintext original was absent.",
-              "evidence": "public-sync-acceptance.json"
-            },
-            {
-              "name": "Legacy Office and PowerPoint",
-              "status": "passed",
-              "result": "Real .doc, .xls, .pptx, 3 encrypted, all original hashes matched, wrong password rejected, repeat returned empty.",
-              "evidence": "legacy-formats-acceptance.json"
-            },
-            {
-              "name": "Interrupted writes and concurrent edits",
-              "status": "passed",
-              "result": "Independent review exercised four child-process interruption points, inspected recovery in read-only preview and verified retry. A newly saved plaintext at publication was retained and reported as failed."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Independent planner defined identity, verification, conflict, archive and recovery boundaries."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Local commits c87c326b, 276866a5, 9edbc126; targeted RED/GREEN for backend and UI."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent final review on 9edbc126, including crash replay and a concurrent manual save; no merge-blocking findings."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent QA ran real-format Office and eight backend suites on this commit. Browser, public sync, and compatibility results supplemented this evidence."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Independent integration check verified scope, unchanged user guide, clean source checkout, passing test artifacts and code ancestry."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "9edbc126912eeedbbe18ede85df9c79540d9b393",
-            "primary_before": "0646a75a3372a1dbdcb1dfa36962b2e7ca4c7c79",
-            "integrated_head": "46408762316d1f1b8088e0ca01ee124af72a33e1",
             "recovered": false
           }
         }
