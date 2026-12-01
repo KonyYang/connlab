@@ -1086,7 +1086,7 @@
     },
     "TASK_PUBLIC_SYNC_SPEED_20261201": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-speed-20261201",
       "branch": "codex/public-sync-speed-20261201",
       "resources": [],
@@ -1108,84 +1108,17 @@
         ],
         "activation_head": "9b0323414c6fd0c31fd0dfb012903a78ec21e7b7",
         "started_at": "2026-12-01T14:23:05.105965Z",
-        "updated_at": "2026-12-01T14:36:43.717464Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-01T14:59:00.020839Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
-          "subject": "537d002a9b665c931915770d48bce2be1e952b61",
-          "summary": "Accelerate public working-copy sync by installing verified new files in place and comparing files with bounded read-only concurrency. Preserve digest-based decisions, backup and conflict handling.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/public_folder_workflow_service.py",
-            "backend/infrastructure/files/public_folder_workflow_gateway.py",
-            "tests/unit/test_public_folder_workflow_service.py",
-            "tests/unit/test_public_folder_workflow_gateway.py"
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Independent planner traced development and packaged routes, established the shared drive I/O baseline and safety invariants."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "RED caught serial comparisons and a second copy; final targeted feedback 21 passed, including Windows unsupported-operation fallback and guarded no-overwrite."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent review of the exact 9b032341..537d002a diff; fixed metadata-latency regression and native Windows error mapping, then reviewed the final candidate."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent endpoint tests with isolated SQLite and real files and seven affected test modules passed on exact subject."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Independent preflight checked activation and commit parents, four reserved paths, no code changes on primary since baseline, independent QA and retained benchmark evidence."
-            }
-          },
-          "validation": [
-            {
-              "name": "Affected backend regression tests",
-              "status": "passed",
-              "count": 109,
-              "evidence": "pytest-537d002a9b66.xml"
-            },
-            {
-              "name": "HTTP, SQLite and filesystem smoke with content edits, stale preview, backups, conflicts and retries",
-              "status": "passed",
-              "count": 7,
-              "evidence": "qa-api-537d002a9b66.json"
-            },
-            {
-              "name": "12 x 4 MiB, three runs per scenario, before and after",
-              "status": "passed",
-              "evidence": [
-                "baseline.json",
-                "optimized.json"
-              ],
-              "result": "First-sync public payload 240 to 144 MiB; with 8 ms per public read pass, median first 1.24s to 0.47s, current 0.217s to 0.063s, one changed 0.756s to 0.261s."
-            },
-            {
-              "name": "Nested small files with simulated metadata latency",
-              "status": "passed",
-              "evidence": [
-                "metadata-base.json",
-                "metadata-final.json"
-              ],
-              "result": "24 x 4 KiB with 1 ms per public metadata call; preview plus execution 3.152s to 2.201s."
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "537d002a9b665c931915770d48bce2be1e952b61",
-            "primary_before": "f8483e13a698bb75c0680c471aa4ca2e2962be34",
-            "integrated_head": "80bb94f02e09f86c4a944f7c5750cfb60cd7c6f3",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User approved the public sync inline conflict resolution plan: selected missing files may be restored without overwrite; differing files can be inspected; skip and remaining items stay visible.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
