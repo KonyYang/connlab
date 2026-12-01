@@ -1083,6 +1083,35 @@
           }
         }
       }
+    },
+    "TASK_PUBLIC_SYNC_SPEED_20261201": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\public-sync-speed-20261201",
+      "branch": "codex/public-sync-speed-20261201",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PUBLIC_SYNC_SPEED_20261201",
+        "summary": "Reduce public working copy synchronization time on shared drives",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Optimize project-file comparison and publication of new files within existing sync behavior. Preserve content validation, confirmations, backup and conflict handling; measure development baseline and improvement with isolated files.",
+        "scope_paths": [
+          "backend/application/public_folder_workflow_service.py",
+          "backend/infrastructure/files/public_folder_workflow_gateway.py",
+          "tests/unit/test_public_folder_workflow_service.py",
+          "tests/unit/test_public_folder_workflow_gateway.py"
+        ],
+        "risk_reasons": [
+          "authoritative_external_mutation"
+        ],
+        "activation_head": "9b0323414c6fd0c31fd0dfb012903a78ec21e7b7",
+        "started_at": "2026-12-01T14:23:05.105965Z",
+        "updated_at": "2026-12-01T14:23:05.105965Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
