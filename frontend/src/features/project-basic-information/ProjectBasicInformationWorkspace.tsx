@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactElement } from "react";
+import type { ProjectBasicInformationResponse } from "../../api/client";
 import { createPortal } from "react-dom";
 import { useTopBarActionsRoot } from "../../components/layout/TopBarActionsContext";
 import {
@@ -9,9 +10,8 @@ import {
 } from "./basicInformationFieldConfig";
 import {
   selectBasicInformationMissingLabels,
-  selectChangedSourceFieldLabels,
-  sourceReviewMessage,
 } from "./basicInformationSelectors";
+import { BasicInformationSourceReview, ComparedValues, focusReviewField, reviewFieldId } from "./BasicInformationSourceReview";
 import {
   type BackToWorkbenchOptions,
   type ProjectBasicInformationInitialValuesMode,
@@ -20,6 +20,7 @@ import {
 
 type ProjectBasicInformationWorkspaceProps = {
   projectId: string;
+  reviewField?: string;
   initialValuesMode?: ProjectBasicInformationInitialValuesMode;
   onDraftSaved?: () => void;
   onBackToWorkbench: (options: BackToWorkbenchOptions) => void;
@@ -27,6 +28,7 @@ type ProjectBasicInformationWorkspaceProps = {
 
 export function ProjectBasicInformationWorkspace({
   projectId,
+  reviewField,
   initialValuesMode = "authoritative",
   onDraftSaved,
   onBackToWorkbench,
@@ -43,7 +45,12 @@ export function ProjectBasicInformationWorkspace({
     selectBasicInformationMissingLabels(model.response)
   );
   const dateValidation = selectDateValidation(model.values);
-  const changedSourceLabels = selectChangedSourceFieldLabels(model.response);
+  const review = model.response?.project_id === projectId && model.response.status === "needs_review" ? model.response : null;
+  const activeReviewField = !model.loading && reviewField && review?.changed_source_fields.includes(reviewField)
+    ? reviewField : undefined;
+  useLayoutEffect(() => {
+    if (activeReviewField) focusReviewField(activeReviewField);
+  }, [projectId, activeReviewField]);
   const confirmBlocked =
     model.loading ||
     model.confirming ||
@@ -90,16 +97,7 @@ export function ProjectBasicInformationWorkspace({
               <span>{model.lifecycleReadonlyView.message}</span>
             </div>
           ) : null}
-          {changedSourceLabels.length > 0 ? (
-            <div className="basic-information-alert is-warning">
-              <strong>Source review</strong>
-              <ul>
-                {changedSourceLabels.map((label) => (
-                  <li key={label}>{sourceReviewMessage(label)}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+          {review && <BasicInformationSourceReview response={review} />}
 
           {!topBarActionsRoot ? ltrIdentity : null}
 
@@ -114,6 +112,7 @@ export function ProjectBasicInformationWorkspace({
                   <BasicInformationFieldGroupView
                     key={group.title}
                     group={group}
+                    review={review}
                     values={model.values}
                     missingLabels={missingLabels}
                     missingDateLabels={dateValidation.missingLabels}
@@ -169,6 +168,7 @@ export function ProjectBasicInformationWorkspace({
 
 function BasicInformationFieldGroupView({
   group,
+  review,
   values,
   missingLabels,
   missingDateLabels,
@@ -178,6 +178,7 @@ function BasicInformationFieldGroupView({
   onChange,
 }: {
   group: BasicInformationFieldGroup;
+  review: ProjectBasicInformationResponse | null;
   values: Record<string, string>;
   missingLabels: string[];
   missingDateLabels: string[];
@@ -213,6 +214,11 @@ function BasicInformationFieldGroupView({
           <BasicInformationField
             key={field.key}
             field={field}
+            comparison={review?.changed_source_fields.includes(field.key) ? (
+              <ComparedValues id={reviewFieldId(field.key) + "-values"}
+                confirmed={review.latest_confirmed?.values[field.key]}
+                source={review.field_suggestions[field.key]?.source_value} />
+            ) : undefined}
             value={values[field.key] ?? ""}
             missingRequired={missingLabelSet.has(field.label)}
             missingDate={missingDateLabelSet.has(field.label)}
@@ -229,6 +235,7 @@ function BasicInformationFieldGroupView({
 
 function BasicInformationField({
   field,
+  comparison,
   value,
   missingRequired,
   missingDate,
@@ -238,6 +245,7 @@ function BasicInformationField({
   onChange,
 }: {
   field: BasicInformationFieldConfig;
+  comparison?: ReactElement;
   value: string;
   missingRequired: boolean;
   missingDate: boolean;
@@ -246,6 +254,9 @@ function BasicInformationField({
   testTypeInSheetOptions: string[];
   onChange: (key: string, value: string) => void;
 }): ReactElement {
+  const reviewId = comparison ? reviewFieldId(field.key) : undefined;
+  const fieldAnchor = reviewId ? { id: reviewId, tabIndex: -1 } : {};
+  const comparisonId = reviewId && reviewId + "-values";
   const label =
     field.required && field.kind !== "select" && field.kind !== "radio"
       ? `${field.label} *`
@@ -266,6 +277,7 @@ function BasicInformationField({
     missingDate ? "is-missing-date" : "",
     missingRequired ? "is-missing-required" : "",
     invalidDateSequence ? "is-invalid-sequence" : "",
+    comparison ? "has-source-review" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -283,17 +295,19 @@ function BasicInformationField({
 
   if (shouldAutoGrowText) {
     return (
-      <label className={fieldClassName}>
+      <label className={fieldClassName} {...fieldAnchor}>
         <span>{label}</span>
         <textarea
           ref={textareaRef}
           aria-label={field.label}
+          aria-describedby={comparisonId}
           disabled={readOnly}
           rows={1}
           placeholder={field.placeholder}
           value={value}
           onChange={(event) => onChange(field.key, event.target.value)}
         />
+        {comparison}
       </label>
     );
   }
@@ -306,10 +320,11 @@ function BasicInformationField({
         ? value
         : field.defaultValue ?? options[0] ?? "";
     return (
-      <label className={fieldClassName}>
+      <label className={fieldClassName} {...fieldAnchor}>
         <span>{label}</span>
         <select
           aria-label={field.label}
+          aria-describedby={comparisonId}
           disabled={readOnly}
           value={selectValue}
           onChange={(event) => onChange(field.key, event.target.value)}
@@ -330,18 +345,20 @@ function BasicInformationField({
             </option>
           ))}
         </select>
+        {comparison}
       </label>
     );
   }
   if (field.kind === "radio") {
     return (
-      <fieldset className={`${fieldClassName} basic-information-radio-field`}>
+      <fieldset className={`${fieldClassName} basic-information-radio-field`} {...fieldAnchor}>
         <legend>{label}</legend>
         <div className="basic-information-radio-options">
           {(field.options ?? []).map((option) => (
             <label key={option} className="basic-information-radio-option">
               <input
                 type="radio"
+                aria-describedby={comparisonId}
                 name={field.key}
                 value={option}
                 checked={value === option}
@@ -352,20 +369,23 @@ function BasicInformationField({
             </label>
           ))}
         </div>
+        {comparison}
       </fieldset>
     );
   }
   return (
-    <label className={fieldClassName}>
+    <label className={fieldClassName} {...fieldAnchor}>
       <span>{label}</span>
       <input
         aria-label={field.label}
+        aria-describedby={comparisonId}
         type={field.kind === "date" ? "date" : "text"}
         value={displayValue}
         disabled={readOnly}
         readOnly={field.kind === "readonly"}
         onChange={(event) => onChange(field.key, event.target.value)}
       />
+      {comparison}
     </label>
   );
 }

@@ -40,6 +40,91 @@ describe("ProjectBasicInformationWorkspace", () => {
     vi.useRealTimers();
   });
 
+  it("focuses the changed field and shows its confirmed and current source values without saving", async () => {
+    const record = response({ results_format: "" }, "confirmed");
+    api.getProjectBasicInformation.mockResolvedValue({
+      ...record, status: "needs_review", changed_source_fields: ["results_format", "requested_by"],
+      field_suggestions: { ...record.field_suggestions, results_format: {
+        field_key: "results_format", source: "application_form", source_value: "Formal Report (Internal)", needs_review: true,
+      } },
+    });
+    const user = userEvent.setup();
+    render(<ProjectBasicInformationWorkspace projectId="P1" reviewField="results_format" onBackToWorkbench={vi.fn()} />);
+    const format = await screen.findByRole("combobox", { name: "Results Format" });
+    expect(document.activeElement).toBe(format);
+    const values = format.getAttribute("aria-describedby");
+    expect(document.getElementById(values!)?.textContent).toContain("ConfirmedNot provided");
+    expect(document.getElementById(values!)?.textContent).toContain("Current sourceFormal Report (Internal)");
+    await user.click(screen.getByRole("button", { name: "Requested by" }));
+    const requester = screen.getByRole("textbox", { name: "Requested by" });
+    expect(document.activeElement).toBe(requester);
+    expect(requester).toHaveProperty("value", "MP Cao");
+    expect(api.saveProjectBasicInformationDraft).not.toHaveBeenCalled();
+    expect(api.confirmProjectBasicInformation).not.toHaveBeenCalled();
+  });
+
+  it("shows a cleared source while preserving the confirmed field and ordinary entry focus", async () => {
+    const record = response({}, "confirmed");
+    api.getProjectBasicInformation.mockResolvedValue({
+      ...record, status: "needs_review", changed_source_fields: ["requested_by"], field_suggestions: {},
+    });
+    const back = vi.fn();
+    render(<ProjectBasicInformationWorkspace projectId="P1" onBackToWorkbench={back} />);
+    const requester = await screen.findByRole("textbox", { name: "Requested by" });
+    expect(document.activeElement).not.toBe(requester);
+    expect(requester).toHaveProperty("value", "MP Cao");
+    const description = document.getElementById(requester.getAttribute("aria-describedby")!);
+    expect(description?.textContent).toContain("ConfirmedMP Cao");
+    expect(description?.textContent).toContain("Current sourceNot provided");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(back).toHaveBeenCalledWith({ refreshBasicInformation: false });
+    expect(api.confirmProjectBasicInformation).not.toHaveBeenCalled();
+  });
+
+  it("locates a change to a sample row and shows the particular values that differ", async () => {
+    const record = response({}, "confirmed");
+    const row = { product_name: "Connector", part_number: "ABC", material: "", lot_or_traceability: "",
+      plating: "", lubricant: "", housing_material: "", revision: "A", quantity: 2, row_index: 0, source_form_id: null };
+    api.getProjectBasicInformation.mockResolvedValue({
+      ...record, status: "needs_review", changed_source_fields: ["sample_information"],
+      latest_confirmed: { ...record.latest_confirmed!, sample_rows: [row] },
+      current_source_sample_rows: [{ ...row, quantity: 3 }],
+    });
+    render(<ProjectBasicInformationWorkspace projectId="P1" reviewField="sample_information" onBackToWorkbench={vi.fn()} />);
+    const samples = await screen.findByRole("region", { name: "Sample Information" });
+    expect(document.activeElement).toBe(samples);
+    expect(within(samples).getByText(/Sample 1.*Quantity/)).toBeTruthy();
+    expect(within(samples).getByText("2")).toBeTruthy();
+    expect(within(samples).getByText("3")).toBeTruthy();
+  });
+
+  it("allows read-only review without enabling the field or confirmation", async () => {
+    const record = response({}, "confirmed");
+    api.getProjectBasicInformation.mockResolvedValue({
+      ...record, status: "needs_review", changed_source_fields: ["requested_by"],
+    });
+    api.getProjectLifecycle.mockResolvedValue(lifecycleResponse({
+      lifecycle_state: "closed", closure_type: "completed", status: "closed", readonly: true, allowed_actions: [],
+    }));
+    render(<ProjectBasicInformationWorkspace projectId="P1" reviewField="requested_by" onBackToWorkbench={vi.fn()} />);
+    const requester = await screen.findByRole("textbox", { name: "Requested by" });
+    expect(requester).toHaveProperty("disabled", true);
+    expect(document.activeElement?.contains(requester)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByRole("button", { name: "Confirm" })).toHaveProperty("disabled", true);
+    expect(api.saveProjectBasicInformationDraft).not.toHaveBeenCalled();
+  });
+
+  it("opens normally when a review link refers to a field that is already confirmed", async () => {
+    api.getProjectBasicInformation.mockResolvedValue(response({}, "confirmed"));
+    render(<ProjectBasicInformationWorkspace projectId="P1" reviewField="results_format" onBackToWorkbench={vi.fn()} />);
+    const format = await screen.findByRole("combobox", { name: "Results Format" });
+    expect(document.activeElement).not.toBe(format);
+    expect(format.getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Fields to review" })).toBeNull();
+    expect(api.confirmProjectBasicInformation).not.toHaveBeenCalled();
+  });
+
   it("places the LTR identity in the shared Basic Information top bar", async () => {
     api.getProjectBasicInformation.mockResolvedValue(response());
 
@@ -190,7 +275,7 @@ describe("ProjectBasicInformationWorkspace", () => {
       ...authority, status: "needs_review", changed_source_fields: ["sample_information"],
     });
     render(<ProjectBasicInformationWorkspace projectId="P1" onBackToWorkbench={vi.fn()} />);
-    await screen.findByText("Source review");
+    await screen.findByRole("region", { name: "Sample Information" });
     expect(screen.getByRole("button", { name: "Confirm" })).toHaveProperty("disabled", false);
   });
 
@@ -794,8 +879,8 @@ describe("ProjectBasicInformationWorkspace", () => {
         .closest(".basic-information-field")
         ?.classList.contains("is-missing-required")
     ).toBe(true);
-    expect(screen.getByText("Source review")).toBeTruthy();
-    expect(screen.getByText("Requested by changed in source material.")).toBeTruthy();
+    expect(screen.getByText("Current source")).toBeTruthy();
+    expect(screen.getByText("Changed Requester")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Confirm" })).toHaveProperty(
       "disabled",
       true

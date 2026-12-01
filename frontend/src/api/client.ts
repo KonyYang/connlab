@@ -247,6 +247,20 @@ export type ProjectBasicInformationStatus =
   | "confirmed"
   | "needs_review";
 
+export type ProjectBasicInformationSampleRow = {
+  product_name: string;
+  part_number: string;
+  lot_or_traceability: string;
+  material: string;
+  plating: string;
+  lubricant: string;
+  housing_material: string;
+  revision: string;
+  quantity: number | null;
+  row_index: number;
+  source_form_id: string | null;
+};
+
 export type ProjectBasicInformationRecord = {
   record_id: string;
   project_id: string;
@@ -258,10 +272,12 @@ export type ProjectBasicInformationRecord = {
   updated_at: string;
   confirmed_at?: string | null;
   confirmed_by?: string | null;
+  sample_rows?: ProjectBasicInformationSampleRow[];
 };
 
 export type ProjectBasicInformationDraft = {
   values: Record<string, string>;
+  sample_rows?: ProjectBasicInformationSampleRow[];
 };
 
 export type ProjectBasicInformationFieldSuggestion = {
@@ -277,6 +293,7 @@ export type ProjectBasicInformationResponse = {
   draft: ProjectBasicInformationDraft;
   latest_confirmed: ProjectBasicInformationRecord | null;
   field_suggestions: Record<string, ProjectBasicInformationFieldSuggestion>;
+  current_source_sample_rows?: ProjectBasicInformationSampleRow[];
   changed_source_fields: string[];
   missing_required_fields: string[];
   missing_required_labels: string[];

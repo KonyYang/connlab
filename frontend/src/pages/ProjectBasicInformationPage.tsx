@@ -9,6 +9,7 @@ import "../workbench.css";
 type ProjectBasicInformationPageProps = {
   projectId: string;
   initialValuesMode?: ProjectBasicInformationInitialValuesMode;
+  reviewField?: string;
   onDraftSaved?: () => void;
   onBackToWorkbench: (options: BackToWorkbenchOptions) => void;
 };
@@ -16,6 +17,7 @@ type ProjectBasicInformationPageProps = {
 export function ProjectBasicInformationPage({
   projectId,
   initialValuesMode = "authoritative",
+  reviewField,
   onDraftSaved,
   onBackToWorkbench,
 }: ProjectBasicInformationPageProps): ReactElement {
@@ -23,6 +25,7 @@ export function ProjectBasicInformationPage({
     <ProjectBasicInformationWorkspace
       projectId={projectId}
       initialValuesMode={initialValuesMode}
+      reviewField={reviewField}
       onDraftSaved={onDraftSaved}
       onBackToWorkbench={onBackToWorkbench}
     />

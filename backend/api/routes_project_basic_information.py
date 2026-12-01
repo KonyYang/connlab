@@ -65,7 +65,7 @@ class ProjectBasicInformationRecordResponse(BaseModel):
 
 
 class ProjectBasicInformationSampleRowResponse(BaseModel):
-    """One confirmed application-form sample row."""
+    """One application-form sample row."""
 
     product_name: str
     part_number: str
@@ -104,6 +104,7 @@ class ProjectBasicInformationResponse(BaseModel):
     draft: ProjectBasicInformationDraftResponse
     latest_confirmed: ProjectBasicInformationRecordResponse | None
     field_suggestions: dict[str, ProjectBasicInformationFieldSuggestionResponse]
+    current_source_sample_rows: list[ProjectBasicInformationSampleRowResponse]
     changed_source_fields: list[str]
     missing_required_fields: list[str]
     missing_required_labels: list[str]
@@ -224,6 +225,7 @@ def _response(result: ProjectBasicInformationResult) -> ProjectBasicInformationR
             key: _suggestion_response(value)
             for key, value in result.field_suggestions.items()
         },
+        current_source_sample_rows=[_sample_row_response(row) for row in result.current_source_sample_rows],
         changed_source_fields=list(result.changed_source_fields),
         missing_required_fields=list(result.missing_required_fields),
         missing_required_labels=list(result.missing_required_labels),

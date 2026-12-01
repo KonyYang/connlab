@@ -174,9 +174,10 @@ vi.mock("./components/support/FrontendDiagnosticsReporter", () => ({
 }));
 
 vi.mock("./pages/ProjectWorkbenchPage", () => ({
-  ProjectWorkbenchPage: ({ onOpenBasicInformation, onBack }: { onOpenBasicInformation: () => void; onBack: () => void }) => (
+  ProjectWorkbenchPage: ({ onOpenBasicInformation, onBack }: { onOpenBasicInformation: (field?: string) => void; onBack: () => void }) => (
     <section aria-label="Project Workbench">
-      <button type="button" onClick={onOpenBasicInformation}>Basic Information</button>
+      <button type="button" onClick={() => onOpenBasicInformation()}>Basic Information</button>
+      <button type="button" onClick={() => onOpenBasicInformation("results_format")}>Review Results Format</button>
       <button type="button" onClick={onBack}>Close project</button>
     </section>
   ),
@@ -213,15 +214,18 @@ vi.mock("./pages/ProjectBasicInformationPage", () => ({
   ProjectBasicInformationPage: ({
     projectId,
     initialValuesMode,
+    reviewField,
     onDraftSaved,
     onBackToWorkbench,
   }: {
     projectId: string;
     initialValuesMode: "draft" | "authoritative";
+    reviewField?: string;
     onDraftSaved: () => void;
     onBackToWorkbench: (options: { refreshBasicInformation: boolean }) => void;
   }) => (
     <section aria-label="Basic Information">
+      <output data-testid="review-field">{reviewField}</output>
       <output data-testid="basic-information-entry-mode">
         {projectId}:{initialValuesMode}
       </output>
@@ -243,6 +247,16 @@ vi.mock("./pages/SettingsPage", () => ({
 describe("Basic Information route entry behavior", () => {
   beforeEach(() => {
     window.history.replaceState({}, "", "/projects/P1");
+  });
+
+  it("routes the review reminder to its field and clears it on ordinary entry", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Review Results Format" }));
+    expect((await screen.findByTestId("review-field")).textContent).toBe("results_format");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Basic Information" }));
+    expect((await screen.findByTestId("review-field")).textContent).toBe("");
   });
 
   it("imports authority on normal entry and after Cancel", async () => {

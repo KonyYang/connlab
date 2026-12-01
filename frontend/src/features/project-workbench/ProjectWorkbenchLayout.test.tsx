@@ -1006,6 +1006,24 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     }
   });
 
+  it.each([
+    { fields: ["results_format"], label: "Review Results Format" },
+    { fields: ["requested_by", "results_format"], label: "Review 2 fields" },
+    { fields: ["sample_information"], label: "Review Sample Information" },
+  ])("opens the first changed field from the workbench reminder ($label)", async ({ fields, label }) => {
+    const user = userEvent.setup();
+    const onOpenBasicInformation = vi.fn();
+    renderWorkbench({
+      basicInformation: { ...confirmedBasicInformation, project_id: project.project_id, status: "needs_review", changed_source_fields: fields },
+    }, {}, { onOpenBasicInformation });
+    const commands = within(screen.getByLabelText("Project Workbench actions"));
+    await user.click(commands.getByRole("button", { name: label }));
+    expect(onOpenBasicInformation).toHaveBeenCalledWith(fields[0]);
+    await user.click(commands.getByRole("button", { name: "Basic Information" }));
+    expect(onOpenBasicInformation).toHaveBeenLastCalledWith();
+    expect(screen.queryByText("Needs review")).toBeNull();
+  });
+
   it("shows the on-demand LTR Information update card after Folder Action", () => {
     const { container } = renderWorkbench({
       latestLtr: "DL-2026-06-001",
@@ -1027,6 +1045,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
       )
     ).toBe(true);
     expect(basicInformationCard.textContent).not.toContain("Confirmed");
+    expect(screen.queryByRole("button", { name: /^Review .*fields?$/ })).toBeNull();
     const summaryLabels = Array.from(
       container.querySelectorAll(".runtime-console-basic-information-list.is-summary dt")
     ).map((item) => item.textContent);

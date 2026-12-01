@@ -94,6 +94,7 @@ class ProjectBasicInformationResult:
     draft: ProjectBasicInformationDraft
     latest_confirmed: ProjectBasicInformationRecord | None
     field_suggestions: dict[str, ProjectBasicInformationFieldSuggestion]
+    current_source_sample_rows: tuple[ProjectBasicInformationSampleRow, ...]
     changed_source_fields: tuple[str, ...]
     missing_required_fields: tuple[str, ...]
     missing_required_labels: tuple[str, ...]
@@ -248,6 +249,7 @@ class ProjectBasicInformationService:
             ),
             latest_confirmed=latest_confirmed,
             field_suggestions=suggestions,
+            current_source_sample_rows=current_sample_rows,
             changed_source_fields=changed_fields,
             missing_required_fields=missing_fields,
             missing_required_labels=_missing_required_labels(missing_fields),

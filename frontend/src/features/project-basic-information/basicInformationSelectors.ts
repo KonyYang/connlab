@@ -29,36 +29,21 @@ const WORKBENCH_SUMMARY_LABELS: Record<string, string> = {
   location: "Location",
 };
 
-export function selectBasicInformationStatusLabel(
-  response: ProjectBasicInformationResponse | null
-): string {
-  if (!response) {
-    return "Unavailable";
-  }
-  if (response.status === "confirmed") {
-    return "Confirmed";
-  }
-  if (response.status === "needs_review") {
-    return "Needs review";
-  }
-  return "Unconfirmed";
-}
-
 export function selectBasicInformationMissingLabels(
   response: ProjectBasicInformationResponse | null
 ): string[] {
   return response?.missing_required_labels ?? [];
 }
 
+export function sourceReviewFieldLabel(key: string): string {
+  if (key === "sample_information") return "Sample Information";
+  return BASIC_INFORMATION_FIELD_LABELS[key] ?? key.replaceAll("_", " ").replace(/^./, first => first.toUpperCase());
+}
+
 export function selectChangedSourceFieldLabels(
   response: ProjectBasicInformationResponse | null
 ): string[] {
-  if (!response) {
-    return [];
-  }
-  return response.changed_source_fields.map(
-    (fieldKey) => BASIC_INFORMATION_FIELD_LABELS[fieldKey] ?? fieldKey
-  );
+  return response?.changed_source_fields.map(sourceReviewFieldLabel) ?? [];
 }
 
 export function selectWorkbenchSummaryItems(
