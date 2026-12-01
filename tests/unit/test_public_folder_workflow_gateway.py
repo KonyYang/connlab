@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import errno
 import shutil
 
@@ -27,7 +28,106 @@ def test_gateway_copy_new_file_does_not_overwrite_existing_target(tmp_path: Path
     assert target.read_text(encoding="utf-8") == "human"
 
 
-def test_failed_copy_retains_destination_for_review(tmp_path: Path, monkeypatch) -> None:
+def test_new_file_publishes_the_verified_staged_bytes_without_a_second_copy(tmp_path: Path, monkeypatch) -> None:
+    gateway = PublicFolderWorkflowGateway()
+    source = tmp_path / "local"
+    target = tmp_path / "public" / "report.docx"
+    source.write_bytes(b"reviewed report")
+    target.parent.mkdir()
+    fingerprint = gateway.fingerprint
+    expected = fingerprint(source)
+    verified_files = []
+
+    def note_verified_file(path):
+        result = fingerprint(path)
+        verified_files.append(path.stat())
+        return result
+
+    monkeypatch.setattr(gateway, "fingerprint", note_verified_file)
+    gateway.copy_new_file(source, target, expected_source_fingerprint=expected)
+
+    assert len(verified_files) == 1
+    assert os.path.samestat(verified_files[0], target.stat())
+    assert target.read_bytes() == source.read_bytes()
+    assert list(target.parent.iterdir()) == [target]
+
+
+def test_new_file_publish_preserves_file_arriving_after_staged_verification(tmp_path: Path, monkeypatch) -> None:
+    gateway = PublicFolderWorkflowGateway()
+    source, target = tmp_path / "local", tmp_path / "public" / "file"
+    target.parent.mkdir()
+    source.write_bytes(b"local")
+    fingerprint = gateway.fingerprint
+    expected = fingerprint(source)
+
+    def colleague_arrives(path):
+        digest = fingerprint(path)
+        target.write_bytes(b"colleague")
+        return digest
+
+    monkeypatch.setattr(gateway, "fingerprint", colleague_arrives)
+    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="appeared"):
+        gateway.copy_new_file(source, target, expected_source_fingerprint=expected)
+    assert target.read_bytes() == b"colleague"
+    assert list(target.parent.iterdir()) == [target]
+
+
+@pytest.mark.parametrize("replace_parent", [False, True])
+def test_new_file_publish_rejects_replaced_stage_and_keeps_new_occupant(tmp_path: Path, monkeypatch, replace_parent) -> None:
+    gateway = PublicFolderWorkflowGateway()
+    source, target = tmp_path / "local", tmp_path / "public" / "file"
+    target.parent.mkdir()
+    source.write_bytes(b"local")
+    fingerprint = gateway.fingerprint
+    expected = fingerprint(source)
+    occupied = []
+
+    def replace_stage(path):
+        digest = fingerprint(path)
+        if replace_parent:
+            target.parent.rename(tmp_path / "moved public folder")
+            target.parent.mkdir()
+        else:
+            path.rename(tmp_path / "moved stage")
+        path.write_bytes(b"another user's file")
+        occupied.append(path)
+        return digest
+
+    monkeypatch.setattr(gateway, "fingerprint", replace_stage)
+    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="changed"):
+        gateway.copy_new_file(source, target, expected_source_fingerprint=expected)
+    assert not target.exists()
+    assert occupied[0].read_bytes() == b"another user's file"
+
+
+def test_successful_new_file_publish_leaves_later_occupant_of_temporary_name(tmp_path: Path, monkeypatch) -> None:
+    import backend.infrastructure.files.public_folder_workflow_gateway as module
+
+    gateway = PublicFolderWorkflowGateway()
+    source, target = tmp_path / "local", tmp_path / "public" / "file"
+    target.parent.mkdir()
+    source.write_bytes(b"local")
+    rename = module._rename_directory_no_replace
+    occupied = []
+
+    def rename_then_claim_old_name(staged, destination):
+        rename(staged, destination)
+        staged.write_bytes(b"later file")
+        occupied.append(staged)
+
+    monkeypatch.setattr(module, "_rename_directory_no_replace", rename_then_claim_old_name)
+    gateway.copy_new_file(source, target, expected_source_fingerprint=gateway.fingerprint(source))
+    assert target.read_bytes() == b"local"
+    assert occupied[0].read_bytes() == b"later file"
+
+
+def test_failed_fallback_copy_retains_destination_for_review(tmp_path: Path, monkeypatch) -> None:
+    import backend.infrastructure.files.public_folder_workflow_gateway as module
+
+    def unsupported(source, destination):
+        raise OSError(errno.ENOTSUP, "no atomic rename")
+
+    monkeypatch.setattr(module, "_rename_directory_no_replace", unsupported)
     gateway = PublicFolderWorkflowGateway()
     source = tmp_path / "source.txt"
     target = tmp_path / "public" / "target.txt"
@@ -43,6 +143,33 @@ def test_failed_copy_retains_destination_for_review(tmp_path: Path, monkeypatch)
     with pytest.raises(PublicFolderWorkflowTargetChangedError, match="Review it manually"):
         gateway.copy_new_file(source, target)
     assert target.read_bytes() == b"partial"
+
+
+@pytest.mark.parametrize("winerror", [1, 50, 120, 5, None])
+def test_windows_share_uses_exclusive_copy_only_when_rename_is_unsupported(tmp_path: Path, monkeypatch, winerror) -> None:
+    import backend.infrastructure.files.public_folder_workflow_gateway as module
+
+    source, target = tmp_path / "local", tmp_path / "public" / "file"
+    target.parent.mkdir()
+    source.write_bytes(b"requested")
+    error = OSError(errno.EINVAL if winerror != 5 else errno.EACCES, "rename refused")
+    if winerror is not None:
+        error.winerror = winerror
+
+    def fail_rename(staged, destination):
+        raise error
+
+    monkeypatch.setattr(module, "_rename_directory_no_replace", fail_rename)
+    gateway = PublicFolderWorkflowGateway()
+    digest = gateway.fingerprint(source)
+    if winerror in {1, 50, 120}:
+        gateway.copy_new_file(source, target, expected_source_fingerprint=digest)
+        assert target.read_bytes() == b"requested"
+    else:
+        with pytest.raises(OSError) as failure:
+            gateway.copy_new_file(source, target, expected_source_fingerprint=digest)
+        assert failure.value is error
+        assert not target.exists()
 
 
 def test_gateway_replace_managed_file_requires_expected_fingerprint(tmp_path: Path) -> None:

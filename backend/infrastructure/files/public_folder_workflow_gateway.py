@@ -17,6 +17,10 @@ class PublicFolderWorkflowTargetChangedError(RuntimeError):
     """Raised when a previewed filesystem target changes before execute."""
 
 
+class _NoReplaceMoveUnavailable(PublicFolderWorkflowTargetChangedError):
+    """Atomic no-replace rename is unavailable on this platform."""
+
+
 class PublicFolderWorkflowGateway:
     """Conservative file operations for Sync, Submit, and Pull."""
 
@@ -46,14 +50,48 @@ class PublicFolderWorkflowGateway:
             raise PublicFolderWorkflowTargetChangedError(
                 f"Public folder target appeared before copy: {target}"
             )
+        parent_identity = _directory_identity(target.parent)
         temporary = self._copy_to_temporary(source, target)
+        try:
+            staged = temporary.lstat()
+        except OSError as exc:
+            raise PublicFolderWorkflowTargetChangedError(
+                f"Cannot verify the staged file. Check the public folder for {temporary} before retrying."
+            ) from exc
+        if not staged.st_ino or not stat.S_ISREG(staged.st_mode) or _redirected(staged):
+            raise PublicFolderWorkflowTargetChangedError(f"Cannot identify the staged file. Check {temporary} before retrying.")
+        moved = False
         try:
             if expected_source_fingerprint is not None and self.fingerprint(temporary) != expected_source_fingerprint:
                 raise PublicFolderWorkflowTargetChangedError(f"Local file changed during copy: {source}")
-            self._place_new_file_without_overwrite(temporary, target)
+            # Both names share this parent. The install primitive rejects any occupied target, including links.
+            if _directory_identity(target.parent) != parent_identity:
+                raise PublicFolderWorkflowTargetChangedError(f"The public folder changed during copy: {target}")
+            current = temporary.lstat()
+            if (_redirected(current) or not os.path.samestat(staged, current)
+                    or (staged.st_size, staged.st_mtime_ns) != (current.st_size, current.st_mtime_ns)):
+                raise PublicFolderWorkflowTargetChangedError(f"The public folder or staged file changed during copy: {target}")
+            try:
+                # Install the already verified bytes on the share without downloading and uploading them again.
+                _rename_directory_no_replace(temporary, target)
+                moved = True
+            except FileExistsError as exc:
+                raise PublicFolderWorkflowTargetChangedError(f"Public folder target appeared before copy: {target}") from exc
+            except _NoReplaceMoveUnavailable:
+                self._place_new_file_without_overwrite(temporary, target)
+            except OSError as exc:
+                # Windows maps unsupported SMB operations and unrelated errors to EINVAL.
+                winerror = getattr(exc, "winerror", None)
+                if winerror is not None:
+                    if winerror not in {1, 50, 120}:
+                        raise
+                elif exc.errno not in {errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP}:
+                    raise
+                self._place_new_file_without_overwrite(temporary, target)
         finally:
-            if temporary.exists():
-                temporary.unlink()
+            if not moved and _directory_identity(target.parent) == parent_identity and temporary.exists():
+                if os.path.samestat(staged, temporary.lstat()):
+                    temporary.unlink()
 
     def replace_managed_file(
         self,
@@ -194,10 +232,19 @@ def _require_unredirected(*paths: Path) -> None:
             raise PublicFolderWorkflowTargetChangedError(f"Folder or file was redirected: {path}") from exc
 
 
+def _redirected(info: os.stat_result) -> bool:
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def _directory_identity(path: Path) -> tuple[int, int]:
-    _require_unredirected(path)
-    info = path.stat(follow_symlinks=False)
-    if not stat.S_ISDIR(info.st_mode) or not info.st_ino:
+    # Each network ancestor needs a single no-follow lookup, including the directory whose identity we return.
+    for directory in (*reversed(path.parents), path):
+        info = directory.lstat()
+        if _redirected(info):
+            raise PublicFolderWorkflowTargetChangedError(f"Folder or file was redirected: {directory}")
+        if not stat.S_ISDIR(info.st_mode):
+            raise PublicFolderWorkflowTargetChangedError(f"Cannot verify public directory: {directory}")
+    if not info.st_ino:
         raise PublicFolderWorkflowTargetChangedError(f"Cannot verify public directory: {path}")
     return info.st_dev, info.st_ino
 
@@ -235,6 +282,6 @@ def _rename_directory_no_replace(source: Path, target: Path) -> None:
                 return
             error = ctypes.get_errno()
             raise OSError(error, os.strerror(error), str(source), str(target))
-    raise PublicFolderWorkflowTargetChangedError(
+    raise _NoReplaceMoveUnavailable(
         "This filesystem does not support a safe move that preserves an existing destination."
     )
