@@ -75,7 +75,7 @@ function EncryptionAction({
       const conflicts = plan.items.filter(item => item.conflict);
       if (action === "review") {
         if (conflicts.some(item => !skippedCopies.has(fileKey(item)))) {
-          setNotice("The secured copies have changed. Select Encrypt files again to check the current files.");
+          setNotice("The secured copies have changed. Select the lock button to check the current files again.");
           setSkippedCopies(new Set());
         } else if (!conflicts.length) {
           setNotice("There are no skipped copies left to replace.");
@@ -111,7 +111,13 @@ function EncryptionAction({
   return (
     <>
       <article className="project-file-encryption-action has-folder-shortcut">
-        <span className="runtime-console-folder-operation-icon" aria-hidden="true"><UiIcon name="file" /></span>
+        <button ref={encryptButton} type="button"
+          className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
+          aria-label="Encrypt files" aria-description={disabledReason ?? undefined} aria-busy={busy || undefined}
+          disabled={busy || Boolean(disabledReason)} title={disabledReason ?? (busy ? "Working…" : "Encrypt files")}
+          onClick={() => void run("encrypt")}>
+          <UiIcon name="lock" />
+        </button>
         <div className="runtime-console-folder-operation-copy">
           <ProjectFolderRowHeading title="Encrypt project files" shortcut={{
             label: "Open project files folder", projectId, location: "local", available: Boolean(folderAvailable),
@@ -121,20 +127,17 @@ function EncryptionAction({
           {result && <EncryptionSummary result={result} />}
           {replacement && <EncryptionSummary result={replacement} replaced />}
           {skippedCopies.size > 0 && <small>Skipped originals remain in Test results.</small>}
+          {busy && !review && <small role="status">Working…</small>}
           {notice && <small role="status">{notice}</small>}
           {error && <small className="is-danger" role="alert">{error}</small>}
         </div>
-        <div className="runtime-console-folder-operation-controls">
-          <button ref={encryptButton} type="button" disabled={busy || Boolean(disabledReason)}
-            title={disabledReason ?? undefined} onClick={() => void run("encrypt")}>
-            {busy ? "Working…" : "Encrypt files"}
-          </button>
-          {skippedCopies.size > 0 && (
+        {skippedCopies.size > 0 && (
+          <div className="runtime-console-folder-operation-controls">
             <button ref={reviewButton} type="button" disabled={busy} onClick={() => void run("review")}>
               Review skipped copies
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </article>
       {review && <ReplacementDialog review={review} busy={busy}
         returnFocus={reviewButton} fallbackFocus={encryptButton}
