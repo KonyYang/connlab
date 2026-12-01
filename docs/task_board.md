@@ -1078,8 +1078,16 @@
         "risk_reasons": [],
         "activation_head": "069e71de736edde3e85fa77efa4ede4088ce7538",
         "started_at": "2026-12-01T05:04:09.907074Z",
-        "updated_at": "2026-12-01T05:04:09.907074Z",
-        "checkpoint": null,
+        "updated_at": "2026-12-01T05:20:12.352563Z",
+        "checkpoint": {
+          "version": 1,
+          "task_id": "TASK_EXPLORER_FOREGROUND_20261201",
+          "status": "blocked",
+          "requires_user": true,
+          "summary": "Local subject 23ac8463, independent review complete. Windows suite: 172 passed, 1 skipped (symlink privilege). Six isolated real Explorer/HTTP checks including loopback UNC passed. Desktop locked: foreground transition from a maximized browser still requires an unlocked desktop. Evidence and rerun script: retained_archives/explorer-foreground-20261201.",
+          "schema": "connlab.sol-task-checkpoint",
+          "stage": "desktop_acceptance"
+        },
         "report": null
       }
     }
