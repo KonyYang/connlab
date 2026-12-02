@@ -282,7 +282,7 @@ export function ProjectWorkbenchLayout({
     basicPreview.project_id === project.project_id && !basicWorkspace?.directoryAvailable && !basicWorkspace?.error;
   const retryBasicFolder = Boolean(canPrepareFolder && !basicWorkspace?.directoryAvailable &&
     (!basicPreview ? basicWorkspace?.error : basicPreview.auto_prepare && (basicBlocked || basicWorkspace?.error)));
-  const retryMaterialArchive = Boolean(canPrepareFolder && basicWorkspace?.directoryAvailable && archiveIssues.length);
+  const canRetryArchiving = canPrepareFolder && Boolean(basicPreview) && !basicBlocked && !basicRecovery;
   useEffect(() => {
     if (preparingBasicFolder) void basicWorkspace?.prepareAutomatically();
   }, [basicWorkspace, preparingBasicFolder]);
@@ -293,7 +293,14 @@ export function ProjectWorkbenchLayout({
     preparing: preparingBasicFolder,
     hidePrimary: preparingBasicFolder ||
       Boolean(basicWorkspace?.loading && !basicPreview && !basicWorkspace.error && !legacyRecovery) ||
-      (Boolean(basicWorkspace?.directoryAvailable) && !legacyRecovery && !basicRecovery && !retryMaterialArchive),
+      (Boolean(basicWorkspace?.directoryAvailable) && !legacyRecovery && !basicRecovery),
+    materialArchive: basicWorkspace?.directoryAvailable && archiveIssues.length ? {
+      issues: archiveIssues,
+      retry: canRetryArchiving ? {
+        disabled: folderWriteBusy || basicWorkspace.loading,
+        onClick: handleProjectFolderCreateClick,
+      } : undefined,
+    } : undefined,
     resolution: registeredPath ? {registeredPath, recheckDisabled: Boolean(basicWorkspace?.loading || folderWriteBusy),
       onRecheck: () => { void recheckProjectFolder(); }} : undefined,
     secondaryAction: <ProjectFilesAction key={project.project_id} projectId={project.project_id}
@@ -308,7 +315,6 @@ export function ProjectWorkbenchLayout({
       : basicRecovery ? "Resume folder preparation"
       : basicPreview?.status === "review_required" ? "Review existing folder"
       : retryBasicFolder ? "Retry folder preparation"
-      : retryMaterialArchive ? "Retry archiving materials"
       : "Create folder",
     disabled: lifecycleReadonlyView.readonly || officialWorkspaceCreating || checkingRecoveryPreview
       || Boolean(basicWorkspace?.busy || basicWorkspace?.loading)
@@ -606,10 +612,6 @@ export function ProjectWorkbenchLayout({
         </div>
       ) : null}
 
-      {basicWorkspace?.directoryAvailable && archiveIssues.length > 0 ? <div className="runtime-console-workflow-alert is-danger" role="alert">
-        <strong>Project folder is available; some materials could not be archived.</strong>
-        <ul>{archiveIssues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>
-      </div> : null}
       {showBasicFolderReview && basicWorkspace?.preview?.project_id === project.project_id && basicWorkspace.preview.status === "review_required" ? <ProjectManagementDialog title="Use existing project folder" busy={basicWorkspace.busy} onCancel={() => setShowBasicFolderReview(false)}>
         <p className="project-basic-folder-path">{basicWorkspace.folderPath}</p>
         <p>Confirm this is this project's folder. Existing files will be kept.</p>

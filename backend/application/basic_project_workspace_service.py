@@ -21,13 +21,15 @@ from backend.domain import LtrStatus
 
 
 class BasicProjectWorkspaceService:
-    def __init__(self, *, projects, workspaces, ltrs, settings, data_dir, collect_materials=None, commit=None, check_other_writes=None, default_root=None):
+    def __init__(self, *, projects, workspaces, ltrs, settings, data_dir, collect_materials=None,
+                 material_issue_view=None, commit=None, check_other_writes=None, default_root=None):
         self.projects, self.workspaces, self.ltrs = projects, workspaces, ltrs
         self.settings, self.data_dir = settings, data_dir
         self.default_root = default_root
         self.journal = BasicProjectWorkspaceJournal(data_dir / "basic_project_workspace")
         self.shared = GenerationJournal(data_dir / "project_folder_generation")
         self.collect_materials = collect_materials
+        self.material_issue_view = material_issue_view
         self.commit = commit or (lambda: None)
         self.check_other_writes = check_other_writes or (lambda _: None)
 
@@ -165,7 +167,7 @@ class BasicProjectWorkspaceService:
                         and self._automatic_request_id(project_id) is not None)
         material_issues = []
         if available and operation and operation.get("kind") == "basic" and operation["status"] == "completed":
-            material_issues = operation.get("issues", [])
+            material_issues = self._material_issues(registered, operation)
         return {**facts, "expected_context": fingerprint(facts),
                 "resolution_required": resolution_required or bool(resolution),
                 "registered_folder_path": registered_path,
@@ -280,6 +282,12 @@ class BasicProjectWorkspaceService:
         return (record.local_workspace_path, record.source_book_path, record.local_workspace_path / ".connlab",
                 record.official_folder_path, *(record.official_folder_path / part for part in REQUIRED_TEMPLATE_PATHS))
 
+    def _material_issues(self, workspace, state):
+        issues = state.get("issues", [])
+        if workspace is not None and issues and self.material_issue_view is not None:
+            return self.material_issue_view(workspace, issues)
+        return issues
+
     def _result(self, state):
         record = self.workspaces.get_by_project(state["project_id"])
         available = False
@@ -291,7 +299,8 @@ class BasicProjectWorkspaceService:
                 pass
         return {"operation_id": state["operation_id"], "status": state["status"], "directory_available": available,
                 "official_project_folder_path": str(record.official_folder_path) if record else None,
-                "issues": state.get("issues", []), "message": state.get("message")}
+                "issues": self._material_issues(record if available else None, state),
+                "message": state.get("message")}
 
 
 def registered_directory_missing(record):

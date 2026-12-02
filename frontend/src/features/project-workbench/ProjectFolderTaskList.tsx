@@ -18,6 +18,10 @@ import {
 export type ProjectFolderHeaderAction = {
   resolution?: {registeredPath: string; recheckDisabled: boolean; onRecheck: () => void};
   secondaryAction?: ReactNode;
+  materialArchive?: {
+    issues: string[];
+    retry?: {disabled: boolean; onClick: () => void};
+  };
   hidePrimary?: boolean;
   preparing?: boolean;
   label: string;
@@ -128,6 +132,7 @@ function ProjectFolderOperation({ task, headerAction, onTaskAction }: {
   onTaskAction?: (action: ProjectFolderTaskActionTarget) => void;
 }): ReactElement {
   const resolution = headerAction?.resolution;
+  const materialArchive = headerAction?.materialArchive;
   const canOpen = task.actionTarget === "project_folder_open" && !resolution;
   return (
     <article className="runtime-console-folder-operation has-folder-shortcut">
@@ -158,6 +163,21 @@ function ProjectFolderOperation({ task, headerAction, onTaskAction }: {
             {task.context && <small>{task.context}</small>}
           </>
         )}
+        {materialArchive && <>
+          <div role="status">
+            <p><strong>Review request materials</strong></p>
+            <ul className="runtime-console-folder-operation-details">
+              {materialArchive.issues.map((issue, index) => <li key={index}>{issue}</li>)}
+            </ul>
+            {materialArchive.retry && <p>Open the project folder to review the files. After fixing the issue, retry archiving.</p>}
+          </div>
+          {materialArchive.retry && <div className="project-folder-resolution-actions">
+            <button className="secondary-action ui-secondary-action" type="button"
+              disabled={materialArchive.retry.disabled} onClick={materialArchive.retry.onClick}>
+              Retry archiving materials
+            </button>
+          </div>}
+        </>}
       </div>
     </article>
   );

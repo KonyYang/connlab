@@ -95,6 +95,8 @@ it("opens a prepared folder using its existing shortcut and does not offer creat
   const open = vi.fn();
   renderWorkbench({basicWorkspace:basic,onOpenLocalProjectFolder:open});
   expect(screen.queryByRole("button", {name:"Create folder"})).toBeNull();
+  expect(screen.queryByText("Review request materials")).toBeNull();
+  expect(screen.queryByRole("button", {name:"Retry archiving materials"})).toBeNull();
   expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",false);
   await userEvent.click(screen.getByRole("button", {name:"Open",exact:true}));
   expect(open).toHaveBeenCalledOnce();
@@ -229,9 +231,28 @@ it("keeps old completed generation issues separate from basic folder availabilit
  expect(screen.queryByText("Old template failure")).toBeNull();
  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled", false);
 });
-it("summarizes individual source archive issues while keeping the basic folder usable", () => {
- renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true,result:{operation_id:"basic",status:"completed",directory_available:true,official_project_folder_path:"D:/isolated/basic",issues:["Attachment could not be read"],message:null}})});
- expect(screen.getByRole("alert").textContent).toContain("some materials could not be archived");expect(screen.getByText("Attachment could not be read")).toBeTruthy();expect(screen.getByRole("button", {name:"Retry archiving materials"})).toHaveProperty("disabled",false);
+it("shows archive issues and the next step in the usable project folder row", () => {
+  const basic = basicDirectory({directoryAvailable:true, result:{
+    operation_id:"basic", status:"completed", directory_available:true,
+    official_project_folder_path:"D:/isolated/basic", issues:["Attachment could not be read"], message:null,
+  }});
+  renderWorkbench({basicWorkspace:basic});
+  const row = within(screen.getByRole("heading", {name:"Project folder"}).closest("article")!);
+  expect(row.getByRole("status").textContent).toContain("Attachment could not be read");
+  expect(row.getByText("Open the project folder to review the files. After fixing the issue, retry archiving.")).toBeTruthy();
+  expect(row.getByRole("button", {name:"Retry archiving materials"})).toHaveProperty("disabled",false);
+  expect(screen.queryByText(/some materials could not be archived/)).toBeNull();
+  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",false);
+});
+
+it("keeps archive issues visible for a read-only folder without offering a write", () => {
+  const basic = basicDirectory({directoryAvailable:true});
+  basic.preview = {...basic.preview!, status:"available", directory_available:true, material_issues:["Attachment needs review"]};
+  renderWorkbench({basicWorkspace:basic,lifecycle:lifecycleResponse({registry_state:"history",readonly:true,allowed_actions:[]})});
+  const row = within(screen.getByRole("heading", {name:"Project folder"}).closest("article")!);
+  expect(row.getByRole("status").textContent).toContain("Attachment needs review");
+  expect(row.queryByText("Open the project folder to review the files. After fixing the issue, retry archiving.")).toBeNull();
+  expect(screen.queryByRole("button", {name:"Retry archiving materials"})).toBeNull();
 });
 
 vi.mock("./ProjectFolderCreationPanel", () => ({
