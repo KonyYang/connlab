@@ -146,18 +146,18 @@ describe("project file review", () => {
 
   expect(screen.queryByText(/Select the files you need/i)).toBeNull();
   expect(screen.getByRole("checkbox", {name:"Test Record",
-    description:/Action needed Confirm the Matrix before generating this file\. After correcting this, choose Refresh files\./i}))
+    description:/Action needed Confirm the Matrix before generating this file\. After correcting this, choose Refresh file list\./i}))
     .toHaveProperty("disabled",true);
   expect(screen.getByRole("checkbox", {name:"Application Form",
-    description:/^Existing file · cannot update Restore the original Word request, then choose Refresh files\.$/i})).toBeTruthy();
+    description:/^Existing file · cannot update Restore the original Word request, then choose Refresh file list\.$/i})).toBeTruthy();
   for (const name of ["Fee Form", "Customer Feedback Form", "LLCR Record"]) {
-    expect(screen.queryByRole("checkbox", {name,description:/Refresh files/i})).toBeNull();
+    expect(screen.queryByRole("checkbox", {name,description:/Refresh file list/i})).toBeNull();
   }
 
-  await userEvent.click(screen.getByRole("button", {name:"Refresh files"}));
+  await userEvent.click(screen.getByRole("button", {name:"Refresh file list"}));
   expect(await screen.findByRole("checkbox", {name:"Test Record",description:"Ready to generate"}))
     .toHaveProperty("disabled",false);
-  expect(screen.queryByRole("checkbox", {name:"Test Record",description:/Refresh files/i})).toBeNull();
+  expect(screen.queryByRole("checkbox", {name:"Test Record",description:/Refresh file list/i})).toBeNull();
  });
 
  it("shows current availability after a completed batch rechecks a missing condition", async () => {
@@ -260,7 +260,7 @@ describe("project file review", () => {
   expect(screen.getByRole("checkbox",{name:"Fee Form",description:/Generated/i})).toHaveProperty("disabled",true);
   expect(generate).toHaveProperty("disabled",true);
   expect(screen.getByText("1 generated")).toBeTruthy();
-  await userEvent.click(screen.getByRole("button",{name:"Refresh files"}));
+  await userEvent.click(screen.getByRole("button",{name:"Refresh file list"}));
   await waitFor(() => expect(generate).toHaveProperty("disabled",false));
   expect(screen.getByRole("checkbox",{name:"Fee Form",description:/Ready to generate/i})).toBeTruthy();
   expect(screen.queryByRole("checkbox",{name:"Fee Form",description:/Generated/i})).toBeNull();
@@ -280,7 +280,8 @@ describe("project file review", () => {
   const row = screen.getByRole("checkbox",{name:"Application Form"}).closest("section")!;
   expect(within(row).getByText("Estimated Completion Date")).toBeTruthy();
   expect(within(row).getByText("No estimated date is confirmed.")).toBeTruthy();
-  expect(within(row).getAllByText(/Refresh files/)).toHaveLength(1);
+  expect(within(row).getAllByText(/Refresh file list/)).toHaveLength(1);
+  expect(within(row).getByText("Confirm the schedule in Matrix Editor, then choose Refresh file list.")).toBeTruthy();
   expect(within(row).queryByText(/Expected value|Application Form needs project data|View lab fields/)).toBeNull();
   await waitFor(() => expect(screen.getByRole("button",{name:"Generate selected files"})).toHaveProperty("disabled",false));
  });
@@ -303,7 +304,7 @@ describe("project file review", () => {
   const row = (await screen.findByRole("checkbox",{name:form.label})).closest("section")!;
   expect(within(row).queryByText("Lab Personnel Assigned")).toBeNull();
   await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
-  await waitFor(() => expect(screen.getByRole("button",{name:"Refresh files"})).toHaveProperty("disabled",false));
+  await waitFor(() => expect(screen.getByRole("button",{name:"Refresh file list"})).toHaveProperty("disabled",false));
   expect(within(row).getByText("Failed")).toBeTruthy();
   expect(within(row).getByText("Lab Personnel Assigned")).toBeTruthy();
   expect(within(row).getByText("Word has no matching field.")).toBeTruthy();
@@ -400,7 +401,7 @@ describe("project file review", () => {
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()} />);
   await screen.findByRole("checkbox",{name:"Fee Form"});
   previewMock.mockRejectedValueOnce(new Error("D:/private/backend traceback"));
-  await userEvent.click(screen.getByRole("button",{name:"Refresh files"}));
+  await userEvent.click(screen.getByRole("button",{name:"Refresh file list"}));
   await screen.findByRole("alert");
   expect(screen.getByRole("button",{name:"Generate selected files"})).toHaveProperty("disabled",true);
   expect(screen.queryByText(/D:\/private/)).toBeNull();
@@ -479,7 +480,7 @@ describe("project file review", () => {
   await waitFor(() => expect(generate).toHaveProperty("disabled",false));
   let finishPreview!: (value: ProjectFilesPreview) => void;
   previewMock.mockReturnValueOnce(new Promise(resolve => {finishPreview=resolve;}));
-  await userEvent.click(within(dialog).getByRole("button",{name:"Refresh files"}));
+  await userEvent.click(within(dialog).getByRole("button",{name:"Refresh file list"}));
   const closeButton=within(dialog).getByRole("button",{name:"Close"});
   expect(document.activeElement).toBe(closeButton);
   expect(closeButton).toHaveProperty("disabled",false);
@@ -540,7 +541,7 @@ describe("project file review", () => {
   await userEvent.click(await screen.findByRole("checkbox",{name:"Customer Feedback Form"}));
   await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
   previewMock.mockResolvedValue({...preview(),workspace_token:"changed-target",items:preview().items.map(item=>({...item,source_token:item.source_token ? "new-source-fact" : null}))});
-  await userEvent.click(screen.getByRole("button",{name:"Refresh files"}));
+  await userEvent.click(screen.getByRole("button",{name:"Refresh file list"}));
   await waitFor(()=>expect(screen.getByRole("checkbox",{name:"Customer Feedback Form"})).toHaveProperty("checked",false));
   expect(screen.queryByRole("button",{name:"Confirm backup and generate"})).toBeNull();expect(startMock).not.toHaveBeenCalled();
  });
@@ -560,7 +561,7 @@ describe("project file review", () => {
   await screen.findByRole("alert");
   const firstRequest=startMock.mock.calls[0][1].request_id;
   previewMock.mockResolvedValue({...preview(),operation:completed});
-  await userEvent.click(screen.getByRole("button",{name:"Refresh files"}));
+  await userEvent.click(screen.getByRole("button",{name:"Refresh file list"}));
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   await waitFor(()=>expect(screen.getByRole("button",{name:"Generate selected files"})).toHaveProperty("disabled",false));
   await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));

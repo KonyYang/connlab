@@ -75,7 +75,11 @@
 .runtime-console-folder-header-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .project-files-check-error { flex-basis: 100%; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .project-files-check-error [role="alert"] { min-width: 0; overflow-wrap: anywhere; color: var(--color-danger); }
-@media (max-width: 600px) { .project-files-row { grid-template-columns: minmax(0, 1fr); gap: 8px; } .runtime-console-folder-actions-header { flex-wrap: wrap; } }
+@media (max-width: 600px) {
+  .project-files-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .runtime-console-folder-actions-header { flex-wrap: wrap; }
+  .project-files-dialog .project-management-dialog-actions button { padding-inline: 12px; }
+}
 
 .runtime-console-folder-header-action:not(.is-primary) { background: var(--color-surface); border-color: var(--color-border); color: var(--color-ink); }
 .runtime-console-folder-header-action:not(.is-primary):hover:not(:disabled), .runtime-console-folder-header-action:not(.is-primary):focus-visible { background: var(--color-surface-muted); }
