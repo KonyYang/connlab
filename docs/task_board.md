@@ -1130,26 +1130,20 @@
         "route": "full_chain",
         "scope": "Durable new-LTR eligibility, safe reuse of basic folder preparation, conditional Workbench controls, and isolated verification",
         "scope_paths": [
-          "backend/application/new_project_completion_service.py",
+          "backend/api/dependencies.py",
           "backend/application/basic_project_workspace_service.py",
-          "backend/api/routes_official_project_workspace.py",
-          "frontend/src/api/client.ts",
-          "frontend/src/features/project-workbench/useBasicProjectWorkspace.ts",
-          "frontend/src/features/project-workbench/useBasicProjectWorkspace.test.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+          "backend/application/project_request_material_collection_service.py",
           "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "docs/PROJECT_CONTEXT.md",
-          "tests/integration/test_new_project_completion_api.py",
-          "tests/integration/test_basic_project_workspace_api.py",
-          "tests/unit/test_basic_project_workspace_service.py"
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+          "tests/integration/test_basic_project_workspace_api.py"
         ],
         "risk_reasons": [
           "Adds an automatic write to the project workspace after formal LTR registration; use existing identity, collision and recovery protections."
         ],
         "activation_head": "e93b6770a6945a0091762b060fff212900e39bbd",
         "started_at": "2026-12-02T13:10:37.848235Z",
-        "updated_at": "2026-12-02T13:44:21.758341Z",
+        "updated_at": "2026-12-02T13:57:40.793330Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
