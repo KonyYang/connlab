@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from backend.api.routes_project_library import get_configured_library
+from backend.infrastructure.project_library import search_files
 from tests.integration.test_material_archive import archive
 
 
@@ -49,13 +50,28 @@ def test_configured_refresh_browse_and_open_long_file(archive, legacy_limit, mon
     listing = view.browse(row["key"], row["directory"])
     assert listing["warnings"] == []
     assert [item["name"] for item in listing["items"]] == [path.name]
-    opened = []
-    monkeypatch.setattr(os, "startfile", opened.append)
+    documents = []
+    directories = []
+
+    monkeypatch.setattr(
+        search_files,
+        "open_associated_file",
+        lambda destination, *, launch_path: documents.append((Path(destination), Path(launch_path))),
+    )
+    monkeypatch.setattr(
+        search_files,
+        "open_explorer_folder",
+        lambda destination, *, launch_path: directories.append((Path(destination), Path(launch_path))),
+    )
+    monkeypatch.setattr(os, "startfile", lambda *_: pytest.fail("Library bypassed the workstation shell service"))
     assert view.open(row["key"], row["relative_path"])["message"] == "File opened."
     assert view.open(row["key"], row["relative_path"], containing=True)["message"] == "Folder opened."
-    opened_file, opened_folder = map(Path, opened)
-    assert opened_file.read_bytes() == b"isolated report"
-    assert opened_folder.samefile(opened_file.parent)
+    (displayed_file, shell_file), = documents
+    (displayed_folder, shell_folder), = directories
+    assert displayed_file == path
+    assert displayed_folder == path.parent
+    assert shell_file.read_bytes() == b"isolated report"
+    assert shell_folder.samefile(shell_file.parent)
 
 
 @pytest.mark.parametrize("long_folder", ["file", "project", "library"])
