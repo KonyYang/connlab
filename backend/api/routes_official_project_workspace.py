@@ -114,6 +114,7 @@ class BasicWorkspaceCreateRequest(BaseModel):
     expected_context: str
     request_id: str
     confirm_existing: bool = False
+    automatic: bool = False
 
 
 class BasicWorkspaceResumeRequest(BaseModel):
@@ -189,7 +190,7 @@ def create_basic_workspace(project_id: str, request: BasicWorkspaceCreateRequest
                            service=Depends(get_basic_project_workspace_service)):
     try:
         return service.create(project_id, request.expected_context, request.request_id,
-                              confirm_existing=request.confirm_existing)
+                              confirm_existing=request.confirm_existing, automatic=request.automatic)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except (ValueError, OSError) as exc:

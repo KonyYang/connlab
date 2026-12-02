@@ -6116,6 +6116,8 @@ export function confirmProjectPointProfile(projectId: string, command: ProjectPo
 
 
 export type BasicProjectWorkspacePreview = {
+  auto_prepare?: boolean;
+  material_issues?: string[];
   project_id: string;
   resolution_required?: boolean;
   registered_folder_path?: string | null;
@@ -6152,7 +6154,7 @@ export type PublicProjectFolderBindingPreview = {
 export function previewBasicProjectWorkspace(projectId: string): Promise<BasicProjectWorkspacePreview> {
   return requestJson(`/api/projects/${projectId}/official-workspace/basic/preview`);
 }
-export function createBasicProjectWorkspace(projectId: string, input: { expected_context: string; request_id: string; confirm_existing?: boolean }): Promise<BasicProjectWorkspaceResult> {
+export function createBasicProjectWorkspace(projectId: string, input: { expected_context: string; request_id: string; confirm_existing?: boolean; automatic?: boolean }): Promise<BasicProjectWorkspaceResult> {
   return requestJson(`/api/projects/${projectId}/official-workspace/basic/create`, { method: "POST", body: JSON.stringify(input) });
 }
 export function resumeBasicProjectWorkspace(projectId: string, operationId: string): Promise<BasicProjectWorkspaceResult> {

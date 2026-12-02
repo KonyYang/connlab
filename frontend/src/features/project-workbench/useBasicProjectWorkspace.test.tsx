@@ -57,3 +57,83 @@ it("retains a failed operation explanation after refreshing readiness", async ()
  const {result}=renderHook(()=>useBasicProjectWorkspace("p1",vi.fn()));await waitFor(()=>expect(result.current.preview).toBeTruthy());await act(()=>result.current.create());
  expect(result.current.error).toBe("Folder identity changed");
 });
+
+
+it("starts the eligible initial preparation only once per workbench visit", async () => {
+  api.previewBasicProjectWorkspace.mockResolvedValue({ ...preview(), auto_prepare: true });
+  const { result } = renderHook(() => useBasicProjectWorkspace("p1", vi.fn()));
+  await waitFor(() => expect(result.current.preview?.auto_prepare).toBe(true));
+  await act(async () => {
+    await result.current.prepareAutomatically();
+    await result.current.prepareAutomatically();
+  });
+  expect(api.createBasicProjectWorkspace).toHaveBeenCalledExactlyOnceWith("p1", {
+    expected_context: "p1-context", request_id: expect.any(String), automatic: true,
+  });
+});
+
+it.each(["review_required", "blocked", "recovery_required", "available"])(
+  "does not automatically write when the preview status is %s",
+  async (status) => {
+    api.previewBasicProjectWorkspace.mockResolvedValue({ ...preview("p1", status), auto_prepare: true, operation_id: status === "recovery_required" ? "saved" : null });
+    const { result } = renderHook(() => useBasicProjectWorkspace("p1", vi.fn()));
+    await waitFor(() => expect(result.current.preview?.status).toBe(status));
+    await act(() => result.current.prepareAutomatically());
+    expect(api.createBasicProjectWorkspace).not.toHaveBeenCalled();
+    expect(api.resumeBasicProjectWorkspace).not.toHaveBeenCalled();
+  }
+);
+
+it("rechecks a lost automatic response and leaves the saved operation for explicit resume", async () => {
+  api.previewBasicProjectWorkspace
+    .mockResolvedValueOnce({ ...preview(), auto_prepare: true })
+    .mockResolvedValue({ ...preview("p1", "recovery_required"), operation_id: "saved" });
+  api.createBasicProjectWorkspace.mockRejectedValue(new Error("Connection lost"));
+  api.resumeBasicProjectWorkspace.mockResolvedValue(completed);
+  const { result } = renderHook(() => useBasicProjectWorkspace("p1", vi.fn()));
+  await waitFor(() => expect(result.current.preview?.auto_prepare).toBe(true));
+  await act(() => result.current.prepareAutomatically());
+  expect(result.current.preview?.status).toBe("recovery_required");
+  await act(() => result.current.prepareAutomatically());
+  expect(api.createBasicProjectWorkspace).toHaveBeenCalledTimes(1);
+  expect(api.resumeBasicProjectWorkspace).not.toHaveBeenCalled();
+  await act(() => result.current.create());
+  expect(api.resumeBasicProjectWorkspace).toHaveBeenCalledExactlyOnceWith("p1", "saved");
+});
+
+it("refreshes dependent views when a lost automatic response already completed the folder", async () => {
+  api.previewBasicProjectWorkspace
+    .mockResolvedValueOnce({ ...preview(), auto_prepare: true })
+    .mockResolvedValue({ ...preview("p1", "available"), directory_available: true });
+  api.createBasicProjectWorkspace.mockRejectedValue(new Error("Connection lost"));
+  const changed = vi.fn();
+  const { result } = renderHook(() => useBasicProjectWorkspace("p1", changed));
+  await waitFor(() => expect(result.current.preview?.auto_prepare).toBe(true));
+  await act(() => result.current.prepareAutomatically());
+  expect(result.current.directoryAvailable).toBe(true);
+  expect(result.current.error).toBeNull();
+  expect(changed).toHaveBeenCalledOnce();
+});
+
+it("leaves an older project at the manual action after an initial preview error is rechecked", async () => {
+  api.previewBasicProjectWorkspace.mockRejectedValueOnce(new Error("Connection lost"));
+  const { result } = renderHook(() => useBasicProjectWorkspace("p1", vi.fn()));
+  await waitFor(() => expect(result.current.error).toBe("Connection lost"));
+  await act(() => result.current.retryPreparation());
+  expect(result.current.preview?.status).toBe("ready");
+  expect(api.createBasicProjectWorkspace).not.toHaveBeenCalled();
+});
+
+it("uses a fresh safe plan when the operator retries a blocked automatic preparation", async () => {
+  api.previewBasicProjectWorkspace
+    .mockResolvedValueOnce({ ...preview("p1", "blocked"), auto_prepare: true, blockers: ["Save location is unavailable"] })
+    .mockResolvedValueOnce({ ...preview(), auto_prepare: true, expected_context: "rechecked" })
+    .mockResolvedValue({ ...preview("p1", "available"), directory_available: true });
+  const { result } = renderHook(() => useBasicProjectWorkspace("p1", vi.fn()));
+  await waitFor(() => expect(result.current.preview?.status).toBe("blocked"));
+  await act(() => result.current.retryPreparation());
+  expect(api.createBasicProjectWorkspace).toHaveBeenCalledExactlyOnceWith("p1", {
+    expected_context: "rechecked", request_id: expect.any(String), automatic: true,
+  });
+  expect(result.current.directoryAvailable).toBe(true);
+});

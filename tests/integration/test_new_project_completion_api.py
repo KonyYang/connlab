@@ -145,6 +145,8 @@ def test_complete_new_project_auto_ltr_applies_ltr_without_folder(
             assert forms[-1].lab == "Valley Green"
             assert [ltr.ltr_number for ltr in ltrs] == ["DL-2026-05-001"]
             assert folders == []
+            setup_note = json.loads(json.loads(ltrs[0].notes)["operator_note"])
+            assert setup_note["prepare_workspace_for"] == project_id
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
@@ -1335,7 +1337,7 @@ class _FakeWorkbookCommitService:
                 ltr_number=number,
                 requested_by=command.requested_by,
                 requested_date=command.requested_date,
-                notes=command.operator_note,
+                notes=json.dumps({"operator_note": command.operator_note}),
                 current_case_id=command.current_case_id,
                 duplicate_resolution=command.duplicate_resolution,
             ),

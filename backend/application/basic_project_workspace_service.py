@@ -6,7 +6,11 @@ from uuid import uuid4
 
 from backend.application.official_project_workspace_naming import build_official_project_folder_name
 from backend.application.official_project_workspace_service import OfficialWorkspaceRecord, REQUIRED_TEMPLATE_PATHS
-from backend.application.project_identity import resolve_project_identity
+from backend.application.project_identity import (
+    resolve_project_identity,
+    select_registered_ltr,
+    setup_payload_from_ltr_notes,
+)
 from backend.application.project_lifecycle_write_guard import ProjectLifecycleWriteGuard, LifecycleWriteOperation
 from backend.infrastructure.files.basic_project_workspace_publisher import BasicProjectWorkspacePublisher, BasicProjectWorkspaceJournal
 from backend.infrastructure.files.generation_journal import GenerationJournal, fingerprint, json_value
@@ -136,6 +140,8 @@ class BasicProjectWorkspaceService:
             status = "blocked"
         elif operation and operation["status"] != "completed":
             blockers.append("A basic project folder operation needs recovery.")
+            if operation.get("automatic") and operation.get("message"):
+                blockers.append(operation["message"])
             status = "recovery_required"
         elif blockers:
             status = "blocked"
@@ -155,22 +161,46 @@ class BasicProjectWorkspaceService:
                  "target_identity": target_identity, "blockers": blockers,
                  "directories": directories,
                  "operation_id": operation["operation_id"] if operation and operation["status"] != "completed" else None}
+        auto_prepare = (registered is None and operation is None and legacy is None
+                        and self._automatic_request_id(project_id) is not None)
+        material_issues = []
+        if available and operation and operation.get("kind") == "basic" and operation["status"] == "completed":
+            material_issues = operation.get("issues", [])
         return {**facts, "expected_context": fingerprint(facts),
                 "resolution_required": resolution_required or bool(resolution),
                 "registered_folder_path": registered_path,
-                "resolution_operation_id": resolution["operation_id"] if resolution else None}
+                "resolution_operation_id": resolution["operation_id"] if resolution else None,
+                "auto_prepare": auto_prepare, "material_issues": material_issues}
 
-    def create(self, project_id, expected_context, request_id, *, confirm_existing=False):
+    def _automatic_request_id(self, project_id):
+        ltr = select_registered_ltr(self.ltrs.list_by_project(project_id))
+        if (ltr and ltr.status is LtrStatus.REGISTERED and ltr.is_current_owner
+                and setup_payload_from_ltr_notes(ltr.notes).get("prepare_workspace_for") == project_id):
+            return f"auto-ltr:{ltr.ltr_id}"
+        return None
+
+    def create(self, project_id, expected_context, request_id, *, confirm_existing=False, automatic=False):
         with self.shared.lock(project_id):
             self._require_other_writes_clear(project_id)
+            if automatic:
+                if confirm_existing:
+                    raise ValueError("Automatic folder preparation cannot link an existing folder.")
+                request_id = self._automatic_request_id(project_id)
+                if request_id is None:
+                    raise ValueError("Automatic folder preparation is not available for this LTR registration.")
             pending = self.journal.read(project_id)
-            if pending and pending.get("kind") == "basic" and pending.get("request_id") == request_id:
-                return self._run(pending) if pending["status"] != "completed" else self._result(pending)
+            if (pending and pending.get("kind") == "basic" and pending.get("request_id") == request_id
+                    and pending.get("automatic", False) == automatic):
+                # Duplicate automatic requests report the saved result. Explicit Resume owns recovery.
+                return self._result(pending) if automatic or pending["status"] == "completed" else self._run(pending)
             if pending and pending["status"] != "completed":
                 raise ValueError("Resume the unfinished basic project folder operation before starting another.")
             preview = self.preview(project_id)
             if preview["expected_context"] != expected_context:
                 raise ValueError("Project folder preview changed. Review it again before creating.")
+            if automatic and (not preview["auto_prepare"] or preview["status"] != "ready"):
+                raise ValueError(preview["blockers"][0] if preview["blockers"] else
+                                 "Review the project folder status before preparing it.")
             if preview["status"] not in {"ready", "available", "review_required"}:
                 raise ValueError(preview["blockers"][0] if preview["blockers"] else "Project folder needs review.")
             if preview["status"] == "review_required" and not confirm_existing:
@@ -181,7 +211,7 @@ class BasicProjectWorkspaceService:
             state = {"version": 1, "project_id": project_id, "operation_id": uuid4().hex,
                      "strategy": None, "context": expected_context, "status": "queued", "step": 0,
                      "effects": {}, "message": None, "kind": "basic", "request_id": request_id,
-                     "record": json_value(record), "directories": preview["directories"], "issues": [], "completed_steps": []}
+                     "automatic": automatic, "record": json_value(record), "directories": preview["directories"], "issues": [], "completed_steps": []}
             state["configured_root"] = str(self._identity(project_id)[3])
             self.journal.save(state)
             return self._run(state)
@@ -211,6 +241,8 @@ class BasicProjectWorkspaceService:
             _, _, number, root = self._identity(record.project_id)
             if number != record.dl_number or str(root) != state["configured_root"]:
                 raise ValueError("Registered LTR or project save location changed. Review the interrupted folder operation before continuing.")
+            if state.get("automatic") and self._automatic_request_id(record.project_id) != state["request_id"]:
+                raise ValueError("Registered LTR ownership changed. Review the project folder before continuing.")
             publisher.verify_directories()
         try:
             validate_inputs()
@@ -235,7 +267,10 @@ class BasicProjectWorkspaceService:
             state.update(status="completed", message=None)
             self.journal.save(state)
         except Exception as exc:
-            state.update(status="blocked", message=str(exc))
+            message = str(exc)
+            if state.get("automatic") and not isinstance(exc, (ValueError, OSError)):
+                message = "Project folder preparation stopped unexpectedly. Review the saved operation before continuing."
+            state.update(status="blocked", message=message)
             self.journal.save(state)
             raise
         return self._result(state)

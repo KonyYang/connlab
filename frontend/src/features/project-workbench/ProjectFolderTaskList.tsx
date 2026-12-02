@@ -18,6 +18,8 @@ import {
 export type ProjectFolderHeaderAction = {
   resolution?: {registeredPath: string; recheckDisabled: boolean; onRecheck: () => void};
   secondaryAction?: ReactNode;
+  hidePrimary?: boolean;
+  preparing?: boolean;
   label: string;
   disabled: boolean;
   title?: string;
@@ -83,7 +85,8 @@ export function ProjectFolderActionsSurface({
         <p className="eyebrow">Folder Actions</p>
         {headerAction ? (
           <div className="runtime-console-folder-header-actions">
-          {!headerAction.resolution && <button
+          {headerAction.preparing ? <span role="status">Preparing project folder…</span> : null}
+          {!headerAction.resolution && !headerAction.hidePrimary && <button
             className="runtime-console-folder-header-action is-primary"
             type="button"
             disabled={headerAction.disabled}

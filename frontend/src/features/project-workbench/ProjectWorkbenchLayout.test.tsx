@@ -39,7 +39,7 @@ it("labels a transferred LTR as former in the project details", () => {
 });
 
 function basicDirectory(overrides: Partial<NonNullable<ProjectRuntimeConsoleModel["basicWorkspace"]>> = {}): NonNullable<ProjectRuntimeConsoleModel["basicWorkspace"]> {
- return {projectId:project.project_id, preview:{project_id:project.project_id,status:"ready" as const,directory_available:false,official_project_folder_path:"D:/isolated/basic",target_identity:null,blockers:[],operation_id:null,expected_context:"basic"},result:null,error:null,loading:false,busy:false,directoryAvailable:false,folderPath:"D:/isolated/basic",refresh:vi.fn().mockResolvedValue(undefined),create:vi.fn().mockResolvedValue(undefined),...overrides};
+ return {projectId:project.project_id, preview:{project_id:project.project_id,status:"ready" as const,directory_available:false,official_project_folder_path:"D:/isolated/basic",target_identity:null,blockers:[],operation_id:null,expected_context:"basic"},result:null,error:null,loading:false,busy:false,directoryAvailable:false,folderPath:"D:/isolated/basic",refresh:vi.fn().mockResolvedValue(undefined),create:vi.fn().mockResolvedValue(undefined),prepareAutomatically:vi.fn().mockResolvedValue(undefined),retryPreparation:vi.fn().mockResolvedValue(undefined),...overrides};
 }
 it("opens file selection only after a single workbench check returns the file list", async () => {
   let complete!: (value: ProjectFilesPreview) => void;
@@ -90,15 +90,59 @@ it("resolves an unavailable registered folder from its workbench row and leaves 
   await userEvent.click(dialog.getByRole("button", {name: "Cancel"}));
   expect(basic.create).not.toHaveBeenCalled();
 });
-it("rechecks the associated basic directory on repeat Create folder without rebuilding", async () => {
- const basic = basicDirectory({directoryAvailable:true}); const legacy=vi.fn();
- renderWorkbench({basicWorkspace:basic,onUpdateOfficialWorkspace:legacy,officialWorkspacePreview:{...folderReview().preview.workspace_preview,status:"completed"}});
- await userEvent.click(getProjectFolderCommandButton()); expect(basic.create).toHaveBeenCalledTimes(1); expect(legacy).not.toHaveBeenCalled();
- expect(screen.queryByRole("dialog")).toBeNull();
+it("opens a prepared folder using its existing shortcut and does not offer creation again", async () => {
+  const basic = basicDirectory({directoryAvailable:true});
+  const open = vi.fn();
+  renderWorkbench({basicWorkspace:basic,onOpenLocalProjectFolder:open});
+  expect(screen.queryByRole("button", {name:"Create folder"})).toBeNull();
+  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",false);
+  await userEvent.click(screen.getByRole("button", {name:"Open",exact:true}));
+  expect(open).toHaveBeenCalledOnce();
+  expect(basic.create).not.toHaveBeenCalled();
+});
+
+it("dispatches eligible first preparation and shows progress while the folder is pending", async () => {
+  const basic = basicDirectory();
+  basic.preview = {...basic.preview!, auto_prepare: true};
+  renderWorkbench({basicWorkspace:basic});
+  await waitFor(() => expect(basic.prepareAutomatically).toHaveBeenCalled());
+  expect(screen.getByText("Preparing project folder…")).toBeTruthy();
+  expect(screen.queryByRole("button", {name:"Create folder"})).toBeNull();
+  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",true);
+});
+
+it("lets an operator retry a blocked initial preparation", async () => {
+  const basic = basicDirectory();
+  basic.preview = {...basic.preview!, auto_prepare: true, status:"blocked", blockers:["Save location is not writable"]};
+  renderWorkbench({basicWorkspace:basic});
+  expect(screen.getByRole("alert").textContent).toContain("Save location is not writable");
+  expect(basic.prepareAutomatically).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", {name:"Retry folder preparation"}));
+  expect(basic.retryPreparation).toHaveBeenCalledOnce();
+});
+
+it("offers a fresh folder check after the initial preview fails", async () => {
+  const basic = basicDirectory({preview: null, error: "Could not check the project folder."});
+  renderWorkbench({basicWorkspace:basic});
+  expect(screen.getByRole("alert").textContent).toContain("Could not check the project folder.");
+  await userEvent.click(screen.getByRole("button", {name:"Retry folder preparation"}));
+  expect(basic.retryPreparation).toHaveBeenCalledOnce();
+  expect(basic.create).not.toHaveBeenCalled();
+});
+
+it("offers a resume action for an interrupted basic preparation", async () => {
+  const basic = basicDirectory();
+  basic.preview = {...basic.preview!, status:"recovery_required", operation_id:"saved", blockers:["A basic project folder operation needs recovery."]};
+  renderWorkbench({basicWorkspace:basic});
+  expect(basic.prepareAutomatically).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", {name:"Resume folder preparation"}));
+  expect(basic.create).toHaveBeenCalledOnce();
 });
 it("requires explicit review before linking an unknown existing local folder", async () => {
- const basic=basicDirectory(); basic.preview={...basic.preview!,status:"review_required"};
- renderWorkbench({basicWorkspace:basic}); await userEvent.click(getProjectFolderCommandButton());
+ const basic=basicDirectory(); basic.preview={...basic.preview!,auto_prepare:true,status:"review_required"};
+ renderWorkbench({basicWorkspace:basic});
+ expect(basic.prepareAutomatically).not.toHaveBeenCalled();
+ await userEvent.click(screen.getByRole("button", {name:"Review existing folder"}));
  expect(basic.create).not.toHaveBeenCalled(); const dialog=screen.getByRole("dialog",{name:"Use existing project folder"});
  expect(within(dialog).getByText("D:/isolated/basic")).toBeTruthy();
  await userEvent.click(within(dialog).getByRole("button",{name:"Use this folder"})); expect(basic.create).toHaveBeenCalledWith(true);
@@ -107,12 +151,14 @@ it("requires explicit review before linking an unknown existing local folder", a
 it("shows actual completed legacy operation issues while the basic directory remains available", () => {
   renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true}),legacyWorkspaceCompletion:{operationId:"old-operation",issues:[{key:"ir",label:"IR&DWV blank record",message:"Record template is missing."}],error:null}});
   const alert=screen.getByRole("alert");expect(alert.textContent).toContain("IR&DWV blank record");expect(alert.textContent).toContain("Record template is missing.");
-  expect(getProjectFolderCommandButton()).toHaveProperty("disabled",false);expect(screen.queryByRole("button",{name:"Resume folder operation"})).toBeNull();expect(screen.getByRole("button",{name:"Generate files"})).toHaveProperty("disabled",false);
+  expect(screen.queryByRole("button",{name:"Create folder"})).toBeNull();expect(screen.queryByRole("button",{name:"Resume folder operation"})).toBeNull();expect(screen.getByRole("button",{name:"Generate files"})).toHaveProperty("disabled",false);
 });
-it("shows the actual legacy completion refresh failure without gating basic creation", () => {
+it("retains the legacy completion refresh failure and keeps file generation available", () => {
   const error="Generation completed, but the displayed folder status could not refresh. Refresh this page to reconnect.";
   renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true}),legacyWorkspaceCompletion:{operationId:"old-operation",issues:[],error}});
-  expect(screen.getByRole("alert").textContent).toContain(error);expect(getProjectFolderCommandButton()).toHaveProperty("disabled",false);expect(screen.queryByRole("button",{name:"Backup and Rebuild"})).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain(error);
+  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled", false);
+  expect(screen.queryByRole("button", {name:"Backup and Rebuild"})).toBeNull();
 });
 it.each([
   { submitted: false, open: true, closed: false, local: true },
@@ -161,11 +207,12 @@ it("reports a vanished folder in the clicked row and refreshes availability", as
 
 it("keeps old completed generation issues separate from basic folder availability", () => {
  renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true}),officialWorkspaceIssues:[{key:"ir",label:"IR",message:"Old template failure"}]});
- expect(screen.queryByText("Old template failure")).toBeNull();expect(getProjectFolderCommandButton()).toHaveProperty("disabled",false);
+ expect(screen.queryByText("Old template failure")).toBeNull();
+ expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled", false);
 });
 it("summarizes individual source archive issues while keeping the basic folder usable", () => {
  renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true,result:{operation_id:"basic",status:"completed",directory_available:true,official_project_folder_path:"D:/isolated/basic",issues:["Attachment could not be read"],message:null}})});
- expect(screen.getByRole("alert").textContent).toContain("some materials could not be archived");expect(screen.getByText("Attachment could not be read")).toBeTruthy();expect(getProjectFolderCommandButton()).toHaveProperty("disabled",false);
+ expect(screen.getByRole("alert").textContent).toContain("some materials could not be archived");expect(screen.getByText("Attachment could not be read")).toBeTruthy();expect(screen.getByRole("button", {name:"Retry archiving materials"})).toHaveProperty("disabled",false);
 });
 
 vi.mock("./ProjectFolderCreationPanel", () => ({
@@ -1395,10 +1442,16 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
  expect(getProjectFolderCommandButton()).toHaveProperty("disabled",true);expect(screen.getByRole("alert").textContent).toContain("Save location is not writable");
 });
 
-  it("keeps basic directory recheck separate from the inline Open action", async () => {
- const basic=basicDirectory({directoryAvailable:true});const open=vi.fn();renderWorkbench({basicWorkspace:basic,onOpenLocalProjectFolder:open});
+  it("keeps the reported material archive retry separate from the inline Open action", async () => {
+ const basic = basicDirectory({directoryAvailable: true});
+ basic.preview = {...basic.preview!, status:"available", directory_available:true, material_issues:["Attachment needs review"]};
+ const open = vi.fn();
+ renderWorkbench({basicWorkspace:basic,onOpenLocalProjectFolder:open});
+ expect(screen.getByText("Attachment needs review")).toBeTruthy();
  await userEvent.click(screen.getByRole("button",{name:"Open",exact:true}));expect(open).toHaveBeenCalledOnce();expect(basic.create).not.toHaveBeenCalled();
- await userEvent.click(getProjectFolderCommandButton());expect(basic.create).toHaveBeenCalledOnce();expect(open).toHaveBeenCalledOnce();
+ await userEvent.click(screen.getByRole("button", {name:"Retry archiving materials"}));
+ expect(basic.create).toHaveBeenCalledOnce();
+ expect(open).toHaveBeenCalledOnce();
 });
 
   it("keeps saved legacy recovery behind a resume-only Folder Actions entry", async () => {
