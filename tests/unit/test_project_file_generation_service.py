@@ -1,7 +1,9 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
 from backend.application.project_file_generation_service import ProjectFileGenerationService
 from backend.application.project_file_generation_types import ProjectFileSource, FILE_DEFINITIONS, ProjectFileTargetLockedError
 from backend.infrastructure.files.generation_journal import GenerationJournal
@@ -26,9 +28,6 @@ class Components:
         return ProjectFileSource(key, label, self.root / "official" / (key + ".xlsx"),
                                  key + "-v1" if ready else None, kind,
                                  "ready" if ready else "blocked", "Ready" if ready else "Confirm Fee")
-
-    def application_field_values(self, project_id):
-        return {}
 
     def generate(self, project_id, key, stage_dir, target_name):
         self.calls.append(key)
@@ -227,7 +226,6 @@ def test_generator_returning_unowned_file_retains_unsafe_operation(tmp_path):
 
 
 def test_two_selected_kinds_cannot_share_the_same_publication_target(tmp_path):
-    from dataclasses import replace
     service, components, queue = build(tmp_path)
     original_source = components.source
     components.source = lambda project_id, key: replace(original_source(project_id, key), target=tmp_path / "official" / "shared.docx")
@@ -316,3 +314,97 @@ def test_queued_worker_that_failed_to_acquire_lock_becomes_explicitly_resumable(
     assert result["can_resume"]
     assert (service.journal.project_path("p1") / "operation.json").read_bytes() == before
     assert components.calls == []
+
+
+def test_application_preview_and_successful_result_omit_lab_values(tmp_path):
+    service, components, queue = build(tmp_path)
+    preview = service.preview("p1")
+    item = next(item for item in preview["items"] if item["key"] == "application_form")
+    assert item["status"] == "ready"
+    assert "application_fields" not in item
+    assert "application_issues" not in item
+
+    operation = service.start("p1", {"request_id": "r", "workspace_token": "trusted", "items": [
+        {"key": item["key"], "source_token": item["source_token"], "action": "generate_missing"}]})
+    fn, args = queue.pop()
+    fn(*args)
+
+    result, = service.read("p1", operation["operation_id"])["items"]
+    assert result["outcome"] == "generated"
+    assert "application_fields" not in result
+    assert "application_issues" not in result
+
+
+@pytest.mark.parametrize("gap_seen_during_registration", [False, True])
+def test_application_input_gap_is_reported_only_on_its_preview_and_operation_rows(tmp_path, gap_seen_during_registration):
+    service, components, queue = build(tmp_path)
+    preview = service.preview("p1")
+    item = next(item for item in preview["items"] if item["key"] == "application_form")
+    operation = service.start("p1", {"request_id": "r", "workspace_token": "trusted", "items": [
+        {"key": item["key"], "source_token": item["source_token"], "action": "generate_missing"}]})
+    original_source = components.source
+    issue = {
+        "field": "Estimated Completion Date",
+        "reason": "The confirmed Matrix schedule has no estimated completion date.",
+        "next_step": "Confirm the plan dates in Matrix Editor.",
+    }
+
+    def source(project_id, key):
+        item_source = original_source(project_id, key)
+        if key == "application_form":
+            return replace(item_source, status="blocked", source_token=None, application_issues=(issue,))
+        return item_source
+
+    components.source = source
+    preview = service.preview("p1")
+    item = next(item for item in preview["items"] if item["key"] == "application_form")
+    assert item["status"] == "blocked"
+    assert item["application_issues"] == [issue]
+    assert all("application_issues" not in other for other in preview["items"] if other is not item)
+    if gap_seen_during_registration:
+        components.source = original_source
+
+        def registration(project_id, key):
+            raise ProjectApplicationFormFieldsError("Complete the required Application Form fields", [issue])
+
+        components.registration = registration
+
+    fn, args = queue.pop()
+    fn(*args)
+    result, = service.read("p1", operation["operation_id"])["items"]
+    assert result["status"] == "needs_input"
+    assert result["application_issues"] == [issue]
+    assert components.calls == []
+
+
+def test_application_word_failure_survives_operation_read_and_other_files_generate(tmp_path):
+    service, components, queue = build(tmp_path)
+    preview = service.preview("p1")
+    selected = {"application_form", "test_status"}
+    operation = service.start("p1", {"request_id": "r", "workspace_token": "trusted", "items": [
+        {"key": item["key"], "source_token": item["source_token"], "action": "generate_missing"}
+        for item in preview["items"] if item["key"] in selected]})
+    original_generate = components.generate
+    issue = {
+        "field": "Lab Personnel Assigned",
+        "reason": "This field is locked in Word.",
+        "expected_value": "Test Engineer",
+        "next_step": "Fill this field in an editable copy.",
+    }
+
+    def generate(project_id, key, stage_dir, target_name):
+        if key == "application_form":
+            raise ProjectApplicationFormFieldsError("Word could not fill the requested field", [issue])
+        return original_generate(project_id, key, stage_dir, target_name)
+
+    components.generate = generate
+    fn, args = queue.pop()
+    fn(*args)
+
+    result = service.read("p1", operation["operation_id"])
+    assert result["summary"]["failed"] == 1
+    assert result["summary"]["generated"] == 1
+    rows = {item["key"]: item for item in result["items"]}
+    assert rows["application_form"]["application_issues"] == [issue]
+    assert "application_issues" not in rows["test_status"]
+    assert not (tmp_path / "official" / "application_form.xlsx").exists()

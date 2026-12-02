@@ -8,6 +8,7 @@ import json
 from uuid import uuid4
 from threading import Lock
 
+from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
 from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileTargetLockedError
 
 
@@ -53,13 +54,10 @@ class ProjectFileGenerationService:
                         default_action="skip" if facts or source.status == "not_applicable" else "generate_missing",
                         source_token=self._review_token(source, facts), message=source.message,
                         warnings=list(source.warnings))
+                    if source.application_issues:
+                        item["application_issues"] = list(source.application_issues)
                 except (ValueError, OSError, LookupError) as exc:
                     item["message"] = str(exc)
-                if key == "application_form":
-                    try:
-                        item["application_fields"] = component.application_field_values(project_id)
-                    except (ValueError, OSError, LookupError):
-                        item["warnings"].append("Lab values could not be read. Check Basic Information and the plan dates in Matrix Editor.")
             items.append(item)
         state = self.journal.read(project_id)
         return {"project_id": project_id, "workspace_token": workspace["token"] if workspace else None,
@@ -197,6 +195,8 @@ class ProjectFileGenerationService:
                 source = component.source(project_id, key)
                 if source.status != "ready" or not source.source_token:
                     item.update(status="needs_input", message=source.message)
+                    if source.application_issues:
+                        item["application_issues"] = list(source.application_issues)
                     self.journal.save(state)
                     return
                 if source.source_token != item["source_token"]:
@@ -206,6 +206,10 @@ class ProjectFileGenerationService:
                 item["registration"] = component.registration(project_id, key)
                 if item["registration"]["adapter_token"] != source.source_token:
                     raise ValueError("File sources changed while freezing output registration.")
+        except ProjectApplicationFormFieldsError as exc:
+            item.update(status="needs_input", message=str(exc), application_issues=list(exc.issues))
+            self.journal.save(state)
+            return
         except (ValueError, LookupError, OSError) as exc:
             item.update(status="failed", message=str(exc))
             self.journal.save(state)
@@ -218,6 +222,8 @@ class ProjectFileGenerationService:
         except Exception as exc:
             self.files.verify_stage(item)
             item.update(status="failed", message=str(exc))
+            if isinstance(exc, ProjectApplicationFormFieldsError):
+                item["application_issues"] = list(exc.issues)
             self.journal.save(state)
             return
         item["unverified_generated_path"] = str(generated)
@@ -228,6 +234,8 @@ class ProjectFileGenerationService:
             current_source = component.source(project_id, key)
         if current_source.source_token != item["source_token"]:
             item.update(status="failed", message="File sources changed during generation; staged output retained.")
+            if current_source.application_issues:
+                item["application_issues"] = list(current_source.application_issues)
             self.journal.save(state)
             return
         self._verify_workspace(state)
@@ -288,6 +296,8 @@ class ProjectFileGenerationService:
             items.append({key: item.get(key) for key in ("key", "label", "status", "action", "message", "warnings", "outcome", "output_record_id")})
             items[-1].update(target_path=self._display_path(item.get("target"), workspace),
                 backup_path=Path(backup).relative_to(workspace["local"]).as_posix() if backup else None)
+            if item.get("application_issues"):
+                items[-1]["application_issues"] = item["application_issues"]
         summary = {name: 0 for name in ("generated", "replaced", "skipped", "needs_input", "failed")}
         for item in items:
             bucket = item.get("outcome") or item["status"]

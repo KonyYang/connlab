@@ -217,21 +217,68 @@ describe("project file review", () => {
   expect(screen.queryByRole("checkbox",{name:"Fee Form",description:/Generated/i})).toBeNull();
   expect(startMock).toHaveBeenCalledOnce();
  });
- it("separates an unnecessary record from missing inputs and lets the operator inspect manual form values", async () => {
+ it("shows the missing Application Form field and the next action before generation", async () => {
   const data = preview();
   data.items.push(
    {key:"llcr_record",label:"LLCR Record",target_path:null,status:"not_applicable",default_action:"skip",source_token:null,message:"The confirmed Matrix has no LLCR steps.",warnings:[]},
-   {key:"application_form",label:"Application Form",target_path:null,status:"blocked",default_action:"skip",source_token:null,message:"Find the original Word request.",warnings:[],
-    application_fields:{"Lab Test Request Number":"DL-2099-01-001","Estimated Completion Date":""}}
+   {key:"application_form",label:"Application Form",target_path:null,status:"blocked",default_action:"skip",source_token:null,message:"Application Form needs project data.",warnings:[],
+    application_issues:[{field:"Estimated Completion Date",reason:"No estimated date is confirmed.",next_step:"Confirm the schedule in Matrix Editor, then choose Refresh files."}]}
   );
   previewMock.mockResolvedValue(data);
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()}/>);
   expect(await screen.findByText("Not needed for this project")).toBeTruthy();
   expect(screen.getByRole("checkbox",{name:"LLCR Record"})).toHaveProperty("disabled",true);
-  await userEvent.click(screen.getByText("View lab fields"));
-  expect(screen.getByText("DL-2099-01-001").closest("details")).toHaveProperty("open",true);
-  expect(screen.getByText(/Confirm plan dates in Matrix Editor/)).toBeTruthy();
+  const row = screen.getByRole("checkbox",{name:"Application Form"}).closest("section")!;
+  expect(within(row).getByText("Estimated Completion Date")).toBeTruthy();
+  expect(within(row).getByText("No estimated date is confirmed.")).toBeTruthy();
+  expect(within(row).getAllByText(/Refresh files/)).toHaveLength(1);
+  expect(within(row).queryByText(/Expected value|Application Form needs project data|View lab fields/)).toBeNull();
   expect(screen.getByRole("button",{name:"Generate selected files"})).toHaveProperty("disabled",false);
+ });
+ it("shows only the failed Application Form field and its usable value after a partial batch", async () => {
+  const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx"};
+  const initial = {...preview(), items:[form, preview().items[0]]};
+  const completed = operation({
+    status:"completed", outcome:"partial", items:[
+      {key:form.key, label:form.label, target_path:form.target_path, status:"failed", action:"generate_missing", outcome:null,
+        message:"Application Form could not be verified.",
+        application_issues:[{field:"Lab Personnel Assigned", reason:"Word has no matching field.", expected_value:"Even Yang",
+          next_step:"Restore the personnel field in the original Word request and try again."}]},
+      ...generatedFee().items,
+    ],
+  });
+  previewMock.mockResolvedValueOnce(initial).mockResolvedValue({...initial, operation:completed,
+    items:[form, {...initial.items[1], status:"exists", default_action:"skip"}]});
+  startMock.mockResolvedValue(completed);
+  render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()}/>);
+  const row = (await screen.findByRole("checkbox",{name:form.label})).closest("section")!;
+  expect(within(row).queryByText("Lab Personnel Assigned")).toBeNull();
+  await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
+  await waitFor(() => expect(screen.getByRole("button",{name:"Refresh files"})).toHaveProperty("disabled",false));
+  expect(within(row).getByText("Failed")).toBeTruthy();
+  expect(within(row).getByText("Lab Personnel Assigned")).toBeTruthy();
+  expect(within(row).getByText("Word has no matching field.")).toBeTruthy();
+  expect(within(row).getByText(/Expected value.*Even Yang/)).toBeTruthy();
+  expect(within(row).getByText(/Restore the personnel field/)).toBeTruthy();
+  expect(within(row).queryByText(/Application Form could not be verified|Estimated Completion Date|View lab fields/)).toBeNull();
+  expect(screen.getByRole("checkbox",{name:"Fee Form",description:/Generated/})).toBeTruthy();
+ });
+ it("shows only the successful Application Form result even with a legacy full preview", async () => {
+  const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx",
+    application_fields:{"Lab Test Request Number":"DL-2099-01-001","Lab Personnel Assigned":"Even Yang"}};
+  const initial = {...preview(), items:[form]};
+  const completed = operation({status:"completed", outcome:"complete", items:[
+    {key:form.key, label:form.label, target_path:form.target_path, status:"completed", action:"generate_missing", outcome:"generated",
+      message:"File generated and registered."},
+  ]});
+  previewMock.mockResolvedValueOnce(initial).mockResolvedValue({...initial, operation:completed,
+    items:[{...form, status:"exists", default_action:"skip"}]});
+  startMock.mockResolvedValue(completed);
+  render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()}/>);
+  const row = (await screen.findByRole("checkbox",{name:form.label})).closest("section")!;
+  await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
+  expect(await within(row).findByText("Generated")).toBeTruthy();
+  expect(within(row).queryByText(/View lab fields|DL-2099-01-001|Even Yang|File generated and registered/)).toBeNull();
  });
  it("preselects only absent ready files and submits reviewed tokens with no paths", async () => {
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()} />);
@@ -254,16 +301,14 @@ describe("project file review", () => {
   const initial = preview();
   initial.items.push(
     {...readyItem("test_status","Test Status"),status:"exists",default_action:"skip"},
-    {...readyItem("application_form","Application Form"),status:"exists",default_action:"skip",
-      application_fields:{"Lab Test Request Number":"DL-2099-01-001"}},
+    {...readyItem("application_form","Application Form"),status:"exists",default_action:"skip"},
   );
   previewMock.mockResolvedValueOnce(initial).mockResolvedValue({...initial,operation:replaced});
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()} />);
   const feedback = await screen.findByRole("checkbox",{name:"Customer Feedback Form",description:"Existing file"});
   const testStatus = screen.getByRole("checkbox",{name:"Test Status",description:"Existing file"});
   expect(screen.queryAllByText("Existing file",{exact:true}).filter(element => !element.hidden)).toHaveLength(0);
-  await userEvent.click(screen.getByText("View lab fields"));
-  expect(screen.getByText("DL-2099-01-001").closest("details")).toHaveProperty("open",true);
+  expect(screen.queryByText("View lab fields")).toBeNull();
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(feedback).toHaveProperty("checked",false);
   expect(testStatus).toHaveProperty("checked",false);
