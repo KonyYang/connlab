@@ -11,6 +11,7 @@ def desktop(monkeypatch):
     clock = [0.0]
     observed = SimpleNamespace(
         elapsed=clock,
+        native_snapshot=opener._visible_windows,
         launched=[],
         activated=[],
         handles_closed=[],
@@ -147,3 +148,42 @@ def test_waits_for_new_target_instead_of_raising_open_document_with_the_same_nam
     opener.open_associated_file(r"D:\different-project\report.pdf")
 
     assert desktop.activated == [20]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="The public entry points require a Windows workstation")
+@pytest.mark.parametrize(("extension", "caption", "expected_explorer", "selected"), [
+    (".zip", "QA archive.zip - File Explorer", True, [25]),
+    (".7z", "QA archive - File Explorer", True, [25]),
+    (".zip", "Downloads - File Explorer", True, []),
+    (".pdf", "QA archive.pdf - File Explorer", False, []),
+])
+def test_explorer_can_only_raise_the_associated_archive(desktop, monkeypatch, extension, caption, expected_explorer, selected):
+    import win32gui
+    import win32process
+
+    explorer = opener._Association(executable=r"c:\windows\explorer.exe", app_id="microsoft.windows.explorer")
+    explorer_pid = 20
+    desktop.identities[explorer_pid] = explorer
+    if expected_explorer:
+        desktop.association = explorer
+    if not selected:
+        desktop.launched_pid = explorer_pid
+
+    hwnd = 25
+
+    def enumerate_windows(visit, context):
+        if desktop.launched:
+            visit(hwnd, context)
+
+    monkeypatch.setattr(opener, "_visible_windows", desktop.native_snapshot)
+    monkeypatch.setattr(win32gui, "EnumWindows", enumerate_windows)
+    monkeypatch.setattr(win32gui, "IsWindowVisible", lambda _: True)
+    monkeypatch.setattr(win32gui, "GetWindow", lambda *_: 0)
+    monkeypatch.setattr(win32gui, "GetWindowLong", lambda *_: 0)
+    monkeypatch.setattr(win32gui, "GetClassName", lambda _: "CabinetWClass")
+    monkeypatch.setattr(win32gui, "GetWindowText", lambda _: caption)
+    monkeypatch.setattr(win32process, "GetWindowThreadProcessId", lambda _: (5, explorer_pid))
+
+    opener.open_associated_file(r"D:\Project\QA archive" + extension)
+
+    assert desktop.activated == selected
