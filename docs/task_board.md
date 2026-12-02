@@ -1115,7 +1115,7 @@
   "tasks": {
     "TASK_AUTO_PROJECT_FOLDER_LTR_20261202": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\auto-project-folder-ltr-20261202",
       "branch": "codex/auto-project-folder-ltr-20261202",
       "resources": [
@@ -1149,94 +1149,17 @@
         ],
         "activation_head": "e93b6770a6945a0091762b060fff212900e39bbd",
         "started_at": "2026-12-02T13:10:37.848235Z",
-        "updated_at": "2026-12-02T13:35:57.813180Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-02T13:44:21.758341Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_AUTO_PROJECT_FOLDER_LTR_20261202",
-          "subject": "b83ce72a9f3927188f483906adec54a06b81c6c5",
-          "summary": "Prepare the local project folder after successful New Project LTR registration, with protected existing files and explicit recovery.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_official_project_workspace.py",
-            "backend/application/basic_project_workspace_service.py",
-            "backend/application/new_project_completion_service.py",
-            "docs/PROJECT_CONTEXT.md",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/useBasicProjectWorkspace.test.tsx",
-            "frontend/src/features/project-workbench/useBasicProjectWorkspace.ts",
-            "tests/integration/test_basic_project_workspace_api.py",
-            "tests/integration/test_new_project_completion_api.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": [
-                "qa/frontend-tests-0761ba80.log",
-                "qa/frontend-build-0761ba80.log",
-                "qa/tested-application-byte-equivalence.log"
-              ],
-              "summary": "129 frontend tests and local browser verification build on byte-identical application"
-            },
-            {
-              "status": "passed",
-              "evidence": [
-                "qa/backend-tests-0761ba80.log",
-                "qa/baseline-old-shell-hook.log",
-                "qa/backend-legacy-open-recheck-b83ce72a.log"
-              ],
-              "summary": "Backend selected matrix of 68: 62 cases on byte-identical application and six repaired legacy Explorer test cases independently rerun against final subject"
-            },
-            {
-              "status": "passed",
-              "evidence": [
-                "qa/edge-intake-9zejqiej/browser-results.json",
-                "qa/edge-intake-9zejqiej/registered-ltr-proof.json"
-              ],
-              "summary": "Real Apply LTR Number in isolated Edge; automatic first preparation, no repeat on reopen, unknown same-name confirmation, existing manual file hash preservation, unavailable root retry and two interruption phases; unique registered LTR for each new sample"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Separate frontend and backend developers validated automatic preparation, explicit recovery, and the untouched file ownership boundaries.",
-              "subject": "b83ce72a9f3927188f483906adec54a06b81c6c5"
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "qa/验收记录.md",
-              "summary": "Independent backend and frontend regression checks and isolated Edge workflow at 1280 and 578 CSS pixels.",
-              "subject": "b83ce72a9f3927188f483906adec54a06b81c6c5"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Checked reserved scopes, exact Git ancestry and application bytes, and evidence before serial local integration.",
-              "subject": "b83ce72a9f3927188f483906adec54a06b81c6c5"
-            },
-            "planner": {
-              "status": "passed",
-              "evidence": "验收计划.md",
-              "summary": "Independent assessment identified the persisted LTR handoff, reuse of guarded folder operations, and relevant failure cases."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent review caught the generation control during partial recovery, verified the fix and exact final tests-only diff.",
-              "subject": "b83ce72a9f3927188f483906adec54a06b81c6c5"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b83ce72a9f3927188f483906adec54a06b81c6c5",
-            "primary_before": "9de12b440834b2af21ac67b60f30616fbb088a48",
-            "integrated_head": "4a65acda0ed0dba205105744846c7955e57bd843",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User requested quiet display for verified benign Application Form archive outcomes.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
