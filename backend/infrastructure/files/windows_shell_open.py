@@ -17,8 +17,9 @@ _MAX_WAIT_SECONDS = 5.0
 _POLL_SECONDS = 0.05
 # Leave time for launchers to hand off to a reused app and replace generic captions.
 _INITIAL_SETTLE_SECONDS = 0.35
-_EXCLUDED_CLASSES = {"progman", "workerw", "shell_traywnd", "shell_secondarytraywnd"}
-_EXPLORER_CLASSES = {"cabinetwclass", "explorewclass"}
+_EXCLUDED_CLASSES = {
+    "cabinetwclass", "explorewclass", "progman", "workerw", "shell_traywnd", "shell_secondarytraywnd",
+}
 
 
 @dataclass(frozen=True)
@@ -270,10 +271,6 @@ def _wait_for_document_window(path, target, before, handle, started) -> int | No
             )
             title = window.title.casefold()
             caption = 2 if full_name.search(title) else 1 if stem.search(title) else 0
-            if window.class_name.casefold() in _EXPLORER_CLASSES and not (app_match and caption):
-                # Explorer can be the default archive viewer. A Shell PID or a
-                # generic Explorer title is not evidence for the opened archive.
-                continue
             if changed and caption and (process_match or app_match):
                 ranked.append((30 + 2 * caption + process_match, window.hwnd))
             elif changed and caption == 2 and not has_association:
