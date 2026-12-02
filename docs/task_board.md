@@ -1103,7 +1103,51 @@
       "closed_at": "2026-12-02T05:02:08.658311Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\project-file-backup-timestamps-20261202",
+      "branch": "codex/project-file-backup-timestamps-20261202",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
+        "summary": "Use timestamped file backup batches and a single Open backup action",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Recoverable project-file backups, History folder opening and the existing generation dialog",
+        "scope_paths": [
+          "backend/api/routes_project_file_generation.py",
+          "backend/api/project_file_generation_composition.py",
+          "backend/application/project_file_generation_service.py",
+          "backend/infrastructure/files/recoverable_project_file_publisher.py",
+          "backend/infrastructure/files/project_file_generation_journal.py",
+          "backend/infrastructure/files/local_folder_open_gateway.py",
+          "backend/infrastructure/files/windows_shell_open.py",
+          "frontend/src/api/client.ts",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.css",
+          "frontend/src/features/project-workbench/useProjectFiles.ts",
+          "tests/unit/test_project_file_generation_service.py",
+          "tests/unit/test_project_file_generation_protocol.py",
+          "tests/unit/test_local_folder_open_gateway.py",
+          "tests/unit/test_windows_shell_open.py",
+          "tests/integration/test_project_file_generation_api.py",
+          "docs/architecture/project_file_generation.md"
+        ],
+        "risk_reasons": [
+          "Authoritative existing project files move during replacement; preserve durable receipts and no-overwrite guarantees."
+        ],
+        "activation_head": "0d9871543f6c671cfe138651c3b95795e5405de0",
+        "started_at": "2026-12-02T11:40:05.210328Z",
+        "updated_at": "2026-12-02T11:40:05.210328Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
