@@ -1085,7 +1085,40 @@
       "closed_at": "2026-12-01T23:45:38.170296Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_APPLICATION_FORM_FAILURES_ONLY_20261202": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\application-form-failures-only-20261202",
+      "branch": "codex/application-form-failures-only-20261202",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_APPLICATION_FORM_FAILURES_ONLY_20261202",
+        "summary": "Show actionable failed Application Form fields only",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Application Form write-back diagnostics, project-file API and row display, plus focused regressions",
+        "scope_paths": [
+          "backend/application/project_application_form_write_back_service.py",
+          "backend/application/project_file_generation_service.py",
+          "backend/application/project_file_generation_sources.py",
+          "backend/application/project_file_generation_types.py",
+          "frontend/src/api/client.ts",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+          "tests/unit/test_project_file_generation_service.py",
+          "tests/unit/test_project_file_generation_staging.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "f60de198cfbc220633eca5bb9ffca616c3e79ebf",
+        "started_at": "2026-12-02T00:13:25.592356Z",
+        "updated_at": "2026-12-02T00:13:25.592356Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
