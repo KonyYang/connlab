@@ -125,24 +125,24 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           generateButton.current?.focus();
         }}>Back to selection</button>
       </section> : null}
-      {(model.backupAvailable || model.backupError) && <div className="project-files-backup">
-        {model.backupAvailable && <button type="button" className="secondary-action" aria-disabled={model.openingBackup}
-          onClick={() => void model.openBackup()}>Open backup</button>}
-        {model.backupError && <p role="alert" className="project-files-status-error">{model.backupError}</p>}
-      </div>}
     </div>
-    <div className="project-management-dialog-actions">
-      <button ref={closeButton} type="button" className="secondary-action" onClick={onClose}>Close</button>
-      <button type="button" className="secondary-action" disabled={loading || busy || running} onClick={() => void model.refresh()}>Refresh files</button>
-      <button ref={generateButton} type="button" className="primary-action" disabled={locked || !selected.length} onClick={event => {
-        if (replacements.length && !confirmReplacement) {setConfirmReplacement(true); return;}
-        // The button stays under the pointer when it changes from generate to confirm.
-        if (confirmReplacement && event.detail > 1) {
-          replacementPanel.current?.focus();
-          return;
-        }
-        setConfirmReplacement(false); void model.submit(selections);
-      }}>{confirmReplacement ? "Confirm backup and generate" : "Generate selected files"}</button>
+    <div className="project-management-dialog-actions" role="group" aria-label="File generation actions">
+      {model.backupError && <p role="alert" className="project-files-backup-error project-files-status-error">{model.backupError}</p>}
+      {model.backupAvailable && <button type="button" className="secondary-action project-files-backup"
+        aria-disabled={model.openingBackup} onClick={() => void model.openBackup()}>Open backup</button>}
+      <div className="project-files-main-actions">
+        <button ref={closeButton} type="button" className="secondary-action" onClick={onClose}>Close</button>
+        <button type="button" className="secondary-action" disabled={loading || busy || running} onClick={() => void model.refresh()}>Refresh files</button>
+        <button ref={generateButton} type="button" className="primary-action" disabled={locked || !selected.length} onClick={event => {
+          if (replacements.length && !confirmReplacement) {setConfirmReplacement(true); return;}
+          // The button stays under the pointer when it changes from generate to confirm.
+          if (confirmReplacement && event.detail > 1) {
+            replacementPanel.current?.focus();
+            return;
+          }
+          setConfirmReplacement(false); void model.submit(selections);
+        }}>{confirmReplacement ? "Confirm backup and generate" : "Generate selected files"}</button>
+      </div>
     </div>
   </ProjectManagementDialog>;
 }

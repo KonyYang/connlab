@@ -101,10 +101,11 @@ describe("project file review", () => {
   render(<ProjectFilesDialog projectId="p1" initialPreview={{...preview(),operation:previous,backup_available:true}} onClose={vi.fn()}/>);
   const feedback = screen.getByRole("checkbox", {name:"Customer Feedback Form"});
   await userEvent.click(feedback);
-  const button = screen.getByRole("button", {name:"Open backup"});
+  const actions = screen.getByRole("group", {name:"File generation actions"});
+  const button = within(actions).getByRole("button", {name:"Open backup"});
   await userEvent.click(button);
   expect(openBackupMock).toHaveBeenLastCalledWith("p1",undefined);
-  expect(await screen.findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("Could not open the backup folder."));
+  expect(await within(actions).findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("Could not open the backup folder."));
   expect(feedback).toHaveProperty("checked",true);
   expect(screen.queryByText(/D:\/private|Technical details and warnings|Operation reference/)).toBeNull();
   await userEvent.click(button);
