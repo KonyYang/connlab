@@ -1118,31 +1118,29 @@
         "route": "full_chain",
         "scope": "Recoverable project-file backups, History folder opening and the existing generation dialog",
         "scope_paths": [
+          "backend/api/project_registry_access_guard.py",
           "backend/api/routes_project_file_generation.py",
-          "backend/api/project_file_generation_composition.py",
           "backend/application/project_file_generation_service.py",
-          "backend/infrastructure/files/recoverable_project_file_publisher.py",
-          "backend/infrastructure/files/project_file_generation_journal.py",
           "backend/infrastructure/files/local_folder_open_gateway.py",
+          "backend/infrastructure/files/project_file_generation_journal.py",
+          "backend/infrastructure/files/recoverable_project_file_publisher.py",
           "backend/infrastructure/files/windows_shell_open.py",
+          "docs/architecture/project_file_generation.md",
           "frontend/src/api/client.ts",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
           "frontend/src/features/project-workbench/ProjectFilesDialog.css",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
           "frontend/src/features/project-workbench/useProjectFiles.ts",
-          "tests/unit/test_project_file_generation_service.py",
-          "tests/unit/test_project_file_generation_protocol.py",
-          "tests/unit/test_local_folder_open_gateway.py",
-          "tests/unit/test_windows_shell_open.py",
           "tests/integration/test_project_file_generation_api.py",
-          "docs/architecture/project_file_generation.md"
+          "tests/unit/test_local_folder_open_gateway.py",
+          "tests/unit/test_project_file_generation_service.py"
         ],
         "risk_reasons": [
           "Authoritative existing project files move during replacement; preserve durable receipts and no-overwrite guarantees."
         ],
         "activation_head": "0d9871543f6c671cfe138651c3b95795e5405de0",
         "started_at": "2026-12-02T11:40:05.210328Z",
-        "updated_at": "2026-12-02T11:40:05.210328Z",
+        "updated_at": "2026-12-02T11:55:56.527204Z",
         "checkpoint": null,
         "report": null
       }
