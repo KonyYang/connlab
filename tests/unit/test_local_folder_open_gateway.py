@@ -4,6 +4,7 @@ from unittest.mock import Mock, call
 
 import pytest
 
+from backend.infrastructure.files import local_folder_open_gateway
 from backend.infrastructure.files.local_folder_open_gateway import LocalFolderOpenGateway
 
 
@@ -33,7 +34,6 @@ def test_local_folder_open_gateway_blocks_missing_directory(tmp_path: Path) -> N
 @pytest.fixture
 def desktop(monkeypatch: pytest.MonkeyPatch):
     import ctypes
-    import os
 
     win32gui = pytest.importorskip("win32gui")
     import win32api
@@ -53,18 +53,19 @@ def desktop(monkeypatch: pytest.MonkeyPatch):
     api.SetForegroundWindow.side_effect = activate
     api.GetClassName.side_effect = lambda hwnd: "OtherClass" if hwnd == 11 else "CabinetWClass"
     api.IsIconic.return_value = False
+    api.IsWindow.return_value = True
     api.GetCurrentThreadId.return_value = 1
     api.GetWindowThreadProcessId.side_effect = {100: (2, 200), 20: (3, 300)}.__getitem__
     for module, names in [
         (win32api, ["GetCurrentThreadId"]),
         (win32process, ["GetWindowThreadProcessId", "AttachThreadInput"]),
-        (win32gui, ["GetClassName", "GetForegroundWindow", "IsIconic", "ShowWindow",
-                    "BringWindowToTop", "SetForegroundWindow", "SetWindowPos"]),
+        (win32gui, ["GetClassName", "GetForegroundWindow", "IsIconic", "IsWindow",
+                    "BringWindowToTop", "SetForegroundWindow"]),
     ]:
         for name in names:
             monkeypatch.setattr(module, name, getattr(api, name))
     monkeypatch.setattr(ctypes.windll.user32, "ShowWindowAsync", api.ShowWindowAsync)
-    monkeypatch.setattr(os, "startfile", api.open)
+    monkeypatch.setattr(local_folder_open_gateway, "launch_shell_path", api.open)
     monkeypatch.setattr(win32com.client, "Dispatch", lambda _: SimpleNamespace(Windows=lambda: windows))
 
     def add_window(hwnd, path):
@@ -186,12 +187,15 @@ def test_library_opens_folder_and_associated_document(
     document.touch()
     alias = str(tmp_path / "FOLDER~1")
     monkeypatch.setattr(search_files, "shell_path", lambda path: alias if path == folder else str(path))
+    associate = Mock()
+    monkeypatch.setattr(search_files, "open_associated_file", associate)
     add_window(20, folder)
 
     search_files.open_document(folder)
     search_files.open_document(document)
 
-    assert api.open.call_args_list == [call(alias), call(str(document))]
+    api.open.assert_called_once_with(alias)
+    associate.assert_called_once_with(str(document), launch_path=str(document))
     api.SetForegroundWindow.assert_called_once_with(20)
 
 

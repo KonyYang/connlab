@@ -282,6 +282,18 @@ Do not use a dated snapshot as a substitute for the code.
   remain available after normal validation. Repeated identical backend confirmation preserves the
   record identity/version; changed fields or source/sample authority create a new immutable version.
 
+### Windows file and folder opens
+
+- User-initiated local file and directory opens use the shared Windows Shell launcher. Explorer finds
+  the verified folder path, and associated applications use evidence from the Shell launch and their
+  windows. Opening a containing folder resolves to the verified parent directory.
+- Restore and foreground only an identified target window. The existing open result stands if
+  Windows declines activation or the target cannot be identified. The shared code restores minimized
+  windows and verifies the resulting foreground handle without forcing a window size.
+- Basic Information keeps its isolated read-only Excel session and exact LTR cell navigation.
+  Once navigation succeeds, foreground the HWND of that Excel session. Browser downloads and
+  Office background processing retain their existing behavior.
+
 ### Report Workspace presentation
 
 - `Review and save` binds the selected Internal Report and matching customer projection to server

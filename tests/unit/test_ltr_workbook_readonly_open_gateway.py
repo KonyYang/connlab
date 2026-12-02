@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from backend.infrastructure.office import ltr_workbook_readonly_open_gateway
 from backend.infrastructure.office.ltr_workbook_readonly_open_gateway import (
     ExcelComLtrWorkbookReadonlyOpenGateway,
     LtrWorkbookReadonlyOpenError,
@@ -66,9 +67,11 @@ def test_open_workbook_readonly_uses_excel_open_keyword_shape() -> None:
     assert workbooks.kwargs["ReadOnly"] is True
 
 
-def test_open_at_cell_uses_isolated_readonly_instance_without_active_workbook_check(
+@pytest.mark.parametrize("activation_fails", [False, True])
+def test_open_at_cell_focuses_the_isolated_readonly_instance_after_navigation(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    activation_fails: bool,
 ) -> None:
     workbook_path = tmp_path / "LTR_updated.xlsx"
     workbook_path.write_text("placeholder", encoding="utf-8")
@@ -77,6 +80,17 @@ def test_open_at_cell_uses_isolated_readonly_instance_without_active_workbook_ch
     monkeypatch.setitem(sys.modules, "pythoncom", pythoncom)
     monkeypatch.setitem(sys.modules, "win32com", SimpleNamespace(client=win32_client))
     monkeypatch.setitem(sys.modules, "win32com.client", win32_client)
+
+    activated_windows = []
+
+    def activate(hwnd: int) -> bool:
+        assert win32_client.dispatched_excel.goto_cell == (3, 4)
+        activated_windows.append(hwnd)
+        if activation_fails:
+            raise OSError("Windows rejected foreground activation")
+        return True
+
+    monkeypatch.setattr(ltr_workbook_readonly_open_gateway, "activate_window_foreground", activate, raising=False)
 
     selected_cell = ExcelComLtrWorkbookReadonlyOpenGateway().open_at_cell(
         workbook_path=workbook_path,
@@ -102,6 +116,7 @@ def test_open_at_cell_uses_isolated_readonly_instance_without_active_workbook_ch
     assert worksheet.activated is True
     assert worksheet.selected_cell == (3, 4)
     assert excel.goto_cell == (3, 4)
+    assert activated_windows == [9001]
 
 
 class _RecordingWorkbooks:
@@ -142,6 +157,8 @@ class _FakeWin32ClientWithDispatch:
 
 
 class _FakeExcelForOpen:
+    Hwnd = 9001
+
     def __init__(self) -> None:
         self.Visible = False
         self.DisplayAlerts = False

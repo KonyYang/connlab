@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from backend.infrastructure.files.local_folder_open_gateway import open_explorer_folder
+from backend.infrastructure.files.windows_shell_open import open_associated_file
 
 from .material_paths import checked_material_path, display_path, material_io_path, shell_path
 
@@ -104,15 +105,14 @@ class SearchFiles:
 
 
 def open_document(path):
-    launcher = getattr(os, "startfile", None)
-    if launcher is None:
+    if os.name != "nt":
         raise ValueError("Opening files requires the local Windows workstation.")
     try:
         target = shell_path(path)
         if material_io_path(path).is_dir():
             open_explorer_folder(str(path), launch_path=target)
         else:
-            launcher(target)
+            open_associated_file(str(path), launch_path=target)
     except OSError as error:
         if getattr(error, "winerror", None) == 206:
             raise ValueError("Windows could not open this long path. Open its containing folder or copy the file to a shorter location.") from error

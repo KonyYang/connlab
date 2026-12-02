@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+
+from backend.infrastructure.files.windows_window_activation import activate_window_foreground
+
+
+logger = logging.getLogger(__name__)
 
 
 class LtrWorkbookReadonlyOpenError(RuntimeError):
@@ -53,6 +59,7 @@ class ExcelComLtrWorkbookReadonlyOpenGateway:
             cell = worksheet.Cells(row_number, column_number)
             cell.Select()
             excel.Goto(cell, True)
+            _show_excel_window(excel)
             return selected_cell
         except LtrWorkbookReadonlyOpenError:
             raise
@@ -64,6 +71,15 @@ class ExcelComLtrWorkbookReadonlyOpenGateway:
             ) from exc
         finally:
             pythoncom.CoUninitialize()
+
+
+def _show_excel_window(excel) -> None:
+    # Excel's own automation instance supplies the exact window after navigation.
+    try:
+        if not activate_window_foreground(int(excel.Hwnd)):
+            logger.debug("The read-only Excel window did not become the foreground window")
+    except Exception:
+        logger.debug("Could not bring the read-only Excel window forward", exc_info=True)
 
 
 def a1_address(*, row_number: int, column_number: int) -> str:
