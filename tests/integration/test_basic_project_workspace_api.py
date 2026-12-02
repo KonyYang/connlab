@@ -100,6 +100,119 @@ def test_basic_api_creates_and_opens_without_authorities_templates_and_preserves
         assert not any(folder.glob("*.xlsx"))
 
 
+
+@pytest.mark.parametrize("backfill", ["standalone", "archived_batch_chain"])
+def test_only_verified_application_form_archive_difference_is_quiet(tmp_path, backfill):
+    from hashlib import sha256
+
+    from backend.application.project_application_form_write_back_support import APPLICATION_FORM_OUTPUT_MODE
+    from backend.domain import ApplicationForm, ProjectOutputKind, ProjectOutputRecord, ProjectOutputSource, ProjectOutputStatus
+    from backend.infrastructure.files.basic_project_workspace_publisher import BasicProjectWorkspaceJournal
+    from backend.infrastructure.files.project_file_generation_journal import ProjectFileGenerationJournal
+
+    with prepared(tmp_path) as (client, sessions, _, _):
+        endpoint = "/api/projects/P1/official-workspace/basic"
+        original = tmp_path / "Original Request.docx"
+        original.write_bytes(b"registered original request")
+        original_sha = sha256(original.read_bytes()).hexdigest()
+        other_source = tmp_path / "Notes.xlsx"
+        other_source.write_bytes(b"original attached workbook")
+        with sessions() as session:
+            deps.ApplicationFormRepository(session).create(ApplicationForm(
+                "request", "P1", "E-3718", "H", "Alice",
+            ))
+            assets = deps.FileAssetRepository(session)
+            assets.create(FileAsset(
+                "selected", "P1", FileAssetType.APPLICATION_FORM, original,
+                original_name=original.name, source_role="selected_application_form", sha256=original_sha,
+            ))
+            assets.create(FileAsset("notes", "P1", FileAssetType.ATTACHMENT, other_source))
+            session.commit()
+
+        folder = Path(create(client)["official_project_folder_path"])
+        target = folder / "Submitted Material" / original.name
+        target.write_bytes(b"verified project copy")
+        target_sha = sha256(target.read_bytes()).hexdigest()
+        other_target = folder / "Submitted Material" / other_source.name
+        other_target.write_bytes(b"operator changed workbook")
+        form_warning = f"{target.name}: existing file differs; retained without replacement."
+        notes_warning = f"{other_target.name}: existing file differs; retained without replacement."
+        old_result = create(client, "existing-warning")
+        assert set(old_result["issues"]) == {form_warning, notes_warning}
+        basic = BasicProjectWorkspaceJournal(tmp_path / "data" / "basic_project_workspace")
+        journal = ProjectFileGenerationJournal(tmp_path / "data" / "project_file_generation")
+        previous = basic.read("P1")
+
+        def output(session, number, digest, context):
+            record = ProjectOutputRecord(
+                f"form-{number}", "P1", ProjectOutputKind.SECTION2_WRITE_BACK,
+                ProjectOutputStatus.CURRENT, ProjectOutputSource.SYSTEM_GENERATED,
+                f"2026-09-01T00:00:0{number}+00:00", f"2026-09-01T00:00:0{number}+00:00",
+                output_path=str(target), output_sha256=digest, source_context_signature=context,
+            )
+            deps.ProjectOutputRecordRepository(session).create(record)
+            return record
+
+        def batch(record, prior):
+            item = {
+                "key": "application_form", "target": str(target), "status": "completed",
+                "output_kind": ProjectOutputKind.SECTION2_WRITE_BACK.value, "outcome": "replaced",
+                "output_record_id": record.output_record_id,
+                "registration": {"source_context_signature": record.source_context_signature},
+            }
+            state = journal.create(
+                "P1", record.output_record_id, "signature", "workspace", [item],
+                workspace={"official": str(folder), "local": str(folder.parent)},
+            )
+            state["effects"]["application_form"] = {
+                "phase": "published", "target": str(target), "sha": record.output_sha256, "prior": prior,
+            }
+            state["status"] = "completed"
+            journal.save(state)
+
+        with sessions() as session:
+            if backfill == "standalone":
+                output(session, 1, target_sha,
+                       f"application-form:request@source:{original_sha}|confirmed|{APPLICATION_FORM_OUTPUT_MODE}")
+            else:
+                previous_sha = sha256(b"first verified project copy").hexdigest()
+                first = output(session, 1, previous_sha, "project-file-generation:application_form:one")
+                latest = output(session, 2, target_sha, "project-file-generation:application_form:two")
+                batch(first, original_sha)
+                batch(latest, previous_sha)
+                unrelated = journal.create("P1", "unrelated", "signature", "workspace", [])
+                unrelated["status"] = "completed"
+                journal.save(unrelated)
+            session.commit()
+
+        # The old receipt is rendered quietly without any preparation or journal rewrite.
+        preview = client.get(endpoint + "/preview")
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["material_issues"] == [notes_warning]
+        assert basic.read("P1") == previous
+        assert create(client, "reprepare")["issues"] == [notes_warning]
+        assert set(basic.read("P1")["issues"]) == {form_warning, notes_warning}
+
+        target.write_bytes(b"unregistered manual edit")
+        assert set(client.get(endpoint + "/preview").json()["material_issues"]) == {form_warning, notes_warning}
+        target.write_bytes(b"verified project copy")
+        original.write_bytes(b"changed original")
+        assert set(client.get(endpoint + "/preview").json()["material_issues"]) == {form_warning, notes_warning}
+        original.unlink()
+        assert set(client.get(endpoint + "/preview").json()["material_issues"]) == {form_warning, notes_warning}
+
+        original.write_bytes(b"registered original request")
+        with sessions() as session:
+            deps.FileAssetRepository(session).create(FileAsset(
+                "same-path-email", "P1", FileAssetType.ATTACHMENT, original,
+                original_name=original.name, source_role="email_source", sha256=original_sha,
+            ))
+            session.commit()
+        assert set(client.get(endpoint + "/preview").json()["material_issues"]) == {form_warning, notes_warning}
+        assert target.read_bytes() == b"verified project copy"
+        assert other_target.read_bytes() == b"operator changed workbook"
+
+
 def test_basic_api_rejects_automatic_create_for_previous_registration(tmp_path):
     with prepared(tmp_path) as (client, _, output, _):
         endpoint = "/api/projects/P1/official-workspace/basic"

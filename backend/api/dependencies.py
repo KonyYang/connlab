@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from datetime import date, datetime, timezone
 from functools import lru_cache, partial
+from itertools import islice
 from pathlib import Path
 from threading import RLock
 
@@ -1961,13 +1962,31 @@ def get_basic_project_workspace_service(
 ):
     from backend.application.basic_project_workspace_service import BasicProjectWorkspaceService
     from backend.api.project_folder_write_guard import require_report_delivery_clear
+    from backend.infrastructure.files.project_file_generation_journal import ProjectFileGenerationJournal
+
     materials = get_project_request_material_collection_service(session)
+    generation = ProjectFileGenerationJournal(settings.data_dir / "project_file_generation")
+
+    def application_receipts(project_id):
+        current = generation.read(project_id)
+        if current is not None:
+            yield current
+        history = generation.project_path(project_id) / "history"
+        for path in islice(history.glob("*.json"), 64):
+            archived = generation.read_archived(project_id, path.stem)
+            if archived is not None:
+                yield archived
+
     return BasicProjectWorkspaceService(
         projects=ProjectRepository(session), workspaces=_description_aware_workspace_repository(session, settings),
         ltrs=LtrRecordRepository(session),
         settings=_official_workspace_settings_from_registry(ExternalResourceRepository(session)),
         default_root=lambda: get_default_storage_locations(session, settings).ensure(ExternalResourceType.PROJECT_OUTPUT_ROOT),
         data_dir=settings.data_dir, collect_materials=materials.collect_available,
+        material_issue_view=partial(materials.visible_basic_issues,
+                                    list_forms=ApplicationFormRepository(session).list_by_project,
+                                    list_outputs=ProjectOutputRecordRepository(session).list_by_project,
+                                    file_receipts=application_receipts),
         commit=session.commit,
         check_other_writes=lambda project_id: (
             _require_project_files_clear(settings, project_id),

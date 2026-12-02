@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Sequence
 from uuid import uuid4
 
 from backend.application.official_project_workspace_service import OfficialWorkspaceRecord
+from backend.application.project_application_form_target_selection import selected_application_assets
+from backend.application.project_application_form_write_back_support import APPLICATION_FORM_OUTPUT_MODE
 from backend.application.project_request_material_collection_helpers import (
     application_form_authority_priority,
     canonical_path,
@@ -16,6 +19,7 @@ from backend.application.project_request_material_collection_helpers import (
     is_request_email,
     preview_status,
     role_priority,
+    safe_material_filename,
     same_content,
     target,
 )
@@ -38,7 +42,97 @@ from backend.application.project_request_material_collection_types import (
     RequestMaterialPreviewItem,
     SourceCandidate,
 )
-from backend.domain import FileAsset, FileAssetType
+from backend.domain import (
+    FileAsset,
+    FileAssetType,
+    ProjectOutputKind,
+    ProjectOutputRecord,
+    ProjectOutputSource,
+    ProjectOutputStatus,
+)
+
+_ARCHIVE_DIFFERENCE = ": existing file differs; retained without replacement."
+_BATCH_FORM_CONTEXT = "project-file-generation:application_form:"
+
+
+def _archive_asset_filename(asset: FileAsset) -> str:
+    return safe_material_filename(asset.original_name or asset.path.name, asset.asset_id)
+
+
+def _current_system_backfill(record: ProjectOutputRecord) -> bool:
+    return (record.status is ProjectOutputStatus.CURRENT
+            and record.source is ProjectOutputSource.SYSTEM_GENERATED
+            and bool(record.output_sha256 and record.source_context_signature))
+
+
+def _standalone_form_source(record: ProjectOutputRecord, form_id: str, source_sha: str) -> bool:
+    signature = record.source_context_signature or ""
+    return (signature.startswith(f"application-form:{form_id}@source:{source_sha}|")
+            and signature.endswith(f"|{APPLICATION_FORM_OUTPUT_MODE}"))
+
+
+def _verified_archive_backfill(
+    records: list[ProjectOutputRecord], form_id: str, source_sha: str, target_sha: str,
+    workspace: OfficialWorkspaceRecord, target: Path, file_receipts,
+) -> bool:
+    if not records:
+        return False
+    records.sort(key=lambda record: (record.created_at, record.output_record_id), reverse=True)
+    current = records[0]
+    if not _current_system_backfill(current) or current.output_sha256 != target_sha:
+        return False
+    if _standalone_form_source(current, form_id, source_sha):
+        return True
+    if not (current.source_context_signature or "").startswith(_BATCH_FORM_CONTEXT):
+        return False
+
+    batch_records = {record.output_record_id: record for record in records
+                     if _current_system_backfill(record)
+                     and (record.source_context_signature or "").startswith(_BATCH_FORM_CONTEXT)}
+    previous_hashes = {}
+    for receipt in file_receipts(workspace.project_id):
+        recorded_workspace = receipt["workspace"]
+        if (receipt["status"] != "completed" or receipt["project_id"] != workspace.project_id
+                or recorded_workspace.get("official") != str(workspace.official_folder_path)
+                or recorded_workspace.get("local") != str(workspace.local_workspace_path)):
+            continue
+        item = next((entry for entry in receipt["items"] if entry["key"] == "application_form"), {})
+        record_id = item.get("output_record_id")
+        record = batch_records.get(record_id) if isinstance(record_id, str) else None
+        effect = receipt["effects"].get("application_form", {})
+        registration = item.get("registration")
+        if (record is None or item.get("status") != "completed" or item.get("outcome") not in {"generated", "replaced"}
+                or item.get("output_kind") != ProjectOutputKind.SECTION2_WRITE_BACK.value
+                or item.get("target") != str(target) or not isinstance(registration, dict)
+                or registration.get("source_context_signature") != record.source_context_signature
+                or effect.get("phase") != "published" or effect.get("target") != str(target)
+                or effect.get("sha") != record.output_sha256):
+            continue
+        prior = effect.get("prior")
+        if not isinstance(prior, str) or len(prior) != 64 or any(char not in "0123456789abcdef" for char in prior):
+            continue
+        if record_id in previous_hashes and previous_hashes[record_id] != prior:
+            return False
+        previous_hashes[record_id] = prior
+
+    # A later backfill may update a previous form. Walk older recorded output hashes
+    # in order until the verified lineage reaches the selected original.
+    expected = target_sha
+    for record in records:
+        if record.output_sha256 != expected:
+            continue
+        if not _current_system_backfill(record):
+            return False
+        if _standalone_form_source(record, form_id, source_sha):
+            return True
+        prior = previous_hashes.get(record.output_record_id)
+        if prior is None:
+            return False
+        if prior == source_sha:
+            return True
+        expected = prior
+    return False
+
 
 
 class ProjectRequestMaterialCollectionService:
@@ -244,6 +338,67 @@ class ProjectRequestMaterialCollectionService:
             for asset in best_by_path.values()
         ]
 
+    def visible_basic_issues(
+        self, workspace: OfficialWorkspaceRecord, issues: list[str], *,
+        list_forms, list_outputs, file_receipts,
+    ) -> list[str]:
+        """Keep the saved archive audit, displaying only issues that still require attention."""
+        if not any(issue.endswith(_ARCHIVE_DIFFERENCE) for issue in issues):
+            return issues
+        project_id = workspace.project_id
+        assets = self._assets.list_by_project(project_id)
+        selected = selected_application_assets(assets)
+        if not selected:
+            return issues
+        original = selected[0]
+        priority = application_form_authority_priority(original.asset_type, original.source_role)
+        name = _archive_asset_filename(original)
+        if any((asset.path != original.path or _archive_asset_filename(asset) != name)
+               and application_form_authority_priority(asset.asset_type, asset.source_role) == priority
+               for asset in selected[1:]):
+            return issues
+        message = name + _ARCHIVE_DIFFERENCE
+        target_path = workspace.official_folder_path / "Submitted Material" / name
+        if (issues.count(message) != 1 or target_path.suffix.lower() not in {".doc", ".docx"}
+                or original.path == target_path):
+            return issues
+        # Basic collection chooses one record per path by role before classifying its destination.
+        original_key = canonical_path(original.path)
+        first_for_path = min((asset for asset in assets if canonical_path(asset.path) == original_key),
+                             key=lambda asset: role_priority(asset.source_role))
+        if (application_form_authority_priority(first_for_path.asset_type, first_for_path.source_role) > 1
+                or _archive_asset_filename(first_for_path) != name):
+            return issues
+        # Old issues store only a filename, so an E-mail copy or another material can be ambiguous.
+        for asset in assets:
+            is_email = (asset.source_role or "").casefold() == "email_source"
+            is_other_material = (canonical_path(asset.path) != original_key
+                                 and asset.asset_type in {FileAssetType.ATTACHMENT, FileAssetType.APPLICATION_FORM})
+            if (is_email or is_other_material) and _archive_asset_filename(asset).casefold() == name.casefold():
+                return issues
+
+        from backend.infrastructure.files.recoverable_output_publisher import file_hash, require_safe_output_path
+        try:
+            forms = list_forms(project_id)
+            if len(forms) != 1 or forms[0].project_id != project_id:
+                return issues
+            for path in (original.path, target_path):
+                require_safe_output_path(path)
+            source_sha = file_hash(original.path)
+            if not source_sha or (original.sha256 and original.sha256 != source_sha):
+                return issues
+            target_sha = file_hash(target_path)
+            records = [record for record in list_outputs(project_id)
+                       if record.project_id == project_id and record.output_kind is ProjectOutputKind.SECTION2_WRITE_BACK
+                       and record.output_path and Path(record.output_path) == target_path]
+            if target_sha and _verified_archive_backfill(records, forms[0].form_id, source_sha, target_sha,
+                                                       workspace, target_path, file_receipts):
+                return [issue for issue in issues if issue != message]
+        except (OSError, ValueError, LookupError):
+            # If proof is unavailable, retain the existing operator warning.
+            pass
+        return issues
+
     def collect_available(self, project_id, journal, state, verify_context):
         """Best-effort basic archive; no existing target is ever replaced.
 
@@ -295,7 +450,7 @@ class ProjectRequestMaterialCollectionService:
                 existing = file_hash(plan.target_path)
                 if existing is not None:
                     if existing != item.sha256:
-                        issues.append(f"{plan.target_path.name}: existing file differs; retained without replacement.")
+                        issues.append(plan.target_path.name + _ARCHIVE_DIFFERENCE)
                     continue
                 publisher.publish_file(publication_key, item.path, plan.target_path, None)
             except OSError as exc:
