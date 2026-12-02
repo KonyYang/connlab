@@ -1097,11 +1097,11 @@
   "tasks": {
     "TASK_GLOBAL_SHELL_FOREGROUND_20261202": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\global-shell-foreground-20261202",
       "branch": "codex/global-shell-foreground-20261202",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "7287b9101ef0f9c35de3d378dfdbd61ffdfe4223",
       "task": {
         "task_id": "TASK_GLOBAL_SHELL_FOREGROUND_20261202",
         "summary": "Foreground the actual target of user local Windows open actions",
@@ -1124,9 +1124,68 @@
         "risk_reasons": [],
         "activation_head": "8e482ea66e4bea31e398c6752b3306b7a6e1f147",
         "started_at": "2026-12-02T05:06:29.499952Z",
-        "updated_at": "2026-12-02T05:08:20.525720Z",
+        "updated_at": "2026-12-02T05:42:22.819134Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_GLOBAL_SHELL_FOREGROUND_20261202",
+          "subject": "688aaeb388415606ed1d6ff118ecf0a998ea5160",
+          "summary": "Centralize Windows Shell opens and bring only identified target windows to foreground while preserving validated paths and readonly Excel navigation.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/infrastructure/files/local_folder_open_gateway.py",
+            "backend/infrastructure/files/windows_shell_open.py",
+            "backend/infrastructure/files/windows_window_activation.py",
+            "backend/infrastructure/office/ltr_workbook_readonly_open_gateway.py",
+            "backend/infrastructure/project_library/search_files.py",
+            "docs/PROJECT_CONTEXT.md",
+            "tests/integration/test_library_long_paths.py",
+            "tests/unit/test_local_folder_open_gateway.py",
+            "tests/unit/test_ltr_workbook_readonly_open_gateway.py",
+            "tests/unit/test_windows_shell_open.py",
+            "tests/unit/test_windows_window_activation.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "Exact subject: 246 focused gateway, API and compatibility tests passed; one host-dependent symlink case skipped. Isolated frontend compiled; no API or frontend source changes.",
+              "evidence": "retained_archives/global-shell-foreground-20261202/pytest-final-688aaeb3.txt"
+            },
+            {
+              "status": "passed",
+              "summary": "22 actual desktop UI checks and 3 compatibility-only browser checks observed Win32 foreground identity and intended path/caption. Includes UNC, long directory including alias identity, repeated/minimized Word, both sync versions, Intake, and readonly Excel 2026!D3 with workbook SHA unchanged. Two requested file rejection checks kept Edge foreground.",
+              "evidence": "retained_archives/global-shell-foreground-20261202/foreground-acceptance.json"
+            },
+            {
+              "status": "passed",
+              "summary": "Baseline comparison for the same isolated 396-character DOCX shows identical Word read error on the prior system launcher and final launcher. The resolved long containing folder itself opens in Explorer and matches by filesystem identity.",
+              "evidence": "retained_archives/global-shell-foreground-20261202/验收记录.md"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and reviewed folder, associated file, and verified Excel window integration; tested launch, ambiguity, cleanup, long-path and readonly contracts."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent exact review for acb96cd3, whose tracked tree equals final subject, verified API, native dependencies, effective target matching, and symlink execution gap. Archive policy remains unchanged."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Isolated real Windows/Edge launch matrix and sampled office documents verified exact Win32 foreground changes and same unchanged Excel hash. Evidence names all supported frontend and harness-only routes."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "688aaeb388415606ed1d6ff118ecf0a998ea5160",
+            "primary_before": "f590d6a87156847cfdd8958535e77c960c724422",
+            "integrated_head": "7287b9101ef0f9c35de3d378dfdbd61ffdfe4223",
+            "recovered": false
+          }
+        }
       }
     }
   }
