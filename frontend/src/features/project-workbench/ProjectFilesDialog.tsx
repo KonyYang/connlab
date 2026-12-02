@@ -129,14 +129,14 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
         }}>Back to selection</button>
       </section> : null}
     </div>
-    <div className="project-management-dialog-actions" role="group" aria-label="File generation actions">
+    <div className="project-files-actions" role="group" aria-label="File generation actions">
       {model.backupError && <p role="alert" className="project-files-backup-error project-files-status-error">{model.backupError}</p>}
-      {model.backupAvailable && <button type="button" className="secondary-action project-files-backup"
+      {model.backupAvailable && <button type="button" className="ui-secondary-action project-files-backup"
         aria-disabled={model.openingBackup} onClick={() => void model.openBackup()}>Open backup</button>}
       <div className="project-files-main-actions">
-        <button ref={closeButton} type="button" className="secondary-action" onClick={onClose}>Close</button>
-        <button type="button" className="secondary-action" disabled={loading || busy || running} onClick={() => void model.refresh()}>{refreshFileListLabel}</button>
-        <button ref={generateButton} type="button" className="primary-action" disabled={locked || !selected.length} onClick={event => {
+        <button ref={closeButton} type="button" className="ui-secondary-action" onClick={onClose}>Close</button>
+        <button type="button" className="ui-secondary-action" disabled={loading || busy || running} onClick={() => void model.refresh()}>{refreshFileListLabel}</button>
+        <button ref={generateButton} type="button" className="ui-primary-action" disabled={locked || !selected.length} onClick={event => {
           if (replacements.length && !confirmReplacement) {setConfirmReplacement(true); return;}
           // The button stays under the pointer when it changes from generate to confirm.
           if (confirmReplacement && event.detail > 1) {

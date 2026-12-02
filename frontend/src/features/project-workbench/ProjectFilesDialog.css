@@ -24,8 +24,10 @@
   overscroll-behavior: contain;
   padding: 4px var(--files-gutter) 12px;
 }
-.project-files-dialog .project-management-dialog-actions {
-  flex-direction: row;
+.project-files-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
   padding: 10px var(--files-gutter);
@@ -53,12 +55,16 @@
   justify-content: flex-end;
   gap: inherit;
 }
-.project-files-dialog .project-management-dialog-actions .project-files-backup {
-  margin-inline-end: auto;
-  border-color: var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-ink);
+.project-files-actions .ui-primary-action:not(:disabled) {
+  background: var(--color-primary-strong);
+  border-color: var(--color-primary-strong);
+  color: var(--color-surface);
 }
+.project-files-actions .ui-primary-action:hover:not(:disabled) {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.project-files-backup { margin-inline-end: auto; }
 .project-files-backup[aria-disabled="true"] { cursor: progress; }
 .project-files-backup-error {
   flex-basis: 100%;
@@ -71,16 +77,15 @@
 .project-files-status-error { color: var(--color-danger); }
 .project-files-replacement { padding: 12px; border: 1px solid var(--color-border); border-radius: 10px; display: grid; gap: 8px; }
 .project-files-dialog ul { margin: 0; padding-left: 20px; }
-.project-files-dialog button:focus-visible, .project-files-dialog input:focus-visible, .project-files-dialog select:focus-visible { outline: 3px solid rgba(31, 102, 209, .3); outline-offset: 2px; }
+.project-files-body button:focus-visible, .project-files-dialog input:focus-visible, .project-files-dialog select:focus-visible { outline: 3px solid rgba(31, 102, 209, .3); outline-offset: 2px; }
 .runtime-console-folder-header-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .project-files-check-error { flex-basis: 100%; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .project-files-check-error [role="alert"] { min-width: 0; overflow-wrap: anywhere; color: var(--color-danger); }
 @media (max-width: 600px) {
   .project-files-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .runtime-console-folder-actions-header { flex-wrap: wrap; }
-  .project-files-dialog .project-management-dialog-actions button { padding-inline: 12px; }
+  .project-files-actions button { padding-inline: 12px; }
 }
 
 .runtime-console-folder-header-action:not(.is-primary) { background: var(--color-surface); border-color: var(--color-border); color: var(--color-ink); }
 .runtime-console-folder-header-action:not(.is-primary):hover:not(:disabled), .runtime-console-folder-header-action:not(.is-primary):focus-visible { background: var(--color-surface-muted); }
-.project-files-dialog .project-files-main-actions > button:first-child { background: var(--color-surface); color: var(--color-ink); }
