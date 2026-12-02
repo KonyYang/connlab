@@ -20,7 +20,7 @@ class ProjectFileGenerationJournal(GenerationJournal):
                  "request_signature": signature, "workspace_token": workspace_token,
                  "status": "queued", "outcome": None, "items": items,
                  "workspace": workspace or {}, "owner": owner,
-                 "effects": {}, "message": None, "warnings": []}
+                 "effects": {}, "message": None, "warnings": [], "backup_layout": "timestamp"}
         self.save(state)
         return state
 

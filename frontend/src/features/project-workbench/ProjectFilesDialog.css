@@ -45,6 +45,15 @@
 .project-files-lab-fields dd { margin: 0; overflow-wrap: anywhere; }
 .project-files-progress { display: grid; gap: 4px; }
 .project-files-progress > button { justify-self: start; }
+.project-files-backup { display: grid; gap: 4px; }
+.project-files-backup > button {
+  justify-self: start;
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.project-files-backup > button[aria-disabled="true"] { cursor: progress; }
+.project-files-backup > p { margin: 0; }
 .project-files-status-success { color: var(--color-success); }
 .project-files-status-warning { color: var(--color-warning); }
 .project-files-status-error { color: var(--color-danger); }

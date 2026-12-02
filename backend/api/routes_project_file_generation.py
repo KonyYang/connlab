@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api import dependencies as deps
+from backend.infrastructure.files.local_folder_open_gateway import open_explorer_folder
 
 
 def get_service():
@@ -29,6 +30,11 @@ class StartFilesRequest(BaseModel):
     items: list[FileChoice] = Field(min_length=1, max_length=8)
 
 
+class OpenBackupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+
+
 def _call(action):
     try:
         return action()
@@ -43,6 +49,16 @@ def _call(action):
 @router.get("")
 def preview(project_id: str, service=Depends(get_service)):
     return _call(lambda: service.preview(project_id))
+
+
+@router.post("/open-backup")
+def open_backup(project_id: str, request: OpenBackupRequest | None = None, service=Depends(get_service)):
+    history, selected = _call(lambda: service.backup_location(project_id, request.operation_id if request else None))
+    try:
+        open_explorer_folder(str(history), select=str(selected) if selected else None)
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(503, "Could not open project backups in Windows Explorer.") from exc
+    return {"status": "opened"}
 
 
 @router.post("/start", status_code=202)

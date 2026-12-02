@@ -68,9 +68,10 @@ def desktop(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(local_folder_open_gateway, "launch_shell_path", api.open)
     monkeypatch.setattr(win32com.client, "Dispatch", lambda _: SimpleNamespace(Windows=lambda: windows))
 
-    def add_window(hwnd, path):
+    def add_window(hwnd, path, *, selected_items=()):
         windows.append(SimpleNamespace(HWND=hwnd, Document=SimpleNamespace(
             Folder=SimpleNamespace(Self=SimpleNamespace(Path=str(path))),
+            SelectedItems=lambda: [SimpleNamespace(Path=str(item)) for item in selected_items],
         )))
 
     return api, add_window
@@ -292,3 +293,29 @@ def test_modern_windows_path_check_accepts_drive_and_share_anchors(
     open_explorer_folder(display)
 
     api.SetForegroundWindow.assert_called_once_with(20)
+
+
+def test_open_history_selects_child_and_activates_parent(tmp_path, monkeypatch, desktop):
+    from win32com.shell import shell
+
+    api, add_window = desktop
+    history = tmp_path / "History"
+    batch = history / "2026-12-02_14-30-25"
+    batch.mkdir(parents=True)
+    add_window(10, history)
+    add_window(20, history, selected_items=[batch])
+    parsed = [b"shell pidl"]
+    parse = Mock(return_value=(parsed, 0))
+    select = Mock()
+    monkeypatch.setattr(shell, "SHParseDisplayName", parse)
+    monkeypatch.setattr(shell, "SHOpenFolderAndSelectItems", select)
+
+    local_folder_open_gateway.open_explorer_folder(str(history), select=str(batch))
+    parse.assert_called_once_with(str(batch), 0)
+    select.assert_called_once_with(parsed, [], 0)
+    api.open.assert_not_called()
+    assert api.GetForegroundWindow() == 20
+
+    with pytest.raises(ValueError, match="direct child"):
+        local_folder_open_gateway.open_explorer_folder(str(history), select=str(tmp_path / "other"))
+    select.assert_called_once()

@@ -6,6 +6,7 @@ import logging
 import ntpath
 import os
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic, sleep
 
@@ -49,6 +50,22 @@ def launch_shell_path(path: str) -> None:
     _shell_execute(path, keep_process=False)
 
 
+def launch_shell_parent_with_selection(child: str) -> None:
+    """Open the item's containing folder and select the item in Explorer."""
+    if os.name != "nt":
+        raise RuntimeError("Open folder is only available on the local Windows workstation.")
+    import pywintypes
+    from win32com.shell import shell
+
+    try:
+        with _shell_apartment():
+            item, _ = shell.SHParseDisplayName(child, 0)
+            # No child PIDLs tells the Shell to select the given absolute PIDL.
+            shell.SHOpenFolderAndSelectItems(item, [], 0)
+    except (pywintypes.com_error, pywintypes.error) as exc:
+        raise OSError("Windows Explorer could not open the selected backup folder.") from exc
+
+
 def open_associated_file(path: str, *, launch_path: str | None = None) -> None:
     """Open a document and raise its associated window when Windows can identify it."""
     if os.name != "nt":
@@ -84,7 +101,6 @@ def open_associated_file(path: str, *, launch_path: str | None = None) -> None:
 def _shell_execute(path: str, *, keep_process: bool):
     from ctypes import WinError
 
-    import pythoncom
     import pywintypes
     import win32con
     from win32com.shell import shell, shellcon
@@ -94,6 +110,20 @@ def _shell_execute(path: str, *, keep_process: bool):
     flags = shellcon.SEE_MASK_FLAG_DDEWAIT | shellcon.SEE_MASK_FLAG_NO_UI
     if keep_process:
         flags |= shellcon.SEE_MASK_NOCLOSEPROCESS
+    try:
+        with _shell_apartment():
+            info = shell.ShellExecuteEx(fMask=flags, lpFile=path, nShow=win32con.SW_SHOWNORMAL)
+            return info.get("hProcess") or None
+    except pywintypes.error as exc:
+        # Existing gateways translate ordinary OSError, including long-path error 206.
+        raise WinError(exc.winerror) from exc
+
+
+@contextmanager
+def _shell_apartment():
+    import pythoncom
+    import pywintypes
+
     initialized = False
     try:
         try:
@@ -102,11 +132,7 @@ def _shell_execute(path: str, *, keep_process: bool):
         except pywintypes.com_error as exc:
             if exc.hresult != -2147417850:  # RPC_E_CHANGED_MODE: caller already owns another apartment.
                 raise
-        info = shell.ShellExecuteEx(fMask=flags, lpFile=path, nShow=win32con.SW_SHOWNORMAL)
-        return info.get("hProcess") or None
-    except pywintypes.error as exc:
-        # Existing gateways translate ordinary OSError, including long-path error 206.
-        raise WinError(exc.winerror) from exc
+        yield
     finally:
         if initialized:
             pythoncom.CoUninitialize()

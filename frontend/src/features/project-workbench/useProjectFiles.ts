@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { previewProjectFiles, startProjectFiles, getProjectFilesOperation, resumeProjectFilesOperation,
+import { previewProjectFiles, startProjectFiles, getProjectFilesOperation, resumeProjectFilesOperation, openProjectFileBackup,
   type ProjectFilesPreview, type ProjectFileOperation, type ProjectFileSelection } from "../../api/client";
 
 export function useProjectFiles(projectId: string, initialPreview?: ProjectFilesPreview) {
@@ -11,6 +11,10 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
   const [loading, setLoading] = useState(!reviewed);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openingBackup, setOpeningBackup] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const backupOpenPending = useRef(false);
+  const backupSelectionId = useRef<string | null>(null);
   const epoch = useRef(0);
   const project = useRef(projectId);
   if (project.current !== projectId) { project.current = projectId; epoch.current++; }
@@ -18,6 +22,31 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
   const changing = useRef(false);
   const request = useRef<{signature: string; id: string; previousOperation?: string} | null>(null);
   const active = (token: number) => mounted.current && token === epoch.current && project.current === projectId;
+  const currentPreview = preview?.project_id === projectId ? preview : null;
+  const currentOperation = operation?.project_id === projectId ? operation : null;
+  const backupAvailable = Boolean(currentPreview?.backup_available || currentOperation?.backup_available);
+
+  async function openBackup() {
+    if (!backupAvailable || backupOpenPending.current) return;
+    const token = epoch.current;
+    const selectionId = currentOperation?.backup_available && (
+      currentOperation.status !== "completed" || currentOperation.operation_id === receiptId
+      || currentOperation.operation_id === backupSelectionId.current
+    ) ? currentOperation.operation_id : undefined;
+    backupOpenPending.current = true;
+    setOpeningBackup(true);
+    setBackupError(null);
+    try {
+      await openProjectFileBackup(projectId, selectionId);
+    } catch {
+      if (active(token)) setBackupError("Could not open the backup folder. Check the local project folder and try again.");
+    } finally {
+      if (active(token)) {
+        backupOpenPending.current = false;
+        setOpeningBackup(false);
+      }
+    }
+  }
 
   function observe(next: ProjectFileOperation) {
     setOperation(next);
@@ -51,6 +80,8 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
   }
   useEffect(() => {
     mounted.current = true; changing.current = false; request.current = null;
+    backupOpenPending.current = false; backupSelectionId.current = null;
+    setOpeningBackup(false); setBackupError(null);
     setReceiptId(null); setNeedsFileCheck(false);
     setPreview(reviewed); setOperation(reviewed?.operation ?? null); setError(null); setBusy(false);
     if (reviewed) setLoading(false);
@@ -92,9 +123,14 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
     const signature = JSON.stringify({workspace_token: preview.workspace_token, items});
     if (request.current?.signature !== signature) request.current = {signature, id: crypto.randomUUID(), previousOperation: operation?.operation_id};
     changing.current = true; setBusy(true); setError(null); setReceiptId(null);
+    backupSelectionId.current = null;
     try {
       const next = await startProjectFiles(projectId, {request_id: request.current.id, workspace_token: preview.workspace_token, items});
-      if (active(token) && next.project_id === projectId) { observe(next); if (next.status === "completed") await refresh(next.operation_id); }
+      if (active(token) && next.project_id === projectId) {
+        backupSelectionId.current = next.operation_id;
+        observe(next);
+        if (next.status === "completed") await refresh(next.operation_id);
+      }
     } catch {
       if (active(token)) setError("Could not start this batch. Refresh to check saved progress and review the latest file conditions.");
     } finally { if (active(token)) { changing.current = false; setBusy(false); } }
@@ -113,11 +149,15 @@ export function useProjectFiles(projectId: string, initialPreview?: ProjectFiles
         return;
       }
       const next = await resumeProjectFilesOperation(projectId, id);
-      if (active(token) && next.project_id === projectId) {observe(next); if (next.status === "completed") await refresh(next.operation_id);}
+      if (active(token) && next.project_id === projectId) {
+        backupSelectionId.current = next.operation_id;
+        observe(next);
+        if (next.status === "completed") await refresh(next.operation_id);
+      }
     } catch {
       if (active(token)) setError("Could not resume saved progress. Close any open output documents and refresh to check again.");
     } finally { if (active(token)) { changing.current = false; setBusy(false); } }
   }
-  return {preview: preview?.project_id === projectId ? preview : null, receiptId, needsFileCheck,
-    operation: operation?.project_id === projectId ? operation : null, loading, busy, running, error, refresh, submit, resume};
+  return {preview: currentPreview, operation: currentOperation, receiptId, needsFileCheck,
+    loading, busy, running, error, refresh, submit, resume, backupAvailable, backupError, openingBackup, openBackup};
 }

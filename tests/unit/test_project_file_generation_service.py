@@ -90,6 +90,8 @@ def test_existing_targets_default_skip_even_when_source_unavailable(tmp_path):
     fn(*args)
     assert existing.read_bytes() == b"manual"
     assert components.calls == []
+    assert not (tmp_path / "History").exists()
+    assert service.preview("p1")["backup_available"] is False
 
 
 def test_published_but_unregistered_recovery_does_not_read_sources_or_regenerate(tmp_path):
@@ -408,3 +410,172 @@ def test_application_word_failure_survives_operation_read_and_other_files_genera
     assert rows["application_form"]["application_issues"] == [issue]
     assert "application_issues" not in rows["test_status"]
     assert not (tmp_path / "official" / "application_form.xlsx").exists()
+
+
+def test_replacements_keep_same_names_and_same_second_batches_without_overwrite(tmp_path, monkeypatch):
+    from backend.infrastructure.files import recoverable_project_file_publisher as publisher
+
+    stamp = "2026-12-02_14-30-25"
+    monkeypatch.setattr(publisher, "_backup_timestamp", lambda: stamp, raising=False)
+    service, components, queue = build(tmp_path)
+    existing = tmp_path / "History" / stamp
+    existing.mkdir(parents=True)
+    (existing / "keep.xlsx").write_bytes(b"existing history")
+    legacy = tmp_path / "History" / "Files" / "legacy-batch"
+    legacy.mkdir(parents=True)
+    (legacy / "keep.xlsx").write_bytes(b"legacy")
+
+    original_source = components.source
+    targets = {"test_status": tmp_path / "official" / "Same.xlsx",
+               "test_record": tmp_path / "official" / "Submitted" / "same.xlsx"}
+    targets["test_record"].parent.mkdir()
+    targets["test_status"].write_bytes(b"status original")
+    targets["test_record"].write_bytes(b"record original")
+    def source_with_same_names(project_id, key):
+        source = original_source(project_id, key)
+        return replace(source, target=targets[key]) if key in targets else source
+
+    components.source = source_with_same_names
+
+    preview = service.preview("p1")
+    selected = [dict(key=item["key"], source_token=item["source_token"], action="replace_with_backup")
+                for item in preview["items"] if item["key"] in targets]
+    operation = service.start("p1", {"request_id": "collision", "workspace_token": "trusted", "items": selected})
+    assert not (existing.parent / (stamp + "_02")).exists()
+    run, args = queue.pop()
+    run(*args)
+
+    batch = existing.parent / (stamp + "_02")
+    assert sorted(path.read_bytes() for path in batch.iterdir()) == [b"record original", b"status original"]
+    assert {path.name.casefold() for path in batch.iterdir()} == {"same.xlsx", "same_02.xlsx"}
+    assert (existing / "keep.xlsx").read_bytes() == b"existing history"
+    assert (legacy / "keep.xlsx").read_bytes() == b"legacy"
+    result = service.read("p1", operation["operation_id"])
+    assert result["status"] == "completed"
+    assert result["backup_available"] is True
+    assert service.preview("p1")["backup_available"] is True
+
+
+@pytest.mark.parametrize("interruption", ["locked_first_move", "moved_original", "moved_directory"])
+def test_timestamp_backup_reuses_saved_path_after_interruption(tmp_path, monkeypatch, interruption):
+    from backend.infrastructure.files import recoverable_project_file_publisher as publisher
+
+    stamp = "2026-12-02_14-30-25"
+    monkeypatch.setattr(publisher, "_backup_timestamp", lambda: stamp)
+    service, components, queue = build(tmp_path)
+    target = tmp_path / "official" / "test_status.xlsx"
+    target.write_bytes(b"operator original")
+    preview = service.preview("p1")
+    item = next(item for item in preview["items"] if item["key"] == "test_status")
+    operation = service.start("p1", {"request_id": "interrupted", "workspace_token": "trusted", "items": [
+        {"key": item["key"], "source_token": item["source_token"], "action": "replace_with_backup"}]})
+    batch = tmp_path / "History" / stamp
+    move = publisher._move_without_replace
+
+    def interrupt(source, destination):
+        if source == target and interruption == "locked_first_move":
+            raise PermissionError("fixture simulates a Word lock")
+        directory_publication = destination == batch
+        move(source, destination)
+        if (source == target and interruption == "moved_original"
+                or directory_publication and interruption == "moved_directory"):
+            raise RuntimeError("fixture stops the worker after the move")
+
+    monkeypatch.setattr(publisher, "_move_without_replace", interrupt)
+    run, args = queue.pop()
+    run(*args)
+    result = service.read("p1", operation["operation_id"])
+    assert result["status"] == "interrupted"
+    assert batch.is_dir() is (interruption == "moved_directory")
+    assert result["backup_available"] is (interruption == "moved_directory")
+    if interruption == "locked_first_move":
+        assert target.read_bytes() == b"operator original"
+
+    monkeypatch.setattr(publisher, "_move_without_replace", move)
+    monkeypatch.setattr(publisher, "_backup_timestamp", lambda: "2026-12-02_14-45-00")
+    restarted = ProjectFileGenerationService(journal=service.journal, shared=service.shared,
+        components=lambda: components, submit=lambda fn, *args: queue.append((fn, args)),
+        check_other_writes=lambda _: None, files=ProjectFilePublicationGateway())
+    restarted.resume("p1", operation["operation_id"])
+    run, args = queue.pop()
+    run(*args)
+    result = restarted.read("p1", operation["operation_id"])
+    assert result["status"] == "completed"
+    assert result["backup_available"] is True
+    assert list(batch.parent.iterdir()) == [batch]
+    assert (batch / target.name).read_bytes() == b"operator original"
+    assert target.read_bytes() == b"test_status"
+    assert components.calls == ["test_status"]
+    assert restarted.backup_location("p1", operation["operation_id"]) == (batch.parent, batch)
+
+
+@pytest.mark.parametrize("swap", ["replacement_before_archive", "target_parent_before_link", "stage_parent_before_link"])
+def test_replacement_revalidates_files_after_saving_intent(tmp_path, monkeypatch, swap):
+    service, _, queue = build(tmp_path)
+    target = tmp_path / "official" / "test_status.xlsx"
+    target.write_bytes(b"original file")
+    preview = service.preview("p1")
+    item = next(item for item in preview["items"] if item["key"] == "test_status")
+    operation = service.start("p1", {"request_id": swap, "workspace_token": "trusted", "items": [
+        {"key": item["key"], "source_token": item["source_token"], "action": "replace_with_backup"}]})
+    real_save = service.journal.save
+    triggered = False
+    retained_directory = tmp_path / "retained"
+    archive_race = swap == "replacement_before_archive"
+
+    def save_with_operator_change(state):
+        nonlocal triggered
+        real_save(state)
+        effect = state["effects"].get("test_status")
+        if triggered or not effect:
+            return
+        phase = "backup_intent" if archive_race else "publication_intent"
+        if effect["phase"] != phase:
+            return
+        triggered = True
+        if archive_race:
+            target.write_bytes(b"operator edit after intent")
+        else:
+            parent = target.parent if swap.startswith("target") else Path(effect["stage"]).parent
+            parent.rename(retained_directory)
+            parent.mkdir()
+            if swap.startswith("stage"):
+                (parent / target.name).write_bytes(b"unowned staged file")
+
+    monkeypatch.setattr(service.journal, "save", save_with_operator_change)
+    run, args = queue.pop()
+    run(*args)
+
+    assert triggered
+    result = service.read("p1", operation["operation_id"])
+    assert result["status"] == "interrupted"
+    history = tmp_path / "History"
+    if archive_race:
+        assert target.read_bytes() == b"operator edit after intent"
+        assert list(history.iterdir()) == []
+    else:
+        assert not target.exists()
+        backup = next(history.glob("*/test_status.xlsx"))
+        assert backup.read_bytes() == b"original file"
+        if swap.startswith("stage"):
+            assert (retained_directory / target.name).read_bytes() == b"test_status"
+
+
+def test_legacy_backup_operation_and_browsing_keep_files_in_place(tmp_path):
+    service, _, queue = build(tmp_path)
+    official = tmp_path / "official" / "test_status.xlsx"
+    official.write_bytes(b"older operator original")
+    preview = service.preview("p1")
+    item = next(item for item in preview["items"] if item["key"] == "test_status")
+    operation = service.start("p1", {"request_id": "prior-release", "workspace_token": "trusted", "items": [
+        {"key": item["key"], "source_token": item["source_token"], "action": "replace_with_backup"}]})
+    saved_by_prior_release = service.journal.read("p1")
+    saved_by_prior_release.pop("backup_layout")
+    service.journal.save(saved_by_prior_release)
+    run, args = queue.pop()
+    run(*args)
+    history = tmp_path / "History"
+    assert (history / "Files" / operation["operation_id"] / official.name).read_bytes() == b"older operator original"
+    assert service.read("p1", operation["operation_id"])["backup_available"] is True
+    assert service.preview("p1")["backup_available"] is True
+    assert service.backup_location("p1", operation["operation_id"]) == (history, None)

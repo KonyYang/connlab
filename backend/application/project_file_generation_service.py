@@ -59,14 +59,36 @@ class ProjectFileGenerationService:
                 except (ValueError, OSError, LookupError) as exc:
                     item["message"] = str(exc)
             items.append(item)
+        backup_available = False
+        if workspace:
+            try:
+                backup_available = self.files.history_with_backups(workspace) is not None
+            except (ValueError, OSError):
+                logger.warning("Project file backups are unavailable for project=%s", project_id, exc_info=True)
         state = self.journal.read(project_id)
         return {"project_id": project_id, "workspace_token": workspace["token"] if workspace else None,
-                "status": "blocked" if blockers else "ready", "items": items,
+                "status": "blocked" if blockers else "ready", "items": items, "backup_available": backup_available,
                 "blockers": blockers, "warnings": [], "operation": self._view(state) if state else None}
 
     def preview(self, project_id):
         with self._components() as component:
             return self._preview(project_id, component)
+
+    def backup_location(self, project_id, operation_id=None):
+        with self._components() as component:
+            workspace = component.workspace(project_id)
+        history = self.files.history_with_backups(workspace)
+        if history is None:
+            raise ValueError("No project file backups are available.")
+        if operation_id is None:
+            return history, None
+        state = self.journal.read(project_id)
+        if not state or state["operation_id"] != operation_id:
+            state = self.journal.read_archived(project_id, operation_id)
+        if not state or state["workspace_token"] != workspace["token"]:
+            return history, None
+        selected = self.files.operation_backup_directory(state)
+        return history, selected if selected is not None and selected.parent == history else None
 
     def start(self, project_id, request):
         request_id = request.get("request_id")
@@ -306,6 +328,7 @@ class ProjectFileGenerationService:
         return {"project_id": state["project_id"], "operation_id": state["operation_id"],
                 "status": state["status"], "outcome": state["outcome"], "items": items,
                 "message": state["message"], "warnings": state.get("warnings", []),
+                "backup_available": self.files.operation_backup_directory(state) is not None,
                 "can_resume": state["status"] in {"queued", "running", "interrupted"}, "summary": summary}
 
     def _view(self, state):

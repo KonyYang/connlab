@@ -33,6 +33,7 @@ _READ_ONLY_FOLDER_OPENS = {
     "/api/projects/{project_id}/folder/open-local",
     "/api/projects/{project_id}/folder/open-public",
     "/api/projects/{project_id}/folder/open-closed",
+    "/api/projects/{project_id}/project-folder/files/open-backup",
 }
 logger = logging.getLogger(__name__)
 

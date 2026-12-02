@@ -6175,6 +6175,7 @@ export type ProjectFileOperation = {
   status: "queued" | "running" | "interrupted" | "blocked" | "completed";
   outcome: "complete" | "partial" | null; can_resume: boolean;
   summary?: {generated: number; replaced: number; skipped: number; needs_input: number; failed: number};
+  backup_available?: boolean;
   message: string | null; warnings: string[];
   items: {key: ProjectFileKey; label: string; status: "pending" | "generating" | "published" | "completed" | "skipped" | "needs_input" | "failed";
     action: ProjectFileAction; outcome: "generated" | "replaced" | null; message: string | null;
@@ -6184,12 +6185,19 @@ export type ProjectFileOperation = {
 export type ProjectFilesPreview = {
   project_id: string; workspace_token: string; status: "ready" | "blocked";
   blockers: string[]; warnings: string[]; operation: ProjectFileOperation | null;
+  backup_available?: boolean;
   items: {key: ProjectFileKey; label: string; target_path: string | null; status: "ready" | "blocked" | "exists" | "not_applicable";
     application_issues?: ApplicationFormIssue[];
     default_action: "generate_missing" | "skip"; source_token: string | null; message: string | null; warnings: string[]}[];
 };
 export function previewProjectFiles(projectId: string): Promise<ProjectFilesPreview> {
   return requestJson(`/api/projects/${encodeURIComponent(projectId)}/project-folder/files`);
+}
+export function openProjectFileBackup(projectId: string, operationId?: string): Promise<{status: "opened"}> {
+  return requestJson("/api/projects/" + encodeURIComponent(projectId) + "/project-folder/files/open-backup", {
+    method: "POST",
+    body: JSON.stringify(operationId ? {operation_id: operationId} : {}),
+  });
 }
 export function startProjectFiles(projectId: string, request: {request_id: string; workspace_token: string; items: ProjectFileSelection[]}): Promise<ProjectFileOperation> {
   return requestJson(`/api/projects/${encodeURIComponent(projectId)}/project-folder/files/start`, {method: "POST", body: JSON.stringify(request)});
