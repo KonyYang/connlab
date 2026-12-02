@@ -1112,19 +1112,19 @@
           "backend/infrastructure/files/local_folder_open_gateway.py",
           "backend/infrastructure/files/windows_shell_open.py",
           "backend/infrastructure/files/windows_window_activation.py",
-          "backend/infrastructure/project_library/search_files.py",
           "backend/infrastructure/office/ltr_workbook_readonly_open_gateway.py",
+          "backend/infrastructure/project_library/search_files.py",
+          "docs/PROJECT_CONTEXT.md",
+          "tests/integration/test_library_long_paths.py",
           "tests/unit/test_local_folder_open_gateway.py",
-          "tests/unit/test_windows_shell_open.py",
-          "tests/unit/test_windows_window_activation.py",
           "tests/unit/test_ltr_workbook_readonly_open_gateway.py",
-          "tests/unit/test_project_library_search_files.py",
-          "docs/PROJECT_CONTEXT.md"
+          "tests/unit/test_windows_shell_open.py",
+          "tests/unit/test_windows_window_activation.py"
         ],
         "risk_reasons": [],
         "activation_head": "8e482ea66e4bea31e398c6752b3306b7a6e1f147",
         "started_at": "2026-12-02T05:06:29.499952Z",
-        "updated_at": "2026-12-02T05:06:29.499952Z",
+        "updated_at": "2026-12-02T05:08:20.525720Z",
         "checkpoint": null,
         "report": null
       }
