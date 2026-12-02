@@ -9,7 +9,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Callable
 
 from backend.application.project_folder_open_service import ProjectFolderOpenResult
-from backend.infrastructure.files.windows_shell_open import launch_shell_path
+from backend.infrastructure.files.windows_shell_open import launch_shell_path, launch_shell_parent_with_selection
 from backend.infrastructure.files.windows_window_activation import activate_window_foreground
 
 
@@ -56,18 +56,23 @@ class LocalFolderOpenGateway:
         )
 
 
-def open_explorer_folder(path: str, *, launch_path: str | None = None) -> None:
-    """Open a directory using its shell spelling and focus its displayed path."""
+def open_explorer_folder(path: str, *, launch_path: str | None = None, select: str | None = None) -> None:
+    """Open an Explorer folder, optionally selecting a direct child."""
     shell_path = launch_path if launch_path is not None else path
-    launch_shell_path(shell_path)
+    if select is None:
+        launch_shell_path(shell_path)
+    else:
+        if PureWindowsPath(select).parent != PureWindowsPath(path):
+            raise ValueError("Explorer selection must be a direct child of the opened folder.")
+        launch_shell_parent_with_selection(select)
     try:
-        _show_explorer_folder(path, shell_path)
+        _show_explorer_folder(path, shell_path, select=select)
     except Exception:
         # Once the shell accepts the launch, desktop/COM failures are best effort.
         logger.debug("Could not bring the opened Explorer folder forward", exc_info=True)
 
 
-def _show_explorer_folder(path: str, shell_path: str) -> None:
+def _show_explorer_folder(path: str, shell_path: str, *, select: str | None = None) -> None:
     import pythoncom
     import win32com.client
 
@@ -75,13 +80,14 @@ def _show_explorer_folder(path: str, shell_path: str) -> None:
     for candidate in (path, shell_path):
         absolute = candidate if ntpath.isabs(candidate) else ntpath.abspath(candidate)
         targets.add(_explorer_path_key(absolute))
+    selected_path = _explorer_path_key(select) if select is not None else None
     # HTTP workers initialize and release Shell.Application on their own thread.
     pythoncom.CoInitializeEx(pythoncom.COINIT_APARTMENTTHREADED)
     try:
         shell = win32com.client.Dispatch("Shell.Application")
         deadline = time.monotonic() + 3.0
         while True:
-            hwnd = _find_explorer_window(shell, targets)
+            hwnd = _find_explorer_window(shell, targets, selected_path)
             if hwnd is not None:
                 if not activate_window_foreground(hwnd):
                     logger.debug("Opened Explorer folder did not become the foreground window")
@@ -120,7 +126,7 @@ def _explorer_path_key(path: str) -> str:
     return str(PureWindowsPath(ntpath.normpath(name)))
 
 
-def _find_explorer_window(shell, targets: set[str]) -> int | None:
+def _find_explorer_window(shell, targets: set[str], selected_path: str | None = None) -> int | None:
     import pywintypes
     import win32gui
 
@@ -133,10 +139,15 @@ def _find_explorer_window(shell, targets: set[str]) -> int | None:
         except (AttributeError, pywintypes.com_error, win32gui.error):
             continue  # Explorer can close a window during enumeration.
         try:
-            path = window.Document.Folder.Self.Path
+            document = window.Document
+            path = document.Folder.Self.Path
+            normalized = _explorer_path_key(path) if path else None
+            if selected_path is not None and normalized in targets:
+                selected_items = [_explorer_path_key(item.Path) for item in document.SelectedItems()]
+                if selected_items != [selected_path]:
+                    normalized = None
         except (AttributeError, pywintypes.com_error):
-            path = None
-        normalized = _explorer_path_key(path) if path else None
+            normalized = None
         paths_by_window.setdefault(hwnd, set()).add(normalized)
 
     # Multiple tabs can expose the same top-level HWND. Raising it cannot select a tab.

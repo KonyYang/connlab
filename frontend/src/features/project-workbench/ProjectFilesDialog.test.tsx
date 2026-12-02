@@ -4,13 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectFilesDialog } from "./ProjectFilesDialog";
 import { ProjectFilesAction } from "./ProjectFilesAction";
-import { previewProjectFiles, startProjectFiles, getProjectFilesOperation, resumeProjectFilesOperation,
+import { previewProjectFiles, startProjectFiles, getProjectFilesOperation, resumeProjectFilesOperation, openProjectFileBackup,
   type ProjectFilesPreview, type ProjectFileOperation } from "../../api/client";
-vi.mock("../../api/client", () => ({previewProjectFiles: vi.fn(), startProjectFiles: vi.fn(), getProjectFilesOperation: vi.fn(), resumeProjectFilesOperation: vi.fn()}));
+vi.mock("../../api/client", () => ({previewProjectFiles: vi.fn(), startProjectFiles: vi.fn(), getProjectFilesOperation: vi.fn(), resumeProjectFilesOperation: vi.fn(), openProjectFileBackup: vi.fn()}));
 const previewMock = vi.mocked(previewProjectFiles);
 const startMock = vi.mocked(startProjectFiles);
 const getMock = vi.mocked(getProjectFilesOperation);
 const resumeMock = vi.mocked(resumeProjectFilesOperation);
+const openBackupMock = vi.mocked(openProjectFileBackup);
 function preview(): ProjectFilesPreview {
   return {project_id: "p1", workspace_token: "workspace-facts", status: "ready", blockers: [], warnings: [], operation: null, items: [
     {key: "fee_form", label: "Fee Form", target_path: "Fee/Fee.xlsx", status: "ready", default_action: "generate_missing", source_token: "fee-v1", message: null, warnings: []},
@@ -33,7 +34,7 @@ function readyItem(key: ProjectFilesPreview["items"][number]["key"], label: stri
   return {key, label, target_path:label + ".xlsx", status:"ready", default_action:"generate_missing",
     source_token:key + "-v1", message:null, warnings:[]};
 }
-beforeEach(() => { vi.resetAllMocks(); previewMock.mockResolvedValue(preview()); startMock.mockResolvedValue(operation()); getMock.mockResolvedValue(operation()); });
+beforeEach(() => { vi.resetAllMocks(); previewMock.mockResolvedValue(preview()); startMock.mockResolvedValue(operation()); getMock.mockResolvedValue(operation()); openBackupMock.mockResolvedValue({status:"opened"}); });
 afterEach(() => {cleanup(); vi.useRealTimers();});
 describe("checking files from the workbench", () => {
  it("shows the failure at the entry and retries with a fresh check before allowing any write", async () => {
@@ -83,6 +84,53 @@ describe("checking files from the workbench", () => {
 });
 
 describe("project file review", () => {
+ it("keeps file guidance and batch warnings without technical details or opening a reserved empty backup", () => {
+  const batch = operation({status:"interrupted",can_resume:true,backup_available:false,warnings:["Review the interrupted folder operation."],items:[
+    {key:"fee_form",label:"Fee Form",status:"generating",action:"replace_with_backup",outcome:null,message:"Close the workbook before resuming.",
+      target_path:"Fee/Fee.xlsx",backup_path:"History/2026-12-02_14-30-25/Fee.xlsx"},
+  ]});
+  render(<ProjectFilesDialog projectId="p1" initialPreview={{...preview(),operation:batch,backup_available:false}} onClose={vi.fn()}/>);
+  expect(screen.getByRole("checkbox", {name:"Fee Form",description:/Waiting for recovery.*Close the workbook/})).toBeTruthy();
+  expect(screen.getByText("Review the interrupted folder operation.")).toBeTruthy();
+  expect(screen.queryByText(/Technical details and warnings|Operation reference|2026-12-02/)).toBeNull();
+  expect(screen.queryByRole("button", {name:"Open backup"})).toBeNull();
+ });
+ it("opens History for existing backups and keeps the file choices when opening fails", async () => {
+  const previous = operation({status:"completed",backup_available:true});
+  openBackupMock.mockRejectedValueOnce(new Error("D:/private/workspace"));
+  render(<ProjectFilesDialog projectId="p1" initialPreview={{...preview(),operation:previous,backup_available:true}} onClose={vi.fn()}/>);
+  const feedback = screen.getByRole("checkbox", {name:"Customer Feedback Form"});
+  await userEvent.click(feedback);
+  const button = screen.getByRole("button", {name:"Open backup"});
+  await userEvent.click(button);
+  expect(openBackupMock).toHaveBeenLastCalledWith("p1",undefined);
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("Could not open the backup folder."));
+  expect(feedback).toHaveProperty("checked",true);
+  expect(screen.queryByText(/D:\/private|Technical details and warnings|Operation reference/)).toBeNull();
+  await userEvent.click(button);
+  expect(openBackupMock).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(feedback).toHaveProperty("checked",true);
+ });
+ it("selects the actual backup of a reopened interrupted batch without resuming", async () => {
+  const saved = operation({status:"interrupted",can_resume:true,backup_available:true});
+  render(<ProjectFilesDialog projectId="p1" initialPreview={{...preview(),operation:saved,backup_available:true}} onClose={vi.fn()}/>);
+  await userEvent.click(screen.getByRole("button",{name:"Open backup"}));
+  expect(openBackupMock).toHaveBeenLastCalledWith("p1",saved.operation_id);
+  expect(resumeMock).not.toHaveBeenCalled();
+  expect(screen.getByRole("button",{name:"Resume saved operation"})).toHaveProperty("disabled",false);
+ });
+ it("selects an interrupted batch's actual backup after resuming it in this dialog", async () => {
+  const saved = operation({status:"interrupted",can_resume:true,backup_available:false});
+  const resumed = {...saved, backup_available:true};
+  getMock.mockResolvedValue(saved);
+  resumeMock.mockResolvedValue(resumed);
+  render(<ProjectFilesDialog projectId="p1" initialPreview={{...preview(),operation:saved}} onClose={vi.fn()}/>);
+  expect(screen.queryByRole("button",{name:"Open backup"})).toBeNull();
+  await userEvent.click(screen.getByRole("button",{name:"Resume saved operation"}));
+  await userEvent.click(await screen.findByRole("button",{name:"Open backup"}));
+  expect(openBackupMock).toHaveBeenLastCalledWith("p1",saved.operation_id);
+ });
  it("shows refresh guidance only beside a file that needs a fix", async () => {
   const initial = preview();
   initial.items.push(
@@ -233,7 +281,7 @@ describe("project file review", () => {
   expect(within(row).getByText("No estimated date is confirmed.")).toBeTruthy();
   expect(within(row).getAllByText(/Refresh files/)).toHaveLength(1);
   expect(within(row).queryByText(/Expected value|Application Form needs project data|View lab fields/)).toBeNull();
-  expect(screen.getByRole("button",{name:"Generate selected files"})).toHaveProperty("disabled",false);
+  await waitFor(() => expect(screen.getByRole("button",{name:"Generate selected files"})).toHaveProperty("disabled",false));
  });
  it("shows only the failed Application Form field and its usable value after a partial batch", async () => {
   const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx"};
@@ -293,7 +341,7 @@ describe("project file review", () => {
   expect(screen.getByText("You can close this dialog. Generation continues in the background.")).toBeTruthy();
  });
  it("requires one batch confirmation before backup replacements and invalidates approval when selection changes", async () => {
-  const replaced = operation({status:"completed",outcome:"complete",items:[
+  const replaced = operation({status:"completed",outcome:"complete",backup_available:true,items:[
     {key:"customer_feedback_form",label:"Customer Feedback Form",status:"completed",action:"replace_with_backup",
       outcome:"replaced",target_path:"Feedback.docx",backup_path:"History/Feedback.docx",message:null},
   ]});
@@ -321,7 +369,7 @@ describe("project file review", () => {
   expect(document.activeElement).toBe(confirmation);
   expect(within(confirmation).getByText(/Customer Feedback Form.*Feedback\.docx/)).toBeTruthy();
   expect(within(confirmation).getByText(/Test Status.*Test Status\.xlsx/)).toBeTruthy();
-  expect(within(confirmation).getByText("History/Files")).toBeTruthy();
+  expect(within(confirmation).getByText("History")).toBeTruthy();
   expect(startMock).not.toHaveBeenCalled();
 
   await userEvent.click(within(confirmation).getByRole("button",{name:"Back to selection"}));
@@ -344,6 +392,8 @@ describe("project file review", () => {
   expect(startMock.mock.calls[0][1].items).toContainEqual({key:"test_status",source_token:"test_status-v1",action:"skip"});
   expect(await screen.findByText("1 replaced")).toBeTruthy();
   expect(screen.getByRole("checkbox",{name:"Customer Feedback Form",description:/Replaced with backup/i})).toBeTruthy();
+  await userEvent.click(screen.getByRole("button",{name:"Open backup"}));
+  expect(openBackupMock).toHaveBeenLastCalledWith("p1",replaced.operation_id);
  });
  it("invalidates file readiness if the latest preview cannot refresh", async () => {
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()} />);
@@ -452,8 +502,8 @@ describe("project file review", () => {
   expect(screen.queryByRole("dialog")).toBeNull(); expect(document.activeElement).toBe(trigger);
  });
  it("polls active work to a partial completion and reloads conditions without recovery", async () => {
-  const completed=operation({status:"completed",outcome:"partial",items:[
-   {key:"fee_form",label:"Fee Form",status:"completed",action:"generate_missing",outcome:"generated",message:null,target_path:"Fee/Fee.xlsx"},
+  const completed=operation({status:"completed",outcome:"partial",backup_available:true,items:[
+   {key:"fee_form",label:"Fee Form",status:"completed",action:"replace_with_backup",outcome:"replaced",message:null,target_path:"Fee/Fee.xlsx"},
    {key:"test_record",label:"Test Record",status:"failed",action:"generate_missing",outcome:null,message:"Close the output workbook and try again.",target_path:"Record.xlsx"}
   ]});
   previewMock.mockResolvedValueOnce({...preview(),operation:operation({status:"running"})});
@@ -463,10 +513,12 @@ describe("project file review", () => {
   refreshed.items[2] = {...refreshed.items[2],status:"ready",default_action:"generate_missing",source_token:"record-v2",message:null};
   previewMock.mockResolvedValue({...refreshed,workspace_token:"fresh-after-batch",operation:completed});
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()}/>);
-  await screen.findByText("1 generated · 1 failed",{}, {timeout:3000});
-  expect(screen.getByRole("checkbox",{name:"Fee Form",description:/Generated/i})).toBeTruthy();
+  await screen.findByText("1 replaced · 1 failed",{}, {timeout:3000});
+  expect(screen.getByRole("checkbox",{name:"Fee Form",description:/Replaced/i})).toBeTruthy();
   expect(screen.getByRole("checkbox",{name:"Test Record",description:/Failed.*Close the output workbook/i})).toBeTruthy();
   await waitFor(()=>expect(screen.getByRole("button",{name:"Generate selected files"})).toHaveProperty("disabled",false));
+  await userEvent.click(screen.getByRole("button",{name:"Open backup"}));
+  expect(openBackupMock).toHaveBeenLastCalledWith("p1",completed.operation_id);
   expect(resumeMock).not.toHaveBeenCalled();expect(startMock).not.toHaveBeenCalled();
  });
  it("ignores a late start response after selecting a different project", async () => {

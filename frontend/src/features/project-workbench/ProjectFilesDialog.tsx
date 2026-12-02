@@ -38,7 +38,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   const selections = (preview?.items ?? []).map(item => ({key: item.key, source_token: item.source_token, action: actions[item.key] ?? "skip" as ProjectFileAction}));
   const replacements = selections.filter(item => item.action === "replace_with_backup");
   const selected = selections.filter(item => item.action !== "skip");
-  const warnings = [...(preview?.warnings ?? []), ...(operation?.warnings ?? [])];
+  const warnings = [...new Set([...(preview?.warnings ?? []), ...(batch?.warnings ?? [])].map(safeMessage))];
   function change(key: ProjectFileKey, action: ProjectFileAction) {
     setActions(previous => ({...previous, [key]: action})); setConfirmReplacement(false);
   }
@@ -54,6 +54,9 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
         {recovering ? <button type="button" className="secondary-action" disabled={loading || model.needsFileCheck || busy || readonly || !batch.can_resume || batch.status !== "interrupted"} onClick={() => void model.resume()}>Resume saved operation</button> : null}
         {running ? <p>You can close this dialog. Generation continues in the background.</p> : null}
       </section> : null}
+      {warnings.length > 0 && <div className="project-files-progress project-files-status-warning" role="status">
+        {warnings.map(message => <p key={message}>{message}</p>)}
+      </div>}
       {preview ? <div className="project-files-list" aria-label="Project files">
         {preview.items.map(item => {
           const action = actions[item.key] ?? "skip";
@@ -116,18 +119,17 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
       {confirmReplacement ? <section ref={replacementPanel} tabIndex={-1} className="project-files-replacement" aria-label="Confirm replacements">
         <strong>Back up and replace {replacements.length} existing file{replacements.length === 1 ? "" : "s"}?</strong>
         <ul>{preview?.items.filter(item => replacements.some(selectedItem => selectedItem.key === item.key)).map(item => <li key={item.key}>{item.label} — {relativeLocation(item.target_path)}</li>)}</ul>
-        <p>Originals are backed up under <code>History/Files</code> in the local project workspace. Each run gets its own backup folder.</p>
+        <p>Originals are backed up in a dated folder under <code>History</code> in the local project workspace.</p>
         <button type="button" disabled={locked} onClick={() => {
           setConfirmReplacement(false);
           generateButton.current?.focus();
         }}>Back to selection</button>
       </section> : null}
-      {operation || warnings.length ? <details><summary>Technical details and warnings</summary>
-        {operation ? <p>Operation reference: {operation.operation_id}</p> : null}
-        <ul>{warnings.map((text, i) => <li key={i}>{safeMessage(text)}</li>)}
-          {operation?.items.filter(item => relativeLocation(item.backup_path ?? null)).map(item => <li key={`backup-${item.key}`}>{item.label} backup: {relativeLocation(item.backup_path ?? null)}</li>)}
-        </ul>
-      </details> : null}
+      {(model.backupAvailable || model.backupError) && <div className="project-files-backup">
+        {model.backupAvailable && <button type="button" className="secondary-action" aria-disabled={model.openingBackup}
+          onClick={() => void model.openBackup()}>Open backup</button>}
+        {model.backupError && <p role="alert" className="project-files-status-error">{model.backupError}</p>}
+      </div>}
     </div>
     <div className="project-management-dialog-actions">
       <button ref={closeButton} type="button" className="secondary-action" onClick={onClose}>Close</button>

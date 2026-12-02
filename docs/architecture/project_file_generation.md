@@ -5,10 +5,19 @@ The entry requires an existing registered phase-one workspace whose configured b
 identity, manifest, and directory identities still match. It never creates a project workspace,
 collects request materials, or changes public-drive naming, synchronization, submission, or reports.
 
-The API is `/api/projects/{project_id}/project-folder/files`: GET previews eight items, POST `/start`
-accepts an idempotent `request_id`, workspace token, and per-file token/action; GET
-`/operations/{operation_id}` observes progress and POST its `/resume` resumes explicitly. Requests
-cannot supply filesystem paths. Display target and backup paths are relative to the linked workspace.
+The project file API sits under `/api/projects/{project_id}/project-folder/files`. GET previews
+eight items and indicates whether the project has stored backups. POST `/start` accepts an
+idempotent `request_id`, workspace token, and per-file token and action. GET
+`/operations/{operation_id}` reports progress and confirms backup availability for that batch.
+POST `/operations/{operation_id}/resume` resumes explicitly. Target and backup paths in the
+response are relative to the linked workspace.
+
+The dialog exposes one **Open backup** button when the server confirms a backup exists. POST
+`/open-backup` opens the verified project's `History` folder. Explorer selects the verified
+backup folder for an active or interrupted batch, or for a batch whose completion this dialog
+observed. When the dialog only has a previously completed batch, Explorer opens `History` for
+browsing earlier and legacy backups. File conditions and outcomes remain on their individual rows.
+Requests can identify a batch by operation ID. The server resolves the folder.
 
 | File | Required confirmed inputs |
 | --- | --- |
@@ -37,12 +46,21 @@ current and historical receipts and rejects a different signature for the same r
 Before creating staging, the service saves the operation-owned directory intent. Staging lives under
 the configured workspace root's `.connlab-file-staging/<operation_id>/<key>`, outside the LTR business
 subtree and on the target volume. The publisher verifies file/directory identities, hashes, and
-hard-link support before archival. Its frozen receipt precedes target mutation. Explicit replacement
-atomically moves the reviewed file without replacement to
-`LTR/History/Files/<operation_id>/<filename>`, verifies and flushes that backup, then publishes the
-staged file using exclusive hard-link creation. It never deletes a final target to make room.
-History parents and all publication parents are identity checked. A racing unapproved file moved
-into History is retained and stops recovery; it is never removed or silently accepted.
+hard-link support before archival. Its frozen receipt precedes target mutation.
+
+Each new replacement batch freezes a directory such as `LTR/History/2026-12-02_14-30-25/` and
+the path for each archived file. Original file names stay intact unless a case-insensitive collision
+requires a numeric suffix before the extension. The first archive goes into a receipt-owned
+pending directory.
+The publisher verifies the old file's identity and bytes before moving that directory into
+`History`. A visible timestamp directory therefore contains an archived file when it first appears.
+Later replacements in the batch use that same verified directory. The publisher verifies and
+flushes the backup before publishing the staged file using exclusive hard-link creation.
+
+Recovery retains the frozen directory and per-file names across restarts. Existing
+`History/Files/<operation_id>/` backups stay at their original paths. Earlier unfinished receipts
+continue to use their original layout. History and publication parents are identity checked. If a racing
+unapproved file arrives during archival, the publisher retains it and stops for review.
 
 Recovery resolves frozen publication and registration effects before rereading current sources.
 Published outputs register from frozen lineage with existing `ProjectOutputRecord` rows and an
