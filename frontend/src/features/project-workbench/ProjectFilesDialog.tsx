@@ -4,6 +4,8 @@ import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryMan
 import { useProjectFiles } from "./useProjectFiles";
 import "./ProjectFilesDialog.css";
 
+const refreshFileListLabel = "Refresh file list";
+
 export function ProjectFilesDialog({projectId, initialPreview, readonly = false, onClose}: {
   projectId: string; initialPreview?: ProjectFilesPreview; readonly?: boolean; onClose: () => void;
 }) {
@@ -38,7 +40,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   const selections = (preview?.items ?? []).map(item => ({key: item.key, source_token: item.source_token, action: actions[item.key] ?? "skip" as ProjectFileAction}));
   const replacements = selections.filter(item => item.action === "replace_with_backup");
   const selected = selections.filter(item => item.action !== "skip");
-  const warnings = [...new Set([...(preview?.warnings ?? []), ...(batch?.warnings ?? [])].map(safeMessage))];
+  const warnings = [...new Set([...(preview?.warnings ?? []), ...(batch?.warnings ?? [])].map(fileListMessage))];
   function change(key: ProjectFileKey, action: ProjectFileAction) {
     setActions(previous => ({...previous, [key]: action})); setConfirmReplacement(false);
   }
@@ -47,10 +49,10 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
       {loading ? <p role="status">Checking files…</p> : null}
       {model.error ? <p role="alert">{model.error}</p> : null}
       {readonly ? <p role="alert">This project is read-only. File generation is unavailable.</p> : null}
-      {preview?.blockers.map((text, i) => <p role="alert" key={i}>{safeMessage(text)}</p>)}
+      {preview?.blockers.map((text, i) => <p role="alert" key={i}>{fileListMessage(text)}</p>)}
       {batch ? <section className="project-files-progress" aria-label="File generation progress" aria-live="polite">
         <strong>{running ? "Generating files…" : recovering ? "Saved operation needs recovery" : batchSummary(batch)}</strong>
-        {batch.message ? <p>{safeMessage(batch.message)}</p> : null}
+        {batch.message ? <p>{fileListMessage(batch.message)}</p> : null}
         {recovering ? <button type="button" className="secondary-action" disabled={loading || model.needsFileCheck || busy || readonly || !batch.can_resume || batch.status !== "interrupted"} onClick={() => void model.resume()}>Resume saved operation</button> : null}
         {running ? <p>You can close this dialog. Generation continues in the background.</p> : null}
       </section> : null}
@@ -71,17 +73,18 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const replacing = !unavailable && action === "replace_with_backup";
           const statusLabel = replacing ? "Back up and replace" : state.label;
           const tone = replacing ? "warning" : state.tone;
-          const applicationIssues = (result?.status === "failed" || result?.status === "needs_input"
+          const applicationIssues = ((result?.status === "failed" || result?.status === "needs_input"
             ? result.application_issues ?? item.application_issues
-            : !result ? item.application_issues : undefined) ?? [];
+            : !result ? item.application_issues : undefined) ?? [])
+            .map(issue => ({...issue, next_step: fileListMessage(issue.next_step)}));
           const hasApplicationIssues = applicationIssues.length > 0;
           const message = hasApplicationIssues ? undefined : state.message;
-          const guidance = !hasApplicationIssues && !canSelect && item.message ? safeMessage(item.message) : null;
+          const guidance = !hasApplicationIssues && !canSelect && item.message ? fileListMessage(item.message) : null;
           const needsInput = item.status !== "not_applicable" &&
             (!canSelect || result?.status === "needs_input");
           const showRefreshHint = preview.status === "ready" && !readonly && needsInput &&
             ![message, guidance, ...applicationIssues.map(issue => issue.next_step)]
-              .some(text => text && /\bRefresh files\b/i.test(text));
+              .some(text => text?.includes(refreshFileListLabel));
           const showState = Boolean(statusLabel || message || guidance || showRefreshHint || item.warnings.length || hasApplicationIssues);
           const existingDescriptionId = statusLabel ? undefined : `${stateId}-existing`;
           const descriptionIds = [existingDescriptionId, showState ? stateId : undefined].filter(Boolean).join(" ");
@@ -109,8 +112,8 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
                     </dd>
                   </div>)}
                 </dl>}
-                {showRefreshHint && <p>After correcting this, choose Refresh files.</p>}
-                {item.warnings.map((warning, index) => <p key={index}>{safeMessage(warning)}</p>)}
+                {showRefreshHint && <p>After correcting this, choose {refreshFileListLabel}.</p>}
+                {item.warnings.map((warning, index) => <p key={index}>{fileListMessage(warning)}</p>)}
               </div>
             </div>}
           </section>;
@@ -132,7 +135,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
         aria-disabled={model.openingBackup} onClick={() => void model.openBackup()}>Open backup</button>}
       <div className="project-files-main-actions">
         <button ref={closeButton} type="button" className="secondary-action" onClick={onClose}>Close</button>
-        <button type="button" className="secondary-action" disabled={loading || busy || running} onClick={() => void model.refresh()}>Refresh files</button>
+        <button type="button" className="secondary-action" disabled={loading || busy || running} onClick={() => void model.refresh()}>{refreshFileListLabel}</button>
         <button ref={generateButton} type="button" className="primary-action" disabled={locked || !selected.length} onClick={event => {
           if (replacements.length && !confirmReplacement) {setConfirmReplacement(true); return;}
           // The button stays under the pointer when it changes from generate to confirm.
@@ -149,6 +152,10 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
 function relativeLocation(value: string | null) {
   if (!value || /^[a-z]:|^[/\\]/i.test(value) || value.split(/[/\\]/).includes("..")) return null;
   return value;
+}
+function fileListMessage(value: string) {
+  // Preview messages and saved results can still refer to the old button label.
+  return safeMessage(value).replace(/\bchoose Refresh files\b/gi, `choose ${refreshFileListLabel}`);
 }
 export function safeMessage(value: string) {
   // Keep diagnostic identifiers, native stacks and local paths out of the operator guidance.
@@ -176,17 +183,17 @@ function fileState(item: ProjectFilesPreview["items"][number], selectable: boole
   }
   if (result?.status === "failed" || result?.status === "needs_input") {
     return {label: result.status === "failed" ? "Failed" : "Action needed", tone: result.status === "failed" ? "error" : "warning",
-      message: result.message ? safeMessage(result.message) : "Review the file requirements and refresh before trying again."};
+      message: result.message ? fileListMessage(result.message) : "Review the file requirements and refresh before trying again."};
   }
   if (result?.status === "published") {
     return {
       label: "Output saved; registration pending",
       tone: recovering ? "warning" : undefined,
-      message: recovering && result.message ? safeMessage(result.message) : undefined,
+      message: recovering && result.message ? fileListMessage(result.message) : undefined,
     };
   }
   if (result?.status === "pending" || result?.status === "generating") {
-    if (recovering) return {label: "Waiting for recovery", tone: "warning", message: result.message ? safeMessage(result.message) : undefined};
+    if (recovering) return {label: "Waiting for recovery", tone: "warning", message: result.message ? fileListMessage(result.message) : undefined};
     return {label: result.status === "pending" ? "Pending" : "Generating…"};
   }
   if (item.status === "not_applicable") return {label: "Not needed for this project"};
