@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
+    "task_id": "TASK_AUTO_PROJECT_FOLDER_LTR_20261202",
     "tier": "high_risk",
-    "subject": "c1cb761a9dfa6fea0455b91fd6d28cadd2bfe084",
-    "summary": "Use timestamped file backup batches and a single Open backup action",
+    "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
+    "summary": "Prepare the local project folder once after New Project LTR registration",
     "disposition": "completed",
-    "decision_ref": "User explicitly authorized local-only completion of the previous backup task and continuation of the LTR folder task.",
-    "closed_at": "2026-12-02T13:10:37.503387Z"
+    "decision_ref": "用户确认关闭 LTR 项目文件夹任务",
+    "closed_at": "2026-12-02T22:24:36.761735Z"
   },
   "retained_history": [
     {
@@ -1110,128 +1110,18 @@
       "disposition": "completed",
       "decision_ref": "User confirmed closing the global Windows foreground task. Keep implementation and isolated acceptance evidence locally.",
       "closed_at": "2026-12-02T07:23:23.193481Z"
+    },
+    {
+      "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
+      "tier": "high_risk",
+      "subject": "c1cb761a9dfa6fea0455b91fd6d28cadd2bfe084",
+      "summary": "Use timestamped file backup batches and a single Open backup action",
+      "disposition": "completed",
+      "decision_ref": "User explicitly authorized local-only completion of the previous backup task and continuation of the LTR folder task.",
+      "closed_at": "2026-12-02T13:10:37.503387Z"
     }
   ],
-  "tasks": {
-    "TASK_AUTO_PROJECT_FOLDER_LTR_20261202": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\auto-project-folder-ltr-20261202",
-      "branch": "codex/auto-project-folder-ltr-20261202",
-      "resources": [
-        "ltr-registration-handoff",
-        "project-workspace-filesystem"
-      ],
-      "integrated_head": "a76306be1601077dc956dc6d7b62b3e91accfe13",
-      "task": {
-        "task_id": "TASK_AUTO_PROJECT_FOLDER_LTR_20261202",
-        "summary": "Prepare the local project folder once after New Project LTR registration",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Durable new-LTR eligibility, safe reuse of basic folder preparation, conditional Workbench controls, and isolated verification",
-        "scope_paths": [
-          "backend/api/dependencies.py",
-          "backend/application/basic_project_workspace_service.py",
-          "backend/application/project_request_material_collection_service.py",
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-          "tests/integration/test_basic_project_workspace_api.py"
-        ],
-        "risk_reasons": [
-          "Adds an automatic write to the project workspace after formal LTR registration; use existing identity, collision and recovery protections."
-        ],
-        "activation_head": "e93b6770a6945a0091762b060fff212900e39bbd",
-        "started_at": "2026-12-02T13:10:37.848235Z",
-        "updated_at": "2026-12-02T14:02:33.580796Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_AUTO_PROJECT_FOLDER_LTR_20261202",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requested quiet display for verified benign Application Form archive outcomes.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_AUTO_PROJECT_FOLDER_LTR_20261202",
-          "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
-          "summary": "Hide verified Application Form archive differences and present actionable issues at Project folder.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/application/basic_project_workspace_service.py",
-            "backend/application/project_request_material_collection_service.py",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "tests/integration/test_basic_project_workspace_api.py"
-          ],
-          "validation": [
-            {
-              "summary": "26 backend archive and folder regression checks",
-              "status": "passed",
-              "evidence": "qa/archive-notice/backend.txt"
-            },
-            {
-              "summary": "113 frontend regression checks and a local frontend build",
-              "status": "passed",
-              "evidence": [
-                "qa/archive-notice/frontend.txt",
-                "qa/archive-notice/build.txt"
-              ]
-            },
-            {
-              "summary": "Independent isolated Edge at 1280 and 578, plus a read-only check of DL-2026-11-004",
-              "status": "passed",
-              "evidence": [
-                "qa/archive-notice/QA.md",
-                "qa/archive-notice/edge-yduivzuu/browser-results.json",
-                "qa/archive-notice/real-project-readonly.json"
-              ]
-            }
-          ],
-          "roles": {
-            "qa": {
-              "summary": "Ran backend and frontend checks and verified real browser behavior on isolated datasets.",
-              "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
-              "status": "passed",
-              "evidence": "qa/archive-notice/QA.md"
-            },
-            "reviewer": {
-              "summary": "Independently reviewed the exact candidate, including ambiguous provenance and read-only behavior.",
-              "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
-              "status": "passed"
-            },
-            "planner": {
-              "summary": "Independent assessment of evidence, expected backfill, and scope of legitimate warnings.",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Verified the reviewed candidate, ancestry, and seven authorized paths for local integration.",
-              "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "Implemented scoped service and UI behavior with regression protection.",
-              "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
-            "primary_before": "29fd24d5ee1373c774e5e752fb53aad6a04675fc",
-            "integrated_head": "a76306be1601077dc956dc6d7b62b3e91accfe13",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
