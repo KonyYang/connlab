@@ -281,7 +281,7 @@ describe("project file review", () => {
   expect(within(row).getByText("No estimated date is confirmed.")).toBeTruthy();
   expect(within(row).getAllByText(/Refresh files/)).toHaveLength(1);
   expect(within(row).queryByText(/Expected value|Application Form needs project data|View lab fields/)).toBeNull();
-  expect(screen.getByRole("button",{name:"Generate selected files"})).toHaveProperty("disabled",false);
+  await waitFor(() => expect(screen.getByRole("button",{name:"Generate selected files"})).toHaveProperty("disabled",false));
  });
  it("shows only the failed Application Form field and its usable value after a partial batch", async () => {
   const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx"};
