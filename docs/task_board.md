@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_GLOBAL_SHELL_FOREGROUND_20261202",
-    "tier": "standard",
-    "subject": "688aaeb388415606ed1d6ff118ecf0a998ea5160",
-    "summary": "Foreground the actual target of user local Windows open actions",
+    "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
+    "tier": "high_risk",
+    "subject": "c1cb761a9dfa6fea0455b91fd6d28cadd2bfe084",
+    "summary": "Use timestamped file backup batches and a single Open backup action",
     "disposition": "completed",
-    "decision_ref": "User confirmed closing the global Windows foreground task. Keep implementation and isolated acceptance evidence locally.",
-    "closed_at": "2026-12-02T07:23:23.193481Z"
+    "decision_ref": "User explicitly authorized local-only completion of the previous backup task and continuation of the LTR folder task.",
+    "closed_at": "2026-12-02T13:10:37.503387Z"
   },
   "retained_history": [
     {
@@ -1101,121 +1101,57 @@
       "disposition": "completed",
       "decision_ref": "User confirmed closure. Retain the implementation and isolated acceptance evidence locally without publication.",
       "closed_at": "2026-12-02T05:02:08.658311Z"
+    },
+    {
+      "task_id": "TASK_GLOBAL_SHELL_FOREGROUND_20261202",
+      "tier": "standard",
+      "subject": "688aaeb388415606ed1d6ff118ecf0a998ea5160",
+      "summary": "Foreground the actual target of user local Windows open actions",
+      "disposition": "completed",
+      "decision_ref": "User confirmed closing the global Windows foreground task. Keep implementation and isolated acceptance evidence locally.",
+      "closed_at": "2026-12-02T07:23:23.193481Z"
     }
   ],
   "tasks": {
-    "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202": {
+    "TASK_AUTO_PROJECT_FOLDER_LTR_20261202": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\project-file-backup-timestamps-20261202",
-      "branch": "codex/project-file-backup-timestamps-20261202",
-      "resources": [],
-      "integrated_head": "d27040d09c55ec30ecda02a7d572c3651d9ae3de",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\auto-project-folder-ltr-20261202",
+      "branch": "codex/auto-project-folder-ltr-20261202",
+      "resources": [
+        "ltr-registration-handoff",
+        "project-workspace-filesystem"
+      ],
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
-        "summary": "Use timestamped file backup batches and a single Open backup action",
+        "task_id": "TASK_AUTO_PROJECT_FOLDER_LTR_20261202",
+        "summary": "Prepare the local project folder once after New Project LTR registration",
         "tier": "high_risk",
         "route": "full_chain",
-        "scope": "Recoverable project-file backups, History folder opening and the existing generation dialog",
+        "scope": "Durable new-LTR eligibility, safe reuse of basic folder preparation, conditional Workbench controls, and isolated verification",
         "scope_paths": [
-          "backend/api/project_registry_access_guard.py",
-          "backend/api/routes_project_file_generation.py",
-          "backend/application/project_file_generation_service.py",
-          "backend/infrastructure/files/local_folder_open_gateway.py",
-          "backend/infrastructure/files/project_file_generation_journal.py",
-          "backend/infrastructure/files/recoverable_project_file_publisher.py",
-          "backend/infrastructure/files/windows_shell_open.py",
-          "docs/architecture/project_file_generation.md",
+          "backend/application/new_project_completion_service.py",
+          "backend/application/basic_project_workspace_service.py",
+          "backend/api/routes_official_project_workspace.py",
           "frontend/src/api/client.ts",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-          "frontend/src/features/project-workbench/useProjectFiles.ts",
-          "tests/integration/test_project_file_generation_api.py",
-          "tests/unit/test_local_folder_open_gateway.py",
-          "tests/unit/test_project_file_generation_service.py"
+          "frontend/src/features/project-workbench/useBasicProjectWorkspace.ts",
+          "frontend/src/features/project-workbench/useBasicProjectWorkspace.test.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+          "docs/PROJECT_CONTEXT.md",
+          "tests/integration/test_new_project_completion_api.py",
+          "tests/integration/test_basic_project_workspace_api.py",
+          "tests/unit/test_basic_project_workspace_service.py"
         ],
         "risk_reasons": [
-          "Authoritative existing project files move during replacement; preserve durable receipts and no-overwrite guarantees."
+          "Adds an automatic write to the project workspace after formal LTR registration; use existing identity, collision and recovery protections."
         ],
-        "activation_head": "0d9871543f6c671cfe138651c3b95795e5405de0",
-        "started_at": "2026-12-02T11:40:05.210328Z",
-        "updated_at": "2026-12-02T12:44:29.396608Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requested that the four Generate project files footer buttons match existing Workbench controls.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
-          "subject": "c1cb761a9dfa6fea0455b91fd6d28cadd2bfe084",
-          "summary": "Use shared Workbench button styling for the four fixed file-generation actions.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
-          ],
-          "validation": [
-            {
-              "evidence": [
-                "qa/footer-styles/frontend-tests-c1cb761a.log",
-                "qa/footer-styles/frontend-build-c1cb761a.log"
-              ],
-              "summary": "125 affected frontend tests and local validation build",
-              "status": "passed"
-            },
-            {
-              "evidence": "qa/footer-style/edge-readonly-9731dlpd/browser-results.json",
-              "summary": "Edge at 1280, 578, 375 and 320 CSS pixels confirms secondary visual match to Close project, primary contrast, keyboard focus, disabled mode, unchanged files, and responsive layout",
-              "status": "passed"
-            },
-            {
-              "evidence": "qa/refresh-label/finish-report-5d3afc09.json",
-              "summary": "Unchanged generation and refresh implementation; previous exact revision evidence retained",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "summary": "Uses the existing Workbench button classes and preserves the fixed action layout.",
-              "subject": "c1cb761a9dfa6fea0455b91fd6d28cadd2bfe084",
-              "status": "passed"
-            },
-            "planner": {
-              "summary": "Existing backup task scope plus the user-requested Workbench footer visual consistency.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Independent comparison against the real Close project dialog with visual and interaction checks at four widths.",
-              "subject": "c1cb761a9dfa6fea0455b91fd6d28cadd2bfe084",
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "Independent review verified CSS cascade scope and untouched workflow callbacks.",
-              "subject": "c1cb761a9dfa6fea0455b91fd6d28cadd2bfe084",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Checked exact revision scope and accepted independent UI evidence.",
-              "subject": "c1cb761a9dfa6fea0455b91fd6d28cadd2bfe084",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "c1cb761a9dfa6fea0455b91fd6d28cadd2bfe084",
-            "primary_before": "944afce7bce95aedfba802f9e5f07a18c999c11c",
-            "integrated_head": "d27040d09c55ec30ecda02a7d572c3651d9ae3de",
-            "recovered": false
-          }
-        }
+        "activation_head": "e93b6770a6945a0091762b060fff212900e39bbd",
+        "started_at": "2026-12-02T13:10:37.848235Z",
+        "updated_at": "2026-12-02T13:10:37.848235Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
