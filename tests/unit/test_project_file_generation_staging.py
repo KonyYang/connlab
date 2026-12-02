@@ -131,15 +131,24 @@ def test_missing_copy_does_not_recover_a_conflicting_archived_selection(tmp_path
     assert not target.exists()
 
 
-def test_manual_review_shows_lab_values_even_without_an_archived_word(tmp_path):
-    service, target, _ = application_service(tmp_path, selected=False)
-    target.unlink()
-    values = service.review_fields("P1")
-    assert len(values) == 6
-    assert values["Lab Test Request Number"] == "DL-001"
-    assert values["Estimated Completion Date"] == "20 Nov 2026"
+def test_application_reports_confirmed_input_gaps_by_field(tmp_path):
+    import pytest
+    service, target, calls = application_service(tmp_path)
+    basic = service._basic_information.get_latest_confirmed("P1")
+    basic.values["condition_of_samples_when_received"] = ""
+    basic.values["estimated_completion_date"] = "unconfirmed legacy date"
     service._project_schedule = None
-    assert not service.review_fields("P1")["Estimated Completion Date"]
+
+    with pytest.raises(ValueError) as exc:
+        service.prepare_staging("P1", path_guard=require_safe_output_path)
+
+    issues = {issue["field"]: issue for issue in exc.value.issues}
+    assert set(issues) == {"Estimated Completion Date", "Condition of Samples when Received"}
+    assert "Matrix Editor" in issues["Estimated Completion Date"]["next_step"]
+    assert "Basic Information" in issues["Condition of Samples when Received"]["next_step"]
+    assert all(not issue.get("expected_value") for issue in issues.values())
+    assert target.read_bytes() == b"original Word"
+    assert calls == []
 
 
 def test_partial_word_result_identifies_missing_field_and_never_returns_partial_file(tmp_path):
@@ -152,8 +161,13 @@ def test_partial_word_result_identifies_missing_field_and_never_returns_partial_
         ), warnings=()))
     stage = tmp_path / "stage"
     stage.mkdir()
-    with pytest.raises(ValueError, match="Date Lab Received Samples"):
+    with pytest.raises(ValueError, match="Date Lab Received Samples") as exc:
         service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
+    issue, = exc.value.issues
+    assert issue["field"] == "Date Lab Received Samples"
+    assert issue["expected_value"] == "10 Nov 2026"
+    assert "verify" in issue["reason"]
+    assert "Word" in issue["next_step"]
     assert not any(stage.iterdir())
     assert target.read_bytes() == b"original Word"
 
@@ -165,3 +179,29 @@ def test_proven_application_target_remains_available_without_basic_fill_authorit
     with pytest.raises(ValueError,match="Basic Information"):
         service.prepare_staging("P1",path_guard=require_safe_output_path)
     assert calls == []
+
+
+def test_word_reports_field_reason_without_echoing_unsafe_read_back(tmp_path):
+    import pytest
+    service, target, _ = application_service(tmp_path)
+    context = service.prepare_staging("P1", path_guard=require_safe_output_path)
+
+    def reject_value(path, fields):
+        raise ValueError(
+            "Application Form field read-back mismatch for project_leader: "
+            "expected 'Leader', got 'private Word content mentioning lab'"
+        )
+
+    service._office = SimpleNamespace(write_word_application_form_fields_with_owned_session=reject_value)
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    with pytest.raises(ValueError) as exc:
+        service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
+
+    issue, = exc.value.issues
+    assert issue["field"] == "Lab Personnel Assigned"
+    assert issue["expected_value"] == "Leader"
+    assert "retain" in issue["reason"]
+    assert "private Word content" not in repr(issue)
+    assert "private Word content" not in str(exc.value)
+    assert not list(stage.iterdir())

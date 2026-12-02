@@ -68,38 +68,47 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const replacing = !unavailable && action === "replace_with_backup";
           const statusLabel = replacing ? "Back up and replace" : state.label;
           const tone = replacing ? "warning" : state.tone;
-          const guidance = !canSelect && item.message ? safeMessage(item.message) : null;
+          const applicationIssues = (result?.status === "failed" || result?.status === "needs_input"
+            ? result.application_issues ?? item.application_issues
+            : !result ? item.application_issues : undefined) ?? [];
+          const hasApplicationIssues = applicationIssues.length > 0;
+          const message = hasApplicationIssues ? undefined : state.message;
+          const guidance = !hasApplicationIssues && !canSelect && item.message ? safeMessage(item.message) : null;
           const needsInput = item.status !== "not_applicable" &&
             (!canSelect || result?.status === "needs_input");
           const showRefreshHint = preview.status === "ready" && !readonly && needsInput &&
-            ![state.message, guidance].some(message => message && /\bRefresh files\b/i.test(message));
-          const showState = Boolean(statusLabel || state.message || guidance || showRefreshHint || item.warnings.length);
+            ![message, guidance, ...applicationIssues.map(issue => issue.next_step)]
+              .some(text => text && /\bRefresh files\b/i.test(text));
+          const showState = Boolean(statusLabel || message || guidance || showRefreshHint || item.warnings.length || hasApplicationIssues);
           const existingDescriptionId = statusLabel ? undefined : `${stateId}-existing`;
           const descriptionIds = [existingDescriptionId, showState ? stateId : undefined].filter(Boolean).join(" ");
-          const labFields = Object.entries(item.application_fields ?? {});
           return <section className="project-files-row" key={item.key}>
             <label className="project-files-choice"><input type="checkbox" aria-label={item.label} aria-describedby={descriptionIds} checked={action !== "skip" && !(locked && state.tone === "success")} disabled={unavailable}
               onChange={event => change(item.key, event.target.checked ? item.status === "exists" ? "replace_with_backup" : "generate_missing" : "skip")} />
               <span><strong>{item.label}</strong>{location ? <small>{location}</small> : null}</span>
               {existingDescriptionId && <span id={existingDescriptionId} hidden>Existing file</span>}
             </label>
-            {(showState || labFields.length > 0) && <div className="project-files-state">
-              {showState && <div id={stateId}>
+            {showState && <div className="project-files-state">
+              <div id={stateId}>
                 {statusLabel && <strong className={tone ? `project-files-status-${tone}` : undefined}>
                   {tone === "success" && <span aria-hidden="true">✓ </span>}
                   {statusLabel}
                 </strong>}
-                {state.message && <p>{state.message}</p>}
-                {guidance && guidance !== state.message && <p>{guidance}</p>}
+                {message && <p>{message}</p>}
+                {guidance && guidance !== message && <p>{guidance}</p>}
+                {hasApplicationIssues && <dl className="project-files-lab-fields">
+                  {applicationIssues.map(issue => <div key={issue.field}>
+                    <dt><strong>{issue.field}</strong></dt>
+                    <dd>
+                      <p>{issue.reason}</p>
+                      {issue.expected_value && <p>Expected value — {issue.expected_value}</p>}
+                      <p>{issue.next_step}</p>
+                    </dd>
+                  </div>)}
+                </dl>}
                 {showRefreshHint && <p>After correcting this, choose Refresh files.</p>}
                 {item.warnings.map((warning, index) => <p key={index}>{safeMessage(warning)}</p>)}
-              </div>}
-              {labFields.length > 0 && <details>
-                <summary>View lab fields</summary>
-                <dl className="project-files-lab-fields">{labFields.map(([label, value]) =>
-                  <div key={label}><dt>{label}</dt><dd>{value || (label === "Estimated Completion Date" ? "Confirm plan dates in Matrix Editor." : "Complete and confirm Basic Information.")}</dd></div>)}
-                </dl>
-              </details>}
+              </div>
             </div>}
           </section>;
         })}

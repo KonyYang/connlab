@@ -12,6 +12,7 @@ from backend.domain import ProjectOutputKind, ProjectOutputSource, ProjectOutput
 from backend.application.customer_feedback_template_discovery import CustomerFeedbackTemplateDiscoveryError, discover_customer_feedback_template
 from backend.application.test_record_template_resource import resolve_test_record_template_path
 from backend.domain import ExternalResourceType
+from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
 from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileSource
 
 
@@ -54,7 +55,7 @@ class ProjectFileGenerationSources:
         return {"token": token, "official": str(official), "local": str(local), "manifest": str(manifest),
                 "stage_parent": str(local.parent / ".connlab-file-staging")}
 
-    def source(self, project_id, key):
+    def source(self, project_id, key, *, raise_on_field_issue=False):
         definition = next((item for item in FILE_DEFINITIONS if item[0] == key), None)
         if definition is None:
             raise ValueError("Unsupported project file.")
@@ -72,11 +73,12 @@ class ProjectFileGenerationSources:
             return ProjectFileSource(key, label, target, token, kind, "ready", "Ready to generate.", warnings)
         except _RecordNotNeeded as exc:
             return ProjectFileSource(key, label, target, None, kind, "not_applicable", str(exc))
+        except ProjectApplicationFormFieldsError as exc:
+            if raise_on_field_issue:
+                raise
+            return ProjectFileSource(key, label, target, None, kind, "blocked", str(exc), application_issues=exc.issues)
         except (ValueError, LookupError, OSError, CustomerFeedbackTemplateDiscoveryError) as exc:
             return ProjectFileSource(key, label, target, None, kind, "blocked", str(exc))
-
-    def application_field_values(self, project_id):
-        return self.application.review_fields(project_id)
 
     def _target(self, project_id, key, record):
         root, dl = record.official_folder_path, record.dl_number
@@ -180,7 +182,7 @@ class ProjectFileGenerationSources:
         if (not stage_dir.is_absolute() or not stage_dir.is_relative_to(stage_parent)
                 or stage_dir == stage_parent or not self.files.is_dir(stage_dir) or not self.files.is_empty(stage_dir)):
             raise ValueError("Generation requires an empty owned operation staging directory.")
-        item = self.source(project_id, key)
+        item = self.source(project_id, key, raise_on_field_issue=True)
         if item.status != "ready" or item.target is None:
             raise ValueError(item.message)
         if target_name != item.target.name or Path(target_name).name != target_name:
@@ -207,7 +209,7 @@ class ProjectFileGenerationSources:
 
     def registration(self, project_id, key):
         """Freeze lineage before publication, independent of later source availability."""
-        item = self.source(project_id, key)
+        item = self.source(project_id, key, raise_on_field_issue=True)
         if item.status != "ready" or not item.source_token:
             raise ValueError(item.message)
         summary = self.outputs.get_status_summary(project_id)

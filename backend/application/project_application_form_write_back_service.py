@@ -5,7 +5,6 @@ from __future__ import annotations
 from backend.application.project_folder_generation_outcome import ProjectFolderOutputUnavailable
 
 import shutil
-import re
 from tempfile import TemporaryDirectory
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,6 +40,7 @@ from backend.application.project_application_form_write_back_support import (
 from backend.application.official_project_workspace_service import OfficialWorkspaceRecord
 from backend.application.project_output_record_service import RegisterProjectOutputCommand
 from backend.application.project_folder_required_forms_service import RequiredFormsFileGateway
+from backend.application.project_file_generation_types import ApplicationFieldIssue
 from backend.domain import (
     ApplicationForm,
     FileAsset,
@@ -62,6 +62,14 @@ _APPLICATION_FORM_REQUIRED_LABELS = {
     "sample_condition": "Condition of Samples when Received",
 }
 
+_APPLICATION_FORM_BASIC_LABELS = {
+    "lab": "Lab Performing",
+    "project_leader": "Project Leader",
+    "received_date": "Lab Received Samples",
+    "sample_condition": "Condition of Samples",
+}
+_WORD_FIELD_NEXT_STEP = "Open the original E-3718 in Word and fill this field in an editable copy."
+
 
 class ProjectApplicationFormWriteBackError(ValueError):
     """Raised when Project Folder application write-back cannot proceed."""
@@ -69,6 +77,14 @@ class ProjectApplicationFormWriteBackError(ValueError):
 
 class ProjectApplicationFormWriteBackNotFoundError(ProjectApplicationFormWriteBackError):
     """Raised when required project, workspace, form, or file data is missing."""
+
+
+class ProjectApplicationFormFieldsError(ProjectApplicationFormWriteBackError):
+    """Report failed fields without returning the values for the rest of the form."""
+
+    def __init__(self, message: str, issues: list[ApplicationFieldIssue]) -> None:
+        self.issues = tuple(issues)
+        super().__init__(f"{message}: " + ", ".join(issue["field"] for issue in issues) + ".")
 
 
 class ProjectStore(Protocol):
@@ -220,7 +236,7 @@ class ProjectApplicationFormWriteBackService:
         if source_sha and target is not None and target.suffix.lower() == ".docx":
             raise ProjectApplicationFormWriteBackError(
                 f"{target.name} differs from the registered request. Keep the edited copy. "
-                "Use View lab fields to check or complete it in Word.")
+                "Open the edited copy in Word to check or complete its laboratory section.")
         originals = selected_application_assets(assets)
         if len(originals) == 1:
             original = originals[0]
@@ -229,7 +245,8 @@ class ProjectApplicationFormWriteBackService:
             path_guard(destination)
             if destination.suffix.lower() != ".docx":
                 raise ProjectApplicationFormWriteBackError(
-                    f"The registered request ({name}) is not a .docx. Use View lab fields to fill a Word copy manually.")
+                    f"The registered request ({name}) is not a .docx. "
+                    "Open it in Word and complete the laboratory section in a copy.")
             if not destination.exists():
                 if (original.sha256 and original.path.suffix.lower() == ".docx"
                         and self._matches_archived_selection(project_id, original, name)):
@@ -242,7 +259,7 @@ class ProjectApplicationFormWriteBackService:
         reason = ("There is no Word request in this project's Submitted Material folder." if missing_copy else
                   "ConnLab cannot match the Word files in Submitted Material to this project's original request.")
         raise ProjectApplicationFormWriteBackError(
-            reason + " Open your original E-3718 in Word and use View lab fields to complete a copy.")
+            reason + " Open the original E-3718 in Word and complete the laboratory section in a copy.")
 
     def _matches_archived_selection(self, project_id, original, name):
         store = self._request_material_collections
@@ -258,20 +275,9 @@ class ProjectApplicationFormWriteBackService:
                     return False
         return True
 
-    def review_fields(self, project_id: str) -> dict[str, str]:
-        """Show the same six values even when the project has no verified Word file."""
-        basic = self._basic_information.get_latest_confirmed(project_id)
-        forms = self._forms.list_by_project(project_id)
-        schedule = self._project_schedule.get_latest_confirmed(project_id) if self._project_schedule else None
-        values = _lab_field_values(forms[0] if len(forms) == 1 else None, basic, schedule)
-        if schedule is None:
-            values["estimated_completion_date"] = ""
-        return {label: values[key] for key, label in _APPLICATION_FORM_REQUIRED_LABELS.items()}
-
     def prepare_staging(self, project_id: str, *, path_guard) -> dict:
         """Resolve proven archived input and confirmed fields without publication."""
-        project = self._projects.get(project_id)
-        if project is None:
+        if self._projects.get(project_id) is None:
             raise ProjectApplicationFormWriteBackNotFoundError("Existing project is required.")
         selected = self.staging_target(project_id, path_guard=path_guard)
         target, source_sha = selected["target"], selected["selected_source_sha256"]
@@ -280,13 +286,16 @@ class ProjectApplicationFormWriteBackService:
         if basic is None:
             raise ProjectApplicationFormWriteBackError("Confirm Basic Information before generating Application Form.")
         schedule = self._project_schedule.get_latest_confirmed(project_id) if self._project_schedule else None
+        fields = _lab_field_values(form, basic, schedule)
         if schedule is None:
-            raise ProjectApplicationFormWriteBackError(
-                "Check Date Lab Received Samples in Basic Information, then confirm the plan dates in Matrix Editor.")
+            fields["estimated_completion_date"] = ""
+        missing = [_missing_application_field(key) for key, value in fields.items() if not value]
+        if missing:
+            raise ProjectApplicationFormFieldsError("Complete the required Application Form fields", missing)
         context = source_context_signature(form, basic, source_sha256=source_sha)
         return {"target": target, "input": selected["input"], "source_sha256": selected["source_sha256"],
                 "context_signature": context + "|" + schedule.context_signature,
-                "fields": _fields(project, form, basic, schedule=schedule)}
+                "fields": fields}
 
     def generate_staged(self, context: dict, *, stage_dir: Path, target_name: str, path_guard) -> Path:
         """Write Word on a short working copy, then return only operation staging."""
@@ -309,18 +318,18 @@ class ProjectApplicationFormWriteBackService:
             try:
                 result = self._office.write_word_application_form_fields_with_owned_session(working, fields)
             except ValueError as exc:
-                for key, label in _APPLICATION_FORM_REQUIRED_LABELS.items():
-                    if re.search(rf"\b{key}\b", str(exc)) or (key == "ltr_number" and "header LTR" in str(exc)):
-                        raise ProjectApplicationFormWriteBackError(
-                            f"Word could not verify “{label}”. Check this field in the original E-3718, "
-                            "or use View lab fields to complete a copy manually.") from exc
-                raise
+                issue = _word_error_issue(str(exc), fields)
+                if issue is None:
+                    raise
+                raise ProjectApplicationFormFieldsError("Word could not fill the requested field", [issue]) from exc
             verified = {change.field_key: change.new_value for change in (*result.changed_fields, *result.unchanged_fields)}
-            missing = [label for key, label in _APPLICATION_FORM_REQUIRED_LABELS.items() if verified.get(key) != fields[key]]
+            missing = [
+                _word_field_issue(key, fields[key], "Word could not verify the value in this field.")
+                for key in _APPLICATION_FORM_REQUIRED_LABELS
+                if verified.get(key) != fields[key]
+            ]
             if missing:
-                raise ProjectApplicationFormWriteBackError(
-                    "Word could not verify these fields: " + ", ".join(missing)
-                    + ". Use View lab fields to check the original E-3718 before retrying.")
+                raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
             with working.open("rb") as source, output.open("xb") as destination:
                 shutil.copyfileobj(source, destination)
         return output
@@ -554,6 +563,59 @@ def _single_form(forms: list[ApplicationForm]) -> ApplicationForm:
             "Multiple requests are registered for this project. Check which original E-3718 applies before filling its laboratory section."
         )
     return forms[0]
+
+
+def _missing_application_field(key: str) -> ApplicationFieldIssue:
+    if key == "ltr_number":
+        return {
+            "field": _APPLICATION_FORM_REQUIRED_LABELS[key],
+            "reason": "The confirmed project information has no LTR number.",
+            "next_step": "Ask a lab administrator to verify the project's registered LTR, then choose Refresh files.",
+        }
+    if key == "estimated_completion_date":
+        return {
+            "field": _APPLICATION_FORM_REQUIRED_LABELS[key],
+            "reason": "The confirmed Matrix schedule has no usable estimated completion date.",
+            "next_step": "Check the plan dates in Matrix Editor, confirm the Matrix, then choose Refresh files.",
+        }
+    return {
+        "field": _APPLICATION_FORM_REQUIRED_LABELS[key],
+        "reason": "This value is missing from the confirmed project information.",
+        "next_step": f"Complete and confirm {_APPLICATION_FORM_BASIC_LABELS[key]} in Basic Information, then choose Refresh files.",
+    }
+
+
+def _word_error_issue(message: str, fields: dict[str, str]) -> ApplicationFieldIssue | None:
+    if message.startswith("Application Form header LTR "):
+        if "read-back mismatch:" in message:
+            reason = "Word did not retain the expected header value."
+        else:
+            reason = "Word could not locate or safely fill this field in the header."
+        return _word_field_issue("ltr_number", fields["ltr_number"], reason)
+    for key in _APPLICATION_FORM_REQUIRED_LABELS:
+        if message == f"Application Form field location not found: {key}":
+            reason = "Word could not locate this field in the request."
+        elif message.startswith(f"Application Form field read-back mismatch for {key}:"):
+            reason = "Word did not retain the expected value."
+        elif message.startswith(f"{key}: Word content control is locked."):
+            reason = "This field is locked in Word."
+        elif message.startswith(f"{key}: Dropdown value is not available:"):
+            reason = "The Word dropdown does not offer the expected value."
+        elif message.startswith(f"{key}: "):
+            reason = "The control for this field in Word did not accept the expected value."
+        else:
+            continue
+        return _word_field_issue(key, fields[key], reason)
+    return None
+
+
+def _word_field_issue(key: str, expected: str, reason: str) -> ApplicationFieldIssue:
+    return {
+        "field": _APPLICATION_FORM_REQUIRED_LABELS[key],
+        "reason": reason,
+        "expected_value": expected,
+        "next_step": _WORD_FIELD_NEXT_STEP,
+    }
 
 
 def _fields(

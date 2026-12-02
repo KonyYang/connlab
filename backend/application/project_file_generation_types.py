@@ -2,10 +2,18 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NotRequired, TypedDict
 
 
 class ProjectFileTargetLockedError(PermissionError):
     """A specific file operation is locked; its frozen effect remains recoverable."""
+
+
+class ApplicationFieldIssue(TypedDict):
+    field: str
+    reason: str
+    next_step: str
+    expected_value: NotRequired[str]
 
 
 FILE_DEFINITIONS = (
@@ -30,3 +38,4 @@ class ProjectFileSource:
     status: str
     message: str
     warnings: tuple[str, ...] = ()
+    application_issues: tuple[ApplicationFieldIssue, ...] = ()
