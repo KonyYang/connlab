@@ -223,7 +223,7 @@ class NewProjectCompletionService:
                 project_leader=_text(command.project_leader) or "",
                 requested_by=project.requestor,
                 requested_date=plan_date,
-                operator_note=_operator_note(command),
+                operator_note=_operator_note(command, project.project_id),
                 current_case_id=command.case_id,
                 duplicate_resolution=command.duplicate_resolution,
                 specified_ltr_workbook_preview_ack=(
@@ -333,10 +333,11 @@ class NewProjectCompletionService:
         except SpecifiedLtrWorkbookAuthorityPreviewError as exc:
             raise NewProjectCompletionError(str(exc)) from exc
 
-def _operator_note(command: CompleteNewProjectCommand) -> str:
-    """Build audit context for values that will later map to LTR.xls."""
+def _operator_note(command: CompleteNewProjectCommand, project_id: str) -> str:
+    """Record New Project setup and its local folder handoff with the LTR."""
     payload = {
         "source": "new_project_setup_confirmation",
+        "prepare_workspace_for": project_id,
         "test_item": _text(command.test_item),
         "sample_description": _text(command.sample_description),
         "location": _text(command.location),

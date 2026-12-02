@@ -496,7 +496,10 @@ Do not use a dated snapshot as a substitute for the code.
   confirmed name, while internal download artifacts retain unique task-owned paths.
 - If a CR fee row combines steps with different selected point counts, Matrix confirmation remains
   available, but that fee line requires human review rather than pricing from only the first step.
-- Workbench **Create folder** now creates/reuses a basic, registered-LTR project directory and
+- On first formal LTR registration from New Project, Workbench prepares the local project directory
+  once from the saved registration. Existing linked projects keep their directories. Workbench
+  exposes controls when preparation needs review, retry, or recovery, and keeps Generate files
+  separate. The basic folder operation creates/reuses a registered-LTR project directory and
   archives available request materials. It requires an editable project and an existing writable
   save root, but no confirmed Matrix/Fee/Basic Information or Office template. A linked directory is
   retained even if its description changes. Missing structural subfolders may be added; manual files
@@ -587,7 +590,7 @@ over a new pass-through layer. Introduce an adapter seam only when behavior actu
 - Test development and packaged path resolution when resources or configuration change.
 - Never overwrite an authoritative workbook or existing project folder without the explicit conflict
   and recovery policy authorized by the task.
-- Workbench `Create folder` creates a missing folder or asks for whole-folder `Backup and Rebuild`
+- The retained legacy folder-generation path creates a missing folder or asks for whole-folder `Backup and Rebuild`
   when a sole existing official folder has verified project ownership. It does not select an update
   mode by comparing old business files, offer in-place updates, or route through rename/rebind choices.
   Explicit confirmation shows the old archive source and fresh authority-derived target; Cancel writes
@@ -605,7 +608,7 @@ over a new pass-through layer. Introduce an adapter seam only when behavior actu
   Retained SQLite paths are rechecked against the configured workspace boundary and expected child
   layout before they are treated as completed; no path below any project workspace may be reused as
   a generation template.
-- Existing-folder creation offers only `Backup and Rebuild`, which moves
+- Rebuilding an existing folder in that legacy path offers only `Backup and Rebuild`, which moves
   the reviewed inner business folder to `LTR/History/Folders/<old name + timestamp>` before creating
   a fresh folder from the configured template and latest confirmed authorities; old business files
   and subfolders stay in History and are never copied into the replacement. The new folder name follows

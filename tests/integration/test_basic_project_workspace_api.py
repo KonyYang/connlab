@@ -1,6 +1,8 @@
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
+import json
 import runpy
 import shutil
 import pytest
@@ -11,7 +13,7 @@ from backend.domain import ExternalResource, ExternalResourceType, LtrRecord, Lt
 
 
 @contextmanager
-def prepared(tmp_path):
+def prepared(tmp_path, *, marked=False):
     fixture = runpy.run_path(str(Path(__file__).with_name("test_matrix_editor_session_api.py")))
     client, engine, sessions = fixture["_client"](tmp_path)
     try:
@@ -20,7 +22,14 @@ def prepared(tmp_path):
         output.mkdir()
         (public / "Open" / "2026").mkdir(parents=True)
         with sessions() as session:
-            deps.LtrRecordRepository(session).create(LtrRecord("ltr", "P1", "DL-2026-09-002A", LtrStatus.REGISTERED, registered_on=date(2026, 9, 1)))
+            notes = json.dumps({"operator_note": json.dumps({
+                "source": "new_project_setup_confirmation",
+                "prepare_workspace_for": "P1",
+            })}) if marked else None
+            deps.LtrRecordRepository(session).create(LtrRecord(
+                "ltr", "P1", "DL-2026-09-002A", LtrStatus.REGISTERED,
+                registered_on=date(2026, 9, 1), notes=notes,
+            ))
             resources = deps.ExternalResourceRepository(session)
             resources.upsert(ExternalResource("root", ExternalResourceType.PROJECT_OUTPUT_ROOT, output))
             resources.upsert(ExternalResource("public", ExternalResourceType.OFFICIAL_PUBLIC_DRIVE_ROOT, public))
@@ -42,7 +51,7 @@ def create(client, request_id="create"):
 
 def test_basic_api_creates_and_opens_without_authorities_templates_and_preserves_manual_files(tmp_path, monkeypatch):
     from backend.application.project_request_material_collection_service import ProjectRequestMaterialCollectionService
-    with prepared(tmp_path) as (client, sessions, output, _):
+    with prepared(tmp_path, marked=True) as (client, sessions, _, _):
         missing = tmp_path / "missing.pdf"
         source = tmp_path / "mail.msg"
         source.write_bytes(b"original mail")
@@ -60,7 +69,13 @@ def test_basic_api_creates_and_opens_without_authorities_templates_and_preserves
                 observed.append(record.official_folder_path)
             return original(self, project_id, *args)
         monkeypatch.setattr(ProjectRequestMaterialCollectionService, "collect_available", archive)
-        result = create(client)
+        endpoint = "/api/projects/P1/official-workspace/basic"
+        preview = client.get(endpoint + "/preview").json()
+        assert preview["status"] == "ready" and preview["auto_prepare"]
+        body = {"expected_context": preview["expected_context"], "request_id": "first-tab", "automatic": True}
+        created = client.post(endpoint + "/create", json=body)
+        assert created.status_code == 200, created.text
+        result = created.json()
         folder = Path(result["official_project_folder_path"])
         assert result["directory_available"] and result["status"] == "completed"
         assert observed == [folder]
@@ -68,8 +83,16 @@ def test_basic_api_creates_and_opens_without_authorities_templates_and_preserves
         assert any("missing.pdf" in item for item in result["issues"])
         manual = folder / "Test results" / "operator.xlsx"
         manual.write_bytes(b"manual result")
+        refreshed = client.get(endpoint + "/preview").json()
+        assert not refreshed["auto_prepare"]
+        assert refreshed["material_issues"] == result["issues"]
         missing.write_bytes(b"late material")
+        duplicate = client.post(endpoint + "/create", json={**body, "request_id": "second-tab"})
+        assert duplicate.status_code == 200 and duplicate.json() == result
+        assert observed == [folder]
+        assert not (folder / "Submitted Material" / "missing.pdf").exists()
         assert create(client, "retry")["official_project_folder_path"] == str(folder)
+        assert client.get(endpoint + "/preview").json()["material_issues"] == []
         assert (folder / "Submitted Material" / "missing.pdf").read_bytes() == b"late material"
         assert manual.read_bytes() == b"manual result"
         context = client.get("/api/projects/P1/public-folder-workflow/context").json()
@@ -77,16 +100,81 @@ def test_basic_api_creates_and_opens_without_authorities_templates_and_preserves
         assert not any(folder.glob("*.xlsx"))
 
 
+def test_basic_api_rejects_automatic_create_for_previous_registration(tmp_path):
+    with prepared(tmp_path) as (client, _, output, _):
+        endpoint = "/api/projects/P1/official-workspace/basic"
+        preview = client.get(endpoint + "/preview").json()
+        assert preview["status"] == "ready" and not preview["auto_prepare"]
+        denied = client.post(endpoint + "/create", json={
+            "expected_context": preview["expected_context"], "request_id": "old-ltr", "automatic": True,
+        })
+        assert denied.status_code == 409
+        assert not list(output.iterdir())
+        assert create(client)["directory_available"]
+
+
+def test_basic_api_refuses_automatic_create_after_the_ltr_changes_owner(tmp_path):
+    with prepared(tmp_path, marked=True) as (client, sessions, output, _):
+        endpoint = "/api/projects/P1/official-workspace/basic"
+        preview = client.get(endpoint + "/preview").json()
+        assert preview["auto_prepare"]
+        with sessions() as session:
+            ltrs = deps.LtrRecordRepository(session)
+            ltrs.update(replace(ltrs.get("ltr"), is_current_owner=False))
+            session.commit()
+        latest = client.get(endpoint + "/preview").json()
+        assert not latest["auto_prepare"]
+        denied = client.post(endpoint + "/create", json={
+            "expected_context": preview["expected_context"], "request_id": "old-tab", "automatic": True,
+        })
+        assert denied.status_code == 409
+        assert not list(output.iterdir())
+
+
+def test_interrupted_automatic_preparation_requires_the_same_owner_to_resume(tmp_path, monkeypatch):
+    from backend.infrastructure.files.basic_project_workspace_publisher import BasicProjectWorkspacePublisher
+    with prepared(tmp_path, marked=True) as (client, sessions, _, _):
+        endpoint = "/api/projects/P1/official-workspace/basic"
+        preview = client.get(endpoint + "/preview").json()
+        with monkeypatch.context() as patch:
+            def interrupted(*_):
+                raise OSError("manifest disconnected")
+            patch.setattr(BasicProjectWorkspacePublisher, "manifest", interrupted)
+            response = client.post(endpoint + "/create", json={
+                "expected_context": preview["expected_context"], "request_id": "interrupted", "automatic": True,
+            })
+            assert response.status_code == 409 and "manifest disconnected" in response.json()["detail"]
+        with sessions() as session:
+            ltrs = deps.LtrRecordRepository(session)
+            ltrs.update(replace(ltrs.get("ltr"), is_current_owner=False))
+            session.commit()
+        recovery = client.get(endpoint + "/preview").json()
+        assert "manifest disconnected" in recovery["blockers"]
+        folder = Path(preview["official_project_folder_path"])
+        manual = folder / "Test results" / "operator.xlsx"
+        manual.write_bytes(b"manual result")
+        response = client.post(endpoint + "/resume", json={"operation_id": recovery["operation_id"]})
+        assert response.status_code == 409 and "LTR ownership" in response.json()["detail"]
+        assert manual.read_bytes() == b"manual result"
+        assert not (folder.parent / ".connlab" / "manifest.json").exists()
+
+
 def test_basic_api_rejects_unknown_existing_without_confirmation(tmp_path):
-    with prepared(tmp_path) as (client, _, _, _):
+    with prepared(tmp_path, marked=True) as (client, _, _, _):
         endpoint = "/api/projects/P1/official-workspace/basic"
         preview = client.get(endpoint + "/preview").json()
         folder = Path(preview["official_project_folder_path"])
         folder.mkdir(parents=True)
         (folder / "colleague.txt").write_bytes(b"retain")
         preview = client.get(endpoint + "/preview").json()
+        assert preview["status"] == "review_required" and preview["auto_prepare"]
         body = {"expected_context": preview["expected_context"], "request_id": "confirmed"}
         assert client.post(endpoint + "/create", json=body).status_code == 409
+        assert client.post(endpoint + "/create", json={**body, "automatic": True}).status_code == 409
+        assert client.post(endpoint + "/create", json={
+            **body, "automatic": True, "confirm_existing": True,
+        }).status_code == 409
+        assert not (folder / "Photos").exists()
         body["confirm_existing"] = True
         assert client.post(endpoint + "/create", json=body).status_code == 200
         assert (folder / "colleague.txt").read_bytes() == b"retain"
@@ -94,21 +182,49 @@ def test_basic_api_rejects_unknown_existing_without_confirmation(tmp_path):
 
 def test_basic_pending_operation_blocks_legacy_writer_and_resumes_via_http(tmp_path, monkeypatch):
     from backend.infrastructure.files.basic_project_workspace_publisher import BasicProjectWorkspacePublisher
-    with prepared(tmp_path) as (client, sessions, _, _):
+    with prepared(tmp_path, marked=True) as (client, _, _, _):
         original = BasicProjectWorkspacePublisher.manifest
         monkeypatch.setattr(BasicProjectWorkspacePublisher, "manifest", lambda *_: (_ for _ in ()).throw(OSError("manifest disconnected")))
         endpoint = "/api/projects/P1/official-workspace/basic"
         preview = client.get(endpoint + "/preview").json()
-        response = client.post(endpoint + "/create", json={"expected_context": preview["expected_context"], "request_id": "interrupted"})
+        body = {"expected_context": preview["expected_context"], "request_id": "interrupted", "automatic": True}
+        response = client.post(endpoint + "/create", json=body)
         assert response.status_code == 409
         legacy = client.post("/api/projects/P1/official-workspace/create", json={})
         assert legacy.status_code == 409 and "basic" in legacy.json()["detail"].lower()
         monkeypatch.setattr(BasicProjectWorkspacePublisher, "manifest", original)
         recovery = client.get(endpoint + "/preview").json()
-        assert recovery["status"] == "recovery_required"
+        assert recovery["status"] == "recovery_required" and not recovery["auto_prepare"]
+        duplicate = client.post(endpoint + "/create", json={**body, "request_id": "retry-from-another-tab"})
+        assert duplicate.status_code == 200
+        assert duplicate.json()["operation_id"] == recovery["operation_id"]
+        assert not duplicate.json()["directory_available"]
+        folder = Path(preview["official_project_folder_path"])
+        manual = folder / "Test results" / "operator.xlsx"
+        manual.write_bytes(b"manual result added during interruption")
         resumed = client.post(endpoint + "/resume", json={"operation_id": recovery["operation_id"]})
+        assert manual.read_bytes() == b"manual result added during interruption"
         assert resumed.status_code == 200, resumed.text
         assert resumed.json()["directory_available"]
+
+
+def test_unexpected_automatic_failure_does_not_expose_diagnostic_text(tmp_path, monkeypatch):
+    from backend.infrastructure.files.basic_project_workspace_publisher import BasicProjectWorkspacePublisher
+    with prepared(tmp_path, marked=True) as (client, _, _, _):
+        endpoint = "/api/projects/P1/official-workspace/basic"
+        preview = client.get(endpoint + "/preview").json()
+        body = {"expected_context": preview["expected_context"], "request_id": "unexpected", "automatic": True}
+        def fail(*_):
+            raise RuntimeError("PRIVATE_TEST_DIAGNOSTIC")
+        monkeypatch.setattr(BasicProjectWorkspacePublisher, "manifest", fail)
+        with pytest.raises(RuntimeError, match="PRIVATE_TEST_DIAGNOSTIC"):
+            client.post(endpoint + "/create", json=body)
+        recovery = client.get(endpoint + "/preview").json()
+        assert recovery["status"] == "recovery_required"
+        assert all("PRIVATE_TEST_DIAGNOSTIC" not in reason for reason in recovery["blockers"])
+        duplicate = client.post(endpoint + "/create", json=body)
+        assert duplicate.status_code == 200
+        assert "PRIVATE_TEST_DIAGNOSTIC" not in duplicate.json()["message"]
 
 
 def test_basic_api_uses_same_canonical_lock_and_preserves_other_writer(tmp_path):
@@ -169,7 +285,7 @@ def test_first_project_save_creates_isolated_default_even_when_materials_library
 def test_description_rename_remains_usable_through_normal_folder_actions(tmp_path, monkeypatch, environment, entrypoint):
     from dataclasses import replace
     from hashlib import sha256
-    from backend.infrastructure.files.local_folder_open_gateway import LocalFolderOpenGateway
+    from backend.infrastructure.files import local_folder_open_gateway
     with prepared(tmp_path) as (client, sessions, _, _):
         settings = replace(app.dependency_overrides[deps.get_settings](), environment=environment)
         app.dependency_overrides[deps.get_settings] = lambda: settings
@@ -191,7 +307,7 @@ def test_description_rename_remains_usable_through_normal_folder_actions(tmp_pat
         assert preview.json()["directory_available"], preview.json()
         assert preview.json()["official_project_folder_path"] == str(renamed)
         opened = []
-        monkeypatch.setattr("backend.infrastructure.files.local_folder_open_gateway._windows_startfile", lambda path: opened.append(Path(path)))
+        monkeypatch.setattr(local_folder_open_gateway, "open_explorer_folder", lambda path: opened.append(Path(path)))
         response = client.post("/api/projects/P1/folder/open-local")
         assert response.status_code == 200, response.text
         assert opened == [renamed]

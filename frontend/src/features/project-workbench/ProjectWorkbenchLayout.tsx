@@ -11,6 +11,7 @@ import {
 } from "../../api/client";
 import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
 import { ProjectFilesAction } from "./ProjectFilesAction";
+import { canPrepareAutomatically } from "./useBasicProjectWorkspace";
 import { ProjectFolderResolutionDialog } from "./ProjectFolderResolutionDialog";
 import { ProjectPublicFolderBindingDialog } from "./ProjectPublicFolderBindingDialog";
 import { UiIcon } from "../../components/common/UiIcon";
@@ -248,7 +249,9 @@ export function ProjectWorkbenchLayout({
     (basicPreview.resolution_required || basicPreview.resolution_operation_id)
     ? basicPreview.registered_folder_path : null;
   const displayedOfficialWorkspaceError = basicWorkspace?.error
-    ?? (!registeredPath && !lifecycleReadonlyView.readonly && basicPreview?.status === "blocked" ? basicPreview.blockers.join("\n") : null)
+    ?? (!registeredPath && !lifecycleReadonlyView.readonly &&
+        (basicPreview?.status === "blocked" || basicPreview?.status === "recovery_required")
+      ? basicPreview.blockers.join("\n") : null)
     ?? (legacyRecovery ? officialWorkspaceError : null);
   const folderAlert = deriveProjectFolderAlert(displayedOfficialWorkspaceError ?? "");
   const hasMatrixDraftForPlanning =
@@ -271,24 +274,48 @@ export function ProjectWorkbenchLayout({
           disabled: false,
         };
   const projectFolderTasks = projectFolderWorkflowTasks;
-  const basicBlocked = basicWorkspace?.preview?.status === "blocked";
+  const basicBlocked = basicPreview?.status === "blocked";
+  const basicRecovery = basicPreview?.status === "recovery_required";
+  const archiveIssues = basicPreview?.material_issues ?? basicWorkspace?.result?.issues ?? [];
+  const canPrepareFolder = Boolean(projectNumber && !lifecycleReadonlyView.readonly && !registeredPath && !legacyRecovery);
+  const preparingBasicFolder = canPrepareFolder && canPrepareAutomatically(basicPreview) &&
+    basicPreview.project_id === project.project_id && !basicWorkspace?.directoryAvailable && !basicWorkspace?.error;
+  const retryBasicFolder = Boolean(canPrepareFolder && !basicWorkspace?.directoryAvailable &&
+    (!basicPreview ? basicWorkspace?.error : basicPreview.auto_prepare && (basicBlocked || basicWorkspace?.error)));
+  const retryMaterialArchive = Boolean(canPrepareFolder && basicWorkspace?.directoryAvailable && archiveIssues.length);
+  useEffect(() => {
+    if (preparingBasicFolder) void basicWorkspace?.prepareAutomatically();
+  }, [basicWorkspace, preparingBasicFolder]);
   const folderWriteBusy = Boolean(officialWorkspaceCreating || basicWorkspace?.busy || publicFolderWorkflowBusyOperation
     || publicFolderWorkflowConfirmingOperation || publicFolderWorkflowAutoSyncBusy || runtimeModel.officialFolderCheckRepairing
     || publicDriveUploading || requestMaterialCollecting || requiredFormsGenerating || runtimeModel.section2SyncSyncing);
   const projectFolderHeaderAction = {
+    preparing: preparingBasicFolder,
+    hidePrimary: preparingBasicFolder ||
+      Boolean(basicWorkspace?.loading && !basicPreview && !basicWorkspace.error && !legacyRecovery) ||
+      (Boolean(basicWorkspace?.directoryAvailable) && !legacyRecovery && !basicRecovery && !retryMaterialArchive),
     resolution: registeredPath ? {registeredPath, recheckDisabled: Boolean(basicWorkspace?.loading || folderWriteBusy),
       onRecheck: () => { void recheckProjectFolder(); }} : undefined,
     secondaryAction: <ProjectFilesAction key={project.project_id} projectId={project.project_id}
       readonly={lifecycleReadonlyView.readonly}
-      disabled={lifecycleReadonlyView.readonly || !basicWorkspace?.directoryAvailable || Boolean(basicWorkspace?.busy || basicWorkspace?.loading) || legacyRecovery || officialWorkspaceCreating}
-      title={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : !basicWorkspace?.directoryAvailable ? "Create or link the project folder before generating files." : undefined} />,
+      disabled={lifecycleReadonlyView.readonly || !basicWorkspace?.directoryAvailable || basicRecovery ||
+        Boolean(basicWorkspace?.busy || basicWorkspace?.loading) || legacyRecovery || officialWorkspaceCreating}
+      title={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message
+        : basicRecovery ? "Resume folder preparation before generating files."
+        : !basicWorkspace?.directoryAvailable ? "Create or link the project folder before generating files." : undefined} />,
     label: registeredPath ? (basicPreview?.resolution_operation_id ? "Resume folder change…" : "Resolve folder…")
-      : legacyRecovery ? "Resume folder operation" : "Create folder",
+      : legacyRecovery ? "Resume folder operation"
+      : basicRecovery ? "Resume folder preparation"
+      : basicPreview?.status === "review_required" ? "Review existing folder"
+      : retryBasicFolder ? "Retry folder preparation"
+      : retryMaterialArchive ? "Retry archiving materials"
+      : "Create folder",
     disabled: lifecycleReadonlyView.readonly || officialWorkspaceCreating || checkingRecoveryPreview
       || Boolean(basicWorkspace?.busy || basicWorkspace?.loading)
-      || (registeredPath ? folderWriteBusy : !legacyRecovery && (!projectNumber || !basicPreview || basicBlocked)),
+      || (registeredPath ? folderWriteBusy : !legacyRecovery && (!projectNumber || (!retryBasicFolder && (!basicPreview || basicBlocked)))),
     title: lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message
       : registeredPath ? undefined : !projectNumber ? "LTR registration is required before creating a project folder."
+      : basicRecovery ? "Continue the saved folder preparation."
       : basicBlocked ? basicWorkspace?.preview?.blockers.join("\n") : undefined,
     onClick: registeredPath ? () => setResolutionProject(project.project_id) : handleProjectFolderCreateClick,
   };
@@ -445,6 +472,8 @@ export function ProjectWorkbenchLayout({
       void runtimeModel.onResumeLegacyWorkspace?.();
     } else if (basicWorkspace?.preview?.status === "review_required") {
       setShowBasicFolderReview(true);
+    } else if (retryBasicFolder && !basicRecovery) {
+      void basicWorkspace?.retryPreparation();
     } else {
       void basicWorkspace?.create();
     }
@@ -577,9 +606,9 @@ export function ProjectWorkbenchLayout({
         </div>
       ) : null}
 
-      {basicWorkspace?.directoryAvailable && basicWorkspace.result?.issues.length ? <div className="runtime-console-workflow-alert is-danger" role="alert">
+      {basicWorkspace?.directoryAvailable && archiveIssues.length > 0 ? <div className="runtime-console-workflow-alert is-danger" role="alert">
         <strong>Project folder is available; some materials could not be archived.</strong>
-        <ul>{basicWorkspace.result.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>
+        <ul>{archiveIssues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>
       </div> : null}
       {showBasicFolderReview && basicWorkspace?.preview?.project_id === project.project_id && basicWorkspace.preview.status === "review_required" ? <ProjectManagementDialog title="Use existing project folder" busy={basicWorkspace.busy} onCancel={() => setShowBasicFolderReview(false)}>
         <p className="project-basic-folder-path">{basicWorkspace.folderPath}</p>
