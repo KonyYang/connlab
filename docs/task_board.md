@@ -1106,11 +1106,11 @@
   "tasks": {
     "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\project-file-backup-timestamps-20261202",
       "branch": "codex/project-file-backup-timestamps-20261202",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "fa4f83473c84b31686e7685667118ea01f5cf09b",
       "task": {
         "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
         "summary": "Use timestamped file backup batches and a single Open backup action",
@@ -1140,9 +1140,96 @@
         ],
         "activation_head": "0d9871543f6c671cfe138651c3b95795e5405de0",
         "started_at": "2026-12-02T11:40:05.210328Z",
-        "updated_at": "2026-12-02T11:55:56.527204Z",
+        "updated_at": "2026-12-02T12:02:03.780592Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
+          "subject": "c8eae8ca952028adac715e272c1b828054d1fdbc",
+          "summary": "Archive replaced project files in timestamp batches and provide one verified Open backup action.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/project_registry_access_guard.py",
+            "backend/api/routes_project_file_generation.py",
+            "backend/application/project_file_generation_service.py",
+            "backend/infrastructure/files/local_folder_open_gateway.py",
+            "backend/infrastructure/files/project_file_generation_journal.py",
+            "backend/infrastructure/files/recoverable_project_file_publisher.py",
+            "backend/infrastructure/files/windows_shell_open.py",
+            "docs/architecture/project_file_generation.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+            "frontend/src/features/project-workbench/useProjectFiles.ts",
+            "tests/integration/test_project_file_generation_api.py",
+            "tests/unit/test_local_folder_open_gateway.py",
+            "tests/unit/test_project_file_generation_service.py"
+          ],
+          "validation": [
+            {
+              "evidence": "qa/backend-tests-c8eae8ca.log",
+              "summary": "121 backend tests",
+              "status": "passed"
+            },
+            {
+              "evidence": [
+                "qa/frontend-tests-c8eae8ca.log",
+                "qa/frontend-build-c8eae8ca.log"
+              ],
+              "summary": "125 frontend tests and local frontend compilation",
+              "status": "passed"
+            },
+            {
+              "evidence": "qa/recovery-tests-c8eae8ca.log",
+              "summary": "Six isolated filesystem and process scenarios",
+              "status": "passed"
+            },
+            {
+              "evidence": [
+                "qa/edge-1280-q2w91hnh/browser-results.json",
+                "qa/edge-555-505j6lrs/browser-results.json"
+              ],
+              "summary": "Edge at 1280 and 555 CSS pixels; real Word and Excel replacement and native Explorer selection",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "integrator": {
+              "subject": "c8eae8ca952028adac715e272c1b828054d1fdbc",
+              "summary": "Verified reserved paths, exact evidence, and candidate identity for serial local integration.",
+              "status": "passed"
+            },
+            "planner": {
+              "status": "passed",
+              "evidence": "验收计划.md"
+            },
+            "developer": {
+              "subject": "c8eae8ca952028adac715e272c1b828054d1fdbc",
+              "summary": "Implemented the archive, recovery, access and dialog changes plus regression checks.",
+              "status": "passed"
+            },
+            "reviewer": {
+              "subject": "c8eae8ca952028adac715e272c1b828054d1fdbc",
+              "summary": "Independent review verified directory identity changes and final exact candidate.",
+              "status": "passed"
+            },
+            "qa": {
+              "subject": "c8eae8ca952028adac715e272c1b828054d1fdbc",
+              "evidence": "验收记录.md",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "c8eae8ca952028adac715e272c1b828054d1fdbc",
+            "primary_before": "5cfe2a066c29ca96f48e4fd8b166ad6f333c0d14",
+            "integrated_head": "fa4f83473c84b31686e7685667118ea01f5cf09b",
+            "recovered": false
+          }
+        }
       }
     }
   }
