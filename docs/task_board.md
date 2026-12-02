@@ -1106,7 +1106,7 @@
   "tasks": {
     "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\project-file-backup-timestamps-20261202",
       "branch": "codex/project-file-backup-timestamps-20261202",
       "resources": [],
@@ -1140,83 +1140,17 @@
         ],
         "activation_head": "0d9871543f6c671cfe138651c3b95795e5405de0",
         "started_at": "2026-12-02T11:40:05.210328Z",
-        "updated_at": "2026-12-02T12:36:42.003556Z",
+        "updated_at": "2026-12-02T12:39:40.094630Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
           "stage": "revision",
           "status": "running",
-          "summary": "User approved renaming Refresh files to Refresh file list in the Generate project files dialog.",
+          "summary": "User requested that the four Generate project files footer buttons match existing Workbench controls.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PROJECT_FILE_BACKUP_TIMESTAMPS_20261202",
-          "subject": "5d3afc09373cf972d15d30091d1d107e0b7684a2",
-          "summary": "Clarify that Refresh file list rechecks generation availability in the Generate project files dialog.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": [
-                "qa/refresh-label/frontend-tests-5d3afc09.log",
-                "qa/refresh-label/frontend-build-5d3afc09.log"
-              ],
-              "summary": "125 frontend regression cases and local validation build"
-            },
-            {
-              "status": "passed",
-              "evidence": "qa/refresh-label/edge-readonly-qkfeb8yb/browser-results.json",
-              "summary": "Edge at 578, 375 and 320 CSS px verified refresh read-only, matching row wording, and intact viewport layout"
-            },
-            {
-              "status": "passed",
-              "evidence": "qa/footer/finish-report-9473841f.json",
-              "summary": "Unchanged archive and native Explorer implementation verified in previous subject"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Existing accepted backup task plus the user-approved dialog label revision."
-            },
-            "qa": {
-              "status": "passed",
-              "subject": "5d3afc09373cf972d15d30091d1d107e0b7684a2",
-              "summary": "Independent Edge verification at three widths with unchanged isolated files."
-            },
-            "integrator": {
-              "status": "passed",
-              "subject": "5d3afc09373cf972d15d30091d1d107e0b7684a2",
-              "summary": "Checked exact approved paths, test subject, and read-only evidence before local integration."
-            },
-            "reviewer": {
-              "status": "passed",
-              "subject": "5d3afc09373cf972d15d30091d1d107e0b7684a2",
-              "summary": "Independent review verified message sources, old stored messages, duplicate suppression, and precise CSS scope."
-            },
-            "developer": {
-              "status": "passed",
-              "subject": "5d3afc09373cf972d15d30091d1d107e0b7684a2",
-              "summary": "Changed the label and matching row instructions; retained a single row hint and a working narrow footer."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "5d3afc09373cf972d15d30091d1d107e0b7684a2",
-            "primary_before": "0e23ec0251518aafe9f8e49bba9d54e1706d1fe6",
-            "integrated_head": "9c42d71e17ee6c74299d01e5ef8699837480c0c6",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
