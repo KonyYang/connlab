@@ -130,13 +130,32 @@ it("offers a fresh folder check after the initial preview fails", async () => {
   expect(basic.create).not.toHaveBeenCalled();
 });
 
-it("offers a resume action for an interrupted basic preparation", async () => {
-  const basic = basicDirectory();
-  basic.preview = {...basic.preview!, status:"recovery_required", operation_id:"saved", blockers:["A basic project folder operation needs recovery."]};
-  renderWorkbench({basicWorkspace:basic});
+it("keeps the folder openable during recovery but enables file generation only when preparation finishes", async () => {
+  const basic = basicDirectory({directoryAvailable:true});
+  basic.preview = {...basic.preview!, directory_available:true, status:"recovery_required", operation_id:"saved", blockers:["A basic project folder operation needs recovery."]};
+  const open = vi.fn();
+  const callbacks = {
+    onBack: vi.fn(), onOpenMatrixEditor: vi.fn(), onOpenFeeEvaluation: vi.fn(),
+    onOpenBasicInformation: vi.fn(), onOpenReportWorkspace: vi.fn(), onOpenSettings: vi.fn(),
+  };
+  const view = render(<ProjectWorkbenchLayout {...callbacks} project={project}
+    runtimeModel={buildRuntimeModel({basicWorkspace:basic,onOpenLocalProjectFolder:open})} />);
   expect(basic.prepareAutomatically).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button", {name:"Resume folder preparation"}));
+  await userEvent.click(screen.getByRole("button", {name:"Open",exact:true}));
+  expect(open).toHaveBeenCalledOnce();
+  const generate = screen.getByRole("button", {name:"Generate files"});
+  expect(generate).toHaveProperty("disabled",true);
+  expect(generate.getAttribute("title")).toContain("Resume folder preparation");
+  const resume = screen.getByRole("button", {name:"Resume folder preparation"});
+  expect(resume).toHaveProperty("disabled",false);
+  await userEvent.click(resume);
   expect(basic.create).toHaveBeenCalledOnce();
+
+  const prepared = {...basic, preview:{...basic.preview!, status:"available" as const, blockers:[], operation_id:null}};
+  view.rerender(<ProjectWorkbenchLayout {...callbacks} project={project}
+    runtimeModel={buildRuntimeModel({basicWorkspace:prepared,onOpenLocalProjectFolder:open})} />);
+  expect(screen.queryByRole("button", {name:"Resume folder preparation"})).toBeNull();
+  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",false);
 });
 it("requires explicit review before linking an unknown existing local folder", async () => {
  const basic=basicDirectory(); basic.preview={...basic.preview!,auto_prepare:true,status:"review_required"};

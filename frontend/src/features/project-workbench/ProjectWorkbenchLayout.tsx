@@ -298,8 +298,11 @@ export function ProjectWorkbenchLayout({
       onRecheck: () => { void recheckProjectFolder(); }} : undefined,
     secondaryAction: <ProjectFilesAction key={project.project_id} projectId={project.project_id}
       readonly={lifecycleReadonlyView.readonly}
-      disabled={lifecycleReadonlyView.readonly || !basicWorkspace?.directoryAvailable || Boolean(basicWorkspace?.busy || basicWorkspace?.loading) || legacyRecovery || officialWorkspaceCreating}
-      title={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : !basicWorkspace?.directoryAvailable ? "Create or link the project folder before generating files." : undefined} />,
+      disabled={lifecycleReadonlyView.readonly || !basicWorkspace?.directoryAvailable || basicRecovery ||
+        Boolean(basicWorkspace?.busy || basicWorkspace?.loading) || legacyRecovery || officialWorkspaceCreating}
+      title={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message
+        : basicRecovery ? "Resume folder preparation before generating files."
+        : !basicWorkspace?.directoryAvailable ? "Create or link the project folder before generating files." : undefined} />,
     label: registeredPath ? (basicPreview?.resolution_operation_id ? "Resume folder change…" : "Resolve folder…")
       : legacyRecovery ? "Resume folder operation"
       : basicRecovery ? "Resume folder preparation"
@@ -312,6 +315,7 @@ export function ProjectWorkbenchLayout({
       || (registeredPath ? folderWriteBusy : !legacyRecovery && (!projectNumber || (!retryBasicFolder && (!basicPreview || basicBlocked)))),
     title: lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message
       : registeredPath ? undefined : !projectNumber ? "LTR registration is required before creating a project folder."
+      : basicRecovery ? "Continue the saved folder preparation."
       : basicBlocked ? basicWorkspace?.preview?.blockers.join("\n") : undefined,
     onClick: registeredPath ? () => setResolutionProject(project.project_id) : handleProjectFolderCreateClick,
   };
