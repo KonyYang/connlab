@@ -1094,7 +1094,42 @@
       "closed_at": "2026-12-01T23:49:04.775005Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_GLOBAL_SHELL_FOREGROUND_20261202": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\global-shell-foreground-20261202",
+      "branch": "codex/global-shell-foreground-20261202",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_GLOBAL_SHELL_FOREGROUND_20261202",
+        "summary": "Foreground the actual target of user local Windows open actions",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Shared Windows Shell open and target-window activation for existing user-facing local file, directory and readonly Excel entry points, with isolated verification",
+        "scope_paths": [
+          "backend/infrastructure/files/local_folder_open_gateway.py",
+          "backend/infrastructure/files/windows_shell_open.py",
+          "backend/infrastructure/files/windows_window_activation.py",
+          "backend/infrastructure/project_library/search_files.py",
+          "backend/infrastructure/office/ltr_workbook_readonly_open_gateway.py",
+          "tests/unit/test_local_folder_open_gateway.py",
+          "tests/unit/test_windows_shell_open.py",
+          "tests/unit/test_windows_window_activation.py",
+          "tests/unit/test_ltr_workbook_readonly_open_gateway.py",
+          "tests/unit/test_project_library_search_files.py",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "8e482ea66e4bea31e398c6752b3306b7a6e1f147",
+        "started_at": "2026-12-02T05:06:29.499952Z",
+        "updated_at": "2026-12-02T05:06:29.499952Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
