@@ -1115,14 +1115,14 @@
   "tasks": {
     "TASK_AUTO_PROJECT_FOLDER_LTR_20261202": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\auto-project-folder-ltr-20261202",
       "branch": "codex/auto-project-folder-ltr-20261202",
       "resources": [
         "ltr-registration-handoff",
         "project-workspace-filesystem"
       ],
-      "integrated_head": "4a65acda0ed0dba205105744846c7955e57bd843",
+      "integrated_head": "a76306be1601077dc956dc6d7b62b3e91accfe13",
       "task": {
         "task_id": "TASK_AUTO_PROJECT_FOLDER_LTR_20261202",
         "summary": "Prepare the local project folder once after New Project LTR registration",
@@ -1143,7 +1143,7 @@
         ],
         "activation_head": "e93b6770a6945a0091762b060fff212900e39bbd",
         "started_at": "2026-12-02T13:10:37.848235Z",
-        "updated_at": "2026-12-02T13:57:40.793330Z",
+        "updated_at": "2026-12-02T14:02:33.580796Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1153,7 +1153,82 @@
           "summary": "User requested quiet display for verified benign Application Form archive outcomes.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_AUTO_PROJECT_FOLDER_LTR_20261202",
+          "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
+          "summary": "Hide verified Application Form archive differences and present actionable issues at Project folder.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/application/basic_project_workspace_service.py",
+            "backend/application/project_request_material_collection_service.py",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "tests/integration/test_basic_project_workspace_api.py"
+          ],
+          "validation": [
+            {
+              "summary": "26 backend archive and folder regression checks",
+              "status": "passed",
+              "evidence": "qa/archive-notice/backend.txt"
+            },
+            {
+              "summary": "113 frontend regression checks and a local frontend build",
+              "status": "passed",
+              "evidence": [
+                "qa/archive-notice/frontend.txt",
+                "qa/archive-notice/build.txt"
+              ]
+            },
+            {
+              "summary": "Independent isolated Edge at 1280 and 578, plus a read-only check of DL-2026-11-004",
+              "status": "passed",
+              "evidence": [
+                "qa/archive-notice/QA.md",
+                "qa/archive-notice/edge-yduivzuu/browser-results.json",
+                "qa/archive-notice/real-project-readonly.json"
+              ]
+            }
+          ],
+          "roles": {
+            "qa": {
+              "summary": "Ran backend and frontend checks and verified real browser behavior on isolated datasets.",
+              "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
+              "status": "passed",
+              "evidence": "qa/archive-notice/QA.md"
+            },
+            "reviewer": {
+              "summary": "Independently reviewed the exact candidate, including ambiguous provenance and read-only behavior.",
+              "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
+              "status": "passed"
+            },
+            "planner": {
+              "summary": "Independent assessment of evidence, expected backfill, and scope of legitimate warnings.",
+              "status": "passed"
+            },
+            "integrator": {
+              "summary": "Verified the reviewed candidate, ancestry, and seven authorized paths for local integration.",
+              "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
+              "status": "passed"
+            },
+            "developer": {
+              "summary": "Implemented scoped service and UI behavior with regression protection.",
+              "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "f5ae043dbed8287bf39f54bd241a5f3af4e136c9",
+            "primary_before": "29fd24d5ee1373c774e5e752fb53aad6a04675fc",
+            "integrated_head": "a76306be1601077dc956dc6d7b62b3e91accfe13",
+            "recovered": false
+          }
+        }
       }
     }
   }
