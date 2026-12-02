@@ -285,7 +285,7 @@ def test_first_project_save_creates_isolated_default_even_when_materials_library
 def test_description_rename_remains_usable_through_normal_folder_actions(tmp_path, monkeypatch, environment, entrypoint):
     from dataclasses import replace
     from hashlib import sha256
-    from backend.infrastructure.files.local_folder_open_gateway import LocalFolderOpenGateway
+    from backend.infrastructure.files import local_folder_open_gateway
     with prepared(tmp_path) as (client, sessions, _, _):
         settings = replace(app.dependency_overrides[deps.get_settings](), environment=environment)
         app.dependency_overrides[deps.get_settings] = lambda: settings
@@ -307,7 +307,7 @@ def test_description_rename_remains_usable_through_normal_folder_actions(tmp_pat
         assert preview.json()["directory_available"], preview.json()
         assert preview.json()["official_project_folder_path"] == str(renamed)
         opened = []
-        monkeypatch.setattr("backend.infrastructure.files.local_folder_open_gateway._windows_startfile", lambda path: opened.append(Path(path)))
+        monkeypatch.setattr(local_folder_open_gateway, "open_explorer_folder", lambda path: opened.append(Path(path)))
         response = client.post("/api/projects/P1/folder/open-local")
         assert response.status_code == 200, response.text
         assert opened == [renamed]
