@@ -1088,11 +1088,11 @@
   "tasks": {
     "TASK_APPLICATION_FORM_FAILURES_ONLY_20261202": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\application-form-failures-only-20261202",
       "branch": "codex/application-form-failures-only-20261202",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "1390e868d295d86c9f1363fc6adbd112ab19240e",
       "task": {
         "task_id": "TASK_APPLICATION_FORM_FAILURES_ONLY_20261202",
         "summary": "Show actionable failed Application Form fields only",
@@ -1113,9 +1113,65 @@
         "risk_reasons": [],
         "activation_head": "f60de198cfbc220633eca5bb9ffca616c3e79ebf",
         "started_at": "2026-12-02T00:13:25.592356Z",
-        "updated_at": "2026-12-02T00:13:25.592356Z",
+        "updated_at": "2026-12-02T00:22:25.767920Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_APPLICATION_FORM_FAILURES_ONLY_20261202",
+          "subject": "2e78b22cf7620db3664362310dbe7bb9247285ad",
+          "summary": "Show only the Application Form outcome on success and actionable failed fields on failure. Keep the intake E-3718 version warning advisory.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/project_application_form_write_back_service.py",
+            "backend/application/project_file_generation_service.py",
+            "backend/application/project_file_generation_sources.py",
+            "backend/application/project_file_generation_types.py",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+            "tests/unit/test_project_file_generation_service.py",
+            "tests/unit/test_project_file_generation_staging.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "148 frontend tests and 119 backend/API tests passed. Isolated frontend compilation and exact commit whitespace check passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Microsoft Edge and Word ran success and critical field failure at 576 and 1280 px, plus preflight missing input at 576 px. Successful Word retained all six expected values; failed Word and source stayed unchanged and independent Test Record completed.",
+              "evidence": "retained_archives/application-form-failures-only-20261202/验收记录.md"
+            },
+            {
+              "status": "passed",
+              "summary": "Independent intake and real Excel smoke: Rev H/H silent; Rev G/H advisory visible and the requested LTR registered in the isolated workbook. Final source matched for intake and LTR.",
+              "evidence": "retained_archives/application-form-failures-only-20261202/revision/revision-acceptance.json"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the scoped frontend/backend changes. Reproduced and verified targeted regressions."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Focused review corrected a read-only LTR instruction and preserved structured diagnostics when a source changes mid-run. Independently checked final intake and LTR paths."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Separate contexts verified actual Word outputs, isolated wide/narrow Edge workflows, preserved originals, and actual LTR application with Rev G/H warning."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "2e78b22cf7620db3664362310dbe7bb9247285ad",
+            "primary_before": "480b7491acf51df043a726a791bcd536202356a0",
+            "integrated_head": "1390e868d295d86c9f1363fc6adbd112ab19240e",
+            "recovered": false
+          }
+        }
       }
     }
   }
