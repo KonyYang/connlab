@@ -3,18 +3,23 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 
 from backend.infrastructure.official_workspace_manifest import OfficialWorkspaceManifestGateway, stable_folder_identity
 from backend.infrastructure.files.report_delivery_receipt import safe_path, identity
 from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.application.current_report_update_service import CurrentReportFileConflictError
+from backend.infrastructure.project_library.files import PORTABLE_FILE, read_json, fingerprint
+from backend.infrastructure.files.report_publication_gateway import _is_internal_report_name, _is_customer_report_name
 
 
 class ReportDeliveryWorkspace:
-    def __init__(self, metadata, files):
+    def __init__(self, metadata, files, read_metadata=None):
         self.metadata, self.files = metadata, files
+        self.read_metadata = read_metadata or metadata
 
-    def _authority(self, project_id):
-        data = self.metadata(project_id)
+    def _authority(self, project_id, *, history=False):
+        data = (self.read_metadata if history else self.metadata)(project_id)
         workspace, configured = data['workspace'], data['configured_root']
         if workspace is None or configured is None:
             raise ValueError('Create or link the registered project folder before saving reviewed reports.')
@@ -56,6 +61,121 @@ class ReportDeliveryWorkspace:
                 'old_sha256': self.files.fingerprint(current) if current else None,
                 'old_identity': identity(current) if current else None, 'history_root': str(history)})
         return {'authority_sha256': signature, 'items': items}
+
+    @staticmethod
+    def _interim_folder(workspace, scope_id, revision_id):
+        if not re.fullmatch(r'scope-[0-9a-f]{24}', scope_id) or not re.fullmatch(r'R[0-9]{4,12}', revision_id):
+            raise ValueError('Invalid Interim delivery identity.')
+        return safe_path(Path(workspace.local_workspace_path) / 'Interim Reports' / scope_id / revision_id)
+
+    def interim_snapshot(self, project_id, scope_id, revision_id):
+        workspace, signature = self._authority(project_id)
+        local = Path(workspace.local_workspace_path)
+        folder = self._interim_folder(workspace, scope_id, revision_id)
+        items = []
+        for role, suffix in [('internal', 'Internal Report'), ('customer', 'Customer Report')]:
+            name = f'{workspace.dl_number} Interim {revision_id} {suffix}.docx'
+            items.append({'role': role, 'current': None, 'target': str(folder / name),
+                'old_sha256': None, 'old_identity': None, 'history_root': str(local / 'History' / 'Report')})
+        return {'authority_sha256': signature, 'interim_folder': str(folder), 'items': items}
+
+    def open_interim_folder(self, project_id, scope, revision_id, snapshot):
+        expected = self.interim_snapshot(project_id, scope['scope_id'], revision_id)
+        if snapshot != expected:
+            raise ReportAuthoringConflict('The registered Interim destination changed during saving.')
+        safe_path(expected['interim_folder']).mkdir(parents=True, exist_ok=True)
+
+    def _expected_target(self, workspace, entry, item):
+        name = item['file_name']
+        if not name or Path(name).name != name or Path(name).suffix.lower() != '.docx':
+            raise ReportAuthoringConflict('The saved document name is invalid.')
+        scope = entry.get('scope') or {'kind': 'final'}
+        if scope['kind'] == 'interim':
+            folder = self._interim_folder(workspace, scope['scope_id'], entry['revision_id'])
+            suffix = 'Internal Report' if item['role'] == 'internal' else 'Customer Report'
+            target = folder / f"{workspace.dl_number} Interim {entry['revision_id']} {suffix}.docx"
+            if name != target.name:
+                raise ReportAuthoringConflict('The Interim document name differs from its delivery record.')
+            return target
+        return Path(workspace.official_folder_path) / name
+
+    @staticmethod
+    def _candidates(workspace, entry, target):
+        yield target
+        if (entry.get('scope') or {}).get('kind', 'final') == 'final':
+            try:
+                history = safe_path(Path(workspace.local_workspace_path) / 'History' / 'Report')
+            except CurrentReportFileConflictError:
+                return
+            if history.is_dir():
+                yield from history.glob('*.docx')
+
+    @staticmethod
+    def _unique(paths):
+        if len(paths) != 1:
+            raise ReportAuthoringConflict('The saved Word file is missing, changed or has more than one verified location.')
+        return paths[0]
+
+    def issued_file(self, project_id, record, item):
+        workspace, _ = self._authority(project_id, history=True)
+        entry = record['context']
+        target = self._expected_target(workspace, entry,
+            {'role': item['role'], 'file_name': Path(item['target']).name})
+        # Registered folders can move. Only files currently inside the trusted
+        # project with the originating file identity and bytes prove a local save.
+        matches = []
+        for candidate in self._candidates(workspace, entry, target):
+            try:
+                path = safe_path(candidate)
+            except CurrentReportFileConflictError:
+                continue
+            if path.is_file() and identity(path) == item['target_identity'] and self.files.fingerprint(path) == item['sha256']:
+                matches.append(path)
+        return self._unique(matches)
+
+    def portable_inventory(self, project_id):
+        workspace, _ = self._authority(project_id, history=True)
+        path = safe_path(Path(workspace.local_workspace_path) / PORTABLE_FILE)
+        if not path.is_file():
+            return {}
+        envelope = read_json(path)
+        body = envelope.get('body') if isinstance(envelope, dict) else None
+        if (not isinstance(body, dict) or body.get('format_version') != 1 or body.get('project_id') != project_id
+                or fingerprint(body) != envelope.get('checksum')):
+            raise ReportAuthoringConflict('The portable report inventory cannot be verified.')
+        keys = ('project_id', 'ltr_number', 'title', 'rows', 'files', 'assets', 'operation_history')
+        if not all(key in body for key in keys) or fingerprint({key: body[key] for key in keys}) != body.get('source_signature'):
+            raise ReportAuthoringConflict('The portable report inventory no longer matches its prepared revision.')
+        inventory = {}
+        for item in body['files']:
+            if not isinstance(item, dict) or not isinstance(item.get('relative_path'), str):
+                raise ReportAuthoringConflict('The portable report inventory is incomplete.')
+            name = item['relative_path']
+            if item.get('directory') is False and name.lower().endswith('.docx'):
+                if name in inventory or not re.fullmatch(r'[a-f0-9]{64}', str(item.get('sha256', ''))):
+                    raise ReportAuthoringConflict('The portable inventory has ambiguous report files.')
+                inventory[name] = item['sha256']
+        return inventory
+
+    def restored_file(self, project_id, entry, item, inventory):
+        """Use the restored inventory only for copies which have lost the originating machine's inode."""
+        workspace, _ = self._authority(project_id, history=True)
+        target = self._expected_target(workspace, entry, item)
+        local = Path(workspace.local_workspace_path)
+        check_name = _is_internal_report_name if item['role'] == 'internal' else _is_customer_report_name
+        matches = []
+        for candidate in self._candidates(workspace, entry, target):
+            if candidate != target and not check_name(candidate.stem, workspace.dl_number.casefold()):
+                continue
+            if inventory.get(candidate.relative_to(local).as_posix()) != item['sha256']:
+                continue
+            try:
+                path = safe_path(candidate)
+            except CurrentReportFileConflictError:
+                continue
+            if path.is_file() and self.files.fingerprint(path) == item['sha256']:
+                matches.append(path)
+        return self._unique(matches)
 
     def revalidate(self, project_id, snapshot):
         _, signature = self._authority(project_id)

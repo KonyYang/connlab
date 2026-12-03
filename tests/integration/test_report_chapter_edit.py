@@ -1,0 +1,294 @@
+from io import BytesIO
+
+from docx import Document
+from fastapi import HTTPException
+import pytest
+
+from backend.api.dependencies import get_report_authoring_service
+from backend.api.routes_report_chapters import ChapterWrite, read_chapters, write_chapter
+from tests.integration.test_internal_report_generation_api import lab
+
+
+def test_header_update_keeps_reviewed_steps_and_requires_a_matching_customer_copy(lab, monkeypatch):
+    from zipfile import ZipFile
+    from docx.shared import Inches
+    from tests.integration import test_report_batch_assembly_api as batches
+    from tests.integration.test_report_authoring_api import BASE
+    from tests.integration.test_report_delivery_api import ready_pair
+
+    original_upload = batches.upload
+
+    def with_first_page(lab, **values):
+        if values.get('role', 'original') == 'original':
+            doc = Document(BytesIO(values['content']))
+            section = doc.sections[0]
+            section.different_first_page_header_footer = True
+            table = section.first_page_header.add_table(rows=2, cols=2, width=Inches(6))
+            for column, (label, value) in enumerate((
+                ('REPORT NO.', 'DL-2026-05-001'), ('DATE OF REPORT', '01/Dec/2026')
+            )):
+                table.cell(0, column).text = label
+                table.cell(1, column).text = value
+            stream = BytesIO()
+            doc.save(stream)
+            values['content'] = stream.getvalue()
+        return original_upload(lab, **values)
+
+    monkeypatch.setattr(batches, 'upload', with_first_page)
+    state, _, _ = ready_pair(lab, monkeypatch)
+    client = lab['client']
+    prior = state['outputs'][-1]
+    url = BASE + f"/outputs/{prior['output_id']}/chapters"
+    before = client.get(prior['download_url']).content
+    coverage = client.get(BASE + '/coverage').json()
+    assert coverage['complete']
+    directory = client.get(url, params={'expected_revision': state['revision']})
+    assert directory.status_code == 200, directory.text
+    header = directory.json()['chapters'][0]
+    assert header['number'] == 0
+    number = next(b for b in header['blocks'] if b['field_key'] == 'report_number')
+    request = {'chapter_id': header['id'], 'expected_revision': state['revision'],
+               'edits': [{'id': number['id'], 'text': 'DL-2026-05-001 Rev.B'}]}
+    written = client.post(url, json=request)
+    assert written.status_code == 200, written.text
+    current = written.json()
+    assert len(current['outputs']) == len(state['outputs']) + 1
+    assert current['applied_result_ids'] == state['applied_result_ids']
+    assert client.get(BASE + '/coverage').json()['rows'] == coverage['rows']
+    assert client.post(url, json=request).status_code == 409
+    output = current['outputs'][-1]
+    new_url = BASE + f"/outputs/{output['output_id']}/chapters"
+    refreshed = client.get(new_url, params={'expected_revision': current['revision']}).json()['chapters'][0]
+    saved_number = next(b for b in refreshed['blocks'] if b['field_key'] == 'report_number')
+    same = client.post(new_url, json={'chapter_id': refreshed['id'], 'expected_revision': current['revision'],
+        'edits': [{'id': saved_number['id'], 'text': saved_number['text']}]})
+    assert same.status_code == 200, same.text
+    assert same.json()['revision'] == current['revision']
+    assert output['parent_output_id'] == prior['output_id']
+    assert current['customer_outputs'][-1]['parent_output_id'] == prior['output_id']
+    status = client.get(BASE + '/delivery').json()
+    assert not status['can_save']
+    assert any(issue['code'] in {'customer_parent_changed','customer_copy_required'} for issue in status['issues'])
+    assert before == client.get(prior['download_url']).content
+    after = client.get(output['download_url']).content
+    with ZipFile(BytesIO(before)) as old, ZipFile(BytesIO(after)) as new:
+        assert set(old.namelist()) == set(new.namelist())
+        changed = {n for n in old.namelist() if old.read(n) != new.read(n)}
+        assert len(changed) == 2 and all(n.startswith('word/header') for n in changed)
+    word = Document(BytesIO(after))
+    assert word.sections[0].first_page_header.tables[0].cell(1, 0).text == 'DL-2026-05-001 Rev.B'
+    assert word.sections[0].header.paragraphs[0].text == 'DL-2026-05-001 Rev.B'
+
+
+def test_reviewed_conclusion_edit_requires_reconfirmation_before_delivery(lab, monkeypatch):
+    from tests.integration import test_report_batch_assembly_api as batches
+    from tests.integration.test_report_authoring_api import BASE
+    from tests.integration.test_report_delivery_api import ready_pair, checked_pair
+    upload = batches.upload
+
+    def with_conclusion(lab, **values):
+        if values.get('role', 'original') == 'original':
+            src = Document(BytesIO(values['content']))
+            src.paragraphs[0].insert_paragraph_before('2. CONCLUSIONS')
+            src.paragraphs[2].insert_paragraph_before('6. TEST RESULTS')
+            buffer = BytesIO()
+            src.save(buffer)
+            values['content'] = buffer.getvalue()
+        return upload(lab, **values)
+
+    monkeypatch.setattr(batches, 'upload', with_conclusion)
+    client = lab['client']
+    state, _, _ = ready_pair(lab, monkeypatch)
+    scope = [{k:s[k] for k in ('group_id','row_id','step_token')} for s in state['context']['steps']]
+    source_ids = [state['results'][0]['source_id']]
+
+    def current(state):
+        url = BASE+'/outputs/'+state['outputs'][-1]['output_id']+'/chapters'
+        res = client.get(url, params={'expected_revision':state['revision']})
+        assert res.status_code == 200, res.text
+        return url, next(c for c in res.json()['chapters'] if c['number'] == 2)
+
+    def write(state, review=False):
+        url, chapter = current(state)
+        data = {'chapter_id':chapter['id'], 'expected_revision':state['revision']}
+        if review:
+            data['review'] = {'scope':scope, 'source_ids':source_ids, 'note':'Reviewed against retained measurements.'}
+        else:
+            data['edits'] = [{'id':chapter['blocks'][0]['id'], 'text':'All selected measurements met the requirements.'}]
+        result = client.post(url, json=data)
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    assert current(state)[1]['review']['status'] == 'unreviewed'
+    state = write(state, review=True)
+    reviewed_id = state['outputs'][-1]['output_id']
+    assert current(state)[1]['review']['status'] == 'current'
+    state = write(state)
+    stale = current(state)[1]['review']
+    assert (stale['status'], stale['scope'], stale['source_ids'], stale['reviewed_output_id']) == ('stale',scope,source_ids,reviewed_id)
+    preview = client.get(BASE+'/delivery').json()
+    assert not preview['can_save']
+    assert 'conclusion_scope_changed' in {issue['code'] for issue in preview['issues']}
+    state = write(state, review=True)
+    assert current(state)[1]['review']['status'] == 'current'
+    checked_pair(lab, state)
+    ready = client.get(BASE+'/delivery').json()
+    assert ready['can_save'], ready['issues']
+
+
+def test_chapter_route_preserves_other_chapters_in_retained_word_and_rejects_stale_target(lab):
+    doc = Document()
+    doc.sections[0].header.paragraphs[0].text = 'DL-2026-05-001'
+    doc.sections[0].footer.paragraphs[0].text = 'E-3707'
+    doc.add_paragraph('1. PURPOSE')
+    doc.add_paragraph('Project intent.')
+    doc.add_paragraph('2. CONCLUSIONS')
+    doc.add_paragraph('Result entered in Word.')
+    content = BytesIO()
+    doc.save(content)
+    with lab['factory']() as session:
+        service = get_report_authoring_service(session, lab['settings'])
+        state = service.add_source('P1', role='original', file_name='Original.docx',
+                                   content=content.getvalue(), expected_revision=0)
+        prepared = service.select_base('P1', state.sources[-1].source_id, state.revision)
+        oid = prepared.outputs[-1]['output_id']
+        cs = read_chapters('P1', oid, prepared.revision, service)['chapters']
+        assert [chapter['number'] for chapter in cs] == [0, 1, 2]
+        purpose = cs[1]
+        req = ChapterWrite(expected_revision=prepared.revision, chapter_id=purpose['id'],
+            edits=[dict(id=purpose['blocks'][0]['id'], text='New intent.\nCheck the revised connector.')])
+        updated = write_chapter('P1', oid, req, service)
+        assert updated['revision'] == prepared.revision + 1
+        latest = updated['outputs'][-1]['output_id']
+        with pytest.raises(HTTPException) as error:
+            write_chapter('P1', oid, req, service)
+        assert error.value.status_code == 409
+        session.commit()
+    with lab['factory']() as session:
+        service = get_report_authoring_service(session, lab['settings'])
+        fresh = read_chapters('P1', latest, updated['revision'], service)['chapters']
+        header, purpose, conclusion = fresh
+        assert header == cs[0] and conclusion == cs[2]
+        assert purpose['blocks'][0]['text'] == 'New intent.\nCheck the revised connector.'
+        _, actual = service.output_content('P1', latest)
+        assert Document(BytesIO(actual)).paragraphs[1].text == purpose['blocks'][0]['text']
+        assert service.output_content('P1', oid)[1] == content.getvalue()
+        draft = write_chapter('P1', latest, ChapterWrite(expected_revision=updated['revision'], chapter_id=conclusion['id'],
+            edits=[dict(id=conclusion['blocks'][0]['id'], text='For {{sample_scope}}, findings are pending.')]), service)
+        draft_id = draft['outputs'][-1]['output_id']
+        unfilled = next(c for c in read_chapters('P1', draft_id, draft['revision'], service)['chapters'] if c['number'] == 2)
+        assert unfilled['review']['unfilled_fields'] == ['{{sample_scope}}']
+        with pytest.raises(HTTPException) as error:
+            write_chapter('P1', draft_id, ChapterWrite(expected_revision=draft['revision'], chapter_id=unfilled['id'],
+                review=dict(scope=[dict(group_id='g',row_id='r',step_token='1')])), service)
+        assert error.value.status_code == 422
+        assert '{{sample_scope}}' in error.value.detail
+
+@pytest.mark.parametrize(('change', 'expected'), [
+    ('identical', 'current'),
+    ('other_chapter', 'current'),
+    ('conclusion', 'stale'),
+    ('single_conclusion', 'stale'),
+    ('result', 'stale'),
+    ('unlinked', 'unreviewed'),
+    ('competing_reports', 'stale'),
+])
+def test_llcr_only_word_reimport_follows_verified_conclusion_lineage(lab, monkeypatch, change, expected):
+    from tests.integration import test_report_batch_llcr_api as llcr
+    from tests.integration.test_report_authoring_api import BASE, upload
+
+    def serialize(document):
+        stream = BytesIO()
+        document.save(stream)
+        return stream.getvalue()
+
+    def with_chapter_boundary(lab, **values):
+        document = Document(BytesIO(values['content']))
+        next(p for p in document.paragraphs if p.text.startswith('Group ')).insert_paragraph_before('6. TEST RESULTS')
+        return upload(lab, **{**values, 'content': serialize(document)})
+
+    monkeypatch.setattr(llcr, 'upload', with_chapter_boundary)
+    monkeypatch.setattr(lab['writer'], 'inspect_llcr_adoption', llcr.WordGateway().inspect_llcr_adoption, raising=False)
+    initial, dataset, original = llcr.prepared_llcr_and_cr(lab, all_steps=True)
+    client = lab['client']
+
+    def apply_dataset(state):
+        if change == 'single_conclusion':
+            monkeypatch.setattr(lab['writer'], 'synchronize_llcr_results',
+                                llcr.WordGateway().synchronize_llcr_results, raising=False)
+            monkeypatch.setattr(lab['writer'], 'synchronize_tracked_llcr_results',
+                                llcr.WordGateway().synchronize_tracked_llcr_results, raising=False)
+            applied = client.post(BASE + '/working-copy/llcr', json={
+                'expected_revision': state['revision'], 'dataset_revision_id': dataset.dataset_id,
+                'expected_sha256': state['outputs'][-1]['artifact']['sha256'],
+            })
+        else:
+            plan = llcr.preview(lab, state, dataset.dataset_id)
+            assert plan.status_code == 200, plan.text
+            applied = llcr.apply(lab, plan.json())
+        assert applied.status_code == 200, applied.text
+        return applied.json()
+
+    def select_copy(state, name, content):
+        uploaded = upload(lab, revision=state['revision'], name=name, content=content)
+        assert uploaded.status_code == 200, uploaded.text
+        state = uploaded.json()
+        selected = client.post(BASE + '/base', json={
+            'expected_revision': state['revision'], 'source_id': state['sources'][-1]['source_id'],
+        })
+        assert selected.status_code == 200, selected.text
+        return selected.json()
+
+    def conclusion(state):
+        path = BASE + '/outputs/' + state['outputs'][-1]['output_id'] + '/chapters'
+        response = client.get(path, params={'expected_revision': state['revision']})
+        assert response.status_code == 200, response.text
+        return path, next(c for c in response.json()['chapters'] if c['number'] == 2)
+
+    state = apply_dataset(initial)
+    url, chapter = conclusion(state)
+    scope = [{key: step[key] for key in ('group_id', 'row_id', 'step_token')} for step in state['context']['steps']]
+    confirmed = client.post(url, json={
+        'chapter_id': chapter['id'], 'expected_revision': state['revision'],
+        'review': {'scope': scope, 'source_ids': [], 'note': 'Verified LLCR observations.'},
+    })
+    assert confirmed.status_code == 200, confirmed.text
+    state = confirmed.json()
+    reviewed_output = state['outputs'][-1]
+    content = client.get(reviewed_output['download_url']).content
+    if change != 'identical':
+        document = Document(BytesIO(content))
+        if change == 'competing_reports':
+            other = Document(BytesIO(original))
+            other.paragraphs[0].text = 'An independent report with its own base.'
+            other_state = select_copy(state, 'Independent.docx', serialize(other))
+            state = apply_dataset(other_state)
+            document.paragraphs[0].text = 'Word copy of unknown branch.'
+        elif change == 'other_chapter':
+            document.paragraphs[0].text = 'Revised introduction.'
+        elif change in {'conclusion', 'single_conclusion'}:
+            document.paragraphs[2].text = 'New conclusion edited in Word.'
+        elif change == 'result':
+            document.tables[0].cell(1, 4).text = 'Alternative LLCR value.'
+        elif change == 'unlinked':
+            for node in document.element.xpath('//w:bookmarkStart|//w:bookmarkEnd'):
+                node.getparent().remove(node)
+        content = serialize(document)
+    state = select_copy(state, 'Returned.docx', content)
+    review = conclusion(state)[1]['review']
+    assert review['status'] == expected, review
+    if expected == 'unreviewed' or change == 'competing_reports':
+        assert review['scope'] == []
+        assert 'reviewed_output_id' not in review
+    else:
+        assert review['reviewed_output_id'] == reviewed_output['output_id']
+        assert review['scope'] == scope
+    if expected == 'stale':
+        current = state['outputs'][-1]
+        blocked = client.post(BASE + '/customer/generate', json={
+            'expected_revision': state['revision'], 'output_id': current['output_id'],
+            'output_sha256': current['artifact']['sha256'],
+        })
+        assert blocked.status_code == 409, blocked.text
+        assert 'Recheck Chapter 2' in blocked.text
+

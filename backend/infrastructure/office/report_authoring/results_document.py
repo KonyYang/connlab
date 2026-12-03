@@ -41,7 +41,8 @@ def set_text(element, value):
 
 def _headers(table):
     row = table.find('w:tr', NS)
-    return [text(cell).strip().casefold() for cell in row.findall('w:tc', NS)] if row is not None else []
+    from backend.infrastructure.office.report_authoring.electrical_result_layout import normalize_result_headers
+    return normalize_result_headers([text(cell).strip().casefold() for cell in row.findall('w:tc', NS)]) if row is not None else []
 
 
 def _parts(root, result):
@@ -74,6 +75,10 @@ def _parts(root, result):
                 if step_col < len(cells) and text(cells[step_col]).strip() == str(result['target']['step_token']):
                     result_rows.append({'table_index': index, 'row_index': row_index,
                         'step': text(cells[step_col]), 'test_item': text(cells[item_col]) if item_col is not None and item_col < len(cells) else ''})
+    from backend.infrastructure.office.report_authoring.electrical_result_layout import single_group_result_rows, compatible_result_row
+    if not result_rows:
+        result_rows.extend(single_group_result_rows(root, result, tables))
+    result_rows = [row for row in result_rows if compatible_result_row(result, row['test_item'])]
     return tables, result_rows, appendix_tables
 
 
@@ -121,6 +126,26 @@ class ReportResultsDocument:
         self.protected = protected or ProtectedWordPackageGateway()
         self.temperature_chart = temperature_chart
 
+    def inspect_verdicts(self, source, representatives):
+        from backend.infrastructure.office.report_authoring.word_verdicts import inspect
+        return inspect(self.protected, source, representatives)
+
+    def restore_verdict(self, source, output, representative, actual, expected):
+        from backend.infrastructure.office.report_authoring.word_verdicts import restore
+        return restore(self.protected, source, output, representative, actual, expected)
+
+    def inspect_electrical(self, source, results):
+        from backend.infrastructure.office.report_authoring.electrical_components import inspect
+        return inspect(self.protected, source, results)
+
+    def inspect_force(self, source, results):
+        from backend.infrastructure.office.report_authoring.force_document import inspect_force
+        return inspect_force(self.protected, source, results)
+
+    def write_force(self, source, output, results):
+        from backend.infrastructure.office.report_authoring.force_document import write_force
+        return write_force(self.protected, source, output, results)
+
     def inspect(self, source: Path, result):
         with self.protected.readable_copy(source) as readable, ZipFile(readable) as package:
             root = etree.fromstring(package.read('word/document.xml'))
@@ -151,8 +176,8 @@ class ReportResultsDocument:
             flowing_headings = reflow_headings(root, {item['table'] for item in prepared}) if not paginate_all_groups else []
             for index, first in enumerate(prepared):
                 for second in prepared[index + 1:]:
-                    if any(left is right or left in right.iterancestors() or right in left.iterancestors()
-                           for left in first['writes'] for right in second['writes']):
+                    from backend.infrastructure.office.report_authoring.electrical_components import overlaps
+                    if overlaps(first, second, lambda a,b: a is b or a in b.iterancestors() or b in a.iterancestors()):
                         raise ValueError('Batch result targets overlap; review the mappings before writing.')
             removed_ids = set()
             for item in prepared:
@@ -224,6 +249,16 @@ def prepare_result_update(root, result, *, result_table, result_row, appendix_ta
     if len(cells) < len(headers):
         raise ValueError('Merged result cells need manual mapping; no report was changed.')
 
+    from backend.infrastructure.office.report_authoring.electrical_components import existing_appendix
+    if result['data'].get('workbook_metric'):
+        from backend.infrastructure.office.report_authoring.electrical_manual_word import existing_paragraph
+        from backend.infrastructure.office.report_authoring.electrical_components import markers
+        existing_paragraph(result, cells[headers.index('result')], markers)
+        from backend.infrastructure.office.report_authoring.word_verdicts import validate
+        validate(cells[headers.index('comment')])
+    appendix_table, previous_title = existing_appendix(root, result, cells[headers.index('result')], tables, appendix_table)
+    if previous_title is not None:
+        appendix_title = previous_title
     appendix = tables[appendix_table] if appendix_table is not None else None
     if appendix is not None and sum(item[1] is appendix[1] for item in tables) != 1:
         container = appendix[0].getparent()
@@ -247,15 +282,23 @@ def apply_prepared_result(root, prepared):
     result, table, cells, headers = (prepared[key] for key in ('result', 'table', 'cells', 'headers'))
     appendix_table, appendix_title, region_selected = (
         prepared[key] for key in ('appendix_table', 'appendix_title', 'region_selected'))
-    set_text(cells[headers.index('result')], summary(result))
-    set_text(cells[headers.index('comment')], {'pass': 'Pass', 'fail': 'Fail', 'not_applicable': 'N/A', 'pending': ''}[result['outcome']])
+    from backend.domain.electrical_workbook_blocks import component_key
+    if component_key(result):
+        from backend.infrastructure.office.report_authoring.electrical_components import render
+        render(root, result, cells[headers.index('result')], cells[headers.index('comment')], summary(result))
+    else:
+        set_text(cells[headers.index('result')], summary(result))
+        set_text(cells[headers.index('comment')], {'pass': 'Pass', 'fail': 'Fail', 'not_applicable': 'N/A', 'pending': ''}[result['outcome']])
     tag = 'connlab-report-result:' + result['result_id']
     section = node('sdt')
     properties = node('sdtPr')
     marker = node('tag')
     marker.set(f'{{{NS["w"]}}}val', tag)
     properties.append(marker)
-    alias = node('alias'); alias.set(f'{{{NS["w"]}}}val', _step_identity(result)); properties.append(alias)
+    from backend.infrastructure.office.report_authoring.electrical_components import region_alias
+    alias = node('alias')
+    alias.set(f'{{{NS["w"]}}}val', region_alias(result) if component_key(result) else _step_identity(result))
+    properties.append(alias)
     section.append(properties)
     content = node('sdtContent')
     if region_selected:
@@ -304,6 +347,15 @@ def apply_prepared_result(root, prepared):
 
 def summary(result):
     data = result['data']
+    if data.get('force_component'):
+        return data['display']
+    if result['kind'] in {'electrical', 'resistance_stages'}:
+        from backend.domain.electrical_workbook_summary import result_text
+        formatted = result_text(data)
+        if formatted:
+            from backend.domain.electrical_workbook_blocks import component_key
+            group = component_key(result).partition(':')[2]
+            return f'{group.title()}: {formatted}' if group and group.casefold() not in formatted.casefold() else formatted
     if result['kind'] in {'external_reference', 'linked_temperature'}:
         return 'See the scoped related-report evidence and its explicit applicability statement.'
     if result['kind'] in {'electrical', 'resistance_stages'}:
@@ -395,7 +447,7 @@ def measurement_table(result):
             keys += ['initial_mohm', 'delta_mohm']
         values = [[(f"{row['voltage']} {row['voltage_unit']}" if key == 'voltage' else row.get(key, '')) for key in keys] for row in data['rows']]
     else:
-        headers = ['Sample SN', 'Instrument record', 'Color', f"{data['test_type'].capitalize()} {data['quantity']} force (N)"]
+        headers = ['Sample SN', 'Instrument record', 'Color', f"{data['test_type'].capitalize()} {data['quantity']} force ({data['unit']})"]
         keys = ['sample_id', 'record_id', 'color', 'value']
         if any(row.get('part') for row in data['rows']):
             headers.insert(3, 'Part')
@@ -441,6 +493,11 @@ def value_table(headers, values):
 
 
 def result_notes(result):
+    if result['data'].get('force_component'):
+        data = result['data']
+        return [f"Raw extreme: {data['extreme']} {data['unit']} ({data['sheet_name']}!{data['source_cell']}); "
+                f"project limit {data['comparison']} {data['limit']} {data['unit']}.",
+                result['acceptance_reason']]
     if result['kind'] in {'external_reference', 'linked_temperature'}:
         return result['data']['adoption_notes']
     if result['kind'] in {'electrical', 'resistance_stages'}:
@@ -480,6 +537,15 @@ def result_appendix_title(result, requested):
     if not match:
         raise ValueError('Supply an Appendix identifier, for example Appendix C. The measurement title follows the confirmed data.')
     data = result['data']
+    if data.get('workbook_metric'):
+        from backend.domain.electrical_workbook_blocks import component_key
+        metric = data['workbook_metric']
+        label = {'ir':'Insulation Resistance', 'dwv':'Dielectric Withstand Voltage',
+                 'cr':'Contact Resistance', 'llcr':'Low-Level Contact Resistance'}[metric]
+        group = component_key(result).partition(':')[2]
+        if group:
+            label += ' (' + group.title() + ' pins)'
+        return f'Appendix {match.group(1).upper()}: {label} — {_step_identity(result)}'
     if result['kind'] == 'mechanical':
         colors = list(dict.fromkeys(row['color'] for row in data['rows'] if row.get('color')))
         label = f"{data['test_type'].capitalize()} Force — {data['quantity'].capitalize()} (N)"

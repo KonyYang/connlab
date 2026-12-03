@@ -280,7 +280,22 @@ class CustomerCopyRequest(BaseModel):
     customer_decisions: dict[str, str] | None = Field(default=None, max_length=2048)
 
 
+class DeliveryStep(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    group_id: str = Field(min_length=1, max_length=128)
+    row_id: str = Field(min_length=1, max_length=128)
+    step_token: str = Field(min_length=1, max_length=64)
+
+
+class InterimDeliveryScope(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    matrix_id: str = Field(min_length=1, max_length=128)
+    steps: list[DeliveryStep] = Field(min_length=1, max_length=2000)
+    conclusions_checked: bool = False
+
+
 class DeliveryPreviewRequest(DocumentReviewRequest):
+    delivery_scope: InterimDeliveryScope | None = None
     customer_output_id: str | None = Field(default=None, max_length=64)
 
 

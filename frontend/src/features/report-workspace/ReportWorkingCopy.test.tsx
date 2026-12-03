@@ -2,9 +2,15 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, expect, it, vi } from 'vitest';
 import {inspectProjectCustomerSource} from '../../api/customerContent';
 vi.mock('../../api/customerContent', () => ({inspectProjectCustomerSource:vi.fn()}));
+import { getReportChapters, saveWordChapter } from '../../api/reportChapters';
+vi.mock('../../api/reportChapters', async () => ({
+  ...await vi.importActual<typeof import('../../api/reportChapters')>('../../api/reportChapters'),
+  getReportChapters:vi.fn(), saveWordChapter:vi.fn()
+}));
 import * as api from '../../api/client';
 import * as authoring from '../../api/reportAuthoring';
 import { ReportWorkspace } from './ReportWorkspace';
+import { officialCustomerForHeaderReview } from './reportWorkspaceModel';
 import '../../api/runtime.testHelpers';
 
 vi.mock('../../api/client', async () => ({
@@ -29,6 +35,7 @@ const retained: authoring.ReportAuthoringState = {
 
 beforeEach(() => {
   localStorage.clear();
+  vi.mocked(getReportChapters).mockRejectedValue(new Error("No readable outline in test working copy."));
   vi.clearAllMocks();
   vi.mocked(api.fetchLatestProjectCustomerReportJob).mockResolvedValue(null);
   vi.mocked(api.fetchReportWorkspace).mockResolvedValue({ project_id: 'P1', basic_information_status: 'confirmed',
@@ -111,6 +118,34 @@ it('puts the official file first and continues the displayed file even when the 
   expect(api.generateInternalReport).not.toHaveBeenCalled();
 });
 
+it('navigates by the actual Word outline and remembers a custom appendix', async () => {
+  vi.mocked(getReportChapters).mockResolvedValue({
+    output_id:'W1',revision:4,chapters:[
+      {id:'header',number:0,title:'0. Header',blocks:[]},
+      {id:'goal',number:1,title:'1. OBJECTIVE',blocks:[{id:'p1',kind:'paragraph',editable:true,text:'Assess the selected samples.'}]},
+      {id:'extra',number:null,title:'Appendix E · External lab findings',blocks:[{id:'p2',kind:'paragraph',editable:false,text:'External observations.'}]}
+    ]
+  });
+  const view = render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  const nav = await screen.findByRole('navigation',{name:'Report sections'});
+  await within(nav).findByRole('button',{name:'0. Header'});
+  expect((screen.getByLabelText('Report section') as HTMLSelectElement).value).toBe('goal');
+  fireEvent.change(screen.getByLabelText('Report section'), {target:{value:'header'}});
+  expect(await screen.findByText('This Word copy has no header text to display.')).toBeTruthy();
+  fireEvent.click(within(nav).getByRole('button',{name:'1. OBJECTIVE'}));
+  const appendix = await within(nav).findByRole('button',{name:'Appendix E · External lab findings'});
+  expect(within(nav).queryByRole('button',{name:'Equipment list'})).toBeNull();
+  fireEvent.change(screen.getByRole('textbox',{name:'Paragraph text'}),{target:{value:'Retain this draft.'}});
+  expect(appendix.matches(':disabled')).toBe(true);
+  fireEvent.change(screen.getByRole('textbox',{name:'Paragraph text'}),{target:{value:'Assess the selected samples.'}});
+  fireEvent.click(appendix);
+  expect(await screen.findByRole('region',{name:'Appendix E · External lab findings content'})).toBeTruthy();
+  expect((screen.getByLabelText('Report section') as HTMLSelectElement).value).toBe('extra');
+  view.unmount();
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  expect(await screen.findByRole('region',{name:'Appendix E · External lab findings content'})).toBeTruthy();
+});
+
 it('reopens the last content section of this project and working base', async () => {
   const view = render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', {name:'Equipment list'}));
@@ -119,6 +154,59 @@ it('reopens the last content section of this project and working base', async ()
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   expect(await screen.findByRole('button', {name:'Update Equipment List'})).toBeTruthy();
   expect(screen.queryByLabelText('LLCR result workbook')).toBeNull();
+});
+
+it('retains header save feedback across output reload and the official-file reminder across reopening', async () => {
+  const next = {...retained, revision:5, outputs:[...retained.outputs, {
+    ...retained.outputs[0], output_id:'W2', parent_output_id:'W1', operation:'chapter_update',
+    artifact:{sha256:'b'.repeat(64)}, evidence:{chapter:0},
+  }]};
+  const official = {...await api.fetchCurrentCustomerReport('P1'), status:'untracked' as const,
+    file_name:'Previously issued.docx', file_sha256:'c'.repeat(64)};
+  vi.mocked(api.fetchCurrentCustomerReport).mockResolvedValue(official);
+  vi.mocked(saveWordChapter).mockResolvedValue(next);
+  vi.mocked(getReportChapters).mockImplementation(async (_project, id, revision) => ({
+    output_id:id,revision,chapters:[
+      {id:'header',number:0,title:'0. Header',blocks:[{
+        id:'title',kind:'paragraph',editable:true,text:id === 'W1' ? 'First title' : 'Edited title',
+        field_key:'title',label:'Report title',header_area:'first',header_variant:'Section 1',
+      }]},
+      {id:'purpose',number:1,title:'1. Purpose',blocks:[]},
+    ],
+  }));
+  const reopen = () => render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  const view = reopen();
+  fireEvent.click(await screen.findByRole('button',{name:'0. Header'}));
+  expect(screen.queryByText(/check the header in Previously issued.docx/i)).toBeNull();
+  fireEvent.change(screen.getByLabelText('Report title'), {target:{value:'Edited title'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(() => expect(getReportChapters).toHaveBeenCalledWith('P1','W2',5));
+  expect(await screen.findByText('Header saved.')).toBeTruthy();
+  expect(screen.getByLabelText('Report title')).toHaveProperty('value','Edited title');
+  expect(screen.getByText(/check the header in Previously issued.docx/i)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Report title'), {target:{value:'Another draft'}});
+  expect(screen.queryByText('Header saved.')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));
+  view.unmount();
+  vi.mocked(authoring.getReportAuthoring).mockResolvedValue(next);
+  reopen();
+  expect(await screen.findByText(/check the header in Previously issued.docx/i)).toBeTruthy();
+  expect(screen.queryByText('Header saved.')).toBeNull();
+});
+
+it('checks only a verified project customer file and header edits newer than its source on this branch', async () => {
+  const official = {...await api.fetchCurrentCustomerReport('P1'), status:'ready' as const,
+    file_name:'Issued.docx', file_sha256:'f'.repeat(64), generated_from_internal_sha256:retained.outputs[0].artifact!.sha256};
+  const header = {...retained.outputs[0], output_id:'header', parent_output_id:'W1', operation:'chapter_update',
+    artifact:{sha256:'1'.repeat(64)}, evidence:{chapter:0}};
+  const child = {...header, output_id:'body', parent_output_id:header.output_id, artifact:{sha256:'2'.repeat(64)}, evidence:{chapter:1}};
+  const afterHeader = {...retained, outputs:[...retained.outputs, header, child]};
+  expect(officialCustomerForHeaderReview(official, afterHeader)).toBe('Issued.docx');
+  expect(officialCustomerForHeaderReview({...official, file_sha256:null}, afterHeader)).toBeNull();
+  expect(officialCustomerForHeaderReview({...official, generated_from_internal_sha256:header.artifact.sha256}, afterHeader)).toBeNull();
+  expect(officialCustomerForHeaderReview(official, {...afterHeader, outputs:[...afterHeader.outputs, {
+    ...child, output_id:'new', operation:'prepare_base', parent_output_id:undefined,
+  }]})).toBeNull();
 });
 
 it('restores the selected working copy and keeps section updates away from the official report', async () => {
@@ -131,7 +219,7 @@ it('restores the selected working copy and keeps section updates away from the o
     expected_revision: 4, expected_sha256: 'w'.repeat(64), dataset_revision_id: 'D1',
   }));
   expect(await screen.findByText('Working LLCR.docx')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Equipment list' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Equipment list' }));
   fireEvent.click(screen.getByRole('button', { name: 'Update Equipment List' }));
   await waitFor(() => expect(authoring.updateWorkingCopyEquipment).toHaveBeenCalledWith('P1', {
     expected_revision: 5, expected_sha256: 'l'.repeat(64),
@@ -217,7 +305,7 @@ it('keeps missing equipment-source selection on the working-copy path', async ()
   vi.mocked(authoring.updateWorkingCopyEquipment).mockResolvedValueOnce({ status: 'source_required', project_id: 'P1' });
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   await screen.findByText('Reviewed Working.docx');
-  fireEvent.click(screen.getByRole('button', { name: 'Equipment list' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Equipment list' }));
   fireEvent.click(screen.getByRole('button', { name: 'Update Equipment List' }));
   const input = await screen.findByLabelText('Equipment IDs');
   fireEvent.change(input, { target: { value: 'DG-Q-0033' } });

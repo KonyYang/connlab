@@ -96,11 +96,14 @@ class ReportDeliveryReceipts:
         finally:
             Path(name).unlink(missing_ok=True)
 
+    def records(self, project_id):
+        return [self.read(project_id, path.stem) for path in self._folder(project_id).glob('*.json')]
+
     def active(self, project_id):
         folder = self._folder(project_id)
         if not folder.exists():
             return None
-        operations = [self.read(project_id, path.stem) for path in folder.glob('*.json')]
+        operations = self.records(project_id)
         pending = [item for item in operations if item['status'] != 'completed']
         if len(pending) > 1:
             raise CurrentReportFileConflictError('Multiple unfinished report saves require recovery review.')
@@ -135,6 +138,8 @@ class ReportDeliveryReceipts:
             'project_id': project_id, 'operation_id': operation_id, 'context': context,
             'status': 'saving', 'items': prepared}
         record['intent_sha256'] = intent_digest(record)
+        if len(json.dumps(record, ensure_ascii=False).encode()) > 1000 * 1024:
+            raise ValueError('This delivery scope exceeds the recoverable receipt size.')
         return record
 
     def item(self, project_id, operation_id, role):

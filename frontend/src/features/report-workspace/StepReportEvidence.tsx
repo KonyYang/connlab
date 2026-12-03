@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { WordVerdictDifference, type EvidenceActions } from './WordVerdictDifference';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 
@@ -22,7 +23,7 @@ export function StepReportEvidence({ projectId, step, report }: {
   const [read, setRead] = useState<{ owner: string; data?: ReportCoverage; error?: string }>();
   useEffect(() => {
     let active = true;
-    if (projectId === step.projectId) void getReportCoverage(projectId).then(
+    if (projectId === step.projectId) void getReportCoverage(projectId, report?.revision).then(
       data => { if (active) setRead({ owner, data }); },
       cause => { if (active) setRead({ owner, error: cause instanceof Error ? cause.message : 'Check storage access.' }); }
     );
@@ -35,14 +36,26 @@ export function StepReportEvidence({ projectId, step, report }: {
     return <p role="alert">The confirmed Matrix has changed. Reopen the step in Workbench.</p>;
   const matches = read.data.rows.filter(r => r.group_id === step.group && r.row_id === step.row && r.step_token === step.token);
   if (matches.length !== 1) return <p role="alert">Cannot uniquely locate this step. Check the confirmed Matrix.</p>;
-  const entry = matches[0], dataset = read.data.llcr_dataset;
+  return <StepEvidenceDetail coverage={read.data} entry={matches[0]} projectId={projectId} report={report} />;
+}
+
+export function StepEvidenceDetail({ coverage, entry, projectId, report, ...actions }: EvidenceActions & {
+  coverage: ReportCoverage; entry: ReportCoverage['rows'][number]; projectId: string; report?: ReportAuthoringState;
+}) {
+  const dataset = coverage.llcr_dataset;
+  const step = { matrix: coverage.matrix_id, group: entry.group_id, row: entry.row_id, token: entry.step_token };
   const params = new URLSearchParams({matrix: step.matrix, group: step.group, row: step.row, step: step.token});
   const href = '/projects/' + encodeURIComponent(projectId) + '/report-workspace?' + params;
-  const pending = read.data.pending_mappings.filter(m => m.matrix_id === step.matrix && m.group_id === step.group && m.row_id === step.row && m.step_token === step.token);
+  const pending = coverage.pending_mappings.filter(m => m.matrix_id === step.matrix && m.group_id === step.group && m.row_id === step.row && m.step_token === step.token);
   return <section aria-label="Selected step report evidence">
     <strong>{report ? entry.group_label + ' / ' + step.token + ': ' + entry.test_item : 'Report evidence'}</strong>
     <p>{labels[entry.status]}</p>
     {entry.status !== 'missing' && entry.reasons.map(reason => <p key={reason}>{reason}</p>)}
+    {entry.word_differences?.map(difference => <div key={difference.result_id}><p>
+      {difference.direction} · {difference.source_cell}: {difference.expected} in the confirmed record, {difference.actual || '(empty)'} in Word{difference.resolution && ` (${difference.resolution === 'keep_word' ? 'Word wording accepted' : 'source restored'})`}.
+    </p>{difference.direction === 'verdict' && report && actions.onChanged && !difference.resolution &&
+      <WordVerdictDifference report={report} id={difference.result_id} actual={difference.actual} expected={difference.expected} {...actions} />}
+    </div>)}
     {pending.map(m => <p key={m.mapping_id}>Pending mapping: {m.label}{m.reason && ' — ' + m.reason}</p>)}
     {entry.result_ids.length > 0 && <p>{entry.applied_result_ids.length
       ? 'Used in the current working copy: ' + entry.applied_result_ids.length + ' of ' + entry.result_ids.length

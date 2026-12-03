@@ -1,17 +1,27 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getReportDelivery, confirmReportRetainedContent, saveReviewedReports, resumeReviewedReportSave,
-  type ReportDeliveryPreview } from '../../api/reportAuthoringDelivery';
+  type ReportDeliveryPreview, type InterimDeliveryScope, previewInterimDelivery } from '../../api/reportAuthoringDelivery';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
+import { DeliveryScope } from './DeliveryScope';
 import { ReportVisualPreview } from './ReportVisualPreview';
 import { ReportIssueActions, type ReportIssueSection } from './ReportIssueActions';
 
-export function ReportDelivery({ projectId, state, disabled, onChanged, beginOperation, children, onOpenSection }: {
+type DeliveryProps = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; onChanged: (state: ReportAuthoringState) => void;
   beginOperation?: () => (() => void) | null;
   children?: ReactNode;
   onOpenSection?: (section: ReportIssueSection) => void;
-}) {
+};
+export function ReportDelivery(props: DeliveryProps) {
+  const { projectId, state } = props;
+  const identity = JSON.stringify([projectId, state.context.matrix_id, state.outputs.at(-1)?.output_id, state.customer_outputs?.at(-1)?.output_id]);
+  return <ScopedReportDelivery key={identity} {...props} />;
+}
+
+function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOperation, children, onOpenSection }: DeliveryProps) {
+  const [scope, setScope] = useState<InterimDeliveryScope | null>(null);
   const [preview, setPreview] = useState<ReportDeliveryPreview | null>(null);
+  const [newRevisionOf, setNewRevisionOf] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -31,12 +41,17 @@ export function ReportDelivery({ projectId, state, disabled, onChanged, beginOpe
   useEffect(() => {
     const token = ++sequence.current;
     setPreview(null); setError(''); setConfirming(false); setContentChecked(false); setNotes(''); setBusy(false);
-    if (state.project_id === projectId && (!state.delivery || state.delivery.status === 'completed')) {
-      void getReportDelivery(projectId).then(value => { if (token === sequence.current) setPreview(value); })
+    const internal = state.outputs.at(-1);
+    if (state.project_id === projectId && (!state.delivery || state.delivery.status === 'completed') && (!scope || scope.steps.length)) {
+      const customerId = state.customer_outputs?.filter(item => item.parent_output_id === internal?.output_id).at(-1)?.output_id;
+      const request = scope && internal?.artifact ? previewInterimDelivery(projectId, { expected_revision: state.revision,
+        output_id: internal.output_id, output_sha256: internal.artifact.sha256, customer_output_id: customerId,
+        delivery_scope: scope }) : getReportDelivery(projectId);
+      void request.then(value => { if (token === sequence.current) setPreview(value); })
         .catch(cause => { if (token === sequence.current) setError(cause instanceof Error ? cause.message : 'Delivery checks unavailable.'); });
     }
     return () => { sequence.current++; };
-  }, [projectId, state.revision, refresh]);
+  }, [projectId, state.revision, refresh, scope]);
   async function run(work: () => Promise<ReportAuthoringState>) {
     if (disabled || busy || state.project_id !== projectId) return;
     const release = beginOperation ? beginOperation() : () => undefined; if (!release) return;
@@ -50,7 +65,7 @@ export function ReportDelivery({ projectId, state, disabled, onChanged, beginOpe
         const latest = await getReportDelivery(projectId).catch(() => null);
         if (token === sequence.current) {
           setConfirming(false);
-          setPreview(previous => latest ?? (previous?.operation && previous.operation.status !== 'completed' ? previous : null));
+          setPreview(previous => (scope && latest?.operation?.status !== 'saving' ? null : latest) ?? (previous?.operation && previous.operation.status !== 'completed' ? previous : null));
         }
       }
     } finally { release(); if (token === sequence.current) setBusy(false); }
@@ -66,18 +81,25 @@ export function ReportDelivery({ projectId, state, disabled, onChanged, beginOpe
       onClick={() => void run(() => resumeReviewedReportSave(projectId, operation.operation_id))}>Resume this report save</button>
     {busy && <p role="status">Resuming report save…</p>}{error && <p role="alert">{error}</p>}
   </section>;
+  const picker = <DeliveryScope steps={state.context.steps} matrixId={state.context.matrix_id} value={scope}
+    disabled={disabled || busy} onChange={value => { ++sequence.current; setConfirming(false); setPreview(null); setScope(value); }} />;
   if (!internal?.artifact) return null;
   const identity = { expected_revision: state.revision, output_id: internal.output_id, output_sha256: internal.artifact.sha256 };
   const saved = operation?.status === 'completed' && preview?.operation_matches_current;
-  if (saved) return <section className="report-delivery" aria-label="Saved reports">
+  if (saved && (!scope || newRevisionOf !== operation.operation_id)) return <section className="report-delivery" aria-label="Saved reports">
     <h3>Saved to the project folder</h3><p role="status">Selected report pair saved — not formally issued.</p>
     <ul>{operation.items.map(item => <li key={item.role}>{item.file_name}</li>)}</ul>
-    {children}
+    {scope && <button type="button" disabled={busy || disabled}
+      onClick={() => setNewRevisionOf(operation.operation_id)}>Prepare next Interim revision</button>}
+    {picker}{children}
   </section>;
   const ready = !!(preview?.can_save && customer && preview.preview_sha256);
   return <section className="report-delivery" aria-label="Review and save reports">
     <h3>{ready ? 'Save reviewed reports' : 'Checks before saving'}</h3>
-    {!preview && !error && <p role="status">Checking the current report pair…</p>}
+    {picker}
+    {preview?.outside_pending?.length ? <details><summary>{preview.outside_pending.length} outstanding steps outside this scope</summary><ul>{preview.outside_pending.map(step =>
+      <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul></details> : null}
+    {!preview && !error && (!scope || scope.steps.length > 0) && <p role="status">Checking the current report pair…</p>}
     {preview?.issues.length ? <ul aria-label="Required before saving">{preview.issues.map((issue, index) =>
       <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : ready && <p role="status">Delivery checks passed for the selected pair.</p>}
     <ReportIssueActions issues={preview?.issues || []} onOpenSection={onOpenSection} disabled={disabled || busy} />
@@ -108,12 +130,14 @@ export function ReportDelivery({ projectId, state, disabled, onChanged, beginOpe
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }}>
       <h4>Save these reports to the project folder?</h4>
+      {preview.scope && <p>{scope ? 'New Interim revision' : 'Current Final report'} {preview.revision_id} · Matrix {preview.scope.matrix_id} · {preview.scope.steps.length} steps</p>}
+      {scope && <ul>{preview.scope?.steps.map(step => <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul>}
       <ul>{preview.workspace?.files.map(file => <li key={file.role}>{file.destination || file.file_name}
         {file.archive_required ? ' — existing report will move to History/Report' : ' — new file'}</li>)}</ul>
       <p>Both documents will be saved as reviewed copies. Formal issue is a separate step.</p>
       <button type="button" disabled={busy} onClick={cancelSave}>Cancel</button>
       <button type="button" disabled={disabled || busy || !customer || !preview.preview_sha256} onClick={() => void run(() => saveReviewedReports(projectId,
-        { ...identity, customer_output_id: customer!.output_id, preview_sha256: preview.preview_sha256!, confirmed_by: 'Lab User' }))}>Confirm save</button>
+        { ...identity, ...(scope ? { delivery_scope: scope } : {}), customer_output_id: customer!.output_id, preview_sha256: preview.preview_sha256!, confirmed_by: 'Lab User' }))}>Confirm save</button>
     </div></div>}
     {busy && <p role="status">Saving report review…</p>}{error && <p role="alert">{error}</p>}
     {preview && !busy && children}

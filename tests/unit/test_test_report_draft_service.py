@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -67,6 +68,22 @@ def test_generates_report_model_from_confirmed_basic_information_and_active_matr
         "Report_Rev_A_Draft.docx"
     )
     assert result.confirmed_basic_information_version == 3
+
+
+def test_report_staff_use_independent_confirmed_values_and_requestor_name(tmp_path: Path) -> None:
+    basic = _basic_information()
+    values = {**basic.values, "requestor_email": "", "requested_by": "Project requestor",
+              "tested_by": "Assigned tester", "prepared_by": "Author", "approved_by": "Reviewer"}
+    service = TestReportDraftService(
+        preview_service=_PreviewService(_preview()),
+        basic_information_reader=_BasicInformationReader(replace(basic, values=values)),
+        writer=_Writer(),
+    )
+    report = service.prepare(GenerateTestReportDraftCommand(
+        project_id="P1", template_path=_template(tmp_path), output_dir=tmp_path / "output",
+    )).report
+    assert report.requestor == "Project requestor"
+    assert (report.tested_by, report.prepared_by, report.approved_by) == ("Assigned tester", "Author", "Reviewer")
 
 
 def test_uses_non_overwriting_draft_name(tmp_path: Path) -> None:

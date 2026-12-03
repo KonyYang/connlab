@@ -4,6 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as authoring from "../../api/reportAuthoring";
 import * as customerContent from "../../api/customerContent";
+import { getPurposeDraft } from "../../api/reportPurpose";
+vi.mock("../../api/reportPurpose", async () => ({
+  ...await vi.importActual<typeof import("../../api/reportPurpose")>("../../api/reportPurpose"),
+  getPurposeDraft: vi.fn().mockResolvedValue({revision:0, text:"", template_id:null})
+}));
 vi.mock("../../api/customerContent", () => ({inspectUploadedCustomerSource:vi.fn(),inspectProjectCustomerSource:vi.fn(),startInspectedCustomerReport:vi.fn(),discardCustomerInput:vi.fn().mockResolvedValue(undefined)}));
 import * as api from "../../api/client";
 import { ReportWorkspace } from "./ReportWorkspace";
@@ -565,6 +570,17 @@ describe("ReportWorkspace", () => {
     expect(await screen.findByText("DL-001 Confirmed connector Qualification Testing")).toBeTruthy();
     expect(screen.queryByText(/Unconfirmed edit|Stale description/)).toBeNull();
     expect(screen.getAllByRole("heading", { name: "Report" })).toHaveLength(1);
+  });
+
+  it("requests a Purpose draft at project start without a confirmed Matrix", async () => {
+    vi.mocked(api.fetchReportWorkspace).mockResolvedValue({...state,basic_information_status:"missing",
+      confirmed_basic_information_version:null,active_confirmed_matrix_id:null,active_confirmed_matrix_revision:null});
+    vi.mocked(api.fetchCurrentReport).mockResolvedValue({...currentReport,status:"missing",mode:null,file_name:null,file_sha256:null});
+    vi.mocked(api.fetchReportUpdateSource).mockResolvedValue({...currentReport,status:"missing",mode:null,file_name:null,file_sha256:null});
+    vi.mocked(getPurposeDraft).mockResolvedValueOnce({revision:1,text:"Project scope under review",template_id:null});
+    render(<ReportWorkspace projectId="project-1" onBack={vi.fn()} />);
+    expect(await screen.findByDisplayValue("Project scope under review")).toBeTruthy();
+    expect(screen.getByRole("button", {name:"Create a new internal report"}).matches(":disabled")).toBe(true);
   });
 
   it("keeps report operations available when optional identity lookups fail", async () => {

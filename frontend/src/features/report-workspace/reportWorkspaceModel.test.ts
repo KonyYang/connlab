@@ -3,6 +3,7 @@ import type { CurrentReport, LlcrImportPreview, ReportWorkspaceState } from "../
 import {
   buildLlcrConfirmationDecisions,
   deriveReportEntryState,
+  deriveReportFileContext,
   currentReportDisplayPath,
   deriveReportWorkspaceReadiness,
   formatLlcrSummary,
@@ -181,4 +182,17 @@ describe("reportWorkspaceModel", () => {
     expect(buildEquipmentSelectionInput(null, "  ")).toBeNull();
     expect(() => buildEquipmentSelectionInput(new File(["bad"], "file.xlsx"), "")).toThrow("Choose an EquipmentID .docx");
   });
+});
+
+it("uses the official Word for both the resume action and edits when an older download draft is retained", () => {
+  const official: CurrentReport = {status:"ready",mode:"official",file_name:"Qualification.docx",
+    file_sha256:"current",report_revision_id:null,folder_path:null,official_folder_path:null,
+    can_publish_to_official:false,download_url:null};
+  const download: CurrentReport = {...official, mode:"download_draft",file_sha256:"old"};
+  const destination = deriveReportFileContext(official, download, null);
+  expect(destination.resumeSource?.file_sha256).toBe("current");
+  expect(destination.draftMode).toBe(false);
+  const conflict = deriveReportFileContext({...official,status:"ambiguous"}, download, null);
+  expect(conflict.resumeSource).toBeNull();
+  expect(conflict.draftMode).toBe(false);
 });

@@ -879,7 +879,10 @@ def get_test_report_draft_service(
     session: Session = Depends(get_session),
 ) -> TestReportDraftService:
     """Build confirmed-authority E-3707_H report draft generation service."""
+    from backend.infrastructure.storage.report_purpose_repository import ReportPurposeRepository
+
     return TestReportDraftService(
+        purpose_reader=ReportPurposeRepository(session).get,
         preview_service=ConfirmedMatrixTestRecordPreviewService(
             confirmed_store=ConfirmedMatrixAuthorityRepository(session),
         ),
@@ -948,7 +951,8 @@ def get_report_workspace_service(
 
 
 def _read_internal_report_generation_snapshot(session, settings, project_id):
-    from backend.application.internal_report_generation_service import InternalReportGenerationError, InternalReportGenerationSnapshot
+    from backend.application.internal_report_generation_service import InternalReportGenerationError, InternalReportGenerationSnapshot, PurposeComparison
+    from backend.infrastructure.office.report_purpose import read_historical_purpose
     from backend.application.test_report_draft_service import GenerateTestReportDraftCommand
     from backend.application.test_report_template_resource import resolve_test_report_template_path
     from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
@@ -1011,7 +1015,13 @@ def _read_internal_report_generation_snapshot(session, settings, project_id):
         "latest_report_revision": latest,
         "project": ProjectRepository(session).get(project_id)}), default=str,
         sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
-    return InternalReportGenerationSnapshot(prepared, current, target_dir, history, mode, signature)
+    comparison = None
+    draft = prepared.report.rendered_purpose
+    if draft is not None and current.status == "ready" and current.file_path:
+        current_word = read_historical_purpose(current.file_path, allow_empty=True)
+        if current_word != draft.strip():
+            comparison = PurposeComparison(current_word=current_word, project_draft=draft)
+    return InternalReportGenerationSnapshot(prepared, current, target_dir, history, mode, signature, comparison)
 
 
 def get_current_report_update_service(
@@ -1502,12 +1512,15 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
                 for item in matrix.cells for token in parse_step_tokens(item.cell_value)[0]] if matrix else []}
 
     delivery_files = ReportPublicationGateway()
-    def delivery_metadata(project_id):
+    def delivery_metadata(project_id, *, read_only=False):
         from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
         with Session(bind=session.get_bind()) as fresh:
-            get_project_lifecycle_write_guard(fresh).require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
+            if not read_only:
+                get_project_lifecycle_write_guard(fresh).require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
             workspace = ProjectOfficialWorkspaceRepository(fresh).get_by_project(project_id)
             configured = _active_resource_path(ExternalResourceRepository(fresh), ExternalResourceType.PROJECT_OUTPUT_ROOT)
+            if read_only:
+                return {'workspace': workspace, 'configured_root': configured or settings.projects_dir}
             basic = ProjectBasicInformationRepository(fresh).get_latest_confirmed(project_id)
             matrix = ConfirmedMatrixAuthorityRepository(fresh).get_active_by_project(project_id)
             return {'workspace': workspace, 'configured_root': configured,
@@ -1528,7 +1541,8 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
         batch_writer=ReportBatchDocument(temperature_chart=insert_temperature_chart),
         document_inspector=ReportDocumentInspector(),
         visual_renderer=WordReportPreview(),
-        delivery_workspace=ReportDeliveryWorkspace(delivery_metadata, delivery_files),
+        delivery_workspace=ReportDeliveryWorkspace(delivery_metadata, delivery_files,
+            read_metadata=lambda project_id: delivery_metadata(project_id, read_only=True)),
         delivery_receipts=ReportDeliveryReceipts(settings.data_dir / 'report_delivery'), delivery_files=delivery_files,
         inventory=ReportInventory(ReportEvidenceInventory(LibraryFiles(settings), ProjectLibraryRepository(session))),
         photos=ReportPhotoEditor(),

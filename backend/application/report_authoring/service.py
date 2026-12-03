@@ -20,6 +20,8 @@ class ReportAuthoringService:
         self.writer = writer
         self.results = results
         self.result_writer = result_writer
+        from backend.application.report_authoring.force_workbook import ForceWorkbook
+        self.force_workbook = ForceWorkbook(self)
         self.photos = photos
         self.customer = customer
         self.sections = sections
@@ -67,26 +69,33 @@ class ReportAuthoringService:
     def coverage(self, project_id):
         from backend.application.report_authoring.coverage import report_coverage
         from backend.application.report_authoring.llcr_projection import (
-            applied_dataset_evidence, coverage_results, dataset_sha256, describe_dataset,
+            coverage_adoption, coverage_results, describe_dataset,
         )
 
         state, context = self.state(project_id)
         errors = {}
+        verified_source_ids = set()
         for result in state.results:
             try:
-                self._confirmed_result(state, context, result['result_id'])
+                self._confirmed_result(state, context, result['result_id'], verified_source_ids)
             except (ValueError, LookupError, OSError) as exc:
                 errors[result['result_id']] = str(exc) if isinstance(exc, ValueError) else 'Retained result source is unavailable. Review its source copy.'
         dataset, reason = self.sections.current_llcr_dataset(project_id, context['matrix_id']) if self.sections else (
             None, 'No confirmed LLCR dataset is available.')
         projected = coverage_results(dataset) if dataset else ()
         applied = list(self.active_result_ids(state))
-        evidence = applied_dataset_evidence(state.outputs)
-        if (dataset and evidence and evidence['dataset_id'] == dataset.dataset_id
-                and evidence['sha256'] in {None, dataset_sha256(dataset)}):
-            applied.extend(item['result_id'] for item in projected)
+        applied, dataset_issues = coverage_adoption(state, dataset, applied, projected)
         result = report_coverage(state, context, applied_result_ids=applied,
             result_errors=errors, projected_results=projected)
+        for row in result['rows']:
+            issues = [reason for key in row['result_ids'] for reason in dataset_issues.get(key, [])]
+            if issues:
+                row['status'] = 'needs_review'
+                row['reasons'] = list(dict.fromkeys([*row['reasons'],*issues]))
+        if dataset_issues:
+            from collections import Counter
+            result['complete'] = False
+            result['counts'] = dict(Counter(row['status'] for row in result['rows']))
         return {**result, 'llcr_dataset': describe_dataset(dataset) if dataset else None,
                 'llcr_unavailable_reason': reason}
 
@@ -200,6 +209,18 @@ class ReportAuthoringService:
         self.assets.retain(project_id, artifact, content)
         output = {"output_id": artifact.source_id, "artifact": asdict(artifact), "base_source_id": source_id,
             "status": "needs_review", "issues": issues, "operation": "prepare_base"}
+        from backend.application.report_authoring.force_adoption import reconcile, electrical_reconciliation
+        reconciliation = reconcile(self, state, context, self.assets.path(project_id, artifact))
+        electrical = electrical_reconciliation(self, state, context, self.assets.path(project_id, artifact))
+        if reconciliation or electrical:
+            from backend.application.report_authoring.word_verdicts import reconcile as reconcile_verdicts
+            verdicts = reconcile_verdicts(self, state, self.assets.path(project_id, artifact), [*reconciliation, *electrical])
+            output["evidence"] = {"force_reconciliation":reconciliation, "electrical_reconciliation":electrical, 'word_verdicts':verdicts}
+        if source.role == 'original':
+            from backend.application.report_authoring.llcr_projection import reconcile_dataset
+            llcr = reconcile_dataset(self,state,context,self.assets.path(project_id,artifact),source.sha256)
+            if llcr:
+                output.setdefault('evidence',{})['llcr_dataset_reconciliation'] = llcr
         return self.repository.save(replace(state, base_source_id=source_id, outputs=(*state.outputs, output)), expected_revision)
 
     def output_content(self, project_id, output_id):
@@ -235,6 +256,10 @@ class ReportAuthoringService:
         record = {'output_id': artifact.source_id, 'artifact': asdict(artifact), 'base_source_id': retained.source_id,
             'operation': 'prepare_base', 'status': 'needs_review', 'issues': [],
             'evidence': {'source_mode': source.mode, 'source_sha256': retained.sha256}}
+        from backend.application.report_authoring.llcr_projection import reconcile_dataset
+        llcr = reconcile_dataset(self,state,context,self.assets.path(project_id,artifact),retained.sha256)
+        if llcr:
+            record['evidence']['llcr_dataset_reconciliation'] = llcr
         return self.repository.save(replace(state, sources=(*state.sources, retained), base_source_id=retained.source_id,
             outputs=(*state.outputs, record)), request['expected_revision'])
 
@@ -449,6 +474,10 @@ class ReportAuthoringService:
         state, context = self._editable(project_id, request["expected_revision"])
         output = self._current_output(state, request["output_id"])
         result = self._confirmed_result(state, context, request["result_id"])
+        if result['data'].get('force_component'):
+            from backend.application.report_authoring.force_adoption import write_selected
+            return write_selected(self, project_id, {'expected_revision':state.revision,
+                'expected_sha256':request['output_sha256'], 'result_ids':[result['result_id']]})
         if output['artifact']['sha256'] != request['output_sha256']:
             raise ReportAuthoringConflict('The report changed after selecting its result and appendix locations.')
         if (request.get('evidence_start') is not None or request.get('evidence_end') is not None) and not request.get('evidence_selection_confirmed'):
@@ -468,7 +497,7 @@ class ReportAuthoringService:
                 evidence_start=request.get('evidence_start'), evidence_end=request.get('evidence_end')),
             revalidate, evidence)
 
-    def _confirmed_result(self, state, context, result_id):
+    def _confirmed_result(self, state, context, result_id, verified_source_ids=None):
         result = next((item for item in state.results if item['result_id'] == result_id), None)
         if result is None:
             raise LookupError('Confirmed result not found in this project.')
@@ -478,9 +507,24 @@ class ReportAuthoringService:
         latest = next(item for item in reversed(state.sources) if self._source_family(item) == self._source_family(source))
         if latest.source_id != source.source_id:
             raise ReportAuthoringConflict('A newer source file was uploaded. Review and import its measurements again.')
-        self.assets.read(state.project_id, source)
+        if verified_source_ids is None or source.source_id not in verified_source_ids:
+            self.assets.read(state.project_id, source)
+            if verified_source_ids is not None:
+                verified_source_ids.add(source.source_id)
         if result['kind'] in {'external_reference', 'linked_temperature'} and not result['data'].get('adoption', {}).get('confirmed'):
             raise ReportAuthoringConflict('This source is retained, but its applicability to this project is still pending.')
+        from backend.domain.electrical_workbook_blocks import component_key
+        component = component_key(result)
+        if component.startswith('llcr:'):
+            key = tuple(result['target'][k] for k in ('group_id', 'row_id', 'step_token'))
+            required = {component_key(peer) for peer in state.results if peer['matrix_id'] == context['matrix_id']
+                        and tuple(peer['target'][k] for k in ('group_id', 'row_id', 'step_token')) == key
+                        and component_key(peer).startswith('llcr:')}
+            required.update(result['profile'].get('required_components', []))
+            result = {**result, 'profile': {**result['profile'], 'required_components': sorted(required)}}
+        if component or result.get('data', {}).get('force_component'):
+            from backend.application.report_authoring.word_verdicts import editable_result
+            return editable_result(state, result)
         return result
 
     def photo_slots(self, project_id, output_id, expected_revision):
@@ -568,6 +612,16 @@ class ReportAuthoringService:
 
     def generate_customer(self, project_id, request):
         state, context, output, artifact = self._customer_source(project_id, request)
+        from backend.application.report_authoring.chapters import conclusion_status
+
+        def check_chapter(current, authority):
+            chapter = conclusion_status(self, current, authority, output)
+            if chapter['status'] == 'stale':
+                raise ReportAuthoringConflict('Recheck Chapter 2 against the current evidence before creating the customer Word copy.')
+            if chapter.get('unfilled_fields'):
+                raise ReportAuthoringConflict('Complete the Chapter 2 fields before customer conversion: ' + ', '.join(chapter['unfilled_fields']))
+
+        check_chapter(state, context)
         decisions = request.get('customer_decisions')
         source_path = self.assets.path(project_id, artifact)
         temperatures = self._customer_results(state, context, source_path, request['temperature_result_ids'],
@@ -577,6 +631,7 @@ class ReportAuthoringService:
             if now != context:
                 raise ReportAuthoringConflict('Project authority changed during customer conversion.')
             self.assets.read(project_id, artifact)
+            check_chapter(current, now)
             for result in temperatures:
                 self._confirmed_result(current, now, result['result_id'])
         def write_copy(source, target):
@@ -670,21 +725,35 @@ class ReportAuthoringService:
 
     @staticmethod
     def active_result_ids(state):
-        active, targets = [], set()
         results = {item['result_id']: item for item in state.results}
-        for output in reversed(state.outputs):
-            if output['operation'] == 'prepare_base':
-                break
-            if output['operation'] not in {'result_update', 'batch_assembly'}:
+        active = {}
+        for output in state.outputs:
+            operation = output['operation']
+            evidence = output.get('evidence', {})
+            if operation == 'prepare_base':
+                active.clear()
+                rows = [*evidence.get('force_reconciliation', []), *evidence.get('electrical_reconciliation', [])]
+                ids = [row['result_id'] for row in rows
+                       if row['matches'] or row.get('resolution') == 'keep_word']
+            elif operation in {'batch_assembly', 'force_update'}:
+                ids = evidence.get('result_ids', [])
+            elif operation == 'result_update':
+                ids = [evidence['result_id']]
+            else:
                 continue
-            ids = output['evidence'].get('result_ids', []) if output['operation'] == 'batch_assembly' else [output['evidence']['result_id']]
             for result_id in ids:
-                result = results[result_id]
-                key = tuple(result['target'][field] for field in ('group_id', 'row_id', 'step_token'))
-                if key not in targets:
-                    active.append(result_id)
-                    targets.add(key)
-        return list(reversed(active))
+                result = results.get(result_id)
+                if result is None:
+                    continue
+                step = tuple(result['target'][field] for field in ('group_id', 'row_id', 'step_token'))
+                from backend.domain.electrical_workbook_blocks import component_key
+                component = result.get('data', {}).get('force_component') or component_key(result)
+                if not component:
+                    active = {key:value for key,value in active.items() if key[:3] != step}
+                else:
+                    active.pop((*step, ''), None)
+                active[(*step, component)] = result_id
+        return list(active.values())
 
     @classmethod
     def _review_context_sha256(cls, state, context, llcr_context=None):
@@ -768,6 +837,8 @@ class ReportAuthoringService:
         if operation == 'result_update' and isinstance(changed[0], dict) and changed[0].get('pagination_groups'):
             record['evidence'] = {**evidence, **changed[0]}
             record['issues'] = [*output['issues'], 'Pagination protection keeps identified Group headings, result-table headers and first rows together; their pagination properties may change, not their text, font or images.']
+        from backend.application.report_authoring.word_verdicts import record_written
+        record_written(self, state, record, self.assets.path(state.project_id, updated))
         return self.repository.save(replace(state, outputs=(*state.outputs, record)), expected_revision)
 
     @staticmethod

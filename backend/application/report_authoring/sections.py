@@ -71,7 +71,8 @@ class WorkingReportSections:
         if dataset.confirmed_matrix_id != matrix_id:
             raise ReportAuthoringConflict('The LLCR dataset belongs to another confirmed Matrix.')
         def generate(source, output):
-            return self.writer.synchronize_llcr_results(source_path=source, output_path=output, dataset=dataset)
+            render = getattr(self.writer, 'synchronize_tracked_llcr_results', self.writer.synchronize_llcr_results)
+            return render(source_path=source, output_path=output, dataset=dataset)
         def revalidate():
             if self.datasets.require_current_llcr_dataset(project_id, dataset_id) != dataset:
                 raise ReportAuthoringConflict('LLCR data changed during the update. Reload and try again.')

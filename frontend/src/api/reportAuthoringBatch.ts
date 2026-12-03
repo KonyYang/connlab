@@ -1,4 +1,5 @@
 import { requestJson } from './client';
+import { getRuntimeEnvironment } from '../runtimeEnvironment';
 import type { FactPreview, ReportAuthoringState, ReportMapping, ReportMatrixStep, ReportSourceRole } from './reportAuthoring';
 
 export type ReportInventoryItem = {
@@ -18,7 +19,9 @@ export type ReportLlcrDataset = {
 export type ReportCoverage = {
   matrix_id: string; has_confirmed_matrix: boolean; complete: boolean;
   rows: (ReportMatrixStep & { status: ReportCoverageStatus; reasons: string[]; result_ids: string[];
-    usable_result_ids: string[]; applied_result_ids: string[] })[];
+    usable_result_ids: string[]; applied_result_ids: string[];
+    word_differences?: { result_id: string; direction: string; expected: string; actual: string;
+      source_cell: string; resolution?: 'keep_word' | 'restore_source' | null }[] })[];
   pending_mappings: ReportMapping[]; counts: Partial<Record<ReportCoverageStatus, number>>;
   llcr_dataset?: ReportLlcrDataset | null; llcr_unavailable_reason?: string;
 };
@@ -55,7 +58,18 @@ export type ReportAssemblyPlan = {
 export type ReportBatchState = ReportAuthoringState;
 const base = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}/report-workspace/authoring`;
 export const getReportInventory = (projectId: string) => requestJson<ReportInventory>(base(projectId) + '/inventory');
-export const getReportCoverage = (projectId: string) => requestJson<ReportCoverage>(base(projectId) + '/coverage');
+const pendingCoverage = new Map<string, Promise<ReportCoverage>>();
+export function getReportCoverage(projectId: string, revision?: number) {
+  const read = () => requestJson<ReportCoverage>(base(projectId) + '/coverage');
+  if (revision === undefined) return read();
+  const instance = getRuntimeEnvironment();
+  const key = JSON.stringify([instance?.environment, instance?.instance_id, projectId, revision]);
+  const pending = pendingCoverage.get(key);
+  if (pending) return pending;
+  const result = read().finally(() => pendingCoverage.delete(key));
+  pendingCoverage.set(key, result);
+  return result;
+}
 export const retainReportInventory = (projectId: string, request: {
   expected_revision: number; root_token: string;
   items: { relative_path: string; file_token: string; role: ReportSourceRole }[];

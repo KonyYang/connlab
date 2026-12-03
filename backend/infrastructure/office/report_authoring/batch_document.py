@@ -89,7 +89,8 @@ class ReportBatchDocument:
             plan['conflicts'].append(_conflict('invalid_facts', str(error)))
         with self.protected.readable_copy(source) as readable, ZipFile(readable) as package:
             root = etree.fromstring(package.read('word/document.xml'))
-            used_appendices = set(re.findall(r'\bAppendix\s+([A-Z]+)\b', text(root), re.I))
+            used_appendices = {label for paragraph in root.xpath('//w:p', namespaces=NS)
+                               for label in re.findall(r'\bAppendix\s+([A-Z]+)\b', text(paragraph), re.I)}
             used_appendices = {label.upper() for label in used_appendices}
             if llcr_dataset is not None:
                 used_appendices.add('A')
@@ -119,6 +120,34 @@ class ReportBatchDocument:
                     row = candidate['result_rows'][0]
                     target.setdefault('result_table', row['table_index'])
                     target.setdefault('result_row', row['row_index'])
+                if result['data'].get('force_component'):
+                    from backend.infrastructure.office.report_authoring.force_document import _row
+                    from backend.infrastructure.office.report_authoring.force_word_fields import locate
+                    cells = _row(root, result)
+                    if cells is None or not any(row['table_index'] == target['result_table'] and
+                            row['row_index'] == target['result_row'] for row in candidate['result_rows']):
+                        plan['conflicts'].append(_conflict('ambiguous_result_target', 'Choose the exact force result row.', result_id))
+                        continue
+                    try:
+                        field = locate(cells[1], result)
+                        from backend.infrastructure.office.report_authoring.word_verdicts import validate
+                        validate(cells[2])
+                    except ValueError as error:
+                        plan['conflicts'].append(_conflict('invalid_result_target', str(error), result_id))
+                        continue
+                    entry.update(target=target, current_result=field.value if field is not None else text(cells[1]),
+                        current_comment=text(cells[2]), new_result=summary(result), new_comment=result['outcome'].title(),
+                        locator_sha256=sha256(b''.join(etree.tostring(c, method='c14n') for c in cells)).hexdigest())
+                    prior = next((r for r in prepared if r.get('force_directions') and r['writes'][0] is cells[0]), None)
+                    if prior:
+                        if result['data']['force_component'] in prior['force_directions']:
+                            plan['conflicts'].append(_conflict('target_overlap','Two inputs compete for the same force direction.', result_id))
+                        prior['force_directions'].add(result['data']['force_component'])
+                    else:
+                        prepared.append({'result':result, 'table':cells[0].getparent().getparent(), 'writes':list(cells),
+                            'appendix_title':'', 'region_selected':True, 'force_directions':{result['data']['force_component']}})
+                    plan['changes'].append({'kind':'result', 'result_id':result_id, 'label':f"Group {result['target']['group_label']} / Step {result['target']['step_token']}: {summary(result)}"})
+                    continue
                 target.setdefault('appendix_table', None)
                 target.setdefault('evidence_start', None)
                 target.setdefault('evidence_end', None)
@@ -133,6 +162,9 @@ class ReportBatchDocument:
                 except (ValueError, TypeError) as error:
                     plan['conflicts'].append(_conflict('invalid_result_target', str(error), result_id))
                     continue
+                if frozen['appendix_table'] is not None:
+                    target['appendix_table'] = frozen['appendix_table']
+                    target['appendix_title'] = frozen['appendix_title']
                 entry.update(
                     current_result=text(frozen['cells'][frozen['headers'].index('result')]),
                     current_comment=text(frozen['cells'][frozen['headers'].index('comment')]),
@@ -194,7 +226,8 @@ class ReportBatchDocument:
             claimed_appendices.add(label)
         for index, first in enumerate(prepared):
             for second in prepared[index + 1:]:
-                if any(_overlaps(left, right) for left in first['writes'] for right in second['writes']):
+                from backend.infrastructure.office.report_authoring.electrical_components import overlaps
+                if overlaps(first, second, _overlaps):
                     plan['conflicts'].append(_conflict('target_overlap',
                         'Two selected results rewrite the same report region or result cell.', second['result']['result_id']))
         writes = [write for item in prepared for write in item['writes']]
@@ -285,12 +318,20 @@ class ReportBatchDocument:
                 updated = directory / 'results.docx'
                 updates = [{'result': item['result'], 'target': resolved['target']}
                     for item, resolved in zip(results, current_plan['results'], strict=True)]
-                evidence = self.results_writer.update_many(current, updated, updates)
-                pagination_groups = evidence['pagination_groups']
-                current = updated
+                ordinary = [u for u in updates if not u['result']['data'].get('force_component')]
+                if ordinary:
+                    evidence = self.results_writer.update_many(current, updated, ordinary)
+                    pagination_groups = evidence['pagination_groups']
+                    current = updated
+                force = [u['result'] for u in updates if u['result']['data'].get('force_component')]
+                if force:
+                    from backend.infrastructure.office.report_authoring.force_document import write_force
+                    updated = directory / 'forces.docx'
+                    write_force(self.protected, current, updated, force)
+                    current = updated
             if llcr_dataset is not None:
                 updated = directory / 'llcr.docx'
-                self.llcr_writer.synchronize_llcr_results(source_path=current, output_path=updated, dataset=llcr_dataset)
+                self.llcr_writer.synchronize_tracked_llcr_results(source_path=current, output_path=updated, dataset=llcr_dataset)
                 current = updated
             self.protected.restore_password_protection(current, protection)
             if sha256(source.read_bytes()).hexdigest() != plan['source_sha256']:

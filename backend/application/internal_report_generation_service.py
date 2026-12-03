@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import json
 import shutil
@@ -19,6 +19,12 @@ class InternalReportGenerationError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
+class PurposeComparison:
+    current_word: str
+    project_draft: str
+
+
+@dataclass(frozen=True, slots=True)
 class InternalReportGenerationSnapshot:
     prepared: PreparedTestReportDraft
     current_report: CurrentReportArtifact
@@ -26,6 +32,7 @@ class InternalReportGenerationSnapshot:
     history_root: Path
     mode: str
     authority_signature: str
+    purpose_comparison: PurposeComparison | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +45,7 @@ class InternalReportGenerationPreview:
     current_path: Path | None
     target_path: Path | None
     blockers: tuple[str, ...] = ()
+    purpose_comparison: PurposeComparison | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +54,7 @@ class GenerateInternalReportCommand:
     preview_token: str
     archive_and_regenerate: bool = False
     created_by: str = "Lab User"
+    purpose_text: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +102,7 @@ class InternalReportGenerationService:
             snapshot.current_report.status == "ready", snapshot.mode,
             snapshot.current_report.file_path,
             snapshot.target_dir / snapshot.prepared.file_name,
+            purpose_comparison=snapshot.purpose_comparison,
         )
 
     def generate(self, command: GenerateInternalReportCommand) -> InternalReportGenerationResult:
@@ -101,6 +111,7 @@ class InternalReportGenerationService:
             raise InternalReportGenerationError("The project folder is unavailable. Download a draft instead; existing reports have not been changed.")
         self._require_snapshot(snapshot)
         self._require_token(snapshot, command.preview_token)
+        prepared = self._reviewed_draft(snapshot, command)
         current = snapshot.current_report
         if current.status == "ready" and not command.archive_and_regenerate:
             raise InternalReportGenerationError("Explicitly confirm Archive and regenerate to preserve the old report in History/Report.")
@@ -115,7 +126,7 @@ class InternalReportGenerationService:
         self._staging_root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="internal-report-", dir=self._staging_root) as temporary:
             try:
-                generated = self._drafts.generate_staged(snapshot.prepared, output_path=Path(temporary) / "report.docx")
+                generated = self._drafts.generate_staged(prepared, output_path=Path(temporary) / "report.docx")
             except TestReportDraftGenerationError as exc:
                 raise InternalReportGenerationError("Internal Report generation failed before publication. Check the approved template, close Word and preview again; check generation logs if the problem persists.") from exc
             revalidate()
@@ -152,10 +163,11 @@ class InternalReportGenerationService:
         if snapshot.mode not in {"managed_draft", "download_draft"}:
             raise InternalReportGenerationError("The project folder changed. Preview generation again before saving the report.")
         self._require_token(snapshot, command.preview_token)
+        prepared = self._reviewed_draft(snapshot, command)
         self._staging_root.mkdir(parents=True, exist_ok=True)
         temporary = Path(tempfile.mkdtemp(prefix="internal-draft-", dir=self._staging_root))
         try:
-            result = self._drafts.generate_staged(snapshot.prepared, output_path=temporary / "draft.docx")
+            result = self._drafts.generate_staged(prepared, output_path=temporary / "draft.docx")
             latest = self._read(command.project_id)
             self._require_token(latest, command.preview_token)
             return result
@@ -164,6 +176,16 @@ class InternalReportGenerationService:
             if isinstance(exc, TestReportDraftGenerationError):
                 raise InternalReportGenerationError("Could not generate the report draft. Check the approved template, close Word and try again.") from exc
             raise
+
+    @staticmethod
+    def _reviewed_draft(snapshot, command) -> PreparedTestReportDraft:
+        if snapshot.purpose_comparison is None:
+            if command.purpose_text is not None:
+                raise InternalReportGenerationError("The Purpose comparison changed. Preview again.")
+            return snapshot.prepared
+        if command.purpose_text is None:
+            raise InternalReportGenerationError("Review the existing Word Purpose and project draft before generating.")
+        return replace(snapshot.prepared, report=replace(snapshot.prepared.report, reviewed_purpose=command.purpose_text))
 
     @staticmethod
     def _require_snapshot(snapshot: InternalReportGenerationSnapshot) -> None:

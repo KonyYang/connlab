@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ReportAuthoringState } from '../../api/reportAuthoring';
+import { saveWordChapter, type ChapterEdit, type ChapterPattern, type ReportChapter, type ScopeStep } from '../../api/reportChapters';
+import { PurposeWordingLibrary } from './PurposeWordingLibrary';
+import { ChapterPatterns } from './ChapterPatterns';
+import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
+import { StepEvidenceDetail } from './StepReportEvidence';
+import { WordHeaderFields } from './WordHeaderFields';
+
+type Props = { projectId: string; state: ReportAuthoringState; chapter: ReportChapter; disabled: boolean;
+  onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean) => void;
+  beginOperation?: () => (() => void) | null };
+const key = (step: ScopeStep) => JSON.stringify([step.group_id, step.row_id, step.step_token]);
+
+function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boolean[][];
+  onChange: (rows: string[][]) => void }) {
+  return <div style={{overflowX:'auto'}}><table><tbody>{rows.map((row,r) => <tr key={r}>{row.map((cell,c) =>
+    <td key={c}>{flags && !flags[r][c] ? cell : <input aria-label={'Row ' + (r+1) + ', cell ' + (c+1)}
+      value={cell} onChange={e => onChange(rows.map((line,i) => i === r ?
+        line.map((value,j) => j === c ? e.target.value : value) : line))} />}</td>)}</tr>)}</tbody></table></div>;
+}
+
+function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange }: Props) {
+  const choices = chapter.blocks;
+  const [targetId, setTargetId] = useState(choices.find(b => b.editable)?.id || choices[0]?.id || '');
+  const [edits, setEdits] = useState<Record<string, ChapterEdit>>({});
+  const [review, setReview] = useState(false);
+  const [scope, setScope] = useState<ScopeStep[]>(chapter.review?.scope ?? []);
+  const [sourceIds, setSourceIds] = useState<string[]>(chapter.review?.source_ids ?? []);
+  const [note, setNote] = useState(chapter.review?.note ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [coverage, setCoverage] = useState<ReportCoverage | null>(null);
+  const [coverageError, setCoverageError] = useState('');
+  useEffect(() => {
+    if (chapter.number !== 2) return;
+    let current = true;
+    getReportCoverage(projectId, state.revision).then(value => { if (current) setCoverage(value); })
+      .catch(cause => { if (current) setCoverageError(String(cause)); });
+    return () => { current = false; };
+  }, [projectId, chapter.number]);
+  const active = useRef(true);
+  const dirtyCallback = useRef(onDirtyChange);
+  dirtyCallback.current = onDirtyChange;
+  const dirty = !!Object.keys(edits).length || review;
+  useEffect(() => { dirtyCallback.current?.(dirty); }, [dirty]);
+  useEffect(() => { active.current = true; return () => { active.current = false; dirtyCallback.current?.(false); }; }, []);
+  const output = state.outputs.at(-1);
+  const isHeader = chapter.number === 0;
+  const earlierCustomerCopy = isHeader && !!state.customer_outputs?.length &&
+    !state.customer_outputs.some(copy => copy.parent_output_id === output?.output_id);
+  const target = choices.find(b => b.id === targetId);
+  const draft = edits[targetId];
+  const nextBlock = chapter.blocks[chapter.blocks.findIndex(b => b.id === targetId) + 1];
+  const text = draft?.text ?? (target?.kind === 'paragraph' ? target.text : '');
+  function edit(id: string, change: Partial<ChapterEdit>) {
+    setNotice(''); setError('');
+    setEdits(previous => {
+      const merged = {...previous[id], id, ...change};
+      const origin = chapter.blocks.find(b => b.id === id);
+      if (origin?.kind === 'paragraph' && merged.text === origin.text) delete merged.text;
+      if (origin?.kind === 'table' && JSON.stringify(merged.rows) === JSON.stringify(origin.rows)) delete merged.rows;
+      const result = {...previous, [id]: merged};
+      if (Object.keys(merged).length === 1) delete result[id];
+      return result;
+    });
+  }
+  function applyPattern(pattern: ChapterPattern) {
+    if (!target || target.kind !== 'paragraph') return;
+    if (pattern.rows && pattern.layout) {
+      if (nextBlock?.kind === 'table' && nextBlock.editable &&
+          JSON.stringify(nextBlock.layout) === JSON.stringify(pattern.layout)) {
+        edit(target.id, {text:pattern.text, pattern_id:pattern.id}); edit(nextBlock.id, {rows:pattern.rows, pattern_id:pattern.id});
+        setNotice('Fill the existing summary table with this project’s values before saving.');
+      } else {
+        edit(target.id, {text:pattern.text, pattern_id:pattern.id, table_after:pattern.rows, layout:pattern.layout});
+        setNotice('A new summary table will follow this paragraph. Fill the values before saving.');
+      }
+    } else edit(target.id, {text:pattern.text, pattern_id:pattern.id});
+  }
+  async function save() {
+    if (!output || disabled || busy) return;
+    const release = beginOperation ? beginOperation() : () => undefined;
+    if (!release) return;
+    setBusy(true); setError('');
+    try {
+      const updated = await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
+        review ? {scope, source_ids:sourceIds, note} : undefined);
+      if (active.current) {
+        setEdits({}); setReview(false); dirtyCallback.current?.(false); setNotice(isHeader ? '' : 'Chapter saved.'); onChanged(updated);
+      }
+    } catch (reason) { if (active.current) setError(reason instanceof Error ? reason.message : 'Unable to save this chapter.'); }
+    finally { release(); if (active.current) setBusy(false); }
+  }
+  const steps = state.context.steps;
+  const selected = new Set(scope.map(key));
+  const currentTable = chapter.number === 2 && nextBlock?.kind === 'table' ? nextBlock : null;
+  const currentRows = currentTable && (edits[currentTable.id]?.rows ?? currentTable.rows);
+  const pendingFields = [...new Set(chapter.blocks.flatMap(block => {
+    const edit = edits[block.id];
+    const values = block.kind === 'paragraph' ? [edit?.text ?? block.text] : (edit?.rows ?? block.rows).flat();
+    return [...values, ...(edit?.table_after?.flat() ?? [])].flatMap(value => value.match(/\{\{[^{}]*\}\}/g) ?? []);
+  }))];
+  const pattern = { name:text.slice(0,64), conditions:'', chapter:chapter.number || 0, text,
+    source_name: output?.file_name || '', source_sha256: output?.artifact?.sha256 || '', source_title:chapter.title,
+    rows:currentRows?.map((row,r) => row.map((cell,c) => {
+      if (!cell.trim()) return '';
+      if (r===0 && /^(test condition|maximum t-rise|calculated current|unit|sample|result|revision|date)$/i.test(cell.trim())) return cell.trim();
+      return '{{r' + (r+1) + '_c' + (c+1) + '}}';
+    })) ?? null, layout:currentTable?.layout ?? null };
+  return <section className="report-word-chapter" aria-label={chapter.title + ' content'}>
+    {pendingFields.length > 0 && <p role="status">Fields to complete · {pendingFields.join(', ')}</p>}
+    {chapter.plan_changed && <p role="alert">The Matrix changed after this Purpose was written. Review its scope.</p>}
+    {chapter.review?.status === 'stale' && <p role="alert">Referenced test evidence changed. Review the conclusion and its scope.</p>}
+    {chapter.review?.status === 'current' && <p>Conclusion reviewed against {chapter.review.scope.length} Matrix steps.</p>}
+    {earlierCustomerCopy && <p role="status">The existing customer copy uses an earlier internal report. Generate a new customer copy to include the current header.</p>}
+    <fieldset disabled={disabled || busy}>
+      {isHeader ? <WordHeaderFields blocks={choices} edits={edits} onEdit={edit} /> : <>
+      {choices.length > 0 ? <label>Word paragraph or table<select value={targetId} onChange={e => setTargetId(e.target.value)}>
+        {choices.map((b,i) => <option key={b.id} value={b.id}>{i+1}. {b.kind === 'paragraph' ? b.text.slice(0,90) || 'Empty paragraph' : 'Table · ' + b.rows.length + ' rows · ' + (b.rows[0] ?? []).slice(0,3).join(' / ')}</option>)}
+      </select></label> : <p>No paragraphs or tables found in this chapter.</p>}
+      {target && !target.editable && <div>
+        {target.kind === 'paragraph' ? <p>{target.text}</p> :
+          <div style={{overflowX:'auto'}}><table><tbody>{target.rows.map((row,i) =>
+            <tr key={i}>{row.map((cell,j) => <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>}
+      </div>}
+      {target?.kind === 'paragraph' && target.editable && <><label>Paragraph text<textarea rows={5} value={text}
+        onChange={e => edit(target.id, {text:e.target.value})} /></label>
+        {chapter.number === 1 ? <details><summary>Reuse historical Purpose wording</summary><PurposeWordingLibrary text={text} templateId={null} disabled={disabled || busy}
+          onUse={item => edit(target.id,{text:item.text,pattern_id:item.id})} /></details> :
+          <ChapterPatterns key={target.id} projectId={projectId} number={chapter.number || 0} current={pattern}
+            testItems={steps.filter(s => !selected.size || selected.has(key(s))).map(s => s.test_item)}
+            disabled={disabled || busy} onUse={applyPattern} />}
+        {draft?.table_after && <><h4>New summary table</h4><CellEditor rows={draft.table_after} onChange={rows => edit(target.id,{table_after:rows})} /></>}
+      </>}
+      {target?.kind === 'table' && target.editable && <CellEditor rows={draft?.rows ?? target.rows} flags={target.editable_cells}
+        onChange={rows => edit(target.id,{rows})} />}
+      {target && draft && <details><summary>Original Word content at this location</summary>
+        {target.kind === 'paragraph' ? <blockquote>{target.text}</blockquote> :
+          <div style={{overflowX:'auto'}}><table><tbody>{target.rows.map((row,i) => <tr key={i}>
+            {row.map((value,j) => <td key={j}>{value}</td>)}</tr>)}</tbody></table></div>}
+      </details>}
+      {chapter.number === 2 && <details open={review || undefined}><summary>Evidence supporting this conclusion</summary>
+        {coverageError && <p role="status">{coverageError}</p>}
+        {coverage && <details><summary>Current test results and exceptions</summary>
+          {coverage.rows.filter(row => !selected.size || selected.has(key(row))).map(row =>
+            <details key={key(row)}><summary>{row.group_label} · {row.step_token} · {row.test_item} · {row.status.replace('_',' ')}</summary>
+              <StepEvidenceDetail coverage={coverage} entry={row} projectId={projectId} report={state} />
+              {state.results?.filter(r => r.result_id && row.usable_result_ids.includes(r.result_id)).map(r =>
+                <p key={r.result_id}>{r.outcome} · {r.acceptance_reason}</p>)}
+            </details>)}
+        </details>}
+        <label><input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} />Confirm conclusion against selected evidence</label>
+        {review && <div>
+          <button type="button" onClick={() => setScope(steps.map(({group_id,row_id,step_token}) => ({group_id,row_id,step_token})))}>
+            Select all Matrix steps</button>
+          {steps.map(step => <label key={key(step)}><input type="checkbox" checked={selected.has(key(step))}
+            onChange={e => setScope(e.target.checked ? [...scope,{group_id:step.group_id,row_id:step.row_id,step_token:step.step_token}] :
+              scope.filter(x => key(x)!==key(step)))} />{step.group_label} · {step.step_token} · {step.test_item}</label>)}
+          {state.sources.length > 0 && <details><summary>Supporting source reports</summary>{state.sources.map(source =>
+            <label key={source.source_id}><input type="checkbox" checked={sourceIds.includes(source.source_id)}
+              onChange={e => setSourceIds(e.target.checked ? [...sourceIds,source.source_id] : sourceIds.filter(x => x!==source.source_id))} />
+              {source.file_name}</label>)}</details>}
+          <label>Evidence scope and exceptions<textarea value={note} rows={3} onChange={e => setNote(e.target.value)} /></label>
+        </div>}
+      </details>}
+      </>}
+      {(choices.some(b => b.editable) || chapter.number === 2) &&
+        <button type="button" disabled={!dirty || (review && (scope.length === 0 || pendingFields.length > 0))} onClick={() => void save()}>{isHeader ? 'Save header' : 'Save chapter'}</button>}
+      {dirty && <button type="button" onClick={() => {
+        setEdits({}); setReview(false); setScope(chapter.review?.scope ?? []);
+        setSourceIds(chapter.review?.source_ids ?? []); setNote(chapter.review?.note ?? '');
+        setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
+      }}>Discard edits</button>}
+    </fieldset>
+    {notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
+  </section>;
+}
+
+export function WordChapterEditor(props: Props) {
+  return <ChapterContents key={[props.projectId, props.state.outputs.at(-1)?.output_id, props.state.revision, props.chapter.id].join('/')} {...props} />;
+}

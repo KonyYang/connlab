@@ -2,10 +2,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import * as api from '../../api/reportAuthoringDelivery';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
+import { bindRuntime, invalidateRuntimeBinding } from '../../runtimeEnvironment';
+import { DeliveryHistory } from './DeliveryScope';
 import { ReportDelivery } from './ReportDelivery';
 
 vi.mock('../../api/reportAuthoringDelivery', () => ({ getReportDelivery: vi.fn(), confirmReportRetainedContent: vi.fn(),
-  saveReviewedReports: vi.fn(), resumeReviewedReportSave: vi.fn() }));
+  saveReviewedReports: vi.fn(), resumeReviewedReportSave: vi.fn(), previewInterimDelivery: vi.fn(), getReportDeliveryHistory: vi.fn() }));
 const state = { project_id: 'P1', revision: 7, sources: [], mappings: [], context: { steps: [] },
   outputs: [{ output_id: 'internal', file_name: 'Internal.docx', artifact: { sha256: 'a'.repeat(64) } }],
   customer_outputs: [{ output_id: 'customer', parent_output_id: 'internal', file_name: 'Customer.docx', artifact: { sha256: 'b'.repeat(64) } }],
@@ -64,4 +66,32 @@ it('shows the verified saved pair without asking for a second save', async () =>
   await screen.findByText('Selected report pair saved — not formally issued.');
   expect(screen.getByText(/Reviewed.docx/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Save reviewed reports to project folder' })).toBeNull();
+});
+
+it('previews the exact interim steps and opens both recorded files independently of the working copy', async () => {
+  bindRuntime({ schema_version: 1, environment: 'development', instance_id: 'qa', default_output_paths: {} });
+  const row = { group_id: 'g6', group_label: '6a', row_id: 'r1', step_token: '2', test_item: 'CR' };
+  const preview = { can_save: true, issues: [], operation: null, customer_output_id: 'customer', preview_sha256: 'c'.repeat(64) };
+  vi.mocked(api.getReportDelivery).mockResolvedValue({ ...preview, can_save: false });
+  vi.mocked(api.previewInterimDelivery).mockImplementation(async (_id, req) => ({ ...preview, can_save: req.delivery_scope.conclusions_checked,
+    scope: { kind: 'interim', matrix_id: 'matrix', scope_id: 'safe-scope', steps: [row] }, revision_id: 'R0001' }));
+  vi.mocked(api.getReportDeliveryHistory).mockResolvedValue([{ operation_id: 'done', status: 'completed',
+    scope: { kind: 'interim', matrix_id: 'matrix', scope_id: 'safe-scope', steps: [row] }, revision_id: 'R0001',
+    items: [{ role: 'internal', file_name: 'Interim Internal.docx', status: 'committed', download_url: '/api/internal' },
+      { role: 'customer', file_name: 'Interim Customer.docx', status: 'committed', download_url: '/api/customer' }] }]);
+  render(<><ReportDelivery projectId="P1" state={{ ...state, context: { matrix_id: 'matrix', dl_number: 'DL', steps: [row] } }}
+    disabled={false} onChanged={vi.fn()} /><DeliveryHistory projectId="P1" revision={7} /></>);
+  fireEvent.change(screen.getByLabelText('Report type'), { target: { value: 'interim' } });
+  fireEvent.click(screen.getByLabelText('Group 6a'));
+  fireEvent.click(screen.getByLabelText(/I checked both Word files/));
+  fireEvent.click(await screen.findByRole('button', { name: 'Save reviewed reports to project folder' }));
+  expect(screen.getByRole('dialog').textContent).toContain('R0001');
+  expect(screen.getByRole('dialog').textContent).toContain('Step 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm save' }));
+  expect(api.saveReviewedReports).toHaveBeenCalledWith('P1', expect.objectContaining({ delivery_scope: {
+    matrix_id: 'matrix', steps: [{ group_id: 'g6', row_id: 'r1', step_token: '2' }], conclusions_checked: true } }));
+  fireEvent.click(screen.getByText('Delivery history'));
+  expect((await screen.findByRole('link', { name: 'Interim Internal.docx' })).getAttribute('href')).toBe('/api/internal?connlab_instance=qa&connlab_environment=development');
+  expect(screen.getByRole('link', { name: 'Interim Customer.docx' }).getAttribute('href')).toBe('/api/customer?connlab_instance=qa&connlab_environment=development');
+  invalidateRuntimeBinding();
 });

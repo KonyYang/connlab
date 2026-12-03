@@ -25,7 +25,7 @@ DIRECT_TABLES = (
     "confirmed_matrix_versions", "measurement_plan_roots", "contact_point_profile_roots",
     "project_schedule_revisions", "result_dataset_revisions", "report_draft_revisions",
     "report_authoring_revisions",
-    "group_completion_events",
+    "group_completion_events", "report_purpose_revisions",
 )
 PARENTS = {
     "precheck_results": ("application_forms", "application_form_id", "form_id"),
@@ -53,7 +53,7 @@ PARENTS = {
 }
 LINEAGE_TABLES = ("intake_packages", "intake_assets", "intake_cases", "intake_drafts", "ltr_association_events")
 TABLES = frozenset((*DIRECT_TABLES, *PARENTS, *LINEAGE_TABLES))
-EXCLUDED_TABLES = frozenset({"external_resources", "lookup_options", "legacy_project_records", "existing_project_locations",
+EXCLUDED_TABLES = frozenset({"report_chapter_templates", "external_resources", "lookup_options", "legacy_project_records", "existing_project_locations",
                             "ltr_duplicate_resolution_tokens", "frozen_field_revision_requests",
                             "project_library_members", "project_library_batches",
                             # Workstation-wide receipt identities, settings and journals are not project state.

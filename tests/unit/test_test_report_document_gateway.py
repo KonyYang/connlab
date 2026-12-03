@@ -1037,28 +1037,86 @@ def test_generates_when_first_page_header_placeholders_are_split_across_runs(
     assert "TBD" not in first_page_text
 
 
-def test_populates_default_approved_by_name_from_template(tmp_path: Path) -> None:
+@pytest.mark.parametrize("staff,signer,expected", [
+    ({}, "Name", ("Even Yang", "[To be confirmed]", "[To be confirmed]")),
+    ({"tested_by": "T. Chen", "prepared_by": "P. Wu", "approved_by": "A. Li"},
+     "Name", ("T. Chen", "P. Wu", "A. Li")),
+    ({"approved_by": "A. Li"}, "Template signer", ("Even Yang", "[To be confirmed]", "A. Li")),
+    ({}, "Template signer", ("Even Yang", "[To be confirmed]", "Template signer")),
+    ({}, "", ("Even Yang", "[To be confirmed]", "[To be confirmed]")),
+])
+def test_confirmed_names_take_precedence_for_each_header_staff_role(tmp_path: Path, staff, signer, expected) -> None:
     template = _build_template(tmp_path / "E-3707_H.docx")
     template_document = Document(template)
-    approved_by_cell = template_document.sections[0].first_page_header.tables[0].cell(
-        1,
-        3,
-    )
-    approved_by_cell.text = "Name"
+    section = template_document.sections[0]
+    table = section.first_page_header.tables[0]
+    top, bottom = table.rows
+    for row, labels in [(top, ["REPORT NO.", "DATE OF REPORT", "DATES TESTED", "TESTED BY"]),
+                        (bottom, ["REQUESTOR", "TITLE", "Prepared By/Title", "Approved By/Title"])]:
+        label_row = table.add_row()
+        for cell, label in zip(label_row.cells, labels, strict=True):
+            cell.text = label
+        row._tr.addprevious(label_row._tr)
+    if staff.get("tested_by"):
+        top.cells[3].text = "Template tester"
+        _set_cell_runs(bottom.cells[2], "Template ", "preparer")
+    else:
+        _set_cell_runs(bottom.cells[2], "Name", "(s)")
+    bottom.cells[2].add_paragraph("Lab Test Engineer")
+    bottom.cells[3].text = signer
+    if signer == "Template signer":
+        bottom.cells[3].paragraphs[0].add_run().add_break()
+        bottom.cells[3].paragraphs[0].add_run("Lab Manager")
+    else:
+        bottom.cells[3].add_paragraph("Lab Manager")
+    page = OxmlElement("w:fldSimple")
+    page.set(qn("w:instr"), " PAGE ")
+    section.header.tables[0].cell(0, 0).paragraphs[0]._p.append(page)
     template_document.save(template)
     output = tmp_path / "draft.docx"
 
     TestReportDocumentGateway().generate(
         template_path=template,
         output_path=output,
-        report=_report(),
+        report=replace(_report(), **staff),
     )
 
-    generated = Document(output)
-    assert (
-        generated.sections[0].first_page_header.tables[0].cell(1, 3).text
-        == "Gentle Zeng"
+    section = Document(output).sections[0]
+    table = section.first_page_header.tables[0]
+    assert [table.cell(i, j).paragraphs[0].text.split("\n")[0] for i, j in ((1, 3), (3, 2), (3, 3))] == list(expected)
+    assert table.cell(3, 2).paragraphs[1].text == "Lab Test Engineer"
+    assert table.cell(3, 3).text.split("\n") == [expected[2], "Lab Manager"]
+    assert section.header._element.xpath(".//w:fldSimple/@w:instr") == [" PAGE "]
+
+
+def test_confirmed_name_keeps_a_field_controlled_signature_and_its_title(tmp_path: Path) -> None:
+    template = _build_template(tmp_path / "E-3707_H.docx")
+    document = Document(template)
+    table = document.sections[0].first_page_header.tables[0]
+    values = table.rows[1]
+    labels = table.add_row()
+    labels.cells[3].text = "Approved By/Title"
+    values._tr.addprevious(labels._tr)
+    line = values.cells[3].paragraphs[0]
+    line.clear()
+    field = OxmlElement("w:fldSimple")
+    field.set(qn("w:instr"), " DOCPROPERTY Approver ")
+    run, cached = OxmlElement("w:r"), OxmlElement("w:t")
+    cached.text = "Controlled signer"
+    run.append(cached)
+    field.append(run)
+    line._p.append(field)
+    line.add_run().add_break()
+    line.add_run("Lab Manager")
+    document.save(template)
+
+    output = tmp_path / "draft.docx"
+    TestReportDocumentGateway().generate(
+        template_path=template, output_path=output, report=replace(_report(), approved_by="A. Li"),
     )
+    line = Document(output).sections[0].first_page_header.tables[0].cell(2, 3).paragraphs[0]
+    assert line._p.xpath(".//w:fldSimple/@w:instr") == [" DOCPROPERTY Approver "]
+    assert line._p.xpath(".//w:t/text()") == ["Controlled signer", "Lab Manager"]
 
 
 def test_populates_legacy_purpose_and_received_date_placeholders(

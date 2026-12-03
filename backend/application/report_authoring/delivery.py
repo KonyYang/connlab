@@ -5,6 +5,14 @@ import json
 import logging
 from pathlib import Path
 from uuid import uuid4
+from urllib.parse import quote
+from zipfile import BadZipFile
+from lxml.etree import XMLSyntaxError
+
+from .delivery_scope import resolve_delivery_scope, step_key
+from .chapters import conclusion_status
+from backend.infrastructure.office.report_authoring.interim_scope import interim_word_issues
+from backend.infrastructure.office.office_protected_document_gateway import OfficeProtectedDocumentError
 
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 
@@ -18,6 +26,7 @@ def digest(value):
 class ReportDelivery:
     def __init__(self, authoring, workspace, receipts, files):
         self.authoring, self.workspace, self.receipts, self.files = authoring, workspace, receipts, files
+        self._interim_checks = {}
 
     def _content_stamp(self, state, context, review):
         # Unused retained candidates do not revoke an otherwise unchanged content
@@ -51,6 +60,23 @@ class ReportDelivery:
             and preview.get('reviewed_pages') == list(range(1, preview.get('page_count', 0) + 1))
             and preview.get('page_count', 0) > 0)
 
+    def _word_scope_issues(self, project_id, output, customer, coverage, scope):
+        issues = []
+        for role, copy in [('Internal', output), ('Customer', customer)]:
+            if copy is None:
+                continue
+            artifact = ReportSource(**copy['artifact'])
+            key = (artifact.sha256, scope['scope_id'])
+            try:
+                if key not in self._interim_checks:
+                    path = self.authoring.assets.path(project_id, artifact)
+                    self._interim_checks[key] = interim_word_issues(path, coverage['rows'], scope)
+                messages = self._interim_checks[key]
+            except (OSError, KeyError, ValueError, BadZipFile, XMLSyntaxError, OfficeProtectedDocumentError):
+                messages = ['The Interim conclusions and result tables could not be read.']
+            issues.extend({'code': 'interim_word_scope', 'message': f'{role} Word: {message}'} for message in messages)
+        return issues
+
     def status(self, project_id):
         state, _ = self.authoring.state(project_id)
         if not state.outputs:
@@ -75,8 +101,25 @@ class ReportDelivery:
         incomplete = self._incomplete_content(review)
         issues.extend(incomplete)
         coverage = service.coverage(project_id)
-        if not coverage['complete']:
-            issue('coverage_incomplete', 'Some Matrix results or evidence are missing or need confirmation.')
+        selection = request.get('delivery_scope')
+        scope, blockers, outside = resolve_delivery_scope(coverage, selection)
+        issues.extend(blockers)
+        if selection and not selection.get('conclusions_checked'):
+            issue('scope_review_required', 'Check that the conclusions of both reviewed Word files match the selected Interim scope.')
+        conclusion = conclusion_status(service, state, context, output)
+        if conclusion.get('unfilled_fields'):
+            issue('content_incomplete', 'Complete the Chapter 2 fields before delivery: ' + ', '.join(conclusion['unfilled_fields']))
+        if conclusion['status'] != 'unreviewed' and (conclusion['status'] != 'current'
+                or {step_key(step) for step in conclusion['scope']} != {step_key(step) for step in scope['steps']}):
+            issue('conclusion_scope_changed', 'Review Chapter 2 against the evidence and steps selected for this delivery.')
+        revision_id = request.get('_revision_id')
+        if revision_id is None:
+            prior = self.receipts.records(project_id) if self.receipts else []
+            saved_scopes = [record['context'] for record in prior]
+            saved_scopes.extend(service.repository.completed_deliveries(project_id))
+            revisions = [int(entry['revision_id'][1:]) for entry in saved_scopes
+                if (entry.get('scope') or {}).get('scope_id') == scope['scope_id'] and entry.get('revision_id')]
+            revision_id = f'R{max(revisions, default=0) + 1:04d}'
         if review['findings'] or not review['numbering']['ready']:
             issue('content_conflict', 'Resolve the reported content, photo or figure-reference conflicts.')
         if review['base_role'] == 'layout_reference':
@@ -104,6 +147,8 @@ class ReportDelivery:
                 issue('customer_visual_required', 'Inspect every page of this exact customer Word preview.')
             else:
                 service.assets.read(project_id, ReportSource(**customer['visual_preview']['artifact']))
+        if selection:
+            issues.extend(self._word_scope_issues(project_id, output, customer, coverage, scope))
         used_sources = {state.base_source_id} | {item.source_id for item in state.mappings}
         for ancestor in service.document_review._ancestors(state, output):
             used_sources.update(item['source_id'] for item in ancestor.get('region_decisions', []))
@@ -123,7 +168,8 @@ class ReportDelivery:
             issue('workspace_unavailable', 'The project save location is not configured.')
         else:
             try:
-                workspace = self.workspace.snapshot(project_id)
+                workspace = (self.workspace.interim_snapshot(project_id, scope['scope_id'], revision_id)
+                    if selection else self.workspace.snapshot(project_id))
             except OSError:
                 logger.exception('Report delivery destination cannot be read for project %s', project_id)
                 issue('workspace_unavailable', 'The project report folder cannot be read. Check folder access and inspect again.')
@@ -132,7 +178,9 @@ class ReportDelivery:
         context_hash = digest({'review': self._content_stamp(state, context, review), 'coverage': coverage,
             'internal': output['artifact']['sha256'], 'internal_visual': output.get('visual_preview'),
             'customer': customer, 'context': context})
-        preview_hash = digest({'context': context_hash, 'workspace': workspace})
+        if selection:
+            context_hash = digest({'basis': context_hash, 'scope': scope, 'checked': selection['conclusions_checked']})
+        preview_hash = digest({'context': context_hash, 'workspace': workspace, 'revision_id': revision_id})
         active = self.receipts.active(project_id) if self.receipts else None
         operation = self._public_receipt(active) if active else self.public_projection(state.delivery)
         pending_projection = state.delivery and state.delivery.get('status') != 'completed'
@@ -151,6 +199,7 @@ class ReportDelivery:
             'preview_sha256': preview_hash, 'review_sha256': review['review_sha256'],
             'context_sha256': context_hash, 'workspace': self._public_workspace(workspace, show_destinations=can_save),
             'operation': operation, 'operation_matches_current': operation_matches,
+            'scope': scope, 'revision_id': revision_id, 'outside_pending': outside,
             'expected_revision': state.revision, '_workspace': workspace}
 
     @staticmethod
@@ -173,8 +222,73 @@ class ReportDelivery:
             'output_id': request.get('output_id'), 'output_sha256': request.get('output_sha256'),
             'customer_output_id': request.get('customer_output_id'),
             'customer_sha256': next((item['sha256'] for item in record['items'] if item['role'] == 'customer'), None),
-            'basis_sha256': record['context'].get('context_sha256'),
-            'items': [{'role': item['role'], 'file_name': Path(item['target']).name, 'status': item['status']} for item in record['items']]}
+            'basis_sha256': record['context'].get('context_sha256'), 'scope': record['context'].get('scope'),
+            'revision_id': record['context'].get('revision_id'), 'saved_at': record['context'].get('confirmed_at'),
+            'items': [{'role': item['role'], 'file_name': Path(item['target']).name, 'sha256': item['sha256'], 'status': item['status']} for item in record['items']]}
+
+    def _history_entries(self, project_id):
+        self.authoring.project_context(project_id)
+        receipts = {r['operation_id']: r for r in self.receipts.records(project_id)} if self.receipts else {}
+        entries = {}
+        for projection in self.authoring.repository.completed_deliveries(project_id):
+            entry = self.public_projection(projection)
+            entry['items'] = [{**item, 'sha256': item.get('sha256') or entry.get(
+                'output_sha256' if item['role'] == 'internal' else 'customer_sha256')} for item in projection['items']]
+            entries[entry['operation_id']] = entry
+        for operation, record in receipts.items():
+            if record['status'] == 'completed':
+                entry = self._public_receipt(record)
+                if entries.get(operation, {}).get('saved_at'):
+                    entry['saved_at'] = entries[operation]['saved_at']
+                entries[operation] = entry
+            else:
+                entries.pop(operation, None)
+        return {key: item for key, item in entries.items()
+                if {f['role'] for f in item['items']} == {'internal', 'customer'}}, receipts
+
+    def _issued_path(self, project_id, entry, role, receipt, inventory):
+        if self.workspace is None:
+            raise ReportAuthoringConflict('The project folder is not registered.')
+        if receipt:
+            original = next(item for item in receipt['items'] if item['role'] == role)
+            return self.workspace.issued_file(project_id, receipt, original)
+        if not inventory:
+            raise ReportAuthoringConflict('The local delivery journal and a verified portable inventory are unavailable.')
+        item = next(item for item in entry['items'] if item['role'] == role)
+        return self.workspace.restored_file(project_id, entry, item, inventory)
+
+    def history(self, project_id):
+        entries, receipts = self._history_entries(project_id)
+        inventory = {}
+        if self.workspace and any(key not in receipts for key in entries):
+            try:
+                inventory = self.workspace.portable_inventory(project_id)
+            except (LookupError, OSError, ValueError, RuntimeError):
+                pass
+        for key, entry in entries.items():
+            for item in entry['items']:
+                try:
+                    path = self._issued_path(project_id, entry, item['role'], receipts.get(key), inventory)
+                    item.update(file_name=path.name, download_url=
+                        f"/api/projects/{quote(project_id, safe='')}/report-workspace/authoring/delivery/history/{key}/{item['role']}")
+                except (LookupError, OSError, ValueError, RuntimeError):
+                    item['status'] = 'missing_or_changed'
+            entry['status'] = 'completed' if all(item.get('download_url') for item in entry['items']) else 'needs_review'
+        return sorted(entries.values(), key=lambda entry: (entry.get('saved_at') or '', entry['operation_id']), reverse=True)
+
+    def history_file(self, project_id, operation_id, role):
+        entries, receipts = self._history_entries(project_id)
+        if operation_id not in entries:
+            raise LookupError('This reviewed report pair has not finished saving.')
+        entry = entries[operation_id]
+        item = next(item for item in entry['items'] if item['role'] == role)
+        receipt = receipts.get(operation_id)
+        inventory = self.workspace.portable_inventory(project_id) if not receipt and self.workspace else {}
+        path = self._issued_path(project_id, entry, role, receipt, inventory)
+        data = path.read_bytes()
+        if sha256(data).hexdigest() != item['sha256']:
+            raise ReportAuthoringConflict('The saved Word file changed while being read.')
+        return item['file_name'], data
 
     def confirm_content(self, project_id, request):
         service = self.authoring
@@ -198,9 +312,13 @@ class ReportDelivery:
         if not operation_id:
             previous, _ = service.state(project_id)
             saved = previous.delivery or {}
-            if saved.get('status') == 'completed' and saved.get('preview_sha256') == request.get('preview_sha256') and all(
-                    saved.get(key) == request.get(key) for key in ('output_id', 'output_sha256', 'customer_output_id')):
-                return self.save(project_id, {'operation_id': saved['operation_id']})
+            if saved.get('preview_sha256') == request.get('preview_sha256') or previous.revision != request.get('expected_revision'):
+                for existing in self.receipts.records(project_id):
+                    original = existing['context']
+                    if (existing['status'] == 'completed' and original.get('preview_sha256') == request.get('preview_sha256')
+                            and all(original['request'].get(key) == request.get(key) for key in
+                                    ('output_id', 'output_sha256', 'customer_output_id', 'delivery_scope'))):
+                        return self.save(project_id, {'operation_id': existing['operation_id']})
         if operation_id:
             state, _ = service.state(project_id)
             try:
@@ -215,15 +333,12 @@ class ReportDelivery:
                     raise ReportAuthoringConflict('Report checks changed before the save began. Retain the pending intent for recovery review.')
                 self.workspace.revalidate(project_id, approved['workspace'])
                 record = self.receipts.begin(project_id, operation_id, stored['context'], stored['items'])
+            if record['status'] == 'completed':
+                for item in record['items']:
+                    self.workspace.issued_file(project_id, record, item)
+                return state
             if not state.delivery or state.delivery.get('intent_sha256') != record['intent_sha256']:
                 raise ReportAuthoringConflict('The original save intent cannot be proven. Retain files for review.')
-            if record['status'] == 'completed' and state.delivery.get('status') == 'completed':
-                for item in record['items']:
-                    self.files.publish_regenerated_current(source_path=Path(item['source']), expected_source_sha256=item['sha256'],
-                        current_path=Path(item['current']) if item['current'] else None, expected_current_sha256=item['old_sha256'],
-                        target_path=Path(item['target']), history_root=Path(item['history_root']), persist=lambda _: None,
-                        receipt=self.receipts.item(project_id, operation_id, item['role']))
-                return state
             approved = record['context']
             identity = {**approved['request'], 'expected_revision': state.revision}
             current = self.preview(project_id, identity)
@@ -243,10 +358,18 @@ class ReportDelivery:
             approved = {'request': {key: request[key] for key in ('output_id', 'output_sha256', 'customer_output_id')},
                 'context_sha256': current['context_sha256'], 'workspace': current['_workspace'],
                 'confirmed_by': request['confirmed_by'], 'preview_sha256': current['preview_sha256']}
+            approved.update(scope=current['scope'], revision_id=current['revision_id'], confirmed_at=service._now())
+            approved['request']['_revision_id'] = current['revision_id']
+            if request.get('delivery_scope'):
+                approved['request']['delivery_scope'] = request['delivery_scope']
+                if Path(current['_workspace']['interim_folder']).exists():
+                    raise ReportAuthoringConflict('This Interim revision directory already exists. Inspect it before saving.')
             record = self.receipts.prepare(project_id, operation_id, approved, items)
             state = service.repository.save_durable(replace(state, delivery={**self._public_receipt(record),
                 'intent_sha256': record['intent_sha256'], 'approved_intent': record}), state.revision)
             record = self.receipts.begin(project_id, operation_id, approved, items)
+        if approved.get('scope', {}).get('kind') == 'interim':
+            self.workspace.open_interim_folder(project_id, approved['scope'], approved['revision_id'], approved['workspace'])
         for item in record['items']:
             def validate():
                 self.workspace.revalidate(project_id, approved['workspace'])

@@ -1,7 +1,7 @@
 """Persist immutable report preparation revisions with optimistic concurrency."""
 from dataclasses import asdict, replace
 import json
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 import logging
 from backend.domain.report_authoring import ReportAuthoringState, ReportSource, ReportMapping, ReportAuthoringConflict
@@ -44,6 +44,14 @@ class ReportAuthoringRepository:
             tuple(ReportMapping(**{**item, "sample_ids": tuple(item["sample_ids"])}) for item in data["mappings"]),
             data.get("base_source_id"), tuple(data.get("outputs", [])), tuple(data.get("results", [])),
             tuple(data.get('customer_outputs', [])), data.get('assembly_plan'), data.get('delivery'))
+
+    def completed_deliveries(self, project_id):
+        """Read saved pair metadata retained by portable authoring revisions, even without local recovery journals."""
+        model = ReportAuthoringRevisionModel
+        projection = func.json_extract(model.payload_json, '$.delivery')
+        values = self._session.scalars(select(projection).where(model.project_id == project_id,
+            func.json_extract(model.payload_json, '$.delivery.status') == 'completed').distinct())
+        return [json.loads(value) for value in values]
 
     def save_durable(self, state, expected_revision):
         """Commit the receipt projection before returning a successful file save."""

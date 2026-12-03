@@ -57,7 +57,7 @@ def test_historical_initial_draft_revision_note_is_not_an_unfilled_placeholder(l
     assert state['outputs'][-1]['content_review']
 
 
-def ready_pair(lab, monkeypatch):
+def ready_pair(lab, monkeypatch, *, first_step_only=False):
     from backend.api import dependencies as deps
     from backend.infrastructure.office.report_authoring.visual_preview import WordReportPreview
     from tests.integration.test_report_authoring_api import docx_bytes
@@ -71,11 +71,28 @@ def ready_pair(lab, monkeypatch):
         'affected_pages': [1], 'affected_pages_reason': 'Isolated Word boundary'})
     old, local = official_report(lab)
     state, _ = prepared_results(lab)
-    preview = preview_batch(lab, state).json(); plan = preview['assembly_plan']
+    state = apply_review_batch(lab, state, state['results'][:1] if first_step_only else state['results'])
+    return checked_pair(lab, state), old, local
+
+
+def apply_review_batch(lab, state, results, *, appendix_title=None):
+    output = state['outputs'][-1]
+    response = lab['client'].post(BASE + '/assembly/preview', json={
+        'expected_revision': state['revision'], 'output_id': output['output_id'], 'output_sha256': output['artifact']['sha256'],
+        'results': [{'result_id': result['result_id'], **({'appendix_title': appendix_title} if appendix_title else {})}
+                    for result in results]})
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    plan = preview['assembly_plan']
+    assert plan['can_apply'], plan['issues']
     response = lab['client'].post(BASE+'/assembly/apply', json={'expected_revision': preview['revision'],
         'plan_id': plan['plan_id'], 'preview_sha256': plan['preview_sha256']})
     assert response.status_code == 200, response.text
-    state = response.json(); output = state['outputs'][-1]
+    return response.json()
+
+
+def checked_pair(lab, state):
+    output = state['outputs'][-1]
     review = lab['client'].get(BASE+f"/outputs/{output['output_id']}/document-review", params={'expected_revision': state['revision']}).json()
     response = lab['client'].post(BASE+'/delivery/content-review', json={'expected_revision': state['revision'],
         'output_id': output['output_id'], 'output_sha256': output['artifact']['sha256'],
@@ -116,7 +133,7 @@ def ready_pair(lab, monkeypatch):
             'preview_sha256': selected['visual_preview']['artifact']['sha256'], 'pages': [1], 'confirmed_by': 'QA', 'notes': 'Isolated Word boundary'})
         assert response.status_code == 200, response.text
         state = response.json()
-    return state, old, local
+    return state
 
 
 def save_request(state, preview):
@@ -328,3 +345,217 @@ def test_delivery_reports_missing_copy_and_cannot_accept_a_client_pass(lab):
         'confirmed_by': 'QA', 'passed': True})
     assert rejected.status_code == 422
     assert lab['client'].get(BASE).json() == before
+
+
+def test_interim_preview_save_and_pair_download_through_project_routes(lab, monkeypatch):
+    from docx import Document
+    from io import BytesIO
+    from hashlib import sha256
+    from tests.integration import test_report_batch_assembly_api as batches
+    original_upload = batches.upload
+
+    def with_conclusion(lab, **values):
+        if values.get('role', 'original') == 'original':
+            document = Document(BytesIO(values['content']))
+            first = document.paragraphs[0]
+            first.insert_paragraph_before('2. CONCLUSIONS')
+            first.insert_paragraph_before('The following measured results met their requirements.')
+            first.insert_paragraph_before('6. TEST RESULTS')
+            stream = BytesIO()
+            document.save(stream)
+            values['content'] = stream.getvalue()
+        return original_upload(lab, **values)
+
+    monkeypatch.setattr(batches, 'upload', with_conclusion)
+    state, official, local = ready_pair(lab, monkeypatch, first_step_only=True)
+    previous = official.read_bytes()
+    rows = state['context']['steps']
+    steps = [{key: row[key] for key in ('group_id', 'row_id', 'step_token')} for row in rows]
+    scope = {'matrix_id': state['context']['matrix_id'], 'steps': steps, 'conclusions_checked': True}
+
+    def save_scoped(state, selected):
+        ident = {'expected_revision': state['revision'], 'output_id': state['outputs'][-1]['output_id'],
+             'output_sha256': state['outputs'][-1]['artifact']['sha256'], 'customer_output_id': state['customer_outputs'][-1]['output_id'],
+             'delivery_scope': selected}
+        preview = lab['client'].post(BASE + '/delivery/preview', json=ident)
+        assert preview.status_code == 200, preview.text
+        assert preview.json()['can_save'], preview.json()['issues']
+        save = {**ident, 'preview_sha256': preview.json()['preview_sha256'], 'confirmed_by': 'QA'}
+        saved = lab['client'].post(BASE + '/delivery/save', json=save)
+        assert saved.status_code == 200, saved.text
+        assert lab['client'].post(BASE + '/delivery/save', json=save).json() == saved.json()
+        return saved.json()
+
+    pending = lab['client'].get(BASE + '/delivery').json()
+    assert not pending['can_save'] and any(f"Step {rows[1]['step_token']}" in issue['message'] for issue in pending['issues'])
+    state = save_scoped(state, {**scope, 'steps': steps[:1]})
+    assert previous == official.read_bytes()
+    state = checked_pair(lab, apply_review_batch(lab, state, state['results'][1:], appendix_title='Appendix B - CR measurements'))
+    ident = {key: value for key, value in save_request(state, {'preview_sha256': ''}).items() if key not in ('preview_sha256', 'confirmed_by')}
+    outside = lab['client'].post(BASE + '/delivery/preview', json={**ident, 'delivery_scope': {**scope, 'steps': steps[:1]}})
+    assert outside.status_code == 200 and any(issue['code'] == 'interim_word_scope' for issue in outside.json()['issues'])
+    state = save_scoped(state, scope)
+    assert previous == official.read_bytes()
+    state = save_scoped(state, None)
+    assert previous != official.read_bytes()
+    assert len(list((local / 'Interim Reports').rglob('*.docx'))) == 4
+    history = lab['client'].get(BASE + '/delivery/history')
+    assert history.status_code == 200, history.text
+    assert [(row['scope']['kind'], len(row['scope']['steps'])) for row in history.json()] == [
+        ('final', 2), ('interim', 2), ('interim', 1)]
+    for entry in history.json():
+        assert entry['revision_id'] == 'R0001' and entry['scope']['matrix_id'] == state['context']['matrix_id']
+        for file in entry['items']:
+            download = lab['client'].get(file['download_url'])
+            assert download.status_code == 200 and sha256(download.content).hexdigest() == file['sha256']
+
+
+def test_report_history_follows_internal_final_archived_by_normal_regeneration(lab, monkeypatch):
+    from hashlib import sha256
+    from tests.integration.test_internal_report_generation_api import preview as template_preview, generate
+    state, old, local = ready_pair(lab, monkeypatch)
+    client = lab['client']
+    current = client.get(BASE + '/delivery').json()
+    req = save_request(state, current)
+    saved = client.post(BASE + '/delivery/save', json=req)
+    assert saved.status_code == 200, saved.text
+    internal_hash = sha256(old.read_bytes()).hexdigest()
+    op = saved.json()['delivery']['operation_id']
+    reviewed = template_preview(lab)
+    assert reviewed['requires_confirmation']
+    regenerated = generate(lab, reviewed, True)
+    assert regenerated.status_code == 200, regenerated.text
+    entries = client.get(BASE + '/delivery/history').json()
+    record = next(entry for entry in entries if entry['operation_id'] == op)
+    assert record['status'] == 'completed', record
+    item = next(f for f in record['items'] if f['role'] == 'internal')
+    restored = client.get(item['download_url'])
+    assert restored.status_code == 200 and sha256(restored.content).hexdigest() == internal_hash
+    assert client.post(BASE + '/delivery/resume', json={'operation_id': op}).status_code == 200
+
+
+def test_portable_restore_reopens_recorded_final_and_interim_without_machine_a_receipts(tmp_path):
+    import json
+    import shutil
+    from pathlib import Path
+    from hashlib import sha256
+    from sqlalchemy.orm import Session
+    from backend.api import dependencies as deps
+    from backend.infrastructure.storage.models_report_authoring import ReportAuthoringRevisionModel
+    from backend.infrastructure.storage.repositories.official_workspace import ProjectOfficialWorkspaceRepository
+    from tests.integration.test_project_library_portability import app_at, confirm, prepared_manual_project
+
+    a, settings_a, engine_a = app_at(tmp_path / 'computer-a')
+    b, settings_b, engine_b = app_at(tmp_path / 'computer-b')
+    member = prepared_manual_project(a, tmp_path / 'intake')
+    project_id, member_id = member['project_id'], member['member_id']
+    with Session(engine_a) as session:
+        workspace = ProjectOfficialWorkspaceRepository(session).get_by_project(project_id)
+        local, official = Path(workspace.local_workspace_path), Path(workspace.official_folder_path)
+        scope_id = 'scope-' + '1' * 24
+        stage = local / 'Interim Reports' / scope_id / 'R0001'
+        stage.mkdir(parents=True)
+        for revision, kind in enumerate(['interim', 'final'], 1):
+            scope = {'kind': kind, 'scope_id': scope_id if kind == 'interim' else 'final', 'matrix_id': 'historical', 'steps': []}
+            entries = []
+            for role in ['internal', 'customer']:
+                if kind == 'interim':
+                    name = f'{workspace.dl_number} Interim R0001 {role.title()} Report.docx'
+                    path = stage / name
+                else:
+                    prefix = workspace.dl_number + ('-CR' if role == 'customer' else '')
+                    name = f'{prefix} {role.title()} Report.docx'
+                    path = official / name
+                from tests.integration.test_report_authoring_api import docx_bytes
+                data = docx_bytes()
+                path.write_bytes(data)
+                entries.append({'role': role, 'file_name': name, 'sha256': sha256(data).hexdigest(), 'status': 'committed'})
+            delivery = {'operation_id': str(revision) * 32, 'status': 'completed', 'scope': scope, 'revision_id': 'R0001',
+                'items': entries, 'saved_at': str(revision)}
+            payload = {'project_id': project_id, 'revision': revision, 'sources': [], 'mappings': [], 'base_source_id': None,
+                'outputs': [], 'results': [], 'customer_outputs': [], 'delivery': delivery}
+            session.add(ReportAuthoringRevisionModel(project_id=project_id, revision=revision, payload_json=json.dumps(payload)))
+        session.commit()
+
+    review = a.get(f'/api/project-library/members/{member_id}/portable').json()
+    prepared = a.post(f'/api/project-library/members/{member_id}/prepare', json={'fingerprint': review['fingerprint']})
+    assert prepared.status_code == 200, prepared.text
+    travel = tmp_path / 'transport'
+    shutil.copytree(local, travel)
+    restore_plan = b.post('/api/project-library/restore-plan', json={'folder': str(travel)}).json()
+    assert restore_plan['status'] == 'ready', restore_plan
+    restored = confirm(b, '/api/project-library/restore', restore_plan)
+    assert restored['member']['project_id'] == project_id
+    assert not (settings_b.data_dir / 'report_delivery').exists()
+    with Session(engine_b) as session:
+        delivery = deps.get_report_authoring_service(session, settings_b).delivery
+        entries = delivery.history(project_id)
+        assert [row['scope']['kind'] for row in entries] == ['final', 'interim']
+        for row in entries:
+            assert row['status'] == 'completed', row
+            for item in row['items']:
+                name, data = delivery.history_file(project_id, row['operation_id'], item['role'])
+                assert name.endswith('.docx') and sha256(data).hexdigest() == item['sha256']
+        folder = Path(restored['member']['folder_path'])
+        next((folder / 'Interim Reports').rglob('*Customer Report.docx')).unlink()
+        stage_record = delivery.history(project_id)[1]
+        assert stage_record['status'] == 'needs_review' and stage_record['scope']['kind'] == 'interim'
+    engine_a.dispose()
+    engine_b.dispose()
+
+
+def test_customer_working_copy_rechecks_conclusion_before_retaining_download(lab, monkeypatch):
+    from backend.application.report_authoring import chapters
+    state, _, _ = ready_pair(lab, monkeypatch)
+    client = lab['client']
+    output = state['outputs'][-1]
+    req = {'expected_revision': state['revision'], 'output_id': output['output_id'],
+        'output_sha256': output['artifact']['sha256']}
+    for sequence, expected in [
+        ([{'status': 'stale'}], 'Recheck Chapter 2'),
+        ([{'status': 'unreviewed', 'unfilled_fields': ['{{sample_scope}}']}], '{{sample_scope}}'),
+        ([{'status': 'current'}, {'status': 'stale'}], 'Recheck Chapter 2')
+    ]:
+        observations = iter(sequence)
+        with monkeypatch.context() as changed:
+            changed.setattr(chapters, 'conclusion_status', lambda *_: next(observations))
+            failed = client.post(BASE + '/customer/generate', json=req)
+        assert failed.status_code == 409 and expected in failed.text, failed.text
+        assert client.get(BASE).json() == state
+
+
+def test_portable_prepare_waits_for_the_matching_machine_local_delivery_journal(tmp_path):
+    import json
+    from pathlib import Path
+    from hashlib import sha256
+    from sqlalchemy.orm import Session
+    from backend.infrastructure.files.report_delivery_receipt import ReportDeliveryReceipts
+    from backend.infrastructure.storage.models_report_authoring import ReportAuthoringRevisionModel
+    from tests.integration.test_project_library_portability import app_at, prepared_manual_project
+
+    client, settings, engine = app_at(tmp_path / 'computer')
+    member = prepared_manual_project(client, tmp_path / 'intake')
+    project = member['project_id']
+    workspace = Path(member['folder_path'])
+    original_snapshot = (workspace / '.connlab' / 'portable' / 'snapshot.json').read_bytes()
+    source = tmp_path / 'internal.docx'
+    source.write_bytes(b'isolated reviewed bytes')
+    journal = ReportDeliveryReceipts(settings.data_dir / 'report_delivery')
+    operation = 'c' * 32
+    receipt = journal.begin(project, operation, {'signature': 'test intent'}, [
+        {'role': 'internal', 'source': str(source), 'sha256': sha256(source.read_bytes()).hexdigest(),
+         'target': str(workspace / 'Internal.docx'), 'current': None, 'old_sha256': None,
+         'history_root': str(workspace / 'History' / 'Report')}])
+    with Session(engine) as session:
+        payload = {'project_id': project, 'revision': 1, 'sources': [], 'mappings': [], 'outputs': [],
+            'results': [], 'customer_outputs': [], 'delivery': {'status': 'saving', 'operation_id': operation,
+            'intent_sha256': receipt['intent_sha256']}}
+        session.add(ReportAuthoringRevisionModel(project_id=project, revision=1, payload_json=json.dumps(payload)))
+        session.commit()
+    url = f"/api/project-library/members/{member['member_id']}"
+    review = client.get(url + '/portable').json()
+    assert review['status'] == 'unavailable' and any('Resume the unfinished report delivery' in m for m in review['blockers'])
+    blocked = client.post(url + '/prepare', json={'fingerprint': 'f' * 64})
+    assert blocked.status_code == 409, blocked.text
+    assert (workspace / '.connlab' / 'portable' / 'snapshot.json').read_bytes() == original_snapshot
+    engine.dispose()

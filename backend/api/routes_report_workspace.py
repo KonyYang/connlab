@@ -116,6 +116,7 @@ class GenerateInitialReportRequest(BaseModel):
 class GenerateInternalReportRequest(BaseModel):
     preview_token: str = Field(min_length=64, max_length=64)
     archive_and_regenerate: bool = False
+    purpose_text: str | None = Field(default=None, max_length=40000)
     created_by: str = "Lab User"
 
 
@@ -126,14 +127,14 @@ def preview_internal_report_generation(project_id: str, service: InternalReportG
             "preview_token": preview.preview_token, "requires_confirmation": preview.requires_confirmation,
             "mode": preview.mode, "current_path": str(preview.current_path) if preview.current_path else None,
             "target_path": str(preview.target_path) if preview.target_path else None,
-            "blockers": list(preview.blockers)}
+            "blockers": list(preview.blockers), "purpose_comparison": preview.purpose_comparison}
 
 
 @router.post("/api/projects/{project_id}/report-workspace/internal-report/generate", dependencies=[Depends(require_project_folder_write_slot)])
 def generate_internal_report(project_id: str, request: GenerateInternalReportRequest,
                              service: InternalReportGenerationService = Depends(get_internal_report_generation_service)) -> dict:
     try:
-        result = service.generate(GenerateInternalReportCommand(project_id, request.preview_token, request.archive_and_regenerate, request.created_by))
+        result = service.generate(GenerateInternalReportCommand(project_id, request.preview_token, request.archive_and_regenerate, request.created_by, request.purpose_text))
     except (ValueError, LookupError, CurrentReportFileConflictError) as exc:
         raise HTTPException(409, detail=str(exc)) from exc
     except OSError as exc:
@@ -154,7 +155,7 @@ def generate_internal_report(project_id: str, request: GenerateInternalReportReq
 def download_internal_report_draft(project_id: str, request: GenerateInternalReportRequest,
                                   service: InternalReportGenerationService = Depends(get_internal_report_generation_service)) -> FileResponse:
     try:
-        result = service.download_draft(GenerateInternalReportCommand(project_id, request.preview_token))
+        result = service.download_draft(GenerateInternalReportCommand(project_id, request.preview_token, purpose_text=request.purpose_text))
     except (ValueError, LookupError) as exc:
         raise HTTPException(409, detail=str(exc)) from exc
     except Exception as exc:

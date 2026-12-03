@@ -19,6 +19,8 @@ from backend.api.report_authoring_schemas import DeliveryPreviewRequest, Deliver
 
 router = APIRouter(prefix="/api/projects/{project_id}/report-workspace/authoring")
 logger = logging.getLogger(__name__)
+from backend.api.report_force_schemas import ForceSource, ForceConfirm, ForceWrite, ForceKeep
+from backend.application.report_authoring.force_adoption import write_selected, keep_word
 
 
 def _delivery_preview(service, project_id, request=None):
@@ -437,5 +439,49 @@ def customer_part(project_id: str, output_id: str, part: str, service=Depends(ge
         return Response(content, media_type='application/octet-stream', headers={
             'Content-Disposition': f"attachment; filename*=UTF-8''{quote(part.rsplit('/', 1)[-1], safe='')}",
             'X-Content-Type-Options': 'nosniff'})
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+@router.post('/force-workbook/preview')
+def preview_force_workbook(project_id: str, request: ForceSource, service=Depends(get_report_authoring_service)):
+    try:
+        return service.force_workbook.preview(project_id, request.model_dump())
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/force-workbook/confirm', dependencies=[Depends(require_project_folder_write_slot)])
+def confirm_force_workbook(project_id: str, request: ForceConfirm, service=Depends(get_report_authoring_service)):
+    try:
+        service.force_workbook.confirm(project_id, request.model_dump())
+        return _state(service, project_id)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/force-workbook/write', dependencies=[Depends(require_project_folder_write_slot)])
+def write_force_workbook(project_id: str, request: ForceWrite, service=Depends(get_report_authoring_service)):
+    try:
+        write_selected(service, project_id, request.model_dump())
+        return _state(service, project_id)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/word-reconciliation/keep', dependencies=[Depends(require_project_folder_write_slot)])
+@router.post('/force-workbook/keep-word', dependencies=[Depends(require_project_folder_write_slot)])
+def keep_force_word_text(project_id: str, request: ForceKeep, service=Depends(get_report_authoring_service)):
+    try:
+        keep_word(service, project_id, request.model_dump())
+        return _state(service, project_id)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+@router.post('/word-reconciliation/restore-verdict', dependencies=[Depends(require_project_folder_write_slot)])
+def restore_word_verdict(project_id: str, request: ForceKeep, service=Depends(get_report_authoring_service)):
+    from backend.application.report_authoring.word_verdicts import restore
+    try:
+        restore(service, project_id, request.model_dump())
+        return _state(service, project_id)
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc

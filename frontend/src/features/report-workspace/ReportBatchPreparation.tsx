@@ -72,7 +72,7 @@ export function ReportBatchPreparation({ projectId, state, disabled, onChanged, 
       setConfirmed(false);
       setDraftChanged(true);
       const [scan, cover, photo, resultReads] = await Promise.all([
-        read(getReportInventory(projectId)), read(getReportCoverage(projectId)),
+        read(getReportInventory(projectId)), read(getReportCoverage(projectId, state.revision)),
         output ? read(getReportPhotoSlots(projectId, output.output_id, state.revision)) : Promise.resolve(null),
         Promise.all((output ? state.results || [] : []).filter(result => !!result.result_id).map(async result => ({
           id: result.result_id!, response: await read(getReportResultTargets(projectId, output!.output_id, result.result_id!, state.revision)),

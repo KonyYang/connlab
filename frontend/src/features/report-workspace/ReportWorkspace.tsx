@@ -37,6 +37,11 @@ import { useReportDraftUpdates } from "./useReportDraftUpdates";
 import { CustomerReportDownload } from "./CustomerReportDownload";
 import { LlcrImportPreviewDialog } from "./LlcrImportPreviewDialog";
 import { LlcrSection } from "./LlcrSection";
+import { GenerationPurposeChoice } from "./GenerationPurposeChoice";
+import { DeliveryHistory } from "./DeliveryScope";
+import { ProjectPurposeDraft } from "./ProjectPurposeDraft";
+import { StepForceImport } from "./StepForceImport";
+import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
 import { ReportContentEditor } from "./ReportContentEditor";
 import { ReportAuthoringPanel } from "./ReportAuthoringPanel";
 import { StepReportEvidence, type StepLink } from './StepReportEvidence';
@@ -46,7 +51,8 @@ import {
   buildLlcrConfirmationDecisions,
   buildEquipmentSelectionInput,
   createLlcrDecisionDrafts,
-  deriveReportEntryState,
+  deriveReportFileContext,
+  officialCustomerForHeaderReview,
   deriveReportWorkspaceReadiness,
   type LlcrDecisionDrafts,
   type LlcrOutcome,
@@ -67,11 +73,20 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
   const [state, setState] = useState<ReportWorkspaceState | null>(null);
   const [currentReport, setCurrentReport] = useState<CurrentReport | null>(null);
   const [authoringState, setAuthoringState] = useState<ReportAuthoringState | null>(null);
+  const [expandedPurpose, setExpandedPurpose] = useState<string | null>(null);
+  const [draftOwner, setDraftOwner] = useState<string | null>(null);
+  const dirty = draftOwner === projectId;
+  const onDraftChanged = useCallback((value: boolean) => setDraftOwner(value ? projectId : null), [projectId]);
+  useEffect(() => {
+    if (!dirty) return;
+    const protectDraft = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", protectDraft);
+    return () => window.removeEventListener("beforeunload", protectDraft);
+  }, [dirty]);
   const [authoringReadFailed, setAuthoringReadFailed] = useState(false);
   const wordPicker = useRef<HTMLInputElement>(null);
   const finishedWordPicker = useRef<HTMLInputElement>(null);
 
-  const workingCopy = authoringState?.outputs.at(-1);
   const [customerReport, setCustomerReport] = useState<CustomerReportState | null>(null);
   const [customerReadFailed, setCustomerReadFailed] = useState(false);
   const [projectSaveBase, setProjectSaveBase] = useState<string | null>(null);
@@ -94,8 +109,8 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
       setEquipmentStatus(result.changed ? "Equipment List Updated." : "Equipment List Is Up To Date.");
     },
   });
-  const draftMode = !workingCopy && currentReport?.status !== "ambiguous" && (draftUpdates.source?.mode === "download_draft"
-    || currentReport?.mode === "managed_draft" || currentReport?.status === "missing");
+  const { workingCopy, officialReport, resumeSource, reportEntry, hasDraft, draftMode, generationLabel } =
+    deriveReportFileContext(currentReport, draftUpdates.source, authoringState);
   useEffect(() => { if (draftUpdates.selectOpen) setReportSourceFile(null); }, [draftUpdates.selectOpen]);
   const equipmentRequest = useRef(false);
   const equipmentSequence = useRef(0);
@@ -107,6 +122,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
   const [authoringBusy, setAuthoringBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [purposeChoice, setPurposeChoice] = useState<string>();
   const [internalGenerationPreview, setInternalGenerationPreview] = useState<InternalReportGenerationPreview | null>(null);
   const mounted = useRef(true);
   const internalRequest = useRef(0);
@@ -255,14 +271,6 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
     [state]
   );
   const latestDataset = state?.datasets.at(-1) ?? null;
-  const reportEntry = useMemo(
-    () => deriveReportEntryState(currentReport),
-    [currentReport]
-  );
-  const officialReport = currentReport?.status === "ready" && currentReport.mode === "official" ? currentReport : null;
-  const resumeSource = officialReport ?? (currentReport?.status !== "ambiguous" && draftUpdates.source?.status === "ready" && draftUpdates.source.mode === "download_draft"
-    ? draftUpdates.source : null);
-  const hasDraft = !officialReport && (Boolean(resumeSource) || currentReport?.status === "ready");
   const [newReportDestination, setNewReportDestination] = useState("");
   useEffect(() => {
     let active = true;
@@ -281,7 +289,6 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
     }
     return () => { active = false; };
   }, [projectId, currentReport, workingCopy, readiness?.canGenerateInitialDraft]);
-  const generationLabel = officialReport ? "Regenerate internal report…" : hasDraft ? "Generate another internal report…" : "Create a new internal report";
 
   async function continueReport(forProjectSave = false) {
     if (!resumeSource || !authoringState) return;
@@ -343,9 +350,22 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
     if (isCurrent()) acceptAuthoringState(next);
   }
 
-  async function performInternalGeneration(preview: InternalReportGenerationPreview, isCurrent: () => boolean): Promise<void> {
+  async function performInternalGeneration(preview: InternalReportGenerationPreview, isCurrent: () => boolean, purposeText?: string): Promise<void> {
     if (!preview.preview_token || !isCurrent()) return;
-    const generated = await generateInternalReport(projectId, preview.preview_token, preview.requires_confirmation);
+    if (preview.mode === "managed_draft" || preview.mode === "download_draft") {
+      const response = purposeText === undefined ? await downloadInternalReportDraft(projectId, preview.preview_token)
+        : await downloadInternalReportDraft(projectId, preview.preview_token, purposeText);
+      if (!isCurrent()) return;
+      setInternalGenerationPreview(null);
+      const name = response.fileName || "Internal Report draft.docx";
+      downloadBlob(response.blob, name);
+      setMessage(`Downloaded draft: ${name}`);
+      try { await openWordCopy(new File([response.blob], name), isCurrent); }
+      catch (cause) { if (isCurrent()) setError("Draft downloaded. Unable to prepare its working copy. " + (cause instanceof Error ? cause.message : "Choose the downloaded Word file to retry.")); }
+      return;
+    }
+    const generated = purposeText === undefined ? await generateInternalReport(projectId, preview.preview_token, preview.requires_confirmation)
+      : await generateInternalReport(projectId, preview.preview_token, preview.requires_confirmation, purposeText);
     if (!isCurrent()) return;
     setInternalGenerationPreview(null);
     let refreshWarning = "";
@@ -377,15 +397,8 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
           (officialReport.file_path && preview.current_path !== officialReport.file_path))) {
         await refresh();
         if (isCurrent()) setError("The official report changed. Check the refreshed report before generating again.");
-      } else if (preview.mode === "managed_draft" || preview.mode === "download_draft") {
-        const response = await downloadInternalReportDraft(projectId, preview.preview_token);
-        if (!isCurrent()) return;
-        const name = response.fileName || "Internal Report draft.docx";
-        downloadBlob(response.blob, name);
-        setMessage(`Downloaded draft: ${name}`);
-        try { await openWordCopy(new File([response.blob], name), isCurrent); }
-        catch (cause) { if (isCurrent()) setError("Draft downloaded. Unable to prepare its working copy. " + (cause instanceof Error ? cause.message : "Choose the downloaded Word file to retry.")); }
-      } else if (preview.requires_confirmation) {
+      } else if (preview.purpose_comparison || (preview.mode === "official" && preview.requires_confirmation)) {
+        setPurposeChoice(undefined);
         setInternalGenerationPreview(preview);
       } else {
         await performInternalGeneration(preview, isCurrent);
@@ -616,16 +629,17 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
               ) : null}
             </div>);
 
+  const purposeEditor = <ProjectPurposeDraft key={"purpose:" + projectId} projectId={projectId} disabled={Boolean(pageBusyAction || authoringBusy)} onDirtyChange={onDraftChanged} />;
   const commandbar = (
     <div className="report-workspace-commandbar" aria-label="Report Workspace actions">
       <span className="report-workspace-identity" title={identityLabel}>{identityLabel}</span>
-      <button className="report-workspace-back" onClick={onBack} type="button"
+      <button className="report-workspace-back" onClick={() => { if (!dirty || window.confirm("Leave this report and discard unsaved text?")) onBack(); }} type="button"
         aria-label="Back To Workspace" title="Back To Workspace">Back</button>
     </div>
   );
 
   const generateInternalAction = <div className="report-entry-create"><button className={officialReport || hasDraft ? "ui-secondary-action" : "ui-primary-action"} type="button"
-              disabled={!readiness?.canGenerateInitialDraft || reportEntry.kind === "blocked" || Boolean(busyAction)}
+              disabled={dirty || !readiness?.canGenerateInitialDraft || reportEntry.kind === "blocked" || Boolean(busyAction)}
               onClick={() => void handleGenerateInternalReport()}>
               {busyAction === "initial" ? "Generating…" : generationLabel}
             </button>
@@ -647,7 +661,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
       {!state && busyAction === "load" && !error ? <div className="panel" role="status">Loading Report Workspace...</div> : null}
       {error ? <ErrorMessage message={error} /> : null}
       {message ? <p className="report-workspace-message" role="status">{message}</p> : null}
-      {evidenceStep && authoringState?.project_id === projectId && <section className="report-workspace-card">
+      {!workingCopy && evidenceStep && authoringState?.project_id === projectId && <section className="report-workspace-card">
         <StepReportEvidence projectId={projectId} step={evidenceStep} report={authoringState} />
       </section>}
 
@@ -662,11 +676,13 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
             await openWordCopy(file, () => mounted.current && activeProject.current === projectId); return null;
           });
         }} />
+      {state?.project_id === projectId && !workingCopy && !resumeSource && currentReport?.status !== "ready" && purposeEditor}
       {workingCopy && authoringState ? <ReportContentEditor key={projectId + ":" + workingCopy.base_source_id}
-        projectId={projectId} state={authoringState} openForProjectSave={projectSaveBase === workingCopy.base_source_id} disabled={Boolean(busyAction)}
+        officialCustomerToCheck={officialCustomerForHeaderReview(customerReport, authoringState)}
+        projectId={projectId} state={authoringState} step={evidenceStep} onDirtyChange={onDraftChanged} openForProjectSave={projectSaveBase === workingCopy.base_source_id} disabled={Boolean(busyAction)}
         onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation} llcr={llcrControls} equipment={equipmentControls}
         fileActions={<div className="report-workspace-action-row">
-          <button type="button" className="report-editor-link" disabled={Boolean(busyAction)} onClick={() => wordPicker.current?.click()}>Change file…</button>
+          <button type="button" className="report-editor-link" disabled={dirty || Boolean(busyAction)} onClick={() => wordPicker.current?.click()}>Change file…</button>
           <button type="button" className="secondary-action" disabled={Boolean(busyAction)} onClick={() => void runAction("download", async () => {
             const response = await downloadReportArtifact(workingCopy.download_url);
             if (activeProject.current === projectId && mounted.current) downloadBlob(response.blob, response.fileName || workingCopy.file_name);
@@ -677,7 +693,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
           <h2>{resumeSource ? "Continue your report" : "Internal report"}</h2>
           {resumeSource?.file_name && resumeSource.file_sha256 && <div className="report-entry-row">
             <button className="ui-primary-action report-entry-resume" type="button"
-              disabled={Boolean(busyAction) || !authoringState?.context.dl_number} onClick={() => void continueReport()}>
+              disabled={dirty || Boolean(busyAction) || !authoringState?.context.dl_number} onClick={() => void continueReport()}>
               Continue with <span>{resumeSource.file_name}</span>
             </button>
           </div>}
@@ -686,10 +702,10 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
               {generateInternalAction}
               <button type="button" className="report-editor-link" disabled={Boolean(legacyBusyAction || authoringBusy)}
                 onClick={() => finishedWordPicker.current?.click()}>Create customer copy from another finished Word…</button>
-              {officialReport && <button type="button" className="report-editor-link" disabled={Boolean(busyAction) || !authoringState?.context.dl_number}
+              {officialReport && <button type="button" className="report-editor-link" disabled={dirty || Boolean(busyAction) || !authoringState?.context.dl_number}
                 onClick={() => void continueReport(true)}>Review and save to project…</button>}</details> : generateInternalAction}
             {state.basic_information_status !== "confirmed" && onOpenBasicInformation &&
-              <button className="ui-secondary-action" type="button" onClick={onOpenBasicInformation}>Open Basic Information</button>}
+              <button className="ui-secondary-action" type="button" disabled={dirty} onClick={onOpenBasicInformation}>Open Basic Information</button>}
             {readiness.initialDraftBlocker && <p className="report-workspace-blocker">{readiness.initialDraftBlocker}</p>}
             {reportEntry.kind === "blocked" && <p className="report-workspace-blocker">Multiple internal reports were found. Resolve that conflict before creating or updating a report.</p>}
             {currentReport?.status === "ready" && currentReport.mode !== "official" && <>
@@ -703,7 +719,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
           <div className="report-entry-row">
             <button type="button" className="ui-secondary-action"
               aria-describedby={authoringState ? "report-entry-expected-ltr" : undefined}
-              disabled={Boolean(busyAction) || !authoringState?.context.dl_number}
+              disabled={dirty || Boolean(busyAction) || !authoringState?.context.dl_number}
               onClick={() => wordPicker.current?.click()}>Continue this project’s Word report…</button>
             {authoringState && <p id="report-entry-expected-ltr">{authoringState.context.dl_number
               ? `Expected project LTR: ${authoringState.context.dl_number}`
@@ -792,6 +808,18 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
         </details>
       </section>}
       {!state && error && directCustomerAction}
+      {state?.project_id === projectId && !workingCopy && (resumeSource || currentReport?.status === "ready") && <details className="report-entry"
+        open={expandedPurpose === projectId || dirty} onToggle={event => setExpandedPurpose(event.currentTarget.open ? projectId : null)}>
+        <summary>Project Purpose draft</summary>{(expandedPurpose === projectId || dirty) && purposeEditor}
+      </details>}
+      {!workingCopy && authoringState?.project_id === projectId && authoringState.context.matrix_id && <details className="report-entry">
+        <summary>Import Group and Step results</summary>
+        <StepForceImport key={"force:" + projectId} projectId={projectId} state={authoringState} disabled={Boolean(busyAction) || dirty}
+          beginOperation={beginAuthoringOperation} onChanged={acceptAuthoringState} />
+        <ElectricalWorkbookImport key={"electrical:" + projectId} projectId={projectId} state={authoringState} disabled={Boolean(busyAction) || dirty}
+          beginOperation={beginAuthoringOperation} onChanged={acceptAuthoringState} />
+      </details>}
+      {state?.project_id === projectId && <DeliveryHistory key={"history:" + projectId} projectId={projectId} revision={authoringState?.revision ?? 0} />}
       {!workingCopy && llcrPreview}
 
       {internalGenerationPreview ? (
@@ -800,21 +828,23 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
             onKeyDown={(event) => {
               if (event.key === "Escape" && !busyAction) setInternalGenerationPreview(null);
               if (event.key === "Tab") {
-                const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+                const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)"));
                 const first = buttons[0], last = buttons.at(-1);
                 if (event.shiftKey && document.activeElement === first && last) { event.preventDefault(); last.focus(); }
                 else if (!event.shiftKey && document.activeElement === last && first) { event.preventDefault(); first.focus(); }
               }
             }}>
-            <h2 id="internal-report-regeneration-title">Archive and regenerate Internal Report</h2>
+            <h2 id="internal-report-regeneration-title">{internalGenerationPreview.mode === "official" && internalGenerationPreview.requires_confirmation ? "Archive and regenerate Internal Report" : "Generate internal report"}</h2>
             {internalGenerationPreview.current_path && <p className="report-entry-confirm-file">{internalGenerationPreview.current_path.split(/[\\/]/).pop()}</p>}
-            <p>The existing report, including manual content, results and photos, will be preserved in History/Report.</p>
-            <p>The new report uses the approved E-3707_H template and latest confirmed Basic Information and Matrix. Previous manual content, results and photos are not copied; LLCR results and Equipment List can be updated separately.</p>
+            {internalGenerationPreview.mode === "official" && internalGenerationPreview.requires_confirmation && <p>The existing report, including manual content, results and photos, will be preserved in History/Report.</p>}
+            <p>The new report uses the approved E-3707_H template and latest confirmed Basic Information and Matrix. Use the working copy to update results and equipment.</p>
+            {internalGenerationPreview.purpose_comparison && <GenerationPurposeChoice key={internalGenerationPreview.preview_token || "preview"}
+              comparison={internalGenerationPreview.purpose_comparison} value={purposeChoice} onChange={setPurposeChoice} disabled={Boolean(busyAction)} />}
             <div className="report-workspace-action-row">
               <button autoFocus disabled={Boolean(busyAction)} type="button" onClick={() => setInternalGenerationPreview(null)}>Cancel</button>
-              <button className="primary-action" disabled={Boolean(busyAction)} type="button" onClick={() => void handleInternalAction("initial", async (isCurrent) => {
-                await performInternalGeneration(internalGenerationPreview, isCurrent);
-              })}>{busyAction === "initial" ? "Generating..." : "Archive And Regenerate"}</button>
+              <button className="primary-action" disabled={Boolean(busyAction) || (!!internalGenerationPreview.purpose_comparison && purposeChoice === undefined)} type="button" onClick={() => void handleInternalAction("initial", async (isCurrent) => {
+                await performInternalGeneration(internalGenerationPreview, isCurrent, purposeChoice);
+              })}>{busyAction === "initial" ? "Generating..." : internalGenerationPreview.mode === "official" && internalGenerationPreview.requires_confirmation ? "Archive And Regenerate" : "Generate report"}</button>
             </div>
           </section>
         </div>

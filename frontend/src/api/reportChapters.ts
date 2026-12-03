@@ -1,0 +1,48 @@
+import { requestJson } from './client';
+import type { ReportAuthoringState, ReportMatrixStep } from './reportAuthoring';
+
+export type ScopeStep = Pick<ReportMatrixStep, 'group_id' | 'row_id' | 'step_token'>;
+export type ConclusionReview = { scope: ScopeStep[]; source_ids: string[]; note: string };
+export type CellLayout = { span: number; merge?: string | null };
+type ParagraphBlock = { id: string; kind: 'paragraph'; text: string; editable: boolean };
+export type ReportHeaderField = ParagraphBlock & {
+  label: string; header_area: 'first' | 'continuation'; header_variant: string; field_key: string;
+  linked_field_id?: string; linked_prefix?: string; linked_suffix?: string;
+};
+export type ChapterBlock = ParagraphBlock | ReportHeaderField |
+  { id: string; editable: boolean; kind: 'table'; rows: string[][]; layout: CellLayout[][]; editable_cells: boolean[][] };
+export type ReportChapter = { id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
+  review?: ConclusionReview & {status: 'current' | 'stale' | 'unreviewed'} };
+export type ChapterEdit = { id: string; pattern_id?: string; text?: string; rows?: string[][];
+  table_after?: string[][]; layout?: CellLayout[][] };
+export type ChapterPattern = { id?: string; chapter: number; name: string; text: string; conditions: string;
+  source_name: string; source_title: string; source_sha256: string; rows: string[][] | null; layout: CellLayout[][] | null };
+
+const base = (projectId: string) => '/api/projects/' + encodeURIComponent(projectId) + '/report-workspace/authoring';
+const path = (projectId: string, outputId: string) => base(projectId) + '/outputs/' + encodeURIComponent(outputId) + '/chapters';
+
+export function getReportChapters(projectId: string, outputId: string, revision: number) {
+  return requestJson<{ chapters: ReportChapter[]; output_id: string; revision: number }>(path(projectId, outputId) + '?expected_revision=' + revision);
+}
+
+export function saveWordChapter(projectId: string, outputId: string, expected_revision: number, chapter_id: string,
+                                edits: ChapterEdit[], review?: ConclusionReview) {
+  return requestJson<ReportAuthoringState>(path(projectId, outputId), {
+    method: 'POST', body: JSON.stringify({ expected_revision, chapter_id, edits, review }),
+  });
+}
+
+export function getChapterPatterns(projectId: string, number: number) {
+  return requestJson<ChapterPattern[]>(base(projectId) + '/chapter-patterns?chapter=' + number);
+}
+
+export function inspectChapterPatterns(projectId: string, number: number, files: File[]) {
+  const body = new FormData();
+  body.set('chapter', String(number));
+  files.forEach(file => body.append('files', file));
+  return requestJson<ChapterPattern[]>(base(projectId) + '/chapter-patterns/inspect', { method: 'POST', body });
+}
+
+export function saveChapterPattern(projectId: string, pattern: ChapterPattern) {
+  return requestJson<ChapterPattern>(base(projectId) + '/chapter-patterns', { method: 'POST', body: JSON.stringify(pattern) });
+}

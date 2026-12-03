@@ -451,7 +451,9 @@ def test_newer_snapshot_requires_update_without_restoring_or_downgrading(tmp_pat
         ea.dispose();eb.dispose()
 
 
-def test_legacy_portable_snapshot_without_group_completion_restores(tmp_path):
+@pytest.mark.parametrize("missing", [("group_completion_events",), ("report_purpose_revisions",),
+                                     ("group_completion_events", "report_purpose_revisions")])
+def test_legacy_portable_snapshot_without_optional_families_restores(tmp_path, missing):
     from backend.infrastructure.project_library.portability import fingerprint
     a, _, engine_a = app_at(tmp_path / "A")
     b, _, engine_b = app_at(tmp_path / "B")
@@ -461,7 +463,8 @@ def test_legacy_portable_snapshot_without_group_completion_restores(tmp_path):
         packet_path = folder / ".connlab/portable/snapshot.json"
         packet = json.loads(packet_path.read_text(encoding="utf-8"))
         body = packet["body"]
-        body["rows"].pop("group_completion_events")
+        for family in missing:
+            body["rows"].pop(family)
         content = {key: body[key] for key in ("project_id", "ltr_number", "title", "rows", "files", "assets", "operation_history")}
         body["source_signature"] = fingerprint(content)
         packet["checksum"] = fingerprint(body)

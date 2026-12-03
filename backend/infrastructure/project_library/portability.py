@@ -148,6 +148,20 @@ class ProjectPortability:
                 journal_history.append({"kind": name, "operation_id": state["operation_id"], "status": "completed",
                                         "completed_steps": state.get("completed_steps", []), "source_provenance_only": True})
         rows = capture(self.store.session, member["project_id"])
+        revisions = rows["report_authoring_revisions"]
+        if revisions:
+            latest = max(revisions, key=lambda row: row["revision"])
+            delivery = json.loads(latest["payload_json"]).get("delivery") or {}
+            if delivery.get("intent_sha256") and delivery.get("operation_id"):
+                from backend.infrastructure.files.report_delivery_receipt import ReportDeliveryReceipts
+                from backend.application.current_report_update_service import CurrentReportFileConflictError
+                store = ReportDeliveryReceipts(self.settings.data_dir / "report_delivery")
+                try:
+                    receipt = store.read(member["project_id"], delivery["operation_id"])
+                except (LookupError, ValueError, OSError, CurrentReportFileConflictError):
+                    receipt = None
+                if receipt and receipt["status"] == "saving" and receipt["intent_sha256"] == delivery["intent_sha256"]:
+                    raise ProjectLibraryConflict("Resume the unfinished report delivery on this computer before preparing a portable snapshot.")
         pending = [row for row in rows["project_public_folder_workflow_operations"] if row.get("status") not in {"completed", "cancelled"}]
         if pending:
             raise ProjectLibraryConflict("Resolve the unfinished public-folder operation before preparing this project.")
@@ -278,7 +292,10 @@ class ProjectPortability:
         if type(body.get("format_version")) is not int or body["format_version"] != 1:
             raise ProjectLibraryError("This portable snapshot version is not supported by this ConnLab.")
         required = {"member_id", "project_id", "ltr_number", "title", "rows", "files", "assets", "source_signature", "created_at", "operation_history"}
-        if not required.issubset(body) or not isinstance(body["rows"], dict) or set(body["rows"]) not in (TABLES, TABLES - {"group_completion_events"}):
+        # Both families were added to the v1 envelope after its first release.
+        optional = {"group_completion_events", "report_purpose_revisions"}
+        if (not required.issubset(body) or not isinstance(body["rows"], dict)
+                or not TABLES - optional <= set(body["rows"]) <= TABLES):
             raise ProjectLibraryError("The portable snapshot does not include the supported project data contract.")
         if len(body["rows"].get("projects", [])) != 1 or body["rows"]["projects"][0].get("project_id") != body["project_id"]:
             raise ProjectLibraryError("The portable project identity is inconsistent.")
@@ -327,6 +344,8 @@ class ProjectPortability:
         content = {key: body[key] for key in ("project_id", "ltr_number", "title", "rows", "files", "assets", "operation_history")}
         if fingerprint(content) != body["source_signature"]:
             raise ProjectLibraryError("The portable source revision is inconsistent.")
+        if "report_purpose_revisions" not in body["rows"]:
+            body = {**body, "rows": {**body["rows"], "report_purpose_revisions": []}, "_legacy_purpose": True}
         if "group_completion_events" not in body["rows"]:
             body = {**body, "rows": {**body["rows"], "group_completion_events": []}, "_legacy_group_completion": True}
         events = body["rows"]["group_completion_events"]
@@ -351,6 +370,10 @@ class ProjectPortability:
         if fingerprint(current) == body["source_signature"]:
             return True
         legacy_rows = dict(current["rows"])
+        if body.get("_legacy_purpose"):
+            if legacy_rows.get("report_purpose_revisions"):
+                return False
+            legacy_rows.pop("report_purpose_revisions", None)
         if body.get("_legacy_group_completion"):
             if legacy_rows.get("group_completion_events"):
                 return False
@@ -361,7 +384,7 @@ class ProjectPortability:
                 if row["event_id"] in legacy_ids and row.get("description") is None else row
                 for row in legacy_rows["group_completion_events"]
             ], key=lambda row: json.dumps(row, sort_keys=True, ensure_ascii=False))
-        else:
+        elif not body.get("_legacy_purpose"):
             return False
         return fingerprint({**current, "rows": legacy_rows}) == body["source_signature"]
 

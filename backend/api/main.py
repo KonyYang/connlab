@@ -94,6 +94,10 @@ from backend.api.routes_confirmed_matrix_test_record_generation import (
 )
 from backend.api.routes_test_report_draft import router as test_report_draft_router
 from backend.api.routes_report_workspace import router as report_workspace_router
+from backend.api.routes_report_purpose import router as report_purpose_router
+from backend.api.routes_report_electrical_workbooks import router as report_electrical_workbooks_router
+from backend.api.routes_report_chapters import router as report_chapters_router
+from backend.api.routes_report_delivery_history import router as report_delivery_history_router
 from backend.api.routes_report_authoring import router as report_authoring_router
 from backend.api.routes_tools import router as tools_router
 from backend.api.routes_customer_download import router as customer_download_router
@@ -278,6 +282,10 @@ _include_project_router(confirmed_fee_version_router)
 _include_project_router(confirmed_matrix_test_record_generation_router)
 _include_project_router(test_report_draft_router)
 _include_project_router(report_workspace_router)
+_include_project_router(report_purpose_router)
+_include_project_router(report_electrical_workbooks_router)
+_include_project_router(report_chapters_router)
+_include_project_router(report_delivery_history_router)
 _include_project_router(report_authoring_router)
 _include_project_router(tools_router)
 app.include_router(customer_download_router)

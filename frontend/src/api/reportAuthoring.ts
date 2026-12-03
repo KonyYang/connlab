@@ -28,6 +28,7 @@ export type ReportAuthoringOutput = {
   photo_plan?: { plan_id: string; output_sha256: string; matrix_id: string; confirmed_by: string; assignments: ConfirmedPhotoAssignment[] };
   visual_preview?: ReportVisualPreviewRecord;
   evidence?: {
+    chapter?: number;
     result_id?: string; equipment_source_id?: string | null; references_text?: string | null; selection_sha256?: string | null;
     statistics?: Extract<EquipmentListOneClickResult, { status: "completed" }>["statistics"];
   };

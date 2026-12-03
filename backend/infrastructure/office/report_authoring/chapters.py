@@ -1,0 +1,279 @@
+"""Locate chapter boundaries and edit selected native Word text in a retained copy."""
+from bisect import bisect_right
+from difflib import SequenceMatcher
+from hashlib import sha256
+from io import BytesIO
+import re
+from zipfile import ZipFile
+
+from lxml import etree
+
+from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
+from backend.infrastructure.office.report_authoring.word_copy import NS, text
+
+
+W = '{' + NS['w'] + '}'
+PART = 'word/document.xml'
+SPACE = '{http://www.w3.org/XML/1998/namespace}space'
+NUMBERED = re.compile(r'^(\d{1,2})(?:[.)]\s*(?!\d)|\s+)([^\d].*)$')
+NAMES = {
+    'purpose': 1, 'conclusion': 2, 'conclusions': 2, 'sample description': 3,
+    'test description': 4, 'test methods/requirements': 5, 'test results': 6,
+    'equipments': 7, 'test equipment': 7, 'equipment': 7, 'revision record': 8,
+}
+EDITABLE = {1, 2, 3, 4, 5, 8}
+
+
+def _id(index, element):
+    return f'{index}-{sha256(etree.tostring(element, method="c14n")).hexdigest()[:24]}'
+
+
+def _heading(p):
+    if p.tag != W + 'p':
+        return None
+    value = text(p).strip()
+    if not value or len(value) > 120:
+        return None
+    # A table of contents entry has a tab/field pointing at a page number.
+    if p.xpath('.//w:instrText | .//w:fldSimple', namespaces=NS):
+        return None
+    style = p.xpath('w:pPr/w:pStyle/@w:val', namespaces=NS)
+    first_level = (bool(style and style[0].lower().replace(' ', '') in {'heading1', '1', '标题1'})
+                   or bool(p.xpath('w:pPr/w:outlineLvl[@w:val="0"]', namespaces=NS)))
+    matched = NUMBERED.match(value)
+    if matched and (first_level or matched[2].isupper() or matched[2].strip().casefold() in NAMES):
+        return int(matched[1]), value
+    if value.casefold() in NAMES and (first_level or value.isupper()):
+        return NAMES[value.casefold()], value
+    if first_level or re.match(r'^appendix(?:\s+[A-Z0-9]+)?(?:$|\s*[:.\-–])', value, re.I):
+        return None, value
+    return None
+
+
+def _plain(p):
+    allowed = {W+n for n in ('pPr', 'r', 'proofErr', 'bookmarkStart', 'bookmarkEnd', 'ins', 'del')}
+    runs = p.xpath('./w:r | ./w:ins/w:r', namespaces=NS)
+    return (p.tag == W+'p' and all(x.tag in allowed for x in p)
+            and all(x.tag in {W+'r', W+'del'} for ins in p.findall('w:ins', NS) for x in ins)
+            and all(x.tag in {W+'rPr', W+'t', W+'tab', W+'br', W+'lastRenderedPageBreak'} for run in runs for x in run)
+            and not p.xpath('./w:pPr/w:sectPr | .//w:del//w:t | .//w:br[@w:type and @w:type!="textWrapping"]', namespaces=NS))
+
+
+def _tokens(p):
+    return [node for run in p.xpath('./w:r | ./w:ins/w:r', namespaces=NS) for node in run
+            if node.tag in {W+'t', W+'br', W+'tab'}]
+
+
+def _token_value(node):
+    return '\n' if node.tag == W+'br' else '\t' if node.tag == W+'tab' else node.text or ''
+
+
+def _value(node):
+    if node.tag == W+'tc':
+        paragraphs = node.findall('w:p', NS)
+        if len(paragraphs) == 1 and len(node.xpath('.//w:p', namespaces=NS)) == 1:
+            node = paragraphs[0]
+    if node.tag == W+'p' and _plain(node):
+        return ''.join(_token_value(t) for t in _tokens(node))
+    return text(node)
+
+
+def _cells(tbl):
+    rows = [row.findall('w:tc', NS) for row in tbl.findall('w:tr', NS)]
+    return rows
+
+
+def _layout(rows):
+    result = []
+    for row in rows:
+        cells = []
+        for cell in row:
+            span = cell.find('w:tcPr/w:gridSpan', NS)
+            merge = cell.find('w:tcPr/w:vMerge', NS)
+            cells.append(dict(span=int(span.get(W+'val', '1')) if span is not None else 1,
+                              merge=merge.get(W+'val', 'continue') if merge is not None else None))
+        result.append(cells)
+    return result
+
+
+def _block(node, index, number):
+    ident = _id(index, node)
+    if node.tag == W + 'p':
+        value = _value(node)
+        if not value.strip():
+            return None
+        return dict(id=ident, kind='paragraph', text=value, editable=number in EDITABLE and _plain(node))
+    if node.tag == W + 'tbl':
+        rows = _cells(node)
+        flags = [[number in EDITABLE and all(x.tag in {W+'tcPr', W+'p'} for x in c)
+                  and len(c.findall('w:p', NS)) == 1 and _plain(c.find('w:p', NS))
+                  and not c.xpath('./w:tcPr/w:vMerge[not(@w:val) or @w:val="continue"]', namespaces=NS)
+                  for c in row] for row in rows]
+        return dict(id=ident, kind='table', rows=[[_value(c) for c in row] for row in rows],
+                    layout=_layout(rows), editable_cells=flags, editable=any(any(row) for row in flags))
+    return None
+
+
+def _directory(body):
+    chapters = []
+    empty_targets = {}
+    for index, node in enumerate(body):
+        heading = _heading(node)
+        if heading and chapters and heading[0] is not None and chapters[-1]['number'] == heading[0] and not NUMBERED.match(heading[1]):
+            heading = None
+        if heading:
+            number, title = heading
+            chapters.append(dict(id=_id(index, node), number=number, title=title, blocks=[]))
+        elif chapters:
+            block = _block(node, index, chapters[-1]['number'])
+            if block:
+                chapters[-1]['blocks'].append(block)
+            elif node.tag == W+'p' and _plain(node):
+                empty_targets.setdefault(chapters[-1]['id'], _id(index, node))
+    for chapter in chapters:
+        if not chapter['blocks'] and chapter['number'] in EDITABLE:
+            target = empty_targets.get(chapter['id'], 'after-' + chapter['id'])
+            chapter['blocks'].append(dict(id=target, kind='paragraph', text='', editable=True))
+    return chapters
+
+
+def _root(archive):
+    return etree.fromstring(archive.read(PART), parser=etree.XMLParser(resolve_entities=False, no_network=True))
+
+
+def _replace(p, value):
+    old = _value(p)
+    if old == value:
+        return
+    nodes = _tokens(p)
+    if not nodes:
+        nodes = [etree.SubElement(etree.SubElement(p, W+'r'), W+'t')]
+    # Keep all unchanged text in the original styled runs. Insertions inherit the
+    # nearest run's format; no runs, bookmarks, numbering or styles are recreated.
+    ends, offset = [], 0
+    for node in nodes:
+        offset += len(_token_value(node))
+        ends.append(offset)
+    fragments = [''] * len(nodes)
+    for op, start, stop, new_start, new_stop in SequenceMatcher(None, old, value, autojunk=False).get_opcodes():
+        first = min(bisect_right(ends, start), len(nodes)-1)
+        if op == 'equal':
+            cursor = start
+            for index in range(first, len(nodes)):
+                end = min(ends[index], stop)
+                fragments[index] += old[cursor:end]
+                cursor = end
+                if cursor == stop:
+                    break
+        elif op != 'delete':
+            fragments[first] += value[new_start:new_stop]
+    for node, fragment in zip(nodes, fragments):
+        if fragment == _token_value(node):
+            continue
+        run = node.getparent()
+        index = run.index(node)
+        run.remove(node)
+        for item in re.split(r'([\t\n])', fragment):
+            if not item:
+                continue
+            tag = 'tab' if item == '\t' else 'br' if item == '\n' else 't'
+            token = etree.Element(W+tag)
+            if tag == 't':
+                token.text = item
+                token.set(SPACE, 'preserve')
+            run.insert(index, token)
+            index += 1
+
+
+def _new_table(values, layout):
+    tbl = etree.Element(W+'tbl')
+    props = etree.SubElement(tbl, W+'tblPr')
+    etree.SubElement(props, W+'tblStyle').set(W+'val', 'TableGrid')
+    grid = etree.SubElement(tbl, W+'tblGrid')
+    for _ in range(max(sum(cell['span'] for cell in row) for row in layout)):
+        etree.SubElement(grid, W+'gridCol')
+    for values_row, layout_row in zip(values, layout):
+        row = etree.SubElement(tbl, W+'tr')
+        for value, spec in zip(values_row, layout_row):
+            cell = etree.SubElement(row, W+'tc')
+            props = etree.SubElement(cell, W+'tcPr')
+            if spec['span'] > 1:
+                etree.SubElement(props, W+'gridSpan').set(W+'val', str(spec['span']))
+            if spec.get('merge'):
+                etree.SubElement(props, W+'vMerge').set(W+'val', spec['merge'])
+            p = etree.SubElement(cell, W+'p')
+            _replace(p, value)
+    return tbl
+
+
+class WordChapters:
+    def __init__(self, protected=None):
+        self.protected = protected or ProtectedWordPackageGateway()
+
+    def inspect(self, source, *, header_reader=None):
+        with self.protected.readable_copy(source) as readable, ZipFile(readable) as archive:
+            chapters = _directory(_root(archive).find('w:body', NS))
+            if header_reader is not None:
+                chapters.insert(0, header_reader.inspect_archive(archive))
+            return chapters
+
+    def apply(self, source, target, chapter_id, edits):
+        protection = self.protected.stage_editable_copy(source, target)
+        with ZipFile(target) as archive:
+            root = _root(archive)
+            body = root.find('w:body', NS)
+            chapter = next((c for c in _directory(body) if c['id'] == chapter_id), None)
+            if not chapter or chapter['number'] not in EDITABLE:
+                raise ValueError('Select an editable chapter from the current Word copy.')
+            blocks = {b['id']: (b, body[int(b['id'].removeprefix('after-').split('-')[0])]) for b in chapter['blocks']}
+            seen = set()
+            changed = False
+            for edit in edits:
+                ident = edit['id']
+                if ident not in blocks or ident in seen:
+                    raise ValueError('The selected Word block changed or was selected twice.')
+                seen.add(ident)
+                block, node = blocks[ident]
+                if not block['editable']:
+                    raise ValueError('This block contains protected Word formatting or fields.')
+                if ident.startswith('after-'):
+                    if not edit.get('text') and not edit.get('table_after'):
+                        continue
+                    paragraph = etree.Element(W+'p')
+                    node.addnext(paragraph)
+                    node = paragraph
+                    changed = True
+                if 'table_after' in edit and edit['table_after'] is not None:
+                    if chapter['number'] != 2 or block['kind'] != 'paragraph':
+                        raise ValueError('Choose a conclusion paragraph for the new summary table.')
+                    node.addnext(_new_table(edit['table_after'], edit['layout']))
+                    changed = True
+                if edit.get('text') is not None:
+                    if block['kind'] != 'paragraph':
+                        raise ValueError('The selected block is not a paragraph.')
+                    changed |= _value(node) != edit['text']
+                    _replace(node, edit['text'])
+                if edit.get('rows') is not None:
+                    rows, new = _cells(node), edit['rows']
+                    if block['kind'] != 'table' or len(rows) != len(new) or any(len(a) != len(b) for a,b in zip(rows,new)):
+                        raise ValueError('Use the existing table dimensions to preserve its layout.')
+                    for cells, values, flags in zip(rows, new, block['editable_cells']):
+                        for cell, value, editable in zip(cells, values, flags):
+                            if _value(cell) == value:
+                                continue
+                            if not editable:
+                                raise ValueError('This Word cell contains fields, images or protected formatting.')
+                            p = cell.find('w:p', NS)
+                            changed |= _value(p) != value
+                            _replace(p, value)
+            if changed:
+                payload = BytesIO()
+                with ZipFile(payload, 'w') as out:
+                    for info in archive.infolist():
+                        data = (etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True)
+                                if info.filename == PART else archive.read(info.filename))
+                        out.writestr(info, data)
+        if changed:
+            target.write_bytes(payload.getvalue())
+        self.protected.restore_password_protection(target, protection)
+        return changed

@@ -8,7 +8,7 @@ import os
 import logging
 from pathlib import Path
 import re
-from typing import Literal, Protocol
+from typing import Callable, Literal, Protocol
 
 from backend.application.confirmed_matrix_test_record_preview_service import (
     BuildConfirmedMatrixTestRecordPreviewCommand,
@@ -58,8 +58,33 @@ class TestReportDraftData:
     groups: tuple[ConfirmedMatrixTestRecordPreviewGroup, ...]
     generated_on: date
     sample_rows: tuple[ProjectBasicInformationSampleRow, ...] = tuple()
+    purpose_text: str = ""
+    purpose_revision: int = 0
+    reviewed_purpose: str | None = None
+    tested_by: str = ""
+    prepared_by: str = ""
+    approved_by: str = ""
 
     __test__ = False
+
+    @property
+    def rendered_purpose(self) -> str | None:
+        if self.reviewed_purpose is not None:
+            return self.reviewed_purpose
+        if not self.purpose_text.strip():
+            return None
+        fields = {"product": self.product_name, "test_item": self.test_description,
+                  "specification": self.applicable_specification}
+        return re.sub(r"\{\{(product|test_item|specification)\}\}",
+                      lambda match: fields[match.group(1)], self.purpose_text)
+
+
+class ProjectPurpose(Protocol):
+    @property
+    def text(self) -> str: ...
+
+    @property
+    def revision(self) -> int: ...
 
 
 class TestReportDraftWriter(Protocol):
@@ -125,11 +150,13 @@ class TestReportDraftService:
         basic_information_reader: ConfirmedBasicInformationReader,
         project_schedule_reader: ConfirmedProjectScheduleReader | None = None,
         writer: TestReportDraftWriter,
+        purpose_reader: Callable[[str], ProjectPurpose] | None = None,
     ) -> None:
         self._preview_service = preview_service
         self._basic_information = basic_information_reader
         self._project_schedule = project_schedule_reader
         self._writer = writer
+        self._purpose_reader = purpose_reader
 
     def generate(
         self,
@@ -204,6 +231,7 @@ class TestReportDraftService:
                 "Active confirmed matrix has no reportable steps."
             )
 
+        purpose = self._purpose_reader(command.project_id) if self._purpose_reader else None
         report = TestReportDraftData(
             project_id=command.project_id,
             report_number=report_number,
@@ -214,8 +242,11 @@ class TestReportDraftService:
             start_test_date=(schedule.test_start_date if schedule else _value(values, "start_test_date")),
             finish_test_date=(schedule.test_complete_date if schedule else _value(values, "finish_test_date")),
             description_part_number=_value(values, "description_pn"),
-            requestor=_value(values, "requestor_email"),
+            requestor=_first_value(values, "requestor_email", "requested_by"),
             project_leader=_value(values, "project_leader"),
+            tested_by=_value(values, "tested_by"),
+            prepared_by=_value(values, "prepared_by"),
+            approved_by=_value(values, "approved_by"),
             confirmed_matrix_id=preview.confirmed_matrix_id,
             groups=preview.groups,
             generated_on=(
@@ -223,6 +254,8 @@ class TestReportDraftService:
                 if schedule else date.today()
             ),
             sample_rows=basic_information.sample_rows,
+            purpose_text=purpose.text if purpose else "",
+            purpose_revision=purpose.revision if purpose else 0,
         )
         if command.publication_mode == "official_current":
             target_dir = Path(command.output_dir)

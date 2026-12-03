@@ -1,0 +1,35 @@
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { requestJson } from "../../api/client";
+import type { ReportAuthoringState } from "../../api/reportAuthoring";
+import { StepForceImport } from "./StepForceImport";
+
+vi.mock("../../api/client", () => ({ requestJson:vi.fn() }));
+vi.mock("../../api/reportAuthoringBatch", () => ({ getReportCoverage:vi.fn().mockResolvedValue({rows:[]}) }));
+afterEach(() => vi.clearAllMocks());
+
+it("keeps ambiguous steps unselected and sends the engineer's limit and target together", async () => {
+  const steps = ["5","8"].map(step_token => ({group_id:"g",group_label:"3",row_id:"row",step_token,test_item:"Mating / Un-mating force"}));
+  const state = {project_id:"p",revision:2,sources:[{source_id:"wb",role:"mechanical",file_name:"measurements.xlsx"}],
+    context:{steps,dl_number:"DL",matrix_id:"m"},outputs:[],results:[],mappings:[],base_source_id:null} as ReportAuthoringState;
+  const request = vi.mocked(requestJson);
+  request.mockResolvedValueOnce({source_id:"wb",preview_sha256:"hash",components:[
+    {key:"force!O4",stage:"Initial",group:"3",direction:"unmating",sheet_name:"force",extreme:"8.58",source_cell:"O8",
+      unit:"kgf",missing:[],candidates:steps,rows:[{sample_id:"#4",value:"8.58",cell:"O8"}]}]});
+  const onChanged = vi.fn();
+  render(<StepForceImport projectId="p" state={state} onChanged={onChanged} disabled={false}/>);
+  fireEvent.change(screen.getByLabelText("Retained force workbook"), {target:{value:"wb"}});
+  fireEvent.click(screen.getByText("Read workbook"));
+  const target = await screen.findByLabelText("force!O4 Target step");
+  expect((target as HTMLSelectElement).value).toBe("");
+  fireEvent.change(target, {target:{value:JSON.stringify(["g","row","5"])}});
+  fireEvent.change(screen.getByLabelText("force!O4 limit"), {target:{value:"8.6"}});
+  fireEvent.change(screen.getByLabelText("Project requirement source"), {target:{value:"Project requirement 4.2"}});
+  request.mockResolvedValueOnce({...state,revision:3});
+  fireEvent.click(screen.getByText("Confirm selected measurements"));
+  await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+  const [url, options] = request.mock.calls[1];
+  expect(url).toContain("force-workbook/confirm");
+  expect(JSON.parse(String(options?.body))).toMatchObject({expected_revision:2,source_id:"wb",preview_sha256:"hash",
+    selections:[{key:"force!O4",group_id:"g",row_id:"row",step_token:"5",limit:"8.6",basis:"Project requirement 4.2",bounded:false,precision:1}]});
+});

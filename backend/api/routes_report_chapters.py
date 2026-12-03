@@ -1,0 +1,160 @@
+"""Edit actual Word chapter targets and curate reusable chapter patterns."""
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, File, Form, UploadFile
+from pydantic import BaseModel, Field, model_validator
+
+from backend.api.dependencies import get_report_authoring_service
+from backend.api.project_folder_write_guard import require_project_folder_write_slot
+from backend.api.routes_report_authoring import _error, _state
+from backend.application.report_authoring.chapters import directory, save_chapter
+from backend.infrastructure.files.report_authoring_assets import inspect_upload
+from backend.infrastructure.files.report_chapter_patterns import ChapterPatterns, candidates
+from backend.infrastructure.office.report_authoring.chapters import WordChapters
+
+router = APIRouter(prefix='/api/projects/{project_id}/report-workspace/authoring')
+write = [Depends(require_project_folder_write_slot)]
+Value = Annotated[str, Field(max_length=20000)]
+Row = Annotated[list[Value], Field(min_length=1, max_length=100)]
+Rows = Annotated[list[Row], Field(min_length=1, max_length=250)]
+Chapter = Literal[1, 2, 3, 4, 5, 8]
+
+
+class LayoutCell(BaseModel):
+    span: int = Field(default=1, ge=1, le=100)
+    merge: Literal['continue', 'restart'] | None = None
+
+
+LayoutRow = Annotated[list[LayoutCell], Field(min_length=1, max_length=100)]
+Layout = Annotated[list[LayoutRow], Field(min_length=1, max_length=250)]
+
+
+def _shape(rows, layout):
+    if rows is None and layout is None:
+        return
+    if rows is None or layout is None or [len(row) for row in rows] != [len(row) for row in layout]:
+        raise ValueError('The summary values and table layout must address the same cells.')
+    widths = {sum(cell.span for cell in row) for row in layout}
+    if len(widths) != 1 or max(widths) > 100:
+        raise ValueError('The Word summary table needs consistent column spans.')
+
+
+class BlockEdit(BaseModel):
+    id: str = Field(max_length=100)
+    pattern_id: str | None = Field(default=None, max_length=160)
+    text: Value | None = None
+    rows: Rows | None = None
+    table_after: Rows | None = None
+    layout: Layout | None = None
+
+    @model_validator(mode='after')
+    def check_table(self):
+        _shape(self.table_after, self.layout)
+        return self
+
+
+class ScopeStep(BaseModel):
+    group_id: str = Field(min_length=1, max_length=200)
+    row_id: str = Field(min_length=1, max_length=200)
+    step_token: str = Field(min_length=1, max_length=100)
+
+
+class ConclusionReview(BaseModel):
+    scope: list[ScopeStep] = Field(min_length=1, max_length=4000)
+    source_ids: list[str] = Field(default_factory=list, max_length=100)
+    note: Value = ''
+
+
+class ChapterWrite(BaseModel):
+    expected_revision: int = Field(ge=0)
+    chapter_id: str = Field(max_length=100)
+    edits: list[BlockEdit] = Field(default_factory=list, max_length=250)
+    review: ConclusionReview | None = None
+
+
+class Pattern(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    conditions: str = Field(default='', max_length=2000)
+    chapter: Chapter
+    text: Value
+    rows: Rows | None = None
+    layout: Layout | None = None
+    source_name: str = Field(min_length=1, max_length=255)
+    source_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+    source_title: str = Field(min_length=1, max_length=200)
+
+    @model_validator(mode='after')
+    def check_source(self):
+        _shape(self.rows, self.layout)
+        if not self.text.strip() or not self.name.strip():
+            raise ValueError('Provide the reusable wording and a template name.')
+        return self
+
+
+@router.get('/outputs/{output_id}/chapters')
+def read_chapters(project_id: str, output_id: str, expected_revision: int,
+                  service=Depends(get_report_authoring_service)):
+    try:
+        return directory(service, project_id, output_id, expected_revision)
+    except (LookupError, ValueError, OSError, RuntimeError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/outputs/{output_id}/chapters', dependencies=write)
+def write_chapter(project_id: str, output_id: str, request: ChapterWrite, service=Depends(get_report_authoring_service)):
+    try:
+        save_chapter(service, project_id, output_id, request.model_dump())
+        return _state(service, project_id)
+    except (LookupError, ValueError, OSError, RuntimeError) as exc:
+        raise _error(exc) from exc
+
+
+@router.get('/chapter-patterns')
+def list_patterns(project_id: str, chapter: int, service=Depends(get_report_authoring_service)):
+    try:
+        service.project_context(project_id)
+        return ChapterPatterns(service.assets.root).list(chapter)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/chapter-patterns', dependencies=write)
+def add_pattern(project_id: str, pattern: Pattern, service=Depends(get_report_authoring_service)):
+    try:
+        service.project_context(project_id)
+        return ChapterPatterns(service.assets.root).save(pattern.model_dump())
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/chapter-patterns/inspect')
+def inspect_patterns(project_id: str, chapter: int = Form(...), files: list[UploadFile] = File(...),
+                     service=Depends(get_report_authoring_service)):
+    try:
+        service.project_context(project_id)
+        if chapter not in (1, 2, 3, 4, 5, 8) or not 1 <= len(files) <= 20:
+            raise ValueError('Choose up to 20 historical Word reports and one editable chapter.')
+        found, seen, total = [], set(), 0
+        with TemporaryDirectory(prefix='connlab-chapter-pattern-') as folder:
+            path = Path(folder) / 'history.docx'
+            for file in files:
+                filename = file.filename or ''
+                if not filename.lower().endswith('.docx'):
+                    raise ValueError('Choose Word .docx reports.')
+                data = file.file.read(50*1024*1024+1)
+                total += len(data)
+                if total > 120*1024*1024:
+                    raise ValueError('Choose historical reports totaling up to 120 MB.')
+                inspect_upload(filename, data, 'evidence', '')
+                path.write_bytes(data)
+                for item in candidates(WordChapters().inspect(path), filename, sha256(data).hexdigest(), chapter):
+                    key = (item['text'], str(item['rows']), str(item['layout']))
+                    if key not in seen:
+                        found.append(item)
+                        seen.add(key)
+        return found
+    except (LookupError, ValueError, OSError, RuntimeError) as exc:
+        raise _error(exc) from exc

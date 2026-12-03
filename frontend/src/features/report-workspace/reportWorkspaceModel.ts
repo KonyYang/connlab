@@ -1,11 +1,45 @@
 import type {
   CurrentReport,
-
-
+  CustomerReportState,
   LlcrImportPreview,
   LlcrResultEntry,
   ReportWorkspaceState,
 } from "../../api/client";
+
+import type { ReportAuthoringState } from "../../api/reportAuthoring";
+
+export function officialCustomerForHeaderReview(customer: CustomerReportState | null, state: ReportAuthoringState) {
+  if (customer?.project_id !== state.project_id || customer.mode !== 'official' ||
+      !customer.file_name || !customer.file_sha256 || state.customer_outputs?.length) return null;
+  const generatedFrom = customer.generated_from_internal_sha256?.toLowerCase();
+  let nextId = state.outputs.at(-1)?.output_id;
+  for (let i = state.outputs.length - 1; nextId && i >= 0; i--) {
+    const output = state.outputs[i];
+    if (output.output_id !== nextId) continue;
+    if (generatedFrom && generatedFrom === output.artifact?.sha256.toLowerCase()) return null;
+    if (output.operation === 'chapter_update' && output.evidence?.chapter === 0) return customer.file_name;
+    if (output.operation === 'prepare_base') break;
+    nextId = output.parent_output_id;
+  }
+  return null;
+}
+
+export function deriveReportFileContext(
+  current: CurrentReport | null, retained: CurrentReport | null, authoring: ReportAuthoringState | null
+) {
+  const workingCopy = authoring?.outputs.at(-1);
+  const reportEntry = deriveReportEntryState(current);
+  const officialReport = current?.status === "ready" && current.mode === "official" ? current : null;
+  const retainedDownload = retained?.status === "ready" && retained.mode === "download_draft" ? retained : null;
+  const resumeSource = reportEntry.kind === "blocked" ? null : officialReport ?? retainedDownload;
+  const hasDraft = !officialReport && (!!resumeSource || current?.status === "ready");
+  const draftMode = !workingCopy && !officialReport && reportEntry.kind !== "blocked" && (
+    retained?.mode === "download_draft" || current?.mode === "managed_draft" || current?.status === "missing"
+  );
+  const generationLabel = officialReport ? "Regenerate internal report…" : hasDraft
+    ? "Generate another internal report…" : "Create a new internal report";
+  return { workingCopy, officialReport, resumeSource, reportEntry, hasDraft, draftMode, generationLabel };
+}
 
 export type ReportEntryState = {
   kind: "generate" | "publish" | "ready" | "managed" | "blocked";

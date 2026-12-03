@@ -1,0 +1,266 @@
+"""Chapter-scoped edits reuse the authoring revision, retained bytes and working-copy chain."""
+from dataclasses import replace
+from hashlib import sha256
+import json
+import re
+
+from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
+from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
+from backend.infrastructure.office.report_authoring.chapters import WordChapters
+from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID, WordHeaders
+
+KEYS = ('group_id', 'row_id', 'step_token')
+
+
+def _key(step):
+    return tuple(step[key] for key in KEYS)
+
+
+def _hash(value):
+    return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def _read(service, project_id, output_id, revision):
+    state, context = service._editable(project_id, revision)
+    output = service._current_output(state, output_id)
+    source = ReportSource(**output['artifact'])
+    service.assets.read(project_id, source)
+    return state, context, output, service.assets.path(project_id, source)
+
+
+def _anchors(output):
+    evidence = output.get('evidence', {})
+    # Inspectors only return rows located through our stored manifest or bookmark.
+    # The text may have changed even when its marker still proves ownership.
+    markers = {row['result_id'] for group in ('force_reconciliation', 'electrical_reconciliation')
+               for row in evidence.get(group, []) if row.get('result_id')}
+    dataset = applied_dataset_evidence([output])
+    if dataset and dataset.get('dataset_id') and dataset.get('sha256'):
+        # A reconciliation can report missing links for every row of an unrelated
+        # Word. Only verified origins identify a branch, even if its values changed.
+        if output['operation'] != 'prepare_base' or any(
+            row.get('linked', dataset.get('anchored') and row.get('issues') == [])
+            for row in dataset.get('rows', [])
+        ):
+            markers.add((dataset['dataset_id'], dataset['sha256']))
+    return markers
+
+
+def _linked_bases(base, previous):
+    fingerprint = base.get('artifact', {}).get('sha256')
+    if fingerprint:
+        identical = next((o for o in reversed(previous) if o.get('artifact', {}).get('sha256') == fingerprint), None)
+        if identical:
+            return [identical]
+    markers = _anchors(base)
+    if not markers:
+        return []
+    candidates = {}
+    branch_id, owned = None, set()
+    for item in previous:
+        operation = item['operation']
+        evidence = item.get('evidence', {})
+        if operation == 'prepare_base':
+            owned = _anchors(item)
+            # A re-import with identified bookmarks continues the matching branch.
+            if not owned or not markers <= owned or len(candidates) != 1:
+                branch_id = item['output_id']
+            else:
+                branch_id = next(iter(candidates))
+        elif operation == 'result_update':
+            owned.add(evidence['result_id'])
+        elif operation in {'force_update', 'batch_assembly'}:
+            owned.update(evidence.get('result_ids', []))
+        if operation in {'llcr_update', 'batch_assembly'}:
+            owned.update(_anchors(item))
+        if branch_id and markers <= owned:
+            candidates[branch_id] = item
+    return list(candidates.values())
+
+
+def _review_record(state, output):
+    positions = {item['output_id']: i for i, item in enumerate(state.outputs)}
+    layout_sources = {s.source_id for s in state.sources if s.role == 'layout_reference'}
+    pending = [(output, False, False)]
+    seen = set()
+    while pending:
+        output, dirty, ambiguous = pending.pop()
+        if not output or output['output_id'] in seen:
+            continue
+        seen.add(output['output_id'])
+        evidence = output.get('evidence', {})
+        record = output.get('conclusion_review') or evidence.get('conclusion_review')
+        if record:
+            if ambiguous:
+                # Independent reports can use the same measurements but review
+                # different scopes. A fresh decision must select its own sources.
+                return {'needs_recheck': True, 'scope': [], 'source_ids': [],
+                        'note': 'Several prior reports used these measurements. Review the conclusion for this copy.'}
+            return {**record, 'reviewed_output_id':output['output_id'], **({'needs_recheck':True} if dirty else {})}
+        # Earlier drafts stored null for this same edit. Keep the previous scope
+        # and review as evidence while requiring a new decision on the changed text.
+        dirty |= bool(evidence.get('conclusion_edited') or
+                      ('conclusion_review' in evidence and not evidence['conclusion_review']))
+        if output['operation'] == 'prepare_base':
+            if output.get('base_source_id') in layout_sources:
+                continue
+            origins = _linked_bases(output, state.outputs[:positions[output['output_id']]])
+            pending.extend((origin, dirty, ambiguous or len(origins) > 1) for origin in origins)
+        else:
+            index = positions.get(output.get('parent_output_id'))
+            if index is not None:
+                pending.append((state.outputs[index], dirty, ambiguous))
+    return None
+
+
+def _snapshot(service, state, context, scope, source_ids):
+    coverage = service.coverage(state.project_id)
+    rows = {_key(row): row for row in coverage['rows']}
+    results = {r['result_id']: r for r in state.results}
+    evidence, missing = [], []
+    for step in sorted({_key(step) for step in scope}):
+        row = rows.get(step, {})
+        applied = row.get('applied_result_ids', [])
+        ids = row.get('usable_result_ids', []) or applied
+        # Source or review selection changes matter even before a new Word copy exists.
+        evidence.append([step, row.get('status'), sorted(ids), sorted(applied),
+                         [_hash(results[i]) for i in sorted(ids) if i in results], row.get('reasons', []),
+                         row.get('word_differences', [])])
+        if row.get('status') not in {'ready', 'not_applicable'}:
+            missing.append(dict(zip(KEYS, step)))
+    refs = []
+    for ident in sorted(set(source_ids)):
+        source = service._source(state, ident)
+        latest = next(s for s in reversed(state.sources) if service._source_family(s) == service._source_family(source))
+        service.assets.read(state.project_id, source)
+        refs.append([ident, source.sha256, latest.source_id])
+    return _hash([context['matrix_id'], evidence, refs]), missing
+
+
+def _word_contents(chapter, edits=()):
+    edits = {edit['id']: edit for edit in edits}
+    contents = []
+    for block in chapter['blocks']:
+        change = edits.get(block['id'], {})
+        value = (change.get('text') if block['kind'] == 'paragraph' else change.get('rows'))
+        if value is None:
+            value = block.get('text', block.get('rows'))
+        if value:
+            contents.append((block['kind'], value))
+        if change.get('table_after'):
+            contents.append(('table', change['table_after']))
+    return contents
+
+
+def _word_snapshot(chapter, edits=()):
+    return _hash(_word_contents(chapter, edits))
+
+
+def _unfilled(chapter, edits=()):
+    contents = _word_contents(chapter, edits)
+    values = [text for kind, value in contents for text in
+              ([value] if kind == 'paragraph' else [cell for row in value for cell in row])]
+    return sorted({field for value in values for field in re.findall(r'\{\{[^{}]*\}\}', value)})
+
+
+def conclusion_status(service, state, context, output, chapter=None):
+    review = _review_record(state, output)
+    if chapter is None and output.get('artifact', {}).get('file_name','').lower().endswith('.docx'):
+        source = ReportSource(**output['artifact'])
+        service.assets.read(state.project_id, source)
+        chapter = next((c for c in WordChapters().inspect(service.assets.path(state.project_id, source)) if c['number'] == 2), None)
+    fields = _unfilled(chapter) if chapter else []
+    if not review:
+        return {'status': 'unreviewed', 'scope': [], 'source_ids': [], 'note': '', 'unfilled_fields':fields}
+    try:
+        fingerprint, missing = _snapshot(service, state, context, review['scope'], review['source_ids'])
+    except (OSError, ValueError, LookupError):
+        fingerprint, missing = None, review['scope']
+    same = (not review.get('needs_recheck') and chapter and review.get('word_fingerprint') == _word_snapshot(chapter)
+            and review['fingerprint'] == fingerprint)
+    return {**review, 'status': 'current' if same else 'stale', 'unfilled_fields':fields,
+            'steps_without_reviewed_measurements': missing}
+
+
+def directory(service, project_id, output_id, revision):
+    state, context, output, path = _read(service, project_id, output_id, revision)
+    chapters = WordChapters().inspect(path, header_reader=WordHeaders())
+    for chapter in chapters:
+        if chapter['number'] == 2:
+            chapter['review'] = conclusion_status(service, state, context, output, chapter)
+        if chapter['number'] == 1:
+            for previous in service.document_review._ancestors(state, output):
+                evidence = previous.get('evidence', {})
+                if 'purpose_matrix_id' in evidence:
+                    chapter['plan_changed'] = evidence['purpose_matrix_id'] != context['matrix_id']
+                    break
+    return {'output_id': output_id, 'revision': revision, 'chapters': chapters}
+
+
+def save_chapter(service, project_id, output_id, request):
+    rev = request['expected_revision']
+    state, context, output, path = _read(service, project_id, output_id, rev)
+    if request['chapter_id'] == HEADER_ID:
+        writer = WordHeaders()
+        chapter = writer.inspect(path)
+    else:
+        writer = WordChapters()
+        chapter = next((c for c in writer.inspect(path) if c['id'] == request['chapter_id']), None)
+    if not chapter:
+        raise ReportAuthoringConflict('The Word chapter changed. Reload its current contents.')
+    edits = request.get('edits', [])
+    record = None
+    input_review = request.get('review')
+    if input_review is not None:
+        if chapter['number'] != 2:
+            raise ValueError('Result references belong to Conclusions.')
+        fields = _unfilled(chapter, edits)
+        if fields:
+            raise ValueError('Complete the conclusion fields before confirming its evidence: ' + ', '.join(fields))
+        scope = input_review['scope']
+        keys = {_key(s) for s in scope}
+        if not keys or len(keys) != len(scope) or not keys <= {_key(s) for s in context['steps']}:
+            raise ValueError('Choose the current Matrix steps covered by this conclusion.')
+        source_ids = list(dict.fromkeys(input_review['source_ids']))
+        fingerprint, missing = _snapshot(service, state, context, scope, source_ids)
+        note = input_review['note'].strip()
+        if missing and (not source_ids or not note):
+            raise ValueError('For a scope without reviewed measurements, cite the supporting report and explain its coverage.')
+        record = {'matrix_id': context['matrix_id'], 'scope': scope, 'source_ids': source_ids, 'note': note,
+                  'fingerprint': fingerprint, 'word_fingerprint': _word_snapshot(chapter, edits)}
+    if not edits and record is None:
+        raise ValueError('Choose a chapter edit or confirm the conclusion scope.')
+    evidence = {'chapter': chapter['number'], 'chapter_title': chapter['title'],
+                'target_blocks': [e['id'] for e in edits],
+                'wording_templates': {e['id']:e['pattern_id'] for e in edits if e.get('pattern_id')}}
+    if chapter['number'] == 1:
+        evidence['purpose_matrix_id'] = context['matrix_id']
+    if record is not None:
+        evidence['conclusion_review'] = record
+    elif chapter['number'] == 2 and edits:
+        evidence['conclusion_edited'] = True
+        evidence['unfilled_fields'] = _unfilled(chapter, edits)
+
+    def revalidate():
+        for ancestor in service.document_review._ancestors(state, output):
+            if ancestor['operation'] == 'prepare_base':
+                base = ancestor.get('evidence', {})
+                if base.get('source_mode') and base.get('source_sha256'):
+                    service.sections.read_source(project_id, base['source_sha256'], base['source_mode'])
+                break
+        if record and _snapshot(service, state, context, record['scope'], record['source_ids'])[0] != record['fingerprint']:
+            raise ReportAuthoringConflict('Referenced result evidence changed while saving the conclusion.')
+
+    if edits:
+        revalidate()
+        updated = service._updated_copy(state, context, output, 'chapter_update', rev,
+            lambda src, dst: writer.apply(src, dst, chapter['id'], edits), revalidate, evidence)
+        if updated.revision != rev:
+            return updated
+    prior = _review_record(state, output) if record else None
+    if record and (not prior or prior.get('needs_recheck') or any(prior.get(k) != v for k, v in record.items())):
+        revalidate()
+        # Attestation is metadata on these exact bytes; do not generate an identical Word file.
+        return service.repository.save(replace(state, outputs=(*state.outputs[:-1],
+            {**output, 'conclusion_review': record})), rev)
+    return state

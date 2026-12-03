@@ -45,6 +45,10 @@ from backend.infrastructure.office.equipment_report_table import (
     prepare_equipment_table as _find_equipment_table,
     replace_equipment_rows as _replace_equipment_table_rows,
 )
+from backend.infrastructure.office.report_purpose import write_purpose
+from backend.infrastructure.office.report_authoring.word_headers import (
+    header_literal_groups, header_value_cells, replace_header_literal,
+)
 from backend.infrastructure.office.office_protected_document_gateway import (
     OfficeProtectedDocumentError,
     ProtectedWordPackageGateway,
@@ -181,12 +185,22 @@ class TestReportDocumentGateway:
             resolved = _resolve_llcr_update(document, dataset)
             return resolved['preview']
 
+    def inspect_llcr_adoption(self, path, dataset, *, retained_entry_ids=None):
+        from backend.infrastructure.office.report_authoring.llcr_dataset_adoption import inspect
+        with self._protected_package_gateway.readable_copy(Path(path)) as readable:
+            return inspect(readable, dataset, retained_entry_ids=retained_entry_ids)
+
+    def synchronize_tracked_llcr_results(self, *, source_path, output_path, dataset):
+        return self.synchronize_llcr_results(source_path=source_path, output_path=output_path,
+                                              dataset=dataset, track_adoption=True)
+
     def synchronize_llcr_results(
         self,
         *,
         source_path: Path,
         output_path: Path,
         dataset: ResultDatasetRevision,
+        track_adoption: bool = False,
     ) -> Path:
         """Copy one report revision and update only uniquely matched LLCR cells."""
         source = Path(source_path)
@@ -219,7 +233,11 @@ class TestReportDocumentGateway:
             appendix_changed = resolved['appendix_changed']
             if appendix_changed:
                 _replace_appendix_a(document, summary_rows)
-            if updates or appendix_changed:
+            anchors_changed = False
+            if track_adoption:
+                from backend.infrastructure.office.report_authoring.llcr_dataset_adoption import stamp
+                anchors_changed = stamp(document, dataset)
+            if updates or appendix_changed or anchors_changed:
                 _save_updated_report_body(document, temporary)
             _audit_llcr_sync(temporary, dataset)
             self._protected_package_gateway.restore_password_protection(
@@ -367,6 +385,11 @@ def _validate_template_contract(document, *, populated: bool = False) -> _Templa
         )
         for placeholder in _REQUIRED_FIRST_PAGE_HEADER_PLACEHOLDERS:
             if placeholder not in first_page_text:
+                if placeholder == "Name(s)" and any(
+                    key == "tested_by" for table in document.sections[0].first_page_header.tables
+                    for key, _ in header_value_cells(table._tbl)
+                ):
+                    continue
                 raise ValueError(
                     "E-3707_H first-page header placeholder is missing: "
                     f"{placeholder}"
@@ -476,60 +499,87 @@ def _set_equipment_due_colors(table: Table, expired: tuple[bool, ...]) -> None:
 
 
 def _fill_headers(document, report: TestReportDraftData) -> None:
-    report_number = report.report_number
-    project_leader = report.project_leader or "[To be assigned]"
+    # Basic Information's project leader comes from Lab Personnel Assigned.
+    tested_by = report.tested_by or report.project_leader or "[To be assigned]"
+    staff = {
+        "tested_by": (report.tested_by, tested_by),
+        "prepared_by": (report.prepared_by, "[To be confirmed]"),
+        "approved_by": (report.approved_by, "[To be confirmed]"),
+    }
     replacements = {
         "DDMMMYYYY-DDMMMYYYY": _display_test_date_range(
             report.start_test_date,
             report.finish_test_date,
         ),
-        "WW-XXXX-YY-ZZZ": report_number,
-        "XX-YY-ZZZ": report_number,
+        "WW-XXXX-YY-ZZZ": report.report_number,
+        "XX-YY-ZZZ": report.report_number,
         "DDMMMYYYY": report.generated_on.strftime("%d/%b/%Y"),
-        "Name(s)": project_leader,
+        "Name(s)": tested_by,
         "NAME": report.requestor or "[To be confirmed]",
         "PRODUCT NAME/TEST DESCRIPTION ": (
             f"{report.product_name} {report.test_description}"
         ),
-        "Name": "Gentle Zeng",
+        "Name": "[To be confirmed]",
         "(s)": "",
     }
-    for section in document.sections:
-        for header in (
-            section.header,
-            section.first_page_header,
-        ):
-            seen_cells: set[object] = set()
-            for table in header.tables:
-                for row in table.rows:
-                    for cell in row.cells:
-                        cell_identity = cell._tc
-                        if cell_identity in seen_cells:
-                            continue
-                        seen_cells.add(cell_identity)
-                        updated = _replace_header_text(cell.text, replacements)
-                        if updated != cell.text:
-                            _set_cell_text(cell, updated)
-            for text_node in header._element.xpath(".//w:t"):
-                value = text_node.text or ""
-                text_node.text = _replace_header_text(value, replacements)
+    header_ids = dict.fromkeys(
+        ref for section in document.sections
+        for ref in section._sectPr.xpath("./w:headerReference/@r:id")
+    )
+    for ref in header_ids:
+        header = document.part.related_parts[ref].element
+        staff_paragraphs = {}
+        staff_fields = set()
+        for table in header.xpath(".//w:tbl"):
+            for key, cell in header_value_cells(table):
+                if key not in staff:
+                    continue
+                paragraphs = cell.xpath(".//w:p")
+                staff_fields.update(paragraphs)
+                if paragraphs and paragraphs[0].getparent() is cell:
+                    staff_paragraphs[paragraphs[0]] = staff[key]
+        for paragraph in header.xpath(".//w:p"):
+            if paragraph in staff_fields:
+                if paragraph in staff_paragraphs:
+                    _fill_header_name(paragraph, *staff_paragraphs[paragraph])
+                continue
+            for nodes in header_literal_groups(paragraph):
+                value = "".join(node.text or "" for node in nodes)
+                if value in replacements:
+                    replace_header_literal((nodes, 0, value), replacements[value])
+                else:
+                    matches = re.finditer(r"DDMMMYYYY-DDMMMYYYY|WW-XXXX-YY-ZZZ|XX-YY-ZZZ|DDMMMYYYY", value)
+                    for match in reversed(list(matches)):
+                        replace_header_literal((nodes, match.start(), match.group()), replacements[match.group()])
 
 
-def _replace_header_text(value: str, replacements: dict[str, str]) -> str:
-    if value in replacements:
-        return replacements[value]
-    updated = value
-    for placeholder in (
-        "DDMMMYYYY-DDMMMYYYY",
-        "WW-XXXX-YY-ZZZ",
-        "XX-YY-ZZZ",
-        "DDMMMYYYY",
-    ):
-        updated = updated.replace(placeholder, replacements[placeholder])
-    return updated
+def _fill_header_name(paragraph, confirmed: str, fallback: str) -> None:
+    # The name is the first literal line. A later line, field or control may hold the title.
+    inline = paragraph.xpath(
+        "./*[not(self::w:pPr or self::w:r or self::w:bookmarkStart or self::w:bookmarkEnd or self::w:proofErr)]"
+        " | ./w:r/*[not(self::w:rPr)]"
+    )
+    if not inline:
+        Paragraph(paragraph, None).add_run(confirmed or fallback)
+        return
+    if inline[0].tag != qn("w:t"):
+        # A field or content control may own the name. Never fill its displayed title instead.
+        return
+    nodes = header_literal_groups(paragraph)[0]
+    value = "".join(node.text or "" for node in nodes)
+    name = value.strip()
+    # Some templates put the title after a slash or vertical bar on the same line.
+    name = re.split(r"\s+[|/]\s+", name, maxsplit=1)[0]
+    if not name:
+        if len(nodes) == len(inline):
+            nodes[0].text = confirmed or fallback
+        return
+    if confirmed or name in {"Name", "NAME", "Name(s)", "(s)", "[To be confirmed]", "[To be assigned]"}:
+        replace_header_literal((nodes, value.index(name), name), confirmed or fallback)
 
 
 def _fill_narrative(document, report: TestReportDraftData) -> None:
+    saved_purpose = report.rendered_purpose
     received_date = _display_date(report.received_samples_date)
     replacements = {
         "[TEST DESCRIPTION]": report.test_description,
@@ -546,7 +596,12 @@ def _fill_narrative(document, report: TestReportDraftData) -> None:
             purpose_heading_seen = True
             continue
         if normalized == _heading_key("2. CONCLUSIONS"):
+            purpose_heading_seen = False
             conclusion_heading_seen = True
+            continue
+        if conclusion_heading_seen and normalized in _NUMBERED_CHAPTER_HEADING_KEYS:
+            conclusion_heading_seen = False
+        if purpose_heading_seen and saved_purpose is not None:
             continue
         if purpose_heading_seen and normalized:
             _set_paragraph_text(
@@ -571,6 +626,9 @@ def _fill_narrative(document, report: TestReportDraftData) -> None:
             updated = updated.replace(placeholder, value or "[To be confirmed]")
         if updated != paragraph.text:
             _set_paragraph_text(paragraph, updated)
+
+    if saved_purpose is not None:
+        write_purpose(document, saved_purpose, _set_paragraph_text)
 
 
 def _fill_sample_table(table: Table, report: TestReportDraftData) -> None:

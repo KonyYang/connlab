@@ -5877,6 +5877,7 @@ export async function updateStandaloneEquipmentList(
 }
 
 export type InternalReportGenerationPreview = {
+  purpose_comparison?: { current_word: string; project_draft: string } | null;
   project_id: string;
   status: "ready" | "blocked";
   preview_token: string | null;
@@ -5902,17 +5903,17 @@ export function previewInternalReportGeneration(projectId: string): Promise<Inte
   );
 }
 
-export function generateInternalReport(projectId: string, previewToken: string, archiveAndRegenerate: boolean): Promise<InternalReportGenerationResult> {
+export function generateInternalReport(projectId: string, previewToken: string, archiveAndRegenerate: boolean, purposeText?: string): Promise<InternalReportGenerationResult> {
   return requestJson<InternalReportGenerationResult>(
     `/api/projects/${encodeURIComponent(projectId)}/report-workspace/internal-report/generate`,
-    { method: "POST", body: JSON.stringify({ preview_token: previewToken, archive_and_regenerate: archiveAndRegenerate }) }
+    { method: "POST", body: JSON.stringify({ preview_token: previewToken, archive_and_regenerate: archiveAndRegenerate, purpose_text: purposeText }) }
   );
 }
 
-export function downloadInternalReportDraft(projectId: string, previewToken: string): Promise<BlobDownloadResponse> {
+export function downloadInternalReportDraft(projectId: string, previewToken: string, purposeText?: string): Promise<BlobDownloadResponse> {
   return requestBlobResponse(
     `/api/projects/${encodeURIComponent(projectId)}/report-workspace/internal-report/download-draft`,
-    {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({preview_token: previewToken})}
+    {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({preview_token: previewToken, purpose_text: purposeText})}
   );
 }
 

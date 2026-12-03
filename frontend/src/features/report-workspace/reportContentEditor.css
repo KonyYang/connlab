@@ -8,6 +8,7 @@
 .report-editor-columns { display: grid; grid-template-columns: minmax(130px, 175px) minmax(0, 1fr); }
 .report-editor-list { border-right: 1px solid var(--color-border); display: flex; flex-direction: column; padding: 8px; }
 .report-editor-list button[aria-current=true] { background: #e7f0fb; border-radius: 5px; color: #164aa3; }
+.report-editor-list button { overflow-wrap: anywhere; }
 .report-editor-list details { margin-top: 8px; border-top: 1px solid var(--color-border); }
 .report-editor-list summary { padding: 10px 12px; cursor: pointer; }
 .report-editor-list details button { width: 100%; }
@@ -61,3 +62,36 @@
 .customer-download-feedback button + button { margin-inline-start: 12px; }
 .report-entry-customer { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; padding-block:12px; border-top:1px solid var(--color-border); }
 .report-entry-file-options > summary { color: var(--color-text-muted,#57687d); }
+
+.report-group-steps details { border-top: 1px solid var(--color-border); padding-block: 5px; }
+.report-context-actions { padding: 0; margin: 0; border: 0; }
+.report-group-steps summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+.report-group-steps details > div > button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; }
+.report-group-steps button small { align-self: center; color: var(--color-text-muted, #526277); }
+.report-group-steps [aria-label="Selected step report evidence"] { padding: 6px 12px; border-inline-start: 2px solid var(--color-border); }
+
+.report-word-chapter > fieldset { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.report-word-chapter :is(select, textarea, input:not([type=checkbox])) { box-sizing: border-box; max-width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid var(--color-border, #cbd5e1); border-radius: 5px; color: inherit; background: var(--color-surface, white); font: inherit; }
+.report-word-chapter label:not(:has(> input[type=checkbox])) { display: grid; gap: 5px; min-width: 0; }
+.report-word-chapter > fieldset > label { font-weight: 600; }
+.report-word-chapter label :is(textarea, select) { width: 100%; font-weight: 400; }
+.report-word-chapter textarea { resize: vertical; line-height: 1.55; }
+.report-word-chapter fieldset > button { justify-self: start; }
+.report-word-chapter summary, .report-editor-detail > details > summary { cursor: pointer; }
+.report-word-chapter fieldset > details { margin: 0; padding-block: 8px; border-block-start: 1px solid var(--color-border); }
+.report-word-chapter :is(table, blockquote) { margin: 8px 0; }
+.report-word-chapter table { border-collapse: collapse; }
+.report-word-chapter td { padding: 4px 6px; border: 1px solid var(--color-border); vertical-align: top; }
+.report-word-chapter td input { min-width: 8ch; }
+.report-header-areas { display: grid; gap: 20px; }
+.report-header-areas h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.report-header-variant + .report-header-variant { margin-top: 12px; }
+.report-header-variant h4 { margin: 0 0 8px; color: var(--color-text-muted, #57687d); font-size: .85rem; }
+.report-header-areas section + section { border-top: 1px solid var(--color-border); padding-top: 16px; }
+.report-header-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px 16px; }
+.report-header-field { min-width: 0; align-content: start; }
+.report-header-field > span { font-size: .9rem; font-weight: 600; }
+.report-header-field textarea { field-sizing: content; min-height: 36px; }
+.report-header-field p { margin: 5px 0 0; white-space: pre-wrap; }
+.report-editor-detail :is(.report-measurements, .report-measurements fieldset) { min-width: 0; }
+.report-measurements { max-width: 100%; overflow-x: auto; }
