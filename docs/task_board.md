@@ -1142,7 +1142,7 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
@@ -1169,120 +1169,17 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-03T11:31:53.082285Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-03T23:55:30.081762Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_CONSISTENCY_20261203",
-          "subject": "783ddf5ed6c58af9da6835860b26781f2f175ac3",
-          "summary": "Reviewed Matrix changes in Chapters 4–5, historical method selection, effective Step evidence and scoped delivery consistency. See docs/architecture/ConnLab_Report_Consistency.md. Await user acceptance.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/report_authoring_schemas.py",
-            "backend/api/routes_report_authoring.py",
-            "backend/api/routes_report_chapters.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/consistency.py",
-            "backend/application/report_authoring/coverage.py",
-            "backend/application/report_authoring/coverage_evidence.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/llcr_projection.py",
-            "backend/application/report_authoring/methods.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/service.py",
-            "backend/infrastructure/office/report_authoring/matrix_fields.py",
-            "backend/infrastructure/office/report_authoring/matrix_sync.py",
-            "backend/infrastructure/office/report_authoring/project_word.py",
-            "docs/architecture/ConnLab_Report_Consistency.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/api/reportAuthoringBatch.ts",
-            "frontend/src/api/reportAuthoringDelivery.ts",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/features/report-workspace/ChapterPatterns.tsx",
-            "frontend/src/features/report-workspace/ConsistencyReview.tsx",
-            "frontend/src/features/report-workspace/MethodTable.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportCustomerCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.tsx",
-            "frontend/src/features/report-workspace/ReportGroupSteps.test.tsx",
-            "frontend/src/features/report-workspace/ReportGroupSteps.tsx",
-            "frontend/src/features/report-workspace/ReportPreparation.tsx",
-            "frontend/src/features/report-workspace/ReportResultUpdate.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/StepReportEvidence.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/methodTable.css",
-            "frontend/src/features/report-workspace/reportConsistency.css",
-            "frontend/src/features/report-workspace/reportContentEditor.css",
-            "frontend/src/features/report-workspace/reportPreparation.css",
-            "frontend/src/features/report-workspace/useReportPreparation.ts",
-            "tests/integration/test_report_batch_llcr_api.py",
-            "tests/integration/test_report_consistency.py",
-            "tests/integration/test_report_delivery_api.py",
-            "tests/integration/test_report_preparation_coverage.py",
-            "tests/unit/report_authoring/test_coverage_evidence.py",
-            "tests/unit/report_authoring/test_matrix_sync_fields.py",
-            "tests/unit/report_authoring/test_project_word.py",
-            "tests/unit/test_scoped_report_delivery.py"
-          ],
-          "validation": [
-            {
-              "name": "Word acceptance",
-              "status": "passed",
-              "evidence": "Hash-matched isolated E-3707_H, EK200 and EK500 inputs. Extracted 18 and 19 historical methods. Verified selective sequence repair, retained condition, prior Word bytes, blocked incomplete delivery. Inspected nine Word-rendered pages. Evidence tmp/real-m0yxm65a. No real project writes."
-            },
-            {
-              "name": "Independent review",
-              "status": "passed",
-              "evidence": "Resolved direct method edit and missing table dependencies, duplicate conclusions, and stale force metadata. Review passed bc4a697d and final UI-only 783ddf5e. Diff check passed."
-            },
-            {
-              "name": "Independent QA",
-              "evidence": "608 backend passed, 3 skipped (symlink permissions and two optional samples). Frontend 567 passed including Matrix, final affected 198 rerun passed. TypeScript and production build passed.",
-              "status": "passed"
-            },
-            {
-              "name": "Isolated Chrome",
-              "evidence": "Verified selective writes, method sources, Step evidence, consistency reasons, hard conflicts and 390px layout. Final linked-row check at tmp/report-lifecycle-browser-20261203/consistency/bc-final-linked.png.",
-              "status": "passed"
-            },
-            {
-              "name": "Integration preflight",
-              "evidence": "Independent preflight passed. Final UI increment stays in the same 50 files.",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "783ddf5ed6c58af9da6835860b26781f2f175ac3",
-            "primary_before": "53958c0b80653f81091cad6cf37406d60d27df82",
-            "integrated_head": "0a34bcb24c4556d95ee428f09becf108e1bbb10f",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "按用户要求修订报告工作台，依次简化首次创建、完善资料库和已有报告复用、增加按项目进度的章节引导。",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
