@@ -3,10 +3,10 @@ import { getChapterPatterns, inspectChapterPatterns, saveChapterPattern, type Ch
 
 type Props = {
   projectId: string; number: number; disabled: boolean; current: ChapterPattern;
-  testItems: string[]; onUse: (pattern: ChapterPattern) => void;
+  initiallyOpen?: boolean; testItems: string[]; onUse: (pattern: ChapterPattern) => void;
 };
 
-export function ChapterPatterns({ projectId, number, current, disabled, testItems, onUse }: Props) {
+export function ChapterPatterns({ projectId, number, current, disabled, testItems, onUse, initiallyOpen }: Props) {
   const [items, setItems] = useState<ChapterPattern[]>([]);
   const [candidates, setCandidates] = useState<ChapterPattern[]>([]);
   const [candidate, setCandidate] = useState<ChapterPattern | null>(null);
@@ -46,7 +46,7 @@ export function ChapterPatterns({ projectId, number, current, disabled, testItem
     } catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
   }
-  return <details><summary>Reusable wording and summary tables</summary>
+  return <details open={initiallyOpen}><summary>Reusable wording and summary tables</summary>
     <fieldset disabled={disabled || busy}>
       <label>Find by wording, report or applicable test<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <label>Saved templates<select value={id} onChange={e => setId(e.target.value)}>

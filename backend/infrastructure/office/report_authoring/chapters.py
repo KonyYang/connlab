@@ -8,6 +8,9 @@ from zipfile import ZipFile
 
 from lxml import etree
 
+from .sample_photos import SamplePhotos
+from .sample_photo_layout import is_photo_table
+
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 
@@ -104,6 +107,8 @@ def _block(node, index, number):
             return None
         return dict(id=ident, kind='paragraph', text=value, editable=number in EDITABLE and _plain(node))
     if node.tag == W + 'tbl':
+        if number == 3 and is_photo_table(node):
+            return None
         rows = _cells(node)
         flags = [[number in EDITABLE and all(x.tag in {W+'tcPr', W+'p'} for x in c)
                   and len(c.findall('w:p', NS)) == 1 and _plain(c.find('w:p', NS))
@@ -212,17 +217,22 @@ class WordChapters:
 
     def inspect(self, source, *, header_reader=None):
         with self.protected.readable_copy(source) as readable, ZipFile(readable) as archive:
-            chapters = _directory(_root(archive).find('w:body', NS))
+            root = _root(archive)
+            chapters = _directory(root.find('w:body', NS))
+            if any(c['number'] == 3 for c in chapters):
+                SamplePhotos(archive, root, chapters)
             if header_reader is not None:
                 chapters.insert(0, header_reader.inspect_archive(archive))
             return chapters
 
-    def apply(self, source, target, chapter_id, edits):
+    def apply(self, source, target, chapter_id, edits, *, sample_photos=None, photo_result=None):
         protection = self.protected.stage_editable_copy(source, target)
         with ZipFile(target) as archive:
             root = _root(archive)
             body = root.find('w:body', NS)
-            chapter = next((c for c in _directory(body) if c['id'] == chapter_id), None)
+            chapters = _directory(body)
+            photos = SamplePhotos(archive, root, chapters) if sample_photos else None
+            chapter = next((c for c in chapters if c['id'] == chapter_id), None)
             if not chapter or chapter['number'] not in EDITABLE:
                 raise ValueError('Select an editable chapter from the current Word copy.')
             blocks = {b['id']: (b, body[int(b['id'].removeprefix('after-').split('-')[0])]) for b in chapter['blocks']}
@@ -266,14 +276,26 @@ class WordChapters:
                             p = cell.find('w:p', NS)
                             changed |= _value(p) != value
                             _replace(p, value)
+            parts = {}
+            if photos is not None:
+                result = photos.write(chapter_id, sample_photos, seen)
+                parts.update(photos.parts)
+                changed = True
             if changed:
                 payload = BytesIO()
                 with ZipFile(payload, 'w') as out:
+                    out.comment = archive.comment
+                    parts[PART] = etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True)
                     for info in archive.infolist():
-                        data = (etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True)
-                                if info.filename == PART else archive.read(info.filename))
+                        if photos is not None and info.filename in photos.removed:
+                            continue
+                        data = parts.pop(info.filename) if info.filename in parts else archive.read(info)
                         out.writestr(info, data)
+                    for name, data in parts.items():
+                        out.writestr(name, data)
         if changed:
             target.write_bytes(payload.getvalue())
         self.protected.restore_password_protection(target, protection)
+        if photos is not None and photo_result is not None:
+            photo_result.update(result)
         return changed

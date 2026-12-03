@@ -6,6 +6,7 @@ import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
+from backend.application.report_authoring.sample_photos import prepare_photos
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID, WordHeaders
 
@@ -199,7 +200,7 @@ def directory(service, project_id, output_id, revision):
     return {'output_id': output_id, 'revision': revision, 'chapters': chapters}
 
 
-def save_chapter(service, project_id, output_id, request):
+def save_chapter(service, project_id, output_id, request, *, files=()):
     rev = request['expected_revision']
     state, context, output, path = _read(service, project_id, output_id, rev)
     if request['chapter_id'] == HEADER_ID:
@@ -230,7 +231,10 @@ def save_chapter(service, project_id, output_id, request):
             raise ValueError('For a scope without reviewed measurements, cite the supporting report and explain its coverage.')
         record = {'matrix_id': context['matrix_id'], 'scope': scope, 'source_ids': source_ids, 'note': note,
                   'fingerprint': fingerprint, 'word_fingerprint': _word_snapshot(chapter, edits)}
-    if not edits and record is None:
+    photos = request.get('photos', [])
+    if photos and chapter['number'] != 3:
+        raise ValueError('Choose a photo location in Sample description.')
+    if not edits and not photos and record is None:
         raise ValueError('Choose a chapter edit or confirm the conclusion scope.')
     evidence = {'chapter': chapter['number'], 'chapter_title': chapter['title'],
                 'target_blocks': [e['id'] for e in edits],
@@ -252,6 +256,22 @@ def save_chapter(service, project_id, output_id, request):
                 break
         if record and _snapshot(service, state, context, record['scope'], record['source_ids'])[0] != record['fingerprint']:
             raise ReportAuthoringConflict('Referenced result evidence changed while saving the conclusion.')
+
+    if photos:
+        state, images, assignments, retain_and_check = prepare_photos(service, state, context, output, photos, files)
+
+        def generate(source, target):
+            result = {}
+            changed = writer.apply(source, target, chapter['id'], edits,
+                                   sample_photos=images, photo_result=result)
+            for assignment, slot_id in zip(assignments, result['slot_ids'], strict=True):
+                assignment['slot_id'] = slot_id
+            evidence.update(assignments=assignments, photo_slot_remap=result['remap'],
+                            paragraph_remap=result['paragraph_remap'])
+            retain_and_check()
+            return changed
+
+        return service._updated_copy(state, context, output, 'chapter_update', rev, generate, revalidate, evidence)
 
     if edits:
         revalidate()

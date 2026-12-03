@@ -106,6 +106,15 @@ def photo_occurrences(document):
 def _slots(parts):
     document = _xml(parts[DOCUMENT])
     relationships = _xml(parts[RELS])
+    return document, relationships, _slot_nodes(document, relationships, parts, digest=True)
+
+
+def archive_slot_nodes(archive, document):
+    """Inspect live drawing nodes without loading every media part during chapter reads."""
+    return _slot_nodes(document, _xml(archive.read(RELS)), set(archive.namelist()), digest=False)
+
+
+def _slot_nodes(document, relationships, parts, *, digest):
     by_id = {item.get("Id"): item for item in relationships}
     slots = []
     for slot_id, node in photo_occurrences(document).items():
@@ -128,10 +137,10 @@ def _slots(parts):
         flip_v = xform is not None and xform.get("flipV") in ("1", "true")
         slot = PhotoSlot(slot_id, _caption(node), int(extents.get("cx", 0)) if extents is not None else 0,
             int(extents.get("cy", 0)) if extents is not None else 0,
-            sha256(parts[target]).hexdigest() if target and target in parts else None,
+            sha256(parts[target]).hexdigest() if digest and target and target in parts else None,
             reason is None, reason, rotation, flip_h, flip_v)
         slots.append((slot, node, target))
-    return document, relationships, slots
+    return slots
 
 
 def inspect_photo_slots(source: Path) -> tuple[PhotoSlot, ...]:

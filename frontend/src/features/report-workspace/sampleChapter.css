@@ -1,0 +1,28 @@
+.sample-chapter, .sample-table, .sample-photos, .sample-photo, .sample-photo-draft {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; overflow-wrap: anywhere;
+}
+.sample-chapter { gap: 16px; }
+.sample-chapter :is(h3, h4, p) { margin: 0; }
+.sample-chapter :is(p, .sample-grid > div) { white-space: pre-wrap; }
+.sample-chapter label, .sample-table legend { font-weight: 600; }
+.sample-chapter :is(input, textarea, select) { width: 100%; }
+.sample-chapter label :is(input, textarea, select) { font-weight: 400; }
+.sample-chapter textarea { field-sizing: content; min-height: 40px; }
+.sample-chapter button { max-width: 100%; white-space: normal; justify-self: start; }
+.sample-receipt, .sample-photo-pickers { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.sample-receipt p { flex-basis: 100%; }
+.sample-receipt label:has(input) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sample-receipt input { width: min(100%, 16rem); }
+.sample-receipt label:has(textarea) { flex-basis: 100%; }
+.sample-paragraph > .report-editor-link { margin-top: 4px; font-size: .9rem; }
+.sample-grid, .sample-photo-list {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); align-items: start; gap: 12px;
+}
+.sample-table fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.sample-table legend { padding: 0 0 8px; }
+.sample-photos, .sample-photo { padding-top: 14px; border-top: 1px solid var(--color-border, #d8e0ea); }
+.sample-photo-pickers label { flex: 1 1 220px; max-width: 27rem; }
+.sample-photo img { display: block; width: min(100%, 300px); height: 170px; object-fit: contain; background: var(--color-surface-muted, #eef4fc); }
+.sample-photo-draft { align-content: start; }
+.sample-chapter small { color: var(--color-text-muted, #57687d); }
+.sample-original-table { overflow-x: auto; }

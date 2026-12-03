@@ -3,6 +3,7 @@ from dataclasses import replace, asdict
 from datetime import datetime, timezone
 from hashlib import sha256
 from uuid import uuid4
+from .photo_evidence import active_photos, photo_dependencies
 import json
 from backend.domain.report_authoring import (
     ReportAuthoringState, ReportSource, ReportMapping, ReportAuthoringConflict,
@@ -781,10 +782,10 @@ class ReportAuthoringService:
         while current and current not in ancestors:
             ancestors.append(current)
             used_sources.update(item['source_id'] for item in current.get('region_decisions', []))
-            used_sources.update(item['source_id'] for item in current.get('evidence', {}).get('assignments', []))
             if current['operation'] == 'prepare_base':
                 break
             current = by_id.get(current.get('parent_output_id'))
+        used_sources.update(photo_dependencies(ancestors))
         frozen_layout = (state.base_source_id not in used_sources and ancestors
                          and ancestors[-1].get('evidence', {}).get('project_information', {}).get('mode') == 'similar')
         if state.base_source_id:
@@ -836,6 +837,16 @@ class ReportAuthoringService:
             generate_copy, validate_retained_source, matrix_id=context["matrix_id"], make_current=False)
         content = result.file_path.read_bytes()
         unchanged = changed[0] is False or sha256(content).hexdigest() == artifact.sha256
+        if evidence.get('assignments'):
+            from .sample_photos import relocate_mapping
+            moved = evidence.get('paragraph_remap', {})
+            if moved:
+                state = replace(state, mappings=tuple(relocate_mapping(m, moved) for m in state.mappings))
+            selected_slots = {item['slot_id'] for item in evidence['assignments']}
+            slots = self.photos.inspect(result.file_path)
+            evidence['applied_photo_slots'] = [slot for slot in slots if slot['slot_id'] in selected_slots]
+            if len(evidence['applied_photo_slots']) != len(evidence['assignments']):
+                raise ValueError('The saved Word photo positions changed. Reload the chapter and review the images.')
         # Selecting equipment or a new LLCR authority is durable even if its
         # rendered rows are identical. Repeated identical decisions add no version.
         new_selection = operation == 'equipment_update' and (
@@ -846,10 +857,16 @@ class ReportAuthoringService:
             new_selection = (previous is None or previous['dataset_id'] != evidence['dataset_revision_id']
                 or previous['sha256'] not in {None, evidence['llcr_dataset_sha256']})
         if unchanged and not new_selection:
-            if operation != 'project_information':
-                return state
-            from .project_information import last_sync
-            if last_sync(state).get('signature') == evidence['project_information']['signature']:
+            if evidence.get('assignments'):
+                ancestors = list(self.document_review._ancestors(state, output))
+                # Identical pixels can have a new evidence source or confirm a changed caption.
+                if active_photos(ancestors) == active_photos([{'evidence': evidence}, *ancestors]):
+                    return state
+            elif operation == 'project_information':
+                from .project_information import last_sync
+                if last_sync(state).get('signature') == evidence['project_information']['signature']:
+                    return state
+            else:
                 return state
         updated = ReportSource(result.report_revision_id, "working_copy", result.file_name,
             sha256(content).hexdigest(), len(content), self._now(), context["dl_number"])
