@@ -121,12 +121,13 @@ class ReportDelivery:
         if selection and not selection.get('conclusions_checked'):
             issue('scope_review_required', 'Check that the conclusions of both reviewed Word files match the selected Interim scope.')
         path = service.assets.path(project_id, ReportSource(**output['artifact']))
-        chapters = {c['number']: c for c in WordChapters().inspect(path)}
-        comparison = consistency.compare(state, output, path, information, scope, set(chapters))
+        chapters = WordChapters().inspect(path)
+        comparison = consistency.compare(state, output, path, information, scope, [c['number'] for c in chapters])
         if any(i['blocking'] or not i['reason'] for i in comparison['items']):
             issue('report_consistency', 'Resolve report differences or explain equivalent wording before saving.')
-        conclusion = conclusion_status(service, state, context, output, chapters.get(2, {}))
-        if 2 in chapters and conclusion['status'] == 'unreviewed':
+        chapter_two = next((c for c in chapters if c['number'] == 2), {})
+        conclusion = conclusion_status(service, state, context, output, chapter_two)
+        if chapter_two and conclusion['status'] == 'unreviewed':
             issue('conclusion_scope_changed', 'Confirm Chapter 2 against the evidence for the selected steps.')
         if conclusion.get('unfilled_fields'):
             issue('content_incomplete', 'Complete the Chapter 2 fields before delivery: ' + ', '.join(conclusion['unfilled_fields']))
@@ -402,6 +403,8 @@ class ReportDelivery:
                 'context_sha256': current['context_sha256'], 'workspace': current['_workspace'],
                 'confirmed_by': request['confirmed_by'], 'preview_sha256': current['preview_sha256']}
             approved.update(scope=current['scope'], revision_id=current['revision_id'], confirmed_at=service._now())
+            if current['consistency']['items']:
+                approved['consistency'] = current['consistency']
             approved['request']['_revision_id'] = current['revision_id']
             if request.get('delivery_scope'):
                 approved['request']['delivery_scope'] = request['delivery_scope']

@@ -1,4 +1,5 @@
 """Compare the exact Word copy with current project facts before delivery."""
+from collections import Counter
 from hashlib import sha256
 
 from .matrix_evidence import word_step
@@ -32,15 +33,32 @@ def _item(key, chapter, label, current='', proposed='', *, blocking=True):
 
 
 def _differences(plan, scope):
+    # A method change can propose an identical, still-empty result row. Explain
+    # the affected step beside the method instead of asking twice about it.
+    affected = {c['id']: f"Group {c['group_label']} / Step {c['step_token']}"
+                for c in plan['changes'] if c.get('step_token') and c.get('invalidates_results')
+                and not c.get('blocking') and _in_scope(c, scope)}
+    linked = set()
+    for change in plan['changes']:
+        if change['id'] == 'matrix:5':
+            linked.update(change.get('requires', []))
     for change in plan['changes']:
         number = _chapter(change)
         if not _in_scope(change, scope):
+            continue
+        if change['id'] in linked and change['id'] in affected and change['current'] == change['proposed']:
             continue
         for field in change.get('fields') or [change]:
             hard = (field.get('blocking', False) or change['id'].endswith('.report_number')
                     or (number == 6 and change.get('invalidates_results', False)
                         and 'blocking' not in change))
-            yield _item(field['id'], number, field['label'], field['current'], field['proposed'], blocking=hard)
+            label = field['label']
+            steps = [affected[k] for k in field.get('requires', []) if k in affected]
+            if steps:
+                label += ' · Check ' + ', '.join(steps)
+            if field['id'] in affected:
+                label = affected[field['id']] + ' · Verify that the recorded results still apply to the Chapter 5 method'
+            yield _item(field['id'], number, label, field['current'], field['proposed'], blocking=hard)
     for issue in plan.get('blocking_issues', []):
         if _in_scope(issue, scope):
             yield _item('layout-' + digest(issue), issue['chapter'], issue['message'])
@@ -48,8 +66,12 @@ def _differences(plan, scope):
 
 def compare(state, output, path, information, scope, chapters):
     previous = last_sync(state)
-    structured = bool(previous.get('template') or chapters.intersection({4, 5}))
+    structured = bool(previous.get('template') or set(chapters).intersection({4, 5}))
     items, notices = [], []
+    for number, count in Counter(chapters).items():
+        if number in range(1, 9) and count > 1:
+            items.append(_item(f'duplicate-{number}', number,
+                               f'Multiple Chapter {number} headings found. Resolve the duplicate sections in Word.'))
     template_hash = None
     if information:
         template = information.template if structured else None
@@ -61,7 +83,7 @@ def compare(state, output, path, information, scope, chapters):
             if template and sha256(template.read_bytes()).hexdigest() != template_hash:
                 raise ReportAuthoringConflict('The approved template changed during comparison. Check again.')
             if structured:
-                notices.extend(plan['warnings'])
+                notices.extend(plan['field_warnings'])
                 items.extend(_differences(plan, scope))
                 for number in (1, 2, 3, 4, 5, 6):
                     if number not in chapters:

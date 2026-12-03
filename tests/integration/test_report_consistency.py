@@ -4,7 +4,7 @@ from hashlib import sha256
 
 from docx import Document
 
-from tests.integration.test_report_project_information import BASE, INFO, lab, preview, _build_template
+from tests.integration.test_report_project_information import BASE, INFO, lab, preview, upload, _build_template
 
 
 def ok(response):
@@ -113,3 +113,78 @@ def test_report_number_conflict_cannot_be_waived(lab):
     assert conflict['chapter'] == 0 and conflict['blocking']
     assert client.post(BASE + '/delivery/consistency-review', json=dict(**identity(state),
         consistency_sha256=check['sha256'], decisions=[dict(id=conflict['id'], reason='Keep')])).status_code == 422
+
+
+def test_duplicate_conclusions_are_a_structural_conflict(lab):
+    client = lab['client']
+    doc = Document()
+    doc.sections[0].header.paragraphs[0].text = 'DL-2026-05-001'
+    doc.sections[0].footer.paragraphs[0].text = 'E-3707'
+    for wording in ('{{unfinished}}', 'All results reviewed'):
+        doc.add_paragraph('2. CONCLUSIONS')
+        doc.add_paragraph(wording)
+    data = BytesIO()
+    doc.save(data)
+    state = ok(upload(lab, content=data.getvalue()))
+    state = ok(client.post(BASE + '/base', json=dict(expected_revision=state['revision'],
+                                                    source_id=state['sources'][0]['source_id'])))
+    check = ok(client.post(BASE + '/delivery/preview', json=identity(state)))['consistency']
+    assert any(i['blocking'] and i['chapter'] == 2 and 'multiple' in i['label'].lower()
+               for i in check['items'])
+
+
+def test_select_one_sequence_cell_and_require_remaining_conflict_to_be_fixed(lab):
+    client = lab['client']
+    state = start(lab)
+    url, ch = chapter(client, state, 4)
+    block = next(b for b in ch['blocks'] if b['kind'] == 'table')
+    rows = block['rows']
+    original = rows[2][1]
+    rows[2][1], rows[-1][1] = '999', '777'
+    state = ok(client.post(url, json=dict(expected_revision=state['revision'], chapter_id=ch['id'],
+                                         edits=[dict(id=block['id'], rows=rows)])))
+    req = dict(mode='update', expected_revision=state['revision'], output_id=identity(state)['output_id'])
+    plan = ok(client.post(INFO + '/preview', json=req))
+    change = next(c for c in plan['changes'] if c['id'] == 'matrix:4')
+    field = next(f for f in change['fields'] if f['current'] == '999')
+    request = dict(**req, preview_sha256=plan['preview_sha256'], selected=[field['id']])
+    assert client.post(INFO + '/apply', json={**request, 'selected': [field['id'], change['id']]}).status_code == 422
+    updated = ok(client.post(INFO + '/apply', json=request))
+    assert client.post(INFO + '/apply', json=request).status_code == 409
+    _, saved = chapter(client, updated, 4)
+    result = next(b['rows'] for b in saved['blocks'] if b['kind'] == 'table')
+    assert result[2][1] == original and result[-1][1] == '777'
+    check = ok(client.post(BASE + '/delivery/preview', json=identity(updated)))['consistency']
+    assert any(i['chapter'] == 4 and i['blocking'] and i['current'] == '777' for i in check['items'])
+
+
+def test_direct_method_edit_cannot_hide_an_existing_result_dependency(lab):
+    client = lab['client']
+    state = start(lab)
+    doc = Document(BytesIO(client.get(state['outputs'][-1]['download_url']).content))
+    doc.sections[0].footer.paragraphs[0].text = 'E-3707'
+    method = next(t for t in doc.tables if t.cell(0, 1).text == 'Test Method')
+    expected = method.cell(1, 1).text
+    method.cell(1, 1).text = 'Previously used method'
+    result = next(t for t in doc.tables if len(t.columns) == 6 and t.cell(0, 4).text == 'Result')
+    result.cell(1, 4).text = 'Old measurements'
+    data = BytesIO()
+    doc.save(data)
+    state = ok(upload(lab, revision=state['revision'], content=data.getvalue()))
+    state = ok(client.post(BASE + '/base', json=dict(expected_revision=state['revision'],
+                                                    source_id=state['sources'][-1]['source_id'])))
+    url, ch = chapter(client, state, 5)
+    block = next(b for b in ch['blocks'] if b['kind'] == 'table')
+    block['rows'][1][1] = expected
+    response = client.post(url, json=dict(expected_revision=state['revision'], chapter_id=ch['id'],
+                                         edits=[dict(id=block['id'], rows=block['rows'])]))
+    assert response.status_code == 422 and 'Matrix' in response.text
+    assert ok(client.get(BASE)) == state
+    req = dict(mode='update', expected_revision=state['revision'], output_id=identity(state)['output_id'])
+    plan = ok(client.post(INFO + '/preview', json=req))
+    field = next(f for c in plan['changes'] for f in c.get('fields', []) if f['current'] == 'Previously used method')
+    fixed = ok(client.post(INFO + '/apply', json=dict(**req, preview_sha256=plan['preview_sha256'],
+                                                     selected=[field['id'], *field['requires']])))
+    saved = Document(BytesIO(client.get(fixed['outputs'][-1]['download_url']).content))
+    assert 'Old measurements' not in saved._element.xml
+    assert fixed['outputs'][-1]['evidence']['matrix_invalidated_steps']
