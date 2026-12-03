@@ -1130,7 +1130,43 @@
       "closed_at": "2026-12-02T22:24:36.761735Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_STARTUP_20261203": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-start-final-20261203",
+      "branch": "codex/report-start-final-20261203",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_STARTUP_20261203",
+        "summary": "Start, reuse and update reviewed Word working reports throughout the project",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Report startup, reviewed project facts, historical reuse, Matrix and delivery evidence, tests and guidance",
+        "scope_paths": [
+          "backend/api",
+          "backend/application/report_authoring",
+          "backend/application/test_report_draft_service.py",
+          "backend/infrastructure/files/report_authoring_assets.py",
+          "backend/infrastructure/office/report_authoring",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/features/report-workspace",
+          "tests/integration",
+          "tests/unit",
+          "docs/architecture/ConnLab_Report_Startup.md"
+        ],
+        "risk_reasons": [
+          "Preserve Word originals and manual edits, prevent historical results from entering delivery evidence."
+        ],
+        "activation_head": "da5ebf6e46d5379019f58db3e7c1569ad69ad22c",
+        "started_at": "2026-12-03T09:12:37.470972Z",
+        "updated_at": "2026-12-03T09:12:37.470972Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
