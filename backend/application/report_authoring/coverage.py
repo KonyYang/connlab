@@ -2,15 +2,19 @@
 from collections import Counter
 from dataclasses import asdict
 import re
-from backend.domain.electrical_workbook_blocks import component_key, step_families
+from backend.application.report_authoring.coverage_evidence import evidence_row, measurement, step_evidence
+from backend.domain.electrical_workbook_blocks import step_families
 
 
-def report_coverage(state, context, *, applied_result_ids, result_errors, projected_results=()):
+def report_coverage(state, context, *, applied_result_ids, result_errors, projected_results=(),
+                    dataset_issues=None, stale_projected=()):
     from backend.application.report_authoring.force_adoption import current_differences
     from backend.application.report_authoring.word_verdicts import current, row_id
     verdicts = current(state)
     differences = current_differences(state)
     applied = set(applied_result_ids)
+    sources = {source.source_id: source for source in getattr(state, 'sources', ())}
+    dataset_issues = dataset_issues or {}
     rows = []
     for step in context["steps"]:
         results = [item for item in (*state.results, *projected_results) if all(
@@ -49,11 +53,9 @@ def report_coverage(state, context, *, applied_result_ids, result_errors, projec
         else:
             reasons.append("No confirmed result is retained for this Matrix step.")
         word_differences = [differences[r['result_id']] for r in results if r['result_id'] in differences]
-        def measurement(item):
-            return item['data'].get('force_component') or component_key(item)
         chosen = {measurement(r):r['result_id'] for r in active if measurement(r)}
         word_differences = [d for d in word_differences if chosen.get(d['direction'], d['result_id']) == d['result_id']]
-        if valid and all(measurement(r) for r in valid):
+        if relevant and all(measurement(r) for r in relevant):
             required = {measurement(r) for r in results if measurement(r) and
                         r.get('matrix_id', context['matrix_id']) == context['matrix_id']}
             if {'mating','unmating'} & required and re.search(r'\bmating\b.*un[\s/-]*mating', step['test_item'], re.I):
@@ -87,6 +89,8 @@ def report_coverage(state, context, *, applied_result_ids, result_errors, projec
                 if not difference.get('resolution'):
                     reasons.append(f"Word differs at {difference['source_cell']}: expected {difference['expected']}; found {difference['actual']}")
             status = 'needs_review' if reasons else 'ready'
+            if not reasons and all(item['outcome'] == 'not_applicable' for item in relevant):
+                status = 'not_applicable'
         row_verdict = verdicts.get(row_id(tuple(step[k] for k in ('group_id','row_id','step_token'))))
         if row_verdict:
             word_differences.append(row_verdict)
@@ -94,13 +98,24 @@ def report_coverage(state, context, *, applied_result_ids, result_errors, projec
                 reasons.append(f"Word verdict differs: expected {row_verdict['expected']}; found {row_verdict['actual'] or '(empty)'}.")
                 status = 'needs_review'
         ids = [item["result_id"] for item in results]
-        rows.append({**step, "status": status, "reasons": reasons, "result_ids": ids,
+        evidence = step_evidence(results, sources, applied, result_errors, dataset_issues, word_differences)
+        risks = [result_errors[key] for key in ids if key in applied and key in result_errors]
+        risks.extend(issue for key in ids for issue in dataset_issues.get(key, []))
+        for old in stale_projected:
+            if all(old['target'][key] == step[key] for key in ('group_id', 'row_id', 'step_token')):
+                reason = 'The Word copy references an older LLCR dataset. Review the current dataset before updating it.'
+                evidence.append(evidence_row(old, sources, 'stale', [reason]))
+                risks.append(reason)
+        if risks:
+            status = 'needs_review'
+            reasons = list(dict.fromkeys([*reasons, *risks]))
+        rows.append({**step, "status": status, "reasons": reasons, "result_ids": ids, "evidence": evidence,
                      "word_differences": word_differences,
                      "usable_result_ids": [item["result_id"] for item in valid],
                      "applied_result_ids": [item["result_id"] for item in active]})
     pending = [asdict(item) for item in state.mappings if item.status != "confirmed"]
     # Ready is an assembly state, not Pass. Even a checked Fail can be reported.
-    complete = bool(rows) and not pending and all(
+    complete = bool(rows) and not pending and not dataset_issues and all(
         row["status"] in {"ready", "not_applicable"} and row["applied_result_ids"] for row in rows)
     return {"matrix_id": context["matrix_id"], "has_confirmed_matrix": bool(context["matrix_id"]),
             "rows": rows, "pending_mappings": pending, "complete": complete,
