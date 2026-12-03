@@ -509,7 +509,7 @@ it('compares Matrix from the active chapter and requires a deliberate review of 
       {...value,id:'method',label:'Force method',requires:['matrix:force']},
       {...value,id:'condition',label:'Force condition',default:false},
     ]},
-    {...value,id:'matrix:force',label:'6. Force result'},
+    {...value,id:'matrix:force',label:'6. Force result',current:'Same row',proposed:'Same row'},
   ]});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   await screen.findByRole('button',{name:'Compare with Matrix'});
@@ -519,6 +519,8 @@ it('compares Matrix from the active chapter and requires a deliberate review of 
   expect(review.getByRole('checkbox',{name:'4. Description'})).toHaveProperty('checked',false);
   expect(review.getByRole('checkbox',{name:'Force method'})).toHaveProperty('checked',true);
   expect(review.getByRole('checkbox',{name:'Force condition'})).toHaveProperty('checked',false);
+  expect(review.getAllByText('Same row')).toHaveLength(1);
+  expect(review.getByText(/Chapter 5 method or condition/i)).toBeTruthy();
   const apply = review.getByRole('button',{name:'Apply selected changes'});
   expect(apply).toHaveProperty('disabled',true);
   fireEvent.click(review.getByRole('checkbox',{name:'6. Force result'}));

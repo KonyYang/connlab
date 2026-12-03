@@ -113,11 +113,16 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
     });
   }
   function row(change:ReportChangeField) {
+    const sameResult = results(change.id) && change.current === change.proposed
+      && groups.some(group => group.requires?.includes(change.id)
+        || group.fields?.some(field => field.requires?.includes(change.id)));
     return <div key={change.id} className="report-change-row" role="group" aria-label={change.label}>
       <label><input type="checkbox" disabled={busy} checked={selected.has(change.id)}
         onChange={event => toggle([change.id],event.target.checked)} />{change.label}</label>
       <div><small>Current</small>{change.current || '—'}</div>
-      <div><small>Proposed</small>{change.proposed || '—'}</div>
+      <div><small>Proposed</small>{sameResult
+        ? 'The row text stays the same. The Chapter 5 method or condition differs. Replacing this row clears any linked result evidence.'
+        : change.proposed || '—'}</div>
     </div>;
   }
   return <ReportDialog title={updating ? 'Update project information' : 'Preview working copy'}
