@@ -103,7 +103,7 @@ class WorkingReportPreparation:
         info, source = inputs.information, inputs.source
         path = self.authoring.assets.path(inputs.state.project_id, source) if source else info.template
         plan = self.prepare_word(path, info.template, None, info.report, mode, None, inputs.baseline)
-        identifiers = [item['id'] for item in plan['changes']]
+        identifiers = [entry['id'] for item in plan['changes'] for entry in (item, *item.get('fields', []))]
         if len(set(identifiers)) != len(identifiers):
             raise ValueError('Several Word locations match the same change. Check the report layout before updating.')
         result = {'source_name': source.file_name if source else info.template.name,
@@ -122,7 +122,13 @@ class WorkingReportPreparation:
         if preview['preview_sha256'] != request.preview_sha256:
             raise ReportAuthoringConflict('The report, template or project information changed. Preview again.')
         selected = set(request.selected)
-        if not selected.issubset({item['id'] for item in preview['changes']}):
+        allowed = set()
+        for item in preview['changes']:
+            fields = {field['id'] for field in item.get('fields', [])}
+            if item['id'] in selected and selected.intersection(fields):
+                raise ValueError('Select the whole table or individual fields, not both.')
+            allowed.update({item['id'], *fields})
+        if not selected.issubset(allowed):
             raise ValueError('Choose only changes from this preview.')
         if state.delivery and state.delivery.get('status') != 'completed':
             raise ReportAuthoringConflict('Resume the unfinished report save before changing the working copy.')

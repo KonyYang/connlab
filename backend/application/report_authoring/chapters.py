@@ -241,6 +241,10 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
                 'wording_templates': {e['id']:e['pattern_id'] for e in edits if e.get('pattern_id')}}
     if chapter['number'] == 1:
         evidence['purpose_matrix_id'] = context['matrix_id']
+    if request.get('method_sources'):
+        from .methods import check_method_sources
+        check_method_sources(chapter, edits, request['method_sources'])
+        evidence['method_sources'] = request['method_sources']
     if record is not None:
         evidence['conclusion_review'] = record
     elif chapter['number'] == 2 and edits:
