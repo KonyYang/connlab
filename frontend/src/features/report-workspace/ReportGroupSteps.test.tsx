@@ -62,3 +62,20 @@ it('keeps the individual measurements in view while resolving a manually changed
   expect(requestJson).toHaveBeenCalledWith('/api/projects/P/report-workspace/authoring/word-reconciliation/keep',
     {method:'POST',body:JSON.stringify({expected_revision:7,expected_sha256:'hash',result_id:'verdict-1',actual:'Fail'})});
 });
+
+it('counts effective evidence by component, identifies stale sources and opens the exact pending result', async () => {
+  const locate = vi.fn();
+  vi.mocked(getReportCoverage).mockResolvedValue({...data,rows:[{...row,applied_result_ids:['in','out'],evidence:[
+    {result_id:'in',component:'Mating',source:'Force.xlsx',locator:'Force!B2',outcome:'Pass',status:'applied',reason:''},
+    {result_id:'out',component:'Unmating',source:'Force.xlsx',locator:'Force!C2',outcome:'Pass',status:'available',reason:''},
+    {result_id:'old',component:'Legacy',source:'Previous.xlsx',locator:'Old!D2',outcome:'Fail',status:'stale',reason:'Source changed'},
+  ]}]});
+  render(<ReportGroupSteps projectId="P" state={{...state,results:[{result_id:'out',data:{}}] as ReportAuthoringState['results']}}
+    step={step} onLocate={locate} />);
+  await screen.findByText(/1 in Word · 1 pending · 1 stale/);
+  expect(screen.getByText('Force!C2')).toBeTruthy();
+  expect(screen.getByText('Source changed')).toBeTruthy();
+  expect(screen.queryByText(/Used in the current working copy: 2/)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Open Unmating result'}));
+  expect(locate).toHaveBeenCalledWith('results','out');
+});

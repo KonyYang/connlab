@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ReportAuthoringState } from "../../api/reportAuthoring";
 import { runtimeLocalStorage } from "../../runtimeEnvironment";
 import { UiIcon } from "../../components/common/UiIcon";
@@ -125,11 +125,14 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
   function choose(value: string) {
     if (dirty) return;
     setSavedHeaderOutput(undefined);
+    setLocateResult(undefined);
     setHandledLink(linkKey);
     setSelection(value);
     try { runtimeLocalStorage.setItem(storageKey, value); } catch { /* Storage is optional. */ }
   }
   const props = { projectId, state, disabled, beginOperation, onChanged };
+  const evidenceTools = useRef<HTMLDivElement>(null);
+  const [locateResult,setLocateResult] = useState<{id:string}>();
   const toolProps = { ...props, disabled: disabled || dirty };
   function sectionButton(id: string, name: string, number?: string) {
     return <button key={id} type="button" disabled={disabled || dirty} className={number ? "report-numbered-chapter" : undefined}
@@ -163,9 +166,17 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
         <ReportEvidenceResults {...props} />
         <details><summary>Import measurements</summary><ReportResultsImport {...props} /></details>
         <details><summary>Import Tools result package</summary><ReportToolsPackageImport {...props} /></details>
-        <ReportResultUpdate {...props} />
+        <ReportResultUpdate {...props} locate={locateResult} />
       </>;
     }
+  }
+  function locateEvidence(tool:'force'|'electrical'|'llcr'|'results'|'sources',resultId?:string) {
+    if (tool === 'sources') { choose(tool); return; }
+    const section = evidenceTools.current?.querySelector<HTMLElement>('[data-tool="' + tool + '"]');
+    const details = section?.matches('details') ? section : section?.querySelector('details');
+    details?.setAttribute('open','');
+    details?.querySelector('summary')?.focus();
+    if (resultId) setLocateResult({id:resultId});
   }
   function chapterContent(item: ReportChapter) {
     const editor = <WordChapterEditor key={item.id} {...props} chapter={item} onDirtyChange={updateDirty}
@@ -175,13 +186,13 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
       }} />;
     const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"], 7: ["equipment"] };
     return <>
-      {item.number === 6 && <>
-        <ReportGroupSteps {...toolProps} step={step} />
-        <details className="report-measurements"><summary>Mating and unmating force workbook</summary><StepForceImport {...toolProps} /></details>
-        <div className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
-        <details open={selection === "llcr" || undefined}><summary>LLCR dataset and readings</summary><fieldset className="report-context-actions" disabled={dirty}>{content("llcr")}</fieldset></details>
-        <details open={selection === "results" || undefined}><summary>Other test results and evidence</summary><fieldset className="report-context-actions" disabled={dirty}>{content("results")}</fieldset></details>
-      </>}
+      {item.number === 6 && <div ref={evidenceTools} className="report-step-tools">
+        <ReportGroupSteps key={linkKey} {...toolProps} step={step} onLocate={locateEvidence} />
+        <details data-tool="force" className="report-measurements"><summary>Mating and unmating force workbook</summary><StepForceImport {...toolProps} /></details>
+        <div data-tool="electrical" className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
+        <details data-tool="llcr" open={selection === "llcr" || undefined}><summary>LLCR dataset and readings</summary><fieldset className="report-context-actions" disabled={dirty}>{content("llcr")}</fieldset></details>
+        <details data-tool="results" open={selection === "results" || undefined}><summary>Other test results and evidence</summary><fieldset className="report-context-actions" disabled={dirty}>{content("results")}</fieldset></details>
+      </div>}
       {item.number === 6 ? <details><summary>Word chapter text</summary>{editor}</details> : editor}
       {item.number === 0 && savedHeaderOutput === output.output_id && <p role="status">Header saved.</p>}
       {item.number === 0 && officialCustomerToCheck && <p role="status">

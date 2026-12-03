@@ -3,6 +3,7 @@ import { WordVerdictDifference, type EvidenceActions } from './WordVerdictDiffer
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 
+export type LocateEvidence = (tool:'force'|'electrical'|'llcr'|'results'|'sources',resultId?:string) => void;
 export type StepLink = { projectId: string; matrix: string; group: string; row: string; token: string };
 
 export function readStepLink(projectId: string, search: string): StepLink | null {
@@ -39,8 +40,8 @@ export function StepReportEvidence({ projectId, step, report }: {
   return <StepEvidenceDetail coverage={read.data} entry={matches[0]} projectId={projectId} report={report} />;
 }
 
-export function StepEvidenceDetail({ coverage, entry, projectId, report, ...actions }: EvidenceActions & {
-  coverage: ReportCoverage; entry: ReportCoverage['rows'][number]; projectId: string; report?: ReportAuthoringState;
+export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocate, ...actions }: EvidenceActions & {
+  onLocate?: LocateEvidence; coverage: ReportCoverage; entry: ReportCoverage['rows'][number]; projectId: string; report?: ReportAuthoringState;
 }) {
   const dataset = coverage.llcr_dataset;
   const step = { matrix: coverage.matrix_id, group: entry.group_id, row: entry.row_id, token: entry.step_token };
@@ -50,17 +51,39 @@ export function StepEvidenceDetail({ coverage, entry, projectId, report, ...acti
   return <section aria-label="Selected step report evidence">
     <strong>{report ? entry.group_label + ' / ' + step.token + ': ' + entry.test_item : 'Report evidence'}</strong>
     <p>{labels[entry.status]}</p>
-    {entry.status !== 'missing' && entry.reasons.map(reason => <p key={reason}>{reason}</p>)}
+    {entry.reasons.map(reason => <p key={reason}>{reason}</p>)}
     {entry.word_differences?.map(difference => <div key={difference.result_id}><p>
       {difference.direction} · {difference.source_cell}: {difference.expected} in the confirmed record, {difference.actual || '(empty)'} in Word{difference.resolution && ` (${difference.resolution === 'keep_word' ? 'Word wording accepted' : 'source restored'})`}.
     </p>{difference.direction === 'verdict' && report && actions.onChanged && !difference.resolution &&
       <WordVerdictDifference report={report} id={difference.result_id} actual={difference.actual} expected={difference.expected} {...actions} />}
     </div>)}
     {pending.map(m => <p key={m.mapping_id}>Pending mapping: {m.label}{m.reason && ' — ' + m.reason}</p>)}
-    {entry.result_ids.length > 0 && <p>{entry.applied_result_ids.length
+    {entry.evidence && entry.evidence.length > 0 && <ul className="step-components">
+      {entry.evidence.map((item,index) => {
+        const result = report?.results?.find(value => value.result_id === item.result_id);
+        const llcr = dataset?.entries.some(value => value.entry_id === item.result_id);
+        return <li key={index}>
+          <strong>{item.component} · {{applied:'In Word',available:'Pending write',stale:'Stale'}[item.status]}</strong>
+          <span>{item.source || 'Source unavailable'}</span><span>{item.locator}</span>
+          {item.outcome && <span>Outcome · {item.outcome}</span>}
+          {item.reason && <span>{item.reason}</span>}
+          {onLocate && item.status !== 'stale' && (result || llcr) &&
+            <button type="button" className="report-editor-link" disabled={actions.disabled}
+              onClick={() => llcr ? onLocate('llcr') : onLocate('results',item.result_id)}>Open {item.component} result</button>}
+        </li>;
+      })}
+    </ul>}
+    {onLocate && <details className="step-tools"><summary>Import or review evidence</summary>
+      <div className="report-workspace-action-row">
+        {([['force','Force workbook'],['electrical','Electrical workbook'],['llcr','LLCR readings'],
+          ['results','Other results'],['sources','Sources and decisions']] as const).map(([tool,label]) =>
+          <button key={tool} type="button" disabled={actions.disabled} onClick={() => onLocate(tool)}>{label}</button>)}
+      </div>
+    </details>}
+    {!entry.evidence && entry.result_ids.length > 0 && <p>{entry.applied_result_ids.length
       ? 'Used in the current working copy: ' + entry.applied_result_ids.length + ' of ' + entry.result_ids.length
       : entry.usable_result_ids.length ? 'Not used in the current working copy' : 'No verified evidence in the current working copy'}</p>}
-    {report && entry.result_ids.length > 0 && <ul>{entry.result_ids.map(id => {
+    {!entry.evidence && report && entry.result_ids.length > 0 && <ul>{entry.result_ids.map(id => {
       const result = report.results?.find(r => r.result_id === id);
       const source = report.sources.find(s => s.source_id === result?.source_id);
       const llcr = dataset?.entries.find(e => e.entry_id === id);

@@ -168,3 +168,8 @@
 .report-header-field p { margin: 5px 0 0; white-space: pre-wrap; }
 .report-editor-detail :is(.report-measurements, .report-measurements fieldset) { min-width: 0; }
 .report-measurements { max-width: 100%; overflow-x: auto; }
+
+.report-step-tools { display: contents; }
+.step-components { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 12px; padding: 0; }
+.step-components li { display: grid; align-content: start; justify-items: start; gap: 4px; overflow-wrap: anywhere; }
+.report-group-steps details > div > button { flex-wrap: wrap; overflow-wrap: anywhere; }

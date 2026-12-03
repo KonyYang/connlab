@@ -1,20 +1,25 @@
 import { useEffect, useState } from 'react';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
-import { StepEvidenceDetail, type StepLink } from './StepReportEvidence';
+import { StepEvidenceDetail, type LocateEvidence, type StepLink } from './StepReportEvidence';
 import type { EvidenceActions } from './WordVerdictDifference';
 
 type Row = ReportCoverage['rows'][number];
 const rowKey = (row: Row) => JSON.stringify([row.group_id, row.row_id, row.step_token]);
 function statusText(row: Row) {
+  if (row.evidence?.length) {
+    const count = (status:string) => row.evidence!.filter(item => item.status === status).length;
+    return [count('applied') + ' in Word',count('available') + ' pending',count('stale') + ' stale',
+      ...(row.status === 'needs_review' ? ['Needs review'] : [])].join(' · ');
+  }
   if (row.status === 'needs_review') return 'Needs review';
   if (row.status === 'not_applicable') return 'Not applicable';
-  if (!row.result_ids.length) return 'Missing evidence';
+  if (row.evidence || !row.result_ids.length) return 'Missing evidence';
   return row.applied_result_ids.length + ' of ' + row.result_ids.length + ' used in Word';
 }
 
 export function ReportGroupSteps({ projectId, state, step, ...actions }: EvidenceActions & {
-  projectId: string; state: ReportAuthoringState; step?: StepLink | null;
+  projectId: string; state: ReportAuthoringState; step?: StepLink | null; onLocate?: LocateEvidence;
 }) {
   const [attempt, setAttempt] = useState(0);
   const key = JSON.stringify([projectId, state.context.matrix_id, state.revision, attempt]);
