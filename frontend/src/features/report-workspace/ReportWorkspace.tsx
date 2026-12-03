@@ -157,8 +157,8 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
   const preparationLocked = dirty || Boolean(busyAction) || Boolean(authoringState?.delivery && authoringState.delivery.status !== "completed");
   const preparation = useReportPreparation(projectId, authoringState, preparationLocked, beginAuthoringOperation, acceptAuthoringState, setError);
   const reuseReport = (sourceId: string) => void preparation.preview({ mode: "similar", source_id: sourceId });
-  const compareProject = () => {
-    if (workingCopy) void preparation.preview({ mode: "update", output_id: workingCopy.output_id });
+  const compareProject = (chapter?: number) => {
+    if (workingCopy) void preparation.preview({ mode: "update", output_id: workingCopy.output_id }, chapter);
   };
 
   useEffect(() => {
@@ -683,11 +683,12 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
         projectId={projectId} state={authoringState} step={evidenceStep} onDirtyChange={onDraftChanged} openForProjectSave={projectSaveBase === workingCopy.base_source_id} disabled={Boolean(busyAction)}
         onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation} llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={deliveryHistory} onReuseReport={reuseReport}
+        onCompareMatrix={compareProject}
         projectInformationAction={<>
           <ReportInformationError preparation={preparation} />
           {preparation.suggestUpdate && <div className="report-workspace-action-row">
             <span>Review project information and Matrix changes before delivery.</span>
-            <button type="button" className="report-editor-link" disabled={preparationLocked} onClick={compareProject}>Compare with Word</button>
+            <button type="button" className="report-editor-link" disabled={preparationLocked} onClick={() => compareProject()}>Compare with Word</button>
           </div>}
         </>}
         onOpenWorkingCopy={() => void runAction("open-word", async () => {
@@ -695,7 +696,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
           return null;
         })}
         fileActions={<div className="report-workspace-action-row">
-          <button type="button" className="report-editor-link" disabled={preparationLocked} onClick={compareProject}>Update project information…</button>
+          <button type="button" className="report-editor-link" disabled={preparationLocked} onClick={() => compareProject()}>Update project information…</button>
           <button type="button" className="report-editor-link" disabled={dirty || Boolean(busyAction)} onClick={() => wordPicker.current?.click()}>Change file…</button>
           <button type="button" className="secondary-action" disabled={Boolean(busyAction)} onClick={() => void runAction("download", async () => {
             const response = await downloadReportArtifact(workingCopy.download_url);

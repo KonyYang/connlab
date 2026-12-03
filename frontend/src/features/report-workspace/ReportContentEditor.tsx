@@ -79,9 +79,10 @@ type Props = {
   deliveryHistory?: ReactNode;
   onReuseReport: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
+  onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const origin = state.outputs.find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
@@ -241,7 +242,10 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
           <optgroup label="More tools">{moreTools.map(id => <option key={id} value={id}>{sections[id]}</option>)}</optgroup>
         </select></label>
         <section className={`report-editor-detail${detailStyle}`} aria-label={chapterTitle ?? sections[section]}>
-          {chapterTitle && <h2 className="report-editor-chapter-title">{chapterTitle}</h2>}
+          {chapterTitle && <div className="report-chapter-heading"><h2 className="report-editor-chapter-title">{chapterTitle}</h2>
+            {(chapter?.number === 4 || chapter?.number === 5) && <button type="button" className="ui-secondary-action"
+              disabled={disabled || dirty || interruptedSave} onClick={() => onCompareMatrix(chapter.number!)}>Compare with Matrix</button>}
+          </div>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</button></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word. Its report tools are available below.</p>}
           {chapter ? chapterContent(chapter) : <>

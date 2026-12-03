@@ -66,10 +66,15 @@ export type ReportPreparationRequest = { expected_revision: number } & (
   | { mode: 'update'; output_id: string }
 );
 
+export type ReportChangeField = {
+  id: string; label: string; current: string; proposed: string; default: boolean; requires?: string[];
+};
+export type ReportChange = ReportChangeField & { fields?: ReportChangeField[] };
+
 export type ReportPreparationPreview = {
   source_name: string;
   preview_sha256: string;
-  changes: { id: string; label: string; current: string; proposed: string; default: boolean }[];
+  changes: ReportChange[];
   warnings: string[];
 };
 

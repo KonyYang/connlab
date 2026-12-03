@@ -496,3 +496,36 @@ it('opens the formal review of the adopted version and requires its customer cop
   expect(screen.getByRole('button',{name:'Generate customer report'})).toBeTruthy();
   expect(api.startProjectCustomerReportJob).not.toHaveBeenCalled();
 });
+
+it('compares Matrix from the active chapter and requires a deliberate review of affected results', async () => {
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters:[
+    {id:'description',number:4,title:'4. Test description',blocks:[]},
+    {id:'methods',number:5,title:'5. Test methods',blocks:[]},
+  ]});
+  const value = {current:'Manual',proposed:'Matrix',default:true};
+  vi.mocked(authoring.previewReportPreparation).mockResolvedValue({source_name:'Draft',preview_sha256:'matrix',warnings:[],changes:[
+    {...value,id:'matrix:4',label:'4. Description'},
+    {...value,id:'matrix:5',label:'5. Methods',fields:[
+      {...value,id:'method',label:'Force method',requires:['matrix:force']},
+      {...value,id:'condition',label:'Force condition',default:false},
+    ]},
+    {...value,id:'matrix:force',label:'6. Force result'},
+  ]});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  await screen.findByRole('button',{name:'Compare with Matrix'});
+  fireEvent.change(screen.getByLabelText('Report section'),{target:{value:'methods'}});
+  fireEvent.click(screen.getByRole('button',{name:'Compare with Matrix'}));
+  const review = within(await screen.findByRole('dialog'));
+  expect(review.getByRole('checkbox',{name:'4. Description'})).toHaveProperty('checked',false);
+  expect(review.getByRole('checkbox',{name:'Force method'})).toHaveProperty('checked',true);
+  expect(review.getByRole('checkbox',{name:'Force condition'})).toHaveProperty('checked',false);
+  const apply = review.getByRole('button',{name:'Apply selected changes'});
+  expect(apply).toHaveProperty('disabled',true);
+  fireEvent.click(review.getByRole('checkbox',{name:'6. Force result'}));
+  expect(apply).toHaveProperty('disabled',true);
+  fireEvent.click(review.getByRole('checkbox',{name:'I reviewed the selected Chapter 6 changes'}));
+  fireEvent.click(apply);
+  await waitFor(() => expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',{
+    mode:'update',output_id:'W1',expected_revision:4,preview_sha256:'matrix',selected:['method','matrix:force'],
+  }));
+});

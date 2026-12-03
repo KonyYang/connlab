@@ -44,3 +44,8 @@
   .report-workspace-dialog:has(.report-change-review) { grid-template-rows: auto; }
   .report-change-review { overflow: visible; }
 }
+
+.report-chapter-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.report-change-group > label { display: block; padding-block: 12px 5px; font-weight: 600; }
+.report-change-footer p[role=alert] { color: var(--color-danger, #9e3028); max-height: 18vh; overflow: auto; }
+.report-change-footer > label { display: block; margin-block: 8px; }
