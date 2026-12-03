@@ -12,6 +12,7 @@ from lxml import etree
 
 from backend.infrastructure.office import test_report_document_gateway as gateway
 from backend.infrastructure.office.report_authoring.chapters import _heading
+from .matrix_fields import details, normalized, protected, change_text, editable
 
 
 GROUP = re.compile(r"(?:\d+(?:\.\d+)*[.)]?\s+)?Group\s+(.+?)\s+Test Results", re.I)
@@ -92,17 +93,30 @@ class _Plan:
         self.selected = selected
         self.invalidated = []
         self.method_dependencies = {}
+        self.field_items = {}
+        self.issues = []
         self.changes = []
         self.warnings = []
+
+    def issue(self, chapter, message, group=None, token=None):
+        issue = dict(chapter=chapter, message=message)
+        if group is not None:
+            issue["group_label"] = group
+        if token is not None:
+            issue["step_token"] = token
+        self.issues.append(issue)
+        self.warnings.append(message)
 
     def invalidate(self, group, token):
         self.invalidated.append({"group_label": group, "step_token": token})
 
-    def choose(self, key, label, current, proposed, default=True):
+    def choose(self, key, label, current, proposed, default=True, **metadata):
         ident = "matrix:" + key
-        self.changes.append(dict(id=ident, label=label, current=current, proposed=proposed, default=default))
+        self.changes.append(dict(id=ident, label=label, current=current, proposed=proposed, default=default, **metadata))
         apply = self.selected is not None and ident in self.selected
-        if not default and not apply:
+        all_fields = metadata.get("fields") and self.selected and all(
+            field["id"] in self.selected for field in metadata["fields"])
+        if not default and not apply and not all_fields:
             self.warnings.append(f"{label}. Check this difference against the confirmed Matrix.")
         return apply
 
@@ -168,7 +182,7 @@ def _retain_summary_content(number, current, proposed):
 def _summary(plan, chapter, number, source, report):
     label = "4. Test description" if number == 4 else "5. Test methods and requirements"
     if not chapter:
-        plan.warnings.append(f"{label} has no unique heading. Check the Word outline.")
+        plan.issue(number, f"{label} has no unique heading. Check the Word outline.")
         return None
     tables = [node for node in chapter if node.tag == TABLE]
     if number == 4:
@@ -176,7 +190,7 @@ def _summary(plan, chapter, number, source, report):
     else:
         candidates = [node for node in tables if _headers(node) == tuple(map(_key, gateway._METHOD_HEADERS))]
     if len(candidates) > 1 or (not candidates and (tables or any(n.xpath(".//w:tbl") for n in chapter))):
-        plan.warnings.append(f"{label} has an unfamiliar table layout. Match the table in Word.")
+        plan.issue(number, f"{label} has an unfamiliar table layout. Match the table in Word.")
         return None
 
     current = candidates[0] if candidates else None
@@ -187,13 +201,27 @@ def _summary(plan, chapter, number, source, report):
     else:
         gateway._fill_method_table(table, report)
     if current is None:
-        if plan.choose(str(number), label, "", _display(_rows(new))):
+        if plan.choose(str(number), label + " (insert whole table)", "", _display(_rows(new)), blocking=True):
             _insert_end(chapter, [new])
-    elif _rows(current) != _rows(new):
-        safe = _retain_summary_content(number, current, new)
-        if plan.choose(str(number), label, _display(_rows(current)), _display(_rows(new)), safe):
-            current.getparent().replace(current, new)
-    return current
+        return None
+    before, after = _rows(current), _rows(new)
+    if before == after:
+        return current
+    original = deepcopy(current)
+    fields = details(plan, number, current, new, before, after)
+    if fields is not None:
+        if fields:
+            plan.choose(str(number), label, _display(before), _display(after), False, fields=fields,
+                        blocking=any(f["blocking"] for f in fields))
+        return original
+    if protected(current):
+        plan.issue(number, f"{label} needs a new layout but contains embedded Word content. Update it in Word.")
+        return original
+    safe = _retain_summary_content(number, current, new)
+    if plan.choose(str(number), label + " (structure changed, replace whole table)",
+                   _display(before), _display(after), safe, blocking=True):
+        current.getparent().replace(current, new)
+    return original
 
 
 def _fresh_result(anchors, group):
@@ -207,15 +235,13 @@ def _fresh_result(anchors, group):
     return heading, table
 
 
-def _result_groups(chapter, desired, plan):
+def _result_groups(chapter, plan):
     """Bind only unique, supported Group tables. Ambiguous locations must stay visible."""
     positions = [(index, _key(match[1])) for index, node in enumerate(chapter)
                  if (match := _group_heading(node))]
-    single = not positions and len(desired) == 1
-    if single:
-        positions = [(0, next(iter(desired)))]
-    if not positions and any(node.tag == TABLE or node.xpath(".//w:tbl") for node in chapter):
-        plan.warnings.append("6. Test results has tables without group labels. Identify each Group in Word.")
+    prefix = chapter[:positions[0][0]] if positions else chapter
+    if any(node.tag == TABLE or node.xpath(".//w:tbl") for node in prefix):
+        plan.issue(6, "6. Test results has tables without group labels. Identify each Group in Word.")
         return None
     groups = {}
     for pos, (index, key) in enumerate(positions):
@@ -223,16 +249,16 @@ def _result_groups(chapter, desired, plan):
         blocks = chapter[index + 1:end]
         tables = [node for node in blocks if node.tag == TABLE]
         matching = [node for node in tables if _headers(node) == tuple(map(_key, gateway._RESULT_HEADERS))]
-        if single and not tables and not any(node.xpath(".//w:tbl") for node in blocks):
-            continue
-        if key in groups or len(matching) != 1 or any(len(row.tc_lst) != 6 for row in matching[0].tr_lst):
-            plan.warnings.append(f"Group {key} has repeated or unfamiliar result tables. Review the layout in Word.")
+        if (key in groups or len(matching) != 1
+                or any(len(row.tc_lst) != 6 for row in matching[0].tr_lst)
+                or matching[0].xpath("./w:tr/w:tc/w:tcPr/w:vMerge|./w:tr/w:tc/w:tcPr/w:gridSpan[@w:val!='1']")):
+            plan.issue(6, f"Group {key} has repeated or unfamiliar result tables. Review the layout in Word.", key)
             groups[key] = None
             continue
         table = matching[0]
         extra = any(node is not table and (node.tag != PARAGRAPH or text(node).strip()
                     or node.xpath(".//w:drawing | .//w:pict | .//w:sectPr")) for node in blocks)
-        groups[key] = (None if single else chapter[index], table, extra)
+        groups[key] = (chapter[index], table, extra)
     return groups
 
 
@@ -241,16 +267,19 @@ def _compatible_methods(table, report):
     if table is not None:
         for row in _rows(table)[1:]:
             if len(row) >= 3:
-                methods.setdefault(_key(row[0]), set()).add(row[1:3])
+                methods.setdefault(_key(row[0]), set()).add(tuple(map(normalized, row[1:3])))
     proposed = {}
     for group in report.groups:
         for step in group.steps:
-            proposed.setdefault(_key(step.test_item), set()).add((step.method, step.condition))
+            proposed.setdefault(_key(step.test_item), set()).add((normalized(step.method), normalized(step.condition)))
     # Chapter 5 does not identify which Group used each alternative. When those
     # alternatives change, even a surviving method cannot prove a row is unchanged.
     for item, previous in methods.items():
         if len(previous) > 1 and previous != proposed.get(item):
             methods[item] = set()
+    if table is not None:
+        for item in proposed:
+            methods.setdefault(item, set())
     return methods
 
 
@@ -263,7 +292,7 @@ def _sync_rows(plan, key, current, fresh, group, methods):
     new_order = [_key(row[0]) for row in new]
     if any(not token or count > 1 for seq in (old_order, new_order)
            for token, count in Counter(seq).items()):
-        plan.warnings.append(f"{label} has empty or repeated step numbers. Resolve the row identities in Word.")
+        plan.issue(6, f"{label} has empty or repeated step numbers. Resolve the row identities in Word.", group_label)
         return
 
     rows = dict(zip(old_order, current.tr_lst[1:]))
@@ -272,8 +301,9 @@ def _sync_rows(plan, key, current, fresh, group, methods):
         ident = key + ":" + quote(token, safe="")
         location = f"{label} / Step {values[0]}"
         proposed = _display([values])
+        scope = dict(group_label=group_label, step_token=values[0])
         if token not in rows:
-            if plan.choose(ident, location, "", proposed):
+            if plan.choose(ident, location, "", proposed, blocking=True, invalidates_results=True, **scope):
                 plan.invalidate(group_label, values[0])
                 following = next((rows[t] for t in new_order[index + 1:] if t in rows), None)
                 if following is None:
@@ -285,18 +315,39 @@ def _sync_rows(plan, key, current, fresh, group, methods):
         before = previous[token]
         step = group.steps[index]
         previous_methods = methods.get(_key(step.test_item))
-        method_changed = previous_methods is not None and (step.method, step.condition) not in previous_methods
-        compatible = _key(before[1]) == _key(values[1]) and before[2] == values[2] and not method_changed
-        if compatible:
-            if before[3] != values[3] and plan.choose(ident, location + " description", before[3], values[3], False):
-                old_cell = rows[token].tc_lst[3]
-                rows[token].replace(old_cell, target.tc_lst[3])
+        method_changed = previous_methods is not None and (
+            normalized(step.method), normalized(step.condition)) not in previous_methods
+        identity_changed = _key(before[1]) != _key(values[1])
+        requirement_changed = normalized(before[2]) != normalized(values[2])
+        if not (identity_changed or requirement_changed or method_changed):
+            for column, name in ((2, "requirement formatting"), (3, "description")):
+                if before[column] == values[column]:
+                    continue
+                cell = rows[token].tc_lst[column]
+                if not editable(cell):
+                    plan.issue(6, f"{location} {name} contains structured content. Review it in Word.",
+                               group_label, values[0])
+                    continue
+                field_id = ident if column == 3 else ident + ":format"
+                if plan.choose(field_id, location + " " + name, before[column], values[column], False,
+                               blocking=False, invalidates_results=False, **scope):
+                    change_text(cell, values[column])
             continue
+        if protected(rows[token]):
+            plan.issue(6, f"{location} contains embedded or protected content. Review the row in Word.",
+                       group_label, values[0])
+            continue
+        reasons = []
         if method_changed:
-            plan.method_dependencies["matrix:" + ident] = location
-        reason = "method changed" if method_changed else "test or requirement changed"
+            reasons.append("method changed")
+        if identity_changed or requirement_changed:
+            reasons.append("test or requirement changed")
+        plan.method_dependencies["matrix:" + ident] = (
+            location, _key(step.test_item), method_changed, requirement_changed, identity_changed)
+        reason = ", ".join(reasons)
         if plan.choose(ident, f"{location} ({reason}, replace row and clear results)",
-                       _display([before]), proposed, False):
+                       _display([before]), proposed, False, blocking=identity_changed or requirement_changed,
+                       invalidates_results=True, **scope):
             plan.invalidate(group_label, before[0])
             current.replace(rows[token], target)
             rows[token] = target
@@ -304,14 +355,20 @@ def _sync_rows(plan, key, current, fresh, group, methods):
     for token in old_order:
         if token in new_order:
             continue
+        if protected(rows[token]):
+            plan.issue(6, f"{label} / Step {previous[token][0]} contains supporting content. Review it in Word.",
+                       group_label, previous[token][0])
+            continue
         if plan.choose(key + ":" + quote(token, safe=""), f"{label} / Step {previous[token][0]} removed",
-                       _display([previous[token]]), "Remove row and its results", False):
+                       _display([previous[token]]), "Remove row and its results", False, blocking=True,
+                       invalidates_results=True, group_label=group_label, step_token=previous[token][0]):
             plan.invalidate(group_label, previous[token][0])
             current.remove(rows.pop(token))
 
     common = set(old_order) & set(new_order)
     if [t for t in old_order if t in common] != [t for t in new_order if t in common]:
-        if plan.choose(key + ":step-order", label + " step order", ", ".join(old_order), ", ".join(new_order)):
+        if plan.choose(key + ":step-order", label + " step order", ", ".join(old_order), ", ".join(new_order),
+                       group_label=group_label, blocking=False, invalidates_results=False):
             for token in new_order:
                 if token in rows:
                     current.append(rows[token])
@@ -325,7 +382,8 @@ def _group_order(plan, previous, desired, existing):
     if any(block is None or block[0] is None or block[2] for block in existing.values()):
         plan.warnings.append("6. Group order changed. Move the groups with their supporting content in Word.")
         return
-    if not plan.choose("6:order", "6. Group order", ", ".join(common), ", ".join(expected)):
+    if not plan.choose("6:order", "6. Group order", ", ".join(common), ", ".join(expected),
+                       blocking=False, invalidates_results=False):
         return
     # Leave paragraph spacing and page boundaries in place. Move each heading with its table.
     pairs = [existing[key][:2] for key in desired if key in existing]
@@ -342,13 +400,13 @@ def _group_order(plan, previous, desired, existing):
 
 def _sync_results(plan, chapter, anchors, report, methods):
     if not chapter:
-        plan.warnings.append("6. Test results has no unique heading. Check the Word outline.")
+        plan.issue(6, "6. Test results has no unique heading. Check the Word outline.")
         return
     desired = {_key(gateway._test_sequence_group_label(g.group_label)): g for g in report.groups}
     if not all(desired) or len(desired) != len(report.groups):
-        plan.warnings.append("6. Test results has repeated Matrix group labels. Check the confirmed Matrix.")
+        plan.issue(6, "6. Test results has repeated Matrix group labels. Check the confirmed Matrix.")
         return
-    existing = _result_groups(chapter, desired, plan)
+    existing = _result_groups(chapter, plan)
     if existing is None:
         return
     previous = list(existing)
@@ -356,7 +414,7 @@ def _sync_results(plan, chapter, anchors, report, methods):
     for index, (key, group) in enumerate(desired.items()):
         tokens = [_key(step.raw_token) for step in group.steps]
         if not all(tokens) or len(set(tokens)) != len(tokens):
-            plan.warnings.append(f"Group {key} has repeated or empty Matrix steps. Review the confirmed Matrix.")
+            plan.issue(6, f"Group {key} has repeated or empty Matrix steps. Review the confirmed Matrix.", key)
             continue
         heading, fresh = _fresh_result(anchors, group)
         ident = "6:group:" + quote(key, safe="")
@@ -364,7 +422,8 @@ def _sync_results(plan, chapter, anchors, report, methods):
             if existing[key]:
                 _sync_rows(plan, ident, existing[key][1], fresh, group, methods)
             continue
-        if plan.choose(ident, text(heading), "", _display(_rows(fresh))):
+        if plan.choose(ident, text(heading), "", _display(_rows(fresh)), blocking=True,
+                       invalidates_results=True, group_label=gateway._test_sequence_group_label(group.group_label)):
             for row in _rows(fresh)[1:]:
                 plan.invalidate(key, row[0])
             following = next((existing[k][0] for k in order[index + 1:] if existing.get(k)), None)
@@ -380,40 +439,87 @@ def _sync_results(plan, chapter, anchors, report, methods):
         if key in desired or not block:
             continue
         heading, table, extra = block
-        if extra:
-            plan.warnings.append(f"Group {key} was removed and has supporting content. Review the whole group in Word.")
+        if extra or protected(table) or protected(heading):
+            plan.issue(6, f"Group {key} was removed and has supporting content. Review the whole group in Word.", key)
             continue
         if plan.choose("6:group:" + quote(key, safe=""), f"Group {key} removed", _display(_rows(table)),
-                       "Remove group and its results", False):
+                       "Remove group and its results", False, blocking=True, invalidates_results=True,
+                       group_label=key):
             for row in _rows(table)[1:]:
                 plan.invalidate(key, row[0])
             heading.getparent().remove(heading)
             table.getparent().remove(table)
 
 
-def _check_method_selection(chapters, anchors, report, selected):
-    # Once chapter 5 changes, the old method is no longer available for the next comparison.
-    # Use the same read-only plan as preview before mutating any chapter.
-    preview = _Plan(None)
-    methods = _summary(preview, chapters.get(5), 5, anchors.method_table, report)
-    if methods is None or not preview.changes:
+def _dependencies(plan, report, selected):
+    summary = next((c for c in plan.changes if c["id"] == "matrix:5"), None)
+    if summary is None or not summary["current"]:
         return
-    _sync_results(preview, chapters.get(6), anchors, report, _compatible_methods(methods, report))
-    missing = [label for key, label in preview.method_dependencies.items() if key not in selected]
+    fields = summary.get("fields", [])
+    affected = set()
+    for field in fields:
+        item, column = plan.field_items[field["id"]]
+        required = [key for key, (_, name, method, requirement, identity) in plan.method_dependencies.items()
+                    if item == name and (identity or (method if column in (1, 2) else requirement))]
+        if required:
+            field["requires"] = required
+            affected.update(required)
+    if not fields:
+        affected.update(plan.method_dependencies)
+    required = [key for key in plan.method_dependencies if key in affected]
+    if required:
+        summary["requires"] = required
+        summary["default"] = False
+        locations = [plan.method_dependencies[key][0] for key in required]
+        summary["label"] += " (also replace " + ", ".join(locations) + ")"
+    if not selected:
+        return
+    whole = summary["id"] in selected
+    chosen = [field for field in fields if whole or field["id"] in selected]
+    if not whole and not chosen:
+        return
+    needs = required if whole else [key for f in chosen for key in f.get("requires", [])]
+    missing = [plan.method_dependencies[k][0] for k in dict.fromkeys(needs) if k not in selected]
     if missing:
         raise ValueError(
-            "The new Chapter 5 method affects " + ", ".join(missing)
-            + ". Keep the existing Chapter 5 methods or also select these Chapter 6 rows "
+            "The Chapter 5 change affects " + ", ".join(missing)
+            + ". Keep the existing Chapter 5 text or also select these Chapter 6 rows "
               "to replace them and clear their previous results."
         )
+    items = {plan.field_items[f["id"]][0] for f in chosen}
+    for issue in plan.issues:
+        if issue["chapter"] != 6:
+            continue
+        if items and issue.get("group_label"):
+            relevant = any(
+                _key(gateway._test_sequence_group_label(group.group_label)) == _key(issue["group_label"])
+                and _key(step.test_item) in items
+                and ("step_token" not in issue or _key(step.raw_token) == _key(issue["step_token"]))
+                for group in report.groups for step in group.steps
+            )
+            if not relevant:
+                continue
+        raise ValueError("Check the affected Chapter 6 rows before changing Chapter 5. " + issue["message"])
 
 
-def sync_matrix(document, template, report, selected=None, *, initial=False, invalidated_steps=None):
+def _compare(chapters, anchors, report, selected):
+    plan = _Plan(selected)
+    _summary(plan, chapters.get(4), 4, anchors.description_table, report)
+    methods = _summary(plan, chapters.get(5), 5, anchors.method_table, report)
+    _sync_results(plan, chapters.get(6), anchors, report, _compatible_methods(methods, report))
+    return plan
+
+
+def sync_matrix(document, template, report, selected=None, *, initial=False, invalidated_steps=None,
+                blocking_issues=None):
     """Return selectable changes and outstanding reviews. Preview leaves both inputs intact."""
     if template is None:
         if initial:
             raise ValueError("Select the approved E-3707_H template before creating a working copy.")
-        return [], ["Chapters 4–6 need the approved E-3707_H template to synchronize the Matrix."]
+        warning = "Chapters 4–6 need the approved E-3707_H template to synchronize the Matrix."
+        if blocking_issues is not None:
+            blocking_issues.append(dict(chapter=6, message=warning))
+        return [], [warning]
     # Preview cleans a detached copy of the skeleton so its differences match apply.
     body = document.element.body
     try:
@@ -421,25 +527,25 @@ def sync_matrix(document, template, report, selected=None, *, initial=False, inv
     except ValueError as exc:
         if initial:
             raise
-        return [], [f"Chapters 4–6 need a compatible approved template. {exc}"]
+        warning = f"Chapters 4–6 need a compatible approved template. {exc}"
+        if blocking_issues is not None:
+            blocking_issues.append(dict(chapter=6, message=warning))
+        return [], [warning]
     if initial:
         if selected is None:
             body = deepcopy(body)
         _placeholder(body, anchors)
     if not report.groups:
         return [], []
-    plan = _Plan(selected)
     chapters = _chapters(body)
-    if not initial and selected and "matrix:5" in selected:
-        _check_method_selection(chapters, anchors, report, selected)
-    _summary(plan, chapters.get(4), 4, anchors.description_table, report)
-    methods = _summary(plan, chapters.get(5), 5, anchors.method_table, report)
-    _sync_results(plan, chapters.get(6), anchors, report, _compatible_methods(methods, report))
-    if plan.method_dependencies:
-        for change in plan.changes:
-            if change["id"] == "matrix:5":
-                change["default"] = False
-                change["label"] += " (also replace " + ", ".join(plan.method_dependencies.values()) + ")"
+    # Validate dependencies against the previous methods before editing any XML.
+    preview = _compare(chapters, anchors, report, None)
+    _dependencies(preview, report, selected)
+    if blocking_issues is not None:
+        blocking_issues.extend(preview.issues)
+    if selected is None:
+        return preview.changes, preview.warnings
+    plan = _compare(chapters, anchors, report, selected)
     if plan.invalidated and not initial:
         from backend.application.report_authoring.matrix_evidence import word_step
         from backend.infrastructure.office.report_authoring.force_document import retire_force_links
@@ -447,4 +553,4 @@ def sync_matrix(document, template, report, selected=None, *, initial=False, inv
         retire_force_links(document, {word_step(row["group_label"], row["step_token"]) for row in plan.invalidated})
         if invalidated_steps is not None:
             invalidated_steps.extend(plan.invalidated)
-    return plan.changes, plan.warnings
+    return preview.changes, plan.warnings
