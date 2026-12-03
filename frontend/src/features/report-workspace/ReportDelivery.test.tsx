@@ -128,3 +128,30 @@ it('locates mandatory fixes and records only equivalent wording with all reasons
   });
   expect(screen.queryByRole('button',{name:'Save reviewed reports to project folder'})).toBeNull();
 });
+
+it('records the exact interim scope before customer generation and directs conclusion changes to Chapter 2', async () => {
+  const step = {group_id:'g',group_label:'A',row_id:'r',step_token:'2',test_item:'Force'};
+  const preview:api.ReportDeliveryPreview = {can_save:false,operation:null,preview_sha256:null,
+    issues:[{code:'conclusion_scope_changed',message:'Recheck conclusions for this scope.'}],
+    consistency:{sha256:'interim',items:[{id:'condition',chapter:5,label:'Condition',current:'Room',
+      proposed:'Ambient',reason:'',blocking:false}]}};
+  vi.mocked(api.getReportDelivery).mockResolvedValue({...preview,consistency:null});
+  vi.mocked(api.previewInterimDelivery).mockResolvedValue(preview);
+  vi.mocked(api.reviewReportConsistency).mockResolvedValue({...state,revision:8});
+  const open = vi.fn();
+  render(<ReportDelivery consistencyOnly state={{...state,customer_outputs:[],context:{matrix_id:'M',dl_number:'DL',steps:[step]}}}
+    projectId="P1" disabled={false} onChanged={vi.fn()} chapterLinks={new Map([[2,open]])} />);
+  fireEvent.change(screen.getByLabelText('Report type'),{target:{value:'interim'}});
+  fireEvent.click(screen.getByLabelText('Group A'));
+  await screen.findByText('Recheck conclusions for this scope.');
+  fireEvent.click(screen.getByRole('button',{name:'Review Chapter 2 conclusions'}));
+  expect(open).toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Reason for keeping Condition'),{target:{value:'Same controlled room'}});
+  fireEvent.click(screen.getByLabelText(/I confirm the retained wording is equivalent/));
+  fireEvent.click(screen.getByRole('button',{name:'Record consistency review'}));
+  await waitFor(() => expect(api.reviewReportConsistency).toHaveBeenLastCalledWith('P1',{
+    expected_revision:7,output_id:'internal',output_sha256:'a'.repeat(64),consistency_sha256:'interim',
+    delivery_scope:{matrix_id:'M',steps:[{group_id:'g',row_id:'r',step_token:'2'}],conclusions_checked:false},
+    decisions:[{id:'condition',reason:'Same controlled room'}],
+  }));
+});

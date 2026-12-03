@@ -103,7 +103,7 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
   const chosen = groups.flatMap(fields).filter(item => selected.has(item.id));
   const required = new Set(chosen.flatMap(item => item.requires ?? []));
   const missing = [...required].filter(id => !selected.has(id));
-  const affectsResults = updating && chosen.some(item => results(item.id) && groups.some(group => group.id === item.id));
+  const affectsResults = updating && groups.some(group => results(group.id) && fields(group).some(item => selected.has(item.id)));
   function toggle(ids:string[],checked:boolean) {
     setReviewed(false);
     setSelected(previous => {

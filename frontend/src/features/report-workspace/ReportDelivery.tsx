@@ -106,6 +106,8 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     Refresh save checks</button>;
   if (consistencyOnly) return <section className="report-delivery" aria-label="Check chapter consistency">
     {picker}
+    {preview?.issues.filter(issue => issue.code === 'conclusion_scope_changed').map(issue =>
+      <p key={issue.code}>{issue.message}</p>)}
     {!preview && !error && (!scope || !!scope.steps.length) && <p role="status">Checking chapters…</p>}
     {consistency}
     {preview && !review && <p>Chapter comparison unavailable for this report. Check the current Word file and refresh.</p>}

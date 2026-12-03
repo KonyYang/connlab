@@ -18,7 +18,8 @@ export function ReportCustomerCopy(props: Props) {
   const { projectId, state, disabled, onChanged, beginOperation } = props;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [inspect,setInspect] = useState(false);
+  const [checks,setChecks] = useState<'unread'|'open'|'hidden'>('unread');
+  const inspect = checks === 'open';
   const [editingReview, setEditingReview] = useState(false);
   const epoch = useRef(0);
   const output = state.outputs.at(-1);
@@ -67,8 +68,8 @@ export function ReportCustomerCopy(props: Props) {
   const reviewContextChanged = customer?.audit?.issues.some(issue => issue.code === 'review_context_changed') ?? false;
   const earlyReview = <>
     <button type="button" className="report-editor-link" disabled={disabled || busy} aria-expanded={inspect}
-      onClick={() => setInspect(value => !value)}>{inspect ? 'Hide chapter checks' : 'Check chapter consistency'}</button>
-    <div hidden={!inspect}>{inspect && <ReportDelivery {...props} disabled={disabled || busy} consistencyOnly />}</div>
+      onClick={() => setChecks(inspect ? 'hidden' : 'open')}>{inspect ? 'Hide chapter checks' : 'Check chapter consistency'}</button>
+    <div hidden={!inspect}>{checks !== 'unread' && <ReportDelivery {...props} disabled={disabled || busy} consistencyOnly />}</div>
   </>;
   if (!customer) return <div>
     {earlyReview}
