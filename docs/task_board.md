@@ -1121,7 +1121,37 @@
       "closed_at": "2026-12-02T13:10:37.503387Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_WORKSPACE_REFACTOR_20261203": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-workspace-refactor-20261203",
+      "branch": "codex/report-workspace-refactor-20261203",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_WORKSPACE_REFACTOR_20261203",
+        "summary": "Complete the accepted ConnLab report workspace refactor and 0. Header editing flow",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Report authoring/workspace refactor, report delivery and Word 0. Header editing",
+        "scope_paths": [
+          "backend",
+          "frontend/src/api",
+          "frontend/src/features/report-workspace",
+          "tests/integration",
+          "tests/unit",
+          "docs/architecture"
+        ],
+        "risk_reasons": [],
+        "activation_head": "791b2fa84d084728bd5807c489fa016edd3c2525",
+        "started_at": "2026-12-03T00:42:02.541872Z",
+        "updated_at": "2026-12-03T00:42:02.541872Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
