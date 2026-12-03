@@ -1133,7 +1133,7 @@
   "tasks": {
     "TASK_REPORT_STARTUP_20261203": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-start-final-20261203",
       "branch": "codex/report-start-final-20261203",
       "resources": [],
@@ -1161,105 +1161,17 @@
         ],
         "activation_head": "da5ebf6e46d5379019f58db3e7c1569ad69ad22c",
         "started_at": "2026-12-03T09:12:37.470972Z",
-        "updated_at": "2026-12-03T09:19:16.566592Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-03T09:25:48.178067Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_STARTUP_20261203",
-          "subject": "24b7de79a8231945e8d5ef898b9f5eb8e6821f3d",
-          "summary": "Reviewed Word startup from registration, safe historical reuse, same-project continuation and incremental project/Matrix updates. See docs/architecture/ConnLab_Report_Startup.md. Await user acceptance.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/report_authoring_schemas.py",
-            "backend/api/report_information_dependencies.py",
-            "backend/api/routes_report_authoring.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/document_review.py",
-            "backend/application/report_authoring/force_adoption.py",
-            "backend/application/report_authoring/llcr_projection.py",
-            "backend/application/report_authoring/matrix_evidence.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/word_verdicts.py",
-            "backend/application/test_report_draft_service.py",
-            "backend/infrastructure/files/report_authoring_assets.py",
-            "backend/infrastructure/office/report_authoring/force_document.py",
-            "backend/infrastructure/office/report_authoring/historical_layout.py",
-            "backend/infrastructure/office/report_authoring/matrix_sync.py",
-            "backend/infrastructure/office/report_authoring/project_word.py",
-            "backend/infrastructure/office/report_authoring/project_word_fields.py",
-            "docs/architecture/ConnLab_Report_Startup.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/ReportAuthoringPanel.test.tsx",
-            "frontend/src/features/report-workspace/ReportAuthoringPanel.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportDialog.tsx",
-            "frontend/src/features/report-workspace/ReportDocumentReview.tsx",
-            "frontend/src/features/report-workspace/ReportPreparation.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/reportPreparation.css",
-            "frontend/src/features/report-workspace/useReportPreparation.ts",
-            "tests/integration/test_report_batch_llcr_api.py",
-            "tests/integration/test_report_project_information.py",
-            "tests/unit/report_authoring/test_matrix_evidence.py",
-            "tests/unit/report_authoring/test_project_word.py",
-            "tests/unit/test_report_matrix_sync.py"
-          ],
-          "validation": [
-            {
-              "name": "Project Python 3.11.9 report and boundary tests",
-              "status": "passed",
-              "evidence": "562 passed, 3 skipped (symlink permission and two optional real samples). System Python 3.13 inventory timestamp mismatch also reproduced on baseline."
-            },
-            {
-              "name": "Report frontend and production build",
-              "status": "passed",
-              "evidence": "182 passed, TypeScript and Vite build passed. Includes stale Conclusions evidence replacement."
-            },
-            {
-              "name": "Isolated browser and DOCX checks",
-              "status": "passed",
-              "evidence": "Four synthetic projects, three entry paths, early Purpose, selective updates, narrow screen, retained original and exclusion of historical results. No real business report used. Local evidence tmp/report-lifecycle-browser-20261203/final-verification.txt."
-            },
-            {
-              "name": "Integration preflight",
-              "status": "passed",
-              "evidence": "Exact product tree 0074779b matches validation. Clean branch and primary, diff check passed."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "24b7de79a8231945e8d5ef898b9f5eb8e6821f3d",
-            "primary_before": "e269bf1ee9ee1fa16e2aa83568419bbcc88ae4f9",
-            "integrated_head": "5e758789a10580f4677af9094042622abc012c33",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "用户要求用资料库真实报告验收，发现历史 Purpose 产品名称大小写差异导致旧产品残留，继续修复并复验。",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
