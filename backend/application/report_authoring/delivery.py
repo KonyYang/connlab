@@ -12,6 +12,7 @@ from lxml.etree import XMLSyntaxError
 from .delivery_scope import resolve_delivery_scope, step_key
 from .chapters import conclusion_status
 from .project_information import last_sync
+from .photo_evidence import photo_dependencies
 from backend.infrastructure.office.report_authoring.interim_scope import interim_word_issues
 from backend.infrastructure.office.office_protected_document_gateway import OfficeProtectedDocumentError
 
@@ -159,7 +160,9 @@ class ReportDelivery:
         if selection:
             issues.extend(self._word_scope_issues(project_id, output, customer, coverage, scope))
         used_sources = {item.source_id for item in state.mappings}
-        for ancestor in service.document_review._ancestors(state, output):
+        ancestors = list(service.document_review._ancestors(state, output))
+        used_sources.update(photo_dependencies(ancestors))
+        for ancestor in ancestors:
             if ancestor['operation'] == 'prepare_base':
                 origin = ancestor.get('evidence', {}).get('project_information', {})
                 if origin.get('mode') == 'similar':
@@ -172,7 +175,6 @@ class ReportDelivery:
                 else:
                     used_sources.add(state.base_source_id)
             used_sources.update(item['source_id'] for item in ancestor.get('region_decisions', []))
-            used_sources.update(item['source_id'] for item in ancestor.get('evidence', {}).get('assignments', []))
         for result_id in service.active_result_ids(state):
             try:
                 result = service._confirmed_result(state, context, result_id)

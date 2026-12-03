@@ -11,6 +11,7 @@ from backend.api.dependencies import get_report_authoring_service
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.api.routes_report_authoring import _error, _state
 from backend.application.report_authoring.chapters import directory, save_chapter
+from backend.application.report_authoring.sample_photos import MAX_BATCH_BYTES, MAX_PHOTO_BYTES
 from backend.infrastructure.files.report_authoring_assets import inspect_upload
 from backend.infrastructure.files.report_chapter_patterns import ChapterPatterns, candidates
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
@@ -75,6 +76,24 @@ class ChapterWrite(BaseModel):
     review: ConclusionReview | None = None
 
 
+class SamplePhoto(BaseModel):
+    target_id: str = Field(min_length=1, max_length=200)
+    source_id: str | None = Field(default=None, min_length=1, max_length=100)
+    file_index: int | None = Field(default=None, ge=0)
+    caption: str = Field(default='', max_length=500)
+    group_caption: str = Field(default='', max_length=500)
+
+    @model_validator(mode='after')
+    def one_source(self):
+        if (self.source_id is None) == (self.file_index is None):
+            raise ValueError('Choose one image source per photo.')
+        return self
+
+
+class SampleWrite(ChapterWrite):
+    photos: list[SamplePhoto] = Field(min_length=1, max_length=40)
+
+
 class Pattern(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     conditions: str = Field(default='', max_length=2000)
@@ -107,6 +126,27 @@ def read_chapters(project_id: str, output_id: str, expected_revision: int,
 def write_chapter(project_id: str, output_id: str, request: ChapterWrite, service=Depends(get_report_authoring_service)):
     try:
         save_chapter(service, project_id, output_id, request.model_dump())
+        return _state(service, project_id)
+    except (LookupError, ValueError, OSError, RuntimeError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/outputs/{output_id}/chapters/samples', dependencies=write)
+def write_samples(project_id: str, output_id: str, request: str = Form(...),
+                  files: list[UploadFile] = File(default=[]), service=Depends(get_report_authoring_service)):
+    try:
+        change = SampleWrite.model_validate_json(request)
+        if change.review is not None or len(files) > len(change.photos):
+            raise ValueError('Submit only sample edits and their selected images.')
+        uploads = []
+        remaining = MAX_BATCH_BYTES
+        for file in files:
+            content = file.file.read(min(MAX_PHOTO_BYTES, remaining) + 1)
+            if len(content) > min(MAX_PHOTO_BYTES, remaining):
+                raise ValueError('Use photos up to 20 MB each and 50 MB in total.')
+            remaining -= len(content)
+            uploads.append((file.filename or '', content))
+        save_chapter(service, project_id, output_id, change.model_dump(), files=uploads)
         return _state(service, project_id)
     except (LookupError, ValueError, OSError, RuntimeError) as exc:
         raise _error(exc) from exc

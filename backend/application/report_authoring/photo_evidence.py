@@ -1,0 +1,25 @@
+"""Follow physical photographs when inserting sample pictures renumbers Word slots."""
+
+
+def active_photos(ancestors):
+    """Return the last assignment, exact slot snapshot and optional Matrix binding."""
+    active = {}
+    for output in reversed(list(ancestors)):
+        evidence = output.get('evidence', {})
+        if 'photo_slot_remap' in evidence:
+            moved = {}
+            for old, new in evidence['photo_slot_remap'].items():
+                if old in active:
+                    assignment, slot, matrix = active[old]
+                    moved[new] = (assignment, {**slot, 'slot_id': new} if slot else None, matrix)
+            active = moved
+        slots = {slot['slot_id']: slot for slot in evidence.get('applied_photo_slots', [])}
+        matrix = (evidence.get('photo_plan') or {}).get('matrix_id')
+        for assignment in evidence.get('assignments', []):
+            key = assignment['slot_id']
+            active[key] = (assignment, slots.get(key), matrix)
+    return active
+
+
+def photo_dependencies(ancestors):
+    return {assignment['source_id'] for assignment, _, _ in active_photos(ancestors).values()}
