@@ -6,7 +6,7 @@ import { bindRuntime, invalidateRuntimeBinding } from '../../runtimeEnvironment'
 import { DeliveryHistory } from './DeliveryScope';
 import { ReportDelivery } from './ReportDelivery';
 
-vi.mock('../../api/reportAuthoringDelivery', () => ({ getReportDelivery: vi.fn(), confirmReportRetainedContent: vi.fn(),
+vi.mock('../../api/reportAuthoringDelivery', () => ({ getReportDelivery: vi.fn(), reviewReportConsistency: vi.fn(), confirmReportRetainedContent: vi.fn(),
   saveReviewedReports: vi.fn(), resumeReviewedReportSave: vi.fn(), previewInterimDelivery: vi.fn(), getReportDeliveryHistory: vi.fn() }));
 const state = { project_id: 'P1', revision: 7, sources: [], mappings: [], context: { steps: [] },
   outputs: [{ output_id: 'internal', file_name: 'Internal.docx', artifact: { sha256: 'a'.repeat(64) } }],
@@ -94,4 +94,37 @@ it('previews the exact interim steps and opens both recorded files independently
   expect((await screen.findByRole('link', { name: 'Interim Internal.docx' })).getAttribute('href')).toBe('/api/internal?connlab_instance=qa&connlab_environment=development');
   expect(screen.getByRole('link', { name: 'Interim Customer.docx' }).getAttribute('href')).toBe('/api/customer?connlab_instance=qa&connlab_environment=development');
   invalidateRuntimeBinding();
+});
+
+it('locates mandatory fixes and records only equivalent wording with all reasons after explicit confirmation', async () => {
+  const open = vi.fn(), changed = vi.fn();
+  const item = {chapter:5,current:'Word method',proposed:'Current method',reason:'',blocking:false};
+  vi.mocked(api.getReportDelivery).mockResolvedValue({can_save:false,issues:[{code:'report_consistency',message:'Check differences'}],
+    preview_sha256:null,operation:null,customer_output_id:'customer',consistency:{
+      sha256:'comparison',notices:['Check the custom table in Word.'],items:[
+        {...item,id:'required',chapter:6,label:'Missing result',blocking:true},
+        {...item,id:'method',label:'Test method'},
+        {...item,id:'limit',label:'Limit',reason:'Equivalent units'},
+      ],
+    }});
+  vi.mocked(api.reviewReportConsistency).mockRejectedValueOnce(new Error('Preview changed. Refresh checks.')).mockResolvedValue({...state,revision:8});
+  render(<ReportDelivery projectId="P1" state={state} disabled={false} onChanged={changed} chapterLinks={new Map([[6,open]])} />);
+  await screen.findByText('Check the custom table in Word.');
+  fireEvent.click(screen.getByRole('button',{name:'Open Chapter 6'}));
+  expect(open).toHaveBeenCalled();
+  expect(screen.queryByLabelText('Reason for keeping Missing result')).toBeNull();
+  const record = screen.getByRole('button',{name:'Record consistency review'});
+  fireEvent.change(screen.getByLabelText('Reason for keeping Test method'),{target:{value:'Same test, alternate name'}});
+  expect(record).toHaveProperty('disabled',true);
+  fireEvent.click(screen.getByLabelText(/I confirm the retained wording is equivalent/));
+  fireEvent.click(record);
+  await screen.findByText('Preview changed. Refresh checks.');
+  expect(changed).not.toHaveBeenCalled();
+  fireEvent.click(record);
+  await waitFor(() => expect(changed).toHaveBeenCalled());
+  expect(api.reviewReportConsistency).toHaveBeenLastCalledWith('P1',{
+    expected_revision:7,output_id:'internal',output_sha256:'a'.repeat(64),customer_output_id:'customer',
+    consistency_sha256:'comparison',decisions:[{id:'method',reason:'Same test, alternate name'},{id:'limit',reason:'Equivalent units'}],
+  });
+  expect(screen.queryByRole('button',{name:'Save reviewed reports to project folder'})).toBeNull();
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { downloadCustomerPart, downloadReportArtifact,
   type CustomerReportOutput, type ReportAuthoringState } from '../../api/reportAuthoring';
 import { CustomerDisclosureReview } from './CustomerDisclosureReview';
+import type { ChapterLinks } from './ConsistencyReview';
 import { ReportDelivery } from './ReportDelivery';
 import type { ReportIssueSection } from './ReportIssueActions';
 import './reportCustomerCopy.css';
@@ -9,6 +10,7 @@ import './reportCustomerCopy.css';
 type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; onChanged: (state: ReportAuthoringState) => void;
   beginOperation?: () => (() => void) | null;
+  chapterLinks?: ChapterLinks;
   onOpenSection?: (section: ReportIssueSection) => void;
 };
 
@@ -16,6 +18,7 @@ export function ReportCustomerCopy(props: Props) {
   const { projectId, state, disabled, onChanged, beginOperation } = props;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [inspect,setInspect] = useState(false);
   const [editingReview, setEditingReview] = useState(false);
   const epoch = useRef(0);
   const output = state.outputs.at(-1);
@@ -62,7 +65,13 @@ export function ReportCustomerCopy(props: Props) {
   if (!output) return null;
   const checked = customer?.status === 'package_checked' && customer.audit?.passed;
   const reviewContextChanged = customer?.audit?.issues.some(issue => issue.code === 'review_context_changed') ?? false;
+  const earlyReview = <>
+    <button type="button" className="report-editor-link" disabled={disabled || busy} aria-expanded={inspect}
+      onClick={() => setInspect(value => !value)}>{inspect ? 'Hide chapter checks' : 'Check chapter consistency'}</button>
+    <div hidden={!inspect}>{inspect && <ReportDelivery {...props} disabled={disabled || busy} consistencyOnly />}</div>
+  </>;
   if (!customer) return <div>
+    {earlyReview}
     <p>Generate a customer report from the current working copy before saving it to the project.</p>
     {previous && <button className="report-editor-link" type="button" disabled={disabled || busy}
       onClick={() => download(previous)}>Download previous customer copy</button>}
@@ -78,6 +87,8 @@ export function ReportCustomerCopy(props: Props) {
           <button className="report-editor-link" type="button" disabled={disabled || busy} onClick={() => setEditingReview(true)}>Review disclosure checks again</button>
         </ReportDelivery> :
         <>
+          {earlyReview}
+          {inspect && <p>Record chapter decisions before editing disclosure checks. Saving a decision refreshes this review.</p>}
           <CustomerDisclosureReview key={`${projectId}/${customer.output_id}/${state.revision}/${reviewContextChanged}`}
             projectId={projectId} revision={state.revision} internal={output} customer={customer}
             disabled={disabled || busy} check={update} downloadPart={part => download(customer, part)} onOpenSection={props.onOpenSection} />

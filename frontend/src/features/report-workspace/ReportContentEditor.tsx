@@ -203,6 +203,12 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
   }
   const options = chapters.map(item => ({id: item.id, ...chapterLabel(item.title)}));
   if (!firstBodyChapter) options.push(...dailySections.map(id => ({id, label: sections[id], name: sections[id], number: undefined})));
+  const chapterLinks = new Map<number,() => void>();
+  for (const item of chapters) {
+    if (item.number !== null && chapters.filter(other => other.number === item.number).length === 1) {
+      chapterLinks.set(item.number,() => { choose(item.id); setCustomer(false); });
+    }
+  }
   const chapterTitle = chapter && chapterLabel(chapter.title).label;
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
   const reviewAction = <button type="button" disabled={disabled || dirty}
@@ -235,7 +241,7 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
     {output.issues.length > 0 && <details className="report-editor-notes"><summary>Review notes ({output.issues.length})</summary>
       <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
     {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={disabled} onClick={() => setCustomer(false)}>Back to report content</button>
-      <ReportCustomerCopy {...props} onOpenSection={value => { choose(value); setCustomer(false); }} />{deliveryHistory}</div>
+      <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={value => { choose(value); setCustomer(false); }} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
       : <div className="report-editor-columns">
         <aside className="report-editor-sidebar">

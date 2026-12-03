@@ -1,0 +1,7 @@
+.consistency-review { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; overflow-wrap: anywhere; }
+.consistency-review :is(h4,p) { margin: 0; }
+.consistency-review header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.consistency-item { display: grid; gap: 8px; padding-block: 12px; border-bottom: 1px solid var(--color-border); }
+.consistency-values { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 12px; white-space: pre-wrap; }
+.consistency-item small { display: block; color: var(--color-text-muted, #57687d); }
+.consistency-item textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; resize: vertical; margin-block: 5px; }

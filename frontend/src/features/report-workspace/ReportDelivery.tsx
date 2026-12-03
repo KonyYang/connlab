@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { getReportDelivery, confirmReportRetainedContent, saveReviewedReports, resumeReviewedReportSave,
+import { ConsistencyReview, type ChapterLinks } from './ConsistencyReview';
+import { getReportDelivery, reviewReportConsistency, confirmReportRetainedContent, saveReviewedReports, resumeReviewedReportSave,
   type ReportDeliveryPreview, type InterimDeliveryScope, previewInterimDelivery } from '../../api/reportAuthoringDelivery';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { DeliveryScope } from './DeliveryScope';
@@ -10,6 +11,7 @@ type DeliveryProps = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; onChanged: (state: ReportAuthoringState) => void;
   beginOperation?: () => (() => void) | null;
   children?: ReactNode;
+  chapterLinks?: ChapterLinks; consistencyOnly?: boolean;
   onOpenSection?: (section: ReportIssueSection) => void;
 };
 export function ReportDelivery(props: DeliveryProps) {
@@ -18,12 +20,13 @@ export function ReportDelivery(props: DeliveryProps) {
   return <ScopedReportDelivery key={identity} {...props} />;
 }
 
-function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOperation, children, onOpenSection }: DeliveryProps) {
+function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOperation, children, onOpenSection, chapterLinks, consistencyOnly }: DeliveryProps) {
   const [scope, setScope] = useState<InterimDeliveryScope | null>(null);
   const [preview, setPreview] = useState<ReportDeliveryPreview | null>(null);
   const [newRevisionOf, setNewRevisionOf] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editingReasons,setEditingReasons] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [contentChecked, setContentChecked] = useState(false);
   const [notes, setNotes] = useState('');
@@ -40,7 +43,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   }
   useEffect(() => {
     const token = ++sequence.current;
-    setPreview(null); setError(''); setConfirming(false); setContentChecked(false); setNotes(''); setBusy(false);
+    setEditingReasons(false); setPreview(null); setError(''); setConfirming(false); setContentChecked(false); setNotes(''); setBusy(false);
     const internal = state.outputs.at(-1);
     if (state.project_id === projectId && (!state.delivery || state.delivery.status === 'completed') && (!scope || scope.steps.length)) {
       const customerId = state.customer_outputs?.filter(item => item.parent_output_id === internal?.output_id).at(-1)?.output_id;
@@ -52,7 +55,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     }
     return () => { sequence.current++; };
   }, [projectId, state.revision, refresh, scope]);
-  async function run(work: () => Promise<ReportAuthoringState>) {
+  async function run(work: () => Promise<ReportAuthoringState>, preserveReview = false) {
     if (disabled || busy || state.project_id !== projectId) return;
     const release = beginOperation ? beginOperation() : () => undefined; if (!release) return;
     const token = ++sequence.current; setBusy(true); setError('');
@@ -62,6 +65,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     } catch (cause) {
       if (token === sequence.current) {
         setError(cause instanceof Error ? cause.message : 'Report save did not finish. Check status and resume.');
+        if (preserveReview) return;
         const latest = await getReportDelivery(projectId).catch(() => null);
         if (token === sequence.current) {
           setConfirming(false);
@@ -82,9 +86,32 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     {busy && <p role="status">Resuming report save…</p>}{error && <p role="alert">{error}</p>}
   </section>;
   const picker = <DeliveryScope steps={state.context.steps} matrixId={state.context.matrix_id} value={scope}
-    disabled={disabled || busy} onChange={value => { ++sequence.current; setConfirming(false); setPreview(null); setScope(value); }} />;
+    disabled={disabled || busy || editingReasons} onChange={value => { ++sequence.current; setConfirming(false); setPreview(null); setScope(value); }} />;
   if (!internal?.artifact) return null;
   const identity = { expected_revision: state.revision, output_id: internal.output_id, output_sha256: internal.artifact.sha256 };
+  const review = preview?.consistency;
+  const consistency = <>
+    {review && <ConsistencyReview key={review.sha256} review={review} chapterLinks={chapterLinks}
+      disabled={disabled || busy} onEditing={setEditingReasons}
+      onSubmit={decisions => void run(() => reviewReportConsistency(projectId,{
+        ...identity, ...(preview?.customer_output_id ? {customer_output_id:preview.customer_output_id} : {}),
+        ...(scope ? {delivery_scope:scope} : {}), consistency_sha256:review.sha256,decisions,
+      }),true)} />}
+    {preview?.issues.some(issue => issue.code === 'conclusion_scope_changed') && chapterLinks?.has(2)
+      && !review?.items.some(item => item.chapter === 2) &&
+      <button type="button" disabled={disabled || busy || editingReasons} onClick={chapterLinks.get(2)}>Review Chapter 2 conclusions</button>}
+  </>;
+  const retry = <button type="button" className="report-editor-link" disabled={disabled || busy}
+    onClick={() => { if (!editingReasons || window.confirm('Refresh checks and discard unrecorded reasons?')) setRefresh(value => value+1); }}>
+    Refresh save checks</button>;
+  if (consistencyOnly) return <section className="report-delivery" aria-label="Check chapter consistency">
+    {picker}
+    {!preview && !error && (!scope || !!scope.steps.length) && <p role="status">Checking chapters…</p>}
+    {consistency}
+    {preview && !review && <p>Chapter comparison unavailable for this report. Check the current Word file and refresh.</p>}
+    {error && <p role="alert">{error}</p>}
+    {(preview || error) && retry}
+  </section>;
   const saved = operation?.status === 'completed' && preview?.operation_matches_current;
   if (saved && (!scope || newRevisionOf !== operation.operation_id)) return <section className="report-delivery" aria-label="Saved reports">
     <h3>Saved to the project folder</h3><p role="status">Selected report pair saved — not formally issued.</p>
@@ -93,7 +120,8 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       onClick={() => setNewRevisionOf(operation.operation_id)}>Prepare next Interim revision</button>}
     {picker}{children}
   </section>;
-  const ready = !!(preview?.can_save && customer && preview.preview_sha256);
+  const ready = !!(preview?.can_save && customer && preview.preview_sha256 && !editingReasons
+    && !review?.items.some(item => item.blocking || !item.reason?.trim()));
   return <section className="report-delivery" aria-label="Review and save reports">
     <h3>{ready ? 'Save reviewed reports' : 'Checks before saving'}</h3>
     {picker}
@@ -102,6 +130,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     {!preview && !error && (!scope || scope.steps.length > 0) && <p role="status">Checking the current report pair…</p>}
     {preview?.issues.length ? <ul aria-label="Required before saving">{preview.issues.map((issue, index) =>
       <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : ready && <p role="status">Delivery checks passed for the selected pair.</p>}
+    {consistency}
     <ReportIssueActions issues={preview?.issues || []} onOpenSection={onOpenSection} disabled={disabled || busy} />
     {preview?.issues.some(item => item.code === 'content_review_required') && <fieldset disabled={disabled || busy}>
       <legend>Retained content of this project</legend><p>This confirmation cannot clear conflicting facts, missing results or inherited content from another project.</p>
@@ -118,7 +147,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
         disabled={disabled || busy} beginOperation={beginOperation} onChanged={onChanged} /></details>}
     {preview && operation?.status === 'completed' && <p>An earlier report version was saved; current delivery checks are separate.</p>}
     {ready && <button ref={saveButton} className="primary-action" type="button" disabled={disabled || busy} onClick={() => setConfirming(true)}>Save reviewed reports to project folder</button>}
-    {(error || preview && !ready) && <button type="button" className="report-editor-link" disabled={disabled || busy} onClick={() => setRefresh(value => value + 1)}>Refresh save checks</button>}
+    {(error || preview && !ready) && retry}
     {confirming && ready && preview && <div className="report-workspace-dialog-backdrop"><div ref={dialog} className="report-workspace-dialog" role="dialog" aria-modal="true" aria-label="Confirm saving reviewed reports"
       onKeyDown={event => {
         if (event.key === 'Escape' && !busy) { event.preventDefault(); cancelSave(); }

@@ -8,7 +8,11 @@ export type ReportDeliveryOperation = { operation_id: string; status: string;
   output_id?: string; output_sha256?: string; customer_output_id?: string; customer_sha256?: string; basis_sha256?: string;
   scope?: DeliveredScope | null; revision_id?: string | null; saved_at?: string | null;
   items: { role: string; file_name: string; status: string; download_url?: string; sha256?: string }[]; formal_release?: boolean };
-export type ReportDeliveryPreview = { can_save: boolean; issues: { code: string; message: string }[];
+export type ReportConsistency = {
+  sha256:string; notices?:string[];
+  items:{id:string;chapter:number|null;label:string;current:string;proposed:string;blocking:boolean;reason:string}[];
+};
+export type ReportDeliveryPreview = { consistency?:ReportConsistency | null; can_save: boolean; issues: { code: string; message: string }[];
   output_id?: string; output_sha256?: string; customer_output_id?: string | null;
   preview_sha256: string | null; review_sha256?: string; expected_revision?: number;
   workspace?: { files: { role: string; file_name: string; destination?: string; replaces_existing: boolean; archive_required: boolean }[]; notice: string } | null;
@@ -20,6 +24,10 @@ export const getReportDeliveryHistory = (id: string) => requestJson<ReportDelive
 export const previewInterimDelivery = (id: string, request: DocumentReviewIdentity & {
   customer_output_id?: string; delivery_scope: InterimDeliveryScope;
 }) => requestJson<ReportDeliveryPreview>(base(id) + '/preview', { method: 'POST', body: JSON.stringify(request) });
+export const reviewReportConsistency = (id:string,request:DocumentReviewIdentity & {
+  customer_output_id?:string; delivery_scope?:InterimDeliveryScope; consistency_sha256:string;
+  decisions:{id:string;reason:string}[];
+}) => requestJson<ReportAuthoringState>(base(id) + '/consistency-review', {method:'POST',body:JSON.stringify(request)});
 export const confirmReportRetainedContent = (id: string, request: DocumentReviewIdentity & {
   review_sha256: string; confirmed_by: string; notes: string;
 }) => requestJson<ReportAuthoringState>(base(id) + '/content-review', { method: 'POST', body: JSON.stringify(request) });
