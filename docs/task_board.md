@@ -1139,7 +1139,42 @@
       "closed_at": "2026-12-03T00:43:29.944681Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_CONSISTENCY_20261203": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
+      "branch": "codex/report-consistency-20261203",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_CONSISTENCY_20261203",
+        "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Reviewed Word method and sequence editing, Matrix result evidence, delivery consistency, tests and guidance",
+        "scope_paths": [
+          "backend/api",
+          "backend/application/report_authoring",
+          "backend/application/test_report_draft_service.py",
+          "backend/infrastructure/office/report_authoring",
+          "frontend/src/api",
+          "frontend/src/features/report-workspace",
+          "tests/integration",
+          "tests/unit",
+          "docs/architecture/ConnLab_Report_Consistency.md"
+        ],
+        "risk_reasons": [
+          "Protect reviewed Word edits and result provenance across Matrix changes and delivery."
+        ],
+        "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
+        "started_at": "2026-12-03T11:07:55.945147Z",
+        "updated_at": "2026-12-03T11:07:55.945147Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
