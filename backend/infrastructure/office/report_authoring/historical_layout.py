@@ -82,8 +82,9 @@ _VERDICT = re.compile(r'\b(?:pass(?:ed|es)?|fail(?:ed|ure|s)?|compli\w*|met|sati
 def _wording(text, report, old_product):
     text = re.sub(r'\bDL-[\w-]+(?:\s+Rev\.?\s*\w+)?', lambda _: report.report_number, text, flags=re.I)
     text = SPEC.sub(lambda _: report.applicable_specification or PENDING, text)
-    if old_product:
-        text = text.replace(old_product, report.product_name or PENDING)
+    if old_product.strip():
+        product = r'\s+'.join(re.escape(word) for word in old_product.split())
+        text = re.sub(r'(?<!\w)' + product + r'(?!\w)', lambda _: report.product_name or PENDING, text, flags=re.I)
     return text.strip()
 
 
@@ -217,6 +218,8 @@ def _additional_content(parts, document, report, plan):
         if heading:
             headings[heading[0]] = p
     existing = {p.text.strip() for p in document.paragraphs}
+    captions = [p for p in _paragraphs(sections(document), 3) if re.match(r'^\s*Figure\s+1\b', p.text, re.I)]
+    photo_number = 0
     for number in (3, 4, 5):
         anchor = headings.get(number + 1)
         if anchor is None:
@@ -234,10 +237,18 @@ def _additional_content(parts, document, report, plan):
                     anchor._p.addprevious(_summary_shell(block))
                 continue
             if number == 3:
-                for position, _ in enumerate(block._p.xpath('.//w:drawing|.//w:pict'), 1):
-                    slot = f'Sample photo · {PENDING}'
+                # Word stores a modern drawing and its legacy fallback in one
+                # AlternateContent wrapper. They occupy one visible location.
+                alternate = '{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent'
+                image_tags = {qn('a:blip'), '{urn:schemas-microsoft-com:vml}imagedata'}
+                locations = {next(node.iterancestors(alternate), node)
+                             for node in block._p.xpath('.//w:drawing|.//w:pict')
+                             if any(child.tag in image_tags for child in node.iter())}
+                for position in range(1, len(locations) + 1):
+                    photo_number += 1
+                    slot = f'Sample photo {photo_number} · {PENDING}'
                     if plan.choose(f'{key}.photo.{position}', label + ' · Illustration position', '', slot, default=True):
-                        anchor.insert_paragraph_before(slot)
+                        (captions[0] if len(captions) == 1 else anchor).insert_paragraph_before(slot)
             text = block.text.strip()
             if not text or text in existing:
                 continue

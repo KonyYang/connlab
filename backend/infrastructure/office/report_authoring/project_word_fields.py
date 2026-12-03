@@ -304,12 +304,25 @@ def update_samples(document, report, plan):
         plan.warnings.append('3. Sample description · Select the sample table manually in Word.')
         return
     table = tables[0]
+    aliases = {'lot#': 2, 'lotno': 2, 'lotnumber': 2, 'basematl': 3, 'basematerial': 3,
+               'contactplating': 4, 'plating': 4, 'contactlubricant': 5, 'lubricant': 5,
+               'housingmaterial': 6}
+    columns = {0: 0, 1: 1}
+    for j, cell in enumerate(table.rows[0].cells[2:], 2):
+        field = aliases.get(re.sub(r"[\s.’']+", '', cell.text.casefold()))
+        if field is None:
+            plan.warnings.append(f'3. Sample description · Check unrecognized column {j+1} ({cell.text}) in Word.')
+        else:
+            columns[j] = field
     rows = [[s.product_name, s.part_number, s.lot_or_traceability, s.material,
              s.plating, s.lubricant, s.housing_material] for s in report.sample_rows]
     if not rows:
         rows = [[report.product_name, report.description_part_number]]
     for i, values in enumerate(rows, 1):
-        for j, value in enumerate(values[:len(table.columns)]):
+        for j, field in columns.items():
+            if field >= len(values):
+                continue
+            value = values[field]
             if not value and not plan.initial:
                 continue
             cell = table.cell(i, j) if i < len(table.rows) else None
