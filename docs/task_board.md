@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_WORKSPACE_REFACTOR_20261203",
-    "tier": "standard",
-    "subject": "791b2fa84d084728bd5807c489fa016edd3c2525",
-    "summary": "Complete the accepted ConnLab report workspace refactor and 0. Header editing flow",
+    "task_id": "TASK_REPORT_STARTUP_20261203",
+    "tier": "high_risk",
+    "subject": "c25fa31df5dd1cab29349360eae67fc310059a99",
+    "summary": "Start, reuse and update reviewed Word working reports throughout the project",
     "disposition": "completed",
-    "decision_ref": "用户已确认关闭 TASK_REPORT_WORKSPACE_REFACTOR_20261203；保留报告工作台重构与 0. Header 的 104 个产品改动，提交并推送到 GitHub master。",
-    "closed_at": "2026-12-03T00:43:29.944681Z"
+    "decision_ref": "用户同意按顺序全部执行，包括第3章验收通过后关闭并推送。已核对真实 Word、浏览器、回归与独立复审记录。",
+    "closed_at": "2026-12-03T11:07:20.970625Z"
   },
   "retained_history": [
     {
@@ -1128,137 +1128,18 @@
       "disposition": "completed",
       "decision_ref": "用户确认关闭 LTR 项目文件夹任务",
       "closed_at": "2026-12-02T22:24:36.761735Z"
+    },
+    {
+      "task_id": "TASK_REPORT_WORKSPACE_REFACTOR_20261203",
+      "tier": "standard",
+      "subject": "791b2fa84d084728bd5807c489fa016edd3c2525",
+      "summary": "Complete the accepted ConnLab report workspace refactor and 0. Header editing flow",
+      "disposition": "completed",
+      "decision_ref": "用户已确认关闭 TASK_REPORT_WORKSPACE_REFACTOR_20261203；保留报告工作台重构与 0. Header 的 104 个产品改动，提交并推送到 GitHub master。",
+      "closed_at": "2026-12-03T00:43:29.944681Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_STARTUP_20261203": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-start-final-20261203",
-      "branch": "codex/report-start-final-20261203",
-      "resources": [],
-      "integrated_head": "2bb95eb39d14a8ef866c248c3a4571bbae72832a",
-      "task": {
-        "task_id": "TASK_REPORT_STARTUP_20261203",
-        "summary": "Start, reuse and update reviewed Word working reports throughout the project",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Report startup, reviewed project facts, historical reuse, Matrix and delivery evidence, tests and guidance",
-        "scope_paths": [
-          "backend/api",
-          "backend/application/report_authoring",
-          "backend/application/test_report_draft_service.py",
-          "backend/infrastructure/files/report_authoring_assets.py",
-          "backend/infrastructure/office/report_authoring",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/features/report-workspace",
-          "tests/integration",
-          "tests/unit",
-          "docs/architecture/ConnLab_Report_Startup.md"
-        ],
-        "risk_reasons": [
-          "Preserve Word originals and manual edits, prevent historical results from entering delivery evidence."
-        ],
-        "activation_head": "da5ebf6e46d5379019f58db3e7c1569ad69ad22c",
-        "started_at": "2026-12-03T09:12:37.470972Z",
-        "updated_at": "2026-12-03T10:07:28.599408Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_STARTUP_20261203",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Implement the requested Chapter 3 sample description and current project photo editing follow-up.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_STARTUP_20261203",
-          "subject": "c25fa31df5dd1cab29349360eae67fc310059a99",
-          "summary": "Chapter 3 receipt, sample table and photo editing. See docs/architecture/ConnLab_Report_Startup.md. Await user acceptance.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_report_chapters.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/document_review.py",
-            "backend/application/report_authoring/photo_evidence.py",
-            "backend/application/report_authoring/sample_photos.py",
-            "backend/application/report_authoring/service.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/photo_slots.py",
-            "backend/infrastructure/office/report_authoring/sample_photo_layout.py",
-            "backend/infrastructure/office/report_authoring/sample_photo_media.py",
-            "backend/infrastructure/office/report_authoring/sample_photos.py",
-            "docs/architecture/ConnLab_Report_Startup.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/ChapterPatterns.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/SampleChapter.test.tsx",
-            "frontend/src/features/report-workspace/SampleChapterFields.tsx",
-            "frontend/src/features/report-workspace/SamplePhotoField.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/sampleChapter.css",
-            "tests/integration/test_report_sample_chapter.py",
-            "tests/unit/report_authoring/test_sample_photos.py"
-          ],
-          "validation": [
-            {
-              "name": "Real Word acceptance",
-              "status": "passed",
-              "evidence": "E-3707_H and two completed library reports in isolated projects. Inserted two labelled demonstration photos and replaced one. Inspected nine Word-rendered pages, final renders identical. Both original-mode reports retained byte-for-byte with complex drawings read-only. Originals unchanged. Local evidence tmp/real-sgi98hnp."
-            },
-            {
-              "name": "Independent review",
-              "status": "passed",
-              "evidence": "Fixed active filename conflicts, superseded region dependencies and group review fallback. Regression checks passed, independent follow-up review accepted c779d61a. c25fa31d adds documentation only."
-            },
-            {
-              "name": "Affected regression",
-              "evidence": "Project venv pytest 574 passed, 3 skipped (one symlink, two optional real fixtures). Frontend 191 passed, TypeScript and Vite production build passed.",
-              "status": "passed"
-            },
-            {
-              "name": "Chrome",
-              "evidence": "Final c25fa31d isolated run, one sample table across versions, saved and replaced images verified by hash, unsaved changes guard, 390px layout. Evidence tmp/report-lifecycle-browser-20261203/chapter3/c25-*.",
-              "status": "passed"
-            },
-            {
-              "name": "Integration preflight",
-              "evidence": "Independent check passed for 23 in-scope files, clean trees, git diff --check passed.",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "c25fa31df5dd1cab29349360eae67fc310059a99",
-            "primary_before": "3ff85fc5b6a157a9260edbc28ec76968978f8bb4",
-            "integrated_head": "2bb95eb39d14a8ef866c248c3a4571bbae72832a",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
