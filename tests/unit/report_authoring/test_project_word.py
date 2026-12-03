@@ -51,6 +51,50 @@ def test_early_copy_picks_up_new_authority_but_leaves_manual_fields_for_review(t
     assert doc.sections[0].first_page_header.tables[0].cell(1, 0).text == 'My manual requestor'
 
 
+def test_multiline_revision_header_does_not_copy_a_template_release(tmp_path):
+    template = _build_template(tmp_path / 'template.docx')
+    doc = Document(template)
+    revision = doc.tables[-1]
+    revision.cell(0, 0).text = 'Revision\nLevel'
+    revision.cell(1, 3).add_paragraph('26/Jul/2024')
+    doc.save(template)
+    target = tmp_path / 'draft.docx'
+    apply(template, template, target, _report(), 'standard')
+    revision = Document(target).tables[-1]
+    assert 'Original Release' not in revision._tbl.xml
+    assert '26/Jul/2024' not in revision._tbl.xml
+    assert 'not released' in revision.cell(1, 2).text
+    draft = Document(target)
+    heading = next(p for p in draft.paragraphs if p.text == '4. TEST DESCRIPTION')
+    assert heading.paragraph_format.keep_with_next
+
+
+def test_historical_product_matching_ignores_case_and_spacing_but_not_longer_names(tmp_path):
+    template = _build_template(tmp_path / 'template.docx')
+    source = tmp_path / 'similar.docx'
+    doc = Document(template)
+    doc.tables[0].cell(1, 0).text = 'Legacy connector'
+    doc.paragraphs[1].text = 'Evaluation of Legacy  Connector using the Legacy ConnectorX fixture.'
+    doc.save(source)
+    target = tmp_path / 'draft.docx'
+    apply(source, template, target, _report(), 'similar', choices=lambda c: c['id'] == 'reuse.purpose')
+    assert 'Evaluation of Coolpower HDF using the Legacy ConnectorX fixture.' in Document(target)._element.xml
+
+
+def test_six_column_sample_table_uses_housing_material_instead_of_lubricant(tmp_path):
+    template = _build_template(tmp_path / 'template.docx')
+    doc = Document(template)
+    table = doc.tables[0]
+    for row in table.rows:
+        row._tr.remove(row.cells[5]._tc)
+    table._tbl.tblGrid.remove(table._tbl.tblGrid.gridCol_lst[5])
+    table.cell(0, 5).text = 'Housing\nMaterial'
+    doc.save(template)
+    target = tmp_path / 'draft.docx'
+    apply(template, template, target, _report(), 'standard')
+    assert Document(target).tables[0].cell(2, 5).text == 'LCP'
+
+
 def test_historical_layout_and_reviewed_wording_never_copy_old_evidence_parts(tmp_path):
     template = _build_template(tmp_path / 'template.docx')
     source = tmp_path / 'other.docx'
@@ -141,6 +185,17 @@ def test_similar_can_retain_reviewed_custom_sections_and_empty_photo_locations(t
     image = anchor.insert_paragraph_before()
     image.add_run().add_picture(BytesIO(b64decode(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')))
+    from lxml import etree
+    alternate = etree.fromstring(b'<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice/><mc:Fallback/></mc:AlternateContent>')
+    alternate[0].append(image.runs[0]._r.xpath('./w:drawing')[0])
+    fallback = OxmlElement('w:pict')
+    etree.SubElement(fallback, '{urn:schemas-microsoft-com:vml}imagedata')
+    alternate[1].append(fallback)
+    image.runs[0]._r.append(alternate)
+    # A nearby Word text box is a label, not another photo.
+    label = OxmlElement('w:pict')
+    label.append(OxmlElement('w:txbxContent'))
+    image.runs[0]._r.append(label)
     extra = document.add_table(rows=2, cols=2)
     extra.cell(0, 0).text = 'Sample'
     extra.cell(1, 0).text = 'OLD-LOT'
@@ -154,7 +209,9 @@ def test_similar_can_retain_reviewed_custom_sections_and_empty_photo_locations(t
     assert any('illustration' in w for w in result['warnings'])
     updated = Document(target)
     assert any('magnification before conditioning' in p.text and p.runs[0].italic for p in updated.paragraphs)
-    assert any('Sample photo' in p.text for p in updated.paragraphs)
+    assert sum('Sample photo' in p.text for p in updated.paragraphs) == 1
+    assert next(i for i,p in enumerate(updated.paragraphs) if 'Sample photo' in p.text) < next(
+        i for i,p in enumerate(updated.paragraphs) if p.text == 'Figure 1:')
     shell = next(t for t in updated.tables if t.cell(0, 0).text == 'Sample')
     assert shell.cell(1, 0).text == ''
     assert shell.cell(0, 0)._tc.xpath('./w:tcPr/w:shd/@w:fill') == ['AABBCC']

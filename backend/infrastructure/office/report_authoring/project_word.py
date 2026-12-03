@@ -1,10 +1,12 @@
 """Build a reviewed working copy while preserving the source and unrelated package parts."""
 from pathlib import Path
+import re
 import shutil
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
 from docx import Document
+from docx.oxml.ns import qn
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 from lxml import etree
@@ -12,13 +14,33 @@ from lxml import etree
 from backend.infrastructure.office.office_protected_document_gateway import (
     OfficeProtectedDocumentError, ProtectedWordPackageGateway,
 )
-from backend.infrastructure.office.test_report_document_gateway import _resize_rows
+from backend.infrastructure.office.test_report_document_gateway import _resize_rows, _set_cell_text
 from .historical_layout import history_options, reuse_history, sections
 from .matrix_sync import sync_matrix
 from .project_word_fields import FieldPlan, replace_text, update_headers, update_narrative, update_purpose, update_samples
 
 
-def _initialize_approval_sections(document, report):
+def _keep_template_headings(document):
+    # Link the heading and any spacer paragraphs before a table. Matrix tables
+    # can arrive in a later revision, after the example rows have been removed.
+    for heading in document.paragraphs:
+        if not re.match(r'^\s*(?:4[.)]\s*Test Description|5[.)]\s*Test Methods|7[.)]\s*Equipments?)\b',
+                        heading.text, re.I):
+            continue
+        heading.paragraph_format.keep_with_next = True
+        node = heading._p.getnext()
+        while node is not None and node.tag == qn('w:p'):
+            spacer = Paragraph(node, document._body)
+            if spacer.text.strip():
+                break
+            spacer.paragraph_format.keep_with_next = True
+            node = node.getnext()
+        if node is not None and node.tag == qn('w:tbl') and len(node.tr_lst) > 1:
+            for paragraph in node.tr_lst[0].xpath('.//w:p'):
+                Paragraph(paragraph, document._body).paragraph_format.keep_with_next = True
+
+
+def _initialize_approval_sections(document):
     for (number, _), blocks in sections(document).items():
         if number == 2:
             paragraphs = [p for p in blocks if isinstance(p, Paragraph) and p.text.strip()]
@@ -28,12 +50,12 @@ def _initialize_approval_sections(document, report):
             continue
         for table in (block for block in blocks if isinstance(block, Table) and block.rows):
             if number == 8:
-                if table.cell(0, 0).text.strip().casefold() != 'revision level':
+                if ' '.join(table.cell(0, 0).text.casefold().split()) != 'revision level':
                     continue
                 _resize_rows(table, 2)
-                date = report.generated_on.strftime('%d/%b/%Y') if report.generated_on else ''
-                for cell, value in zip(table.rows[1].cells, ('A', 'All', 'Initial draft - not released', date)):
-                    replace_text(cell.paragraphs[0], value)
+                # A planned completion date cannot establish the release date.
+                for cell, value in zip(table.rows[1].cells, ('A', 'All', 'Initial draft - not released', '')):
+                    _set_cell_text(cell, value)
             else:
                 for row in table.rows[1:]:
                     for cell in row.cells:
@@ -105,7 +127,7 @@ def _prepare(source, template, target, report, mode, selected, baseline):
         pristine = _read_document(approved) if approved else None
         historical = _read_document(retained) if mode == 'similar' else None
         if plan.initial:
-            _initialize_approval_sections(document, report)
+            _initialize_approval_sections(document)
         wording = history_options(historical, report, plan) if historical is not None else None
         with ZipFile(base) as archive:
             if approved is not None:
@@ -125,6 +147,8 @@ def _prepare(source, template, target, report, mode, selected, baseline):
             plan.warnings.extend(warnings)
         if historical is not None:
             reuse_history(historical, document, report, plan)
+        if plan.initial and target is not None:
+            _keep_template_headings(document)
         if target is not None:
             if etree.tostring(document._element) != original:
                 replacements['word/document.xml'] = document._element
