@@ -169,7 +169,7 @@ it('confirms review when the project changed but Word values still match, then r
   expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1', {
     mode:'update', expected_revision:4, output_id:'W1', preview_sha256:'unchanged', selected:[],
   });
-  expect(screen.queryByText('Compare with Word')).toBeNull();
+  await waitFor(() => expect(screen.queryByText('Compare with Word')).toBeNull());
 });
 
 it('recovers project information independently of the existing report chooser', async () => {
