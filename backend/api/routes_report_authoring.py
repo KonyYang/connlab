@@ -16,6 +16,8 @@ from backend.api.report_authoring_schemas import AdoptWorkingCopyRequest, Workin
 from backend.api.report_authoring_schemas import InventoryRetainRequest, AssemblyPreviewRequest, AssemblyApplyRequest
 from backend.api.report_authoring_schemas import DocumentReviewRequest, PhotoPlanRequest, RegionReviewRequest, VisualPageReviewRequest
 from backend.api.report_authoring_schemas import DeliveryPreviewRequest, DeliverySaveRequest, DeliveryResumeRequest, DeliveryContentReviewRequest
+from backend.api.report_authoring_schemas import ConsistencyReviewRequest
+from backend.application.report_authoring import consistency
 
 
 router = APIRouter(prefix="/api/projects/{project_id}/report-workspace/authoring")
@@ -41,6 +43,15 @@ def delivery_status(project_id: str, service=Depends(get_report_authoring_servic
 def delivery_preview(project_id: str, request: DeliveryPreviewRequest, service=Depends(get_report_authoring_service)):
     try:
         return _delivery_preview(service, project_id, request.model_dump())
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/delivery/consistency-review', dependencies=[Depends(require_project_folder_write_slot)])
+def review_consistency(project_id: str, request: ConsistencyReviewRequest, service=Depends(get_report_authoring_service)):
+    try:
+        consistency.confirm(service.delivery, project_id, request.model_dump())
+        return _state(service, project_id)
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc
 

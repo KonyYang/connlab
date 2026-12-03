@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { applyReportResult, getReportResultTargets, type ReportAuthoringState, type ResultTargets } from '../../api/reportAuthoring';
 
-export function ReportResultUpdate({ projectId, state, disabled, onChanged, beginOperation }: {
+export function ReportResultUpdate({ projectId, state, disabled, onChanged, beginOperation, locate }: {
+  locate?: {id:string};
   projectId: string; state: ReportAuthoringState; disabled: boolean; onChanged: (state: ReportAuthoringState) => void;
   beginOperation?: () => (() => void) | null;
 }) {
@@ -20,6 +21,15 @@ export function ReportResultUpdate({ projectId, state, disabled, onChanged, begi
   const output = state.outputs.at(-1);
   useEffect(() => { epoch.current++; setTargets(null); setConfirmed(false); setBusy(false); }, [projectId, state.revision]);
   useEffect(() => () => { epoch.current++; }, []);
+  const selector = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (!locate) return;
+    setResultId(locate.id);
+    setTargets(null);
+    setConfirmed(false);
+    setError('');
+    selector.current?.focus();
+  },[locate]);
   async function inspect() {
     if (!output || !resultId || disabled || busy) return;
     const release = beginOperation ? beginOperation() : () => undefined; if (!release) return;
@@ -47,7 +57,7 @@ export function ReportResultUpdate({ projectId, state, disabled, onChanged, begi
   if (!output || !state.results?.length) return null;
   return <section aria-label="Update confirmed report results"><h4>Update results in the report copy</h4>
     <fieldset disabled={disabled || busy}>
-      <label>Confirmed measurements <select value={resultId} onChange={event => { setResultId(event.target.value); setTargets(null); }}>
+      <label>Confirmed measurements <select ref={selector} value={resultId} onChange={event => { setResultId(event.target.value); setTargets(null); }}>
         <option value="">Select result</option>{state.results.map(result => <option key={result.result_id} value={result.result_id}>
           Group {result.target.group_label} / {result.target.step_token} / {result.kind} / {result.data.quantity}</option>)}
       </select></label>

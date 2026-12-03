@@ -134,6 +134,8 @@ def test_reselect_word_reconciles_each_llcr_step_and_its_appendix(lab, monkeypat
     if edit != 'chapter':
         reason = {'result':'Changed by the author', 'appendix':'0.999', 'unmarked':'verified link'}[edit]
         assert first['status'] == 'needs_review' and any(reason in msg for msg in first['reasons']), first
+        assert first['evidence'][0]['status'] == 'available'
+        assert reason in first['evidence'][0]['reason']
     with lab['factory']() as session:
         assert ResultDatasetRepository(session).get_dataset(dataset.dataset_id) == dataset
 
@@ -194,11 +196,17 @@ def test_existing_single_llcr_update_counts_as_applied_but_new_dataset_cannot_bo
     assert response.status_code == 200, response.text
     coverage = lab['client'].get(BASE + '/coverage').json()
     assert coverage['rows'][0]['applied_result_ids'] == coverage['rows'][0]['usable_result_ids']
-    assert coverage['rows'][0]['applied_result_ids']
+    evidence = coverage['rows'][0]['evidence']
+    assert evidence == [dict(result_id=coverage['rows'][0]['applied_result_ids'][0], component='llcr',
+                             source='LLCR.xlsx', locator='SIG!K10:K10', outcome='pass', status='applied', reason='')]
     seed_llcr(lab, revision=2)
     current = lab['client'].get(BASE + '/coverage').json()
     assert current['rows'][0]['applied_result_ids'] == []
     assert current['complete'] is False
+    old, new = sorted(current['rows'][0]['evidence'], key=lambda item: item['result_id'])
+    assert old['status'] == 'stale' and old['reason']
+    assert new['status'] == 'available'
+    assert current['rows'][0]['status'] == 'needs_review'
     # The legacy single-update route keeps its existing historical-dataset meaning.
     state = response.json()
     repeated = lab['client'].post(BASE + '/working-copy/llcr', json={
@@ -419,6 +427,9 @@ def test_same_dataset_id_with_changed_payload_cannot_inherit_applied_coverage(la
     coverage = lab['client'].get(BASE + '/coverage').json()
     assert coverage['llcr_dataset']['dataset_id'] == dataset.dataset_id
     assert coverage['llcr_dataset']['entries'][0]['summary']['max'] == '0.199'
+    assert coverage['rows'][0]['status'] == 'needs_review'
+    assert coverage['rows'][0]['evidence'][0]['status'] == 'available'
+    assert coverage['rows'][0]['evidence'][0]['reason']
     assert coverage['rows'][0]['applied_result_ids'] == []
     assert coverage['complete'] is False
     assert lab['client'].get(BASE).json()['outputs'] == completed.json()['outputs']

@@ -49,7 +49,8 @@ def coverage_results(dataset):
         'target': {'group_id': item.confirmed_group_id, 'row_id': item.confirmed_row_id,
             'group_label': item.group_label, 'step_token': item.matrix_step_token},
         'outcome': 'pending' if item.confirmed_outcome == 'not_determined' else item.confirmed_outcome,
-        'data': {}} for item in dataset.payload.entries)
+        'data': {'source_file_name': dataset.source.file_name, 'source_range': item.source_range}}
+        for item in dataset.payload.entries)
 
 
 def applied_dataset_evidence(outputs):
@@ -145,13 +146,18 @@ def reconcile_dataset(service, state, context, path, source_sha):
 def coverage_adoption(state, dataset, applied, projected):
     """A subsequent write to a result row supersedes that row's prior dataset adoption."""
     evidence = applied_dataset_evidence(state.outputs)
-    if not dataset or not evidence or evidence['dataset_id']!=dataset.dataset_id or evidence['sha256'] not in {None,dataset_sha256(dataset)}:
+    if not dataset or not evidence or evidence['dataset_id'] != dataset.dataset_id:
         return applied, {}
     def target(item):
         return tuple(item['target'][k] for k in ('group_id','row_id','step_token'))
     steps = {item['result_id']:target(item) for item in projected}
     records = {item['result_id']:item for item in state.results}
-    if 'rows' in evidence:
+    if evidence['sha256'] not in {None, dataset_sha256(dataset)}:
+        # Changed bytes remain a candidate. They cannot prove what was written.
+        adopted = set()
+        problems = {key: ['LLCR has changed since the Word copy was written. Review and reapply it.']
+                    for key in steps}
+    elif 'rows' in evidence:
         details = {item['result_id']:item['issues'] for item in evidence['rows']}
         problems = {key:[*details.get(key,[]),*evidence.get('appendix_issues',[])] for key in steps}
         adopted = {key for key in steps if key in details and not problems[key]}
@@ -172,5 +178,25 @@ def coverage_adoption(state, dataset, applied, projected):
         replaced.update(target(records[key]) for key in ids if key in records)
     adopted = {key for key in adopted if steps[key] not in replaced}
     authoritative = {steps[key] for key in adopted}
+    if 'rows' not in evidence:
+        # A full dataset write superseded older ordinary results even if its digest later changed.
+        authoritative.update(set(steps.values()) - replaced)
     applied = [key for key in applied if key not in records or target(records[key]) not in authoritative]
     return [*applied,*sorted(adopted)], {key:issues for key,issues in problems.items() if issues and steps[key] not in replaced}
+
+
+def word_coverage(state, current, projected, store, applied):
+    """Separate the current candidates from a superseded dataset still present in Word."""
+    receipt = applied_dataset_evidence(state.outputs)
+    if not receipt:
+        return applied, {}, ()
+    if current and receipt['dataset_id'] == current.dataset_id:
+        adopted, issues = coverage_adoption(state, current, applied, projected)
+        return adopted, issues, ()
+    previous = store.get_dataset(receipt['dataset_id']) if store else None
+    if previous is None or previous.project_id != state.project_id:
+        return applied, {}, ()
+    historical = coverage_results(previous)
+    retained, issues = coverage_adoption(state, previous, applied, historical)
+    stale = tuple(item for item in historical if item['result_id'] in retained or item['result_id'] in issues)
+    return [key for key in applied if key in retained], {}, stale

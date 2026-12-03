@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ReportAuthoringState } from "../../api/reportAuthoring";
 import { runtimeLocalStorage } from "../../runtimeEnvironment";
 import { UiIcon } from "../../components/common/UiIcon";
@@ -79,9 +79,10 @@ type Props = {
   deliveryHistory?: ReactNode;
   onReuseReport: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
+  onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const origin = state.outputs.find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
@@ -124,11 +125,14 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
   function choose(value: string) {
     if (dirty) return;
     setSavedHeaderOutput(undefined);
+    setLocateResult(undefined);
     setHandledLink(linkKey);
     setSelection(value);
     try { runtimeLocalStorage.setItem(storageKey, value); } catch { /* Storage is optional. */ }
   }
   const props = { projectId, state, disabled, beginOperation, onChanged };
+  const evidenceTools = useRef<HTMLDivElement>(null);
+  const [locateResult,setLocateResult] = useState<{id:string}>();
   const toolProps = { ...props, disabled: disabled || dirty };
   function sectionButton(id: string, name: string, number?: string) {
     return <button key={id} type="button" disabled={disabled || dirty} className={number ? "report-numbered-chapter" : undefined}
@@ -162,9 +166,17 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
         <ReportEvidenceResults {...props} />
         <details><summary>Import measurements</summary><ReportResultsImport {...props} /></details>
         <details><summary>Import Tools result package</summary><ReportToolsPackageImport {...props} /></details>
-        <ReportResultUpdate {...props} />
+        <ReportResultUpdate {...props} locate={locateResult} />
       </>;
     }
+  }
+  function locateEvidence(tool:'force'|'electrical'|'llcr'|'results'|'sources',resultId?:string) {
+    if (tool === 'sources') { choose(tool); return; }
+    const section = evidenceTools.current?.querySelector<HTMLElement>('[data-tool="' + tool + '"]');
+    const details = section?.matches('details') ? section : section?.querySelector('details');
+    details?.setAttribute('open','');
+    details?.querySelector('summary')?.focus();
+    if (resultId) setLocateResult({id:resultId});
   }
   function chapterContent(item: ReportChapter) {
     const editor = <WordChapterEditor key={item.id} {...props} chapter={item} onDirtyChange={updateDirty}
@@ -174,13 +186,13 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
       }} />;
     const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"], 7: ["equipment"] };
     return <>
-      {item.number === 6 && <>
-        <ReportGroupSteps {...toolProps} step={step} />
-        <details className="report-measurements"><summary>Mating and unmating force workbook</summary><StepForceImport {...toolProps} /></details>
-        <div className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
-        <details open={selection === "llcr" || undefined}><summary>LLCR dataset and readings</summary><fieldset className="report-context-actions" disabled={dirty}>{content("llcr")}</fieldset></details>
-        <details open={selection === "results" || undefined}><summary>Other test results and evidence</summary><fieldset className="report-context-actions" disabled={dirty}>{content("results")}</fieldset></details>
-      </>}
+      {item.number === 6 && <div ref={evidenceTools} className="report-step-tools">
+        <ReportGroupSteps key={linkKey} {...toolProps} step={step} onLocate={locateEvidence} />
+        <details data-tool="force" className="report-measurements"><summary>Mating and unmating force workbook</summary><StepForceImport {...toolProps} /></details>
+        <div data-tool="electrical" className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
+        <details data-tool="llcr" open={selection === "llcr" || undefined}><summary>LLCR dataset and readings</summary><fieldset className="report-context-actions" disabled={dirty}>{content("llcr")}</fieldset></details>
+        <details data-tool="results" open={selection === "results" || undefined}><summary>Other test results and evidence</summary><fieldset className="report-context-actions" disabled={dirty}>{content("results")}</fieldset></details>
+      </div>}
       {item.number === 6 ? <details><summary>Word chapter text</summary>{editor}</details> : editor}
       {item.number === 0 && savedHeaderOutput === output.output_id && <p role="status">Header saved.</p>}
       {item.number === 0 && officialCustomerToCheck && <p role="status">
@@ -191,6 +203,12 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
   }
   const options = chapters.map(item => ({id: item.id, ...chapterLabel(item.title)}));
   if (!firstBodyChapter) options.push(...dailySections.map(id => ({id, label: sections[id], name: sections[id], number: undefined})));
+  const chapterLinks = new Map<number,() => void>();
+  for (const item of chapters) {
+    if (item.number !== null && chapters.filter(other => other.number === item.number).length === 1) {
+      chapterLinks.set(item.number,() => { choose(item.id); setCustomer(false); });
+    }
+  }
   const chapterTitle = chapter && chapterLabel(chapter.title).label;
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
   const reviewAction = <button type="button" disabled={disabled || dirty}
@@ -223,7 +241,7 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
     {output.issues.length > 0 && <details className="report-editor-notes"><summary>Review notes ({output.issues.length})</summary>
       <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
     {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={disabled} onClick={() => setCustomer(false)}>Back to report content</button>
-      <ReportCustomerCopy {...props} onOpenSection={value => { choose(value); setCustomer(false); }} />{deliveryHistory}</div>
+      <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={value => { choose(value); setCustomer(false); }} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
       : <div className="report-editor-columns">
         <aside className="report-editor-sidebar">
@@ -241,7 +259,10 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
           <optgroup label="More tools">{moreTools.map(id => <option key={id} value={id}>{sections[id]}</option>)}</optgroup>
         </select></label>
         <section className={`report-editor-detail${detailStyle}`} aria-label={chapterTitle ?? sections[section]}>
-          {chapterTitle && <h2 className="report-editor-chapter-title">{chapterTitle}</h2>}
+          {chapterTitle && <div className="report-chapter-heading"><h2 className="report-editor-chapter-title">{chapterTitle}</h2>
+            {(chapter?.number === 4 || chapter?.number === 5) && <button type="button" className="ui-secondary-action"
+              disabled={disabled || dirty || interruptedSave} onClick={() => onCompareMatrix(chapter.number!)}>Compare with Matrix</button>}
+          </div>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</button></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word. Its report tools are available below.</p>}
           {chapter ? chapterContent(chapter) : <>

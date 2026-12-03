@@ -22,7 +22,7 @@ export async function retainWordSource(
   return { source_id: source.source_id, revision: retained.revision };
 }
 
-type Review = { request: ReportPreparationRequest; preview: ReportPreparationPreview; trigger: HTMLElement | null };
+type Review = { chapter?: number; request: ReportPreparationRequest; preview: ReportPreparationPreview; trigger: HTMLElement | null };
 type Selection = { mode: 'standard' } | { mode: 'update'; output_id: string }
   | { mode: 'similar'; source_id: string } | { mode: 'upload'; file: File; onRetained: (id: string) => void };
 
@@ -59,7 +59,7 @@ export function useReportPreparation(
     return () => { current = false; };
   }, [projectId, available, outputId, attempt]);
 
-  async function preview(selection: Selection) {
+  async function preview(selection: Selection, chapter?: number) {
     if (disabled || !available || !state) return;
     const release = begin();
     if (!release) return;
@@ -84,7 +84,7 @@ export function useReportPreparation(
       }
       const result = await previewReportPreparation(projectId, request);
       if (!isCurrent()) return;
-      setReview({ request, preview: result, trigger });
+      setReview({ request, preview: result, trigger, chapter });
     } catch (cause) {
       if (isCurrent()) reportError(cause instanceof Error ? cause.message : 'Unable to preview this report. Check the source and retry.');
     } finally {

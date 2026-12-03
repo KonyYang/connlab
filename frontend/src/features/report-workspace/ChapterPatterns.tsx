@@ -17,7 +17,7 @@ export function ChapterPatterns({ projectId, number, current, disabled, testItem
   const [notice, setNotice] = useState('');
   useEffect(() => {
     let active = true;
-    getChapterPatterns(projectId, number).then(list => { if (active) setItems(list); })
+    getChapterPatterns(projectId, number).then(list => { if (active) setItems(list.filter(item => item.kind !== 'method_table')); })
       .catch(reason => { if (active) setError(String(reason)); });
     return () => { active = false; };
   }, [projectId, number]);
@@ -31,7 +31,7 @@ export function ChapterPatterns({ projectId, number, current, disabled, testItem
   async function inspect(files: File[]) {
     setBusy(true); setError(''); setCandidate(null);
     try {
-      const list = await inspectChapterPatterns(projectId, number, files);
+      const list = (await inspectChapterPatterns(projectId, number, files)).filter(item => item.kind !== 'method_table');
       setCandidates(list); setNotice(list.length ? '' : 'No supported chapter paragraphs found in these reports.');
     } catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }

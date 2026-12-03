@@ -11,6 +11,7 @@ from backend.api.dependencies import get_report_authoring_service
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.api.routes_report_authoring import _error, _state
 from backend.application.report_authoring.chapters import directory, save_chapter
+from backend.application.report_authoring.methods import method_tables
 from backend.application.report_authoring.sample_photos import MAX_BATCH_BYTES, MAX_PHOTO_BYTES
 from backend.infrastructure.files.report_authoring_assets import inspect_upload
 from backend.infrastructure.files.report_chapter_patterns import ChapterPatterns, candidates
@@ -69,7 +70,18 @@ class ConclusionReview(BaseModel):
     note: Value = ''
 
 
+class MethodSource(BaseModel):
+    block_id: str = Field(min_length=1, max_length=100)
+    row: int = Field(ge=1)
+    columns: list[int] = Field(min_length=1, max_length=4)
+    source_name: str = Field(min_length=1, max_length=255)
+    source_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    source_title: str = Field(min_length=1, max_length=500)
+    source_row: int = Field(ge=1)
+
+
 class ChapterWrite(BaseModel):
+    method_sources: list[MethodSource] = Field(default_factory=list, max_length=1000)
     expected_revision: int = Field(ge=0)
     chapter_id: str = Field(max_length=100)
     edits: list[BlockEdit] = Field(default_factory=list, max_length=250)
@@ -190,8 +202,14 @@ def inspect_patterns(project_id: str, chapter: int = Form(...), files: list[Uplo
                     raise ValueError('Choose historical reports totaling up to 120 MB.')
                 inspect_upload(filename, data, 'evidence', '')
                 path.write_bytes(data)
-                for item in candidates(WordChapters().inspect(path), filename, sha256(data).hexdigest(), chapter):
-                    key = (item['text'], str(item['rows']), str(item['layout']))
+                chapters = WordChapters().inspect(path)
+                checksum = sha256(data).hexdigest()
+                options = list(candidates(chapters, filename, checksum, chapter))
+                if chapter == 5:
+                    options.extend(method_tables(chapters, filename, checksum))
+                for item in options:
+                    key = (item.get('kind'), item['text'], str(item['rows']), str(item['layout']),
+                           checksum if item.get('kind') == 'method_table' else None)
                     if key not in seen:
                         found.append(item)
                         seen.add(key)

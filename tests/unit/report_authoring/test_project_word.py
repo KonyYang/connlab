@@ -19,6 +19,36 @@ def apply(source, template, target, report, mode, baseline=None, choices=None):
     return prepare_word(source, template, target, report, mode, ids, baseline or {})
 
 
+def test_method_change_retires_only_affected_force_links_in_saved_package(tmp_path):
+    import json
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from tests.unit.test_report_matrix_sync import results
+
+    template = _build_template(tmp_path / 'template.docx')
+    original, updated = tmp_path / 'original.docx', tmp_path / 'updated.docx'
+    report = _report()
+    apply(template, template, original, report, 'standard')
+    doc = Document(original)
+    for table in results(doc):
+        table.cell(1, 4).text = 'Previously reviewed'
+    variables = OxmlElement('w:docVars')
+    link = OxmlElement('w:docVar')
+    link.set(qn('w:name'), 'ConnLabStepForces')
+    retained = json.dumps(['1', '2', 'mating'])
+    link.set(qn('w:val'), json.dumps({retained: 'keep', json.dumps(['1', '1', 'mating']): 'retire'}))
+    variables.append(link)
+    doc.settings.element.append(variables)
+    doc.save(original)
+    groups = tuple(replace(g, steps=(replace(g.steps[0], method='Changed method'), *g.steps[1:]))
+                   for g in report.groups)
+    result = apply(original, template, updated, replace(report, groups=groups), 'update',
+                   choices=lambda change: change['id'].startswith('matrix:'))
+    assert result['matrix_invalidated_steps']
+    saved = Document(updated).settings.element.xpath('./w:docVars/w:docVar')[0]
+    assert json.loads(saved.get(qn('w:val'))) == {retained: 'keep'}
+
+
 def test_early_copy_picks_up_new_authority_but_leaves_manual_fields_for_review(tmp_path):
     template = _build_template(tmp_path / 'template.docx', split_first_page_header_placeholders=True)
     original = template.read_bytes()

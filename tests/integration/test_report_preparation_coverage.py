@@ -102,6 +102,12 @@ def test_new_unapplied_result_cannot_borrow_completion_from_stale_applied_result
     assert response.status_code == 200, response.text
     coverage = response.json()
     row = next(item for item in coverage["rows"] if old_result in item["result_ids"])
+    evidence = {item["result_id"]: item for item in row["evidence"]}
+    assert evidence[old_result]["status"] == "stale"
+    assert "source" in evidence[old_result]["reason"].lower()
+    assert evidence[replacement]["status"] == "available"
+    assert evidence[replacement]["source"] == "CR0.csv"
+    assert "2" in evidence[replacement]["locator"]
     assert row["usable_result_ids"] == [replacement]
     assert row["applied_result_ids"] == []
     assert coverage["complete"] is False

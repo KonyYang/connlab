@@ -1,3 +1,4 @@
+import { isMethodTable, MethodTable, methodSources, type MethodCell } from './MethodTable';
 import { useEffect, useRef, useState } from 'react';
 import { saveSampleChapter, type ReportAuthoringState, type SampleChapter, type SamplePhotoDraft } from '../../api/reportAuthoring';
 import { SampleChapterFields } from './SampleChapterFields';
@@ -25,7 +26,9 @@ function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boole
 function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange }: Props) {
   const choices = chapter.blocks;
   const singleBlock = choices.length === 1;
-  const [targetId, setTargetId] = useState(choices.find(b => b.editable)?.id || choices[0]?.id || '');
+  const [methodCells,setMethodCells] = useState<MethodCell[]>([]);
+  const [targetId, setTargetId] = useState(() => choices.find(block =>
+    chapter.number === 5 && block.kind === 'table' && block.editable && isMethodTable(block))?.id || choices.find(b => b.editable)?.id || choices[0]?.id || '');
   const [edits, setEdits] = useState<Record<string, ChapterEdit>>({});
   const [photos, setPhotos] = useState<SamplePhotoDraft[]>([]);
   const [review, setReview] = useState(false);
@@ -92,12 +95,13 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     if (!release) return;
     setBusy(true); setError('');
     try {
+      const sources = methodSources(methodCells,edits);
       const updated = photos.length
         ? await saveSampleChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits), photos)
         : await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
-            review ? {scope, source_ids:eligible(sourceIds), note} : undefined);
+            review ? {scope, source_ids:eligible(sourceIds), note} : undefined, ...(sources.length ? [sources] : []));
       if (active.current) {
-        setEdits({}); setPhotos([]); setReview(false); dirtyCallback.current?.(false); setNotice(isHeader ? '' : 'Chapter saved.'); onChanged(updated);
+        setEdits({}); setMethodCells([]); setPhotos([]); setReview(false); dirtyCallback.current?.(false); setNotice(isHeader ? '' : 'Chapter saved.'); onChanged(updated);
       }
     } catch (reason) { if (active.current) setError(reason instanceof Error ? reason.message : 'Unable to save this chapter.'); }
     finally { release(); if (active.current) setBusy(false); }
@@ -155,8 +159,11 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
             disabled={disabled || busy} onUse={applyPattern} />}
         {draft?.table_after && <><h4>New summary table</h4><CellEditor rows={draft.table_after} onChange={rows => edit(target.id,{table_after:rows})} /></>}
       </>}
-      {target?.kind === 'table' && target.editable && <CellEditor rows={draft?.rows ?? target.rows} flags={target.editable_cells}
-        onChange={rows => edit(target.id,{rows})} />}
+      {target?.kind === 'table' && target.editable && (chapter.number === 5 && isMethodTable(target)
+        ? <MethodTable key={target.id} projectId={projectId} block={target} rows={draft?.rows ?? target.rows} cells={methodCells}
+            change={(rows,cells) => { edit(target.id,{rows}); setMethodCells(cells); }} />
+        : <CellEditor rows={draft?.rows ?? target.rows} flags={target.editable_cells}
+        onChange={rows => edit(target.id,{rows})} />)}
       {target && draft && <details><summary>Original Word content at this location</summary>
         {target.kind === 'paragraph' ? <blockquote>{target.text}</blockquote> :
           <div style={{overflowX:'auto'}}><table><tbody>{target.rows.map((row,i) => <tr key={i}>
@@ -189,7 +196,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       </>}
       {(choices.some(b => b.editable) || chapter.number === 2 || chapter.sample_photos?.some(item => item.editable)) && <div className="report-chapter-actions">
         {dirty && <button type="button" className="report-editor-link" onClick={() => {
-          setEdits({}); setPhotos([]); setReview(false); setScope(chapter.review?.scope ?? []);
+          setEdits({}); setMethodCells([]); setPhotos([]); setReview(false); setScope(chapter.review?.scope ?? []);
           setSourceIds(eligible(chapter.review?.source_ids ?? [])); setNote(chapter.review?.note ?? '');
           setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
         }}>Discard edits</button>}

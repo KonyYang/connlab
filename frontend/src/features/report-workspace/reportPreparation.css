@@ -28,8 +28,7 @@
   padding-block: 10px; border-bottom: 1px solid var(--color-border); align-items: start;
 }
 .report-change-row > div { white-space: pre-wrap; }
-.report-change-row label { display: flex; align-items: baseline; gap: 7px; font-weight: 600; cursor: pointer; }
-.report-change-row input { flex: none; width: 17px; height: 17px; margin: 0; }
+.report-change-row label { font-weight: 600; }
 .report-change-row small { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .report-change-footer { overflow-wrap: anywhere; }
 .report-change-footer button { max-width: 100%; white-space: normal; }
@@ -44,3 +43,8 @@
   .report-workspace-dialog:has(.report-change-review) { grid-template-rows: auto; }
   .report-change-review { overflow: visible; }
 }
+
+.report-chapter-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.report-change-group > label { padding-block: 12px 5px; font-weight: 600; }
+.report-change-footer p[role=alert] { color: var(--color-danger, #9e3028); max-height: 18vh; overflow: auto; }
+.report-change-footer > label { margin-block: 8px; }

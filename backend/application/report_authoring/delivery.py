@@ -11,6 +11,8 @@ from lxml.etree import XMLSyntaxError
 
 from .delivery_scope import resolve_delivery_scope, step_key
 from .chapters import conclusion_status
+from . import consistency
+from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from .project_information import last_sync
 from .photo_evidence import photo_dependencies
 from .document_review import _region_history
@@ -101,6 +103,7 @@ class ReportDelivery:
         def issue(code, message):
             issues.append({'code': code, 'message': message})
         reviewed = last_sync(state)
+        information = None
         if service.read_information:
             information = service.read_information(project_id, context)
             if not information.basic_confirmed:
@@ -117,7 +120,15 @@ class ReportDelivery:
         issues.extend(blockers)
         if selection and not selection.get('conclusions_checked'):
             issue('scope_review_required', 'Check that the conclusions of both reviewed Word files match the selected Interim scope.')
-        conclusion = conclusion_status(service, state, context, output)
+        path = service.assets.path(project_id, ReportSource(**output['artifact']))
+        chapters = WordChapters().inspect(path)
+        comparison = consistency.compare(state, output, path, information, scope, [c['number'] for c in chapters])
+        if any(i['blocking'] or not i['reason'] for i in comparison['items']):
+            issue('report_consistency', 'Resolve report differences or explain equivalent wording before saving.')
+        chapter_two = next((c for c in chapters if c['number'] == 2), {})
+        conclusion = conclusion_status(service, state, context, output, chapter_two)
+        if chapter_two and conclusion['status'] == 'unreviewed':
+            issue('conclusion_scope_changed', 'Confirm Chapter 2 against the evidence for the selected steps.')
         if conclusion.get('unfilled_fields'):
             issue('content_incomplete', 'Complete the Chapter 2 fields before delivery: ' + ', '.join(conclusion['unfilled_fields']))
         if conclusion['status'] != 'unreviewed' and (conclusion['status'] != 'current'
@@ -204,9 +215,13 @@ class ReportDelivery:
                 issue('workspace_unavailable', 'The project report folder cannot be read. Check folder access and inspect again.')
             except (ValueError, LookupError) as exc:
                 issue('workspace_unavailable', str(exc))
-        context_hash = digest({'review': self._content_stamp(state, context, review), 'coverage': coverage,
+        # Display labels duplicate existing evidence. Keep old save receipts replayable.
+        basis = {**coverage, 'rows': [{k:v for k,v in row.items() if k != 'evidence'} for row in coverage['rows']]}
+        context_hash = digest({'review': self._content_stamp(state, context, review), 'coverage': basis,
             'internal': output['artifact']['sha256'], 'internal_visual': output.get('visual_preview'),
             'customer': customer, 'context': context})
+        if comparison['items']:
+            context_hash = digest([context_hash, comparison])
         if selection:
             context_hash = digest({'basis': context_hash, 'scope': scope, 'checked': selection['conclusions_checked']})
         preview_hash = digest({'context': context_hash, 'workspace': workspace, 'revision_id': revision_id})
@@ -223,7 +238,7 @@ class ReportDelivery:
             except (LookupError, ValueError, OSError, RuntimeError):
                 operation_matches = False
         can_save = not issues and not active and not pending_projection
-        return {'can_save': can_save, 'issues': issues, 'output_id': output['output_id'],
+        return {'can_save': can_save, 'issues': issues, 'consistency': comparison, 'output_id': output['output_id'],
             'output_sha256': output['artifact']['sha256'], 'customer_output_id': selected,
             'preview_sha256': preview_hash, 'review_sha256': review['review_sha256'],
             'context_sha256': context_hash, 'workspace': self._public_workspace(workspace, show_destinations=can_save),
@@ -388,6 +403,8 @@ class ReportDelivery:
                 'context_sha256': current['context_sha256'], 'workspace': current['_workspace'],
                 'confirmed_by': request['confirmed_by'], 'preview_sha256': current['preview_sha256']}
             approved.update(scope=current['scope'], revision_id=current['revision_id'], confirmed_at=service._now())
+            if current['consistency']['items']:
+                approved['consistency'] = current['consistency']
             approved['request']['_revision_id'] = current['revision_id']
             if request.get('delivery_scope'):
                 approved['request']['delivery_scope'] = request['delivery_scope']

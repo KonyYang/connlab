@@ -73,7 +73,7 @@ class ReportAuthoringService:
     def coverage(self, project_id):
         from backend.application.report_authoring.coverage import report_coverage
         from backend.application.report_authoring.llcr_projection import (
-            coverage_adoption, coverage_results, describe_dataset,
+            coverage_results, describe_dataset, word_coverage,
         )
 
         state, context = self.state(project_id)
@@ -87,19 +87,10 @@ class ReportAuthoringService:
         dataset, reason = self.sections.current_llcr_dataset(project_id, context['matrix_id']) if self.sections else (
             None, 'No confirmed LLCR dataset is available.')
         projected = coverage_results(dataset) if dataset else ()
-        applied = list(self.active_result_ids(state))
-        applied, dataset_issues = coverage_adoption(state, dataset, applied, projected)
+        applied, issues, stale = word_coverage(state, dataset, projected,
+            getattr(self.sections, 'dataset_store', None), self.active_result_ids(state))
         result = report_coverage(state, context, applied_result_ids=applied,
-            result_errors=errors, projected_results=projected)
-        for row in result['rows']:
-            issues = [reason for key in row['result_ids'] for reason in dataset_issues.get(key, [])]
-            if issues:
-                row['status'] = 'needs_review'
-                row['reasons'] = list(dict.fromkeys([*row['reasons'],*issues]))
-        if dataset_issues:
-            from collections import Counter
-            result['complete'] = False
-            result['counts'] = dict(Counter(row['status'] for row in result['rows']))
+            result_errors=errors, projected_results=projected, stale_projected=stale, dataset_issues=issues)
         return {**result, 'llcr_dataset': describe_dataset(dataset) if dataset else None,
                 'llcr_unavailable_reason': reason}
 

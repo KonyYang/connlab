@@ -1,0 +1,11 @@
+.method-table, .method-source { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.method-table > section { padding-block: 8px; border-bottom: 1px solid var(--color-border); }
+.method-table p { margin: 4px 0; white-space: pre-wrap; }
+.method-table small { color: var(--color-text-muted, #57687d); display: block; }
+.method-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 10px; }
+.method-fields label { font-weight: 600; }
+.method-fields textarea { field-sizing: content; min-height: 40px; }
+.method-table button { margin-top: 6px; max-width: 100%; white-space: normal; justify-self: start; }
+.method-source { margin-top: 8px; padding: 12px; background: var(--color-surface-muted, #eef4fc); }
+.method-difference { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; white-space: pre-wrap; }
+@media (max-width: 660px) { .method-difference { grid-template-columns: minmax(0,1fr); } }

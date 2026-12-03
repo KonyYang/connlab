@@ -1,0 +1,42 @@
+"""Offer historical method wording separately from verified Matrix evidence."""
+
+
+def method_headers(values):
+    names = [' '.join(value.casefold().split()) for value in values]
+    return (len(names) == 4 and names[0] in {'item', 'items', 'test item', 'test items'}
+            and names[1:] == ['test method', 'condition', 'requirement'])
+
+
+def _method_table(block):
+    rows = block.get('rows') or []
+    return (len(rows) > 1 and all(len(row) == 4 for row in rows)
+            and method_headers(rows[0])
+            and not any(cell['span'] != 1 or cell['merge'] for row in block['layout'] for cell in row))
+
+
+def method_tables(chapters, filename, checksum):
+    for chapter in chapters:
+        if chapter['number'] != 5:
+            continue
+        for block in chapter['blocks']:
+            if _method_table(block):
+                yield dict(kind='method_table', chapter=5, name='Test methods', conditions='',
+                           text='Test methods and requirements', rows=block['rows'], layout=block['layout'],
+                           source_name=filename, source_sha256=checksum, source_title=chapter['title'])
+
+
+def check_method_sources(chapter, edits, sources):
+    # These are operator-declared wording references, never proof of execution.
+    tables = {b['id']: b['rows'] for b in chapter['blocks'] if _method_table(b)}
+    changes = {e['id']: e.get('rows') or [] for e in edits}
+    seen = set()
+    for source in sources:
+        key, row = source['block_id'], source['row']
+        old, new = tables.get(key, []), changes.get(key, [])
+        if chapter['number'] != 5 or not 0 < row < min(len(old), len(new)):
+            raise ValueError('Select a changed Chapter 5 method row for each wording reference.')
+        for col in source['columns']:
+            cell = (key, row, col)
+            if cell in seen or not 0 <= col < min(len(old[row]), len(new[row])) or old[row][col] == new[row][col]:
+                raise ValueError('Reference each changed method cell only once.')
+            seen.add(cell)

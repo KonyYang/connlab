@@ -147,3 +147,55 @@ it('discards edits to enable navigation and reads protected appendix text from W
   fireEvent.change(screen.getByLabelText('Word paragraph or table'),{target:{value:'tb'}});
   expect(screen.getByRole('cell',{name:'21.02 °C'})).toBeTruthy();
 });
+
+it('edits one method row and takes only explicitly selected fields from a historical test', async () => {
+  const rows = [['Item','Test Method','Condition','Requirement'],['Force','Manual','Keep dry','Manual limit'],['Heat','H','Hot','Pass']];
+  const methodChapter:api.ReportChapter = {id:'methods',number:5,title:'5. Test methods',blocks:[
+    {id:'methods-table',kind:'table',rows,layout:[],editable:true,editable_cells:rows.map(row => row.map(() => true))},
+  ]};
+  vi.mocked(api.inspectChapterPatterns).mockResolvedValue([{kind:'method_table',chapter:5,name:'Historical tests',text:'',conditions:'',
+    source_name:'Earlier.docx',source_title:'5. Methods',source_sha256:'abc',layout:[],
+    rows:[rows[0],['Force','IEC 60512','Wet','Earlier limit']]}]);
+  vi.mocked(api.saveWordChapter).mockResolvedValue(state);
+  render(<WordChapterEditor chapter={methodChapter} projectId="p" state={state} disabled={false} onChanged={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Force · Requirement'),{target:{value:'My limit'}});
+  fireEvent.click(screen.getByRole('button',{name:'Reuse method for Force'}));
+  fireEvent.change(screen.getByLabelText('Word templates or reports'),{target:{files:[new File(['word'],'Earlier.docx')]}});
+  fireEvent.change(await screen.findByLabelText('Source test'),{target:{value:'0'}});
+  const use = screen.getByRole('button',{name:'Use selected fields'});
+  expect(use).toHaveProperty('disabled',true);
+  fireEvent.click(screen.getByRole('checkbox',{name:'Use Test Method'}));
+  fireEvent.click(use);
+  expect(screen.getByText(/Earlier.docx/)).toBeTruthy();
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Save chapter'}));
+  await waitFor(() => expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'methods',[
+    {id:'methods-table',rows:[rows[0],['Force','IEC 60512','Keep dry','My limit'],rows[2]]},
+  ],undefined,[{block_id:'methods-table',row:1,columns:[1],source_name:'Earlier.docx',source_title:'5. Methods',
+    source_sha256:'abc',source_row:1}]));
+});
+
+it('recognises historical Test Items headers and drops provenance only for values subsequently rewritten', async () => {
+  const rows = [['Test Items','Test Method','Condition','Requirement'],['Force','Original','Dry','Limit']];
+  const methods:api.ReportChapter = {id:'methods',number:5,title:'5. Methods',blocks:[
+    {id:'table',kind:'table',rows,layout:[],editable:true,editable_cells:rows.map(row => row.map(() => true))},
+  ]};
+  vi.mocked(api.inspectChapterPatterns).mockResolvedValue([{kind:'method_table',chapter:5,name:'History',text:'',conditions:'',
+    source_name:'Old.docx',source_title:'Methods',source_sha256:'abc',layout:[],
+    rows:[['Test Item',...rows[0].slice(1)],['Force','IEC','Wet','Earlier limit']]}]);
+  vi.mocked(api.saveWordChapter).mockResolvedValue(state);
+  render(<WordChapterEditor chapter={methods} projectId="p" state={state} disabled={false} onChanged={vi.fn()} />);
+  expect(screen.getByLabelText('Force · Test Items')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Reuse method for Force'}));
+  fireEvent.change(screen.getByLabelText('Word templates or reports'),{target:{files:[new File(['word'],'Old.docx')]}});
+  fireEvent.change(await screen.findByLabelText('Source test'),{target:{value:'0'}});
+  fireEvent.click(screen.getByRole('checkbox',{name:'Use Test Method'}));
+  fireEvent.click(screen.getByRole('checkbox',{name:'Use Condition'}));
+  fireEvent.click(screen.getByRole('button',{name:'Use selected fields'}));
+  fireEvent.change(screen.getByLabelText('Force · Condition'),{target:{value:'Manual'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save chapter'}));
+  await waitFor(() => expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'methods',[
+    {id:'table',rows:[rows[0],['Force','IEC','Manual','Limit']]},
+  ],undefined,[{block_id:'table',row:1,columns:[1],source_name:'Old.docx',source_title:'Methods',
+    source_sha256:'abc',source_row:1}]));
+});

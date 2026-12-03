@@ -15,7 +15,10 @@ export type ReportChapter = { id: string; number: number | null; title: string; 
   review?: ConclusionReview & {status: 'current' | 'stale' | 'unreviewed'} };
 export type ChapterEdit = { id: string; pattern_id?: string; text?: string; rows?: string[][];
   table_after?: string[][]; layout?: CellLayout[][] };
-export type ChapterPattern = { id?: string; chapter: number; name: string; text: string; conditions: string;
+export type MethodSource = {
+  block_id:string; row:number; columns:number[]; source_name:string; source_sha256:string; source_title:string; source_row:number;
+};
+export type ChapterPattern = { kind?: 'method_table'; id?: string; chapter: number; name: string; text: string; conditions: string;
   source_name: string; source_title: string; source_sha256: string; rows: string[][] | null; layout: CellLayout[][] | null };
 
 const base = (projectId: string) => '/api/projects/' + encodeURIComponent(projectId) + '/report-workspace/authoring';
@@ -26,9 +29,9 @@ export function getReportChapters(projectId: string, outputId: string, revision:
 }
 
 export function saveWordChapter(projectId: string, outputId: string, expected_revision: number, chapter_id: string,
-                                edits: ChapterEdit[], review?: ConclusionReview) {
+                                edits: ChapterEdit[], review?: ConclusionReview, method_sources?: MethodSource[]) {
   return requestJson<ReportAuthoringState>(path(projectId, outputId), {
-    method: 'POST', body: JSON.stringify({ expected_revision, chapter_id, edits, review }),
+    method: 'POST', body: JSON.stringify({ expected_revision, chapter_id, edits, review, method_sources }),
   });
 }
 

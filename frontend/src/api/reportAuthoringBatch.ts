@@ -20,6 +20,8 @@ export type ReportCoverage = {
   matrix_id: string; has_confirmed_matrix: boolean; complete: boolean;
   rows: (ReportMatrixStep & { status: ReportCoverageStatus; reasons: string[]; result_ids: string[];
     usable_result_ids: string[]; applied_result_ids: string[];
+    evidence?: { result_id:string; component:string; source:string; locator:string; outcome:string;
+      status:'applied'|'available'|'stale'; reason:string }[];
     word_differences?: { result_id: string; direction: string; expected: string; actual: string;
       source_cell: string; resolution?: 'keep_word' | 'restore_source' | null }[] })[];
   pending_mappings: ReportMapping[]; counts: Partial<Record<ReportCoverageStatus, number>>;

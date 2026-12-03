@@ -241,13 +241,21 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
                 'wording_templates': {e['id']:e['pattern_id'] for e in edits if e.get('pattern_id')}}
     if chapter['number'] == 1:
         evidence['purpose_matrix_id'] = context['matrix_id']
+    if request.get('method_sources'):
+        from .methods import check_method_sources
+        check_method_sources(chapter, edits, request['method_sources'])
+        evidence['method_sources'] = request['method_sources']
     if record is not None:
         evidence['conclusion_review'] = record
     elif chapter['number'] == 2 and edits:
         evidence['conclusion_edited'] = True
         evidence['unfilled_fields'] = _unfilled(chapter, edits)
 
+    information = service.read_information(project_id, context) if chapter['number'] == 5 and service.read_information else None
+
     def revalidate():
+        if information and service.read_information(project_id, context).signature != information.signature:
+            raise ReportAuthoringConflict('The project methods changed. Review the current Matrix before saving.')
         for ancestor in service.document_review._ancestors(state, output):
             if ancestor['operation'] == 'prepare_base':
                 base = ancestor.get('evidence', {})
@@ -275,8 +283,15 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
 
     if edits:
         revalidate()
+        def write(source, target):
+            changed = writer.apply(source, target, chapter['id'], edits)
+            if changed and information and information.report.groups:
+                from backend.infrastructure.office.report_authoring.matrix_sync import guard_method_edit
+                guard_method_edit(source, target, information.report)
+            return changed
+
         updated = service._updated_copy(state, context, output, 'chapter_update', rev,
-            lambda src, dst: writer.apply(src, dst, chapter['id'], edits), revalidate, evidence)
+            write, revalidate, evidence)
         if updated.revision != rev:
             return updated
     prior = _review_record(state, output) if record else None
