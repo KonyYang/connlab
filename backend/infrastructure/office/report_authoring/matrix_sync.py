@@ -4,13 +4,16 @@ from copy import deepcopy
 import re
 from urllib.parse import quote
 
+from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 from lxml import etree
 
+from backend.application.report_authoring.methods import method_headers
 from backend.infrastructure.office import test_report_document_gateway as gateway
+from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.chapters import _heading
 from .matrix_fields import details, normalized, protected, change_text, editable
 
@@ -95,16 +98,19 @@ class _Plan:
         self.method_dependencies = {}
         self.field_items = {}
         self.issues = []
+        self.location_issues = []
         self.changes = []
         self.warnings = []
 
-    def issue(self, chapter, message, group=None, token=None):
+    def issue(self, chapter, message, group=None, token=None, *, location=True):
         issue = dict(chapter=chapter, message=message)
         if group is not None:
             issue["group_label"] = group
         if token is not None:
             issue["step_token"] = token
         self.issues.append(issue)
+        if chapter == 6 and location:
+            self.location_issues.append(issue)
         self.warnings.append(message)
 
     def invalidate(self, group, token):
@@ -188,7 +194,6 @@ def _summary(plan, chapter, number, source, report):
     if number == 4:
         candidates = [node for node in tables if _headers(node)[:1] == ("test items",)]
     else:
-        from backend.application.report_authoring.methods import method_headers
         candidates = [node for node in tables if method_headers(_headers(node))]
     if len(candidates) > 1 or (not candidates and (tables or any(n.xpath(".//w:tbl") for n in chapter))):
         plan.issue(number, f"{label} has an unfamiliar table layout. Match the table in Word.")
@@ -239,6 +244,20 @@ def _fresh_result(anchors, group):
     return heading, table
 
 
+def _result_table(node):
+    headers = _headers(node)
+    expected = tuple(map(_key, gateway._RESULT_HEADERS))
+    return bool(headers and headers[0] in {"step", "no."} and headers[1:] == expected[1:])
+
+
+def _has_evidence(row):
+    # A result or note can be a field, linked object, comment or picture without
+    # visible text. A drawing in another cell also cannot be discarded safely.
+    return (any(_value(cell).strip() or protected(cell) for cell in row.tc_lst[-2:])
+            or bool(row.xpath(".//w:drawing|.//w:pict|.//w:object|.//w:commentReference"
+                              "|.//w:commentRangeStart|.//w:tbl")))
+
+
 def _result_groups(chapter, plan):
     """Bind only unique, supported Group tables. Ambiguous locations must stay visible."""
     positions = [(index, _key(match[1])) for index, node in enumerate(chapter)
@@ -252,7 +271,7 @@ def _result_groups(chapter, plan):
         end = positions[pos + 1][0] if pos + 1 < len(positions) else len(chapter)
         blocks = chapter[index + 1:end]
         tables = [node for node in blocks if node.tag == TABLE]
-        matching = [node for node in tables if _headers(node) == tuple(map(_key, gateway._RESULT_HEADERS))]
+        matching = [node for node in tables if _result_table(node)]
         if (key in groups or len(matching) != 1
                 or any(len(row.tc_lst) != 6 for row in matching[0].tr_lst)
                 or matching[0].xpath("./w:tr/w:tc/w:tcPr/w:vMerge|./w:tr/w:tc/w:tcPr/w:gridSpan[@w:val!='1']")):
@@ -266,6 +285,10 @@ def _result_groups(chapter, plan):
     return groups
 
 
+def _method_pair(step):
+    return normalized(step.method), normalized(step.condition)
+
+
 def _compatible_methods(table, report):
     methods = {}
     if table is not None:
@@ -275,7 +298,7 @@ def _compatible_methods(table, report):
     proposed = {}
     for group in report.groups:
         for step in group.steps:
-            proposed.setdefault(_key(step.test_item), set()).add((normalized(step.method), normalized(step.condition)))
+            proposed.setdefault(_key(step.test_item), set()).add(_method_pair(step))
     # Chapter 5 does not identify which Group used each alternative. When those
     # alternatives change, even a surviving method cannot prove a row is unchanged.
     for item, previous in methods.items():
@@ -319,8 +342,8 @@ def _sync_rows(plan, key, current, fresh, group, methods):
         before = previous[token]
         step = group.steps[index]
         previous_methods = methods.get(_key(step.test_item))
-        method_changed = previous_methods is not None and (
-            normalized(step.method), normalized(step.condition)) not in previous_methods
+        method_changed = (_has_evidence(rows[token]) if previous_methods is None else
+                          _method_pair(step) not in previous_methods)
         identity_changed = _key(before[1]) != _key(values[1])
         requirement_changed = normalized(before[2]) != normalized(values[2])
         if not (identity_changed or requirement_changed or method_changed):
@@ -384,7 +407,8 @@ def _group_order(plan, previous, desired, existing):
     if common == expected:
         return
     if any(block is None or block[0] is None or block[2] for block in existing.values()):
-        plan.warnings.append("6. Group order changed. Move the groups with their supporting content in Word.")
+        plan.issue(6, "6. Group order changed. Move the groups with their supporting content in Word.",
+                   location=False)
         return
     if not plan.choose("6:order", "6. Group order", ", ".join(common), ", ".join(expected),
                        blocking=False, invalidates_results=False):
@@ -457,7 +481,7 @@ def _sync_results(plan, chapter, anchors, report, methods):
 
 def _dependencies(plan, report, selected):
     summary = next((c for c in plan.changes if c["id"] == "matrix:5"), None)
-    if summary is None or not summary["current"]:
+    if summary is None:
         return
     fields = summary.get("fields", [])
     affected = set()
@@ -476,6 +500,8 @@ def _dependencies(plan, report, selected):
         summary["default"] = False
         locations = [plan.method_dependencies[key][0] for key in required]
         summary["label"] += " (also replace " + ", ".join(locations) + ")"
+    if plan.location_issues:
+        summary["default"] = False
     if not selected:
         return
     whole = summary["id"] in selected
@@ -491,9 +517,7 @@ def _dependencies(plan, report, selected):
               "to replace them and clear their previous results."
         )
     items = {plan.field_items[f["id"]][0] for f in chosen}
-    for issue in plan.issues:
-        if issue["chapter"] != 6:
-            continue
+    for issue in plan.location_issues:
         if items and issue.get("group_label"):
             relevant = any(
                 _key(gateway._test_sequence_group_label(group.group_label)) == _key(issue["group_label"])
@@ -558,3 +582,52 @@ def sync_matrix(document, template, report, selected=None, *, initial=False, inv
         if invalidated_steps is not None:
             invalidated_steps.extend(plan.invalidated)
     return preview.changes, plan.warnings
+
+
+def _read_chapters(path):
+    with ProtectedWordPackageGateway().readable_copy(path) as readable, readable.open("rb") as stream:
+        return _chapters(Document(stream).element.body)
+
+
+def _method_table(chapters):
+    matches = [node for node in chapters.get(5, []) if node.tag == TABLE and method_headers(_headers(node))]
+    return matches[0] if len(matches) == 1 else None
+
+
+def guard_method_edit(source, target, report):
+    """Prevent a direct Chapter 5 edit from hiding a pending result dependency.
+
+    Both paths are caller-owned snapshots. Only the before-copy identifies the
+    original result locations. An empty Step or an unrelated test is independent.
+    """
+    if not report.groups:
+        return
+    before, after = _read_chapters(source), _read_chapters(target)
+    old_table, new_table = _method_table(before), _method_table(after)
+    if old_table is None and new_table is None:
+        return
+    old = _compatible_methods(old_table, report)
+    new = _compatible_methods(new_table, report)
+    affected = set()
+    for group in report.groups:
+        label = _key(gateway._test_sequence_group_label(group.group_label))
+        for step in group.steps:
+            item, pair = _key(step.test_item), _method_pair(step)
+            if pair not in old.get(item, ()) and (new_table is None or pair in new.get(item, ())):
+                affected.add((label, _key(step.raw_token), item))
+    if not affected:
+        return
+    group_label = None
+    for node in before.get(6, []):
+        if match := _group_heading(node):
+            group_label = match[1]
+        elif group_label and node.tag == TABLE and _result_table(node):
+            for row in node.tr_lst[1:]:
+                if len(row.tc_lst) != 6:
+                    continue
+                token, item = (_value(cell).strip() for cell in row.tc_lst[:2])
+                if (_key(group_label), _key(token), _key(item)) in affected and _has_evidence(row):
+                    raise ValueError(
+                        f"Group {group_label} / Step {token} contains results or supporting evidence. "
+                        "Use the Matrix comparison to review the method and affected Chapter 6 rows together."
+                    )

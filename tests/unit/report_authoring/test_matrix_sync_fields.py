@@ -162,3 +162,110 @@ def test_unlabelled_table_before_a_known_group_is_not_silently_duplicated(workin
     changes, _ = sync_matrix(doc, template, report, blocking_issues=issues)
     assert not any(c['id'].startswith('matrix:6') for c in changes)
     assert any(issue['chapter']==6 for issue in issues)
+
+
+def test_insert_missing_methods_requires_only_rows_with_existing_evidence(working):
+    doc, template, report = working
+    table = doc.tables[2]._tbl
+    table.getparent().remove(table)
+    results(doc)[0].cell(1, 4).text = 'Original measurement'
+    results(doc)[1].cell(2, 5).text = 'Verified by reviewer'
+    changes, _ = preview(doc, template, report)
+    required = changes['matrix:5']['requires']
+    assert not changes['matrix:5']['default']
+    assert {(changes[k]['group_label'], changes[k]['step_token']) for k in required} == {('1','1'),('2','4')}
+    original = doc.element.xml
+    with pytest.raises(ValueError, match='Group'):
+        sync_matrix(doc, template, report, {'matrix:5'})
+    assert doc.element.xml == original
+    lost = []
+    sync_matrix(doc, template, report, {'matrix:5', *required}, invalidated_steps=lost)
+    assert lost == [dict(group_label='1',step_token='1'), dict(group_label='2',step_token='4')]
+    assert 'Original measurement' not in doc.element.xml and 'Verified by reviewer' not in doc.element.xml
+    assert not preview(doc, template, report)[0]
+
+
+def test_insert_missing_methods_refuses_to_hide_attached_results(working):
+    doc, template, report = working
+    table = doc.tables[2]._tbl
+    table.getparent().remove(table)
+    results(doc)[1].cell(2, 5).add_table(rows=1, cols=1)
+    changes, _ = preview(doc, template, report)
+    assert not changes['matrix:5']['default']
+    original = doc.element.xml
+    with pytest.raises(ValueError, match='Group 2'):
+        sync_matrix(doc, template, report, {'matrix:5'})
+    assert doc.element.xml == original
+
+
+@pytest.mark.parametrize('heading', ['Item', 'Items', 'Test Item', 'Test Items'])
+def test_direct_method_edit_cannot_hide_pending_difference_with_evidence(working, tmp_path, heading):
+    from backend.infrastructure.office.report_authoring.matrix_sync import guard_method_edit
+
+    doc, _, report = working
+    source, target = tmp_path/'before.docx', tmp_path/'after.docx'
+    table = doc.tables[2]
+    table.cell(0,0).text = heading
+    table.cell(1,1).text = 'Earlier method'
+    results(doc)[1].cell(1,5).text = 'Reviewed observation'
+    doc.save(source)
+    table.cell(1,1).text = report.groups[0].steps[0].method
+    doc.save(target)
+    with pytest.raises(ValueError, match='Matrix'):
+        guard_method_edit(source, target, report)
+    table.cell(1,1).text = 'Earlier method'
+    table.cell(0,0).text = 'Unrecognizable'
+    doc.save(target)
+    with pytest.raises(ValueError, match='Matrix'):
+        guard_method_edit(source, target, report)
+
+
+def test_direct_method_edit_does_not_block_empty_or_unrelated_steps(working, tmp_path):
+    from backend.infrastructure.office.report_authoring.matrix_sync import guard_method_edit
+
+    doc, _, report = working
+    source, target = tmp_path/'before.docx', tmp_path/'after.docx'
+    table = doc.tables[2]
+    table.cell(1,1).text = 'Earlier method'
+    table.cell(2,2).text = 'Earlier condition'
+    results(doc)[0].cell(2,4).text = 'LLCR only'
+    doc.save(source)
+    table.cell(1,1).text = report.groups[0].steps[0].method
+    doc.save(target)
+    guard_method_edit(source, target, report)
+
+
+def test_guard_reads_protected_copies_and_detects_embedded_evidence(working, tmp_path):
+    from backend.infrastructure.office.office_protected_document_gateway import (
+        ProtectedWordPackageGateway, WordPackageProtectionState,
+    )
+    from backend.infrastructure.office.report_authoring.matrix_sync import guard_method_edit
+
+    doc, _, report = working
+    source, target = tmp_path/'before.docx', tmp_path/'after.docx'
+    stream = BytesIO()
+    Image.new('RGB',(10,10),'blue').save(stream,'PNG')
+    results(doc)[1].cell(2,4).paragraphs[0].add_run().add_picture(stream)
+    table = doc.tables[2]
+    table.cell(2,2).text = 'Different condition'
+    doc.save(source)
+    table.cell(2,2).text = report.groups[1].steps[1].condition
+    doc.save(target)
+    for path in (source,target):
+        ProtectedWordPackageGateway().restore_password_protection(path, WordPackageProtectionState(True))
+    original = [p.read_bytes() for p in (source,target)]
+    with pytest.raises(ValueError, match='Matrix'):
+        guard_method_edit(source, target, report)
+    assert original == [p.read_bytes() for p in (source,target)]
+
+
+def test_legacy_number_column_is_located_and_attachment_order_conflict_is_scoped(working):
+    doc, template, report = working
+    tables = results(doc)
+    for table in tables:
+        table.cell(0,0).text = 'No.'
+    assert preview(doc, template, report) == ({}, [])
+    tables[0]._tbl.addnext(doc.add_paragraph('Supporting photo notes')._p)
+    issues = []
+    sync_matrix(doc, template, replace(report, groups=report.groups[::-1]), blocking_issues=issues)
+    assert any(i['chapter']==6 and 'order' in i['message'] for i in issues)
