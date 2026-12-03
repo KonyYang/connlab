@@ -1,11 +1,16 @@
 """Offer historical method wording separately from verified Matrix evidence."""
 
 
+def method_headers(values):
+    names = [' '.join(value.casefold().split()) for value in values]
+    return (len(names) == 4 and names[0] in {'item', 'items', 'test item', 'test items'}
+            and names[1:] == ['test method', 'condition', 'requirement'])
+
+
 def _method_table(block):
     rows = block.get('rows') or []
     return (len(rows) > 1 and all(len(row) == 4 for row in rows)
-            and [' '.join(value.casefold().split()) for value in rows[0]]
-            == ['item', 'test method', 'condition', 'requirement']
+            and method_headers(rows[0])
             and not any(cell['span'] != 1 or cell['merge'] for row in block['layout'] for cell in row))
 
 

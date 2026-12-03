@@ -312,6 +312,16 @@ class DeliveryPreviewRequest(DocumentReviewRequest):
     customer_output_id: str | None = Field(default=None, max_length=64)
 
 
+class ConsistencyDecision(BaseModel):
+    id: str = Field(min_length=1, max_length=512)
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class ConsistencyReviewRequest(DeliveryPreviewRequest):
+    consistency_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    decisions: list[ConsistencyDecision] = Field(min_length=1, max_length=10000)
+
+
 class DeliverySaveRequest(DeliveryPreviewRequest):
     customer_output_id: str = Field(min_length=1, max_length=64)
     preview_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')

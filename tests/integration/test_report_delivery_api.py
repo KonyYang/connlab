@@ -374,6 +374,17 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
     scope = {'matrix_id': state['context']['matrix_id'], 'steps': steps, 'conclusions_checked': True}
 
     def save_scoped(state, selected):
+        chapters = BASE + '/outputs/' + state['outputs'][-1]['output_id'] + '/chapters'
+        directory = lab['client'].get(chapters, params={'expected_revision': state['revision']}).json()
+        conclusion = next(c for c in directory['chapters'] if c['number'] == 2)
+        wanted = selected['steps'] if selected else steps
+        if conclusion['review']['status'] != 'current' or conclusion['review']['scope'] != wanted:
+            confirmed = lab['client'].post(chapters, json={
+                'expected_revision': state['revision'], 'chapter_id': conclusion['id'],
+                'review': {'scope': wanted,
+                           'source_ids': [state['results'][0]['source_id']], 'note': 'Checked selected measurements.'}})
+            assert confirmed.is_success, confirmed.text
+            state = confirmed.json()
         ident = {'expected_revision': state['revision'], 'output_id': state['outputs'][-1]['output_id'],
              'output_sha256': state['outputs'][-1]['artifact']['sha256'], 'customer_output_id': state['customer_outputs'][-1]['output_id'],
              'delivery_scope': selected}

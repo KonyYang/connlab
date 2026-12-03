@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
 from docx import Document
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml.ns import qn
 from docx.table import Table
 from docx.text.paragraph import Paragraph
@@ -124,6 +125,8 @@ def _prepare(source, template, target, report, mode, selected, baseline):
         base = approved if mode == 'similar' else retained
         document = _read_document(base)
         original = etree.tostring(document._element)
+        settings = document.settings.element
+        original_settings = etree.tostring(settings)
         pristine = _read_document(approved) if approved else None
         historical = _read_document(retained) if mode == 'similar' else None
         if plan.initial:
@@ -139,9 +142,11 @@ def _prepare(source, template, target, report, mode, selected, baseline):
         update_narrative(document, report, plan)
         update_samples(document, report, plan)
         invalidated = []
+        blocking_issues = []
         if plan.initial or report.groups:
             matrix_changes, warnings = sync_matrix(
                 document, pristine, report, selected, initial=plan.initial, invalidated_steps=invalidated,
+                blocking_issues=blocking_issues,
             )
             plan.changes.extend(matrix_changes)
             plan.warnings.extend(warnings)
@@ -152,6 +157,9 @@ def _prepare(source, template, target, report, mode, selected, baseline):
         if target is not None:
             if etree.tostring(document._element) != original:
                 replacements['word/document.xml'] = document._element
+            if etree.tostring(settings) != original_settings:
+                part = document.part.part_related_by(RT.SETTINGS)
+                replacements[str(part.partname).lstrip('/')] = settings
             if not replacements and mode != 'similar':
                 shutil.copyfile(source, target)
             else:
@@ -160,4 +168,5 @@ def _prepare(source, template, target, report, mode, selected, baseline):
                 gateway.restore_password_protection(stage, protection)
                 shutil.copyfile(stage, target)
     return {'changes': plan.changes, 'warnings': list(dict.fromkeys(plan.warnings)),
+            'blocking_issues': blocking_issues,
             'baseline': plan.baseline, 'matrix_invalidated_steps': invalidated}

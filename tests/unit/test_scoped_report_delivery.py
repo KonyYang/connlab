@@ -20,6 +20,7 @@ from backend.infrastructure.official_workspace_manifest import OfficialWorkspace
 
 class ReviewedAuthoring:
     """Substitute the upstream Word, customer and Matrix reviews, keeping file publication real."""
+    read_information = None
     def __init__(self, root):
         self.root = root
         self.current = ReportAuthoringState('P1')
@@ -36,6 +37,7 @@ class ReviewedAuthoring:
         self.new_pair('group 6a')
 
     def new_pair(self, wording):
+        self.reviewed_scope = None
         outputs = {}
         for role in ['internal', 'customer', 'pdf']:
             doc = Document()
@@ -132,7 +134,18 @@ def selection(authoring, count=1):
         'conclusions_checked': True}
 
 
+@pytest.fixture(autouse=True)
+def reviewed_conclusions(monkeypatch):
+    # These journal tests supply reviewed pairs. Chapter review itself is exercised
+    # through the API, including stale scope and missing confirmation.
+    def reviewed(service, state, context, output, chapter):
+        return {'status': 'current', 'scope': service.reviewed_scope or service.rows}
+    monkeypatch.setattr('backend.application.report_authoring.delivery.conclusion_status', reviewed)
+
+
 def request(authoring, scope):
+    if authoring.reviewed_scope is None:
+        authoring.reviewed_scope = scope['steps'] if scope else authoring.rows
     state = authoring.current
     return {'expected_revision': state.revision, 'output_id': state.outputs[-1]['output_id'],
         'output_sha256': state.outputs[-1]['artifact']['sha256'], 'customer_output_id': state.customer_outputs[-1]['output_id'],

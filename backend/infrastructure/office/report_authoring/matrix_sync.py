@@ -188,7 +188,8 @@ def _summary(plan, chapter, number, source, report):
     if number == 4:
         candidates = [node for node in tables if _headers(node)[:1] == ("test items",)]
     else:
-        candidates = [node for node in tables if _headers(node) == tuple(map(_key, gateway._METHOD_HEADERS))]
+        from backend.application.report_authoring.methods import method_headers
+        candidates = [node for node in tables if method_headers(_headers(node))]
     if len(candidates) > 1 or (not candidates and (tables or any(n.xpath(".//w:tbl") for n in chapter))):
         plan.issue(number, f"{label} has an unfamiliar table layout. Match the table in Word.")
         return None
@@ -205,6 +206,9 @@ def _summary(plan, chapter, number, source, report):
             _insert_end(chapter, [new])
         return None
     before, after = _rows(current), _rows(new)
+    if number == 5:
+        # Equivalent historical column labels stay exactly as authored.
+        after[0] = before[0]
     if before == after:
         return current
     original = deepcopy(current)
