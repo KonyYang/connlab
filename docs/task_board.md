@@ -1124,11 +1124,11 @@
   "tasks": {
     "TASK_REPORT_WORKSPACE_REFACTOR_20261203": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-workspace-refactor-20261203",
       "branch": "codex/report-workspace-refactor-20261203",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "3c487fb94cc09bca5d2f985129ff9bf5faae70be",
       "task": {
         "task_id": "TASK_REPORT_WORKSPACE_REFACTOR_20261203",
         "summary": "Complete the accepted ConnLab report workspace refactor and 0. Header editing flow",
@@ -1146,9 +1146,43 @@
         "risk_reasons": [],
         "activation_head": "791b2fa84d084728bd5807c489fa016edd3c2525",
         "started_at": "2026-12-03T00:42:02.541872Z",
-        "updated_at": "2026-12-03T00:42:02.541872Z",
+        "updated_at": "2026-12-03T00:43:17.782055Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_WORKSPACE_REFACTOR_20261203",
+          "subject": "791b2fa84d084728bd5807c489fa016edd3c2525",
+          "summary": "Accepted report workspace refactor and Word 0. Header editing are retained in the exact product commit; no additional task-worktree paths are pending.",
+          "scope_ok": true,
+          "changed_paths": [],
+          "validation": [
+            {
+              "name": "accepted report workspace validation record",
+              "status": "passed",
+              "evidence": "docs/architecture/ConnLab_Report_Workspace_Acceptance.md"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "791b2fa84d084728bd5807c489fa016edd3c2525",
+            "primary_before": "3c487fb94cc09bca5d2f985129ff9bf5faae70be",
+            "integrated_head": "3c487fb94cc09bca5d2f985129ff9bf5faae70be",
+            "recovered": false
+          }
+        }
       }
     }
   }
