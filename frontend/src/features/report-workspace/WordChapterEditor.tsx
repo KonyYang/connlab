@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReportAuthoringState } from '../../api/reportAuthoring';
-import { saveWordChapter, type ChapterEdit, type ChapterPattern, type ReportChapter, type ScopeStep } from '../../api/reportChapters';
+import { saveSampleChapter, type ReportAuthoringState, type SampleChapter, type SamplePhotoDraft } from '../../api/reportAuthoring';
+import { SampleChapterFields } from './SampleChapterFields';
+import { saveWordChapter, type ChapterEdit, type ChapterPattern, type ScopeStep } from '../../api/reportChapters';
 import { PurposeWordingLibrary } from './PurposeWordingLibrary';
 import { ChapterPatterns } from './ChapterPatterns';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
@@ -8,7 +9,7 @@ import { StepEvidenceDetail } from './StepReportEvidence';
 import { WordHeaderFields } from './WordHeaderFields';
 import { UiIcon } from '../../components/common/UiIcon';
 
-type Props = { projectId: string; state: ReportAuthoringState; chapter: ReportChapter; disabled: boolean;
+type Props = { projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean) => void;
   beginOperation?: () => (() => void) | null };
 const key = (step: ScopeStep) => JSON.stringify([step.group_id, step.row_id, step.step_token]);
@@ -26,6 +27,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const singleBlock = choices.length === 1;
   const [targetId, setTargetId] = useState(choices.find(b => b.editable)?.id || choices[0]?.id || '');
   const [edits, setEdits] = useState<Record<string, ChapterEdit>>({});
+  const [photos, setPhotos] = useState<SamplePhotoDraft[]>([]);
   const [review, setReview] = useState(false);
   const [scope, setScope] = useState<ScopeStep[]>(chapter.review?.scope ?? []);
   const supportingSources = state.sources.filter(source => source.role !== 'layout_reference');
@@ -47,11 +49,12 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const active = useRef(true);
   const dirtyCallback = useRef(onDirtyChange);
   dirtyCallback.current = onDirtyChange;
-  const dirty = !!Object.keys(edits).length || review;
+  const dirty = !!Object.keys(edits).length || photos.length > 0 || review;
   useEffect(() => { dirtyCallback.current?.(dirty); }, [dirty]);
   useEffect(() => { active.current = true; return () => { active.current = false; dirtyCallback.current?.(false); }; }, []);
   const output = state.outputs.at(-1);
   const isHeader = chapter.number === 0;
+  const isSample = chapter.number === 3;
   const earlierCustomerCopy = isHeader && !!state.customer_outputs?.length &&
     !state.customer_outputs.some(copy => copy.parent_output_id === output?.output_id);
   const target = choices.find(b => b.id === targetId);
@@ -70,7 +73,9 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       return result;
     });
   }
-  function applyPattern(pattern: ChapterPattern) {
+  function applyPattern(pattern: ChapterPattern, destination = target) {
+    const target = destination;
+    const nextBlock = choices[choices.findIndex(block => block.id === target?.id) + 1];
     if (!target || target.kind !== 'paragraph') return;
     if (pattern.rows && pattern.layout) {
       if (nextBlock?.kind === 'table' && nextBlock.editable &&
@@ -89,10 +94,12 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     if (!release) return;
     setBusy(true); setError('');
     try {
-      const updated = await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
-        review ? {scope, source_ids:eligible(sourceIds), note} : undefined);
+      const updated = photos.length
+        ? await saveSampleChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits), photos)
+        : await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
+            review ? {scope, source_ids:eligible(sourceIds), note} : undefined);
       if (active.current) {
-        setEdits({}); setReview(false); dirtyCallback.current?.(false); setNotice(isHeader ? '' : 'Chapter saved.'); onChanged(updated);
+        setEdits({}); setPhotos([]); setReview(false); dirtyCallback.current?.(false); setNotice(isHeader ? '' : 'Chapter saved.'); onChanged(updated);
       }
     } catch (reason) { if (active.current) setError(reason instanceof Error ? reason.message : 'Unable to save this chapter.'); }
     finally { release(); if (active.current) setBusy(false); }
@@ -120,7 +127,19 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     {chapter.review?.status === 'current' && <p>Conclusion reviewed against {chapter.review.scope.length} Matrix steps.</p>}
     {earlierCustomerCopy && <p role="status">The existing customer copy uses an earlier internal report. Generate a new customer copy to include the current header.</p>}
     <fieldset disabled={disabled || busy}>
-      {isHeader ? <WordHeaderFields blocks={choices} edits={edits} onEdit={edit} /> : <>
+      {isHeader ? <WordHeaderFields blocks={choices} edits={edits} onEdit={edit} /> : isSample ?
+        <SampleChapterFields projectId={projectId} outputId={output?.output_id ?? ''} chapter={chapter}
+          sources={state.sources} edits={edits} edit={edit} photos={photos}
+          changePhotos={next => { setPhotos(next); setNotice(''); setError(''); }}
+          wording={id => {
+            const block = choices.find(item => item.id === id);
+            if (block?.kind !== 'paragraph') return null;
+            const value = edits[id]?.text ?? block.text;
+            return <ChapterPatterns key={id} initiallyOpen projectId={projectId} number={3} disabled={disabled || busy}
+              current={{...pattern,text:value,name:value.slice(0,64)}} testItems={steps.map(step => step.test_item)}
+              onUse={item => applyPattern(item,block)} />;
+          }}
+          tableAfter={id => <CellEditor rows={edits[id].table_after!} onChange={rows => edit(id,{table_after:rows})} />} /> : <>
       {choices.length > 1 && <label>Word paragraph or table<select value={targetId} onChange={e => setTargetId(e.target.value)}>
         {choices.map((b,i) => <option key={b.id} value={b.id}>{i+1}. {b.kind === 'paragraph' ? b.text.slice(0,90) || 'Empty paragraph' : 'Table · ' + b.rows.length + ' rows · ' + (b.rows[0] ?? []).slice(0,3).join(' / ')}</option>)}
       </select></label>}
@@ -171,9 +190,9 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
         </div>}
       </details>}
       </>}
-      {(choices.some(b => b.editable) || chapter.number === 2) && <div className="report-chapter-actions">
+      {(choices.some(b => b.editable) || chapter.number === 2 || chapter.sample_photos?.some(item => item.editable)) && <div className="report-chapter-actions">
         {dirty && <button type="button" className="report-editor-link" onClick={() => {
-          setEdits({}); setReview(false); setScope(chapter.review?.scope ?? []);
+          setEdits({}); setPhotos([]); setReview(false); setScope(chapter.review?.scope ?? []);
           setSourceIds(eligible(chapter.review?.source_ids ?? [])); setNote(chapter.review?.note ?? '');
           setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
         }}>Discard edits</button>}
