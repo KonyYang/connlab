@@ -1133,11 +1133,11 @@
   "tasks": {
     "TASK_REPORT_STARTUP_20261203": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-start-final-20261203",
       "branch": "codex/report-start-final-20261203",
       "resources": [],
-      "integrated_head": "5e758789a10580f4677af9094042622abc012c33",
+      "integrated_head": "53055a726a5af97b1386c777581d7dd87d5f9cf6",
       "task": {
         "task_id": "TASK_REPORT_STARTUP_20261203",
         "summary": "Start, reuse and update reviewed Word working reports throughout the project",
@@ -1161,7 +1161,7 @@
         ],
         "activation_head": "da5ebf6e46d5379019f58db3e7c1569ad69ad22c",
         "started_at": "2026-12-03T09:12:37.470972Z",
-        "updated_at": "2026-12-03T09:25:48.178067Z",
+        "updated_at": "2026-12-03T09:36:17.162112Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1171,7 +1171,63 @@
           "summary": "用户要求用资料库真实报告验收，发现历史 Purpose 产品名称大小写差异导致旧产品残留，继续修复并复验。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_STARTUP_20261203",
+          "subject": "873cf5f6ce8496d66f11942c2aaeeaad84b8b251",
+          "summary": "Real library acceptance and Word fixes. See docs/architecture/ConnLab_Report_Startup.md. Original reports unchanged. Await user acceptance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/infrastructure/office/report_authoring/historical_layout.py",
+            "backend/infrastructure/office/report_authoring/project_word.py",
+            "backend/infrastructure/office/report_authoring/project_word_fields.py",
+            "docs/architecture/ConnLab_Report_Startup.md",
+            "tests/unit/report_authoring/test_project_word.py"
+          ],
+          "validation": [
+            {
+              "name": "Isolated production-format acceptance",
+              "status": "passed",
+              "evidence": "E-3707_H and two completed library reports, actual API and Word export. Checked 11 pages, both same-project copies byte-identical, both reused reports clean of tested old identities, evidence and release date. Original hashes unchanged. Local evidence tmp/real-1q8riemi."
+            },
+            {
+              "name": "Source review and integration preflight",
+              "status": "passed",
+              "evidence": "Reviewed 873cf5f6 against 24b7de79, five in-scope files, clean diff. No frontend changes in this revision."
+            },
+            {
+              "name": "Affected backend regression",
+              "status": "passed",
+              "evidence": "207 tests passed in the project Python 3.11 environment, including reviewed Word creation, chapter updates and delivery. Four real-layout cases initially failed, then passed."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "873cf5f6ce8496d66f11942c2aaeeaad84b8b251",
+            "primary_before": "d34a78ed4523cf50572168f2898f4bdbeeb7bd03",
+            "integrated_head": "53055a726a5af97b1386c777581d7dd87d5f9cf6",
+            "recovered": false
+          }
+        }
       }
     }
   }
