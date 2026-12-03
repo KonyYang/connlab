@@ -633,7 +633,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
   const commandbar = (
     <div className="report-workspace-commandbar" aria-label="Report Workspace actions">
       <span className="report-workspace-identity" title={identityLabel}>{identityLabel}</span>
-      <button className="report-workspace-back" onClick={() => { if (!dirty || window.confirm("Leave this report and discard unsaved text?")) onBack(); }} type="button"
+      <button className="report-workspace-back" onClick={() => { if (!dirty || window.confirm("Leave this report and discard unsaved changes?")) onBack(); }} type="button"
         aria-label="Back To Workspace" title="Back To Workspace">Back</button>
     </div>
   );

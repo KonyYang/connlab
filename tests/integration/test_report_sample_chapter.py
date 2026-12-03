@@ -104,11 +104,32 @@ def test_samples_save_once_and_keep_later_photo_evidence_when_slot_numbers_move(
     assert [s['coverage'] for s in slots] == ['replaced'] * 3
     assert slots[-1]['media_sha256'] == source['sha256']
     current = read(client, updated)
+    assert len([b for b in current['blocks'] if b['kind'] == 'table']) == 1
     existing = [p for p in current['sample_photos'] if p['kind'] == 'existing']
     assert [p['slot_id'] for p in existing] == ['photo-1', 'photo-2']
+    conflict = save(client, updated, current, [dict(target_id=existing[0]['id'], file_index=0)],
+                    [('after.png', png('yellow'))])
+    assert conflict.status_code == 422 and 'rename' in conflict.text.lower()
+    assert ok(client.get(BASE)) == updated
+    def confirm(state, inspection, region, source_id):
+        return ok(client.post(BASE + '/document-review/regions', json={
+            'expected_revision': state['revision'], 'output_id': state['outputs'][-1]['output_id'],
+            'output_sha256': state['outputs'][-1]['artifact']['sha256'],
+            'review_sha256': inspection['review_sha256'], 'confirmed_by': 'Tester',
+            'decisions': [dict(region_id=region['region_id'], region_sha256=region['sha256'],
+                               source_id=source_id, locator='Sample', reason='Checked against photo')]}))
+
+    figure = next(r for r in inspected['regions'] if r['text'] == 'Figure 1: Samples')
+    updated = confirm(updated, inspected, figure, updated['sources'][-1]['source_id'])
     replaced = ok(save(client, updated, current, [dict(target_id=existing[0]['id'], file_index=0)],
                        [('plug.png', png('yellow'))]))
     assert [s['coverage'] for s in review(client, replaced)['slots']] == ['replaced'] * 3
+    inspected = review(client, replaced)
+    group = next(g for g in inspected['region_groups'] if figure['region_id'] in g['region_ids'])
+    replacement_id = replaced['sources'][-1]['source_id']
+    replaced = confirm(replaced, inspected, group, replacement_id)
+    checked = next(r for r in review(client, replaced)['regions'] if r['region_id'] == figure['region_id'])
+    assert checked['decision']['source_id'] == replacement_id
     delivery = ok(client.post(BASE + '/delivery/preview', json={
         'expected_revision': replaced['revision'], 'output_id': replaced['outputs'][-1]['output_id'],
         'output_sha256': replaced['outputs'][-1]['artifact']['sha256'], 'customer_output_id': None}))

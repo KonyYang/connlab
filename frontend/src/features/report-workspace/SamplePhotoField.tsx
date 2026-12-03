@@ -117,7 +117,7 @@ export function SamplePhotoField({projectId,outputId,chapterId,target,sources,dr
       const title = name(photo);
       return <div key={index} className="sample-photo-draft">
         <PhotoPreview image={'source_id' in photo ? {url:photo.download_url} : {file:photo}} alt={'Preview ' + title} />
-        <label>Caption for {title}<input value={item.caption ?? ''} placeholder="Optional"
+        <label>Caption for {title}<input value={item.caption ?? ''} placeholder={existing ? 'Leave blank to keep the current caption' : 'Optional'}
           onChange={event => edit(item,{caption:event.target.value})} /></label>
         <button type="button" className="report-editor-link" onClick={() => remove(item)}>Remove {title}</button>
       </div>;

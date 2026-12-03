@@ -13,6 +13,7 @@ from .delivery_scope import resolve_delivery_scope, step_key
 from .chapters import conclusion_status
 from .project_information import last_sync
 from .photo_evidence import photo_dependencies
+from .document_review import _region_history
 from backend.infrastructure.office.report_authoring.interim_scope import interim_word_issues
 from backend.infrastructure.office.office_protected_document_gateway import OfficeProtectedDocumentError
 
@@ -162,6 +163,13 @@ class ReportDelivery:
         used_sources = {item.source_id for item in state.mappings}
         ancestors = list(service.document_review._ancestors(state, output))
         used_sources.update(photo_dependencies(ancestors))
+        decisions, _ = _region_history(ancestors)
+        for region in review['regions']:
+            # Keep unavailable evidence blocking until this region is checked again.
+            current = (region.get('decision') or decisions.get(region['region_id'])
+                       or decisions.get(region['group_id']))
+            if current:
+                used_sources.add(current['source_id'])
         for ancestor in ancestors:
             if ancestor['operation'] == 'prepare_base':
                 origin = ancestor.get('evidence', {}).get('project_information', {})
@@ -174,7 +182,6 @@ class ReportDelivery:
                         issue('source_unavailable', 'The retained historical layout is unavailable.')
                 else:
                     used_sources.add(state.base_source_id)
-            used_sources.update(item['source_id'] for item in ancestor.get('region_decisions', []))
         for result_id in service.active_result_ids(state):
             try:
                 result = service._confirmed_result(state, context, result_id)

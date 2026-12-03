@@ -258,7 +258,7 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
             raise ReportAuthoringConflict('Referenced result evidence changed while saving the conclusion.')
 
     if photos:
-        state, images, assignments, retain_and_check = prepare_photos(service, state, context, photos, files)
+        state, images, assignments, retain_and_check = prepare_photos(service, state, context, output, photos, files)
 
         def generate(source, target):
             result = {}

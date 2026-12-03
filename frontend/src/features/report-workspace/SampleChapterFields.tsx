@@ -117,7 +117,7 @@ export function SampleChapterFields({projectId,outputId,chapter,sources,edits,ed
     {targets.length > 0 && <section className="sample-photos">
       <h3>Sample photos</h3>
       {targets.some(item => item.editable) && <small>PNG or JPEG · 20 MiB per file · Up to 40 photos and 50 MiB per save</small>}
-      {duplicatePhotoNames(photos) && <p role="status">Some photos share a file name. Check the previews and use captions to distinguish them.</p>}
+      {duplicatePhotoNames(photos) && <p role="status">Some photos share a file name. Rename different images before saving. The same image can be used more than once.</p>}
       {targets.map(target => <SamplePhotoField key={target.id} projectId={projectId} outputId={outputId}
         chapterId={chapter.id} target={target} sources={projectPhotos} drafts={photos} change={changePhotos}
         textEdited={target.kind === 'placeholder' && !!edits[target.id]} />)}

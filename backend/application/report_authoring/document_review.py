@@ -146,15 +146,18 @@ class ReportDocumentReview:
                     mentioned_colors = {color for color in colors if re.search(r'\b' + re.escape(color) + r'\b', value, re.I)}
                     if mentioned_colors and len(colors) > 1 and mentioned_colors != colors:
                         conflicts.append('A single-color heading does not describe all confirmed specimen colors.')
-            decision = decisions.get(region['region_id']) or decisions.get(region['group_id'])
-            if decision:
+            decision = None
+            for key, expected_hash in ((region['region_id'], region['sha256']),
+                                       (region['group_id'], group_hashes[region['group_id']])):
+                candidate = decisions.get(key)
+                if not candidate or candidate['region_sha256'] != expected_hash or candidate.get('matrix_id') != context['matrix_id']:
+                    continue
                 try:
-                    expected_hash = group_hashes[region['group_id']] if decision['region_id'] == region['group_id'] else region['sha256']
-                    if (decision['region_sha256'] != expected_hash or decision.get('matrix_id') != context['matrix_id']
-                            or not source_current(decision['source_id'], decision['source_sha256'])):
-                        decision = None
+                    if source_current(candidate['source_id'], candidate['source_sha256']):
+                        decision = candidate
+                        break
                 except (LookupError, ValueError, OSError):
-                    decision = None
+                    continue
             owned = region_result is not None and region_result['outcome'] != 'pending'
             structural = value.strip() in {'E-3707', 'E-4515'} or bool(re.fullmatch(r'[\s*\-–—]*End of Report[\s*\-–—]*', value, re.I))
             whole_fact = any(value.strip() == mapping.value.strip() for mapping in mappings)

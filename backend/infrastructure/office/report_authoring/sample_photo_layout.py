@@ -71,13 +71,13 @@ def _new_pair(anchor):
     return row.find('w:tc', NS)
 
 
-def _owned(table):
+def is_photo_table(table):
     return table is not None and table.xpath('./w:tblPr/w:tblCaption/@w:val', namespaces=NS) == [MARK]
 
 
 def _available(anchor):
     table = anchor.getprevious()
-    if _owned(table):
+    if is_photo_table(table):
         cells = table.findall('w:tr/w:tc', NS)
         if len(cells) == 2:
             cell = cells[-1]

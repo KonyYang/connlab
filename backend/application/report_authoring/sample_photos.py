@@ -3,6 +3,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from backend.domain.report_authoring import ReportAuthoringConflict
+from .photo_evidence import active_photos
 
 
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
@@ -19,7 +20,7 @@ def relocate_mapping(mapping, moved):
     return replace(mapping, report_target={**target, 'paragraph': index})
 
 
-def prepare_photos(service, state, context, selections, files):
+def prepare_photos(service, state, context, output, selections, files):
     if state.delivery and state.delivery.get('status') != 'completed':
         raise ReportAuthoringConflict('Resume the unfinished report save before changing sample photos.')
     indexes = {item['file_index'] for item in selections if item.get('file_index') is not None}
@@ -49,6 +50,15 @@ def prepare_photos(service, state, context, selections, files):
         selected.append((item, source))
 
     latest = {service._source_family(s): s.source_id for s in state.sources}
+    if pending:
+        replacing = {item['target_id'] for item in selections}
+        active = active_photos(service.document_review._ancestors(state, output))
+        for slot, (assignment, _, _) in active.items():
+            if slot in replacing:
+                continue
+            old = service._source(state, assignment['source_id'])
+            if latest[service._source_family(old)] in pending:
+                raise ValueError(f'{old.file_name} is still used at {slot}. Rename the new photo or replace all affected photos together.')
     images, assignments = [], []
     for item, source in selected:
         if latest[service._source_family(source)] != source.source_id:
