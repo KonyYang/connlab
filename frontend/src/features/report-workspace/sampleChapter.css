@@ -25,3 +25,4 @@
 .sample-photo img { display: block; width: min(100%, 300px); height: 170px; object-fit: contain; background: var(--color-surface-muted, #eef4fc); }
 .sample-photo-draft { align-content: start; }
 .sample-chapter small { color: var(--color-text-muted, #57687d); }
+.sample-original-table { overflow-x: auto; }

@@ -9,19 +9,31 @@ type Props = {
   projectId:string; outputId:string; chapter:SampleChapter; sources:ReportSource[];
   edits:Record<string,ChapterEdit>; edit:(id:string,change:Partial<ChapterEdit>) => void;
   photos:SamplePhotoDraft[]; changePhotos:(next:SamplePhotoDraft[]) => void;
-  wording:(id:string) => ReactNode; tableAfter:(id:string) => ReactNode;
+  wording:(id:string) => ReactNode;
 };
 
 function SampleTable({block,rows,change}: {block:Table; rows:string[][]; change:(rows:string[][]) => void}) {
+  const positional = rows.some(row => row.length !== rows[0].length)
+    || block.layout.some(row => row.some(cell => cell.span > 1 || cell.merge));
   function rowFields(row:string[], r:number) {
     return <div className="sample-grid">{row.map((cell,c) => {
-      const name = r ? rows[0]?.[c]?.trim() || 'Column ' + (c+1) : 'Column ' + (c+1);
+      const name = positional ? 'Row ' + (r+1) + ', cell ' + (c+1)
+        : (r && rows[0]?.[c]?.trim()) || 'Column ' + (c+1);
       return block.editable && block.editable_cells[r]?.[c]
         ? <label key={c}>{name}<textarea rows={1} value={cell} onChange={event =>
           change(rows.map((line,i) => i === r ? line.map((value,j) => j === c ? event.target.value : value) : line))} /></label>
         : <div key={c}><strong>{name}</strong><div>{cell || '—'}</div></div>;
     })}</div>;
   }
+  const original = rows !== block.rows && <details><summary>Original Word table</summary>
+    <div className="sample-original-table"><table><tbody>{block.rows.map((row,r) =>
+      <tr key={r}>{row.map((cell,c) => <td key={c}>{cell}</td>)}</tr>)}</tbody></table></div>
+  </details>;
+  if (positional) return <section className="sample-table">
+    <small>This table has a custom layout. Edit by Word row and cell.</small>
+    {rows.map((row,r) => <div key={r}>{rowFields(row,r)}</div>)}
+    {original}
+  </section>;
   return <section className="sample-table">
     {rows.slice(1).map((row,i) => <fieldset key={i}>
       <legend>{rows.length === 2 ? 'Sample' : 'Sample ' + (i+1)}</legend>{rowFields(row,i+1)}
@@ -30,6 +42,7 @@ function SampleTable({block,rows,change}: {block:Table; rows:string[][]; change:
       : block.editable && block.editable_cells[0]?.some(Boolean) && <details>
         <summary>Column headings</summary>{rowFields(rows[0],0)}
       </details>)}
+    {original}
   </section>;
 }
 
@@ -66,7 +79,7 @@ function Receipt({original,text,change}: {original:string;text:string;change:(ne
   </div>;
 }
 
-export function SampleChapterFields({projectId,outputId,chapter,sources,edits,edit,photos,changePhotos,wording,tableAfter}: Props) {
+export function SampleChapterFields({projectId,outputId,chapter,sources,edits,edit,photos,changePhotos,wording}: Props) {
   const [wordingId,setWordingId] = useState('');
   const targets = chapter.sample_photos ?? [];
   const placeholders = new Set(targets.filter(item => item.kind === 'placeholder').map(item => item.id));
@@ -97,7 +110,7 @@ export function SampleChapterFields({projectId,outputId,chapter,sources,edits,ed
           {wordingId === block.id ? 'Hide wording' : 'Reuse wording'}
         </button>
         {wordingId === block.id && wording(block.id)}
-        {draft?.table_after && tableAfter(block.id)}
+        {draft && <details><summary>Original Word text</summary><p>{block.text}</p></details>}
       </div>;
     })}
     {!chapter.blocks.length && !targets.length && <p>No editable sample content was found in Word.</p>}

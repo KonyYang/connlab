@@ -73,9 +73,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       return result;
     });
   }
-  function applyPattern(pattern: ChapterPattern, destination = target) {
-    const target = destination;
-    const nextBlock = choices[choices.findIndex(block => block.id === target?.id) + 1];
+  function applyPattern(pattern: ChapterPattern) {
     if (!target || target.kind !== 'paragraph') return;
     if (pattern.rows && pattern.layout) {
       if (nextBlock?.kind === 'table' && nextBlock.editable &&
@@ -137,9 +135,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
             const value = edits[id]?.text ?? block.text;
             return <ChapterPatterns key={id} initiallyOpen projectId={projectId} number={3} disabled={disabled || busy}
               current={{...pattern,text:value,name:value.slice(0,64)}} testItems={steps.map(step => step.test_item)}
-              onUse={item => applyPattern(item,block)} />;
-          }}
-          tableAfter={id => <CellEditor rows={edits[id].table_after!} onChange={rows => edit(id,{table_after:rows})} />} /> : <>
+              onUse={item => edit(id,{text:item.text,pattern_id:item.id})} />;
+          }} /> : <>
       {choices.length > 1 && <label>Word paragraph or table<select value={targetId} onChange={e => setTargetId(e.target.value)}>
         {choices.map((b,i) => <option key={b.id} value={b.id}>{i+1}. {b.kind === 'paragraph' ? b.text.slice(0,90) || 'Empty paragraph' : 'Table · ' + b.rows.length + ' rows · ' + (b.rows[0] ?? []).slice(0,3).join(' / ')}</option>)}
       </select></label>}

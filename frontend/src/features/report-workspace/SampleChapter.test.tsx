@@ -1,20 +1,20 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { requestBlobResponse, requestJson } from '../../api/client';
-import { saveWordChapter } from '../../api/reportChapters';
-import type { ReportAuthoringState } from '../../api/reportAuthoring';
+import { getChapterPatterns, saveWordChapter } from '../../api/reportChapters';
+import type { ReportAuthoringState, SampleChapter } from '../../api/reportAuthoring';
 import { WordChapterEditor } from './WordChapterEditor';
 
 vi.mock('../../api/client', async importActual => ({
   ...await importActual<typeof import('../../api/client')>(), requestBlobResponse:vi.fn(), requestJson:vi.fn(),
 }));
-vi.mock('../../api/reportChapters', () => ({ saveWordChapter:vi.fn(), getChapterPatterns:async () => [] }));
+vi.mock('../../api/reportChapters', () => ({ saveWordChapter:vi.fn(), getChapterPatterns:vi.fn() }));
 
 const state = {project_id:'p', revision:7, context:{steps:[]}, outputs:[{output_id:'copy', file_name:'Draft.docx'}],
   sources:[{source_id:'project',role:'photo',file_name:'Side.jpg',download_url:'/side'}]} as ReportAuthoringState;
 const paragraph = (id:string, text:string) => ({id, kind:'paragraph' as const, editable:true, text});
 const receipt = 'Samples were received at the laboratory on [To be confirmed]. Inspect each part.';
-const chapter = {id:'samples', number:3, title:'3. Sample description', blocks:[
+const chapter: SampleChapter = {id:'samples', number:3, title:'3. Sample description', blocks:[
   paragraph('date',receipt),
   {id:'parts',kind:'table' as const,editable:true,rows:[['Description','Part #'],['Connector','A1']],
     layout:[],editable_cells:[[true,true],[true,false]]},
@@ -48,15 +48,17 @@ beforeEach(() => {
   });
   vi.mocked(requestBlobResponse).mockResolvedValue({blob:front,fileName:'Sample.png'});
   vi.mocked(requestJson).mockResolvedValue(state);
+  vi.mocked(getChapterPatterns).mockResolvedValue([]);
   vi.mocked(saveWordChapter).mockResolvedValue(state);
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it('edits the receipt in its sentence, named sample cells, notes and figure together through the text save', async () => {
   show();
+  await screen.findByAltText('Current Top view');
+  expect(screen.getByText('A1')).toBeTruthy();
   edit('Date received','May 20, 2026');
   edit('Description','Receptacle');
-  expect(screen.getByText('A1')).toBeTruthy();
   edit('Description text 1','Checked');
   edit('Figure caption 1','Figure 1: Incoming samples');
   save();
@@ -134,4 +136,65 @@ it('appends multiple photos to an empty chapter and keeps the optional group cap
   expect(JSON.parse(String(body.get('request'))).photos).toEqual([
     {target_id:'append-samples',file_index:0,group_caption:'Figure 1: Samples'},
   ]);
+});
+
+it('keeps placeholder text edits mutually exclusive with photos and validates each upload before staging it', async () => {
+  show();
+  await screen.findByAltText('Current Top view');
+  fireEvent.click(screen.getByText(/Photo placeholder/));
+  edit('Placeholder text','Use another view');
+  expect(screen.queryByLabelText('Add photos to Sample view')).toBeNull();
+  edit('Placeholder text','[Photo]');
+  const huge = new File(['x'],'large.png');
+  Object.defineProperty(huge,'size',{value:21*1024**2});
+  choose('Add photos to Sample view',huge);
+  expect(screen.getByRole('alert').textContent).toContain('20 MiB');
+  expect(dirty).toHaveBeenLastCalledWith(false);
+  choose('Add photos to Sample view',front);
+  expect(await screen.findByAltText('Preview Front.png')).toBeTruthy();
+  expect(screen.queryByLabelText('Placeholder text')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('replaces only the chosen existing slot from a retained photo without uploading a file', async () => {
+  show();
+  await screen.findByAltText('Current Top view');
+  fireEvent.click(screen.getByRole('button',{name:'Replace Top view…'}));
+  edit('Project photo for Top view','project');
+  await screen.findByAltText('Preview Side.jpg');
+  save();
+  await waitFor(() => expect(changed).toHaveBeenCalledWith(state));
+  const body = vi.mocked(requestJson).mock.calls[0][1]?.body as FormData;
+  expect(body.getAll('files')).toEqual([]);
+  expect(JSON.parse(String(body.get('request'))).photos).toEqual([{target_id:'slot',source_id:'project'}]);
+});
+
+it('keeps complex table positions editable without assigning a merged heading to the wrong cell', async () => {
+  show({...chapter,sample_photos:[],blocks:[{id:'table',kind:'table',editable:true,
+    rows:[['Merged label'],['A','B']],layout:[[{span:2}],[{span:1},{span:1}]],
+    editable_cells:[[false],[false,true]]}]});
+  expect(screen.getByText('Merged label')).toBeTruthy();
+  edit('Row 2, cell 2','Updated');
+  save();
+  await waitFor(() => expect(changed).toHaveBeenCalledWith(state));
+  expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'samples',[
+    {id:'table',rows:[['Merged label'],['A','Updated']]},
+  ],undefined);
+});
+
+it('reuses selected wording in the intended sample paragraph and keeps its original available for comparison', async () => {
+  vi.mocked(getChapterPatterns).mockResolvedValue([{id:'pattern',chapter:3,name:'Saved sample text',text:'Reused note',
+    conditions:'',source_name:'History.docx',source_title:'Samples',source_sha256:'abc',rows:null,layout:null}]);
+  show();
+  fireEvent.click(screen.getByRole('button',{name:'Reuse wording for Description text 1'}));
+  await screen.findByRole('option',{name:'Saved sample text'});
+  fireEvent.change(screen.getByRole('combobox',{name:'Saved templates'}),{target:{value:'pattern'}});
+  fireEvent.click(screen.getByRole('button',{name:'Use in selected paragraph'}));
+  expect(screen.getByLabelText('Description text 1')).toHaveProperty('value','Reused note');
+  expect(screen.getByText('Inspection notes')).toBeTruthy();
+  save();
+  await waitFor(() => expect(changed).toHaveBeenCalledWith(state));
+  expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'samples',[
+    {id:'note',text:'Reused note',pattern_id:'pattern'},
+  ],undefined);
 });
