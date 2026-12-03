@@ -24,6 +24,7 @@ vi.mock('../../api/reportAuthoring', async () => ({
   ...await vi.importActual<typeof import('../../api/reportAuthoring')>('../../api/reportAuthoring'),
   downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
+  openReportOutput: vi.fn(),
 }));
 
 const retained: authoring.ReportAuthoringState = {
@@ -56,6 +57,21 @@ beforeEach(() => {
   vi.mocked(authoring.updateWorkingCopyEquipment).mockResolvedValue({ ...retained, revision: 6,
     outputs: [...retained.outputs, { ...retained.outputs[0], output_id: 'W3', file_name: 'Working Equipment.docx', artifact: { sha256: 'e'.repeat(64) } }] });
   vi.mocked(authoring.generateCustomerReviewCopy).mockResolvedValue({ ...retained, revision: 5 });
+});
+
+it('opens the displayed Word working copy by its output ID', async () => {
+  vi.mocked(authoring.getReportAuthoring).mockResolvedValue({ ...retained, outputs: [
+    ...retained.outputs, { ...retained.outputs[0], output_id: 'W2', file_name: 'Latest Working.docx' },
+  ] });
+  vi.mocked(authoring.openReportOutput).mockResolvedValue({ status: 'opened' });
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+
+  const open = await screen.findByRole('button', { name: 'Open working copy in Word' });
+  fireEvent.click(open);
+
+  await waitFor(() => expect(open.matches(':disabled')).toBe(false));
+  expect(authoring.openReportOutput).toHaveBeenCalledExactlyOnceWith('P1', 'W2');
+  expect(authoring.downloadReportArtifact).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -135,9 +151,10 @@ it('navigates by the actual Word outline and remembers a custom appendix', async
   fireEvent.click(within(nav).getByRole('button',{name:'1. OBJECTIVE'}));
   const appendix = await within(nav).findByRole('button',{name:'Appendix E · External lab findings'});
   expect(within(nav).queryByRole('button',{name:'Equipment list'})).toBeNull();
-  fireEvent.change(screen.getByRole('textbox',{name:'Paragraph text'}),{target:{value:'Retain this draft.'}});
+  expect(screen.queryByLabelText('Word paragraph or table')).toBeNull();
+  fireEvent.change(screen.getByRole('textbox',{name:'Paragraph 1'}),{target:{value:'Retain this draft.'}});
   expect(appendix.matches(':disabled')).toBe(true);
-  fireEvent.change(screen.getByRole('textbox',{name:'Paragraph text'}),{target:{value:'Assess the selected samples.'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Paragraph 1'}),{target:{value:'Assess the selected samples.'}});
   fireEvent.click(appendix);
   expect(await screen.findByRole('region',{name:'Appendix E · External lab findings content'})).toBeTruthy();
   expect((screen.getByLabelText('Report section') as HTMLSelectElement).value).toBe('extra');
@@ -214,7 +231,7 @@ it('restores the selected working copy and keeps section updates away from the o
   expect(await screen.findByText('Reviewed Working.docx')).toBeTruthy();
   expect(screen.queryByText('Official.docx')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Regenerate internal report…' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Update LLCR in working copy' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Update LLCR in working copy' }));
   await waitFor(() => expect(authoring.updateWorkingCopyLlcr).toHaveBeenCalledWith('P1', {
     expected_revision: 4, expected_sha256: 'w'.repeat(64), dataset_revision_id: 'D1',
   }));
@@ -275,14 +292,20 @@ it('creates a customer review copy from the selected working version instead of 
   vi.stubGlobal('URL',{createObjectURL:vi.fn(() => 'blob:customer'),revokeObjectURL:vi.fn()});
   vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(() => undefined);
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Generate customer report' }));
+  const delivery = await screen.findByText('Report delivery');
+  fireEvent.click(delivery);
+  fireEvent.click(within(delivery.closest('details')!).getByRole('button', { name: 'Generate customer report' }));
+  expect(delivery.closest('details')?.open).toBe(false);
   await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1', {
     expected_revision: 4, output_id: 'W1', output_sha256: 'w'.repeat(64), temperature_result_ids: [],customer_decisions:{}
   }));
-  expect((await screen.findByRole('status',{name:'Downloaded File'})).textContent).toBe('Customer.docx');
+  const downloaded = await screen.findByRole('status',{name:'Downloaded File'});
+  expect(downloaded.textContent).toBe('Customer.docx');
   expect(authoring.downloadReportArtifact).toHaveBeenCalledWith('/customer');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(api.startProjectCustomerReportJob).not.toHaveBeenCalled();
+  fireEvent.click(within(downloaded.parentElement!).getByRole('button', {name:'Review and save to project…'}));
+  expect(await screen.findByRole('region', {name:'Customer report review copy'})).toBeTruthy();
 });
 
 it('continues the retained section-update draft when no official report exists', async () => {
@@ -341,6 +364,7 @@ it('opens the formal review of the adopted version and requires its customer cop
   fireEvent.click(await screen.findByText('Report file actions'));
   fireEvent.click(screen.getByRole('button',{name:'Review and save to project…'}));
   expect(await screen.findByText(/Generate a customer report from the current working copy/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Report delivery'));
   expect(screen.getByRole('button',{name:'Generate customer report'})).toBeTruthy();
   expect(api.startProjectCustomerReportJob).not.toHaveBeenCalled();
 });

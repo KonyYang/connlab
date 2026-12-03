@@ -231,6 +231,10 @@ class ReportAuthoringService:
         artifact = ReportSource(**output["artifact"])
         return artifact, self.assets.read(project_id, artifact)
 
+    def open_output(self, project_id, output_id):
+        artifact, content = self.output_content(project_id, output_id)
+        self.assets.open_preview(project_id, artifact, content)
+
     def adopt_current(self, project_id, request):
         state, context = self._editable(project_id, request['expected_revision'])
         if state.outputs:

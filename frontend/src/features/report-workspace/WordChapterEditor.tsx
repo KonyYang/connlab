@@ -6,6 +6,7 @@ import { ChapterPatterns } from './ChapterPatterns';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import { StepEvidenceDetail } from './StepReportEvidence';
 import { WordHeaderFields } from './WordHeaderFields';
+import { UiIcon } from '../../components/common/UiIcon';
 
 type Props = { projectId: string; state: ReportAuthoringState; chapter: ReportChapter; disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean) => void;
@@ -22,6 +23,7 @@ function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boole
 
 function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange }: Props) {
   const choices = chapter.blocks;
+  const singleBlock = choices.length === 1;
   const [targetId, setTargetId] = useState(choices.find(b => b.editable)?.id || choices[0]?.id || '');
   const [edits, setEdits] = useState<Record<string, ChapterEdit>>({});
   const [review, setReview] = useState(false);
@@ -117,17 +119,18 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     {earlierCustomerCopy && <p role="status">The existing customer copy uses an earlier internal report. Generate a new customer copy to include the current header.</p>}
     <fieldset disabled={disabled || busy}>
       {isHeader ? <WordHeaderFields blocks={choices} edits={edits} onEdit={edit} /> : <>
-      {choices.length > 0 ? <label>Word paragraph or table<select value={targetId} onChange={e => setTargetId(e.target.value)}>
+      {choices.length > 1 && <label>Word paragraph or table<select value={targetId} onChange={e => setTargetId(e.target.value)}>
         {choices.map((b,i) => <option key={b.id} value={b.id}>{i+1}. {b.kind === 'paragraph' ? b.text.slice(0,90) || 'Empty paragraph' : 'Table · ' + b.rows.length + ' rows · ' + (b.rows[0] ?? []).slice(0,3).join(' / ')}</option>)}
-      </select></label> : <p>No paragraphs or tables found in this chapter.</p>}
+      </select></label>}
+      {choices.length === 0 && <p>No paragraphs or tables found in this chapter.</p>}
       {target && !target.editable && <div>
         {target.kind === 'paragraph' ? <p>{target.text}</p> :
           <div style={{overflowX:'auto'}}><table><tbody>{target.rows.map((row,i) =>
             <tr key={i}>{row.map((cell,j) => <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>}
       </div>}
-      {target?.kind === 'paragraph' && target.editable && <><label>Paragraph text<textarea rows={5} value={text}
+      {target?.kind === 'paragraph' && target.editable && <><label className="report-chapter-paragraph">{singleBlock ? 'Paragraph 1' : 'Paragraph text'}<textarea rows={singleBlock ? 3 : 5} value={text}
         onChange={e => edit(target.id, {text:e.target.value})} /></label>
-        {chapter.number === 1 ? <details><summary>Reuse historical Purpose wording</summary><PurposeWordingLibrary text={text} templateId={null} disabled={disabled || busy}
+        {chapter.number === 1 ? <details className="report-purpose-wording"><summary><UiIcon name="library" />Reuse historical wording<UiIcon name="chevron-down" /></summary><PurposeWordingLibrary text={text} templateId={null} disabled={disabled || busy}
           onUse={item => edit(target.id,{text:item.text,pattern_id:item.id})} /></details> :
           <ChapterPatterns key={target.id} projectId={projectId} number={chapter.number || 0} current={pattern}
             testItems={steps.filter(s => !selected.size || selected.has(key(s))).map(s => s.test_item)}
@@ -166,13 +169,15 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
         </div>}
       </details>}
       </>}
-      {(choices.some(b => b.editable) || chapter.number === 2) &&
-        <button type="button" disabled={!dirty || (review && (scope.length === 0 || pendingFields.length > 0))} onClick={() => void save()}>{isHeader ? 'Save header' : 'Save chapter'}</button>}
-      {dirty && <button type="button" onClick={() => {
-        setEdits({}); setReview(false); setScope(chapter.review?.scope ?? []);
-        setSourceIds(chapter.review?.source_ids ?? []); setNote(chapter.review?.note ?? '');
-        setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
-      }}>Discard edits</button>}
+      {(choices.some(b => b.editable) || chapter.number === 2) && <div className="report-chapter-actions">
+        {dirty && <button type="button" className="report-editor-link" onClick={() => {
+          setEdits({}); setReview(false); setScope(chapter.review?.scope ?? []);
+          setSourceIds(chapter.review?.source_ids ?? []); setNote(chapter.review?.note ?? '');
+          setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
+        }}>Discard edits</button>}
+        <button type="button" className="ui-primary-action" disabled={!dirty || (review && (scope.length === 0 || pendingFields.length > 0))}
+          onClick={() => void save()}>{isHeader ? 'Save header' : 'Save chapter'}</button>
+      </div>}
     </fieldset>
     {notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
   </section>;

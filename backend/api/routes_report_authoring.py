@@ -279,6 +279,15 @@ def download_output(project_id: str, output_id: str, service=Depends(get_report_
         raise _error(exc) from exc
 
 
+@router.post('/outputs/{output_id}/open')
+def open_output(project_id: str, output_id: str, service=Depends(get_report_authoring_service)):
+    try:
+        service.open_output(project_id, output_id)
+        return {'status': 'opened'}
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
 @router.post('/working-copy/adopt', dependencies=[Depends(require_project_folder_write_slot)])
 def adopt_working_copy(project_id: str, request: AdoptWorkingCopyRequest, service=Depends(get_report_authoring_service)):
     try:

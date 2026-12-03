@@ -82,13 +82,13 @@ it('keeps text after a stale write, saves exact target with scoped evidence on r
   vi.mocked(api.saveWordChapter).mockRejectedValueOnce(new Error('Current copy changed.')).mockResolvedValueOnce(state);
   render(<WordChapterEditor state={state} chapter={chapter} projectId="p" disabled={false} onChanged={changed} onDirtyChange={dirty} />);
   expect(screen.getByRole('alert').textContent).toMatch(/evidence changed/i);
-  fireEvent.change(screen.getByLabelText('Paragraph text'), {target:{value:'All five specimens passed.'}});
+  fireEvent.change(screen.getByLabelText('Paragraph 1'), {target:{value:'All five specimens passed.'}});
   expect(dirty).toHaveBeenLastCalledWith(true);
   fireEvent.click(screen.getByLabelText('Confirm conclusion against selected evidence'));
   fireEvent.click(screen.getByRole('button',{name:'Select all Matrix steps'}));
   fireEvent.click(screen.getByRole('button',{name:'Save chapter'}));
   expect(await screen.findByText('Current copy changed.')).toBeTruthy();
-  expect(screen.getByLabelText('Paragraph text')).toHaveProperty('value','All five specimens passed.');
+  expect(screen.getByLabelText('Paragraph 1')).toHaveProperty('value','All five specimens passed.');
   fireEvent.click(screen.getByRole('button',{name:'Save chapter'}));
   await screen.findByText('Chapter saved.');
   expect(api.saveWordChapter).toHaveBeenLastCalledWith('p','copy',7,'head',[{id:'b1',text:'All five specimens passed.'}],
@@ -120,9 +120,9 @@ it('discards edits to enable navigation and reads protected appendix text from W
   const dirty = vi.fn();
   const props = {state, projectId:'p', disabled:false, onChanged:vi.fn(), onDirtyChange:dirty};
   const view = render(<WordChapterEditor {...props} chapter={chapter} />);
-  fireEvent.change(screen.getByLabelText('Paragraph text'),{target:{value:'Unsaved'}});
+  fireEvent.change(screen.getByLabelText('Paragraph 1'),{target:{value:'Unsaved'}});
   fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));
-  expect(screen.getByLabelText('Paragraph text')).toHaveProperty('value','Summary follows.');
+  expect(screen.getByLabelText('Paragraph 1')).toHaveProperty('value','Summary follows.');
   expect(dirty).toHaveBeenLastCalledWith(false);
   view.rerender(<WordChapterEditor {...props} chapter={{number:null,id:'appendix',title:'Appendix C',blocks:[
     {id:'a',kind:'paragraph',editable:false,text:'Original appendix statement.'},

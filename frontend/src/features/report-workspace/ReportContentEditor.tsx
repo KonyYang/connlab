@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ReportAuthoringState } from "../../api/reportAuthoring";
 import { runtimeLocalStorage } from "../../runtimeEnvironment";
+import { UiIcon } from "../../components/common/UiIcon";
 import { ReportAuthoringPanel } from "./ReportAuthoringPanel";
 import { ReportBatchPreparation } from "./ReportBatchPreparation";
 import { ReportDocumentReview } from "./ReportDocumentReview";
@@ -32,15 +33,53 @@ function isSection(value: string | null): value is Section {
   return value !== null && Object.prototype.hasOwnProperty.call(sections, value);
 }
 
+const standardChapterLabels: Readonly<Record<string, string>> = {
+  HEADER: "Header", PURPOSE: "Purpose", CONCLUSIONS: "Conclusions",
+  "SAMPLE DESCRIPTION": "Sample description", "TEST DESCRIPTION": "Test description",
+  "TEST METHODS / REQUIREMENTS": "Test methods / requirements", "TEST RESULTS": "Test results",
+  EQUIPMENTS: "Equipment", EQUIPMENT: "Equipment", "REVISION RECORD": "Revision record",
+};
+
+function chapterLabel(title: string) {
+  const match = title.match(/^(\d+[.)])\s*(.+)$/);
+  if (!match) return { number: undefined, name: title, label: title };
+  const [, number, heading] = match;
+  const name = standardChapterLabels[heading.toUpperCase().replace(/\s*\/\s*/g, " / ")] ?? heading;
+  return { number, name, label: `${number} ${name}` };
+}
+
+function ReportActionMenu({ label, trigger, children }: { label: string; trigger: ReactNode; children: ReactNode }) {
+  return <details className="report-file-options"
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+    }}
+    onKeyDown={event => {
+      if (event.key !== "Escape" || !event.currentTarget.open) return;
+      event.stopPropagation();
+      event.currentTarget.open = false;
+      event.currentTarget.querySelector("summary")?.focus();
+    }}>
+    <summary aria-label={label} className="ui-secondary-action" title={label}>{trigger}</summary>
+    <div onClick={event => {
+      const button = (event.target as Element).closest("button");
+      if (!button || button.disabled) return;
+      const menu = event.currentTarget.parentElement as HTMLDetailsElement;
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    }}>{children}</div>
+  </details>;
+}
+
 type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
-  fileActions: ReactNode; openForProjectSave: boolean; step?: StepLink | null;
+  fileActions: ReactNode; onOpenWorkingCopy: () => void; openForProjectSave: boolean; step?: StepLink | null;
   onDirtyChange: (dirty: boolean) => void;
   officialCustomerToCheck?: string | null;
+  deliveryHistory?: ReactNode;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, openForProjectSave, step, onDirtyChange, officialCustomerToCheck }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const originalName = state.sources.find(source => source.source_id === output.base_source_id)?.file_name;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
@@ -86,9 +125,11 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
   }
   const props = { projectId, state, disabled, beginOperation, onChanged };
   const toolProps = { ...props, disabled: disabled || dirty };
-  function sectionButton(id: string, label: string) {
-    return <button key={id} type="button" disabled={disabled || dirty}
-      aria-current={activeId === id ? "true" : undefined} onClick={() => choose(id)}>{label}</button>;
+  function sectionButton(id: string, name: string, number?: string) {
+    return <button key={id} type="button" disabled={disabled || dirty} className={number ? "report-numbered-chapter" : undefined}
+      aria-current={activeId === id ? "true" : undefined} onClick={() => choose(id)}>
+      {number && <span className="report-chapter-number">{number}</span>}<span>{name}</span>
+    </button>;
   }
   function content(section: Section) {
     switch (section) {
@@ -143,43 +184,58 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
       {tools[item.number ?? 0]?.map(id => <details key={id} open={selection === id || undefined}><summary>{sections[id]}</summary><fieldset className="report-context-actions" disabled={dirty}>{content(id)}</fieldset></details>)}
     </>;
   }
-  const options = chapters.map(item => ({id: item.id, label: item.title}));
-  if (!firstBodyChapter) options.push(...dailySections.map(id => ({id, label: sections[id]})));
+  const options = chapters.map(item => ({id: item.id, ...chapterLabel(item.title)}));
+  if (!firstBodyChapter) options.push(...dailySections.map(id => ({id, label: sections[id], name: sections[id], number: undefined})));
+  const chapterTitle = chapter && chapterLabel(chapter.title).label;
+  const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
+  const reviewAction = <button type="button" disabled={disabled || dirty}
+    onClick={() => setCustomer(true)}>Review and save to project…</button>;
   return <section className="report-editor" aria-label="Selected report working copy">
-    <header className="report-editor-file"><div className="report-editor-filename"><small>Internal Word working copy</small><strong>{output.file_name}</strong>{originalName && <small>Source: {originalName}</small>}</div>
-      <div className="report-editor-file-actions">
-        <button type="button" className="ui-secondary-action" disabled={disabled || dirty} onClick={() => setCustomer(true)}>Review and save to project…</button>
-        <CustomerReportDownload key={output.output_id} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
+    <header className="report-editor-file">
+      <div className="report-editor-filename">
+        <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={disabled}
+          aria-label="Open working copy in Word" title="Open a read-only preview in Word" onClick={onOpenWorkingCopy}>
+          <UiIcon name="file" />
+        </button>
+        <div><small>Internal Word working copy</small><strong>{output.file_name}</strong>{originalName && <small>Source: {originalName}</small>}</div>
+      </div>
+      <CustomerReportDownload key={output.output_id} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
+        onReviewInProject={customer ? undefined : () => setCustomer(true)}
         source={output.artifact ? {kind:'working',project:projectId,name:output.file_name, identity:{expected_revision:state.revision,
           output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
-        extraActions={pick => <details className="report-file-options"
-          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}
-          onKeyDown={e => { if (e.key === 'Escape') { e.currentTarget.open = false; e.currentTarget.querySelector('summary')?.focus(); } }}>
-          <summary aria-label="Report file actions" title="Report file actions">•••</summary>
-          <div onClick={e => { if ((e.target as HTMLElement).closest('button')) e.currentTarget.closest('details')?.removeAttribute('open'); }}>
+        renderActions={(generate, pick) => <div className="report-editor-file-actions">
+          <ReportActionMenu label="Report delivery" trigger={<>Report delivery <UiIcon name="chevron-down" /></>}>
+            {generate}{reviewAction}
+          </ReportActionMenu>
+          <ReportActionMenu label="Report file actions" trigger="•••">
             {fileActions}
-            <button type="button" disabled={disabled || dirty} className="report-editor-link" onClick={pick}>Use another finished Word for a customer report…</button>
-          </div></details>}/>
-      </div></header>
+            <button type="button" disabled={disabled || dirty} onClick={pick}>Use another finished Word for a customer report…</button>
+          </ReportActionMenu>
+        </div>}/>
+    </header>
     {output.issues.length > 0 && <details className="report-editor-notes"><summary>Review notes ({output.issues.length})</summary>
       <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
     {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={disabled} onClick={() => setCustomer(false)}>Back to report content</button>
-      <ReportCustomerCopy {...props} onOpenSection={value => { choose(value); setCustomer(false); }} /></div>
-      : outline?.output !== output.output_id ? <p className="report-editor-detail" role="status">Reading Word chapters…</p>
+      <ReportCustomerCopy {...props} onOpenSection={value => { choose(value); setCustomer(false); }} />{deliveryHistory}</div>
+      : outline?.output !== output.output_id ? <div className="report-editor-detail"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
       : <div className="report-editor-columns">
-        <nav className="report-editor-list" aria-label="Report sections">
-          <strong>{chapters.length ? "Word chapters" : "Report content"}</strong>
-          {options.map(item => sectionButton(item.id, item.label))}
-          <details open={moreTools.includes(section) && !chapter || undefined}>
-            <summary>More tools</summary>{moreTools.map(id => sectionButton(id, sections[id]))}
-          </details>
-        </nav>
+        <aside className="report-editor-sidebar">
+          <nav className="report-editor-list" aria-label="Report sections">
+            <strong>{chapters.length ? "Word chapters" : "Report content"}</strong>
+            {options.map(item => sectionButton(item.id, item.name, item.number))}
+            <details open={moreTools.includes(section) && !chapter || undefined}>
+              <summary>More tools</summary>{moreTools.map(id => sectionButton(id, sections[id]))}
+            </details>
+          </nav>
+          {deliveryHistory}
+        </aside>
         <label className="report-editor-picker">Report section<select aria-label="Report section" value={activeId} disabled={disabled || dirty} onChange={e => choose(e.target.value)}>
           <optgroup label="Report content">{options.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
           <optgroup label="More tools">{moreTools.map(id => <option key={id} value={id}>{sections[id]}</option>)}</optgroup>
         </select></label>
-        <section className="report-editor-detail" aria-label={chapter?.title ?? sections[section]}>
+        <section className={`report-editor-detail${detailStyle}`} aria-label={chapterTitle ?? sections[section]}>
+          {chapterTitle && <h2 className="report-editor-chapter-title">{chapterTitle}</h2>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</button></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word. Its report tools are available below.</p>}
           {chapter ? chapterContent(chapter) : <>

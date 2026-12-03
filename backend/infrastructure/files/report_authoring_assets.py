@@ -3,12 +3,14 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import re
+import stat
 from zipfile import ZipFile, BadZipFile
 from docx import Document
 from contextlib import contextmanager
 from lxml import etree
 import tempfile
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway, OfficeProtectedDocumentError
+from backend.infrastructure.files.windows_shell_open import open_associated_file
 
 
 class ReportAuthoringAssets:
@@ -37,6 +39,33 @@ class ReportAuthoringAssets:
         except FileExistsError:
             self.read(project_id, source)
         return path
+
+    def open_preview(self, project_id, artifact, content):
+        project_key = sha256(project_id.encode()).hexdigest()[:16]
+        stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', Path(artifact.file_name).stem)[:72].rstrip(' .')
+        name = f'{stem or "Report"} (Preview {artifact.sha256[:12]}).docx'
+        path = self.root.parent / 'tmp' / 'report-preview' / project_key / name
+        self._check_path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._check_path(path)
+        if not path.exists():
+            with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+                draft = Path(directory) / 'report.docx'
+                draft.write_bytes(content)
+                try:
+                    draft.rename(path)
+                except FileExistsError:
+                    pass  # Another open already staged this version.
+        self._check_path(path)
+        if path.read_bytes() != content:
+            raise ValueError('The Word preview copy changed. Use Download working copy to view the retained version.')
+        # Word keeps using the file after launch. Reopen the same read-only copy for this version.
+        if path.stat().st_mode & stat.S_IWRITE:
+            path.chmod(stat.S_IREAD)
+        try:
+            open_associated_file(str(path))
+        except OSError as exc:
+            raise ValueError('Windows could not open the report. Check Microsoft Word or use Download working copy.') from exc
 
     @staticmethod
     def _check_path(path):

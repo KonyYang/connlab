@@ -46,7 +46,7 @@ import { ReportContentEditor } from "./ReportContentEditor";
 import { ReportAuthoringPanel } from "./ReportAuthoringPanel";
 import { StepReportEvidence, type StepLink } from './StepReportEvidence';
 import { getReportAuthoring, adoptCurrentReportWorkingCopy, updateWorkingCopyLlcr, updateWorkingCopyEquipment,
-  uploadReportSource, selectReportBase, downloadReportArtifact, type ReportAuthoringState } from "../../api/reportAuthoring";
+  uploadReportSource, selectReportBase, downloadReportArtifact, openReportOutput, type ReportAuthoringState } from "../../api/reportAuthoring";
 import {
   buildLlcrConfirmationDecisions,
   buildEquipmentSelectionInput,
@@ -66,7 +66,7 @@ type ReportWorkspaceProps = {
   identityLabel?: string;
 };
 
-type BusyAction = "load" | "initial" | "inspect" | "confirm" | "cancel" | "llcr" | "equipment-update" | "publish" | "download" | "customer" | "customer-source" | "authoring" | null;
+type BusyAction = "load" | "initial" | "inspect" | "confirm" | "cancel" | "llcr" | "equipment-update" | "publish" | "download" | "open-word" | "customer" | "customer-source" | "authoring" | null;
 
 export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, identityLabel = "Connector Project", evidenceStep }: ReportWorkspaceProps): ReactElement {
   const topBarRoot = useTopBarActionsRoot();
@@ -650,6 +650,8 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
     source={resumeSource?.file_sha256 && resumeSource.file_name ? {kind: "project", project: projectId, name: resumeSource.file_name,
       identity: {source_sha256: resumeSource.file_sha256}} : undefined}
     entryPicker={finishedWordPicker} />;
+  const deliveryHistory = state?.project_id === projectId && <DeliveryHistory key={"history:" + projectId}
+    projectId={projectId} revision={authoringState?.revision ?? 0} />;
   return (
     <section className="report-workspace-page" aria-busy={!state && busyAction === "load" && !error}>
       {topBarRoot ? createPortal(commandbar, topBarRoot) : (
@@ -681,6 +683,11 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
         officialCustomerToCheck={officialCustomerForHeaderReview(customerReport, authoringState)}
         projectId={projectId} state={authoringState} step={evidenceStep} onDirtyChange={onDraftChanged} openForProjectSave={projectSaveBase === workingCopy.base_source_id} disabled={Boolean(busyAction)}
         onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation} llcr={llcrControls} equipment={equipmentControls}
+        deliveryHistory={deliveryHistory}
+        onOpenWorkingCopy={() => void runAction("open-word", async () => {
+          await openReportOutput(projectId, workingCopy.output_id);
+          return null;
+        })}
         fileActions={<div className="report-workspace-action-row">
           <button type="button" className="report-editor-link" disabled={dirty || Boolean(busyAction)} onClick={() => wordPicker.current?.click()}>Change file…</button>
           <button type="button" className="secondary-action" disabled={Boolean(busyAction)} onClick={() => void runAction("download", async () => {
@@ -819,7 +826,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
         <ElectricalWorkbookImport key={"electrical:" + projectId} projectId={projectId} state={authoringState} disabled={Boolean(busyAction) || dirty}
           beginOperation={beginAuthoringOperation} onChanged={acceptAuthoringState} />
       </details>}
-      {state?.project_id === projectId && <DeliveryHistory key={"history:" + projectId} projectId={projectId} revision={authoringState?.revision ?? 0} />}
+      {!workingCopy && deliveryHistory}
       {!workingCopy && llcrPreview}
 
       {internalGenerationPreview ? (

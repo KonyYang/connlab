@@ -58,6 +58,8 @@ export const saveReportMapping = (projectId: string, mapping: ReportMappingInput
 export const selectReportBase = (projectId: string, sourceId: string, revision: number) =>
   requestJson<ReportAuthoringState>(base(projectId) + "/base", { method: "POST", body: JSON.stringify({ source_id: sourceId, expected_revision: revision }) });
 export const downloadReportArtifact = (url: string) => requestBlobResponse(url);
+export const openReportOutput = (projectId: string, outputId: string) =>
+  requestJson<{ status: 'opened' }>(base(projectId) + `/outputs/${encodeURIComponent(outputId)}/open`, { method: 'POST' });
 
 export type ConfirmedPhotoAssignment = { slot_id: string; source_id: string; crop_mode: 'preserve' | 'centre_crop';
   scope?: 'step' | 'sample_overview' | 'project_context';

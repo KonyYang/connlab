@@ -10,19 +10,20 @@ import {CustomerContentDialog, confirmedChoices} from './CustomerContentDialog';
 type Source = {kind: 'upload'; file: File} | {kind: 'project'; project: string; name: string; identity: {source_sha256: string}}
   | {kind: 'working'; project: string; name: string; identity: WorkingCustomerSource};
 type InspectedSource = {source: Source; inspection: CustomerInspection};
-type Download = {read: () => Promise<BlobDownloadResponse>; name: string};
+type Download = {read: () => Promise<BlobDownloadResponse>; name: string; projectCopy?: boolean};
 type Props = {
   entryPicker?: RefObject<HTMLInputElement | null>;
   source?: Exclude<Source, {kind:'upload'}>; disabled?: boolean; tools?: boolean;
   begin?: () => (() => void) | null; changed?: (state: ReportAuthoringState) => void;
-  extraActions?: (chooseFinishedWord: () => void) => ReactNode;
+  renderActions?: (generate: ReactNode, chooseFinishedWord: () => void) => ReactNode;
+  onReviewInProject?: () => void;
 };
 
 function hasExpired(error: unknown) {
   return typeof error === 'object' && error !== null && 'status' in error && [404,410].includes(Number(error.status));
 }
 
-export function CustomerReportDownload({source, disabled, tools, begin, changed, extraActions, entryPicker}: Props) {
+export function CustomerReportDownload({source, disabled, tools, begin, changed, renderActions, onReviewInProject, entryPicker}: Props) {
   const ownPicker = useRef<HTMLInputElement>(null);
   const picker = entryPicker ?? ownPicker;
   const chooseFinishedFile = Boolean(entryPicker && !source);
@@ -116,7 +117,7 @@ export function CustomerReportDownload({source, disabled, tools, begin, changed,
         if (!result || result.parent_output_id !== item.identity.output_id) throw new Error('Generated file does not match this internal report. Refresh and try again.');
         setNotices(result.review_notices || []);
         changed?.(state);
-        await download({name:result.file_name, read:() => downloadReportArtifact(result.download_url)});
+        await download({name:result.file_name, read:() => downloadReportArtifact(result.download_url), projectCopy:true});
       } else {
         if (!input.inspection.input_id) throw new Error('The checked internal report is unavailable. Select it again.');
         let job: StandaloneCustomerReportJob;
@@ -170,20 +171,22 @@ export function CustomerReportDownload({source, disabled, tools, begin, changed,
     {error && <p role="alert">{error}</p>}
     {notices.length > 0 && <details className="customer-review-notices"><summary>{notices.length} item{notices.length === 1 ? '' : 's'} to review in Word</summary><ul>{notices.map((note,i) => <li key={i}>{note}</li>)}</ul></details>}
     {fileName && <p role="status" aria-label="Downloaded File">{fileName}</p>}
+    {!busy && last?.projectCopy && onReviewInProject && <button type="button" className="report-editor-link"
+      disabled={disabled} onClick={onReviewInProject}>Review and save to project…</button>}
     {!busy && last && <button type="button" className="report-editor-link" onClick={() => void retry(() => download(last))}>{fileName ? 'Download again' : 'Retry download'}</button>}
     {!busy && retryStart && <button type="button" className="report-editor-link"
       onClick={() => { if (beginAction()) void generate(retryStart.input,retryStart.decisions); }}>Retry generation request</button>}
     {!busy && retryOperation && <button type="button" className="report-editor-link" onClick={() => void retry(() => completeJob(retryOperation))}>Retry status check</button>}
     {!busy && !retryStart && !retryOperation && reviewedSource && <button type="button" className="report-editor-link" onClick={() => void inspect(reviewedSource.kind === 'working' && source?.kind === 'working' ? source : reviewedSource,true)}>Review customer content…</button>}
   </div>;
+  const generateAction = <button type="button" className={tools ? 'primary-action tools-picker-action' : chooseFinishedFile ? 'report-editor-link' : 'ui-secondary-action'}
+    disabled={Boolean(disabled || busy || retryStart || retryOperation)} onClick={() => source ? void inspect(source) : pick()}>
+    {tools ? 'Generate Customer Report' : chooseFinishedFile ? 'Create customer copy from a finished Word…' : 'Generate customer report'}</button>;
   return <>
     <input ref={picker} type="file" accept=".docx" disabled={disabled || busy || !!retryStart || !!retryOperation} hidden aria-label="Select Internal Report" onChange={e => {
       const file = e.target.files?.[0]; e.target.value = ''; if (file) void inspect({kind:'upload',file});
     }}/>
-    <button type="button" className={tools ? 'primary-action tools-picker-action' : chooseFinishedFile ? 'report-editor-link' : 'ui-secondary-action'}
-      disabled={Boolean(disabled || busy || retryStart || retryOperation)} onClick={() => source ? void inspect(source) : pick()}>
-      {tools ? 'Generate Customer Report' : chooseFinishedFile ? 'Create customer copy from a finished Word…' : 'Generate customer report'}</button>
-    {extraActions?.(pick)}
+    {renderActions ? renderActions(generateAction, pick) : generateAction}
     {tools ? <ToolsFeedback>{feedback}</ToolsFeedback> : feedback}
     {dialog && <CustomerContentDialog name={nameOf(dialog.source)} inspection={dialog.inspection}
       onGenerate={values => void generate(dialog,values)} onCancel={() => {

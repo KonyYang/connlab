@@ -1,6 +1,8 @@
 """Report authoring is persistent, project-scoped and copy-only."""
 from hashlib import sha256
 from io import BytesIO
+from pathlib import Path
+from stat import S_IWRITE
 
 from docx import Document
 
@@ -79,6 +81,33 @@ def test_blank_dl_approved_template_is_only_allowed_as_explicit_layout_reference
     assert any('identity' in message.casefold() for message in output['issues'])
     copy = Document(BytesIO(lab['client'].get(output['download_url']).content))
     assert copy.paragraphs[0].text == 'Approved manual wording'
+
+
+def test_open_output_launches_the_retained_word_version_from_a_separate_copy(lab, monkeypatch):
+    client = lab['client']
+    source = upload(lab).json()['sources'][0]
+    state = client.post(BASE + '/base', json={'expected_revision': 1, 'source_id': source['source_id']}).json()
+    output = state['outputs'][-1]
+    expected = client.get(output['download_url']).content
+    opened = []
+    monkeypatch.setattr('backend.infrastructure.files.report_authoring_assets.open_associated_file',
+        lambda path: opened.append(Path(path)))
+    route = BASE + '/outputs/' + output['output_id'] + '/open'
+
+    response = client.post(route)
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {'status': 'opened'}
+    assert len(opened) == 1
+    assert opened[0].is_relative_to(lab['settings'].data_dir / 'tmp')
+    assert opened[0].suffix == '.docx'
+    assert not opened[0].stat().st_mode & S_IWRITE
+    assert opened[0].read_bytes() == expected
+    assert client.post(route).status_code == 200
+    assert opened[0] == opened[1]
+    assert client.get(BASE).json() == state
+    assert client.post(route.replace('/P1/', '/P2/')).status_code == 404
+    assert len(opened) == 2
 
 
 def test_missing_business_decision_stays_pending_and_cross_project_source_is_not_available(lab):
