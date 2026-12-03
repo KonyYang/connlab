@@ -161,7 +161,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
           {steps.map(step => <label key={key(step)}><input type="checkbox" checked={selected.has(key(step))}
             onChange={e => setScope(e.target.checked ? [...scope,{group_id:step.group_id,row_id:step.row_id,step_token:step.step_token}] :
               scope.filter(x => key(x)!==key(step)))} />{step.group_label} · {step.step_token} · {step.test_item}</label>)}
-          {state.sources.length > 0 && <details><summary>Supporting source reports</summary>{state.sources.map(source =>
+          {state.sources.some(source => source.role !== 'layout_reference') && <details><summary>Supporting source reports</summary>{state.sources.filter(source => source.role !== 'layout_reference').map(source =>
             <label key={source.source_id}><input type="checkbox" checked={sourceIds.includes(source.source_id)}
               onChange={e => setSourceIds(e.target.checked ? [...sourceIds,source.source_id] : sourceIds.filter(x => x!==source.source_id))} />
               {source.file_name}</label>)}</details>}

@@ -56,7 +56,7 @@ class TestReportDraftData:
     project_leader: str
     confirmed_matrix_id: str
     groups: tuple[ConfirmedMatrixTestRecordPreviewGroup, ...]
-    generated_on: date
+    generated_on: date | None
     sample_rows: tuple[ProjectBasicInformationSampleRow, ...] = tuple()
     purpose_text: str = ""
     purpose_revision: int = 0
@@ -77,6 +77,35 @@ class TestReportDraftData:
                   "specification": self.applicable_specification}
         return re.sub(r"\{\{(product|test_item|specification)\}\}",
                       lambda match: fields[match.group(1)], self.purpose_text)
+
+
+def project_report_data(project_id, report_number, values, sample_rows, schedule, matrix_id, groups,
+                        purpose, *, fallback_date=None) -> TestReportDraftData:
+    return TestReportDraftData(
+        project_id=project_id,
+        report_number=report_number,
+        product_name=_first_value(values, "product_description", "description_pn"),
+        test_description=_value(values, "test_item"),
+        applicable_specification=_value(values, "applicable_specifications"),
+        received_samples_date=_value(values, "date_lab_received_samples"),
+        start_test_date=(schedule.test_start_date if schedule else _value(values, "start_test_date")),
+        finish_test_date=(schedule.test_complete_date if schedule else _value(values, "finish_test_date")),
+        description_part_number=_value(values, "description_pn"),
+        requestor=_first_value(values, "requestor_email", "requested_by"),
+        project_leader=_value(values, "project_leader"),
+        tested_by=_value(values, "tested_by"),
+        prepared_by=_value(values, "prepared_by"),
+        approved_by=_value(values, "approved_by"),
+        confirmed_matrix_id=matrix_id,
+        groups=groups,
+        generated_on=(
+            _parse_report_date(schedule.estimated_completion_date)
+            if schedule else fallback_date
+        ),
+        sample_rows=sample_rows,
+        purpose_text=purpose.text if purpose else "",
+        purpose_revision=purpose.revision if purpose else 0,
+    )
 
 
 class ProjectPurpose(Protocol):
@@ -211,8 +240,8 @@ class TestReportDraftService:
             raise TestReportDraftGenerationError(
                 "Confirmed Basic Information requires Product Description or Description P/N."
             )
-        test_description = _required_value(values, "test_item", "Test Item")
-        specification = _required_value(
+        _required_value(values, "test_item", "Test Item")
+        _required_value(
             values,
             "applicable_specifications",
             "Applicable Specifications",
@@ -232,31 +261,9 @@ class TestReportDraftService:
             )
 
         purpose = self._purpose_reader(command.project_id) if self._purpose_reader else None
-        report = TestReportDraftData(
-            project_id=command.project_id,
-            report_number=report_number,
-            product_name=product_name,
-            test_description=test_description,
-            applicable_specification=specification,
-            received_samples_date=_value(values, "date_lab_received_samples"),
-            start_test_date=(schedule.test_start_date if schedule else _value(values, "start_test_date")),
-            finish_test_date=(schedule.test_complete_date if schedule else _value(values, "finish_test_date")),
-            description_part_number=_value(values, "description_pn"),
-            requestor=_first_value(values, "requestor_email", "requested_by"),
-            project_leader=_value(values, "project_leader"),
-            tested_by=_value(values, "tested_by"),
-            prepared_by=_value(values, "prepared_by"),
-            approved_by=_value(values, "approved_by"),
-            confirmed_matrix_id=preview.confirmed_matrix_id,
-            groups=preview.groups,
-            generated_on=(
-                _parse_report_date(schedule.estimated_completion_date)
-                if schedule else date.today()
-            ),
-            sample_rows=basic_information.sample_rows,
-            purpose_text=purpose.text if purpose else "",
-            purpose_revision=purpose.revision if purpose else 0,
-        )
+        report = project_report_data(command.project_id, report_number, values, basic_information.sample_rows,
+                                     schedule, preview.confirmed_matrix_id, preview.groups, purpose,
+                                     fallback_date=date.today())
         if command.publication_mode == "official_current":
             target_dir = Path(command.output_dir)
             file_name = _report_file_name(report, draft=False)

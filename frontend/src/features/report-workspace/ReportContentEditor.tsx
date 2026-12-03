@@ -77,11 +77,16 @@ type Props = {
   onDirtyChange: (dirty: boolean) => void;
   officialCustomerToCheck?: string | null;
   deliveryHistory?: ReactNode;
+  onReuseReport: (sourceId: string) => void;
+  projectInformationAction?: ReactNode;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction }: Props) {
   const output = state.outputs[state.outputs.length - 1];
-  const originalName = state.sources.find(source => source.source_id === output.base_source_id)?.file_name;
+  const origin = state.outputs.find(item => item.operation === 'prepare_base'
+    && item.base_source_id === output.base_source_id)?.evidence?.project_information;
+  const originalName = origin?.mode === 'standard' ? origin.template?.file_name
+    : state.sources.find(source => source.source_id === output.base_source_id)?.file_name;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
   const [selection, setSelection] = useState<string>(() => {
     try { return runtimeLocalStorage.getItem(storageKey) || ""; } catch { return ""; }
@@ -150,7 +155,7 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
       }
       case "photos": return <ReportPhotoSlots {...props} onChooseSources={() => choose("sources")} />;
       case "facts": return <ReportFactUpdates {...props} />;
-      case "sources": return <ReportAuthoringPanel projectId={projectId} sharedState={state} disabled={disabled} onOperationStart={beginOperation} onChanged={onChanged} />;
+      case "sources": return <ReportAuthoringPanel projectId={projectId} sharedState={state} onReuseReport={onReuseReport} disabled={disabled || dirty || interruptedSave} onOperationStart={beginOperation} onChanged={onChanged} />;
       case "batch": return <ReportBatchPreparation {...props} />;
       case "review": return <ReportDocumentReview {...props} />;
       case "results": return <>
@@ -214,6 +219,7 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
           </ReportActionMenu>
         </div>}/>
     </header>
+    {projectInformationAction}
     {output.issues.length > 0 && <details className="report-editor-notes"><summary>Review notes ({output.issues.length})</summary>
       <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
     {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={disabled} onClick={() => setCustomer(false)}>Back to report content</button>

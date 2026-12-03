@@ -4,6 +4,7 @@ import json
 import re
 from hashlib import sha256
 from backend.domain.electrical_workbook_blocks import component_key, step_families
+from backend.application.report_authoring.matrix_evidence import invalidated_results, retained_decisions
 from backend.domain.report_authoring import ReportAuthoringConflict
 
 
@@ -69,10 +70,10 @@ def reconcile(service, state, path, measurements):
             groups.setdefault(row_key(result), []).append(result)
     if not groups:
         return []
-    prior = [d for out in state.outputs for d in out.get('evidence', {}).get('word_verdicts', []) if d.get('resolution') == 'keep_word']
+    prior = [d for d in retained_decisions(state, 'word_verdicts') if d.get('resolution') == 'keep_word']
     actual = service.result_writer.inspect_verdicts(path, {step:records[0] for step,records in groups.items()})
     differences = []
-    saved = [d for out in state.outputs for d in out.get('evidence', {}).get('written_verdicts', [])]
+    saved = list(retained_decisions(state, 'written_verdicts'))
     for step, results in groups.items():
         ids = sorted(r['result_id'] for r in results)
         recorded = next((d for d in reversed(saved) if d['result_id'] == row_id(step) and d['measurement_ids'] == ids), None)
@@ -97,6 +98,10 @@ def current(state):
         evidence = out.get('evidence', {})
         if out['operation'] == 'prepare_base':
             differences = {d['result_id']:d for d in evidence.get('word_verdicts', [])}
+        elif out['operation'] == 'project_information':
+            retired = invalidated_results(state.results, evidence)
+            differences = {key: row for key, row in differences.items()
+                           if retired.isdisjoint(row['measurement_ids'])}
         elif out['operation'] == 'verdict_restore':
             differences.pop(evidence['result_id'], None)
     return differences

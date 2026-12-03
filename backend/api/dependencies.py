@@ -1465,6 +1465,15 @@ def get_customer_report_projection_service(
     )
 
 
+def _registered_report_number(session, project_id):
+    from backend.application.project_identity import select_registered_ltr
+    from backend.domain.enums import LtrStatus
+
+    records = LtrRecordRepository(session).list_by_project(project_id)
+    current = select_registered_ltr([r for r in records if r.status == LtrStatus.REGISTERED and r.is_current_owner])
+    return current.ltr_number if current else ''
+
+
 def get_report_authoring_service(session: Session = Depends(get_session), settings: Settings = Depends(get_settings)):
     from backend.application.report_authoring.service import ReportAuthoringService
     from backend.application.report_authoring.sections import WorkingReportSections
@@ -1503,6 +1512,8 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
         workspace = ProjectOfficialWorkspaceRepository(session).get_by_project(project_id)
         matrix = ConfirmedMatrixAuthorityRepository(session).get_active_by_project(project_id)
         dl_number = workspace.dl_number if workspace else str((basic.values if basic else {}).get("dl_number") or "")
+        if not dl_number:
+            dl_number = _registered_report_number(session, project_id)
         groups = {item.confirmed_group_id: item.group_label for item in matrix.groups} if matrix else {}
         rows = {item.confirmed_row_id: item.test_item for item in matrix.rows} if matrix else {}
         return {"dl_number": dl_number, "matrix_id": matrix.version.confirmed_matrix_id if matrix else "",
@@ -1526,7 +1537,16 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
             return {'workspace': workspace, 'configured_root': configured,
                 'context': {'basic': str(basic), 'matrix': matrix.version.confirmed_matrix_id if matrix else None}}
 
-    return ReportAuthoringService(repository=ReportAuthoringRepository(session),
+    def information(project_id, context):
+        from backend.api.report_information_dependencies import read_information
+        with Session(bind=session.get_bind()) as fresh:
+            return read_information(fresh, project_id, context,
+                basic_reader=get_download_basic_information_reader(fresh),
+                basic_information=get_project_basic_information_service(fresh),
+                schedule_reader=get_project_schedule_output_reader(fresh),
+                registered_number=_registered_report_number(fresh, project_id))
+
+    return ReportAuthoringService(repository=ReportAuthoringRepository(session), read_information=information,
         assets=ReportAuthoringAssets(settings.data_dir / "report_authoring_assets"),
         inspect_upload=inspect_upload, project_context=context,
         drafts=get_report_draft_workspace(settings), writer=ReportCopyWriter(),

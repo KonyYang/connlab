@@ -5,6 +5,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from backend.api.dependencies import get_report_authoring_service
+from backend.api.report_authoring_schemas import ProjectInformationPreview, ProjectInformationApply
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.api.report_authoring_schemas import MappingRequest, SelectBaseRequest, ResultImportRequest, FactUpdateRequest, ResultUpdateRequest
 from backend.domain.report_authoring import ReportAuthoringConflict
@@ -255,6 +256,40 @@ def download_source(project_id: str, source_id: str, service=Depends(get_report_
         return Response(content, media_type="application/octet-stream", headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(source.file_name, safe='')}",
             "X-Content-Type-Options": "nosniff"})
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+def get_working_report_preparation(authoring=Depends(get_report_authoring_service)):
+    from backend.application.report_authoring.project_information import WorkingReportPreparation
+    from backend.infrastructure.office.report_authoring.project_word import prepare_word
+
+    return WorkingReportPreparation(authoring, prepare_word)
+
+
+@router.get('/project-information')
+def project_information(project_id: str, preparation=Depends(get_working_report_preparation)):
+    try:
+        return preparation.summary(project_id)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/project-information/preview')
+def preview_project_information(project_id: str, request: ProjectInformationPreview,
+                                preparation=Depends(get_working_report_preparation)):
+    try:
+        return preparation.preview(project_id, request)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/project-information/apply', dependencies=[Depends(require_project_folder_write_slot)])
+def apply_project_information(project_id: str, request: ProjectInformationApply,
+                              preparation=Depends(get_working_report_preparation)):
+    try:
+        preparation.apply(project_id, request)
+        return _state(preparation.authoring, project_id)
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc
 

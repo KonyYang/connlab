@@ -43,10 +43,13 @@ import { ProjectPurposeDraft } from "./ProjectPurposeDraft";
 import { StepForceImport } from "./StepForceImport";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
 import { ReportContentEditor } from "./ReportContentEditor";
+import { ReportDialog } from "./ReportDialog";
+import { ReportChangeDialog, ReportInformationError, ReportStart } from "./ReportPreparation";
+import { retainWordSource, useReportPreparation } from "./useReportPreparation";
 import { ReportAuthoringPanel } from "./ReportAuthoringPanel";
 import { StepReportEvidence, type StepLink } from './StepReportEvidence';
 import { getReportAuthoring, adoptCurrentReportWorkingCopy, updateWorkingCopyLlcr, updateWorkingCopyEquipment,
-  uploadReportSource, selectReportBase, downloadReportArtifact, openReportOutput, type ReportAuthoringState } from "../../api/reportAuthoring";
+  selectReportBase, downloadReportArtifact, openReportOutput, type ReportAuthoringState } from "../../api/reportAuthoring";
 import {
   buildLlcrConfirmationDecisions,
   buildEquipmentSelectionInput,
@@ -151,6 +154,13 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
       if (mounted.current) setAuthoringBusy(false);
     };
   }
+  const preparationLocked = dirty || Boolean(busyAction) || Boolean(authoringState?.delivery && authoringState.delivery.status !== "completed");
+  const preparation = useReportPreparation(projectId, authoringState, preparationLocked, beginAuthoringOperation, acceptAuthoringState, setError);
+  const reuseReport = (sourceId: string) => void preparation.preview({ mode: "similar", source_id: sourceId });
+  const compareProject = () => {
+    if (workingCopy) void preparation.preview({ mode: "update", output_id: workingCopy.output_id });
+  };
+
   useEffect(() => {
     authoringOperation.current = null; setAuthoringBusy(false);
     return () => { authoringOperation.current = null; };
@@ -333,20 +343,10 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
 
   async function openWordCopy(file: File, isCurrent: () => boolean) {
     if (!authoringState || !isCurrent()) return;
-    if (!/\.docx$/i.test(file.name)) throw new Error("Select a Word document (.docx).");
     if (!authoringState.context.dl_number) throw new Error("Register the project LTR number before choosing a Word working copy.");
-    const revision = authoringState.revision;
-    const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-    if (!isCurrent()) return;
-    const sha = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, "0")).join("");
-    const retained = await uploadReportSource(projectId, file, "original", revision);
-    if (!isCurrent()) return;
-    acceptAuthoringState(retained);
-    const source = retained.sources.filter(item => item.role === "original" && item.sha256 === sha
-      && !("source_locator" in item && item.source_locator)
-      && item.file_name.localeCompare(file.name, "en", { sensitivity: "accent" }) === 0).at(-1);
-    if (!source || retained.revision > revision + 1) throw new Error("The report sources changed. Choose the Word file again.");
-    const next = await selectReportBase(projectId, source.source_id, retained.revision);
+    const source = await retainWordSource(projectId, file, "original", authoringState.revision, isCurrent, acceptAuthoringState);
+    if (!source || !isCurrent()) return;
+    const next = await selectReportBase(projectId, source.source_id, source.revision);
     if (isCurrent()) acceptAuthoringState(next);
   }
 
@@ -678,17 +678,24 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
             await openWordCopy(file, () => mounted.current && activeProject.current === projectId); return null;
           });
         }} />
-      {state?.project_id === projectId && !workingCopy && !resumeSource && currentReport?.status !== "ready" && purposeEditor}
       {workingCopy && authoringState ? <ReportContentEditor key={projectId + ":" + workingCopy.base_source_id}
         officialCustomerToCheck={officialCustomerForHeaderReview(customerReport, authoringState)}
         projectId={projectId} state={authoringState} step={evidenceStep} onDirtyChange={onDraftChanged} openForProjectSave={projectSaveBase === workingCopy.base_source_id} disabled={Boolean(busyAction)}
         onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation} llcr={llcrControls} equipment={equipmentControls}
-        deliveryHistory={deliveryHistory}
+        deliveryHistory={deliveryHistory} onReuseReport={reuseReport}
+        projectInformationAction={<>
+          <ReportInformationError preparation={preparation} />
+          {preparation.suggestUpdate && <div className="report-workspace-action-row">
+            <span>Review project information and Matrix changes before delivery.</span>
+            <button type="button" className="report-editor-link" disabled={preparationLocked} onClick={compareProject}>Compare with Word</button>
+          </div>}
+        </>}
         onOpenWorkingCopy={() => void runAction("open-word", async () => {
           await openReportOutput(projectId, workingCopy.output_id);
           return null;
         })}
         fileActions={<div className="report-workspace-action-row">
+          <button type="button" className="report-editor-link" disabled={preparationLocked} onClick={compareProject}>Update project information…</button>
           <button type="button" className="report-editor-link" disabled={dirty || Boolean(busyAction)} onClick={() => wordPicker.current?.click()}>Change file…</button>
           <button type="button" className="secondary-action" disabled={Boolean(busyAction)} onClick={() => void runAction("download", async () => {
             const response = await downloadReportArtifact(workingCopy.download_url);
@@ -704,16 +711,20 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
               Continue with <span>{resumeSource.file_name}</span>
             </button>
           </div>}
+          {authoringState?.project_id === projectId && <ReportStart key={projectId} state={authoringState} preparation={preparation}
+            disabled={preparationLocked} hasReport={!!resumeSource} chooseExisting={() => wordPicker.current?.click()} openBasic={onOpenBasicInformation} />}
+          {dirty && <p role="status">Save your Purpose edits before starting or changing the report.</p>}
+          {state.project_id === projectId && !resumeSource && currentReport?.status !== "ready" && purposeEditor}
           <div className="report-entry-row">
-            {resumeSource ? <details className="report-entry-file-options"><summary>Report file actions</summary>
+            <details className="report-entry-file-options"><summary>Report file actions</summary>
+              <p>Generate directly from confirmed project data.</p>
               {generateInternalAction}
-              <button type="button" className="report-editor-link" disabled={Boolean(legacyBusyAction || authoringBusy)}
-                onClick={() => finishedWordPicker.current?.click()}>Create customer copy from another finished Word…</button>
+              {resumeSource && <button type="button" className="report-editor-link" disabled={Boolean(legacyBusyAction || authoringBusy)}
+                onClick={() => finishedWordPicker.current?.click()}>Create customer copy from another finished Word…</button>}
               {officialReport && <button type="button" className="report-editor-link" disabled={dirty || Boolean(busyAction) || !authoringState?.context.dl_number}
-                onClick={() => void continueReport(true)}>Review and save to project…</button>}</details> : generateInternalAction}
-            {state.basic_information_status !== "confirmed" && onOpenBasicInformation &&
-              <button className="ui-secondary-action" type="button" disabled={dirty} onClick={onOpenBasicInformation}>Open Basic Information</button>}
-            {readiness.initialDraftBlocker && <p className="report-workspace-blocker">{readiness.initialDraftBlocker}</p>}
+                onClick={() => void continueReport(true)}>Review and save to project…</button>}
+              {readiness.initialDraftBlocker && <p className="report-workspace-blocker">{readiness.initialDraftBlocker}</p>}
+            </details>
             {reportEntry.kind === "blocked" && <p className="report-workspace-blocker">Multiple internal reports were found. Resolve that conflict before creating or updating a report.</p>}
             {currentReport?.status === "ready" && currentReport.mode !== "official" && <>
               {currentReport.file_name !== resumeSource?.file_name && <span className="report-workspace-report-name">{currentReport.file_name}</span>}
@@ -722,15 +733,6 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
                 onClick={() => void handlePublishManagedReport()}>{busyAction === "publish" ? "Publishing..." : "Publish Current Draft To Project Folder"}</button>}
               {reportEntry.kind === "managed" && <p className="report-workspace-note">Create the official project folder before publishing this draft.</p>}
             </>}
-          </div>
-          <div className="report-entry-row">
-            <button type="button" className="ui-secondary-action"
-              aria-describedby={authoringState ? "report-entry-expected-ltr" : undefined}
-              disabled={dirty || Boolean(busyAction) || !authoringState?.context.dl_number}
-              onClick={() => wordPicker.current?.click()}>Continue this project’s Word report…</button>
-            {authoringState && <p id="report-entry-expected-ltr">{authoringState.context.dl_number
-              ? `Expected project LTR: ${authoringState.context.dl_number}`
-              : "Register this project’s LTR number before selecting a report."}</p>}
           </div>
         </section>
         <div className="report-entry-customer">{directCustomerAction}</div>
@@ -810,7 +812,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
             ) : null}
 
           </section>
-          {authoringState && <ReportAuthoringPanel projectId={projectId} sharedState={authoringState} disabled={Boolean(legacyBusyAction)}
+          {authoringState && <ReportAuthoringPanel projectId={projectId} sharedState={authoringState} disabled={preparationLocked} onReuseReport={reuseReport}
             onChanged={acceptAuthoringState} onOperationStart={beginAuthoringOperation} />}
         </details>
       </section>}
@@ -828,6 +830,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
       </details>}
       {!workingCopy && deliveryHistory}
       {!workingCopy && llcrPreview}
+      {preparation.review && <ReportChangeDialog preparation={preparation} busy={Boolean(busyAction)} reload={() => void runAuthoringReload()} />}
 
       {internalGenerationPreview ? (
         <div className="report-workspace-dialog-backdrop">
@@ -856,7 +859,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
           </section>
         </div>
       ) : null}
-      {draftUpdates.selectOpen ? <EquipmentDialog title="Select Internal Report for Updates" busy={draftUpdates.busy}
+      {draftUpdates.selectOpen ? <ReportDialog title="Select Internal Report for Updates" busy={draftUpdates.busy}
         returnFocusTarget={equipmentTrigger.current} onClose={draftUpdates.close}>
         <p>Choose this project's E-3707 Internal Report. Updates use a new draft copy.</p>
         <label>Internal Report draft<input type="file" accept=".docx" disabled={draftUpdates.busy}
@@ -867,9 +870,9 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
           <button type="button" disabled={draftUpdates.busy || !reportSourceFile}
             onClick={() => { if (reportSourceFile) void draftUpdates.select(reportSourceFile); }}>Use Draft</button>
         </div>
-      </EquipmentDialog> : null}
+      </ReportDialog> : null}
       {equipmentSourceOpen ? (
-        <EquipmentDialog title="Provide equipment IDs" busy={pageBusyAction === "equipment-update" || draftUpdates.busy}
+        <ReportDialog title="Provide equipment IDs" busy={pageBusyAction === "equipment-update" || draftUpdates.busy}
           returnFocusTarget={equipmentTrigger.current} onClose={() => { setEquipmentSourceOpen(false); setEquipmentFile(null); setEquipmentIds(""); }}>
           <p>{workingCopy ? "Choose the equipment ID document or enter the IDs used for this working copy."
             : draftMode ? "Choose an equipment document or paste equipment IDs. Only the draft copy will be updated."
@@ -894,16 +897,16 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
               {pageBusyAction === "equipment-update" || draftUpdates.busy ? "Updating..." : workingCopy ? "Update working copy" : draftMode ? "Update And Download" : "Save And Update"}
             </button>
           </div>
-        </EquipmentDialog>
+        </ReportDialog>
       ) : null}
       {equipmentResult ? (
-        <EquipmentDialog title="Equipment List Needs Review" busy={false} compact
+        <ReportDialog title="Equipment List Needs Review" busy={false} compact
           returnFocusTarget={equipmentTrigger.current} onClose={() => setEquipmentResult(null)}>
           {equipmentResult.statistics.unmatched.length ? <p>Equipment IDs not found in the calibration workbook: {equipmentResult.statistics.unmatched.join(", ")}. Use DG-Q-XXXX or DG-L-XXXX with four digits (e.g., DG-Q-0913). If an ID is correct but missing, add it to the workbook.</p> : null}
           {equipmentResult.statistics.incomplete.length ? <p>Incomplete Information: {equipmentResult.statistics.incomplete.join(", ")}. Complete equipment details and calibration dates.</p> : null}
           {equipmentResult.statistics.expired.length ? <p>Expired Calibration: {equipmentResult.statistics.expired.join(", ")}. Confirm calibration status before using these instruments. Calibration due dates are red in the report.</p> : null}
           <div className="report-workspace-action-row"><button type="button" onClick={() => setEquipmentResult(null)}>Close</button></div>
-        </EquipmentDialog>
+        </ReportDialog>
       ) : null}
     </section>
   );
@@ -932,31 +935,4 @@ function downloadBlob(blob: Blob, fileName: string): void {
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-function EquipmentDialog({ title, busy, compact = false, onClose, returnFocusTarget, children }: {
-  title: string; busy: boolean; onClose: () => void;
-  compact?: boolean;
-  returnFocusTarget: HTMLButtonElement | null; children: import("react").ReactNode;
-}): ReactElement {
-  const dialog = useRef<HTMLElement>(null);
-  useEffect(() => {
-    dialog.current?.querySelector<HTMLElement>("button, input, textarea")?.focus();
-    return () => { window.setTimeout(() => { if (returnFocusTarget?.isConnected) returnFocusTarget.focus(); }, 0); };
-  }, [returnFocusTarget]);
-  return <div className="report-workspace-dialog-backdrop">
-    <section ref={dialog} className={`report-workspace-dialog${compact ? " report-workspace-equipment-review" : ""}`} role="dialog" aria-modal="true" aria-label={title}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !busy) onClose();
-        if (event.key !== "Tab") return;
-        const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), textarea:not(:disabled)"));
-        const first = controls[0], last = controls.at(-1);
-        if (!first) { event.preventDefault(); return; }
-        if (event.shiftKey && document.activeElement === first && last) { event.preventDefault(); last.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-      }}>
-      <h2>{title}</h2>
-      {children}
-    </section>
-  </div>;
 }

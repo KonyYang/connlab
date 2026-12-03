@@ -11,7 +11,8 @@ from backend.domain.report_authoring import (
 
 
 class ReportAuthoringService:
-    def __init__(self, *, repository, assets, inspect_upload, project_context, drafts=None, writer=None, results=None, result_writer=None, photos=None, customer=None, sections=None, tools_packages=None, batch_writer=None, inventory=None, document_inspector=None, visual_renderer=None, delivery_workspace=None, delivery_receipts=None, delivery_files=None):
+    def __init__(self, *, repository, assets, inspect_upload, project_context, drafts=None, writer=None, results=None, result_writer=None, photos=None, customer=None, sections=None, tools_packages=None, batch_writer=None, inventory=None, document_inspector=None, visual_renderer=None, delivery_workspace=None, delivery_receipts=None, delivery_files=None, read_information=None):
+        self.read_information = read_information
         self.repository = repository
         self.assets = assets
         self.inspect_upload = inspect_upload
@@ -40,7 +41,9 @@ class ReportAuthoringService:
         context = self.project_context(project_id)
         state = self.repository.get(project_id)
         # A Matrix change never silently re-confirms a previously mapped result.
-        mappings = tuple(replace(item, status="pending") if item.matrix_id and item.matrix_id != context["matrix_id"] else item
+        layouts = {source.source_id for source in state.sources if source.role == 'layout_reference'}
+        mappings = tuple(replace(item, status="pending") if item.source_id in layouts or
+                         (item.matrix_id and item.matrix_id != context["matrix_id"]) else item
                          for item in state.mappings)
         current = replace(state, mappings=mappings)
         fingerprint = self._review_context_sha256(current, context, self._llcr_review_context(current, context))
@@ -157,6 +160,8 @@ class ReportAuthoringService:
     def save_mapping(self, project_id, *, expected_revision, mapping_id="", **values):
         state, context = self._editable(project_id, expected_revision)
         source = self._source(state, values["source_id"])
+        if source.role == 'layout_reference' and values.get('status') == 'confirmed':
+            raise ValueError('Choose project evidence for this mapping. A historical layout is for formatting and wording only.')
         self.assets.read(project_id, source)
         existing = next((item for item in state.mappings if item.mapping_id == mapping_id), None)
         if mapping_id and existing is None:
@@ -729,6 +734,8 @@ class ReportAuthoringService:
 
     @staticmethod
     def active_result_ids(state):
+        from backend.application.report_authoring.matrix_evidence import invalidated_results
+
         results = {item['result_id']: item for item in state.results}
         active = {}
         for output in state.outputs:
@@ -739,6 +746,10 @@ class ReportAuthoringService:
                 rows = [*evidence.get('force_reconciliation', []), *evidence.get('electrical_reconciliation', [])]
                 ids = [row['result_id'] for row in rows
                        if row['matches'] or row.get('resolution') == 'keep_word']
+            elif operation == 'project_information':
+                retired = invalidated_results(state.results, evidence)
+                active = {key: value for key, value in active.items() if value not in retired}
+                continue
             elif operation in {'batch_assembly', 'force_update'}:
                 ids = evidence.get('result_ids', [])
             elif operation == 'result_update':
@@ -774,12 +785,16 @@ class ReportAuthoringService:
             if current['operation'] == 'prepare_base':
                 break
             current = by_id.get(current.get('parent_output_id'))
+        frozen_layout = (state.base_source_id not in used_sources and ancestors
+                         and ancestors[-1].get('evidence', {}).get('project_information', {}).get('mode') == 'similar')
         if state.base_source_id:
             used_sources.add(state.base_source_id)
         latest = {}
         for source in state.sources:
             latest[cls._source_family(source)] = source.source_id
-        dependencies = [{"source_id": source.source_id, 'sha256': source.sha256, 'latest_source_id': latest[cls._source_family(source)]}
+        dependencies = [{"source_id": source.source_id, 'sha256': source.sha256,
+                         'latest_source_id': (source.source_id if frozen_layout and source.source_id == state.base_source_id
+                                              else latest[cls._source_family(source)])}
             for source in state.sources if source.source_id in used_sources]
         facts = {'matrix_id': context['matrix_id'], 'base_source_id': state.base_source_id,
             'internal_sha256': state.outputs[-1]['artifact']['sha256'] if state.outputs else None,
@@ -804,7 +819,7 @@ class ReportAuthoringService:
         return {**self.sections.llcr_review_context(state.project_id, evidence['dataset_id'], context['matrix_id']),
                 'recorded_sha256': evidence['sha256']}
 
-    def _updated_copy(self, state, context, output, operation, expected_revision, generate, revalidate, evidence):
+    def _updated_copy(self, state, context, output, operation, expected_revision, generate, revalidate, evidence, *, issues=None):
         artifact = ReportSource(**output["artifact"])
         self.assets.read(state.project_id, artifact)
         changed = [None]
@@ -831,12 +846,17 @@ class ReportAuthoringService:
             new_selection = (previous is None or previous['dataset_id'] != evidence['dataset_revision_id']
                 or previous['sha256'] not in {None, evidence['llcr_dataset_sha256']})
         if unchanged and not new_selection:
-            return state
+            if operation != 'project_information':
+                return state
+            from .project_information import last_sync
+            if last_sync(state).get('signature') == evidence['project_information']['signature']:
+                return state
         updated = ReportSource(result.report_revision_id, "working_copy", result.file_name,
             sha256(content).hexdigest(), len(content), self._now(), context["dl_number"])
         self.assets.retain(state.project_id, updated, content)
         record = {"output_id": updated.source_id, "artifact": asdict(updated), "base_source_id": state.base_source_id,
-            "parent_output_id": output["output_id"], "status": "needs_review", "issues": output["issues"],
+            "parent_output_id": output["output_id"], "status": "needs_review",
+            "issues": output["issues"] if issues is None else issues,
             "operation": operation, "evidence": evidence}
         if operation == 'result_update' and isinstance(changed[0], dict) and changed[0].get('pagination_groups'):
             record['evidence'] = {**evidence, **changed[0]}
