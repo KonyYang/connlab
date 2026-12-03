@@ -28,7 +28,9 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const [edits, setEdits] = useState<Record<string, ChapterEdit>>({});
   const [review, setReview] = useState(false);
   const [scope, setScope] = useState<ScopeStep[]>(chapter.review?.scope ?? []);
-  const [sourceIds, setSourceIds] = useState<string[]>(chapter.review?.source_ids ?? []);
+  const supportingSources = state.sources.filter(source => source.role !== 'layout_reference');
+  const eligible = (ids: string[]) => ids.filter(id => supportingSources.some(source => source.source_id === id));
+  const [sourceIds, setSourceIds] = useState(() => eligible(chapter.review?.source_ids ?? []));
   const [note, setNote] = useState(chapter.review?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -88,7 +90,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     setBusy(true); setError('');
     try {
       const updated = await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
-        review ? {scope, source_ids:sourceIds, note} : undefined);
+        review ? {scope, source_ids:eligible(sourceIds), note} : undefined);
       if (active.current) {
         setEdits({}); setReview(false); dirtyCallback.current?.(false); setNotice(isHeader ? '' : 'Chapter saved.'); onChanged(updated);
       }
@@ -161,7 +163,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
           {steps.map(step => <label key={key(step)}><input type="checkbox" checked={selected.has(key(step))}
             onChange={e => setScope(e.target.checked ? [...scope,{group_id:step.group_id,row_id:step.row_id,step_token:step.step_token}] :
               scope.filter(x => key(x)!==key(step)))} />{step.group_label} · {step.step_token} · {step.test_item}</label>)}
-          {state.sources.length > 0 && <details><summary>Supporting source reports</summary>{state.sources.map(source =>
+          {supportingSources.length > 0 && <details><summary>Supporting source reports</summary>{supportingSources.map(source =>
             <label key={source.source_id}><input type="checkbox" checked={sourceIds.includes(source.source_id)}
               onChange={e => setSourceIds(e.target.checked ? [...sourceIds,source.source_id] : sourceIds.filter(x => x!==source.source_id))} />
               {source.file_name}</label>)}</details>}
@@ -172,7 +174,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       {(choices.some(b => b.editable) || chapter.number === 2) && <div className="report-chapter-actions">
         {dirty && <button type="button" className="report-editor-link" onClick={() => {
           setEdits({}); setReview(false); setScope(chapter.review?.scope ?? []);
-          setSourceIds(chapter.review?.source_ids ?? []); setNote(chapter.review?.note ?? '');
+          setSourceIds(eligible(chapter.review?.source_ids ?? [])); setNote(chapter.review?.note ?? '');
           setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
         }}>Discard edits</button>}
         <button type="button" className="ui-primary-action" disabled={!dirty || (review && (scope.length === 0 || pendingFields.length > 0))}

@@ -18,7 +18,8 @@ const emptyMapping = (): Omit<ReportMappingInput, "expected_revision" | "source_
   report_text: "",
 });
 
-export function ReportAuthoringPanel({ projectId, disabled = false, onOperationStart, sharedState, onChanged }: {
+export function ReportAuthoringPanel({ projectId, disabled = false, onOperationStart, sharedState, onChanged, onReuseReport }: {
+  onReuseReport?: (sourceId: string) => void;
   projectId: string; disabled?: boolean; onOperationStart?: () => (() => void) | null;
   sharedState?: ReportAuthoringState | null; onChanged?: (state: ReportAuthoringState) => void;
 }) {
@@ -134,7 +135,9 @@ export function ReportAuthoringPanel({ projectId, disabled = false, onOperationS
         <ul>{state.sources.map(source => <li key={source.source_id}>
           <span>{source.file_name}</span> — {roles.find(([value]) => value === source.role)?.[1]}
           <button type="button" disabled={locked} onClick={() => void download(source.download_url)}>Download source</button>
-          {(source.role === "original" || source.role === "layout_reference") && <button type="button" disabled={locked}
+          {source.role === "layout_reference" && onReuseReport
+            ? <button type="button" disabled={locked} onClick={() => onReuseReport(source.source_id)}>Preview similar report</button>
+            : source.role === "original" && <button type="button" disabled={locked}
             onClick={() => void run(() => selectReportBase(projectId, source.source_id, state.revision))}>Use as report base</button>}
         </li>)}</ul>
         {latest && <div>
@@ -144,7 +147,10 @@ export function ReportAuthoringPanel({ projectId, disabled = false, onOperationS
         </div>}
         {state.sources.length > 0 && <fieldset disabled={locked}>
           <legend>Confirmed mappings and project decisions</legend>
-          <label>Mapping source <select value={sourceId} onChange={event => setSourceId(event.target.value)}>
+          <label>Mapping source <select value={sourceId} onChange={event => {
+            setSourceId(event.target.value);
+            setMapping(previous => ({...previous, status: 'pending'}));
+          }}>
             {state.sources.map(source => <option key={source.source_id} value={source.source_id}>{source.file_name}</option>)}
           </select></label>
           <label>Mapping type <select value={mapping.kind} onChange={event => setMapping({ ...mapping, kind: event.target.value as ReportMapping["kind"] })}>
@@ -181,7 +187,9 @@ export function ReportAuthoringPanel({ projectId, disabled = false, onOperationS
             {mapping.fact_role?.endsWith('_date') && <p>Revision date and authorization date are different facts. Select the intended location before confirming a replacement.</p>}
           </>}
           <label>Evidence / decision reason <textarea value={mapping.reason} onChange={event => setMapping({ ...mapping, reason: event.target.value })} /></label>
-          <label><input type="checkbox" checked={mapping.status === "confirmed"} onChange={event => setMapping({ ...mapping, status: event.target.checked ? "confirmed" : "pending" })} />I have checked this mapping for this project</label>
+          {state.sources.some(source => source.source_id === sourceId && source.role === 'layout_reference')
+            ? <p>Save this reference as pending. Select current project evidence to confirm the mapping.</p>
+            : <label><input type="checkbox" checked={mapping.status === "confirmed"} onChange={event => setMapping({ ...mapping, status: event.target.checked ? "confirmed" : "pending" })} />I have checked this mapping for this project</label>}
           <p>Leave unresolved decisions pending. Previous projects' Pass and special acceptance reasons are not approvals for this project.</p>
           <button type="button" disabled={!mapping.label.trim() || !mapping.source_locator.trim()} onClick={() => void run(() => saveReportMapping(projectId, {
             ...mapping, source_id: sourceId, expected_revision: state.revision,

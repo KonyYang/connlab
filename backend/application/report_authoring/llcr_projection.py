@@ -4,6 +4,8 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 
+from backend.application.report_authoring.matrix_evidence import invalidated_steps, word_step
+
 
 def dataset_sha256(dataset):
     def decimal(value):
@@ -92,6 +94,11 @@ def _retained_entries(state, dataset, digest, source_sha):
             return remaining
         if operation == 'result_update':
             written = [receipt.get('result_id')]
+        elif operation == 'project_information' and 'matrix_invalidated_steps' in receipt:
+            retired = invalidated_steps(receipt)
+            remaining.difference_update(entry_id(dataset, item) for item in dataset.payload.entries
+                                        if word_step(item.group_label, item.matrix_step_token) in retired)
+            written = []
         elif operation == 'force_update':
             written = receipt.get('result_ids')
         elif operation == 'verdict_restore':
@@ -155,6 +162,10 @@ def coverage_adoption(state, dataset, applied, projected):
         if applied_dataset_evidence([output]) or output.get('operation')=='prepare_base':
             break
         receipt = output.get('evidence',{})
+        retired = invalidated_steps(receipt)
+        if retired:
+            replaced.update(target(item) for item in projected
+                            if word_step(item['target']['group_label'], item['target']['step_token']) in retired)
         ids = receipt.get('result_ids',[]) if output.get('operation') in {'batch_assembly','force_update'} else []
         if output.get('operation')=='result_update':
             ids = [receipt['result_id']]

@@ -1,0 +1,58 @@
+"""Compose a fresh read of project authority for each preview and write check."""
+from backend.application.confirmed_matrix_test_record_preview_service import (
+    BuildConfirmedMatrixTestRecordPreviewCommand, ConfirmedMatrixTestRecordPreviewService,
+)
+from backend.application.report_authoring.project_information import ProjectInformation
+from backend.application.test_report_draft_service import project_report_data
+from backend.application.test_report_template_resource import resolve_test_report_template_path
+from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.infrastructure.storage.report_purpose_repository import ReportPurposeRepository
+from backend.infrastructure.storage.repositories import (
+    ConfirmedMatrixAuthorityRepository, ExternalResourceRepository,
+)
+from backend.infrastructure.storage.repositories.official_workspace import ProjectOfficialWorkspaceRepository
+
+
+def read_information(session, project_id, context, *, basic_reader, basic_information,
+                     schedule_reader, registered_number):
+    basic = basic_information.get(project_id)
+    confirmed = basic.latest_confirmed
+    warnings = []
+    if confirmed:
+        values, samples = confirmed.values, confirmed.sample_rows
+    else:
+        available = basic_reader.get_download_snapshot(project_id)
+        values = available.values if available else {}
+        samples = basic.draft.sample_rows
+        warnings.append('Basic Information is pending. Check these preliminary details after confirmation.')
+
+    workspace = ProjectOfficialWorkspaceRepository(session).get_by_project(project_id)
+    identities = {value.strip().upper() for value in (
+        workspace.dl_number if workspace else '', registered_number,
+        confirmed.values.get('dl_number') if confirmed else '',
+    ) if value}
+    if identities != ({context['dl_number'].upper()} if context['dl_number'] else set()):
+        raise ReportAuthoringConflict('The registered LTR and project report number differ. Check the project identity.')
+
+    matrix = ConfirmedMatrixAuthorityRepository(session)
+    current = matrix.get_active_by_project(project_id)
+    if (current.version.confirmed_matrix_id if current else '') != context['matrix_id']:
+        raise ReportAuthoringConflict('The active Matrix changed. Reload the report.')
+    groups = ()
+    if current:
+        preview = ConfirmedMatrixTestRecordPreviewService(confirmed_store=matrix).build_preview(
+            BuildConfirmedMatrixTestRecordPreviewCommand(project_id=project_id))
+        groups = preview.groups
+    if not groups:
+        warnings.append('Update project information after confirming the Matrix to fill chapters 4–6.')
+    schedule = schedule_reader.get_latest_confirmed(project_id)
+    if schedule:
+        warnings.append('Check planned test and report dates against actual dates before delivery.')
+    purpose = ReportPurposeRepository(session).get(project_id)
+    report = project_report_data(project_id, context['dl_number'], values, samples, schedule,
+                                 context['matrix_id'], groups, purpose)
+    try:
+        template = resolve_test_report_template_path(ExternalResourceRepository(session))
+    except (ValueError, OSError) as exc:
+        return ProjectInformation(report, bool(confirmed), None, str(exc), tuple(warnings))
+    return ProjectInformation(report, bool(confirmed), template, None, tuple(warnings))

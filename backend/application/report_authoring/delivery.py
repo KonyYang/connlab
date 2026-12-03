@@ -11,6 +11,7 @@ from lxml.etree import XMLSyntaxError
 
 from .delivery_scope import resolve_delivery_scope, step_key
 from .chapters import conclusion_status
+from .project_information import last_sync
 from backend.infrastructure.office.report_authoring.interim_scope import interim_word_issues
 from backend.infrastructure.office.office_protected_document_gateway import OfficeProtectedDocumentError
 
@@ -42,7 +43,8 @@ class ReportDelivery:
         # Only explicit initialization markers, not historical uses of "draft"
         # or speculative business rules about signatures and blank table cells.
         markers = ('Conclusions will be completed after testing and review',
-                   '[To be assigned]', '[To be confirmed]')
+                   '[To be assigned]', '[To be confirmed]', '[RECEIVED SAMPLES DATE]',
+                   '[PRODUCT NAME]', '[TEST DESCRIPTION]', '[GS-XX-XXXX (Rev.X, DATE)]', 'DDMMMYYYY')
         issues = []
         for region in review['regions']:
             text = ' '.join(region['text'].casefold().split())
@@ -96,6 +98,13 @@ class ReportDelivery:
         issues = []
         def issue(code, message):
             issues.append({'code': code, 'message': message})
+        reviewed = last_sync(state)
+        if service.read_information:
+            information = service.read_information(project_id, context)
+            if not information.basic_confirmed:
+                issue('basic_information_pending', 'Confirm Basic Information before saving this report to the project.')
+            if reviewed and reviewed['signature'] != information.signature:
+                issue('project_information_changed', 'Use Update project information to review the current project and Matrix before saving.')
         service.assets.read(project_id, ReportSource(**output['artifact']))
         review = service.document_review.inspect(project_id, output['output_id'], state.revision)
         incomplete = self._incomplete_content(review)
@@ -149,8 +158,19 @@ class ReportDelivery:
                 service.assets.read(project_id, ReportSource(**customer['visual_preview']['artifact']))
         if selection:
             issues.extend(self._word_scope_issues(project_id, output, customer, coverage, scope))
-        used_sources = {state.base_source_id} | {item.source_id for item in state.mappings}
+        used_sources = {item.source_id for item in state.mappings}
         for ancestor in service.document_review._ancestors(state, output):
+            if ancestor['operation'] == 'prepare_base':
+                origin = ancestor.get('evidence', {}).get('project_information', {})
+                if origin.get('mode') == 'similar':
+                    # A selected layout is frozen. A later namesake only supersedes
+                    # evidence, which still goes through the current-version check.
+                    try:
+                        service.assets.read(project_id, service._source(state, state.base_source_id))
+                    except (LookupError, ValueError, OSError):
+                        issue('source_unavailable', 'The retained historical layout is unavailable.')
+                else:
+                    used_sources.add(state.base_source_id)
             used_sources.update(item['source_id'] for item in ancestor.get('region_decisions', []))
             used_sources.update(item['source_id'] for item in ancestor.get('evidence', {}).get('assignments', []))
         for result_id in service.active_result_ids(state):

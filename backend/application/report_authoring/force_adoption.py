@@ -1,5 +1,6 @@
 """Read the current Word adoption ledger without changing reviewed source evidence."""
 from dataclasses import replace
+from backend.application.report_authoring.matrix_evidence import invalidated_results, retained_decisions
 from backend.domain.report_authoring import ReportAuthoringConflict
 
 
@@ -10,6 +11,9 @@ def current_differences(state):
         if output['operation'] == 'prepare_base':
             rows = [*evidence.get('force_reconciliation', []), *evidence.get('electrical_reconciliation', [])]
             differences = {item['result_id']:item for item in rows if not item['matches']}
+        elif output['operation'] == 'project_information':
+            for key in invalidated_results(state.results, evidence):
+                differences.pop(key, None)
         elif output['operation'] == 'result_update':
             differences.pop(evidence['result_id'], None)
         elif output['operation'] in {'force_update', 'batch_assembly'}:
@@ -27,7 +31,7 @@ def reconcile(service, state, context, path):
     if not candidates:
         return []
     rows = service.result_writer.inspect_force(path, candidates)
-    accepted = {(e['result_id'], e['actual']) for out in state.outputs for e in out.get('evidence', {}).get('force_reconciliation', [])
+    accepted = {(e['result_id'], e['actual']) for e in retained_decisions(state, 'force_reconciliation')
                 if e.get('resolution') == 'keep_word'}
     return [{**row, **({'resolution':'keep_word'} if not row['matches'] and (row['result_id'], row['actual']) in accepted else {})} for row in rows]
 
@@ -45,7 +49,7 @@ def electrical_reconciliation(service, state, context, path):
     if not candidates:
         return []
     rows = service.result_writer.inspect_electrical(path, candidates)
-    accepted = {(e['result_id'], e['actual']) for out in state.outputs for e in out.get('evidence', {}).get('electrical_reconciliation', [])
+    accepted = {(e['result_id'], e['actual']) for e in retained_decisions(state, 'electrical_reconciliation')
                 if e.get('resolution') == 'keep_word'}
     return [{**row, **({'resolution':'keep_word'} if not row['matches'] and (row['result_id'], row['actual']) in accepted else {})} for row in rows]
 

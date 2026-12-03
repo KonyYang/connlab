@@ -53,7 +53,7 @@ export function ReportDocumentReview({ projectId, state, disabled, beginOperatio
           <label>Report region<select value={regionId} onChange={event => setRegionId(event.target.value)}><option value="">Choose an unverified region</option>
             {review.region_groups.filter(item => item.status !== 'verified' && item.status !== 'conflict').map(item => <option key={item.region_id} value={item.region_id}>{item.kind} — {item.paragraph_count} paragraphs</option>)}</select></label>
           <label>Supporting source<select value={sourceId} onChange={event => setSourceId(event.target.value)}><option value="">Choose current project evidence</option>
-            {state.sources.filter(item => item.source_id !== state.base_source_id).map(item => <option key={item.source_id} value={item.source_id}>{item.file_name}</option>)}</select></label>
+            {state.sources.filter(item => item.source_id !== state.base_source_id && item.role !== 'layout_reference').map(item => <option key={item.source_id} value={item.source_id}>{item.file_name}</option>)}</select></label>
           <label>Evidence location<input value={locator} onChange={event => setLocator(event.target.value)} placeholder="Sheet / cell / page / scope" /></label>
           <label>Applicability reason<input value={reason} onChange={event => setReason(event.target.value)} /></label>
           <button type="button" disabled={!region || !sourceId || !locator.trim() || !reason.trim()} onClick={() => void run(() => confirmReportRegions(projectId,

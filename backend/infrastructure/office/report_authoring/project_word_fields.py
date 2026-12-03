@@ -1,0 +1,327 @@
+"""Preview and apply project information at recognized Word locations."""
+import json
+import re
+
+from docx.text.paragraph import Paragraph
+
+from backend.infrastructure.office.report_purpose import _chapter_body, write_purpose
+from backend.infrastructure.office.test_report_document_gateway import (
+    _display_date, _display_test_date_range,
+)
+from .word_headers import _Headers, header_literal_groups, replace_header_literal
+
+PENDING = '[To be confirmed]'
+DATE = re.compile(
+    r'\[RECEIVED SAMPLES DATE\]|\[To be confirmed\]|DDMMMYYYY|'
+    r'\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|'
+    r'\d{1,2}[-/ .]?[A-Za-z]{3,9}[-/ .]?\d{4}|'
+    r'[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})\b', re.I)
+SPEC = re.compile(r'\[GS-XX-XXXX \(Rev.X, DATE\)\]|\bGS[- ]\d[\w.-]*\d'
+                  r'(?:\s*\(Rev[^)]*\)|\s+Rev(?:ision)?\.?\s*[\w-]+)?', re.I)
+
+
+class FieldPlan:
+    def __init__(self, mode, selected, baseline):
+        self.initial = mode != 'update'
+        self.selected = selected
+        self.baseline = dict(baseline)
+        self.changes = []
+        self.warnings = []
+
+    def choose(self, key, label, current, proposed, *, fallback=None, default=None):
+        if current == proposed:
+            if self.initial:
+                self.baseline[key] = proposed
+            return current
+        if default is None:
+            default = (self.initial or current == self.baseline.get(key)
+                       or current.strip() in ('', PENDING, '[To be assigned]', 'TBD'))
+        self.changes.append(dict(id=key, label=label, current=current, proposed=proposed, default=default))
+        use = default if self.selected is None else key in self.selected
+        if use:
+            self.baseline[key] = proposed
+            return proposed
+        self.baseline.pop(key, None)
+        return current if fallback is None else fallback
+
+
+def header_values(report):
+    return {
+        'report_number': report.report_number,
+        'report_date': report.generated_on.strftime('%d/%b/%Y') if report.generated_on else '',
+        'dates_tested': _display_test_date_range(report.start_test_date, report.finish_test_date)
+        if report.start_test_date and report.finish_test_date else '',
+        'tested_by': report.tested_by or report.project_leader,
+        'requestor': report.requestor,
+        'title': f'{report.product_name} {report.test_description}'.strip(),
+        'prepared_by': report.prepared_by,
+        'approved_by': report.approved_by,
+    }
+
+
+_PLACEHOLDERS = {'WW-XXXX-YY-ZZZ': 'report_number', 'XX-YY-ZZZ': 'report_number',
+                 'DDMMMYYYY': 'report_date', 'DDMMMYYYY-DDMMMYYYY': 'dates_tested',
+                 'Name(s)': 'tested_by', 'NAME': 'requestor', 'PRODUCT NAME/TEST DESCRIPTION': 'title',
+                 'Name': 'prepared_by', '(s)': 'approved_by'}
+
+
+def update_headers(archive, template_archive, report, plan):
+    headers = _Headers(archive)
+    reference = _Headers(template_archive) if template_archive else None
+    values = header_values(report)
+    edits = []
+    identified = set()
+    for index, block in enumerate(headers.blocks):
+        info = block.view
+        key, old = block.key, info['text']
+        if info.get('linked_field_id'):
+            continue
+        prefix = ''
+        if key == 'header_text':
+            # Some older approved forms contain placeholder-only rows without labels.
+            hint = old.strip()
+            if reference and len(reference.blocks) == len(headers.blocks):
+                original = reference.blocks[index]
+                if (original.part == block.part and original.key == 'header_text'
+                        and original.node.getroottree().getpath(original.node)
+                        == block.node.getroottree().getpath(block.node)):
+                    hint = original.view['text'].strip()
+            prefix_match = re.match(r'^(Report\s*(?:No\.?|Number)\s*[:：]?\s*)', old, re.I)
+            prefix = prefix_match.group() if prefix_match else ''
+            hint = re.sub(r'^Report\s*(?:No\.?|Number)\s*[:：]?\s*', '', hint, flags=re.I)
+            key = _PLACEHOLDERS.get(hint)
+            if not key and re.fullmatch(r'DL-[\w-]+(?:\s+Rev\.?\s*\w+)?', old[len(prefix):].strip(), re.I):
+                key = 'report_number'
+        if key not in values:
+            continue
+        identified.add(key)
+        label = key.replace('_', ' ').capitalize() if block.key == 'header_text' else info['label']
+        if not info['editable']:
+            plan.warnings.append(f'Header · {label} is controlled by Word. Check it in the preview.')
+            continue
+        value = values[key]
+        if key == 'tested_by' and not report.tested_by and old.strip() not in (*_PLACEHOLDERS, PENDING, '[To be assigned]', ''):
+            continue
+        if not value:
+            if not plan.initial or old.strip() not in _PLACEHOLDERS:
+                continue
+            value = PENDING
+        if key in ('prepared_by', 'approved_by', 'tested_by'):
+            suffix = re.search(r'(?:\s+[|/]\s+|\n).+', old, re.S)
+            if suffix:
+                value += suffix.group()
+        ident = f'header.{index}.{key}'
+        if plan.initial and key == 'report_number':
+            updated = prefix + value
+            plan.baseline[ident] = updated
+        else:
+            updated = plan.choose(ident, 'Header · ' + label, old, prefix + value,
+                                  fallback=PENDING if plan.initial else None)
+        if updated != old:
+            edits.append({'id': info['id'], 'text': updated})
+    if 'report_number' not in identified:
+        if plan.initial:
+            raise ValueError('The approved Word template has no recognizable report number.')
+        plan.warnings.append('Header · Check the report number manually.')
+    changed = headers.edit(edits)
+    return {part: headers.roots[part] for part in changed}
+
+
+def generated_purpose(report):
+    values = {name: value or PENDING for name, value in (
+        ('product', report.product_name), ('test_item', report.test_description),
+        ('specification', report.applicable_specification))}
+    if report.purpose_text.strip():
+        return re.sub(r'\{\{(product|test_item|specification)\}\}',
+                      lambda m: values[m.group(1)], report.purpose_text)
+    return (f"This report summarizes the {values['test_item']} conducted on {values['product']} "
+            f"to assess the conformance to AFCI product specification {values['specification']}.")
+
+
+def update_purpose(document, report, plan, historical=None):
+    try:
+        nodes, _ = _chapter_body(document._element.body)
+    except ValueError as exc:
+        plan.warnings.append(f'1. Purpose · {exc}')
+        return
+    current = '\n'.join(Paragraph(node, document._body).text for node in nodes).strip()
+    proposed = generated_purpose(report)
+    if not plan.initial and not report.purpose_text.strip() and current != plan.baseline.get('purpose'):
+        proposed = SPEC.sub(lambda _: report.applicable_specification, current) if report.applicable_specification else current
+    updated = plan.choose('purpose', '1. Purpose · Project wording', current, proposed,
+                          fallback=PENDING if plan.initial else None)
+    if historical:
+        updated = plan.choose('reuse.purpose', '1. Purpose · Use reviewed historical wording instead',
+                              proposed, historical, fallback=updated, default=False)
+        if updated == historical:
+            plan.baseline.pop('purpose', None)
+    if current == updated:
+        return
+    if any(node.xpath('.//w:drawing|.//w:pict|.//w:fldChar|.//w:fldSimple|.//w:sectPr'
+                      '|.//w:object|.//w:ins|.//w:del|.//w:hyperlink') for node in nodes):
+        plan.warnings.append('1. Purpose · Edit embedded content directly in Word.')
+        plan.baseline.pop('purpose', None)
+        return
+    write_purpose(document, updated, replace_text)
+
+
+def _replace_paragraph(node, old, new):
+    if old == new:
+        return
+    matches = []
+    for group in header_literal_groups(node):
+        text = ''.join(part.text or '' for part in group)
+        matches.extend((group, match.start(), old) for match in re.finditer(re.escape(old), text))
+    for match in reversed(matches):
+        replace_header_literal(match, new)
+    if not matches:
+        raise ValueError('A Word field or embedded object needs manual editing.')
+
+
+def replace_text(paragraph, value):
+    previous = paragraph.text
+    if previous == value:
+        return
+    if previous:
+        _replace_paragraph(paragraph._p, previous, value)
+    else:
+        paragraph.add_run(value)
+
+
+def _sample_paragraphs(document):
+    chapter = None
+    for index, paragraph in enumerate(document.paragraphs, 1):
+        heading = re.match(r'^\s*(\d+)[.)]\s*[A-Za-z]', paragraph.text)
+        if heading:
+            chapter = int(heading.group(1))
+        elif chapter == 3:
+            yield index, paragraph
+
+
+def _discover_fields(text, index, plan):
+    fields = []
+    for key, pattern in (('product', re.compile(r'\[PRODUCT NAME\]')),
+                         ('test', re.compile(r'\[TEST DESCRIPTION\]')), ('standard', SPEC)):
+        fields.extend((m.start(), m.end(), key, False) for m in pattern.finditer(text))
+    if re.search(r'receiv|receipt', text, re.I):
+        for match in DATE.finditer(text):
+            if match.group() == PENDING and not re.search(
+                    r'(?:receiv\w*|receipt)\b[^.!?;\[\]]{0,80}(?:\bon\s*|:\s*)$', text[:match.start()], re.I):
+                continue
+            if not any(start < match.end() and end > match.start() for start, end, *_ in fields):
+                fields.append((*match.span(), 'received', False))
+        if not any(key == 'received' for _, _, key, _ in fields):
+            plan.warnings.append(f'3. Sample description · Check the receipt date in paragraph {index}.')
+    if text.count(PENDING) > sum(text[a:b] == PENDING for a, b, *_ in fields):
+        plan.warnings.append(f'3. Sample description · Identify unresolved placeholders in paragraph {index}.')
+    return sorted(fields)
+
+
+def _write_fields(paragraph, index, fields, values, allow_date, plan):
+    # Offsets refer to the complete visible text. Avoid guessing across Word controls.
+    text = paragraph.text
+    groups = header_literal_groups(paragraph._p)
+    if len(groups) != 1 or ''.join(t.text or '' for t in groups[0]) != text:
+        plan.warnings.append(f'3. Sample description · Review structured text in paragraph {index} in Word.')
+        return fields
+    edits, tracked = [], []
+    shift = 0
+    for start, end, key, owned in fields:
+        old = chosen = text[start:end]
+        proposed = values[key]
+        if (key != 'received' or allow_date) and (proposed or plan.initial):
+            ident = 'received' if key == 'received' else f'narrative.{index}.{start}.{key}'
+            label = '3. Samples received' if key == 'received' else f'3. Sample description · {key}, paragraph {index}'
+            chosen = plan.choose(ident, label, old, proposed or PENDING,
+                                 fallback=PENDING if plan.initial else None,
+                                 default=plan.initial or owned or old.startswith('['))
+            # The paragraph record owns the baseline. Per-offset IDs are preview choices only.
+            plan.baseline.pop(ident, None)
+            owned = plan.initial or chosen != old or owned
+        if chosen != old:
+            edits.append(((groups[0], start, old), chosen))
+        tracked.append((start + shift, start + shift + len(chosen), key, owned))
+        shift += len(chosen) - len(old)
+    for match, chosen in reversed(edits):
+        replace_header_literal(match, chosen)
+    return tracked
+
+
+def update_narrative(document, report, plan):
+    if plan.initial:
+        # The approved form's example inspection is not a finding for a new lot.
+        example = re.compile(r'Prior to\s+testing,\s+the samples were examined at low magnification\s+'
+                             r'and judged to be acceptable for testing\.', re.I)
+        for _, paragraph in _sample_paragraphs(document):
+            match = example.search(paragraph.text)
+            if match:
+                _replace_paragraph(paragraph._p, match.group(), '')
+                plan.warnings.append('3. Sample description · The template inspection statement was removed. '
+                                     'Record the actual sample condition after inspection.')
+    values = {'product': report.product_name, 'test': report.test_description,
+              'standard': report.applicable_specification,
+              'received': _display_date(report.received_samples_date) if report.received_samples_date else ''}
+    paragraphs = dict(_sample_paragraphs(document))
+    # Match the entire previous paragraph, even after insertions. Remember the exact
+    # spans because several different fields can display the same pending marker.
+    previous = json.loads(plan.baseline.get('narrative.locations', '{}'))
+    located, retained = {}, {}
+    for text, fields in previous.items():
+        matches = [i for i, p in paragraphs.items() if p.text == text]
+        if len(matches) != 1:
+            names = ', '.join(sorted({key for _, _, key, _ in fields}))
+            plan.warnings.append(f'3. Sample description · Could not uniquely relocate {names}. '
+                                 f'Check the previously saved paragraph in Word ({text[:80]}).')
+            retained[text] = fields
+            for index in matches:
+                located[index] = fields
+        else:
+            located[matches[0]] = fields
+    for index, paragraph in paragraphs.items():
+        if index not in located:
+            located[index] = _discover_fields(paragraph.text, index, plan)
+    dates = [i for i, fields in located.items() for _, _, key, _ in fields if key == 'received']
+    if len(dates) > 1:
+        locations = ', '.join(map(str, sorted(set(dates))))
+        plan.warnings.append(f'3. Sample description · Found multiple receipt dates in paragraph(s) {locations}. '
+                             'Dates were left unchanged. Check each batch in Word.')
+    elif not dates and values['received']:
+        plan.warnings.append('3. Sample description · Locate the sample receipt date in Word.')
+    ambiguous = set(retained)
+    for index, paragraph in paragraphs.items():
+        if fields := located[index]:
+            if paragraph.text in ambiguous:
+                continue
+            updated = _write_fields(paragraph, index, fields, values, len(dates) == 1, plan)
+            retained[paragraph.text] = updated
+    plan.baseline['narrative.locations'] = json.dumps(retained, ensure_ascii=False)
+
+def update_samples(document, report, plan):
+    tables = [t for t in document.tables if t.rows and len(t.columns) >= 2
+              and t.cell(0, 0).text.strip().casefold() == 'description'
+              and t.cell(0, 1).text.strip().casefold() in ('part #', 'part number', 'part no.', 'p/n')]
+    if len(tables) != 1:
+        plan.warnings.append('3. Sample description · Select the sample table manually in Word.')
+        return
+    table = tables[0]
+    rows = [[s.product_name, s.part_number, s.lot_or_traceability, s.material,
+             s.plating, s.lubricant, s.housing_material] for s in report.sample_rows]
+    if not rows:
+        rows = [[report.product_name, report.description_part_number]]
+    for i, values in enumerate(rows, 1):
+        for j, value in enumerate(values[:len(table.columns)]):
+            if not value and not plan.initial:
+                continue
+            cell = table.cell(i, j) if i < len(table.rows) else None
+            old = cell.text if cell is not None else ''
+            if cell is not None and (len(cell.paragraphs) != 1 or cell._tc.xpath('.//w:drawing|.//w:pict|.//w:sdt|.//w:tbl|.//w:gridSpan|.//w:vMerge')):
+                plan.warnings.append(f'3. Sample {i}, column {j+1} · Review the structured cell in Word.')
+                continue
+            chosen = plan.choose(f'sample.{i}.{j}', f'3. Sample {i} · {table.cell(0,j).text}', old, value or '',
+                                 fallback='' if plan.initial else None)
+            if chosen != old:
+                while i >= len(table.rows):
+                    table.add_row()
+                replace_text(table.cell(i, j).paragraphs[0], chosen)
+    if report.sample_rows and len(table.rows) > len(rows)+1:
+        plan.warnings.append(f'3. Sample description · Check extra Word sample rows after sample {len(rows)}.')

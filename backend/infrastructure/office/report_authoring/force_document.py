@@ -74,6 +74,27 @@ def _persist(settings, manifest):
     item.set(W+'val', json.dumps(manifest, separators=(',',':'), sort_keys=True))
 
 
+def retire_force_links(document, steps):
+    """Removing visible bookmarks alone leaves a second ownership marker in Word settings."""
+    from backend.application.report_authoring.matrix_evidence import word_step
+
+    variables = document.settings.element.xpath('./w:docVars/w:docVar[@w:name="ConnLabStepForces"]')
+    for variable in variables:
+        try:
+            manifest = json.loads(variable.get(W+'val', ''))
+            if not isinstance(manifest, dict):
+                raise ValueError
+            retained = {}
+            for key, value in manifest.items():
+                group, token, _ = json.loads(key)
+                if word_step(group, token) not in steps:
+                    retained[key] = value
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("The Word force result links are malformed. Review the working copy before replacing rows.") from exc
+        if retained != manifest:
+            variable.set(W+'val', json.dumps(retained, separators=(',', ':'), sort_keys=True))
+
+
 def _check(root, results, manifest):
     assessments = []
     for result in results:

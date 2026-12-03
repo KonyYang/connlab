@@ -263,7 +263,7 @@ def test_single_llcr_write_reselected_from_retained_document(lab, monkeypatch, e
     assert all(row['linked'] == (edit != 'new_base_then_chapter') for row in rows)
 
 
-@pytest.mark.parametrize('change', ['equipment', 'header', 'same_step', 'unknown_target', 'different_dataset', 'missing_parent'])
+@pytest.mark.parametrize('change', ['equipment', 'header', 'matrix', 'same_step', 'unknown_target', 'different_dataset', 'missing_parent'])
 def test_legacy_exact_digest_chain_preserves_only_proven_targets(change):
     from types import SimpleNamespace
     from backend.application.report_authoring.llcr_projection import _retained_entries, dataset_sha256, entry_id
@@ -281,6 +281,12 @@ def test_legacy_exact_digest_chain_preserves_only_proven_targets(change):
     state = SimpleNamespace(outputs=[author, edit], results=[{'result_id': 'new', 'target': target}])
     if change in {'same_step', 'unknown_target'}:
         edit.update(operation='result_update', evidence={'result_id': 'new' if change == 'same_step' else 'unknown'})
+    elif change == 'matrix':
+        from backend.application.report_authoring.llcr_projection import coverage_adoption, coverage_results
+        edit.update(operation='project_information', evidence={'matrix_invalidated_steps': [
+            {'group_label': first.group_label, 'step_token': first.matrix_step_token}]})
+        projected = coverage_results(dataset)
+        assert coverage_adoption(state, dataset, [], projected) == ([entry_id(dataset, second)], {})
     elif change == 'header':
         edit.update(operation='chapter_update', evidence={'chapter': 0})
     elif change == 'different_dataset':
@@ -288,7 +294,7 @@ def test_legacy_exact_digest_chain_preserves_only_proven_targets(change):
     elif change == 'missing_parent':
         edit['parent_output_id'] = 'missing'
     survivors = _retained_entries(state, dataset, digest, 'edited')
-    expected = [first, second] if change in {'header', 'equipment'} else [second] if change == 'same_step' else []
+    expected = [first, second] if change in {'header', 'equipment'} else [second] if change in {'matrix', 'same_step'} else []
     assert survivors == {entry_id(dataset, entry) for entry in expected}
 
 

@@ -78,6 +78,8 @@ class ReportDocumentReview:
         sources = {item.source_id: item for item in state.sources}
         def source_current(source_id, expected_sha):
             key = (source_id, expected_sha)
+            if source_id not in sources or sources[source_id].role == 'layout_reference':
+                return False
             if key not in source_cache:
                 source_cache[key] = self._source_current(state, source_id, expected_sha)
             return source_cache[key]
@@ -202,7 +204,7 @@ class ReportDocumentReview:
                 raise ValueError('Correct the conflicting report content; an acknowledgement cannot clear a detected error.')
             source = service._source(state, selected['source_id'])
             service.assets.read(project_id, source)
-            if source.source_id == state.base_source_id:
+            if source.source_id == state.base_source_id or source.role == 'layout_reference':
                 raise ValueError('Use current project evidence, not the historical layout itself, to adopt inherited content.')
             if not self._source_current(state, source.source_id, source.sha256):
                 raise ValueError('Choose the latest retained evidence version for this regional decision.')

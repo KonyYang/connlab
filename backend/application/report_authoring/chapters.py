@@ -131,6 +131,8 @@ def _snapshot(service, state, context, scope, source_ids):
     refs = []
     for ident in sorted(set(source_ids)):
         source = service._source(state, ident)
+        if source.role == 'layout_reference':
+            raise ValueError('Choose current project evidence for Conclusions. A historical layout cannot support a result.')
         latest = next(s for s in reversed(state.sources) if service._source_family(s) == service._source_family(source))
         service.assets.read(state.project_id, source)
         refs.append([ident, source.sha256, latest.source_id])

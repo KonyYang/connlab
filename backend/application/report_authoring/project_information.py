@@ -1,0 +1,177 @@
+"""Build and reconcile working reports against a reviewed project snapshot."""
+from dataclasses import asdict, dataclass, replace
+from hashlib import sha256
+import json
+from pathlib import Path
+from uuid import uuid4
+
+from backend.application.test_report_draft_service import TestReportDraftData
+from backend.domain.report_authoring import ReportAuthoringConflict, ReportAuthoringState, ReportSource
+
+
+def digest(value):
+    return sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class ProjectInformation:
+    report: TestReportDraftData
+    basic_confirmed: bool
+    template: Path | None
+    template_error: str | None
+    warnings: tuple[str, ...]
+
+    @property
+    def signature(self):
+        return digest([asdict(self.report), self.basic_confirmed])
+
+    def summary(self, state):
+        report = self.report
+        fields = [
+            ('Report no.', report.report_number), ('Product', report.product_name),
+            ('Test item', report.test_description), ('Samples received', report.received_samples_date),
+            ('Specification', report.applicable_specification), ('Requestor', report.requestor),
+        ]
+        previous = last_sync(state)
+        return {
+            'fields': [{'label': label, 'value': value} for label, value in fields],
+            'template_name': self.template.name if self.template else None,
+            'template_error': self.template_error, 'basic_confirmed': self.basic_confirmed,
+            'matrix_ready': bool(report.groups), 'warnings': list(self.warnings),
+            'update_available': bool(state.outputs and previous.get('signature') != self.signature),
+        }
+
+
+def last_sync(state):
+    for output in reversed(state.outputs):
+        evidence = output.get('evidence', {})
+        if 'project_information' in evidence:
+            return evidence['project_information']
+        if output['operation'] == 'prepare_base':
+            break
+    return {}
+
+
+@dataclass(frozen=True)
+class PreparationInputs:
+    state: ReportAuthoringState
+    context: dict
+    information: ProjectInformation
+    template_bytes: bytes | None
+    source: ReportSource | None
+    baseline: dict
+    identity: str
+
+
+class WorkingReportPreparation:
+    def __init__(self, authoring, prepare_word):
+        self.authoring = authoring
+        self.read_information = authoring.read_information
+        self.prepare_word = prepare_word
+
+    def summary(self, project_id):
+        state, context = self.authoring.state(project_id)
+        return self.read_information(project_id, context).summary(state)
+
+    def _inputs(self, project_id, request):
+        service = self.authoring
+        state, context = service._editable(project_id, request.expected_revision)
+        if not context['dl_number']:
+            raise ValueError('Register the project LTR before creating a Word copy.')
+        info = self.read_information(project_id, context)
+        if not info.template and request.mode != 'update':
+            raise ValueError(info.template_error or 'Choose the approved report template in Settings.')
+        template_bytes = info.template.read_bytes() if info.template else None
+        template_hash = sha256(template_bytes).hexdigest() if template_bytes is not None else None
+        source = None
+        baseline = {}
+        if request.mode == 'update':
+            output = service._current_output(state, request.output_id)
+            source = ReportSource(**output['artifact'])
+            baseline = last_sync(state).get('baseline', {})
+        elif request.mode == 'similar':
+            source = service._source(state, request.source_id)
+            if source.role != 'layout_reference':
+                raise ValueError('Select a similar report as a layout reference.')
+        if source:
+            service.assets.read(project_id, source)
+        identity = digest([project_id, state.revision, request.mode, source and asdict(source),
+                           info.signature, info.template, template_hash, baseline, context, info.warnings])
+        return PreparationInputs(state, context, info, template_bytes, source, baseline, identity)
+
+    def _preview(self, inputs, mode):
+        info, source = inputs.information, inputs.source
+        path = self.authoring.assets.path(inputs.state.project_id, source) if source else info.template
+        plan = self.prepare_word(path, info.template, None, info.report, mode, None, inputs.baseline)
+        identifiers = [item['id'] for item in plan['changes']]
+        if len(set(identifiers)) != len(identifiers):
+            raise ValueError('Several Word locations match the same change. Check the report layout before updating.')
+        result = {'source_name': source.file_name if source else info.template.name,
+                  'changes': plan['changes'], 'warnings': [*info.warnings, *plan['warnings']]}
+        return {**result, 'preview_sha256': digest([inputs.identity, result])}
+
+    def preview(self, project_id, request):
+        return self._preview(self._inputs(project_id, request), request.mode)
+
+    def apply(self, project_id, request):
+        service = self.authoring
+        inputs = self._inputs(project_id, request)
+        state, context, info = inputs.state, inputs.context, inputs.information
+        template_bytes, source = inputs.template_bytes, inputs.source
+        preview = self._preview(inputs, request.mode)
+        if preview['preview_sha256'] != request.preview_sha256:
+            raise ReportAuthoringConflict('The report, template or project information changed. Preview again.')
+        selected = set(request.selected)
+        if not selected.issubset({item['id'] for item in preview['changes']}):
+            raise ValueError('Choose only changes from this preview.')
+        if state.delivery and state.delivery.get('status') != 'completed':
+            raise ReportAuthoringConflict('Resume the unfinished report save before changing the working copy.')
+
+        # Freeze the reviewed template for Word and retain its provenance with new bases.
+        template = None
+        template_source = None
+        if info.template:
+            template_source = ReportSource(uuid4().hex, 'template', info.template.name,
+                sha256(template_bytes).hexdigest(), len(template_bytes), service._now())
+            template = service.assets.retain(project_id, template_source, template_bytes)
+        sync = {'signature': info.signature, 'selected': sorted(selected), 'mode': request.mode,
+                'template': asdict(template_source) if template_source else None,
+                'matrix_id': context['matrix_id'], 'preview_sha256': request.preview_sha256}
+        evidence = {'project_information': sync}
+        old_warnings = last_sync(state).get('warnings', [])
+        issues = ([item for item in state.outputs[-1]['issues']
+                   if item not in old_warnings or item.startswith('Historical report ·')]
+                  if request.mode == 'update' else [])
+
+        def generate(path, target):
+            result = self.prepare_word(path, template, target, info.report, request.mode, selected, inputs.baseline)
+            sync['baseline'] = result['baseline']
+            evidence['matrix_invalidated_steps'] = result['matrix_invalidated_steps']
+            sync['warnings'] = list(dict.fromkeys([*info.warnings, *result['warnings']]))
+            issues.extend(sync['warnings'])
+
+        def revalidate():
+            if self._inputs(project_id, request).identity != inputs.identity:
+                raise ReportAuthoringConflict('Project information changed while writing Word. Preview again.')
+
+        if request.mode == 'update':
+            return service._updated_copy(state, context, state.outputs[-1], 'project_information',
+                state.revision, generate, revalidate, evidence, issues=issues)
+
+        path = service.assets.path(project_id, source) if source else template
+        result = service.drafts.update(project_id, context['dl_number'], path, generate, revalidate,
+                                       matrix_id=context['matrix_id'], make_current=False)
+        content = result.file_path.read_bytes()
+        artifact = ReportSource(result.report_revision_id, 'working_copy', result.file_name,
+            sha256(content).hexdigest(), len(content), service._now(), context['dl_number'])
+        service.assets.retain(project_id, artifact, content)
+        sources = list(state.sources)
+        # Keep template provenance out of the list of selectable project evidence.
+        if source is None:
+            source = replace(artifact, source_id=uuid4().hex, role='original')
+            sources.append(source)
+        output = {'output_id': artifact.source_id, 'artifact': asdict(artifact),
+                  'base_source_id': source.source_id, 'operation': 'prepare_base',
+                  'status': 'needs_review', 'issues': issues, 'evidence': evidence}
+        return service.repository.save(replace(state, sources=tuple(sources), base_source_id=source.source_id,
+            outputs=(*state.outputs, output)), state.revision)

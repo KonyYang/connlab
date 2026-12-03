@@ -48,7 +48,17 @@ it("opens retained evidence and saves a missing business decision as pending", a
   }));
 });
 
-it("starts a separate copy from a selected reference and shows unresolved facts", async () => {
+it("sends retained references to preview without creating a copy", async () => {
+  const reuse = vi.fn();
+  render(<ReportAuthoringPanel projectId="P1" onReuseReport={reuse} />);
+  fireEvent.click(screen.getByRole("button", { name: "Reload saved evidence" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Preview similar report" }));
+  expect(reuse).toHaveBeenCalledWith("source-1");
+  expect(api.selectReportBase).not.toHaveBeenCalled();
+});
+
+it("starts a separate copy from a project original and shows unresolved facts", async () => {
+  vi.mocked(api.getReportAuthoring).mockResolvedValue({ ...state, sources: [{ ...state.sources[0], role: "original" }] });
   vi.mocked(api.selectReportBase).mockResolvedValue({ ...state, revision: 2, base_source_id: "source-1", outputs: [{
     output_id: "out-1", file_name: "New_Draft.docx", status: "needs_review", operation: "prepare_base",
     issues: ["Review project facts before delivery."], download_url: "/output", base_source_id: "source-1",

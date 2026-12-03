@@ -77,6 +77,22 @@ it('shows when a previous customer copy needs updating after a header edit', () 
   expect(screen.getByText(/generate a new customer copy to include the current header/i)).toBeTruthy();
 });
 
+it('replaces legacy layout references with current evidence when reviewing Conclusions again', async () => {
+  const sources = [{source_id:'old', role:'layout_reference', file_name:'Historical.docx'},
+    {source_id:'new', role:'evidence', file_name:'Current.pdf'}] as ReportAuthoringState['sources'];
+  vi.mocked(api.saveWordChapter).mockResolvedValue(state);
+  render(<WordChapterEditor state={{...state, sources}} chapter={{...chapter,
+    review:{...chapter.review!, source_ids:['old']}}} projectId="p" disabled={false} onChanged={vi.fn()} />);
+  fireEvent.click(screen.getByLabelText('Confirm conclusion against selected evidence'));
+  fireEvent.click(screen.getByRole('button',{name:'Select all Matrix steps'}));
+  fireEvent.click(screen.getByText('Supporting source reports'));
+  expect(screen.queryByLabelText('Historical.docx')).toBeNull();
+  fireEvent.click(screen.getByLabelText('Current.pdf'));
+  fireEvent.click(screen.getByRole('button',{name:'Save chapter'}));
+  await screen.findByText('Chapter saved.');
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'head',[],expect.objectContaining({source_ids:['new']}));
+});
+
 it('keeps text after a stale write, saves exact target with scoped evidence on retry', async () => {
   const changed = vi.fn(); const dirty = vi.fn();
   vi.mocked(api.saveWordChapter).mockRejectedValueOnce(new Error('Current copy changed.')).mockResolvedValueOnce(state);

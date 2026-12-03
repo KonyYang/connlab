@@ -1,0 +1,139 @@
+"""Build a reviewed working copy while preserving the source and unrelated package parts."""
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+from zipfile import BadZipFile, ZipFile
+
+from docx import Document
+from docx.table import Table
+from docx.text.paragraph import Paragraph
+from lxml import etree
+
+from backend.infrastructure.office.office_protected_document_gateway import (
+    OfficeProtectedDocumentError, ProtectedWordPackageGateway,
+)
+from backend.infrastructure.office.test_report_document_gateway import _resize_rows
+from .historical_layout import history_options, reuse_history, sections
+from .matrix_sync import sync_matrix
+from .project_word_fields import FieldPlan, replace_text, update_headers, update_narrative, update_purpose, update_samples
+
+
+def _initialize_approval_sections(document, report):
+    for (number, _), blocks in sections(document).items():
+        if number == 2:
+            paragraphs = [p for p in blocks if isinstance(p, Paragraph) and p.text.strip()]
+            for index, paragraph in enumerate(paragraphs):
+                replace_text(paragraph, 'DRAFT — Conclusions will be completed after testing and review.' if not index else '')
+        if number not in (2, 7, 8):
+            continue
+        for table in (block for block in blocks if isinstance(block, Table) and block.rows):
+            if number == 8:
+                if table.cell(0, 0).text.strip().casefold() != 'revision level':
+                    continue
+                _resize_rows(table, 2)
+                date = report.generated_on.strftime('%d/%b/%Y') if report.generated_on else ''
+                for cell, value in zip(table.rows[1].cells, ('A', 'All', 'Initial draft - not released', date)):
+                    replace_text(cell.paragraphs[0], value)
+            else:
+                for row in table.rows[1:]:
+                    for cell in row.cells:
+                        for paragraph in cell.paragraphs:
+                            replace_text(paragraph, '')
+
+
+def _save_package(source, target, replacements):
+    # python-docx reserializes the whole package and may discard unrecognized Word
+    # parts. Only transplant the actual edited XML into the original package.
+    with ZipFile(source) as archive, ZipFile(target, 'w') as output:
+        output.comment = archive.comment
+        for info in archive.infolist():
+            root = replacements.get(info.filename)
+            data = (archive.read(info) if root is None
+                    else etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True))
+            output.writestr(info, data)
+
+
+def _read_document(path):
+    # Explicit ownership releases the Windows file handle even if OPC parsing fails.
+    try:
+        with path.open('rb') as stream:
+            return Document(stream)
+    except (BadZipFile, KeyError, ValueError, etree.XMLSyntaxError, IndexError) as exc:
+        raise ValueError('Choose a valid Word .docx report and approved template. '
+                         'If damaged, repair the file in Word and save a new copy.') from exc
+
+
+def prepare_word(source: Path, template: Path | None, target: Path | None, report, mode: str,
+                 selected: set[str] | None, baseline: dict) -> dict:
+    """Preview field choices or apply reviewed IDs to a caller-owned staging destination."""
+    try:
+        return _prepare(source, template, target, report, mode, selected, baseline)
+    except OfficeProtectedDocumentError as exc:
+        raise ValueError('Check Word protection on the report and template, then retry with a readable copy. '
+                         + str(exc)) from exc
+    except (BadZipFile, etree.XMLSyntaxError) as exc:
+        raise ValueError('Repair the report or template in Word and select a valid Word .docx copy.') from exc
+
+
+def _prepare(source, template, target, report, mode, selected, baseline):
+    if mode not in {'standard', 'similar', 'update'} or (target is None) != (selected is None):
+        raise ValueError('Choose a report source and review changes before applying them.')
+    if mode == 'similar' and template is None:
+        raise ValueError('Select the approved E-3707_H template to reuse a historical report safely.')
+    if mode == 'standard':
+        template = source
+    if target is not None and (target.resolve() in {path.resolve() for path in (source, template) if path}
+                               or (target.exists() and target.stat().st_size)):
+        raise ValueError('Choose a separate empty working copy destination.')
+    gateway = ProtectedWordPackageGateway()
+    plan = FieldPlan(mode, selected, baseline)
+    with TemporaryDirectory(prefix='report-setup-') as folder:
+        retained = Path(folder) / 'source.docx'
+        protection = gateway.stage_editable_copy(source, retained)
+        approved = None
+        if template is not None:
+            if template.resolve() == source.resolve():
+                approved = retained
+            else:
+                approved = Path(folder) / 'template.docx'
+                template_protection = gateway.stage_editable_copy(template, approved)
+                if mode == 'similar' and template_protection.was_password_protected:
+                    protection = template_protection
+        base = approved if mode == 'similar' else retained
+        document = _read_document(base)
+        original = etree.tostring(document._element)
+        pristine = _read_document(approved) if approved else None
+        historical = _read_document(retained) if mode == 'similar' else None
+        if plan.initial:
+            _initialize_approval_sections(document, report)
+        wording = history_options(historical, report, plan) if historical is not None else None
+        with ZipFile(base) as archive:
+            if approved is not None:
+                with ZipFile(approved) as reference:
+                    replacements = update_headers(archive, reference, report, plan)
+            else:
+                replacements = update_headers(archive, None, report, plan)
+        update_purpose(document, report, plan, wording)
+        update_narrative(document, report, plan)
+        update_samples(document, report, plan)
+        invalidated = []
+        if plan.initial or report.groups:
+            matrix_changes, warnings = sync_matrix(
+                document, pristine, report, selected, initial=plan.initial, invalidated_steps=invalidated,
+            )
+            plan.changes.extend(matrix_changes)
+            plan.warnings.extend(warnings)
+        if historical is not None:
+            reuse_history(historical, document, report, plan)
+        if target is not None:
+            if etree.tostring(document._element) != original:
+                replacements['word/document.xml'] = document._element
+            if not replacements and mode != 'similar':
+                shutil.copyfile(source, target)
+            else:
+                stage = Path(folder) / 'working.docx'
+                _save_package(base, stage, replacements)
+                gateway.restore_password_protection(stage, protection)
+                shutil.copyfile(stage, target)
+    return {'changes': plan.changes, 'warnings': list(dict.fromkeys(plan.warnings)),
+            'baseline': plan.baseline, 'matrix_invalidated_steps': invalidated}

@@ -57,6 +57,7 @@ vi.mock("../../api/client", async () => {
 
 vi.mock("../../api/reportAuthoring", async () => ({
   ...await vi.importActual<typeof import('../../api/reportAuthoring')>('../../api/reportAuthoring'),
+  getReportProjectInformation: async () => ({template_name:'Standard.docx', fields:[], warnings:[], update_available:false}),
   getReportAuthoring: vi.fn(), selectReportBase: vi.fn(), adoptCurrentReportWorkingCopy: vi.fn(),
 }));
 

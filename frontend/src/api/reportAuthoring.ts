@@ -28,6 +28,7 @@ export type ReportAuthoringOutput = {
   photo_plan?: { plan_id: string; output_sha256: string; matrix_id: string; confirmed_by: string; assignments: ConfirmedPhotoAssignment[] };
   visual_preview?: ReportVisualPreviewRecord;
   evidence?: {
+    project_information?: { mode: 'standard' | 'similar' | 'update'; template: { file_name: string } | null };
     chapter?: number;
     result_id?: string; equipment_source_id?: string | null; references_text?: string | null; selection_sha256?: string | null;
     statistics?: Extract<EquipmentListOneClickResult, { status: "completed" }>["statistics"];
@@ -48,6 +49,44 @@ export type ReportMappingInput = Omit<ReportMapping, "mapping_id" | "matrix_id" 
   expected_revision: number; mapping_id?: string; confirmed_by?: string;
 };
 const base = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}/report-workspace/authoring`;
+export type ReportProjectInformation = {
+  template_name: string | null;
+  template_error: string | null;
+  fields: { label: string; value: string }[];
+  basic_confirmed: boolean;
+  matrix_ready: boolean;
+  update_available: boolean;
+  warnings: string[];
+};
+
+export type ReportPreparationRequest = { expected_revision: number } & (
+  | { mode: 'standard' }
+  | { mode: 'similar'; source_id: string }
+  | { mode: 'update'; output_id: string }
+);
+
+export type ReportPreparationPreview = {
+  source_name: string;
+  preview_sha256: string;
+  changes: { id: string; label: string; current: string; proposed: string; default: boolean }[];
+  warnings: string[];
+};
+
+export const getReportProjectInformation = (projectId: string) =>
+  requestJson<ReportProjectInformation>(base(projectId) + '/project-information');
+
+export const previewReportPreparation = (projectId: string, request: ReportPreparationRequest) =>
+  requestJson<ReportPreparationPreview>(base(projectId) + '/project-information/preview', {
+    method: 'POST', body: JSON.stringify(request),
+  });
+
+export const applyReportPreparation = (projectId: string, request: ReportPreparationRequest & {
+  preview_sha256: string; selected: string[];
+}) => requestJson<ReportAuthoringState>(base(projectId) + '/project-information/apply', {
+  method: 'POST', body: JSON.stringify(request),
+});
+
+
 export const getReportAuthoring = (projectId: string) => requestJson<ReportAuthoringState>(base(projectId));
 export function uploadReportSource(projectId: string, file: File, role: ReportSourceRole, revision: number) {
   const body = new FormData(); body.set("file", file); body.set("role", role); body.set("expected_revision", String(revision));

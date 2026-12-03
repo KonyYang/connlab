@@ -118,6 +118,23 @@ def inspect_upload(file_name: str, content: bytes, role: str, project_dl: str) -
     return ""
 
 
+def _section_text(document, kind):
+    paragraphs = []
+    for section in document.sections:
+        for prefix in ('', 'first_page_', 'even_page_'):
+            story = getattr(section, prefix + kind)
+            if story.is_linked_to_previous:
+                continue
+            # Join split runs within a paragraph, keeping table cells and nested
+            # text boxes separate so adjacent text cannot extend a DL number.
+            by_paragraph = {}
+            for node in story._element.xpath('.//w:t'):
+                paragraph = next(node.iterancestors('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}p'), None)
+                by_paragraph.setdefault(paragraph, []).append(node.text or '')
+            paragraphs.extend(''.join(parts) for parts in by_paragraph.values())
+    return '\n'.join(paragraphs)
+
+
 def _inspect_office(content, suffix, role, project_dl):
     if suffix in {".docx", ".xlsx"}:
         try:
@@ -139,9 +156,9 @@ def _inspect_office(content, suffix, role, project_dl):
         raise ValueError("The report original or approved layout must be a DOCX file.")
     try:
         document = Document(BytesIO(content))
-        headers = "\n".join("".join(section.header._element.xpath(".//w:t/text()")) for section in document.sections)
-        footers = "\n".join("".join(section.footer._element.xpath(".//w:t/text()")) for section in document.sections)
-        ids = {value.upper() for value in re.findall(r"\bDL-[A-Za-z0-9-]+", headers)}
+        headers = _section_text(document, 'header')
+        footers = _section_text(document, 'footer')
+        ids = {value.upper() for value in re.findall(r"\bDL-[A-Za-z0-9-]+", headers, re.I)}
         if len(ids) > 1 or (role == "original" and len(ids) != 1) or not re.search(r"(?<![A-Z0-9])E-3707(?![A-Z0-9])", footers, re.I):
             raise ValueError("Choose an E-3707 Internal Report with one DL identity, or explicitly select a blank approved template as a layout reference.")
         report_dl = next(iter(ids), "")
