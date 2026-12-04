@@ -33,6 +33,42 @@ class ReportDelivery:
         self.authoring, self.workspace, self.receipts, self.files = authoring, workspace, receipts, files
         self._interim_checks = {}
 
+    def customer_target(self, state):
+        if not (state.live or {}).get('relative_path'):
+            return None
+        try:
+            snapshot = self.workspace.live_snapshot(state.project_id, state.live['relative_path'])
+            target = snapshot['items'][1]
+            if target['current']:
+                return dict(file_name=Path(target['target']).name, sha256=target['old_sha256'])
+        except (ValueError, LookupError, OSError, RuntimeError):
+            # Discovery must not block editing. Generation checks the destination again and reports failures.
+            logger.info('Customer destination unavailable for %s', state.project_id, exc_info=True)
+        return None
+
+    def retain_customer(self, state, record, content, request):
+        service = self.authoring
+        if not state.live.get('relative_path'):
+            raise ReportAuthoringConflict('Connect the current project report before generating a customer report.')
+        service.live.require_write(state)
+        snapshot = self.workspace.live_snapshot(state.project_id, state.live['relative_path'])
+        target = snapshot['items'][1]
+        path = Path(target['target'])
+        if request.get('replace_customer_sha256') != target['old_sha256']:
+            raise ReportAuthoringConflict('The customer file changed or already exists. Refresh and confirm replacement.')
+        record = {**record, 'artifact': {**record['artifact'], 'file_name': path.name},
+                  'issues': ['Review customer content and pages before delivery.']}
+        updated = replace(state, customer_outputs=(*state.customer_outputs, record))
+
+        def publish():
+            service.live.require_write(state)
+            self.workspace.revalidate(state.project_id, snapshot)
+            service.live.ensure_current(state)
+            service.live.files.publish(path, content, target['old_sha256'], Path(target['history_root']))
+            service.live.ensure_current(state)
+
+        return service.repository.save_with_file(updated, request['expected_revision'], publish)
+
     def _content_stamp(self, state, context, review):
         # Unused retained candidates do not revoke an otherwise unchanged content
         # review. Actual consumed sources are re-read separately before saving.
@@ -208,8 +244,19 @@ class ReportDelivery:
             issue('workspace_unavailable', 'The project save location is not configured.')
         else:
             try:
-                workspace = (self.workspace.interim_snapshot(project_id, scope['scope_id'], revision_id)
-                    if selection else self.workspace.snapshot(project_id))
+                live = getattr(state, 'live', None)
+                if live is not None and not live.get('relative_path'):
+                    issue('report_unbound', 'Connect the current project report before delivery.')
+                elif selection:
+                    workspace = self.workspace.interim_snapshot(project_id, scope['scope_id'], revision_id)
+                elif live:
+                    workspace = self.workspace.live_snapshot(project_id, live['relative_path'])
+                    for item, version in zip(workspace['items'], (output, customer)):
+                        if version and item['old_sha256'] != version['artifact']['sha256']:
+                            issue('project_report_changed', f"The {item['role']} report is missing or changed. "
+                                  'Check the project files and review the latest reports.')
+                else:
+                    workspace = self.workspace.snapshot(project_id)
             except OSError:
                 logger.exception('Report delivery destination cannot be read for project %s', project_id)
                 issue('workspace_unavailable', 'The project report folder cannot be read. Check folder access and inspect again.')
@@ -256,8 +303,10 @@ class ReportDelivery:
             return None
         return {'files': [{'role': item['role'], 'file_name': Path(item['target']).name,
             **({'destination': item['target']} if show_destinations else {}),
-            'replaces_existing': bool(item['current']), 'archive_required': bool(item['current'])}
-            for item in snapshot['items']], 'notice': 'Existing reports are retained in History/Report. This is not formal release.'}
+            'replaces_existing': bool(item['current']) and not snapshot.get('live', False),
+            'archive_required': bool(item['current']) and not snapshot.get('live', False)}
+            for item in snapshot['items']], 'notice': ('Records the reviewed files without changing them. Submit for approval separately.'
+                if snapshot.get('live') else 'Existing reports are retained in History/Report. This is not formal release.')}
 
     @staticmethod
     def _public_receipt(record):
@@ -394,6 +443,8 @@ class ReportDelivery:
             if request['preview_sha256'] != current['preview_sha256'] or not current['can_save']:
                 raise ReportAuthoringConflict('Delivery checks or target reports changed. Inspect the current save preview.')
             state, _ = service._editable(project_id, request['expected_revision'])
+            if getattr(state, 'live', None) is not None:
+                service.live.require_write(state)
             operation_id = uuid4().hex
             customer = next(item for item in state.customer_outputs if item['output_id'] == request['customer_output_id'])
             outputs = {'internal': state.outputs[-1], 'customer': customer}

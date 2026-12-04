@@ -62,6 +62,28 @@ class ReportDeliveryWorkspace:
                 'old_identity': identity(current) if current else None, 'history_root': str(history)})
         return {'authority_sha256': signature, 'items': items}
 
+    def live_snapshot(self, project_id, relative_path):
+        workspace, signature = self._authority(project_id)
+        folder = Path(workspace.official_folder_path)
+        history = safe_path(Path(workspace.local_workspace_path) / 'History' / 'Report')
+        relative = Path(relative_path)
+        if relative.anchor or '..' in relative.parts or relative.suffix.lower() != '.docx':
+            raise ReportAuthoringConflict('Check the registered Internal Report location.')
+        internal = safe_path(folder / relative)
+        customers = self.files.discover_customer_reports(folder=folder, dl_number=workspace.dl_number)
+        if len(customers) > 1:
+            raise ReportAuthoringConflict('Multiple customer reports need review in the project folder.')
+        customer = safe_path(customers[0] if customers else folder / f'{workspace.dl_number}-CR Customer Report.docx')
+        if customer == internal:
+            raise ReportAuthoringConflict('The internal and customer reports must have distinct locations.')
+        items = []
+        for role, path in [('internal', internal), ('customer', customer)]:
+            current = path.is_file()
+            items.append(dict(role=role, current=str(path) if current else None, target=str(path),
+                              old_sha256=self.files.fingerprint(path) if current else None,
+                              old_identity=identity(path) if current else None, history_root=str(history)))
+        return dict(authority_sha256=signature, items=items, live=True)
+
     @staticmethod
     def _interim_folder(workspace, scope_id, revision_id):
         if not re.fullmatch(r'scope-[0-9a-f]{24}', scope_id) or not re.fullmatch(r'R[0-9]{4,12}', revision_id):

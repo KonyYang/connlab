@@ -287,6 +287,7 @@ class AssemblyApplyRequest(BaseModel):
 
 class CustomerCopyRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    replace_customer_sha256: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
     expected_revision: int = Field(ge=0)
     output_id: str = Field(min_length=1, max_length=64)
     output_sha256: str = Field(min_length=64, max_length=64)
