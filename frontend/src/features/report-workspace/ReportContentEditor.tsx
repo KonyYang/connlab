@@ -76,7 +76,7 @@ type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
   saveRef:RefObject<ChapterHandle|null>; importActions:(hasStaleEdits:boolean)=>ReactNode; toolEdited?:boolean;
-  onPrepareAction?:(action:'preview'|'create'|'open',current:ReportAuthoringState)=>void;
+  onPrepareAction?:(action:'preview'|'create',current:ReportAuthoringState)=>void;
   fileActions: ReactNode; onOpenWorkingCopy: () => void; leaveTool:()=>boolean; step?: StepLink | null;
   navigationBusy?:boolean;
   onDirtyChange: (dirty: boolean,retained?:boolean) => void;
@@ -153,8 +153,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     if (saved) setPending(undefined);
     return saved;
   }
-  async function prepare(action:'preview'|'create'|'open') {
-    if (action==='open' && !window.confirm('Create the project report and open it in Word?')) return;
+  async function prepare(action:'preview'|'create') {
     const current=await flush();
     if (current) onPrepareAction?.(action,current);
   }
@@ -259,12 +258,12 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   return <section className="report-editor" aria-label="Internal report editor">
     <header className="report-editor-file">
       <div className="report-editor-filename">
-        <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={disabled || !!stale || !!toolEdited || (preparing ? state.live?.can_create===false || !chapterReady : dirty)}
-          aria-label={preparing?'Create and open in Word':'Open report in Word'} title={preparing?'Create and open in Word':'Edit the project report in Word'}
-          onClick={preparing?()=>void prepare('open'):onOpenWorkingCopy}>
+        <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
+          aria-label="Open report in Word" title={preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
+          onClick={preparing?undefined:onOpenWorkingCopy}>
           <UiIcon name="file" />
         </button>
-        <div><small>Internal report{preparing && " · Not created yet"}</small><strong>{state.live?.file_name || output.file_name}</strong></div>
+        <div><small>Internal report{preparing && <> · <b>Not created yet</b></>}</small><strong>{state.live?.file_name || output.file_name}</strong></div>
       </div>
       {preparing ? <div className="report-editor-file-actions">
         {initializeMenu}

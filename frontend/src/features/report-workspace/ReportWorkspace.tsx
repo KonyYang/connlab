@@ -155,7 +155,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     } finally {if(mounted.current)setBusyAction(null);}
   }
 
-  function prepareAction(action:'preview'|'create'|'open',current:ReportAuthoringState) {
+  function prepareAction(action:'preview'|'create',current:ReportAuthoringState) {
     const output=current.outputs.at(-1);
     if (!output || current.live?.status!=='preparing') return;
     void runAction('authoring',async()=>{
@@ -169,8 +169,6 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
                         : await liveReportAction(projectId,'create',current.revision);
       if (!mounted.current) return null;
       acceptAuthoringState(next);
-      const created=next.outputs.at(-1);
-      if (action==='open' && next.live?.status==='current' && created) await openReportOutput(projectId,created.output_id);
       return null;
     });
   }
