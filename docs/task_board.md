@@ -1142,7 +1142,7 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
@@ -1179,97 +1179,17 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-04T06:44:13.356095Z",
+        "updated_at": "2026-12-04T09:10:51.357758Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_CONSISTENCY_20261203",
           "stage": "revision",
           "status": "running",
-          "summary": "Historical report 直接打开默认定位 Library 的 Word 文件选择框，自动按本项目初始化页眉和章节，保护已有编辑及历史，保留高级导入。",
+          "summary": "用户同意实施 Standard template 一键初始化，统一确认、历史保护与页眉处理，保留高级导入。",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
-          "subject": "0137234d7911911ed74e0f4353b470b533c5e53c",
-          "summary": "Historical report 直接从配置的资料库打开 Windows 文件选择框，按当前项目初始化页眉与可复用章节并回到第 0 节。已有报告或编辑需确认并保护历史。高级导入保留在更多菜单。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/report_authoring_schemas.py",
-            "backend/api/routes_live_report.py",
-            "backend/application/report_authoring/first_report.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/infrastructure/files/windows_project_folder_dialog.py",
-            "backend/infrastructure/office/report_authoring/historical_layout.py",
-            "backend/infrastructure/office/report_authoring/project_word.py",
-            "backend/infrastructure/office/report_authoring/project_word_fields.py",
-            "backend/infrastructure/office/report_authoring/selective_import.py",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportImport.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/useReportPreparation.ts",
-            "tests/integration/test_report_first_entry.py",
-            "tests/integration/test_report_section_import.py",
-            "tests/unit/test_windows_project_folder_dialog.py"
-          ],
-          "validation": [
-            {
-              "name": "Independent planning, review and integration preflight",
-              "status": "passed",
-              "evidence": "Reviewed the final 45428aa4..0137234d diff, including regression fixes for historical findings and duplicate chapters. Both trees clean. All 19 paths match primary tmp/historical-initialize-paths.txt. Free text still requires operator review."
-            },
-            {
-              "name": "Backend, native dialog and architecture",
-              "status": "passed",
-              "evidence": "Independent QA deduplicated 914 passed, 3 skipped (one Windows symlink privilege, two missing electrical reference datasets). Final affected rerun 118 passed including Word and entry cases. Registered tmp/unified-qa-{f36361b4,0137234d}-*."
-            },
-            {
-              "name": "Frontend",
-              "status": "passed",
-              "evidence": "217 workspace/API tests passed and production build succeeded on identical frontend 128f86a4."
-            },
-            {
-              "name": "Windows and Chrome",
-              "status": "passed",
-              "evidence": "Final isolated native picker, configured directory, cancel, Header, Purpose, narrow UI, replacement and byte-exact recovery. 22 screenshots in primary tmp/uv26/tmpaiodr7xh/index.html. Test process suppressed foreground owner binding, so actual foreground stacking was not verified."
-            },
-            {
-              "name": "Historical samples",
-              "status": "passed",
-              "evidence": "EK200 and EK500 isolated matching-part verification including wording, materials and missing header values. Template and source hashes unchanged. Registered tmp/quick-real-0137234d.log."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "0137234d7911911ed74e0f4353b470b533c5e53c",
-            "primary_before": "2c2444be695e7613144931b3613779db75140449",
-            "integrated_head": "c52ccafbc4b68a0159265db4e29ec735273dda37",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
