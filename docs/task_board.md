@@ -1142,11 +1142,11 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
-      "integrated_head": "2a32cc9d4b38859b39c51668522002a0bd718c43",
+      "integrated_head": "7cb2902b9af7c3642088ba0f29d9c5b47d96f26a",
       "task": {
         "task_id": "TASK_REPORT_CONSISTENCY_20261203",
         "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
@@ -1192,7 +1192,7 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-04T03:30:32.427742Z",
+        "updated_at": "2026-12-04T03:30:42.453013Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1202,7 +1202,105 @@
           "summary": "User requested all three stages: first-entry chapter editing, selective report import, unified creation, save and resume with protected versions.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
+          "subject": "2fe4bba2d8ac59af6760c4bc49960ee4c80465c0",
+          "summary": "统一报告章节编辑入口，空项目自动载入认可模板并延迟创建正式文件。支持按章选择导入、确认整份替换、保护与恢复历史、续编和 Matrix 定位。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/api/report_authoring_schemas.py",
+            "backend/api/routes_live_report.py",
+            "backend/application/report_authoring/delivery.py",
+            "backend/application/report_authoring/first_report.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/service.py",
+            "backend/infrastructure/office/report_authoring/historical_layout.py",
+            "backend/infrastructure/office/report_authoring/project_word.py",
+            "backend/infrastructure/office/report_authoring/selective_import.py",
+            "docs/PROJECT_CONTEXT.md",
+            "docs/architecture/ConnLab_Live_Report.md",
+            "docs/architecture/ConnLab_Report_Consistency.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportGroupSteps.test.tsx",
+            "frontend/src/features/report-workspace/ReportGroupSteps.tsx",
+            "frontend/src/features/report-workspace/ReportImport.tsx",
+            "frontend/src/features/report-workspace/ReportPreparation.tsx",
+            "frontend/src/features/report-workspace/ReportPreviewSections.tsx",
+            "frontend/src/features/report-workspace/ReportProgress.tsx",
+            "frontend/src/features/report-workspace/ReportStart.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/pendingChapter.ts",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/report-workspace/useLiveReport.ts",
+            "frontend/src/features/report-workspace/useReportPreparation.ts",
+            "tests/integration/test_report_first_entry.py",
+            "tests/integration/test_report_section_import.py"
+          ],
+          "validation": [
+            {
+              "name": "Independent review",
+              "status": "passed",
+              "evidence": "Independent planner and implementation contexts. Reviewer rechecked all four corrections against 2fe4bba2 after full review. No remaining blocking finding. Historical free text requires human review."
+            },
+            {
+              "name": "Backend and architecture",
+              "status": "passed",
+              "evidence": "Independent QA, registered tmp/unified-qa-results.csv. 1533 passed, 5 skipped, 0 failed across 1538 distinct cases. Final affected rerun 887 including architecture, 651 unaffected results retained. Three Windows symlink permission and two electrical fixture skips."
+            },
+            {
+              "name": "Frontend",
+              "status": "passed",
+              "evidence": "854 distinct Vitest cases passed including optional Matrix profile. Production build passed. Frontend identical to verified 2476bcb3."
+            },
+            {
+              "name": "Chrome and Word",
+              "status": "passed",
+              "evidence": "13 isolated browser and Word 16 flows passed on final subject, 57 images in primary tmp/uv26/tmpqoqviy9z/index.html. Includes narrow typing, Matrix resume, creation, conflict, replacement and history. No production submission."
+            },
+            {
+              "name": "Library",
+              "status": "passed",
+              "evidence": "EK200 and EK500 isolated selective import, replacement and byte-exact recovery passed. Source hashes unchanged. Primary tmp/unified-library.log and registered tmp/import-review-real-final.log."
+            },
+            {
+              "name": "Integration preflight",
+              "status": "passed",
+              "evidence": "Independent clean-tree and merge-base check passed. All 32 committed paths match primary tmp/unified-paths.txt. git diff --check e736196d 2fe4bba2 passed. Scope amendment requires explicit approval before finish."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "2fe4bba2d8ac59af6760c4bc49960ee4c80465c0",
+            "primary_before": "96ba594d068a021ccbf085366f966424c4004835",
+            "integrated_head": "7cb2902b9af7c3642088ba0f29d9c5b47d96f26a",
+            "recovered": false
+          }
+        }
       }
     }
   }
