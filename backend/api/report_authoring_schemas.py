@@ -47,6 +47,7 @@ class MappingRequest(BaseModel):
 
 class SelectBaseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    confirm_replace: bool = False
     expected_revision: int = Field(ge=0)
     source_id: str = Field(min_length=1, max_length=64)
 

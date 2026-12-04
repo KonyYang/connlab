@@ -11,7 +11,7 @@ def current_differences(state):
         if output['operation'] == 'prepare_base':
             rows = [*evidence.get('force_reconciliation', []), *evidence.get('electrical_reconciliation', [])]
             differences = {item['result_id']:item for item in rows if not item['matches']}
-        elif output['operation'] == 'project_information':
+        elif 'matrix_invalidated_steps' in evidence:
             for key in invalidated_results(state.results, evidence):
                 differences.pop(key, None)
         elif output['operation'] == 'result_update':

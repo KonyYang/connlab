@@ -14,6 +14,7 @@ from backend.domain.report_authoring import (
 class ReportAuthoringService:
     def __init__(self, *, repository, assets, inspect_upload, project_context, drafts=None, writer=None, results=None, result_writer=None, photos=None, customer=None, sections=None, tools_packages=None, batch_writer=None, inventory=None, document_inspector=None, visual_renderer=None, delivery_workspace=None, delivery_receipts=None, delivery_files=None, read_information=None):
         self.read_information = read_information
+        self.live = None
         self.repository = repository
         self.assets = assets
         self.inspect_upload = inspect_upload
@@ -68,7 +69,14 @@ class ReportAuthoringService:
         state, context = self.state(project_id)
         if state.revision != expected_revision:
             raise ReportAuthoringConflict("Report sources changed. Reload before saving.")
+        if self.live and state.live is not None:
+            self.live.ensure_current(state)
         return state, context
+
+    def _commit_internal(self, state, expected_revision):
+        if self.live and state.live is not None:
+            return self.live.commit(state, expected_revision)
+        return self.repository.save(state, expected_revision)
 
     def coverage(self, project_id):
         from backend.application.report_authoring.coverage import report_coverage
@@ -178,9 +186,11 @@ class ReportAuthoringService:
         source = self._source(state, source_id)
         return source, self.assets.read(project_id, source)
 
-    def select_base(self, project_id, source_id, expected_revision):
+    def select_base(self, project_id, source_id, expected_revision, *, confirm_replace=False):
         state, context = self._editable(project_id, expected_revision)
         source = self._source(state, source_id)
+        if self.live and state.live is not None:
+            return self.live.select(state, context, source, confirm_replace)
         if source.role not in {"original", "layout_reference"}:
             raise ValueError("Select an Internal Report original or an approved layout reference.")
         if not context["dl_number"]:
@@ -204,7 +214,12 @@ class ReportAuthoringService:
         artifact = ReportSource(result.report_revision_id, "working_copy", result.file_name,
             sha256(content).hexdigest(), len(content), self._now(), context["dl_number"])
         self.assets.retain(project_id, artifact, content)
-        output = {"output_id": artifact.source_id, "artifact": asdict(artifact), "base_source_id": source_id,
+        output = self._base_record(state, context, source, artifact, issues)
+        return self._commit_internal(replace(state, base_source_id=source_id, outputs=(*state.outputs, output)), expected_revision)
+
+    def _base_record(self, state, context, source, artifact, issues):
+        project_id = state.project_id
+        output = {"output_id": artifact.source_id, "artifact": asdict(artifact), "base_source_id": source.source_id,
             "status": "needs_review", "issues": issues, "operation": "prepare_base"}
         from backend.application.report_authoring.force_adoption import reconcile, electrical_reconciliation
         reconciliation = reconcile(self, state, context, self.assets.path(project_id, artifact))
@@ -218,7 +233,7 @@ class ReportAuthoringService:
             llcr = reconcile_dataset(self,state,context,self.assets.path(project_id,artifact),source.sha256)
             if llcr:
                 output.setdefault('evidence',{})['llcr_dataset_reconciliation'] = llcr
-        return self.repository.save(replace(state, base_source_id=source_id, outputs=(*state.outputs, output)), expected_revision)
+        return output
 
     def output_content(self, project_id, output_id):
         state, _ = self.state(project_id)
@@ -229,6 +244,9 @@ class ReportAuthoringService:
         return artifact, self.assets.read(project_id, artifact)
 
     def open_output(self, project_id, output_id):
+        state = self.repository.get(project_id)
+        if self.live and state.live is not None and state.outputs and state.outputs[-1]['output_id'] == output_id:
+            return self.live.open(state)
         artifact, content = self.output_content(project_id, output_id)
         self.assets.open_preview(project_id, artifact, content)
 
@@ -261,7 +279,7 @@ class ReportAuthoringService:
         llcr = reconcile_dataset(self,state,context,self.assets.path(project_id,artifact),retained.sha256)
         if llcr:
             record['evidence']['llcr_dataset_reconciliation'] = llcr
-        return self.repository.save(replace(state, sources=(*state.sources, retained), base_source_id=retained.source_id,
+        return self._commit_internal(replace(state, sources=(*state.sources, retained), base_source_id=retained.source_id,
             outputs=(*state.outputs, record)), request['expected_revision'])
 
     def _section_copy(self, project_id, request):
@@ -653,6 +671,8 @@ class ReportAuthoringService:
         if decisions is not None:
             record.update(review_source_sha256=artifact.sha256, customer_decisions=decisions,
                           review_notices=self.customer.review_notices(generated.file_path))
+        if state.live is not None:
+            return self.delivery.retain_customer(state, record, content, request)
         return self.repository.save(replace(state, customer_outputs=(*state.customer_outputs, record)), request['expected_revision'])
 
     def customer_check(self, project_id, request):
@@ -738,7 +758,7 @@ class ReportAuthoringService:
                 rows = [*evidence.get('force_reconciliation', []), *evidence.get('electrical_reconciliation', [])]
                 ids = [row['result_id'] for row in rows
                        if row['matches'] or row.get('resolution') == 'keep_word']
-            elif operation == 'project_information':
+            elif operation == 'project_information' or 'matrix_invalidated_steps' in evidence:
                 retired = invalidated_results(state.results, evidence)
                 active = {key: value for key, value in active.items() if value not in retired}
                 continue
@@ -871,7 +891,7 @@ class ReportAuthoringService:
             record['issues'] = [*output['issues'], 'Pagination protection keeps identified Group headings, result-table headers and first rows together; their pagination properties may change, not their text, font or images.']
         from backend.application.report_authoring.word_verdicts import record_written
         record_written(self, state, record, self.assets.path(state.project_id, updated))
-        return self.repository.save(replace(state, outputs=(*state.outputs, record)), expected_revision)
+        return self._commit_internal(replace(state, outputs=(*state.outputs, record)), expected_revision)
 
     @staticmethod
     def _current_output(state, output_id):

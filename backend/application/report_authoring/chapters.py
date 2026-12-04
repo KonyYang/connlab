@@ -259,7 +259,7 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         for ancestor in service.document_review._ancestors(state, output):
             if ancestor['operation'] == 'prepare_base':
                 base = ancestor.get('evidence', {})
-                if base.get('source_mode') and base.get('source_sha256'):
+                if state.live is None and base.get('source_mode') and base.get('source_sha256'):
                     service.sections.read_source(project_id, base['source_sha256'], base['source_mode'])
                 break
         if record and _snapshot(service, state, context, record['scope'], record['source_ids'])[0] != record['fingerprint']:

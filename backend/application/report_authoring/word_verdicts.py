@@ -98,7 +98,7 @@ def current(state):
         evidence = out.get('evidence', {})
         if out['operation'] == 'prepare_base':
             differences = {d['result_id']:d for d in evidence.get('word_verdicts', [])}
-        elif out['operation'] == 'project_information':
+        elif 'matrix_invalidated_steps' in evidence:
             retired = invalidated_results(state.results, evidence)
             differences = {key: row for key, row in differences.items()
                            if retired.isdisjoint(row['measurement_ids'])}

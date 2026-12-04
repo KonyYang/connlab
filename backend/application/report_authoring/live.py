@@ -1,0 +1,294 @@
+"""Coordinate one project Word with immutable evidence and optimistic editor revisions."""
+from dataclasses import asdict, replace
+from hashlib import sha256
+from uuid import uuid4
+
+from backend.application.current_report_update_service import CurrentReportFileConflictError
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
+
+_FAILURES = (OSError, ValueError, CurrentReportFileConflictError)
+_CHANGED = 'The project report changed outside ConnLab. Keep your edits and refresh before saving.'
+_MISSING = 'The current report is missing or unavailable. Restore its original name and location, check the connection and retry.'
+
+
+def bound(state):
+    return bool(state.live and state.live.get('relative_path'))
+
+
+def latest(state):
+    return ReportSource(**state.outputs[-1]['artifact'])
+
+
+def _message(exc):
+    if isinstance(exc, FileNotFoundError):
+        return _MISSING
+    if isinstance(exc, OSError):
+        return 'The project file is unavailable. Close Word after saving, check folder access and retry.'
+    return str(exc)
+
+
+class LiveReports:
+    def __init__(self, service, *, locate, files, protection, filename, compare, purpose):
+        self.service = service
+        self.repo = service.repository
+        self.locate = locate
+        self.files = files
+        self.protection = protection
+        self.filename = filename
+        self.compare = compare
+        self.purpose = purpose
+
+    def _location(self, state):
+        location = self.locate(state.project_id)
+        if location.number != self.service.project_context(state.project_id)['dl_number']:
+            raise Conflict('The registered report number changed. Check the project folder and LTR.')
+        return location
+
+    def require_write(self, state):
+        reason = self.protection(state.project_id)
+        if reason:
+            raise Conflict(reason)
+        if state.delivery and state.delivery.get('status') != 'completed':
+            raise Conflict('Finish the interrupted delivery before editing the report.')
+
+    def _disk(self, state):
+        location = self._location(state)
+        path = location.bound(state.live)
+        try:
+            return path, self.files.read(path)
+        except OSError as exc:
+            raise Conflict(_message(exc)) from exc
+
+    def ensure_current(self, state):
+        if not bound(state):
+            return
+        path, data = self._disk(state)
+        if sha256(data).hexdigest() != latest(state).sha256:
+            raise Conflict(_CHANGED)
+        return path
+
+    def _discover(self, location):
+        return location.candidates(self.files.read, self.service.inspect_upload)
+
+    def _unbound_status(self, state, candidates, uncertain):
+        if state.outputs:
+            return 'legacy', ('A previous ConnLab report is retained. Choose the project file to continue, '
+                              'or move the retained content into an empty report location. Both versions remain available.')
+        if candidates or uncertain:
+            return 'choose', ('Check the existing project reports and select the correct file. '
+                              'No file has been replaced.' + (' Verify ' + ', '.join(uncertain) + '.' if uncertain else ''))
+        return 'new', ''
+
+    def status(self, state):
+        result = dict(revision=state.revision, status='blocked', message='', protected=False,
+                      file_name=(state.live or {}).get('relative_path', ''))
+        try:
+            location = self._location(state)
+        except _FAILURES as exc:
+            return dict(result, status='blocked' if bound(state) else 'folder', message=_message(exc))
+        try:
+            reason = self.protection(state.project_id)
+            result['protected'] = bool(reason)
+            if bound(state):
+                path, content = self._disk(state)
+                if sha256(content).hexdigest() != latest(state).sha256:
+                    return dict(result, status='changed', message=_CHANGED)
+                notice = 'Word is using this report. Save and close it before saving in ConnLab.' if self.files.busy(path) else ''
+                return dict(result, status='current', message=reason or notice)
+            status, message = self._unbound_status(state, *self._discover(location))
+            return dict(result, status=status, message=reason or message)
+        except _FAILURES as exc:
+            return dict(result, message=_message(exc))
+
+    def describe(self, state):
+        result = self.status(state)
+        versions = []
+        for output in reversed(state.outputs):
+            item = output['artifact']
+            versions.append(dict(output_id=output['output_id'], created_at=item['created_at'],
+                                 reason=output.get('live_reason', output['operation'].replace('_', ' ')),
+                                 sha256=item['sha256']))
+        for backup in state.live.get('backups', []):
+            versions.append(backup)
+        result.update(versions=sorted(versions, key=lambda v: v['created_at'], reverse=True),
+                      legacy_purpose=self.purpose(state.project_id), customer_target=None)
+        if bound(state) and result['status'] == 'current':
+            result['customer_target'] = self.service.delivery.customer_target(state)
+        return result
+
+    def _artifact(self, state, path, data):
+        self.service.inspect_upload(path.name, data, 'original', self.service.project_context(state.project_id)['dl_number'])
+        artifact = ReportSource(uuid4().hex, 'working_copy', path.name, sha256(data).hexdigest(),
+                                len(data), self.service._now(), self.service.project_context(state.project_id)['dl_number'])
+        self.service.assets.retain(state.project_id, artifact, data)
+        return artifact
+
+    def _external(self, state, path, data, reason):
+        artifact = self._artifact(state, path, data)
+        old = state.outputs[-1]
+        before = self.service.assets.path(state.project_id, latest(state))
+        after = self.service.assets.path(state.project_id, artifact)
+        context = self.service.project_context(state.project_id)
+        evidence = self.compare(before, after, context['steps'])
+        record = dict(output_id=artifact.source_id, artifact=asdict(artifact), base_source_id=state.base_source_id,
+                      parent_output_id=old['output_id'], operation='external_edit', live_reason=reason,
+                      status='needs_review', issues=old.get('issues', []), evidence=evidence)
+        return replace(state, outputs=(*state.outputs, record))
+
+    def _attach(self, state, location, path, data, source=None):
+        binding = {**(state.live or {}), **location.binding(path)}
+        if state.outputs and latest(state).sha256 == sha256(data).hexdigest():
+            return self.repo.save(replace(state, live=binding), state.revision)
+        artifact = self._artifact(state, path, data)
+        if source is None:
+            source = replace(artifact, source_id=uuid4().hex, role='original',
+                             source_locator=path.relative_to(location.folder.parent).as_posix())
+            state = replace(state, sources=(*state.sources, source))
+        record = self.service._base_record(state, self.service.project_context(state.project_id), source, artifact, [])
+        record['live_reason'] = 'Existing project report'
+        return self.repo.save(replace(state, live=binding, base_source_id=source.source_id,
+                                      outputs=(*state.outputs, record)), state.revision)
+
+    def sync(self, project_id):
+        state = self.repo.get(project_id)
+        if state.live is None:
+            state = self.repo.save(replace(state, live={}), state.revision)
+        if bound(state):
+            try:
+                path, data = self._disk(state)
+            except _FAILURES:
+                return  # describe reports a missing, inaccessible or redirected location.
+            if sha256(data).hexdigest() != latest(state).sha256:
+                updated = self._external(state, path, data, 'Saved outside ConnLab')
+                if self.files.read(path) != data:
+                    raise Conflict('Word is still saving. Retry when the file is stable.')
+                self.repo.save(updated, state.revision)
+            return
+        try:
+            location = self._location(state)
+        except _FAILURES:
+            return  # describe exposes the folder action even before registration.
+        found, uncertain = self._discover(location)
+        if len(found) == 1 and not uncertain:
+            path, data = found[0]
+            if not state.outputs or latest(state).sha256 == sha256(data).hexdigest():
+                self._attach(state, location, path, data)
+
+    def _new_path(self, state, location):
+        found, uncertain = self._discover(location)
+        if found or uncertain:
+            raise Conflict('A project report already exists. Refresh and select it before creating another.')
+        context = self.service.project_context(state.project_id)
+        info = self.service.read_information(state.project_id, context)
+        return location.path(self.filename(info.report))
+
+    def _publish(self, previous, updated, path, location):
+        self.require_write(previous)
+        expected = latest(previous).sha256 if bound(previous) else None
+        artifact = replace(latest(updated), file_name=path.name)
+        data = self.service.assets.read(previous.project_id, artifact)
+        self.service.inspect_upload(path.name, data, 'original', location.number)
+        record = {**updated.outputs[-1], 'artifact': asdict(artifact)}
+        binding = {**(previous.live or {}), **location.binding(path)}
+        updated = replace(updated, live=binding, outputs=(*updated.outputs[:-1], record))
+
+        def write():
+            self.require_write(previous)
+            current = self._location(previous)
+            if current != location:
+                raise Conflict('Project folder changed. Refresh before saving.')
+            if expected is None and self._new_path(previous, current) != path:
+                raise Conflict('Project information changed. Review the report name again.')
+            self.files.publish(path, data, expected, location.history)
+
+        return self.repo.save_with_file(updated, previous.revision, write)
+
+    def commit(self, updated, expected_revision):
+        previous = self.repo.get(updated.project_id)
+        if previous.revision != expected_revision:
+            raise Conflict(_CHANGED)
+        location = self._location(previous)
+        if bound(previous):
+            if updated.outputs[-1].get('parent_output_id') != previous.outputs[-1]['output_id']:
+                raise Conflict('Use Replace report and confirm the replacement before changing this report.')
+            path = self.ensure_current(previous)
+        else:
+            if previous.outputs:
+                raise Conflict('Choose how to continue the retained report first.')
+            path = self._new_path(previous, location)
+        return self._publish(previous, updated, path, location)
+
+    def select(self, state, context, source, confirm_replace):
+        if source.role != 'original':
+            raise ValueError('Use Similar report to review historical material before importing it.')
+        location = self._location(state)
+        data = self.service.assets.read(state.project_id, source)
+        selected = location.selected(source)
+        if selected is not None and self.files.read(selected) != data:
+            raise Conflict('The selected project report changed. Search again.')
+        if bound(state):
+            path = self.ensure_current(state)
+            if latest(state).sha256 == source.sha256:
+                return state
+            if not confirm_replace:
+                raise Conflict('Confirm replacement of the current report. Its previous contents will be retained.')
+        elif selected is not None:
+            return self._attach(state, location, selected, data, source)
+        else:
+            # A manual picker can select the same existing file without supplying a path.
+            found, uncertain = self._discover(location)
+            matches = [(p, b) for p, b in found if b == data and p.name == source.file_name]
+            if len(matches) == 1:
+                return self._attach(state, location, *matches, source)
+            path = self._new_path(state, location)
+        artifact = self._artifact(state, path, data)
+        record = self.service._base_record(state, context, source, artifact, [])
+        record['live_reason'] = 'Replaced report' if bound(state) else 'Imported report'
+        updated = replace(state, base_source_id=source.source_id, outputs=(*state.outputs, record))
+        return self._publish(state, updated, path, location)
+
+    def open(self, state):
+        self.require_write(state)
+        path = self.ensure_current(state)
+        if not path:
+            raise Conflict('Connect the project report before opening it in Word.')
+        self.files.open_editable(path)
+
+    def action(self, project_id, action, revision, output_id):
+        state = self.repo.get(project_id)
+        if state.revision != revision or state.live is None:
+            raise Conflict(_CHANGED)
+        if action == 'preview':
+            if not any(item['output_id'] == output_id for item in state.outputs):
+                raise ValueError('Select a retained report version.')
+            artifact, data = self.service.output_content(project_id, output_id)
+            self.service.assets.open_preview(project_id, artifact, data)
+            return
+        location = self._location(state)
+        if action == 'migrate':
+            if bound(state) or not state.outputs:
+                raise Conflict('Choose an unconnected retained report first.')
+            return self._publish(state, state, self._new_path(state, location), location)
+        path = self.ensure_current(state)
+        if not path:
+            raise Conflict('Connect the project report first.')
+        if action == 'folder':
+            return self.files.show_in_folder(path)
+        self.require_write(state)
+        if action == 'backup':
+            artifact = latest(state)
+            self.files.backup(path, artifact.sha256, location.history)
+            backups = list(state.live.get('backups', []))
+            entry = dict(output_id=artifact.source_id, sha256=artifact.sha256,
+                         reason='Manual backup', created_at=self.service._now())
+            backups = [b for b in backups if b['sha256'] != artifact.sha256]
+            return self.repo.save(replace(state, live={**state.live, 'backups': [entry, *backups]}), revision)
+        if action == 'restore':
+            if not any(item['output_id'] == output_id for item in state.outputs):
+                raise ValueError('Select a retained report version.')
+            artifact, data = self.service.output_content(project_id, output_id)
+            if artifact.sha256 == latest(state).sha256:
+                return state
+            updated = self._external(state, path, data, 'Restored ' + artifact.created_at)
+            return self._publish(state, updated, path, location)
+        raise ValueError('Unknown report action.')

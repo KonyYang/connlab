@@ -95,7 +95,7 @@ def _retained_entries(state, dataset, digest, source_sha):
             return remaining
         if operation == 'result_update':
             written = [receipt.get('result_id')]
-        elif operation == 'project_information' and 'matrix_invalidated_steps' in receipt:
+        elif 'matrix_invalidated_steps' in receipt:
             retired = invalidated_steps(receipt)
             remaining.difference_update(entry_id(dataset, item) for item in dataset.payload.entries
                                         if word_step(item.group_label, item.matrix_step_token) in retired)

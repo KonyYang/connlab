@@ -1534,7 +1534,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
                 return {'workspace': workspace, 'configured_root': configured or settings.projects_dir}
             basic = ProjectBasicInformationRepository(fresh).get_latest_confirmed(project_id)
             matrix = ConfirmedMatrixAuthorityRepository(fresh).get_active_by_project(project_id)
-            return {'workspace': workspace, 'configured_root': configured,
+            return {'workspace': workspace, 'configured_root': configured or settings.projects_dir,
                 'context': {'basic': str(basic), 'matrix': matrix.version.confirmed_matrix_id if matrix else None}}
 
     def information(project_id, context):
@@ -1546,7 +1546,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
                 schedule_reader=get_project_schedule_output_reader(fresh),
                 registered_number=_registered_report_number(fresh, project_id))
 
-    return ReportAuthoringService(repository=ReportAuthoringRepository(session), read_information=information,
+    service = ReportAuthoringService(repository=ReportAuthoringRepository(session), read_information=information,
         assets=ReportAuthoringAssets(settings.data_dir / "report_authoring_assets"),
         inspect_upload=inspect_upload, project_context=context,
         drafts=get_report_draft_workspace(settings), writer=ReportCopyWriter(),
@@ -1569,6 +1569,31 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
         customer=CustomerReportCopy(converter=CustomerReportDocumentGateway(),
             template=lambda: resolve_customer_report_template_path(get_test_report_template_resource_store(session))),
         results=ReportResultReader(TemperatureWorkbookGateway(), ToolsTemperatureService(TemperatureWorkbookGateway()), LinkedReportRegion()))
+
+    from backend.application.report_authoring.live import LiveReports
+    from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+    from backend.infrastructure.office.report_authoring.live_workspace import resolve, official_name
+    from backend.infrastructure.office.report_authoring.live_changes import changed_evidence
+    from backend.infrastructure.storage.report_purpose_repository import ReportPurposeRepository
+
+    def protection(project_id):
+        from backend.application.report_authoring.submission import report_protection
+        from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
+        with Session(bind=session.get_bind()) as fresh:
+            guard = get_project_lifecycle_write_guard(fresh).check_write_allowed(
+                project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
+            if guard.readonly:
+                return guard.message or 'This project is read-only.'
+            return report_protection(PublicFolderWorkflowRepository(fresh).get_state(project_id))
+
+    def purpose(project_id):
+        draft = ReportPurposeRepository(session).get(project_id)
+        return draft.text if draft else ''
+
+    service.live = LiveReports(service, locate=lambda pid: resolve(service.delivery.workspace, pid),
+        files=LiveReportFiles(), protection=protection, filename=official_name,
+        compare=changed_evidence, purpose=purpose)
+    return service
 
 
 def get_report_section_update_service(session: Session = Depends(get_session), settings: Settings = Depends(get_settings)):

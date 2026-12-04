@@ -39,7 +39,7 @@ def _group_heading(node):
     return GROUP.fullmatch(" ".join(text(node).split())) if node.tag == PARAGRAPH else None
 
 
-def _chapters(body):
+def _chapters(body, numbers=(4, 5, 6)):
     chapters = {}
     active = None
     for node in body:
@@ -49,7 +49,7 @@ def _chapters(body):
             heading = _heading(etree.fromstring(etree.tostring(node)))
         if heading:
             active = heading[0]
-            if active in (4, 5, 6):
+            if active in numbers:
                 if active in chapters:
                     chapters[active] = []
                 else:

@@ -56,6 +56,8 @@ class ReportAuthoringState:
     customer_outputs: tuple[dict, ...] = ()
     assembly_plan: dict | None = None
     delivery: dict | None = None
+    # None identifies revisions written before the project Word was connected.
+    live: dict | None = None
 
 
 def validate_mapping(mapping: ReportMapping) -> None:

@@ -195,4 +195,4 @@ class ReportAssembly:
         from backend.application.report_authoring.word_verdicts import record_written
         record_written(service, state, record, service.assets.path(project_id, artifact))
         completed_plan = {**plan, 'status': 'completed', 'can_apply': False, 'applied_output_id': artifact.source_id}
-        return service.repository.save(replace(state, outputs=(*state.outputs, record), assembly_plan=completed_plan), state.revision)
+        return service._commit_internal(replace(state, outputs=(*state.outputs, record), assembly_plan=completed_plan), state.revision)

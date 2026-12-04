@@ -43,7 +43,29 @@ class ReportAuthoringRepository:
             tuple(ReportSource(**item) for item in data["sources"]),
             tuple(ReportMapping(**{**item, "sample_ids": tuple(item["sample_ids"])}) for item in data["mappings"]),
             data.get("base_source_id"), tuple(data.get("outputs", [])), tuple(data.get("results", [])),
-            tuple(data.get('customer_outputs', [])), data.get('assembly_plan'), data.get('delivery'))
+            tuple(data.get('customer_outputs', [])), data.get('assembly_plan'), data.get('delivery'), data.get('live'))
+
+    def save_with_file(self, state, expected_revision, write):
+        """Reserve the next revision before touching Word. Disk wins after a commit interruption."""
+        try:
+            # SQLite can commit an outermost SAVEPOINT on release before the file write.
+            # Start with the actual INSERT and hold its transaction until publication succeeds.
+            updated = self._stage(state, expected_revision)
+            write()
+            self._session.commit()
+            return updated
+        except IntegrityError as exc:
+            self._session.rollback()
+            raise ReportAuthoringConflict('Another report edit completed first. Refresh before saving.') from exc
+        except SQLAlchemyError as exc:
+            self._session.rollback()
+            logging.getLogger(__name__).exception('Project report transaction interrupted for %s', state.project_id)
+            raise ReportAuthoringConflict(
+                'The report transaction was interrupted. Keep your edits and refresh the project file '
+                'before retrying. The previous version is retained.') from exc
+        except Exception:
+            self._session.rollback()
+            raise
 
     def completed_deliveries(self, project_id):
         """Read saved pair metadata retained by portable authoring revisions, even without local recovery journals."""
@@ -67,15 +89,19 @@ class ReportAuthoringRepository:
             self._session.rollback()
             raise
 
-    def save(self, state: ReportAuthoringState, expected_revision: int) -> ReportAuthoringState:
+    def _stage(self, state, expected_revision):
         if self.get(state.project_id).revision != expected_revision:
             raise ReportAuthoringConflict("Report sources changed. Reload and review your changes again.")
         updated = replace(state, revision=expected_revision + 1)
+        self._session.add(ReportAuthoringRevisionModel(project_id=state.project_id,
+            revision=updated.revision, payload_json=json.dumps(asdict(updated), ensure_ascii=False)))
+        self._session.flush()
+        return updated
+
+    def save(self, state: ReportAuthoringState, expected_revision: int) -> ReportAuthoringState:
         try:
             with self._session.begin_nested():
-                self._session.add(ReportAuthoringRevisionModel(project_id=state.project_id,
-                    revision=updated.revision, payload_json=json.dumps(asdict(updated), ensure_ascii=False)))
-                self._session.flush()
+                updated = self._stage(state, expected_revision)
         except IntegrityError as exc:
             raise ReportAuthoringConflict("Another report edit completed first. Reload before saving.") from exc
         return updated

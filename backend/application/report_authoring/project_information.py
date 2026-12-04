@@ -210,5 +210,5 @@ class WorkingReportPreparation:
         output = {'output_id': artifact.source_id, 'artifact': asdict(artifact),
                   'base_source_id': source.source_id, 'operation': 'prepare_base',
                   'status': 'needs_review', 'issues': issues, 'evidence': evidence}
-        return service.repository.save(replace(state, sources=tuple(sources), base_source_id=source.source_id,
+        return service._commit_internal(replace(state, sources=tuple(sources), base_source_id=source.source_id,
             outputs=(*state.outputs, output)), state.revision)
