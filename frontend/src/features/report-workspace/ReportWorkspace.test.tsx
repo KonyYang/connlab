@@ -580,7 +580,9 @@ describe("ReportWorkspace", () => {
     vi.mocked(api.fetchReportUpdateSource).mockResolvedValue({...currentReport,status:"missing",mode:null,file_name:null,file_sha256:null});
     vi.mocked(getPurposeDraft).mockResolvedValueOnce({revision:1,text:"Project scope under review",template_id:null});
     render(<ReportWorkspace projectId="project-1" onBack={vi.fn()} />);
-    expect(await screen.findByDisplayValue("Project scope under review")).toBeTruthy();
+    await screen.findByText("Project scope under review");
+    fireEvent.click(screen.getByRole("button",{name:"Edit Purpose"}));
+    expect(screen.getByDisplayValue("Project scope under review")).toBeTruthy();
     expect(screen.getByRole("button", {name:"Create a new internal report"}).matches(":disabled")).toBe(true);
   });
 

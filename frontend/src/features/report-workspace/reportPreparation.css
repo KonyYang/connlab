@@ -48,3 +48,8 @@
 .report-change-group > label { padding-block: 12px 5px; font-weight: 600; }
 .report-change-footer p[role=alert] { color: var(--color-danger, #9e3028); max-height: 18vh; overflow: auto; }
 .report-change-footer > label { margin-block: 8px; }
+
+.report-preview-chapter { margin-block: 9px; }
+.report-preview-chapter > summary { cursor: pointer; padding: 8px; background: var(--color-surface-muted,#eef4fc); font-weight: 700; }
+.report-preview-chapter section > label { margin-top: 10px; }
+.report-preview-chapter h4 { margin: 12px 0 0; }

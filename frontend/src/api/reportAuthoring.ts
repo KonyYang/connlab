@@ -51,6 +51,8 @@ export type ReportMappingInput = Omit<ReportMapping, "mapping_id" | "matrix_id" 
 };
 const base = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}/report-workspace/authoring`;
 export type ReportProjectInformation = {
+  startup_signature: string; purpose_revision: number;
+  suggested_purpose: string; resolved_purpose: string; template_url: string | null;
   template_name: string | null;
   template_error: string | null;
   fields: { label: string; value: string }[];
@@ -69,14 +71,17 @@ export type ReportPreparationRequest = { expected_revision: number } & (
 export type ReportChangeField = {
   id: string; label: string; current: string; proposed: string; default: boolean; requires?: string[];
 };
-export type ReportChange = ReportChangeField & { fields?: ReportChangeField[] };
+export type ReportChange = ReportChangeField & { chapter?: number; fields?: ReportChangeField[] };
 
 export type ReportPreparationPreview = {
+  startup_signature: string; purpose_revision: number; requires_review: boolean;
   source_name: string;
   preview_sha256: string;
   changes: ReportChange[];
   warnings: string[];
 };
+
+export const openReportTemplate = (url:string) => requestJson<unknown>(url,{method:'POST'});
 
 export const getReportProjectInformation = (projectId: string) =>
   requestJson<ReportProjectInformation>(base(projectId) + '/project-information');

@@ -1,3 +1,8 @@
+import * as purpose from '../../api/reportPurpose';
+vi.mock('../../api/reportPurpose', async () => ({
+  ...await vi.importActual<typeof import('../../api/reportPurpose')>('../../api/reportPurpose'),
+  getPurposeDraft:vi.fn(),savePurposeDraft:vi.fn(),
+}));
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {inspectProjectCustomerSource} from '../../api/customerContent';
@@ -22,7 +27,7 @@ vi.mock('../../api/client', async () => ({
 }));
 vi.mock('../../api/reportAuthoring', async () => ({
   ...await vi.importActual<typeof import('../../api/reportAuthoring')>('../../api/reportAuthoring'),
-  downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
+  openReportTemplate:vi.fn(), downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
   openReportOutput: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
 }));
@@ -38,7 +43,10 @@ beforeEach(() => {
   localStorage.clear();
   vi.mocked(getReportChapters).mockRejectedValue(new Error("No readable outline in test working copy."));
   vi.clearAllMocks();
+  vi.mocked(purpose.getPurposeDraft).mockResolvedValue({revision:0,text:'',template_id:null});
   vi.mocked(authoring.getReportProjectInformation).mockResolvedValue({
+    startup_signature:'startup',purpose_revision:0,template_url:'/approved',
+    suggested_purpose:'Test {{product}}.',resolved_purpose:'Test prototype.',
     template_name: 'E-3707_H.docx', template_error: null, basic_confirmed: false, matrix_ready: false,
     update_available: false, fields: [{label: 'Product', value: 'Prototype connector'}], warnings: [],
   });
@@ -88,8 +96,8 @@ it('creates a reviewed working copy before Basic Information or Matrix confirmat
     outputs: [{...retained.outputs[0], operation: 'prepare_base',
       evidence: {project_information: {mode: 'standard', template: {file_name: 'Approved template.docx'}}}}]});
   await startWithoutReport();
-  expect(screen.getByLabelText('Start from')).toHaveProperty('value', 'standard');
-  fireEvent.click(screen.getByRole('button', {name: 'Preview working copy'}));
+  expect(screen.getByRole('button',{name:'Standard template'}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button', {name: 'Preview'}));
   const review = within(await screen.findByRole('dialog'));
   expect(review.getByText('Check the sample description.')).toBeTruthy();
   expect(review.getByRole('checkbox', {name: 'Prepared by'})).toHaveProperty('checked', false);
@@ -111,9 +119,9 @@ it('retains a similar report and previews its exact source before applying selec
   vi.mocked(authoring.uploadReportSource).mockResolvedValue({...state, revision:5, sources:[source]});
   vi.stubGlobal('crypto', {subtle:{digest:async () => new Uint8Array(32).buffer}});
   try {
-    fireEvent.change(screen.getByLabelText('Start from'), {target:{value:'similar'}});
+    fireEvent.click(screen.getByRole('button',{name:'Similar report'}));
     fireEvent.change(screen.getByLabelText('Similar Word report'), {target:{files:[file]}});
-    fireEvent.click(await screen.findByRole('button', {name:'Preview working copy'}));
+    fireEvent.click(await screen.findByRole('button', {name:'Preview'}));
     const review = within(await screen.findByRole('dialog'));
     expect(authoring.uploadReportSource).toHaveBeenCalledWith('P1', file, 'layout_reference', 4);
     expect(authoring.previewReportPreparation).toHaveBeenCalledWith('P1', {
@@ -121,7 +129,7 @@ it('retains a similar report and previews its exact source before applying selec
     });
     fireEvent.click(review.getByRole('button', {name:'Cancel'}));
     expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', {name:'Preview working copy'}));
+    fireEvent.click(screen.getByRole('button', {name:'Preview'}));
     const reopened = within(await screen.findByRole('dialog'));
     expect(authoring.uploadReportSource).toHaveBeenCalledTimes(1);
     fireEvent.click(reopened.getByRole('checkbox', {name:'Prepared by'}));
@@ -179,7 +187,7 @@ it('recovers project information independently of the existing report chooser', 
   vi.mocked(authoring.getReportAuthoring).mockResolvedValue({...retained, outputs:[], base_source_id:null});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   expect(await screen.findByRole('button', {name:'Continue this project’s Word report…'})).toHaveProperty('disabled',false);
-  fireEvent.change(screen.getByLabelText('Start from'), {target:{value:'standard'}});
+  fireEvent.click(screen.getByRole('button',{name:'Standard template'}));
   fireEvent.click(await screen.findByRole('button', {name:'Retry project information'}));
   await screen.findByText('Prototype connector');
   expect(screen.getByText('Basic Information is provisional. Confirm it before delivery.')).toBeTruthy();
@@ -222,8 +230,8 @@ it('puts creation before the Word chooser and its LTR when the project has no re
   vi.mocked(api.previewInternalReportGeneration).mockResolvedValue({project_id:'P1',mode:'official',status:'ready',preview_token:'read-only',
     requires_confirmation:false,target_path:'isolated/First Word.docx',current_path:null,blockers:[]});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  const create = await screen.findByLabelText('Start from');
-  fireEvent.change(create, {target:{value:'existing'}});
+  const create = await screen.findByRole('button',{name:'Standard template'});
+  fireEvent.click(screen.getByRole('button',{name:'Existing report'}));
   const choose = screen.getByRole('button', { name: 'Continue this project’s Word report…', description: 'Expected project LTR: DL-001' });
   expect(create.compareDocumentPosition(choose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(await screen.findByText('Saves to isolated/First Word.docx')).toBeTruthy();
@@ -530,4 +538,78 @@ it('compares Matrix from the active chapter and requires a deliberate review of 
   await waitFor(() => expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',{
     mode:'update',output_id:'W1',expected_revision:4,preview_sha256:'matrix',selected:['method','matrix:force'],
   }));
+});
+
+it('opens the approved template and saves edited Purpose before creating a standard working copy in one action', async () => {
+  await startWithoutReport();
+  expect(screen.getByRole('heading',{name:'Create internal report'})).toBeTruthy();
+  expect(screen.queryByLabelText('Project Purpose')).toBeNull();
+  expect(screen.getByText('Suggested')).toBeTruthy();
+  expect(screen.getByText('More actions').closest('details')?.open).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'View template'}));
+  await waitFor(() => expect(authoring.openReportTemplate).toHaveBeenCalledWith('/approved'));
+  fireEvent.click(screen.getByRole('button',{name:'Edit Purpose'}));
+  const field = screen.getByLabelText('Project Purpose');
+  expect(field).toHaveProperty('value','Test {{product}}.');
+  fireEvent.change(field,{target:{value:'Check the prototype.'}});
+  vi.mocked(purpose.savePurposeDraft).mockResolvedValue({revision:1,text:'Check the prototype.',template_id:null});
+  vi.mocked(authoring.previewReportPreparation).mockResolvedValue({source_name:'Template',preview_sha256:'new',
+    startup_signature:'startup',purpose_revision:1,requires_review:false,warnings:[],changes:[
+      {id:'purpose',label:'1. Purpose',current:'',proposed:'Check the prototype.',default:true},
+    ]});
+  fireEvent.click(screen.getByRole('button',{name:'Create report'}));
+  await screen.findByText('Reviewed Working.docx');
+  expect(purpose.savePurposeDraft).toHaveBeenCalledWith('P1',{expected_revision:0,text:'Check the prototype.',template_id:null});
+  expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',{
+    mode:'standard',expected_revision:4,preview_sha256:'new',selected:['purpose'],
+  });
+  expect(api.generateInternalReport).not.toHaveBeenCalled();
+});
+
+it.each([['other',0],['startup',5]] as const)('shows a grouped comparison when the project or Purpose changed before creation (%s, %d)', async (signature,revision) => {
+  await startWithoutReport();
+  vi.mocked(authoring.previewReportPreparation).mockResolvedValue({source_name:'Template',preview_sha256:'new',
+    startup_signature:signature,purpose_revision:revision,requires_review:false,warnings:[],changes:[
+      {id:'sample.1.1',label:'3. Sample 1 · Part #',current:'',proposed:'A',default:true},
+      {id:'sample.2.1',label:'3. Sample 2 · Part #',current:'',proposed:'B',default:true},
+    ]});
+  fireEvent.click(screen.getByRole('button',{name:'Create report'}));
+  const review = within(await screen.findByRole('dialog'));
+  expect(review.getByText(/changed since this page loaded/i)).toBeTruthy();
+  expect(review.getByText('Sample 1')).toBeTruthy();
+  expect(review.getByText('Sample 2')).toBeTruthy();
+  expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+  expect(purpose.savePurposeDraft).not.toHaveBeenCalled();
+});
+
+it('stops creation on Purpose save failure and preserves the local text', async () => {
+  await startWithoutReport();
+  fireEvent.click(screen.getByRole('button',{name:'Edit Purpose'}));
+  fireEvent.change(screen.getByLabelText('Project Purpose'),{target:{value:'Keep this draft'}});
+  vi.mocked(purpose.savePurposeDraft).mockRejectedValueOnce(new Error('Unable to save Purpose'));
+  fireEvent.click(screen.getByRole('button',{name:'Create report'}));
+  await screen.findByText('Unable to save Purpose');
+  expect(screen.getByLabelText('Project Purpose')).toHaveProperty('value','Keep this draft');
+  expect(authoring.previewReportPreparation).not.toHaveBeenCalled();
+});
+
+it('keeps undecided choices in preview and never silently creates a report', async () => {
+  await startWithoutReport();
+  const review = await authoring.previewReportPreparation('P1',{mode:'standard',expected_revision:4});
+  vi.mocked(authoring.previewReportPreparation).mockResolvedValue({...review,startup_signature:'startup',purpose_revision:0,requires_review:true});
+  fireEvent.click(screen.getByRole('button',{name:'Create report'}));
+  await screen.findByRole('dialog');
+  expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+});
+
+it('opens the exact reviewed changes after a failed one-click apply', async () => {
+  await startWithoutReport();
+  vi.mocked(authoring.previewReportPreparation).mockResolvedValue({source_name:'Template',preview_sha256:'current',
+    startup_signature:'startup',purpose_revision:0,requires_review:false,warnings:[],changes:[]});
+  vi.mocked(authoring.applyReportPreparation).mockRejectedValueOnce(new Error('Refresh the source.'));
+  fireEvent.click(screen.getByRole('button',{name:'Create report'}));
+  const review = within(await screen.findByRole('dialog'));
+  expect(review.getByRole('alert').textContent).toContain('Refresh the source.');
+  expect(review.getByRole('button',{name:'Reload report'})).toBeTruthy();
+  expect(authoring.applyReportPreparation).toHaveBeenCalledTimes(1);
 });

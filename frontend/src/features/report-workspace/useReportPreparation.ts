@@ -22,6 +22,9 @@ export async function retainWordSource(
   return { source_id: source.source_id, revision: retained.revision };
 }
 
+export type StartOptions = { create:boolean; savePurpose:() => Promise<number|undefined> };
+export const preparationFields = (group:ReportPreparationPreview['changes'][number]) => group.fields?.length ? group.fields : [group];
+
 type Review = { chapter?: number; request: ReportPreparationRequest; preview: ReportPreparationPreview; trigger: HTMLElement | null };
 type Selection = { mode: 'standard' } | { mode: 'update'; output_id: string }
   | { mode: 'similar'; source_id: string } | { mode: 'upload'; file: File; onRetained: (id: string) => void };
@@ -59,8 +62,24 @@ export function useReportPreparation(
     return () => { current = false; };
   }, [projectId, available, outputId, attempt]);
 
-  async function preview(selection: Selection, chapter?: number) {
-    if (disabled || !available || !state) return;
+  async function commit(request:ReportPreparationRequest, result:ReportPreparationPreview, selected:string[], token:object|null) {
+    try {
+      const next = await applyReportPreparation(projectId, {
+        ...request, preview_sha256:result.preview_sha256, selected,
+      });
+      if (owner.current !== token) return;
+      changed(next);
+      setAttempt(n => n + 1);
+      setReview(undefined);
+      return true;
+    } catch (cause) {
+      if (owner.current === token) setApplyError(cause instanceof Error ? cause.message : 'Unable to prepare this copy. Try again.');
+      return false;
+    }
+  }
+
+  async function preview(selection: Selection, chapter?: number, start?:StartOptions) {
+    if ((disabled && !start) || !available || !state) return;
     const release = begin();
     if (!release) return;
     const token = owner.current;
@@ -73,6 +92,8 @@ export function useReportPreparation(
     if (selection.mode === 'update') setAttempt(n => n + 1);
     setApplyError('');
     try {
+      const purposeRevision = await start?.savePurpose();
+      if (!isCurrent() || (start && purposeRevision === undefined)) return;
       let request: ReportPreparationRequest;
       if (selection.mode === 'upload') {
         const source = await retainWordSource(projectId, selection.file, 'layout_reference', state.revision, isCurrent, changed);
@@ -84,7 +105,17 @@ export function useReportPreparation(
       }
       const result = await previewReportPreparation(projectId, request);
       if (!isCurrent()) return;
-      setReview({ request, preview: result, trigger, chapter });
+      const changedSinceLoad = start && (!information?.startup_signature
+        || result.startup_signature !== information.startup_signature || result.purpose_revision !== purposeRevision);
+      if (start?.create && request.mode === 'standard' && !changedSinceLoad && result.requires_review === false) {
+        const selected = result.changes.flatMap(preparationFields).filter(item => item.default).map(item => item.id);
+        if (await commit(request,result,selected,token) || !isCurrent()) return;
+      }
+      const preview = changedSinceLoad ? {...result,warnings:[
+        'Project information, the template or Purpose changed since this page loaded. Review the current values before creating the report.',
+        ...result.warnings,
+      ]} : result;
+      setReview({ request, preview, trigger, chapter });
     } catch (cause) {
       if (isCurrent()) reportError(cause instanceof Error ? cause.message : 'Unable to preview this report. Check the source and retry.');
     } finally {
@@ -104,15 +135,7 @@ export function useReportPreparation(
     const token = owner.current;
     setApplyError('');
     try {
-      const next = await applyReportPreparation(projectId, {
-        ...review.request, preview_sha256: review.preview.preview_sha256, selected,
-      });
-      if (owner.current !== token) return;
-      changed(next);
-      setAttempt(n => n + 1);
-      setReview(undefined);
-    } catch (cause) {
-      if (owner.current === token) setApplyError(cause instanceof Error ? cause.message : 'Unable to prepare this copy. Try again.');
+      await commit(review.request,review.preview,selected,token);
     } finally {
       release();
     }

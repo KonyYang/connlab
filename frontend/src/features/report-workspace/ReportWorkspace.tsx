@@ -39,12 +39,12 @@ import { LlcrImportPreviewDialog } from "./LlcrImportPreviewDialog";
 import { LlcrSection } from "./LlcrSection";
 import { GenerationPurposeChoice } from "./GenerationPurposeChoice";
 import { DeliveryHistory } from "./DeliveryScope";
-import { ProjectPurposeDraft } from "./ProjectPurposeDraft";
 import { StepForceImport } from "./StepForceImport";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
 import { ReportContentEditor } from "./ReportContentEditor";
 import { ReportDialog } from "./ReportDialog";
-import { ReportChangeDialog, ReportInformationError, ReportStart } from "./ReportPreparation";
+import { ReportStart } from "./ReportStart";
+import { ReportChangeDialog, ReportInformationError } from "./ReportPreparation";
 import { retainWordSource, useReportPreparation } from "./useReportPreparation";
 import { ReportAuthoringPanel } from "./ReportAuthoringPanel";
 import { StepReportEvidence, type StepLink } from './StepReportEvidence';
@@ -76,7 +76,6 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
   const [state, setState] = useState<ReportWorkspaceState | null>(null);
   const [currentReport, setCurrentReport] = useState<CurrentReport | null>(null);
   const [authoringState, setAuthoringState] = useState<ReportAuthoringState | null>(null);
-  const [expandedPurpose, setExpandedPurpose] = useState<string | null>(null);
   const [draftOwner, setDraftOwner] = useState<string | null>(null);
   const dirty = draftOwner === projectId;
   const onDraftChanged = useCallback((value: boolean) => setDraftOwner(value ? projectId : null), [projectId]);
@@ -629,7 +628,6 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
               ) : null}
             </div>);
 
-  const purposeEditor = <ProjectPurposeDraft key={"purpose:" + projectId} projectId={projectId} disabled={Boolean(pageBusyAction || authoringBusy)} onDirtyChange={onDraftChanged} />;
   const commandbar = (
     <div className="report-workspace-commandbar" aria-label="Report Workspace actions">
       <span className="report-workspace-identity" title={identityLabel}>{identityLabel}</span>
@@ -703,19 +701,19 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
             if (activeProject.current === projectId && mounted.current) downloadBlob(response.blob, response.fileName || workingCopy.file_name);
             return null;
           })}>Download working copy</button>
-        </div>} /> : state && readiness && <section className="report-entry" aria-label="Report generation">
+        </div>} /> : state && readiness && <section className="report-entry report-landing" aria-label="Report generation">
         <section aria-label="Internal Report">
-          <h2>{resumeSource ? "Continue your report" : "Internal report"}</h2>
-          {resumeSource?.file_name && resumeSource.file_sha256 && <div className="report-entry-row">
+          {authoringState?.project_id === projectId && <ReportStart key={projectId} state={authoringState} preparation={preparation}
+            disabled={Boolean(busyAction || (authoringState.delivery && authoringState.delivery.status !== "completed"))}
+            dirty={dirty} onDirtyChange={onDraftChanged} chooseExisting={() => wordPicker.current?.click()} openBasic={onOpenBasicInformation}
+            resume={resumeSource?.file_name && resumeSource.file_sha256 && <div className="report-entry-row">
             <button className="ui-primary-action report-entry-resume" type="button"
               disabled={dirty || Boolean(busyAction) || !authoringState?.context.dl_number} onClick={() => void continueReport()}>
               Continue with <span>{resumeSource.file_name}</span>
             </button>
-          </div>}
-          {authoringState?.project_id === projectId && <ReportStart key={projectId} state={authoringState} preparation={preparation}
-            disabled={preparationLocked} hasReport={!!resumeSource} chooseExisting={() => wordPicker.current?.click()} openBasic={onOpenBasicInformation} />}
-          {dirty && <p role="status">Save your Purpose edits before starting or changing the report.</p>}
-          {state.project_id === projectId && !resumeSource && currentReport?.status !== "ready" && purposeEditor}
+          </div>} />}
+          <details className="report-more-actions" open={Boolean(customerJob.busy || customerJob.error || customerJob.job?.status === 'failed') || undefined}>
+            <summary>More actions</summary>
           <div className="report-entry-row">
             <details className="report-entry-file-options"><summary>Report file actions</summary>
               <p>Generate directly from confirmed project data.</p>
@@ -735,7 +733,6 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
               {reportEntry.kind === "managed" && <p className="report-workspace-note">Create the official project folder before publishing this draft.</p>}
             </>}
           </div>
-        </section>
         <div className="report-entry-customer">{directCustomerAction}</div>
         <details open={Boolean(customerJob.busy || customerJob.error || customerJob.job?.status === 'failed') || undefined}>
           <summary>Project folder actions</summary>
@@ -816,12 +813,6 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
           {authoringState && <ReportAuthoringPanel projectId={projectId} sharedState={authoringState} disabled={preparationLocked} onReuseReport={reuseReport}
             onChanged={acceptAuthoringState} onOperationStart={beginAuthoringOperation} />}
         </details>
-      </section>}
-      {!state && error && directCustomerAction}
-      {state?.project_id === projectId && !workingCopy && (resumeSource || currentReport?.status === "ready") && <details className="report-entry"
-        open={expandedPurpose === projectId || dirty} onToggle={event => setExpandedPurpose(event.currentTarget.open ? projectId : null)}>
-        <summary>Project Purpose draft</summary>{(expandedPurpose === projectId || dirty) && purposeEditor}
-      </details>}
       {!workingCopy && authoringState?.project_id === projectId && authoringState.context.matrix_id && <details className="report-entry">
         <summary>Import Group and Step results</summary>
         <StepForceImport key={"force:" + projectId} projectId={projectId} state={authoringState} disabled={Boolean(busyAction) || dirty}
@@ -830,6 +821,10 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
           beginOperation={beginAuthoringOperation} onChanged={acceptAuthoringState} />
       </details>}
       {!workingCopy && deliveryHistory}
+          </details>
+        </section>
+      </section>}
+      {!state && error && directCustomerAction}
       {!workingCopy && llcrPreview}
       {preparation.review && <ReportChangeDialog preparation={preparation} busy={Boolean(busyAction)} reload={() => void runAuthoringReload()} />}
 
