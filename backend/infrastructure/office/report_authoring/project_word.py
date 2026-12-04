@@ -17,8 +17,9 @@ from backend.infrastructure.office.office_protected_document_gateway import (
     OfficeProtectedDocumentError, ProtectedWordPackageGateway,
 )
 from backend.infrastructure.office.test_report_document_gateway import _resize_rows, _set_cell_text
-from .historical_layout import history_options, reuse_history, sections
-from .matrix_sync import guard_method_edit, sync_matrix
+from .historical_layout import reuse_history, sections, startup_purpose
+from .selective_import import startup_samples
+from .matrix_sync import _chapters, guard_method_edit, sync_matrix
 from .project_word_fields import FieldPlan, replace_text, update_headers, update_narrative, update_purpose, update_samples
 
 
@@ -150,14 +151,14 @@ def _prepare(source, template, target, report, mode, selected, baseline, referen
         historical = _read_document(retained) if mode == 'similar' else None
         if plan.initial:
             _initialize_approval_sections(document)
-        wording = history_options(historical, report, plan) if historical is not None else None
+        wording, automatic = startup_purpose(historical, report, plan) if historical is not None else (None, False)
         with ZipFile(base) as archive:
             if approved is not None:
                 with ZipFile(approved) as reference:
                     replacements = update_headers(archive, reference, report, plan)
             else:
                 replacements = update_headers(archive, None, report, plan)
-        update_purpose(document, report, plan, wording)
+        update_purpose(document, report, plan, wording, automatic=automatic)
         update_narrative(document, report, plan)
         update_samples(document, report, plan)
         invalidated = []
@@ -172,7 +173,19 @@ def _prepare(source, template, target, report, mode, selected, baseline, referen
             plan.changes.extend(matrix_changes)
             plan.warnings.extend(warnings)
         if historical is not None:
-            reuse_history(historical, document, report, plan, proposed_methods)
+            same_parts = startup_samples(historical, document, plan)
+            reuse_history(historical, document, report, plan, proposed_methods, same_parts=same_parts)
+            chapters = _chapters(historical.element.body, (1, 3, 5))
+            # sections() groups equal headings, so it cannot establish uniqueness.
+            # Purpose also uses the product from the source sample chapter.
+            for number, prefixes in ((1, ('reuse.purpose',)),
+                                     (3, ('reuse.purpose', 'reuse.sample.', 'reuse.extra.3.')),
+                                     (5, ('reuse.method.',))):
+                if chapters.get(number) == []:
+                    plan.advise(f'Duplicate chapter {number}. Check the historical source manually.')
+                    for change in plan.changes:
+                        if change['id'].startswith(prefixes):
+                            change['automatic'] = False
         if plan.initial and target is not None:
             _keep_template_headings(document)
         if target is not None:
