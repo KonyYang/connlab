@@ -1,15 +1,21 @@
 """Project Word operations. Clients identify versions, never filesystem paths."""
 from typing import Literal
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.api.dependencies import get_report_authoring_service
+from backend.api.dependencies import get_report_authoring_service, get_session
+from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 
 router = APIRouter(prefix='/live')
 write = [Depends(require_project_folder_write_slot)]
 errors = (LookupError, ValueError, OSError, CurrentReportFileConflictError)
+
+
+def require_legacy_report(project_id: str, session=Depends(get_session)):
+    if ReportAuthoringRepository(session).get(project_id).live is not None:
+        raise HTTPException(409, 'This project uses Report Workbench. Refresh it and edit the current report there.')
 
 
 class VersionAction(BaseModel):

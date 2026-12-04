@@ -7,7 +7,7 @@ from docx.oxml.ns import qn
 
 from backend.application.report_authoring.matrix_evidence import word_step
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
-from .matrix_sync import TABLE, _chapters, _group_heading, _key, _method_table, _result_table, _rows
+from .matrix_sync import TABLE, _chapters, _group_heading, _key, _method_table, _rows, _headers
 
 _REL = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
 
@@ -37,11 +37,12 @@ def _snapshot(path):
                     methods[_key(row[0])].append(row[1:])
         results = defaultdict(list)
         group = ''
-        for node in chapters.get(6, []):
+        # Older four-column reports can omit the numbered chapter heading.
+        for node in document.element.body:
             heading = _group_heading(node)
             if heading:
                 group = heading[1]
-            elif group and node.tag == TABLE and _result_table(node):
+            elif group and node.tag == TABLE and _headers(node)[:1] in {('step',), ('no.',)}:
                 for row in node.tr_lst[1:]:
                     if row.tc_lst:
                         token = ''.join(row.tc_lst[0].xpath('.//w:t/text()'))

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.api.dependencies import get_session, get_settings
+from backend.api.routes_live_report import require_legacy_report
 from backend.infrastructure.files.report_chapter_patterns import ChapterPatterns
 from backend.shared.config import Settings
 from backend.infrastructure.office.report_purpose import read_historical_purpose
@@ -90,7 +91,7 @@ def get_purpose(project_id: str, session: Session = Depends(get_session)) -> Pur
     return _draft_view(project_id, _repo_for_project(session, project_id).get(project_id), session)
 
 
-@router.put(_PROJECT)
+@router.put(_PROJECT, dependencies=[Depends(require_legacy_report)])
 def save_purpose(project_id: str, payload: PurposeEdit, session: Session = Depends(get_session),
                  templates: ChapterPatterns = Depends(get_patterns)) -> PurposeView:
     store = _repo_for_project(session, project_id)

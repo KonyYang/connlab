@@ -79,6 +79,9 @@ from backend.domain.result_dataset_models import (
 )
 from backend.shared.config import Settings
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
+from backend.api.routes_live_report import require_legacy_report
+
+legacy_write = [Depends(require_project_folder_write_slot), Depends(require_legacy_report)]
 from backend.api.routes_report_section_updates import router as section_updates_router
 from backend.application.internal_report_generation_service import GenerateInternalReportCommand, InternalReportGenerationService
 
@@ -130,7 +133,7 @@ def preview_internal_report_generation(project_id: str, service: InternalReportG
             "blockers": list(preview.blockers), "purpose_comparison": preview.purpose_comparison}
 
 
-@router.post("/api/projects/{project_id}/report-workspace/internal-report/generate", dependencies=[Depends(require_project_folder_write_slot)])
+@router.post("/api/projects/{project_id}/report-workspace/internal-report/generate", dependencies=legacy_write)
 def generate_internal_report(project_id: str, request: GenerateInternalReportRequest,
                              service: InternalReportGenerationService = Depends(get_internal_report_generation_service)) -> dict:
     try:
@@ -151,7 +154,7 @@ def generate_internal_report(project_id: str, request: GenerateInternalReportReq
             "archive_path": str(result.archive_path) if result.archive_path else None}
 
 
-@router.post("/api/projects/{project_id}/report-workspace/internal-report/download-draft", dependencies=[Depends(require_project_folder_write_slot)])
+@router.post("/api/projects/{project_id}/report-workspace/internal-report/download-draft", dependencies=legacy_write)
 def download_internal_report_draft(project_id: str, request: GenerateInternalReportRequest,
                                   service: InternalReportGenerationService = Depends(get_internal_report_generation_service)) -> FileResponse:
     try:
@@ -196,7 +199,8 @@ class GenerateCurrentCustomerReportRequest(BaseModel):
     )
 
 
-@router.post("/api/projects/{project_id}/report-workspace/current-customer-report/jobs", status_code=202)
+@router.post("/api/projects/{project_id}/report-workspace/current-customer-report/jobs", status_code=202,
+             dependencies=[Depends(require_legacy_report)])
 def start_project_customer_report_job(project_id: str, request: GenerateCurrentCustomerReportRequest,
                                      service=Depends(get_project_customer_report_job_service)):
     return service.start(project_id, request.expected_internal_report_sha256, request.expected_customer_report_sha256)
@@ -297,7 +301,7 @@ def get_current_report(
     return _current_report_response(project_id, report)
 
 
-@router.post("/api/projects/{project_id}/report-workspace/current-report/publish", dependencies=[Depends(require_project_folder_write_slot)])
+@router.post("/api/projects/{project_id}/report-workspace/current-report/publish", dependencies=legacy_write)
 def publish_managed_report(
     project_id: str,
     request: PublishManagedReportRequest,
@@ -337,7 +341,7 @@ def preview_current_report_llcr_update(
     return _current_report_preview_response(project_id, preview)
 
 
-@router.post("/api/projects/{project_id}/report-workspace/current-report/llcr", dependencies=[Depends(require_project_folder_write_slot)])
+@router.post("/api/projects/{project_id}/report-workspace/current-report/llcr", dependencies=legacy_write)
 def update_current_report_llcr(
     project_id: str,
     request: UpdateCurrentLlcrReportRequest,
@@ -378,7 +382,7 @@ def download_current_report(
 
 
 @router.get(
-    "/api/projects/{project_id}/report-workspace/current-customer-report"
+    "/api/projects/{project_id}/report-workspace/current-customer-report", dependencies=[Depends(require_legacy_report)]
 )
 def get_current_customer_report(
     project_id: str,
@@ -494,7 +498,7 @@ def preview_current_report_equipment_update(
     return _equipment_preview_response(project_id, preview)
 
 
-@router.post("/api/projects/{project_id}/report-workspace/current-report/equipment", dependencies=[Depends(require_project_folder_write_slot)])
+@router.post("/api/projects/{project_id}/report-workspace/current-report/equipment", dependencies=legacy_write)
 def update_current_report_equipment_list(
     project_id: str,
     request: UpdateEquipmentListRequest,
@@ -530,7 +534,7 @@ def update_current_report_equipment_list(
 
 
 @router.post("/api/projects/{project_id}/report-workspace/current-report/equipment/update",
-             dependencies=[Depends(require_project_folder_write_slot)])
+             dependencies=legacy_write)
 async def update_equipment_list_one_click(
     project_id: str, file: UploadFile | None = File(default=None),
     references_text: str | None = Form(default=None), updated_by: str = Form("Lab User"),
@@ -638,7 +642,7 @@ def cancel_llcr_preview(
     return Response(status_code=204)
 
 
-@router.post("/api/projects/{project_id}/report-workspace/initial-drafts", dependencies=[Depends(require_project_folder_write_slot)])
+@router.post("/api/projects/{project_id}/report-workspace/initial-drafts", dependencies=legacy_write)
 def generate_initial_report(
     project_id: str,
     request: GenerateInitialReportRequest = Body(default=GenerateInitialReportRequest()),
@@ -663,7 +667,7 @@ def generate_initial_report(
     return _report_response(revision)
 
 
-@router.post("/api/projects/{project_id}/report-workspace/llcr-drafts", dependencies=[Depends(require_project_folder_write_slot)])
+@router.post("/api/projects/{project_id}/report-workspace/llcr-drafts", dependencies=legacy_write)
 def generate_llcr_report(
     project_id: str,
     request: GenerateLlcrReportRequest,
@@ -718,6 +722,7 @@ def download_report_revision(
     "/api/projects/{project_id}/report-workspace/drafts/"
     "{report_revision_id}/customer-report",
     methods=["GET", "POST"],
+    dependencies=[Depends(require_legacy_report)],
 )
 def generate_customer_report(
     project_id: str,

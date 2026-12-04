@@ -85,6 +85,8 @@ class ReportAuthoringService:
         )
 
         state, context = self.state(project_id)
+        if self.live and state.live is not None:
+            self.live.ensure_current(state)
         errors = {}
         verified_source_ids = set()
         for result in state.results:

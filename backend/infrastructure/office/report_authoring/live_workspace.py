@@ -51,11 +51,14 @@ class Location:
                 data = read(self.path(path.name))
                 number = inspect(path.name, data, 'original', self.number)
             except (OSError, ValueError):
-                if named:
+                if named or 'report' in path.stem.casefold():
                     uncertain.append(path.name)
                 continue
             if number.casefold() == self.number.casefold():
-                found.append((path, data))
+                if re.search(r'(?:^|[ _-])(?:draft|working[ _-]?copy|temp)(?:$|[ _-])', path.stem, re.I):
+                    uncertain.append(path.name)
+                else:
+                    found.append((path, data))
         return found, uncertain
 
 

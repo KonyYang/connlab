@@ -81,6 +81,7 @@ class LiveReports:
 
     def status(self, state):
         result = dict(revision=state.revision, status='blocked', message='', protected=False,
+                      busy=False, can_restore_missing=False,
                       file_name=(state.live or {}).get('relative_path', ''))
         try:
             location = self._location(state)
@@ -90,10 +91,15 @@ class LiveReports:
             reason = self.protection(state.project_id)
             result['protected'] = bool(reason)
             if bound(state):
+                try:
+                    location.bound(state.live).stat()
+                except FileNotFoundError:
+                    return dict(result, message=_MISSING, can_restore_missing=not reason)
                 path, content = self._disk(state)
                 if sha256(content).hexdigest() != latest(state).sha256:
                     return dict(result, status='changed', message=_CHANGED)
-                notice = 'Word is using this report. Save and close it before saving in ConnLab.' if self.files.busy(path) else ''
+                result['busy'] = self.files.busy(path)
+                notice = 'Word is using this report. Save and close it before saving in ConnLab.' if result['busy'] else ''
                 return dict(result, status='current', message=reason or notice)
             status, message = self._unbound_status(state, *self._discover(location))
             return dict(result, status=status, message=reason or message)
@@ -111,15 +117,24 @@ class LiveReports:
         for backup in state.live.get('backups', []):
             versions.append(backup)
         result.update(versions=sorted(versions, key=lambda v: v['created_at'], reverse=True),
-                      legacy_purpose=self.purpose(state.project_id), customer_target=None)
+                      legacy_purpose=self.purpose(state.project_id), customer_target=None, legacy_source=None)
+        if result['status'] == 'new':
+            try:
+                old = self.service.sections.current_source(state.project_id)
+                if old.status == 'ready' and old.mode != 'official' and old.file_path and old.file_sha256:
+                    result['legacy_source'] = dict(file_name=old.file_path.name, source_sha256=old.file_sha256,
+                                                   source_mode=old.mode)
+            except _FAILURES:
+                result['message'] = 'Earlier reports could not be checked. Choose a local file if you need one.'
         if bound(state) and result['status'] == 'current':
             result['customer_target'] = self.service.delivery.customer_target(state)
         return result
 
     def _artifact(self, state, path, data):
-        self.service.inspect_upload(path.name, data, 'original', self.service.project_context(state.project_id)['dl_number'])
+        number = self.service.project_context(state.project_id)['dl_number']
+        self.service.inspect_upload(path.name, data, 'original', number)
         artifact = ReportSource(uuid4().hex, 'working_copy', path.name, sha256(data).hexdigest(),
-                                len(data), self.service._now(), self.service.project_context(state.project_id)['dl_number'])
+                                len(data), self.service._now(), number)
         self.service.assets.retain(state.project_id, artifact, data)
         return artifact
 
@@ -138,7 +153,8 @@ class LiveReports:
     def _attach(self, state, location, path, data, source=None):
         binding = {**(state.live or {}), **location.binding(path)}
         if state.outputs and latest(state).sha256 == sha256(data).hexdigest():
-            return self.repo.save(replace(state, live=binding), state.revision)
+            record = {**state.outputs[-1], 'artifact': asdict(replace(latest(state), file_name=path.name))}
+            return self.repo.save(replace(state, live=binding, outputs=(*state.outputs[:-1], record)), state.revision)
         artifact = self._artifact(state, path, data)
         if source is None:
             source = replace(artifact, source_id=uuid4().hex, role='original',
@@ -182,9 +198,9 @@ class LiveReports:
         info = self.service.read_information(state.project_id, context)
         return location.path(self.filename(info.report))
 
-    def _publish(self, previous, updated, path, location):
+    def _publish(self, previous, updated, path, location, *, missing=False):
         self.require_write(previous)
-        expected = latest(previous).sha256 if bound(previous) else None
+        expected = latest(previous).sha256 if bound(previous) and not missing else None
         artifact = replace(latest(updated), file_name=path.name)
         data = self.service.assets.read(previous.project_id, artifact)
         self.service.inspect_upload(path.name, data, 'original', location.number)
@@ -197,7 +213,7 @@ class LiveReports:
             current = self._location(previous)
             if current != location:
                 raise Conflict('Project folder changed. Refresh before saving.')
-            if expected is None and self._new_path(previous, current) != path:
+            if not bound(previous) and self._new_path(previous, current) != path:
                 raise Conflict('Project information changed. Review the report name again.')
             self.files.publish(path, data, expected, location.history)
 
@@ -254,6 +270,23 @@ class LiveReports:
             raise Conflict('Connect the project report before opening it in Word.')
         self.files.open_editable(path)
 
+    def _restore(self, state, path, version, data):
+        reason = 'Restored ' + version['artifact']['created_at']
+        if version['base_source_id'] == state.base_source_id:
+            updated = self._external(state, path, data, reason)
+            record = updated.outputs[-1]
+            record['issues'] = list(dict.fromkeys([*record['issues'], *version.get('issues', [])]))
+        else:
+            # Crossing a replacement boundary must not inherit decisions from the displaced report.
+            source = self.service._source(state, version['base_source_id'])
+            artifact = self._artifact(state, path, data)
+            context = self.service.project_context(state.project_id)
+            record = self.service._base_record(state, context, source, artifact, version.get('issues', []))
+            record['live_reason'] = reason
+            updated = replace(state, base_source_id=source.source_id, outputs=(*state.outputs, record))
+        record.setdefault('evidence', {})['restored_output_id'] = version['output_id']
+        return updated
+
     def action(self, project_id, action, revision, output_id):
         state = self.repo.get(project_id)
         if state.revision != revision or state.live is None:
@@ -269,9 +302,17 @@ class LiveReports:
             if bound(state) or not state.outputs:
                 raise Conflict('Choose an unconnected retained report first.')
             return self._publish(state, state, self._new_path(state, location), location)
-        path = self.ensure_current(state)
-        if not path:
+        if not bound(state):
             raise Conflict('Connect the project report first.')
+        path = location.bound(state.live)
+        missing = False
+        if action == 'restore':
+            try:
+                path.stat()
+            except FileNotFoundError:
+                missing = True
+        if not missing:
+            self.ensure_current(state)
         if action == 'folder':
             return self.files.show_in_folder(path)
         self.require_write(state)
@@ -284,11 +325,12 @@ class LiveReports:
             backups = [b for b in backups if b['sha256'] != artifact.sha256]
             return self.repo.save(replace(state, live={**state.live, 'backups': [entry, *backups]}), revision)
         if action == 'restore':
-            if not any(item['output_id'] == output_id for item in state.outputs):
+            version = next((item for item in state.outputs if item['output_id'] == output_id), None)
+            if version is None:
                 raise ValueError('Select a retained report version.')
             artifact, data = self.service.output_content(project_id, output_id)
-            if artifact.sha256 == latest(state).sha256:
+            if not missing and artifact.sha256 == latest(state).sha256:
                 return state
-            updated = self._external(state, path, data, 'Restored ' + artifact.created_at)
-            return self._publish(state, updated, path, location)
+            updated = self._restore(state, path, version, data)
+            return self._publish(state, updated, path, location, missing=missing)
         raise ValueError('Unknown report action.')

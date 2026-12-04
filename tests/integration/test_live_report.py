@@ -146,3 +146,88 @@ def test_failed_publish_leaves_editor_revision_retryable(lab, monkeypatch):
     assert path.read_bytes() == original and sync(client)['revision'] == state['revision']
     ok(client.post(url, json=body))
     assert 'Retry this edit' in Document(path)._element.xml
+
+
+def test_missing_file_restore_is_explicit_and_never_replaces_a_returning_file(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = create(client)
+    path = folder / state['live']['file_name']
+    original = path.read_bytes()
+    path.unlink()
+    state = sync(client)
+    assert state['live']['can_restore_missing']
+    body = dict(expected_revision=state['revision'], output_id=state['outputs'][-1]['output_id'])
+    path.write_bytes(b'Another operator restored a different file')
+    assert client.post(LIVE+'/restore', json=body).status_code == 409
+    assert path.read_bytes().startswith(b'Another operator')
+    path.unlink()
+    ok(client.post(LIVE+'/restore', json=body))
+    assert path.read_bytes() == original
+
+
+def test_external_step_changes_retire_only_the_affected_matrix_evidence(lab):
+    from tests.integration.test_report_batch_assembly_api import prepared_results
+    from tests.integration.test_report_delivery_api import apply_review_batch
+    client = lab['client']
+    folder, _ = empty(lab)
+    prepared_results(lab)
+    state = sync(client)
+    state = ok(client.post(LIVE+'/migrate',json=dict(expected_revision=state['revision'])))
+    state = apply_review_batch(lab, state, state['results'])
+    path = folder / state['live']['file_name']
+    assert ok(client.get(BASE+'/coverage'))['complete']
+    doc = Document(path)
+    doc.add_paragraph('Manual note unrelated to results')
+    doc.save(path)
+    sync(client)
+    assert ok(client.get(BASE+'/coverage'))['complete']
+    doc.tables[0].cell(1, 2).text = 'Changed by reviewer in Word'
+    doc.save(path)
+    assert client.get(BASE+'/coverage').status_code == 409
+    sync(client)
+    coverage = ok(client.get(BASE+'/coverage'))
+    assert not coverage['complete']
+    assert not coverage['rows'][0]['applied_result_ids']
+    assert coverage['rows'][1]['applied_result_ids']
+
+
+def test_connected_report_rejects_parallel_legacy_generation(lab):
+    empty(lab)
+    client = lab['client']
+    create(client)
+    response = client.post('/api/projects/P1/report-workspace/internal-report/generate',
+                           json={'preview_token': 'obsolete', 'archive_and_regenerate': True})
+    assert response.status_code == 409 and 'Report Workbench' in response.text
+
+
+def test_previous_purpose_never_replaces_existing_word_and_restore_keeps_both_origins(lab):
+    from tests.integration.test_report_authoring_api import upload
+    client = lab['client']
+    purpose = '/api/projects/P1/report-workspace/purpose'
+    ok(client.put(purpose, json={'expected_revision':0,'text':'Earlier wording to compare'}))
+    path, _ = official_report(lab)
+    original = docx_bytes()
+    path.write_bytes(original)
+    state = sync(client)
+    assert state['live']['legacy_purpose'] == 'Earlier wording to compare'
+    assert path.read_bytes() == original
+    first = state['outputs'][-1]
+    assert client.put(purpose, json={'expected_revision':1,'text':'Parallel edit'}).status_code == 409
+    doc = Document(path)
+    doc.add_paragraph('Second origin')
+    replacement = lab['root'] / 'import.docx'
+    doc.save(replacement)
+    state = ok(upload(lab, revision=state['revision'], content=replacement.read_bytes()))
+    request = dict(source_id=state['sources'][-1]['source_id'],expected_revision=state['revision'])
+    assert client.post(BASE+'/base',json=request).status_code == 409
+    assert path.read_bytes() == original
+    state = ok(client.post(BASE+'/base',json={**request,'confirm_replace':True}))
+    second = state['outputs'][-1]
+    assert path.read_bytes() == replacement.read_bytes()
+    for version, expected in [(first, original), (second, replacement.read_bytes())]:
+        state = ok(client.post(LIVE+'/restore',json=dict(expected_revision=state['revision'],
+                                                        output_id=version['output_id'])))
+        assert state['base_source_id'] == version['base_source_id']
+        assert path.read_bytes() == expected
+    assert sorted(path.parent.iterdir()) == [path]
