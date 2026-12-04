@@ -50,7 +50,8 @@ class ReportAuthoringRepository:
         try:
             # SQLite can commit an outermost SAVEPOINT on release before the file write.
             # Start with the actual INSERT and hold its transaction until publication succeeds.
-            updated = self._stage(state, expected_revision)
+            updated = self._next_revision(state, expected_revision)
+            self._insert(updated)
             write()
             self._session.commit()
             return updated
@@ -89,19 +90,23 @@ class ReportAuthoringRepository:
             self._session.rollback()
             raise
 
-    def _stage(self, state, expected_revision):
+    def _next_revision(self, state, expected_revision):
         if self.get(state.project_id).revision != expected_revision:
             raise ReportAuthoringConflict("Report sources changed. Reload and review your changes again.")
-        updated = replace(state, revision=expected_revision + 1)
-        self._session.add(ReportAuthoringRevisionModel(project_id=state.project_id,
+        return replace(state, revision=expected_revision + 1)
+
+    def _insert(self, updated):
+        self._session.add(ReportAuthoringRevisionModel(project_id=updated.project_id,
             revision=updated.revision, payload_json=json.dumps(asdict(updated), ensure_ascii=False)))
         self._session.flush()
-        return updated
 
     def save(self, state: ReportAuthoringState, expected_revision: int) -> ReportAuthoringState:
+        # Two SQLite readers inside SAVEPOINT cannot both upgrade to writers.
+        # Read first and let the unique revision key arbitrate simultaneous inserts.
+        updated = self._next_revision(state, expected_revision)
         try:
             with self._session.begin_nested():
-                updated = self._stage(state, expected_revision)
+                self._insert(updated)
         except IntegrityError as exc:
             raise ReportAuthoringConflict("Another report edit completed first. Reload before saving.") from exc
         return updated
