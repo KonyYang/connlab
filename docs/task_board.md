@@ -1142,11 +1142,11 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
-      "integrated_head": "4d7510fb472d183119036280100bec11ace0ad3c",
+      "integrated_head": "2a32cc9d4b38859b39c51668522002a0bd718c43",
       "task": {
         "task_id": "TASK_REPORT_CONSISTENCY_20261203",
         "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
@@ -1240,7 +1240,7 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-04T02:09:51.451416Z",
+        "updated_at": "2026-12-04T02:10:01.628802Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1250,7 +1250,148 @@
           "summary": "User requests one official editable project Word report throughout authoring, sync, recovery and delivery. No close or publication.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
+          "subject": "e736196d6a4bc7301f01db17015a176ba7f0ae18",
+          "summary": "Maintain one formally named project Word in Report Workbench and Word. Protect external edits, version recovery, Matrix evidence and the reviewed customer and internal pair at submission. Await user acceptance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/api/project_customer_report_runner.py",
+            "backend/api/report_authoring_schemas.py",
+            "backend/api/routes_live_report.py",
+            "backend/api/routes_report_authoring.py",
+            "backend/api/routes_report_purpose.py",
+            "backend/api/routes_report_section_updates.py",
+            "backend/api/routes_report_workspace.py",
+            "backend/application/public_folder_binding.py",
+            "backend/application/public_folder_workflow_service.py",
+            "backend/application/report_authoring/assembly.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/delivery.py",
+            "backend/application/report_authoring/force_adoption.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/llcr_projection.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/report_candidates.py",
+            "backend/application/report_authoring/service.py",
+            "backend/application/report_authoring/submission.py",
+            "backend/application/report_authoring/word_verdicts.py",
+            "backend/domain/report_authoring.py",
+            "backend/infrastructure/files/public_folder_workflow_gateway.py",
+            "backend/infrastructure/files/report_authoring_assets.py",
+            "backend/infrastructure/files/report_delivery_receipt.py",
+            "backend/infrastructure/files/report_delivery_workspace.py",
+            "backend/infrastructure/files/report_submission_materials.py",
+            "backend/infrastructure/office/report_authoring/live_changes.py",
+            "backend/infrastructure/office/report_authoring/live_files.py",
+            "backend/infrastructure/office/report_authoring/live_workspace.py",
+            "backend/infrastructure/office/report_authoring/matrix_sync.py",
+            "backend/infrastructure/storage/repositories/report_authoring.py",
+            "docs/PROJECT_CONTEXT.md",
+            "docs/architecture/ConnLab_Live_Report.md",
+            "docs/architecture/ConnLab_Report_Consistency.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+            "frontend/src/features/report-workspace/DeliveryRecovery.tsx",
+            "frontend/src/features/report-workspace/LlcrImportPreviewDialog.tsx",
+            "frontend/src/features/report-workspace/LlcrSection.tsx",
+            "frontend/src/features/report-workspace/PurposeWordingLibrary.tsx",
+            "frontend/src/features/report-workspace/ReportAuthoringFeatures.test.tsx",
+            "frontend/src/features/report-workspace/ReportAuthoringPanel.tsx",
+            "frontend/src/features/report-workspace/ReportBatchPreparation.test.tsx",
+            "frontend/src/features/report-workspace/ReportBatchPreparation.tsx",
+            "frontend/src/features/report-workspace/ReportBatchPreparationInventory.tsx",
+            "frontend/src/features/report-workspace/ReportBatchPreparationSelections.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportCustomerCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
+            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
+            "frontend/src/features/report-workspace/ReportDelivery.tsx",
+            "frontend/src/features/report-workspace/ReportDocumentReview.tsx",
+            "frontend/src/features/report-workspace/ReportFactUpdates.tsx",
+            "frontend/src/features/report-workspace/ReportGroupSteps.test.tsx",
+            "frontend/src/features/report-workspace/ReportHistory.tsx",
+            "frontend/src/features/report-workspace/ReportPhotoPlan.tsx",
+            "frontend/src/features/report-workspace/ReportPhotoSlots.tsx",
+            "frontend/src/features/report-workspace/ReportPreparation.tsx",
+            "frontend/src/features/report-workspace/ReportProgress.tsx",
+            "frontend/src/features/report-workspace/ReportResultUpdate.tsx",
+            "frontend/src/features/report-workspace/ReportStart.tsx",
+            "frontend/src/features/report-workspace/ReportVisualPreview.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/StepReportEvidence.test.tsx",
+            "frontend/src/features/report-workspace/StepReportEvidence.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/reportHistory.css",
+            "frontend/src/features/report-workspace/reportWorkspaceModel.ts",
+            "frontend/src/features/report-workspace/useLiveReport.ts",
+            "frontend/src/features/report-workspace/useReportLeaveGuard.ts",
+            "frontend/src/features/report-workspace/useReportPreparation.ts",
+            "tests/integration/test_live_report.py",
+            "tests/integration/test_live_report_delivery.py",
+            "tests/integration/test_public_folder_binding_api.py",
+            "tests/integration/test_report_delivery_api.py",
+            "tests/unit/report_authoring/test_live_files.py",
+            "tests/unit/test_live_report_submission.py"
+          ],
+          "validation": [
+            {
+              "name": "Review",
+              "status": "passed",
+              "evidence": "Independent review passed dad89e02..e736196d after fixes for measurement appendix evidence, extra reports, legacy naming, queued writers, temperature titles and concurrent SQLite saves."
+            },
+            {
+              "name": "Independent QA",
+              "status": "passed",
+              "evidence": "1509 backend tests passed across the initial and affected reruns. Five skipped for Windows file symlink permissions or two unavailable electrical reference datasets. Final subject reran 1028 cases. Concurrent reviewers passed six repeats. 844 frontend tests including profiling and production build passed. Registered checkout tmp/live-qa-results.csv records evidence."
+            },
+            {
+              "name": "Word 16",
+              "status": "passed",
+              "evidence": "Real Word and API on isolated E-3707, EK200, EK500 and E-4515 files passed. Verified saved edits, locks, conflict recovery, historical restore, complex content and selective Group/Step changes. Source hashes unchanged. See primary tmp/live-accept-qje55f7z and tmp/live-accept-i9c53bbu. Network loss simulated. No production approval."
+            },
+            {
+              "name": "Chrome",
+              "status": "passed",
+              "evidence": "Nine isolated flows passed including desktop and 390px. See primary tmp/report-live-visual-20261204/tmp0_5rnsw6/index.html."
+            },
+            {
+              "name": "Integration preflight",
+              "status": "passed",
+              "evidence": "Independent preflight confirmed both clean trees, unchanged base, 80 exact paths and clean diff. Local integration only."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "e736196d6a4bc7301f01db17015a176ba7f0ae18",
+            "primary_before": "427d3fc34913d21c0b6cb1f9aebfa1e2a8824373",
+            "integrated_head": "2a32cc9d4b38859b39c51668522002a0bd718c43",
+            "recovered": false
+          }
+        }
       }
     }
   }
