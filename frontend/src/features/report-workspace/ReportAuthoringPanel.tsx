@@ -137,10 +137,10 @@ export function ReportAuthoringPanel({ projectId, disabled = false, onOperationS
           <button type="button" disabled={locked} onClick={() => void download(source.download_url)}>Download source</button>
           {source.role === "layout_reference" && onReuseReport
             ? <button type="button" disabled={locked} onClick={() => onReuseReport(source.source_id)}>Preview similar report</button>
-            : source.role === "original" && <button type="button" disabled={locked}
+            : !state.live && source.role === "original" && <button type="button" disabled={locked}
             onClick={() => void run(() => selectReportBase(projectId, source.source_id, state.revision))}>Use as report base</button>}
         </li>)}</ul>
-        {latest && <div>
+        {latest && !state.live && <div>
           <p>Working copy: {latest.file_name} — {latest.status === "needs_review" ? "Needs review" : latest.status}</p>
           <ul>{latest.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>
           <button type="button" disabled={locked} onClick={() => void download(latest.download_url)}>Download {latest.file_name}</button>

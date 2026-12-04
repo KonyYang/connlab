@@ -51,11 +51,11 @@ export function ReportResultUpdate({ projectId, state, disabled, onChanged, begi
       evidence_start: destination === 'region' ? Number(regionStart) : null, evidence_end: destination === 'region' ? Number(regionEnd) : null,
       evidence_selection_confirmed: destination === 'region' && confirmed });
       if (token === epoch.current) onChanged(updated);
-    } catch (cause) { if (token === epoch.current) setError(cause instanceof Error ? cause.message : 'Unable to update the report copy.'); }
+    } catch (cause) { if (token === epoch.current) setError(cause instanceof Error ? cause.message : 'Unable to update the report.'); }
     finally { release(); if (token === epoch.current) setBusy(false); }
   }
   if (!output || !state.results?.length) return null;
-  return <section aria-label="Update confirmed report results"><h4>Update results in the report copy</h4>
+  return <section aria-label="Update confirmed report results"><h4>Update results in the report</h4>
     <fieldset disabled={disabled || busy}>
       <label>Confirmed measurements <select ref={selector} value={resultId} onChange={event => { setResultId(event.target.value); setTargets(null); }}>
         <option value="">Select result</option>{state.results.map(result => <option key={result.result_id} value={result.result_id}>
@@ -97,7 +97,7 @@ export function ReportResultUpdate({ projectId, state, disabled, onChanged, begi
           : 'I checked the result row, appendix, title and measurement meaning'}</label>
         <button type="button" disabled={!confirmed || row < 0 || (destination === 'region'
           ? regionStart === '' || regionEnd === '' || Number(regionStart) > Number(regionEnd)
-          : !appendix || !title.trim())} onClick={() => void update()}>Update report copy</button>
+          : !appendix || !title.trim())} onClick={() => void update()}>Update report</button>
       </>}
     </fieldset>{error && <p role="alert">{error}</p>}
   </section>;

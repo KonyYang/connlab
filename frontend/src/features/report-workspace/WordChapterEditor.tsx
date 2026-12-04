@@ -122,12 +122,23 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       if (r===0 && /^(test condition|maximum t-rise|calculated current|unit|sample|result|revision|date)$/i.test(cell.trim())) return cell.trim();
       return '{{r' + (r+1) + '_c' + (c+1) + '}}';
     })) ?? null, layout:currentTable?.layout ?? null };
+  function exportEdits() {
+    const values = {chapter:chapter.title,changes:Object.values(edits),methodCells,photos,review,scope,sourceIds,note};
+    const file = new Blob([JSON.stringify(values,(_key,value) => value instanceof File ? value.name : value,2)],{type:'text/plain;charset=utf-8'});
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = 'Unsaved chapter changes.txt';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href),1000);
+  }
   return <section className="report-word-chapter" aria-label={chapter.title + ' content'}>
     {pendingFields.length > 0 && <p role="status">Fields to complete · {pendingFields.join(', ')}</p>}
     {chapter.plan_changed && <p role="alert">The Matrix changed after this Purpose was written. Review its scope.</p>}
     {chapter.review?.status === 'stale' && <p role="alert">Referenced test evidence changed. Review the conclusion and its scope.</p>}
     {chapter.review?.status === 'current' && <p>Conclusion reviewed against {chapter.review.scope.length} Matrix steps.</p>}
     {earlierCustomerCopy && <p role="status">The existing customer copy uses an earlier internal report. Generate a new customer copy to include the current header.</p>}
+    {dirty && <button className="report-editor-link" type="button" onClick={exportEdits}
+      title="Save entered text and photo references. Original photo files are separate.">Export unsaved edits as text</button>}
     <fieldset disabled={disabled || busy}>
       {isHeader ? <WordHeaderFields blocks={choices} edits={edits} onEdit={edit} /> : isSample ?
         <SampleChapterFields projectId={projectId} outputId={output?.output_id ?? ''} chapter={chapter}
@@ -152,6 +163,14 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       </div>}
       {target?.kind === 'paragraph' && target.editable && <><label className="report-chapter-paragraph">{singleBlock ? 'Paragraph 1' : 'Paragraph text'}<textarea rows={singleBlock ? 3 : 5} value={text}
         onChange={e => edit(target.id, {text:e.target.value})} /></label>
+        {chapter.number === 1 && state.live?.legacy_purpose && state.live.legacy_purpose !== text &&
+          <details className="report-legacy-purpose"><summary>Earlier project Purpose available</summary>
+            <blockquote>{state.live.legacy_purpose}</blockquote>
+            <button type="button" onClick={() => {
+              if (!text.trim() || window.confirm('Replace the selected paragraph in the editor? Review it before saving.'))
+                edit(target.id,{text:state.live!.legacy_purpose});
+            }}>Use earlier wording</button>
+          </details>}
         {chapter.number === 1 ? <details className="report-purpose-wording"><summary><UiIcon name="library" />Reuse historical wording<UiIcon name="chevron-down" /></summary><PurposeWordingLibrary text={text} templateId={null} disabled={disabled || busy}
           onUse={item => edit(target.id,{text:item.text,pattern_id:item.id})} /></details> :
           <ChapterPatterns key={target.id} projectId={projectId} number={chapter.number || 0} current={pattern}

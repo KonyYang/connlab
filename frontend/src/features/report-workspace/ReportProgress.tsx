@@ -67,7 +67,7 @@ export function ReportProgress({state,info,chapters,disabled,choose,delivery}: {
         </div>;
       })}
       <div><button type="button" className="report-editor-link" disabled={disabled} onClick={delivery}>Delivery checks</button>
-        <span>Review chapter differences and select the scope before saving to the project folder.</span>
+        <span>Review chapter differences and select the scope before completing delivery.</span>
       </div>
     </>}
   </details>;

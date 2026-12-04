@@ -81,15 +81,15 @@ export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocat
       </div>
     </details>}
     {!entry.evidence && entry.result_ids.length > 0 && <p>{entry.applied_result_ids.length
-      ? 'Used in the current working copy: ' + entry.applied_result_ids.length + ' of ' + entry.result_ids.length
-      : entry.usable_result_ids.length ? 'Not used in the current working copy' : 'No verified evidence in the current working copy'}</p>}
+      ? 'Used in the current report: ' + entry.applied_result_ids.length + ' of ' + entry.result_ids.length
+      : entry.usable_result_ids.length ? 'Not used in the current report' : 'No verified evidence in the current report'}</p>}
     {!entry.evidence && report && entry.result_ids.length > 0 && <ul>{entry.result_ids.map(id => {
       const result = report.results?.find(r => r.result_id === id);
       const source = report.sources.find(s => s.source_id === result?.source_id);
       const llcr = dataset?.entries.find(e => e.entry_id === id);
       return <li key={id}>{source?.file_name || (llcr && dataset?.source_file_name) || 'Source unavailable'}
         {result?.data.sheet_name && ' / ' + result.data.sheet_name}{llcr && ' / ' + llcr.stage_label}
-        {entry.applied_result_ids.includes(id) && ' — used in working copy'}</li>;
+        {entry.applied_result_ids.includes(id) && ' — used in report'}</li>;
     })}</ul>}
     {!report && <a href={href}>View this step in Report Workspace</a>}
   </section>;

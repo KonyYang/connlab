@@ -1,3 +1,5 @@
+import {StrictMode} from 'react';
+import * as deliveryApi from '../../api/reportAuthoringDelivery';
 import * as purpose from '../../api/reportPurpose';
 vi.mock('../../api/reportPurpose', async () => ({
   ...await vi.importActual<typeof import('../../api/reportPurpose')>('../../api/reportPurpose'),
@@ -27,13 +29,14 @@ vi.mock('../../api/client', async () => ({
 }));
 vi.mock('../../api/reportAuthoring', async () => ({
   ...await vi.importActual<typeof import('../../api/reportAuthoring')>('../../api/reportAuthoring'),
-  findReportCandidates:vi.fn(),retainReportCandidate:vi.fn(),openReportTemplate:vi.fn(), downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
+  syncLiveReport:vi.fn(),getLiveStatus:vi.fn(),liveReportAction:vi.fn(),findReportCandidates:vi.fn(),retainReportCandidate:vi.fn(),openReportTemplate:vi.fn(), downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
   openReportOutput: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
 }));
 
+const live:authoring.LiveReport = {status:'current',message:'',file_name:'Reviewed Working.docx',protected:false,versions:[],legacy_purpose:''};
 const retained: authoring.ReportAuthoringState = {
-  project_id: 'P1', revision: 4, sources: [], mappings: [], base_source_id: 'base',
+  live, project_id: 'P1', revision: 4, sources: [], mappings: [], base_source_id: 'base',
   context: { dl_number: 'DL-001', matrix_id: 'M1', steps: [] },
   outputs: [{ output_id: 'W1', file_name: 'Reviewed Working.docx', operation: 'select_base', status: 'needs_review',
     issues: [], base_source_id: 'base', download_url: '/working', artifact: { sha256: 'w'.repeat(64) } }],
@@ -43,6 +46,11 @@ beforeEach(() => {
   localStorage.clear();
   vi.mocked(getReportChapters).mockRejectedValue(new Error("No readable outline in test working copy."));
   vi.clearAllMocks();
+  vi.mocked(authoring.syncLiveReport).mockImplementation(async id => {
+    const state=await authoring.getReportAuthoring(id);
+    return state.outputs.length ? state : {...state,live:{...live,status:'new',file_name:''}};
+  });
+  vi.mocked(authoring.getLiveStatus).mockResolvedValue({revision:4,status:'current',message:''});
   vi.mocked(authoring.findReportCandidates).mockResolvedValue({items:[],warnings:[],total:0,next_offset:null});
   vi.mocked(purpose.getPurposeDraft).mockResolvedValue({revision:0,text:'',template_id:null});
   vi.mocked(authoring.getReportProjectInformation).mockResolvedValue({
@@ -81,7 +89,7 @@ beforeEach(() => {
 });
 
 async function startWithoutReport() {
-  const state = {...retained, outputs: [], base_source_id: null, context: {...retained.context, matrix_id: ''}};
+  const state = {...retained, live:{...live,status:'new' as const,file_name:''}, outputs: [], base_source_id: null, context: {...retained.context, matrix_id: ''}};
   vi.mocked(authoring.getReportAuthoring).mockResolvedValue(state);
   vi.mocked(api.fetchCurrentReport).mockResolvedValue({...await api.fetchCurrentReport('P1'), status: 'missing',
     mode: null, file_name: null, file_sha256: null, file_path: null});
@@ -102,9 +110,9 @@ it('creates a reviewed working copy before Basic Information or Matrix confirmat
   const review = within(await screen.findByRole('dialog'));
   expect(review.getByText('Check the sample description.')).toBeTruthy();
   expect(review.getByRole('checkbox', {name: 'Prepared by'})).toHaveProperty('checked', false);
-  fireEvent.click(review.getByRole('button', {name: 'Create working copy'}));
+  fireEvent.click(review.getByRole('button', {name: 'Create report'}));
   await screen.findByText('Reviewed Working.docx');
-  expect(screen.getByText('Source: Approved template.docx')).toBeTruthy();
+  expect(screen.queryByText('Internal Word working copy')).toBeNull();
   expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1', {
     mode: 'standard', expected_revision: 4, preview_sha256: 'reviewed', selected: ['dl'],
   });
@@ -136,7 +144,7 @@ it('retains a similar report and previews its exact source before applying selec
     const reopened = within(await screen.findByRole('dialog'));
     expect(authoring.uploadReportSource).toHaveBeenCalledTimes(1);
     fireEvent.click(reopened.getByRole('checkbox', {name:'Prepared by'}));
-    fireEvent.click(reopened.getByRole('button', {name:'Create working copy'}));
+    fireEvent.click(reopened.getByRole('button', {name:'Create report'}));
     await screen.findByText('Reviewed Working.docx');
     expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1', {
       mode:'similar', expected_revision:5, source_id:'reference', preview_sha256:'reviewed', selected:['dl','prepared'],
@@ -189,7 +197,8 @@ it('recovers project information independently of the existing report chooser', 
     .mockResolvedValue({...info, warnings:['Basic Information is provisional. Confirm it before delivery.', 'Matrix is pending. You can start the report now.']});
   vi.mocked(authoring.getReportAuthoring).mockResolvedValue({...retained, outputs:[], base_source_id:null});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  expect(await screen.findByRole('button', {name:'Continue this project’s Word report…'})).toHaveProperty('disabled',false);
+  fireEvent.click(await screen.findByRole('button',{name:'Existing project report'}));
+  expect(await screen.findByRole('button', {name:'Choose a local Word report…'})).toHaveProperty('disabled',false);
   fireEvent.click(screen.getByRole('button',{name:'Standard template'}));
   fireEvent.click(await screen.findByRole('button', {name:'Retry project information'}));
   await screen.findByText('Prototype connector');
@@ -204,7 +213,7 @@ it('opens the displayed Word working copy by its output ID', async () => {
   vi.mocked(authoring.openReportOutput).mockResolvedValue({ status: 'opened' });
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
 
-  const open = await screen.findByRole('button', { name: 'Open working copy in Word' });
+  const open = await screen.findByRole('button', { name: 'Open report in Word' });
   fireEvent.click(open);
 
   await waitFor(() => expect(open.matches(':disabled')).toBe(false));
@@ -220,57 +229,11 @@ it.each([
     ...retained, outputs: [], base_source_id: null, context: { ...retained.context, dl_number: dl },
   });
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  const button = await screen.findByRole('button', { name: 'Continue this project’s Word report…', description });
+  fireEvent.click(await screen.findByRole('button',{name:'Existing project report'}));
+  const button = await screen.findByRole('button', { name: 'Choose a local Word report…', description });
   expect(screen.getByText(description)).toBeTruthy();
   expect(button.matches(':disabled')).toBe(disabled);
   expect(authoring.uploadReportSource).not.toHaveBeenCalled();
-});
-
-it('puts creation before the Word chooser and its LTR when the project has no report', async () => {
-  vi.mocked(authoring.getReportAuthoring).mockResolvedValue({ ...retained, outputs: [], base_source_id: null });
-  vi.mocked(api.fetchCurrentReport).mockResolvedValue({ ...(await api.fetchCurrentReport('P1')), status: 'missing',
-    mode: null, file_name: null, file_sha256: null, file_path: null });
-  vi.mocked(api.previewInternalReportGeneration).mockResolvedValue({project_id:'P1',mode:'official',status:'ready',preview_token:'read-only',
-    requires_confirmation:false,target_path:'isolated/First Word.docx',current_path:null,blockers:[]});
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  const create = await screen.findByRole('button',{name:'Standard template'});
-  fireEvent.click(screen.getByRole('button',{name:'Existing report'}));
-  const choose = screen.getByRole('button', { name: 'Continue this project’s Word report…', description: 'Expected project LTR: DL-001' });
-  expect(create.compareDocumentPosition(choose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(await screen.findByText('Saves to isolated/First Word.docx')).toBeTruthy();
-  expect(api.generateInternalReport).not.toHaveBeenCalled();
-  expect(screen.queryByText('Start a report')).toBeNull();
-  expect(screen.queryByRole('button', {name:'Generate customer report'})).toBeNull();
-  const upload = screen.getByRole('button',{name:'Create customer copy from a finished Word…'});
-  const nativePicker = vi.spyOn(screen.getByLabelText('Select Internal Report'),'click');
-  fireEvent.click(upload);
-  expect(nativePicker).toHaveBeenCalledOnce();
-});
-
-it('puts the official file first and continues the displayed file even when the update source snapshot is stale', async () => {
-  vi.mocked(authoring.getReportAuthoring).mockResolvedValue({ ...retained, outputs: [], base_source_id: null });
-  vi.mocked(api.fetchReportUpdateSource).mockResolvedValue({ ...(await api.fetchCurrentReport('P1')), mode: 'download_draft',
-    file_name: 'Other draft.docx', file_sha256: 'd'.repeat(64) });
-  vi.mocked(authoring.adoptCurrentReportWorkingCopy).mockResolvedValue(retained);
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  const resume = await screen.findByRole('button', { name: 'Continue with Official.docx' });
-  const regenerate = screen.getByRole('button', { name: 'Regenerate internal report…' });
-  expect(resume.compareDocumentPosition(regenerate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Create a new internal report' })).toBeNull();
-  const menu = screen.getByText('Report file actions').closest('details');
-  expect(menu?.open).toBe(false);
-  const another = screen.getByText('Create customer copy from another finished Word…');
-  expect(another.closest('details')).toBe(menu);
-  const nativePicker = vi.spyOn(screen.getByLabelText('Select Internal Report'),'click');
-  fireEvent.click(screen.getByText('Report file actions'));
-  fireEvent.click(another);
-  expect(nativePicker).toHaveBeenCalledOnce();
-  fireEvent.click(resume);
-  await screen.findByText('Reviewed Working.docx');
-  expect(authoring.adoptCurrentReportWorkingCopy).toHaveBeenCalledWith('P1', {
-    expected_revision: 4, source_mode: 'official', source_sha256: 'o'.repeat(64),
-  });
-  expect(api.generateInternalReport).not.toHaveBeenCalled();
 });
 
 it('navigates by the actual Word outline and remembers a custom appendix', async () => {
@@ -284,7 +247,7 @@ it('navigates by the actual Word outline and remembers a custom appendix', async
   const view = render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   const nav = await screen.findByRole('navigation',{name:'Report sections'});
   await within(nav).findByRole('button',{name:'0. Header'});
-  expect((screen.getByLabelText('Report section') as HTMLSelectElement).value).toBe('goal');
+  expect((screen.getByLabelText('Report section') as HTMLSelectElement).value).toBe('header');
   fireEvent.change(screen.getByLabelText('Report section'), {target:{value:'header'}});
   expect(await screen.findByText('This Word copy has no header text to display.')).toBeTruthy();
   fireEvent.click(within(nav).getByRole('button',{name:'1. OBJECTIVE'}));
@@ -313,7 +276,7 @@ it('reopens the last content section of this project and working base', async ()
 });
 
 it('retains header save feedback across output reload and the official-file reminder across reopening', async () => {
-  const next = {...retained, revision:5, outputs:[...retained.outputs, {
+  const next = {...retained, live:{...live,customer_target:{file_name:'Previously issued.docx',sha256:'c'.repeat(64)}}, revision:5, outputs:[...retained.outputs, {
     ...retained.outputs[0], output_id:'W2', parent_output_id:'W1', operation:'chapter_update',
     artifact:{sha256:'b'.repeat(64)}, evidence:{chapter:0},
   }]};
@@ -365,22 +328,22 @@ it('checks only a verified project customer file and header edits newer than its
   }]})).toBeNull();
 });
 
-it('restores the selected working copy and keeps section updates away from the official report', async () => {
+it('uses the same report identity across LLCR and equipment updates', async () => {
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   expect(await screen.findByText('Reviewed Working.docx')).toBeTruthy();
   expect(screen.queryByText('Official.docx')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Regenerate internal report…' })).toBeNull();
-  fireEvent.click(await screen.findByRole('button', { name: 'Update LLCR in working copy' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Update LLCR in report' }));
   await waitFor(() => expect(authoring.updateWorkingCopyLlcr).toHaveBeenCalledWith('P1', {
     expected_revision: 4, expected_sha256: 'w'.repeat(64), dataset_revision_id: 'D1',
   }));
-  expect(await screen.findByText('Working LLCR.docx')).toBeTruthy();
+  expect(await screen.findByText('LLCR results updated.')).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: 'Equipment list' }));
   fireEvent.click(screen.getByRole('button', { name: 'Update Equipment List' }));
   await waitFor(() => expect(authoring.updateWorkingCopyEquipment).toHaveBeenCalledWith('P1', {
     expected_revision: 5, expected_sha256: 'l'.repeat(64),
   }));
-  expect(await screen.findByText('Working Equipment.docx')).toBeTruthy();
+  expect(await screen.findByText('Equipment List Updated.')).toBeTruthy();
   expect(api.updateCurrentReportLlcr).not.toHaveBeenCalled();
   expect(api.updateEquipmentListOneClick).not.toHaveBeenCalled();
   expect(api.startProjectCustomerReportJob).not.toHaveBeenCalled();
@@ -413,16 +376,7 @@ it('resumes confirmed sample readings across groups, sheets and stages without i
   expect(within(groupB).getByRole('cell', {name:'0.01 mΩ'})).toBeTruthy();
 });
 
-it('does not fall back to official writes when the saved working-copy state cannot be read', async () => {
-  vi.mocked(authoring.getReportAuthoring).mockRejectedValue(new Error('Source unavailable'));
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  await screen.findByText(/Unable to check the selected working copy/);
-  expect(screen.getByRole('button', { name: 'Regenerate internal report…' }).matches(':disabled')).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Update Equipment List' }));
-  expect(api.updateEquipmentListOneClick).not.toHaveBeenCalled();
-});
-
-it('creates a customer review copy from the selected working version instead of the official report', async () => {
+it('generates the project customer report and opens review without a second download', async () => {
   vi.mocked(inspectProjectCustomerSource).mockResolvedValue({source_sha256:'w'.repeat(64),decisions:{},fields:[],samples:[],temperatures:[]});
   vi.mocked(authoring.generateCustomerReviewCopy).mockResolvedValue({...retained,revision:5,customer_outputs:[
     {...retained.outputs[0],output_id:'C1',parent_output_id:'W1',file_name:'Customer.docx',download_url:'/customer'}
@@ -438,29 +392,8 @@ it('creates a customer review copy from the selected working version instead of 
   await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1', {
     expected_revision: 4, output_id: 'W1', output_sha256: 'w'.repeat(64), temperature_result_ids: [],customer_decisions:{}
   }));
-  const downloaded = await screen.findByRole('status',{name:'Downloaded File'});
-  expect(downloaded.textContent).toBe('Customer.docx');
-  expect(authoring.downloadReportArtifact).toHaveBeenCalledWith('/customer');
-  expect(screen.queryByRole('dialog')).toBeNull();
-  expect(api.startProjectCustomerReportJob).not.toHaveBeenCalled();
-  fireEvent.click(within(downloaded.parentElement!).getByRole('button', {name:'Review and save to project…'}));
-  expect(await screen.findByRole('region', {name:'Customer report review copy'})).toBeTruthy();
-});
-
-it('continues the retained section-update draft when no official report exists', async () => {
-  vi.mocked(api.fetchCurrentReport).mockResolvedValue({ ...(await api.fetchCurrentReport('P1')), status: 'missing', mode: null, file_name: null, file_sha256: null });
-  vi.mocked(authoring.getReportAuthoring).mockResolvedValue({ ...retained, outputs: [] });
-  vi.mocked(api.fetchReportUpdateSource).mockResolvedValue({ status: 'ready', mode: 'download_draft',
-    file_name: 'Later manual draft.docx', file_sha256: 'd'.repeat(64), report_revision_id: null,
-    draft_revision_id: 'draft-7', folder_path: null, official_folder_path: null, can_publish_to_official: false, download_url: '/draft' });
-  vi.mocked(authoring.adoptCurrentReportWorkingCopy).mockResolvedValue(retained);
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Continue with Later manual draft.docx' }));
-  await waitFor(() => expect(authoring.adoptCurrentReportWorkingCopy).toHaveBeenCalledWith('P1', {
-    expected_revision: 4, source_sha256: 'd'.repeat(64), source_mode: 'download_draft',
-  }));
-  expect(await screen.findByText('Reviewed Working.docx')).toBeTruthy();
-  expect(api.generateInternalReport).not.toHaveBeenCalled();
+  expect(authoring.downloadReportArtifact).not.toHaveBeenCalled();
+  expect(await screen.findByRole('region', {name:'Customer report review'})).toBeTruthy();
 });
 
 it('keeps missing equipment-source selection on the working-copy path', async () => {
@@ -471,7 +404,7 @@ it('keeps missing equipment-source selection on the working-copy path', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Update Equipment List' }));
   const input = await screen.findByLabelText('Equipment IDs');
   fireEvent.change(input, { target: { value: 'DG-Q-0033' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Update working copy' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Update report' }));
   await waitFor(() => expect(authoring.updateWorkingCopyEquipment).toHaveBeenLastCalledWith('P1', {
     expected_revision: 4, expected_sha256: 'w'.repeat(64),
   }, { referencesText: 'DG-Q-0033' }));
@@ -490,22 +423,11 @@ it('reopens the uploaded Word source even if its retained spelling differs and a
   try {
     render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
     await screen.findByText("Reviewed Working.docx");
-    fireEvent.change(screen.getByLabelText("Working Word file"), { target: { files: [file] } });
-    await waitFor(() => expect(authoring.selectReportBase).toHaveBeenCalledWith("P1", "chosen", 4));
+    vi.spyOn(window,"confirm").mockReturnValueOnce(true);
+    fireEvent.change(screen.getByLabelText("Choose internal Word report"), { target: { files: [file] } });
+    await waitFor(() => expect(authoring.selectReportBase).toHaveBeenCalledWith("P1", "chosen", 4, true));
     expect(api.generateInternalReport).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
-});
-
-it('opens the formal review of the adopted version and requires its customer copy before saving', async () => {
-  vi.mocked(authoring.getReportAuthoring).mockResolvedValue({...retained,outputs:[]});
-  vi.mocked(authoring.adoptCurrentReportWorkingCopy).mockResolvedValue(retained);
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  fireEvent.click(await screen.findByText('Report file actions'));
-  fireEvent.click(screen.getByRole('button',{name:'Review and save to project…'}));
-  expect(await screen.findByText(/Generate a customer report from the current working copy/)).toBeTruthy();
-  fireEvent.click(screen.getByText('Report delivery'));
-  expect(screen.getByRole('button',{name:'Generate customer report'})).toBeTruthy();
-  expect(api.startProjectCustomerReportJob).not.toHaveBeenCalled();
 });
 
 it('compares Matrix from the active chapter and requires a deliberate review of affected results', async () => {
@@ -543,26 +465,18 @@ it('compares Matrix from the active chapter and requires a deliberate review of 
   }));
 });
 
-it('opens the approved template and saves edited Purpose before creating a standard working copy in one action', async () => {
+it('opens the approved template and creates a standard project report in one action', async () => {
   await startWithoutReport();
   expect(screen.getByRole('heading',{name:'Create internal report'})).toBeTruthy();
   expect(screen.queryByLabelText('Project Purpose')).toBeNull();
-  expect(screen.getByText('Suggested')).toBeTruthy();
-  expect(screen.getByText('More actions').closest('details')?.open).toBe(false);
   fireEvent.click(screen.getByRole('button',{name:'View template'}));
   await waitFor(() => expect(authoring.openReportTemplate).toHaveBeenCalledWith('/approved'));
-  fireEvent.click(screen.getByRole('button',{name:'Edit Purpose'}));
-  const field = screen.getByLabelText('Project Purpose');
-  expect(field).toHaveProperty('value','Test {{product}}.');
-  fireEvent.change(field,{target:{value:'Check the prototype.'}});
-  vi.mocked(purpose.savePurposeDraft).mockResolvedValue({revision:1,text:'Check the prototype.',template_id:null});
   vi.mocked(authoring.previewReportPreparation).mockResolvedValue({source_name:'Template',preview_sha256:'new',
-    startup_signature:'startup',purpose_revision:1,requires_review:false,warnings:[],changes:[
+    startup_signature:'startup',purpose_revision:0,requires_review:false,warnings:[],changes:[
       {id:'purpose',label:'1. Purpose',current:'',proposed:'Check the prototype.',default:true},
     ]});
   fireEvent.click(screen.getByRole('button',{name:'Create report'}));
   await screen.findByText('Reviewed Working.docx');
-  expect(purpose.savePurposeDraft).toHaveBeenCalledWith('P1',{expected_revision:0,text:'Check the prototype.',template_id:null});
   expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',{
     mode:'standard',expected_revision:4,preview_sha256:'new',selected:['purpose'],
   });
@@ -583,17 +497,6 @@ it.each([['other',0],['startup',5]] as const)('shows a grouped comparison when t
   expect(review.getByText('Sample 2')).toBeTruthy();
   expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
   expect(purpose.savePurposeDraft).not.toHaveBeenCalled();
-});
-
-it('stops creation on Purpose save failure and preserves the local text', async () => {
-  await startWithoutReport();
-  fireEvent.click(screen.getByRole('button',{name:'Edit Purpose'}));
-  fireEvent.change(screen.getByLabelText('Project Purpose'),{target:{value:'Keep this draft'}});
-  vi.mocked(purpose.savePurposeDraft).mockRejectedValueOnce(new Error('Unable to save Purpose'));
-  fireEvent.click(screen.getByRole('button',{name:'Create report'}));
-  await screen.findByText('Unable to save Purpose');
-  expect(screen.getByLabelText('Project Purpose')).toHaveProperty('value','Keep this draft');
-  expect(authoring.previewReportPreparation).not.toHaveBeenCalled();
 });
 
 it('keeps undecided choices in preview and never silently creates a report', async () => {
@@ -660,7 +563,7 @@ it('searches the report library on request, continues past empty pages and lets 
   expect(review.getByRole('checkbox',{name:'Historical Purpose'})).toHaveProperty('checked',false);
   fireEvent.click(review.getByRole('checkbox',{name:'Historical Purpose'}));
   expect(review.getByRole('checkbox',{name:'Project Purpose'})).toHaveProperty('checked',false);
-  fireEvent.click(review.getByRole('button',{name:'Create working copy'}));
+  fireEvent.click(review.getByRole('button',{name:'Create report'}));
   await waitFor(() => expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',{
     mode:'similar',source_id:'chosen',expected_revision:5,preview_sha256:'reviewed',selected:['reuse.purpose'],
   }));
@@ -671,7 +574,7 @@ it('discovers existing project reports without adopting one until the operator c
   retainedCandidate(state,'original');
   vi.mocked(authoring.selectReportBase).mockResolvedValue({...retained,revision:6});
   vi.mocked(authoring.findReportCandidates).mockResolvedValue({items:[{...found,origin:'project'}],warnings:[],total:1,next_offset:null});
-  fireEvent.click(screen.getByRole('button',{name:'Existing report'}));
+  fireEvent.click(screen.getByRole('button',{name:'Existing project report'}));
   const choose = await screen.findByRole('button',{name:'Continue with Family/Similar.docx'});
   expect(authoring.retainReportCandidate).not.toHaveBeenCalled();
   fireEvent.click(choose);
@@ -679,20 +582,6 @@ it('discovers existing project reports without adopting one until the operator c
   expect(authoring.retainReportCandidate).toHaveBeenCalledWith('P1',{scope:'project',candidate_id:'candidate',expected_revision:4});
   expect(authoring.selectReportBase).toHaveBeenCalledWith('P1','chosen',5);
   expect(authoring.previewReportPreparation).not.toHaveBeenCalled();
-});
-
-it('identifies each pending Purpose field and distinguishes available project data from missing inputs', async () => {
-  const info = await authoring.getReportProjectInformation('P1');
-  vi.mocked(authoring.getReportProjectInformation).mockResolvedValue({...info,
-    suggested_purpose:'Run {{test_item}} on {{product}} per {{specification}}.',
-    resolved_purpose:'Run [To be confirmed] on Prototype connector per [To be confirmed].',
-    fields:[...info.fields,{label:'Test item',value:''},{label:'Specification',value:''}],
-  });
-  await startWithoutReport();
-  expect(screen.getByTitle('Test item')).toBeTruthy();
-  expect(screen.getByTitle('Specification')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'Edit Purpose'}));
-  expect(screen.getByText(/Fields to complete/).textContent).toBe('Fields to complete · {{test_item}}, {{specification}}');
 });
 
 it.each(['standard','similar'] as const)('starts a new %s copy at Header and follows the actual outline without losing the remembered section', async mode => {
@@ -716,34 +605,155 @@ it.each(['standard','similar'] as const)('starts a new %s copy at Header and fol
   expect(await screen.findByLabelText('Report section')).toHaveProperty('value','goal');
 });
 
-it.each([['',''],['Previously saved','   ']])('shows a cancellable Purpose choice when clearing %s instead of writing the suggestion silently', async (previous,empty) => {
-  vi.mocked(purpose.getPurposeDraft).mockResolvedValue({revision:0,text:previous,template_id:null});
-  vi.mocked(purpose.savePurposeDraft).mockResolvedValue({revision:1,text:'',template_id:null});
-  vi.mocked(authoring.previewReportPreparation).mockResolvedValue({source_name:'Template',preview_sha256:'new',
-    startup_signature:'startup',purpose_revision:previous ? 1 : 0,requires_review:false,warnings:[],
-    changes:[{id:'purpose',label:'1. Purpose · Project wording',current:'',proposed:'Suggested text',default:true}]});
-  await startWithoutReport();
-  fireEvent.click(screen.getByRole('button',{name:'Edit Purpose'}));
-  fireEvent.change(screen.getByLabelText('Project Purpose'),{target:{value:empty}});
-  expect(screen.getByText(/An empty Purpose restores the suggested wording/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'Create report'}));
-  const review = within(await screen.findByRole('dialog'));
-  expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
-  const choice = review.getByRole('checkbox',{name:'1. Purpose · Project wording'});
-  fireEvent.click(choice);
-  expect(choice).toHaveProperty('checked',false);
-  fireEvent.click(review.getByRole('button',{name:'Cancel'}));
-  expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+it('opens the linked project report on entry and refreshes saved Word edits on focus', async () => {
+  const live = {status:'current' as const,message:'',file_name:'DL-001 Report_Rev_A.docx',protected:false,versions:[],legacy_purpose:''};
+  const chapter = (value:string) => ({id:'purpose',number:1,title:'1. Purpose',
+    blocks:[{id:'p',kind:'paragraph' as const,editable:true,text:value}]});
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,live});
+  vi.mocked(authoring.getLiveStatus).mockResolvedValue({revision:4,status:'changed',message:''});
+  vi.mocked(getReportChapters).mockResolvedValue({chapters:[chapter('From project')] } as never);
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  expect(await screen.findByText(live.file_name)).toBeTruthy();
+  expect(await screen.findByDisplayValue('From project')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Open report in Word'}));
+  await waitFor(() => expect(authoring.openReportOutput).toHaveBeenCalledWith('P1','W1'));
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,revision:5,live,outputs:[{...retained.outputs[0],output_id:'W2'}]});
+  vi.mocked(getReportChapters).mockResolvedValue({chapters:[chapter('Edited in Word')]} as never);
+  fireEvent.focus(window);
+  expect(await screen.findByDisplayValue('Edited in Word')).toBeTruthy();
 });
 
-it('shows the current report once while preserving a same-named file from another folder', async () => {
-  vi.mocked(authoring.getReportAuthoring).mockResolvedValue({...retained,outputs:[],base_source_id:null});
-  vi.mocked(api.fetchCurrentReport).mockResolvedValue({...await api.fetchCurrentReport('P1'),file_path:'D:/Lab/Current/Official.docx'});
-  const current = {...found,origin:'project' as const,file_name:'Official.docx',relative_path:'Current/Official.docx'};
-  vi.mocked(authoring.findReportCandidates).mockResolvedValue({items:[current,
-    {...current,candidate_id:'other',relative_path:'Historical/Official.docx'}],warnings:[],total:2,next_offset:null});
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  await screen.findByText(/Historical\/Official.docx/);
-  expect(screen.queryByText(/Current\/Official.docx/)).toBeNull();
-  expect(screen.getAllByRole('button',{name:'Continue with Official.docx'})).toHaveLength(1);
+
+function purposeChapter(text:string) {
+  vi.mocked(getReportChapters).mockResolvedValue({chapters:[{id:'purpose',number:1,title:'1. Purpose',
+    blocks:[{id:'p',kind:'paragraph',editable:true,text}]}]} as never);
+}
+
+it('keeps unsaved edits through Word locks, conflicts, cancellation and failed reloads', async () => {
+  purposeChapter('Original');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  fireEvent.change(await screen.findByDisplayValue('Original'),{target:{value:'My edits'}});
+  vi.mocked(authoring.getLiveStatus).mockResolvedValue({revision:4,status:'current',message:'Open in Word',busy:true});
+  fireEvent.focus(window);
+  await screen.findByText('Open in Word');
+  expect(screen.queryByText('Reload and discard edits…')).toBeNull();
+  vi.mocked(authoring.getLiveStatus).mockResolvedValue({revision:4,status:'changed',message:''});
+  fireEvent.focus(window);
+  const reload=await screen.findByText('Reload and discard edits…');
+  expect(screen.getByText('Export unsaved edits as text').matches(':disabled')).toBe(false);
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  try {
+    fireEvent.click(reload);
+    expect(authoring.syncLiveReport).toHaveBeenCalledTimes(1);
+    vi.mocked(authoring.syncLiveReport).mockRejectedValueOnce(new Error('Folder unavailable'));
+    fireEvent.click(reload);
+    await screen.findByText('Folder unavailable');
+    expect(screen.getByDisplayValue('My edits')).toBeTruthy();
+    purposeChapter('Saved in Word');
+    fireEvent.click(reload);
+    expect(await screen.findByDisplayValue('Saved in Word')).toBeTruthy();
+  } finally { confirm.mockRestore(); }
+});
+
+it('offers a previous project file without adopting or overwriting it on entry',async () => {
+  const legacy_source={file_name:'Earlier.docx',source_sha256:'a'.repeat(64),source_mode:'download_draft' as const};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,outputs:[],live:{...live,status:'new',legacy_source}});
+  vi.mocked(authoring.adoptCurrentReportWorkingCopy).mockResolvedValue(retained);
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByText(/Earlier.docx/);
+  expect(authoring.adoptCurrentReportWorkingCopy).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Existing project report'}));
+  fireEvent.click(screen.getByRole('button',{name:'Use previous project file'}));
+  await screen.findByText(live.file_name);
+  expect(authoring.adoptCurrentReportWorkingCopy).toHaveBeenCalledWith('P1',{
+    expected_revision:4,source_sha256:legacy_source.source_sha256,source_mode:'download_draft'});
+});
+
+it('allows confirmed recovery only at a verified missing destination',async () => {
+  const versions=[{output_id:'V1',reason:'backup',created_at:'2026-12-01',sha256:'abc'}];
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,live:{...live,status:'blocked',can_restore_missing:true,versions}});
+  vi.mocked(authoring.liveReportAction).mockResolvedValue(retained);
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  fireEvent.click(await screen.findByText('Version history'));
+  const restore=screen.getByText('Restore…');
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  try {
+    fireEvent.click(restore);
+    expect(authoring.liveReportAction).not.toHaveBeenCalled();
+    fireEvent.click(restore);
+    await screen.findByText(live.file_name);
+    expect(authoring.liveReportAction).toHaveBeenCalledWith('P1','restore',4,'V1');
+  } finally { confirm.mockRestore(); }
+});
+
+it('shares a single discovery request during a StrictMode remount',async () => {
+  render(<StrictMode><ReportWorkspace projectId="P1" onBack={vi.fn()}/></StrictMode>);
+  await screen.findByText(live.file_name);
+  expect(authoring.syncLiveReport).toHaveBeenCalledTimes(1);
+});
+
+it('resumes interrupted delivery when it prevents entry and verifies the report again',async () => {
+  const read=vi.spyOn(deliveryApi,'getReportDelivery').mockResolvedValue({can_save:false,issues:[],preview_sha256:null,
+    operation:{operation_id:'interrupted',status:'saving',items:[]}});
+  const resume=vi.spyOn(deliveryApi,'resumeReviewedReportSave').mockResolvedValue(retained);
+  try {
+    vi.mocked(authoring.syncLiveReport).mockRejectedValueOnce(new Error('Finish the interrupted delivery before editing.'));
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Resume delivery'}));
+    await screen.findByText(live.file_name);
+    expect(resume).toHaveBeenCalledWith('P1','interrupted');
+    expect(authoring.syncLiveReport).toHaveBeenCalledTimes(2);
+  } finally { read.mockRestore(); resume.mockRestore(); }
+});
+
+it('keeps Word Purpose until the user chooses older wording and saves the chapter',async () => {
+  purposeChapter('Current wording');
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,live:{...live,legacy_purpose:'Earlier wording'}});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Current wording');
+  fireEvent.click(screen.getByText('Earlier project Purpose available'));
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  try {
+    fireEvent.click(screen.getByText('Use earlier wording'));
+    expect(screen.getByDisplayValue('Current wording')).toBeTruthy();
+    fireEvent.click(screen.getByText('Use earlier wording'));
+    expect(screen.getByDisplayValue('Earlier wording')).toBeTruthy();
+    expect(saveWordChapter).not.toHaveBeenCalled();
+    expect(purpose.savePurposeDraft).not.toHaveBeenCalled();
+  } finally { confirm.mockRestore(); }
+});
+
+it('confirms replacement against the exact customer file and leaves it intact on cancel',async () => {
+  const customer_target={file_name:'Customer Rev A.docx',sha256:'c'.repeat(64)};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,live:{...live,customer_target}});
+  vi.mocked(inspectProjectCustomerSource).mockResolvedValue({source_sha256:'w'.repeat(64),decisions:{},fields:[],samples:[],temperatures:[]});
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  try {
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+    const generate=async () => {
+      fireEvent.click(await screen.findByText('Report delivery'));
+      fireEvent.click(screen.getByRole('button',{name:'Generate customer report'}));
+    };
+    await generate();
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining(customer_target.file_name)));
+    expect(authoring.generateCustomerReviewCopy).not.toHaveBeenCalled();
+    await generate();
+    await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1',
+      expect.objectContaining({replace_customer_sha256:customer_target.sha256})));
+  } finally { confirm.mockRestore(); }
+});
+
+it('does not install a late refresh over text entered during discovery',async () => {
+  purposeChapter('Previously saved');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const field=await screen.findByDisplayValue('Previously saved');
+  let resolve!:(state:authoring.ReportAuthoringState)=>void;
+  vi.mocked(authoring.syncLiveReport).mockImplementationOnce(() => new Promise(done => {resolve=done;}));
+  vi.mocked(authoring.getLiveStatus).mockResolvedValue({revision:4,status:'changed',message:'Changed outside ConnLab.'});
+  fireEvent.focus(window);
+  await waitFor(() => expect(authoring.syncLiveReport).toHaveBeenCalledTimes(2));
+  fireEvent.change(field,{target:{value:'Keep this text'}});
+  resolve({...retained,revision:5,outputs:[{...retained.outputs[0],output_id:'W2'}]});
+  await screen.findByText('Reload and discard edits…');
+  expect(screen.getByDisplayValue('Keep this text')).toBeTruthy();
 });

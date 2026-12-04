@@ -33,6 +33,42 @@ class ReportDelivery:
         self.authoring, self.workspace, self.receipts, self.files = authoring, workspace, receipts, files
         self._interim_checks = {}
 
+    def customer_target(self, state):
+        if not (state.live or {}).get('relative_path'):
+            return None
+        try:
+            snapshot = self.workspace.live_snapshot(state.project_id, state.live['relative_path'])
+            target = snapshot['items'][1]
+            if target['current']:
+                return dict(file_name=Path(target['target']).name, sha256=target['old_sha256'])
+        except (ValueError, LookupError, OSError, RuntimeError):
+            # Discovery must not block editing. Generation checks the destination again and reports failures.
+            logger.info('Customer destination unavailable for %s', state.project_id, exc_info=True)
+        return None
+
+    def retain_customer(self, state, record, content, request):
+        service = self.authoring
+        if not state.live.get('relative_path'):
+            raise ReportAuthoringConflict('Connect the current project report before generating a customer report.')
+        service.live.require_write(state)
+        snapshot = self.workspace.live_snapshot(state.project_id, state.live['relative_path'])
+        target = snapshot['items'][1]
+        path = Path(target['target'])
+        if request.get('replace_customer_sha256') != target['old_sha256']:
+            raise ReportAuthoringConflict('The customer file changed or already exists. Refresh and confirm replacement.')
+        record = {**record, 'artifact': {**record['artifact'], 'file_name': path.name},
+                  'issues': ['Review customer content and pages before delivery.']}
+        updated = replace(state, customer_outputs=(*state.customer_outputs, record))
+
+        def publish():
+            service.live.require_write(state)
+            self.workspace.revalidate(state.project_id, snapshot)
+            service.live.ensure_current(state)
+            service.live.files.publish(path, content, target['old_sha256'], Path(target['history_root']))
+            service.live.ensure_current(state)
+
+        return service.repository.save_with_file(updated, request['expected_revision'], publish)
+
     def _content_stamp(self, state, context, review):
         # Unused retained candidates do not revoke an otherwise unchanged content
         # review. Actual consumed sources are re-read separately before saving.
@@ -55,7 +91,7 @@ class ReportDelivery:
             for marker in markers:
                 if marker.casefold() in text:
                     issues.append({'code': 'content_incomplete', 'location': region['region_id'],
-                        'message': f"Replace the unfilled report placeholder '{marker}' in {region['kind']} ({region['region_id']}) before saving. Retained-content confirmation cannot waive it."})
+                        'message': f"Replace the unfilled report placeholder '{marker}' in {region['kind']} ({region['region_id']}) before delivery. Retained-content confirmation cannot waive it."})
         return issues
 
     @staticmethod
@@ -86,7 +122,7 @@ class ReportDelivery:
     def status(self, project_id):
         state, _ = self.authoring.state(project_id)
         if not state.outputs:
-            return {'can_save': False, 'issues': [{'code': 'working_copy_missing', 'message': 'Choose a report working copy first.'}],
+            return {'can_save': False, 'issues': [{'code': 'working_copy_missing', 'message': 'Create or select the project report first.'}],
                 'operation': None, 'preview_sha256': None}
         output = state.outputs[-1]
         customer = next((item for item in reversed(state.customer_outputs) if item['parent_output_id'] == output['output_id']), None)
@@ -98,7 +134,7 @@ class ReportDelivery:
         state, context = service._editable(project_id, request['expected_revision'])
         output = service._current_output(state, request['output_id'])
         if output['artifact']['sha256'] != request['output_sha256']:
-            raise ReportAuthoringConflict('The working report changed. Review this version again.')
+            raise ReportAuthoringConflict('The project report changed. Review this version again.')
         issues = []
         def issue(code, message):
             issues.append({'code': code, 'message': message})
@@ -107,9 +143,9 @@ class ReportDelivery:
         if service.read_information:
             information = service.read_information(project_id, context)
             if not information.basic_confirmed:
-                issue('basic_information_pending', 'Confirm Basic Information before saving this report to the project.')
+                issue('basic_information_pending', 'Confirm Basic Information before delivery.')
             if reviewed and reviewed['signature'] != information.signature:
-                issue('project_information_changed', 'Use Update project information to review the current project and Matrix before saving.')
+                issue('project_information_changed', 'Use Update project information to review the current project and Matrix before delivery.')
         service.assets.read(project_id, ReportSource(**output['artifact']))
         review = service.document_review.inspect(project_id, output['output_id'], state.revision)
         incomplete = self._incomplete_content(review)
@@ -124,7 +160,7 @@ class ReportDelivery:
         chapters = WordChapters().inspect(path)
         comparison = consistency.compare(state, output, path, information, scope, [c['number'] for c in chapters])
         if any(i['blocking'] or not i['reason'] for i in comparison['items']):
-            issue('report_consistency', 'Resolve report differences or explain equivalent wording before saving.')
+            issue('report_consistency', 'Resolve report differences or explain equivalent wording before delivery.')
         chapter_two = next((c for c in chapters if c['number'] == 2), {})
         conclusion = conclusion_status(service, state, context, output, chapter_two)
         if chapter_two and conclusion['status'] == 'unreviewed':
@@ -146,7 +182,7 @@ class ReportDelivery:
             issue('content_conflict', 'Resolve the reported content, photo or figure-reference conflicts.')
         if review['base_role'] == 'layout_reference':
             if not review['complete']:
-                issue('inherited_content', 'Confirm inherited regions against this project evidence before saving.')
+                issue('inherited_content', 'Check inherited content against the project evidence before delivery.')
         elif not incomplete and output.get('content_review', {}).get('content_sha256') != self._content_stamp(state, context, review):
             issue('content_review_required', 'Review the retained content of this exact project report.')
         if not self._visual(output):
@@ -156,9 +192,12 @@ class ReportDelivery:
         selected = request.get('customer_output_id')
         customer = next((item for item in state.customer_outputs if item['output_id'] == selected), None) if selected else None
         if selected and (not customer or customer['parent_output_id'] != output['output_id']):
-            issue('customer_parent_changed', 'Choose a customer copy derived from this Internal Report version.')
+            issue('customer_parent_changed', 'Use a customer report generated from this Internal Report version.')
+        if (customer and getattr(state, 'live', None) and not selection
+                and state.customer_outputs[-1]['output_id'] != selected):
+            issue('customer_superseded', 'Review the latest generated customer report before final delivery.')
         if not customer:
-            issue('customer_copy_required', 'Generate and check the matching customer review copy.')
+            issue('customer_copy_required', 'Generate and review the matching customer report.')
         else:
             service.assets.read(project_id, ReportSource(**customer['artifact']))
             audit = customer.get('audit') or {}
@@ -205,11 +244,24 @@ class ReportDelivery:
                 issue('source_unavailable', 'A report dependency is missing or superseded. Review its current source.')
         workspace = None
         if self.workspace is None:
-            issue('workspace_unavailable', 'The project save location is not configured.')
+            issue('workspace_unavailable', 'Set up the project folder before delivery.')
         else:
             try:
-                workspace = (self.workspace.interim_snapshot(project_id, scope['scope_id'], revision_id)
-                    if selection else self.workspace.snapshot(project_id))
+                live = getattr(state, 'live', None)
+                if live is not None and not live.get('relative_path'):
+                    issue('report_unbound', 'Connect the current project report before delivery.')
+                elif selection:
+                    workspace = self.workspace.interim_snapshot(project_id, scope['scope_id'], revision_id)
+                elif live:
+                    workspace = self.workspace.live_snapshot(project_id, live['relative_path'])
+                    for item, version in zip(workspace['items'], (output, customer)):
+                        renamed = (version and item['role'] == 'customer'
+                                   and Path(item['target']).name != version['artifact']['file_name'])
+                        if version and (renamed or item['old_sha256'] != version['artifact']['sha256']):
+                            issue('project_report_changed', f"The {item['role']} report is missing or changed. "
+                                  'Check the project files and review the latest reports.')
+                else:
+                    workspace = self.workspace.snapshot(project_id)
             except OSError:
                 logger.exception('Report delivery destination cannot be read for project %s', project_id)
                 issue('workspace_unavailable', 'The project report folder cannot be read. Check folder access and inspect again.')
@@ -256,8 +308,10 @@ class ReportDelivery:
             return None
         return {'files': [{'role': item['role'], 'file_name': Path(item['target']).name,
             **({'destination': item['target']} if show_destinations else {}),
-            'replaces_existing': bool(item['current']), 'archive_required': bool(item['current'])}
-            for item in snapshot['items']], 'notice': 'Existing reports are retained in History/Report. This is not formal release.'}
+            'replaces_existing': bool(item['current']) and not snapshot.get('live', False),
+            'archive_required': bool(item['current']) and not snapshot.get('live', False)}
+            for item in snapshot['items']], 'notice': ('Records the reviewed files without changing them. Submit for approval separately.'
+                if snapshot.get('live') else 'Existing reports are retained in History/Report. This is not formal release.')}
 
     @staticmethod
     def _public_receipt(record):
@@ -271,7 +325,7 @@ class ReportDelivery:
             'items': [{'role': item['role'], 'file_name': Path(item['target']).name, 'sha256': item['sha256'], 'status': item['status']} for item in record['items']]}
 
     def _history_entries(self, project_id):
-        self.authoring.project_context(project_id)
+        state, _ = self.authoring.state(project_id)
         receipts = {r['operation_id']: r for r in self.receipts.records(project_id)} if self.receipts else {}
         entries = {}
         for projection in self.authoring.repository.completed_deliveries(project_id):
@@ -281,28 +335,49 @@ class ReportDelivery:
             entries[entry['operation_id']] = entry
         for operation, record in receipts.items():
             if record['status'] == 'completed':
+                # An interrupted SQLite commit can leave a verification receipt without a delivery.
+                if record['context'].get('verify_only') and operation not in entries:
+                    continue
                 entry = self._public_receipt(record)
                 if entries.get(operation, {}).get('saved_at'):
                     entry['saved_at'] = entries[operation]['saved_at']
                 entries[operation] = entry
             else:
                 entries.pop(operation, None)
-        return {key: item for key, item in entries.items()
+        return state, {key: item for key, item in entries.items()
                 if {f['role'] for f in item['items']} == {'internal', 'customer'}}, receipts
 
-    def _issued_path(self, project_id, entry, role, receipt, inventory):
+    def _issued_path(self, state, entry, role, receipt, inventory):
+        # Live files change in place. Their reviewed bytes are immutable assets already
+        # retained by the exact delivery output ID, even after the project file advances.
+        project_id = state.project_id
+        if getattr(state, 'live', None) is not None:
+            output_id = entry['output_id' if role == 'internal' else 'customer_output_id']
+            outputs = state.outputs if role == 'internal' else state.customer_outputs
+            output = next((item for item in outputs if item['output_id'] == output_id), None)
+            issued = next(item for item in entry['items'] if item['role'] == role)
+            if output and output['artifact']['sha256'] == issued['sha256']:
+                artifact = ReportSource(**output['artifact'])
+                try:
+                    self.authoring.assets.read(project_id, artifact)
+                except (ValueError, OSError):
+                    logger.warning('Checking project history for unavailable reviewed asset %s', output_id)
+                else:
+                    return self.authoring.assets.path(project_id, artifact), issued['file_name']
         if self.workspace is None:
             raise ReportAuthoringConflict('The project folder is not registered.')
         if receipt:
             original = next(item for item in receipt['items'] if item['role'] == role)
-            return self.workspace.issued_file(project_id, receipt, original)
+            path = self.workspace.issued_file(project_id, receipt, original)
+            return path, path.name
         if not inventory:
             raise ReportAuthoringConflict('The local delivery journal and a verified portable inventory are unavailable.')
         item = next(item for item in entry['items'] if item['role'] == role)
-        return self.workspace.restored_file(project_id, entry, item, inventory)
+        path = self.workspace.restored_file(project_id, entry, item, inventory)
+        return path, path.name
 
     def history(self, project_id):
-        entries, receipts = self._history_entries(project_id)
+        state, entries, receipts = self._history_entries(project_id)
         inventory = {}
         if self.workspace and any(key not in receipts for key in entries):
             try:
@@ -312,8 +387,8 @@ class ReportDelivery:
         for key, entry in entries.items():
             for item in entry['items']:
                 try:
-                    path = self._issued_path(project_id, entry, item['role'], receipts.get(key), inventory)
-                    item.update(file_name=path.name, download_url=
+                    _, name = self._issued_path(state, entry, item['role'], receipts.get(key), inventory)
+                    item.update(file_name=name, download_url=
                         f"/api/projects/{quote(project_id, safe='')}/report-workspace/authoring/delivery/history/{key}/{item['role']}")
                 except (LookupError, OSError, ValueError, RuntimeError):
                     item['status'] = 'missing_or_changed'
@@ -321,14 +396,14 @@ class ReportDelivery:
         return sorted(entries.values(), key=lambda entry: (entry.get('saved_at') or '', entry['operation_id']), reverse=True)
 
     def history_file(self, project_id, operation_id, role):
-        entries, receipts = self._history_entries(project_id)
+        state, entries, receipts = self._history_entries(project_id)
         if operation_id not in entries:
             raise LookupError('This reviewed report pair has not finished saving.')
         entry = entries[operation_id]
         item = next(item for item in entry['items'] if item['role'] == role)
         receipt = receipts.get(operation_id)
         inventory = self.workspace.portable_inventory(project_id) if not receipt and self.workspace else {}
-        path = self._issued_path(project_id, entry, role, receipt, inventory)
+        path, _ = self._issued_path(state, entry, role, receipt, inventory)
         data = path.read_bytes()
         if sha256(data).hexdigest() != item['sha256']:
             raise ReportAuthoringConflict('The saved Word file changed while being read.')
@@ -349,6 +424,25 @@ class ReportDelivery:
         record = {'review_sha256': review['review_sha256'], 'confirmed_by': request['confirmed_by'],
             'confirmed_at': service._now(), 'notes': request['notes'], 'content_sha256': self._content_stamp(state, context, review)}
         return service.document_review._save_output(state, output, content_review=record)
+
+    def _record_live(self, state, record):
+        service = self.authoring
+        approved = record['context']
+        projection = self._public_receipt(record)
+        for item in projection['items']:
+            item['status'] = 'unchanged'
+        projection.update(status='completed', intent_sha256=record['intent_sha256'],
+                          confirmed_by=approved['confirmed_by'], formal_release=False,
+                          preview_sha256=approved['preview_sha256'])
+
+        def verify():
+            service.live.require_write(state)
+            current = self.workspace.live_snapshot(state.project_id, state.live['relative_path'])
+            if current != approved['workspace']:
+                raise ReportAuthoringConflict('The project files changed during review. Check the current reports again.')
+            self.receipts.record_existing(record, self.files)
+
+        return service.repository.save_with_file(replace(state, delivery=projection), state.revision, verify)
 
     def save(self, project_id, request):
         service = self.authoring
@@ -378,6 +472,9 @@ class ReportDelivery:
                 self.workspace.revalidate(project_id, approved['workspace'])
                 record = self.receipts.begin(project_id, operation_id, stored['context'], stored['items'])
             if record['status'] == 'completed':
+                if (record['context'].get('verify_only')
+                        and (state.delivery or {}).get('operation_id') != operation_id):
+                    raise ReportAuthoringConflict('This review is no longer current. Check the latest project reports.')
                 for item in record['items']:
                     self.workspace.issued_file(project_id, record, item)
                 return state
@@ -392,8 +489,10 @@ class ReportDelivery:
         else:
             current = self.preview(project_id, request)
             if request['preview_sha256'] != current['preview_sha256'] or not current['can_save']:
-                raise ReportAuthoringConflict('Delivery checks or target reports changed. Inspect the current save preview.')
+                raise ReportAuthoringConflict('The reports or delivery checks changed. Review the latest delivery details.')
             state, _ = service._editable(project_id, request['expected_revision'])
+            if getattr(state, 'live', None) is not None:
+                service.live.require_write(state)
             operation_id = uuid4().hex
             customer = next(item for item in state.customer_outputs if item['output_id'] == request['customer_output_id'])
             outputs = {'internal': state.outputs[-1], 'customer': customer}
@@ -410,6 +509,9 @@ class ReportDelivery:
                 approved['request']['delivery_scope'] = request['delivery_scope']
                 if Path(current['_workspace']['interim_folder']).exists():
                     raise ReportAuthoringConflict('This Interim revision directory already exists. Inspect it before saving.')
+            if current['_workspace'].get('live'):
+                approved['verify_only'] = True
+                return self._record_live(state, self.receipts.prepare(project_id, operation_id, approved, items))
             record = self.receipts.prepare(project_id, operation_id, approved, items)
             state = service.repository.save_durable(replace(state, delivery={**self._public_receipt(record),
                 'intent_sha256': record['intent_sha256'], 'approved_intent': record}), state.revision)

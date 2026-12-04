@@ -103,7 +103,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   </>;
   const retry = <button type="button" className="report-editor-link" disabled={disabled || busy}
     onClick={() => { if (!editingReasons || window.confirm('Refresh checks and discard unrecorded reasons?')) setRefresh(value => value+1); }}>
-    Refresh save checks</button>;
+    Refresh delivery checks</button>;
   if (consistencyOnly) return <section className="report-delivery" aria-label="Check chapter consistency">
     {picker}
     {preview?.issues.filter(issue => issue.code === 'conclusion_scope_changed').map(issue =>
@@ -116,7 +116,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   </section>;
   const saved = operation?.status === 'completed' && preview?.operation_matches_current;
   if (saved && (!scope || newRevisionOf !== operation.operation_id)) return <section className="report-delivery" aria-label="Saved reports">
-    <h3>Saved to the project folder</h3><p role="status">Selected report pair saved — not formally issued.</p>
+    <h3>Delivery recorded</h3><p role="status">The reviewed pair is recorded. Approval submission and issue are separate steps.</p>
     <ul>{operation.items.map(item => <li key={item.role}>{item.file_name}</li>)}</ul>
     {scope && <button type="button" disabled={busy || disabled}
       onClick={() => setNewRevisionOf(operation.operation_id)}>Prepare next Interim revision</button>}
@@ -124,13 +124,13 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   </section>;
   const ready = !!(preview?.can_save && customer && preview.preview_sha256 && !editingReasons
     && !review?.items.some(item => item.blocking || !item.reason?.trim()));
-  return <section className="report-delivery" aria-label="Review and save reports">
-    <h3>{ready ? 'Save reviewed reports' : 'Checks before saving'}</h3>
+  return <section className="report-delivery" aria-label="Prepare delivery">
+    <h3>{ready ? 'Complete delivery' : 'Delivery checks'}</h3>
     {picker}
     {preview?.outside_pending?.length ? <details><summary>{preview.outside_pending.length} outstanding steps outside this scope</summary><ul>{preview.outside_pending.map(step =>
       <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul></details> : null}
     {!preview && !error && (!scope || scope.steps.length > 0) && <p role="status">Checking the current report pair…</p>}
-    {preview?.issues.length ? <ul aria-label="Required before saving">{preview.issues.map((issue, index) =>
+    {preview?.issues.length ? <ul aria-label="Required before delivery">{preview.issues.map((issue, index) =>
       <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : ready && <p role="status">Delivery checks passed for the selected pair.</p>}
     {consistency}
     <ReportIssueActions issues={preview?.issues || []} onOpenSection={onOpenSection} disabled={disabled || busy} />
@@ -147,10 +147,10 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     {customer && preview?.issues.some(issue => issue.code === 'customer_visual_required') &&
       <details><summary>Review customer copy pages</summary><ReportVisualPreview projectId={projectId} state={state} outputId={customer.output_id}
         disabled={disabled || busy} beginOperation={beginOperation} onChanged={onChanged} /></details>}
-    {preview && operation?.status === 'completed' && <p>An earlier report version was saved; current delivery checks are separate.</p>}
-    {ready && <button ref={saveButton} className="primary-action" type="button" disabled={disabled || busy} onClick={() => setConfirming(true)}>Save reviewed reports to project folder</button>}
+    {preview && operation?.status === 'completed' && <p>Earlier delivery records remain available. Check the current versions before delivery.</p>}
+    {ready && <button ref={saveButton} className="primary-action" type="button" disabled={disabled || busy} onClick={() => setConfirming(true)}>Complete delivery</button>}
     {(error || preview && !ready) && retry}
-    {confirming && ready && preview && <div className="report-workspace-dialog-backdrop"><div ref={dialog} className="report-workspace-dialog" role="dialog" aria-modal="true" aria-label="Confirm saving reviewed reports"
+    {confirming && ready && preview && <div className="report-workspace-dialog-backdrop"><div ref={dialog} className="report-workspace-dialog" role="dialog" aria-modal="true" aria-label="Confirm delivery"
       onKeyDown={event => {
         if (event.key === 'Escape' && !busy) { event.preventDefault(); cancelSave(); }
         if (event.key !== 'Tab') return;
@@ -160,15 +160,15 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
         else if (event.shiftKey && document.activeElement === first && last) { event.preventDefault(); last.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }}>
-      <h4>Save these reports to the project folder?</h4>
+      <h4>Complete delivery for this pair?</h4>
       {preview.scope && <p>{scope ? 'New Interim revision' : 'Current Final report'} {preview.revision_id} · Matrix {preview.scope.matrix_id} · {preview.scope.steps.length} steps</p>}
       {scope && <ul>{preview.scope?.steps.map(step => <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul>}
       <ul>{preview.workspace?.files.map(file => <li key={file.role}>{file.destination || file.file_name}
-        {file.archive_required ? ' — existing report will move to History/Report' : ' — new file'}</li>)}</ul>
-      <p>Both documents will be saved as reviewed copies. Formal issue is a separate step.</p>
+        {scope && ' · Interim report'}</li>)}</ul>
+      <p>{scope ? 'A separate interim pair will be saved for the selected steps.' : 'The current internal and customer reports will be checked and recorded together.'} This does not submit or approve the report.</p>
       <button type="button" disabled={busy} onClick={cancelSave}>Cancel</button>
       <button type="button" disabled={disabled || busy || !customer || !preview.preview_sha256} onClick={() => void run(() => saveReviewedReports(projectId,
-        { ...identity, ...(scope ? { delivery_scope: scope } : {}), customer_output_id: customer!.output_id, preview_sha256: preview.preview_sha256!, confirmed_by: 'Lab User' }))}>Confirm save</button>
+        { ...identity, ...(scope ? { delivery_scope: scope } : {}), customer_output_id: customer!.output_id, preview_sha256: preview.preview_sha256!, confirmed_by: 'Lab User' }))}>Confirm delivery</button>
     </div></div>}
     {busy && <p role="status">Saving report review…</p>}{error && <p role="alert">{error}</p>}
     {preview && !busy && children}

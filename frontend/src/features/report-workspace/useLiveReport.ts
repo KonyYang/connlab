@@ -1,0 +1,108 @@
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {getLiveStatus, syncLiveReport, type ReportAuthoringState} from '../../api/reportAuthoring';
+
+type Notice = {message:string; syncFailed?:boolean};
+const changed = 'The project report changed. Your edits are still here. Export or copy them before reloading Word content.';
+
+// StrictMode may remount while discovery still holds the project lock.
+const inFlight = new Map<string,Promise<ReportAuthoringState>>();
+function syncOnce(projectId:string) {
+  const pending=inFlight.get(projectId);
+  if (pending) return pending;
+  const request=syncLiveReport(projectId).finally(() => inFlight.delete(projectId));
+  inFlight.set(projectId,request);
+  return request;
+}
+
+// Never install an asynchronous snapshot over a newer save or an edit begun during the read.
+export function useLiveReport(projectId:string, busy:boolean, dirty:boolean) {
+  const [state,setState] = useState<ReportAuthoringState | null>(null);
+  const [notice,setNotice] = useState<Notice>();
+  const [advisory,setAdvisory] = useState<string>();
+  const [loading,setLoading] = useState(true);
+  const [reset,setReset] = useState(0);
+  const current = useRef({busy,dirty,request:0,epoch:0,revision:-1,active:false,pending:false,live:undefined as ReportAuthoringState["live"]});
+  const guard = current.current;
+  guard.busy = busy;
+  guard.dirty = dirty;
+
+  const accept = useCallback((next:ReportAuthoringState) => {
+    if (!guard.active || next.project_id !== projectId || next.revision < guard.revision) return;
+    guard.epoch++;
+    guard.revision = next.revision;
+    guard.live = next.live;
+    setAdvisory(undefined);
+    setState(next);
+    setNotice(undefined);
+  },[guard,projectId]);
+
+  const check = useCallback(async (mode:'entry'|'focus'|'poll'|'reload') => {
+    const explicit = mode === 'reload';
+    if (!guard.active || (mode !== 'entry' && !explicit && guard.busy) || (guard.pending && !explicit)) return;
+    if (explicit && guard.dirty && !window.confirm('Discard unsaved changes and load the latest project report?')) return;
+    const epoch = guard.epoch;
+    const request = ++guard.request;
+    const valid = () => guard.active && request === guard.request && epoch === guard.epoch && (mode === 'entry' || explicit || !guard.busy);
+    guard.pending = true;
+    if (explicit) setLoading(true);
+    let syncing = false;
+    try {
+      if (mode === 'poll' || mode === 'focus') {
+        const status = await getLiveStatus(projectId);
+        if (!valid()) return;
+        const different = status.revision !== guard.revision || status.status === 'changed'
+          || status.status !== guard.live?.status
+          || (status.protected !== undefined && status.protected !== guard.live?.protected)
+          || (status.file_name !== undefined && status.file_name !== guard.live?.file_name);
+        if (status.status === 'current') setAdvisory(status.message);
+        if (guard.dirty) {
+          if (different) setNotice({message:status.status === 'changed' ? changed : status.message || changed});
+          else if (status.status === 'blocked') setNotice({message:status.message});
+          else setNotice(undefined);
+          return;
+        }
+        if (mode === 'poll' && !different && (status.status === 'current' || status.message === guard.live?.message)) {
+          setNotice(undefined);
+          return;
+        }
+      }
+      syncing = true;
+      const next = await syncOnce(projectId);
+      if (!valid()) return;
+      if (!next.live || next.project_id !== projectId) throw new Error('Unable to verify the current report. Retry after checking the project folder.');
+      if (guard.dirty && (!explicit || ['blocked','changed'].includes(next.live.status))) {
+        if (next.revision === guard.revision && next.live.status === 'current' && !next.live.protected) {
+          setAdvisory(next.live.message);
+          return;
+        }
+        setNotice({message:next.live.message || changed});
+        return;
+      }
+      if (explicit && guard.dirty) setReset(value => value+1);
+      accept(next);
+    } catch (cause) {
+      if (valid()) setNotice({message:cause instanceof Error ? cause.message : 'Unable to check the report. Check the project folder and retry.',syncFailed:syncing});
+    } finally {
+      if (request === guard.request) {
+        if (mode === 'entry' || explicit) setLoading(false);
+        guard.pending = false;
+      }
+    }
+  },[accept,guard,projectId]);
+
+  useEffect(() => {
+    guard.active = true;
+    void check('entry');
+    const focus = () => { if (!document.hidden) void check('focus'); };
+    const timer = window.setInterval(() => { if (!document.hidden && guard.revision >= 0) void check('poll'); },5000);
+    window.addEventListener('focus',focus);
+    document.addEventListener('visibilitychange',focus);
+    return () => {
+      guard.active = false; guard.epoch++; guard.pending = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus',focus);
+      document.removeEventListener('visibilitychange',focus);
+    };
+  },[check,guard]);
+  return {state,notice,advisory,loading,reset,accept,reload:() => void check('reload')};
+}

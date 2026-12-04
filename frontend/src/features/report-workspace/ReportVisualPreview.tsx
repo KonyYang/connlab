@@ -34,8 +34,8 @@ export function ReportVisualPreview({ projectId, state, disabled, beginOperation
   if (!output?.artifact) return null;
   const identity = { expected_revision: state.revision, output_id: output.output_id, output_sha256: output.artifact.sha256 };
   return <section className="report-visual-preview" aria-label={isCustomer ? 'Customer Word visual preview' : 'Word visual preview'}><h5>{isCustomer ? 'Customer Word visual layout' : 'Word visual layout'}</h5>
-    <p>Microsoft Word renders an isolated read-only working copy on the server. Macros and automatic external-link updates are disabled. Original files remain unchanged.</p>
-    {!preview ? <button type="button" disabled={disabled || busy} onClick={() => void run(() => createReportVisualPreview(projectId, identity))}>Render this working copy with Word</button>
+    <p>Microsoft Word renders the selected report version for page review. Macros and automatic external-link updates are disabled. Original files remain unchanged.</p>
+    {!preview ? <button type="button" disabled={disabled || busy} onClick={() => void run(() => createReportVisualPreview(projectId, identity))}>Render report pages with Word</button>
       : <><p>{preview.page_count} pages · {preview.status} · exact file {preview.output_sha256.slice(0, 12)}</p>
         <button type="button" disabled={disabled || busy} onClick={() => void run(() => downloadReportArtifact(reportVisualPreviewUrl(projectId, output.output_id)))}>Open retained PDF — no re-render</button>
         <p>{preview.affected_pages_reason}</p>

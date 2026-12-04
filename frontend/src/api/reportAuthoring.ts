@@ -36,7 +36,16 @@ export type ReportAuthoringOutput = {
   };
 };
 export type ReportMatrixStep = { group_id: string; row_id: string; group_label: string; test_item: string; step_token: string };
+export type LiveVersion = {output_id:string;created_at:string;reason:string;sha256:string};
+export type LiveReport = {
+  status:'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
+  message:string; file_name:string; protected:boolean; versions:LiveVersion[]; legacy_purpose:string;
+  busy?:boolean; can_restore_missing?:boolean;
+  legacy_source?:{file_name:string;source_sha256:string;source_mode:string}|null;
+  customer_target?:{file_name:string;sha256:string}|null;
+};
 export type ReportAuthoringState = {
+  live?: LiveReport;
   project_id: string; revision: number; sources: ReportSource[]; mappings: ReportMapping[];
   base_source_id: string | null; outputs: ReportAuthoringOutput[];
   context: { dl_number: string; matrix_id: string; steps: ReportMatrixStep[] };
@@ -117,6 +126,16 @@ export const applyReportPreparation = (projectId: string, request: ReportPrepara
 });
 
 
+export const syncLiveReport = (projectId:string) =>
+  requestJson<ReportAuthoringState>(base(projectId) + '/live/sync', {method:'POST',body:'{}'});
+export const getLiveStatus = (projectId:string) =>
+  requestJson<{revision:number;status:string;message:string;busy?:boolean;protected?:boolean;file_name?:string}>(base(projectId) + '/live/status');
+export type LiveAction = 'backup'|'restore'|'preview'|'folder'|'migrate';
+export const liveReportAction = (projectId:string, action:LiveAction, revision:number, outputId?:string) =>
+  requestJson<ReportAuthoringState>(base(projectId) + '/live/' + action, {
+    method:'POST',body:JSON.stringify({expected_revision:revision,output_id:outputId}),
+  });
+
 export const getReportAuthoring = (projectId: string) => requestJson<ReportAuthoringState>(base(projectId));
 export function uploadReportSource(projectId: string, file: File, role: ReportSourceRole, revision: number) {
   const body = new FormData(); body.set("file", file); body.set("role", role); body.set("expected_revision", String(revision));
@@ -124,8 +143,8 @@ export function uploadReportSource(projectId: string, file: File, role: ReportSo
 }
 export const saveReportMapping = (projectId: string, mapping: ReportMappingInput) =>
   requestJson<ReportAuthoringState>(base(projectId) + "/mappings", { method: "POST", body: JSON.stringify(mapping) });
-export const selectReportBase = (projectId: string, sourceId: string, revision: number) =>
-  requestJson<ReportAuthoringState>(base(projectId) + "/base", { method: "POST", body: JSON.stringify({ source_id: sourceId, expected_revision: revision }) });
+export const selectReportBase = (projectId: string, sourceId: string, revision: number, confirmReplace?: boolean) =>
+  requestJson<ReportAuthoringState>(base(projectId) + "/base", { method: "POST", body: JSON.stringify({ source_id: sourceId, expected_revision: revision, confirm_replace:confirmReplace }) });
 export const downloadReportArtifact = (url: string) => requestBlobResponse(url);
 export const openReportOutput = (projectId: string, outputId: string) =>
   requestJson<{ status: 'opened' }>(base(projectId) + `/outputs/${encodeURIComponent(outputId)}/open`, { method: 'POST' });
@@ -309,7 +328,7 @@ export const applyReportPhotos = (projectId: string, request: { expected_revisio
 export type CustomerReportIssue = { code: string; location: string; message: string; sha256: string | null };
 export type CustomerReportOutput = ReportAuthoringOutput & { review_notices?: string[]; audit?: { passed: boolean; issues: CustomerReportIssue[];
   sensitive_terms: string[]; forbidden_project_ids: string[]; reviewed_parts: Record<string, string>; disclosure_scope_confirmed: boolean; content_review_sha256?: string | null } };
-export const generateCustomerReviewCopy = (projectId: string, request: { expected_revision: number; output_id: string;
+export const generateCustomerReviewCopy = (projectId: string, request: { replace_customer_sha256?:string; expected_revision: number; output_id: string;
   output_sha256: string; temperature_result_ids: string[]; customer_decisions?: Record<string, string> }) => requestJson<ReportAuthoringState>(base(projectId) + '/customer/generate', { method: 'POST', body: JSON.stringify(request) });
 export const checkCustomerReviewCopy = (projectId: string, request: { expected_revision: number; output_id: string;
   output_sha256: string; sensitive_terms: string[]; forbidden_project_ids: string[]; reviewed_parts: Record<string, string>;

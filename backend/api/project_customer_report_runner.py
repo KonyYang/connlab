@@ -10,6 +10,7 @@ from backend.infrastructure.files.report_publication_gateway import ReportPublic
 from backend.infrastructure.office.customer_report_document_gateway import CustomerReportDocumentGateway
 from backend.infrastructure.office.customer_report_subprocess_runner import CustomerReportSubprocessRunner
 from backend.infrastructure.storage.models import ProjectModel
+from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
 from backend.application.project_file_generation_guard import require_project_file_generation_clear
 from backend.infrastructure.files.project_file_generation_journal import ProjectFileGenerationJournal
 
@@ -41,6 +42,9 @@ class ProjectCustomerReportRunner:
             if state and state["status"] in {"queued", "running"}:
                 raise ValueError("Project folder generation is pending or running. Retry after it finishes.")
             with self._sessions() as session:
+                # A queued legacy job can outlive the switch to the connected project Word.
+                if ReportAuthoringRepository(session).get(project_id).live is not None:
+                    raise ValueError('This project now uses Report Workbench. Generate the customer report there.')
                 project = session.get(ProjectModel, project_id, populate_existing=True)
                 if project is None or project.registry_state != "active":
                     raise ValueError("Project is unavailable or read-only. Restore it before generating a report.")

@@ -42,7 +42,7 @@ export function ReportFactUpdates({ projectId, state, disabled, onChanged, begin
       <p>Only these exact text fragments change. Fixed wording and unrelated report parts remain.</p>
       <ul>{preview.changes.map(change => <li key={change.old}>{change.old} → {change.new} ({change.occurrences} occurrences)</li>)}</ul>
       {!preview.changes.length && <p>These unchanged confirmed mappings are already applied. No new report version is needed.</p>}
-      <button type="button" disabled={disabled || busy || !preview.changes.length} onClick={() => void perform(true)}>Apply to a new working copy</button>
+      <button type="button" disabled={disabled || busy || !preview.changes.length} onClick={() => void perform(true)}>Update report</button>
       <button type="button" disabled={busy} onClick={() => setPreview(null)}>Cancel</button>
     </div>}
   </section>;

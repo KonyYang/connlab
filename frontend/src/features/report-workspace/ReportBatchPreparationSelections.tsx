@@ -47,7 +47,7 @@ export function ReportBatchPreparationSelections({ state, mappingIds, onMappings
 }) {
   const facts = state.mappings.filter(mapping => mapping.status === 'confirmed' && mapping.report_text && ['identity', 'specification'].includes(mapping.kind));
   const photos = state.sources.filter(source => source.role === 'photo');
-  return <fieldset disabled={disabled} className="report-batch-selection"><legend>Select updates for one working copy</legend>
+  return <fieldset disabled={disabled} className="report-batch-selection"><legend>Select report updates</legend>
     <p>Only selected, confirmed facts and source-backed results are used. Outcomes stay as recorded; pending never becomes Pass.</p>
     <fieldset className="report-batch-result"><legend>Existing LLCR dataset</legend>
       {llcr.dataset ? <>

@@ -73,15 +73,15 @@ export function ReportCustomerCopy(props: Props) {
   </>;
   if (!customer) return <div>
     {earlyReview}
-    <p>Generate a customer report from the current working copy before saving it to the project.</p>
+    <p>Choose Generate customer report in Report delivery to prepare the customer file for review.</p>
     {previous && <button className="report-editor-link" type="button" disabled={disabled || busy}
       onClick={() => download(previous)}>Download previous customer copy</button>}
     {error && <p role="alert">{error}</p>}
   </div>;
-  return <section className="report-customer-copy" aria-label="Customer report review copy">
+  return <section className="report-customer-copy" aria-label="Customer report review">
       <header className="report-customer-copy-header">
         <strong>{customer.file_name}</strong>
-        <button className="report-editor-link" type="button" disabled={disabled || busy} onClick={() => download(customer)}>Download customer review copy</button>
+        <button className="report-editor-link" type="button" disabled={disabled || busy} onClick={() => download(customer)}>Export customer report</button>
       </header>
       {checked && !editingReview ?
         <ReportDelivery {...props} disabled={disabled || busy}>

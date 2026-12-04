@@ -17,7 +17,7 @@ it('opens exactly the selected evidence, keeping suffix and distinguishing evide
   render(<StepReportEvidence projectId="P1" step={step} />);
   expect(await screen.findByText('Confirm hold duration.')).toBeTruthy();
   expect(screen.queryByText('Other step only.')).toBeNull();
-  expect(screen.getByText('Not used in the current working copy')).toBeTruthy();
+  expect(screen.getByText('Not used in the current report')).toBeTruthy();
   const target = new URL((screen.getByRole('link') as HTMLAnchorElement).href);
   expect(target.pathname).toBe('/projects/P1/report-workspace');
   expect(readStepLink('P1', target.search)).toEqual(step);
@@ -40,7 +40,7 @@ it('ignores a late read from a previous project and displays the exact source at
   const report = {project_id:'P1', revision:1, context:{matrix_id:'M1'}, sources:[{source_id:'s',file_name:'Retention.csv'}],
     results:[{result_id:'held',source_id:'s',data:{sheet_name:'Readings'}}]} as ReportAuthoringState;
   view.rerender(<StepReportEvidence projectId="P1" step={step} report={report} />);
-  expect(await screen.findByText('Retention.csv / Readings — used in working copy')).toBeTruthy();
+  expect(await screen.findByText('Retention.csv / Readings — used in report')).toBeTruthy();
   await act(async () => finish({...coverage,matrix_id:'old'}));
   expect(screen.getByText('Ab / 2(a): Retention')).toBeTruthy();
   expect(screen.queryByRole('link')).toBeNull();

@@ -83,12 +83,12 @@ it('previews selected updates and consumes the durable plan once without changin
   expect(await screen.findByText('Update retention result and Appendix C.')).toBeTruthy();
   expect(screen.getByText('Other results remain unchanged.')).toBeTruthy();
   fireEvent.click(screen.getByLabelText('I checked this batch preview; unresolved items remain pending'));
-  fireEvent.click(screen.getByRole('button', { name: 'Generate one working copy' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Apply batch to report' }));
   await waitFor(() => expect(batchApi.applyReportAssembly).toHaveBeenCalledWith('P1', {
     expected_revision: 8, plan_id: 'plan1', preview_sha256: 'p'.repeat(64),
   }));
   expect(batchApi.applyReportAssembly).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole('button', { name: 'Generate one working copy' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Apply batch to report' })).toBeNull();
 });
 
 it('restores a persisted preview after reopening and refuses a plan for a different working copy', () => {
@@ -96,9 +96,9 @@ it('restores a persisted preview after reopening and refuses a plan for a differ
     output_sha256: 'old', status: 'prepared', can_apply: true, changes: [{ kind: 'result', label: 'Saved update' }], issues: [], omitted: [],
     request: { expected_revision: 6, output_id: 'previous-output', output_sha256: 'old', mapping_ids: [], results: [], assignments: [] } };
   render(<Host initial={{ ...state, assembly_plan: plan }} />);
-  expect(screen.getByText(/Preview no longer matches the selected working copy/)).toBeTruthy();
+  expect(screen.getByText(/Preview no longer matches the selected report/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Edit result and appendix locations' }).matches(':disabled')).toBe(true);
-  expect(screen.getByRole('button', { name: 'Generate one working copy' }).matches(':disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: 'Apply batch to report' }).matches(':disabled')).toBe(true);
 });
 
 it('does not apply a late inspection to a switched project', async () => {
@@ -152,8 +152,8 @@ it('restores a completed batch as evidence, without offering a duplicate generat
     base_output_id: 'old', output_sha256: 'old-sha', applied_output_id: 'out1', changes: [], issues: [], omitted: [],
     request: { output_id: 'old', output_sha256: 'old-sha', mapping_ids: [], results: [], assignments: [] } };
   render(<Host initial={{ ...state, assembly_plan: plan }} />);
-  expect(screen.getByText(/This batch already produced a working copy/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Generate one working copy' })).toBeNull();
+  expect(screen.getByText(/This batch has been applied/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Apply batch to report' })).toBeNull();
   expect(batchApi.applyReportAssembly).not.toHaveBeenCalled();
 });
 
@@ -196,7 +196,7 @@ it('trusts a valid dependency-checked plan after unrelated source retention, rat
     request: { output_id: 'out1', output_sha256: 'a'.repeat(64), mapping_ids: [], results: [{ result_id: 'force1' }], assignments: [] } };
   render(<Host initial={{ ...state, assembly_plan: plan }} />);
   fireEvent.click(screen.getByLabelText('I checked this batch preview; unresolved items remain pending'));
-  expect(screen.getByRole('button', { name: 'Generate one working copy' }).matches(':disabled')).toBe(false);
+  expect(screen.getByRole('button', { name: 'Apply batch to report' }).matches(':disabled')).toBe(false);
 });
 
 const llcrDataset = { dataset_id: 'llcr-1', revision: 4, source_file_name: 'LLCR measurements.xlsx', source_sha256: 'l'.repeat(64), entries: [
@@ -239,7 +239,7 @@ it('shows saved LLCR old-to-new values and shared Appendix A action, and obeys b
   expect(within(preview).getByText('New value: 0.6 mΩ')).toBeTruthy();
   expect(within(preview).getByText('Comment: —')).toBeTruthy();
   expect(screen.getByText('Appendix A: update — 1 summary rows. No measurement recalculation.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Generate one working copy' }).matches(':disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: 'Apply batch to report' }).matches(':disabled')).toBe(true);
   expect(batchApi.applyReportAssembly).not.toHaveBeenCalled();
 });
 
@@ -312,7 +312,7 @@ it('reopens a blocked automatic preview for explicit existing-target correction 
   expect(screen.getByLabelText('Appendix destination')).toHaveProperty('value', '');
   fireEvent.change(screen.getByLabelText('Appendix destination'), { target: { value: '7' } });
   expect(screen.getByLabelText('I checked this batch preview; unresolved items remain pending').matches(':disabled')).toBe(true);
-  expect(screen.getByRole('button', { name: 'Generate one working copy' }).matches(':disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: 'Apply batch to report' }).matches(':disabled')).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Preview selected updates' }));
   await waitFor(() => expect(batchApi.previewReportAssembly).toHaveBeenCalledWith('P1', { ...existingPlan().request, expected_revision: 8 }));
   expect(batchApi.applyReportAssembly).not.toHaveBeenCalled();
@@ -326,7 +326,7 @@ it('restores saved locations by exact candidate coordinates and refuses to subst
   expect(await screen.findByLabelText('Include Group Ab / 2 / mechanical')).toHaveProperty('checked', true);
   expect(screen.getByLabelText('Appendix destination')).toHaveProperty('value', '');
   expect(screen.getByRole('button', { name: 'Preview selected updates' }).matches(':disabled')).toBe(true);
-  expect(screen.getByRole('button', { name: 'Generate one working copy' }).matches(':disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: 'Apply batch to report' }).matches(':disabled')).toBe(true);
   expect(batchApi.applyReportAssembly).not.toHaveBeenCalled();
 });
 
@@ -343,7 +343,7 @@ it('restores the exact result row after candidate reordering and preserves the o
   expect(screen.getByLabelText('Appendix destination')).toHaveProperty('value', '7');
   expect(screen.getByLabelText('Include current LLCR dataset')).toHaveProperty('checked', true);
   expect(screen.getByLabelText('Renumber supported photo captions and exact references in visible order')).toHaveProperty('checked', true);
-  expect(screen.getByRole('button', { name: 'Generate one working copy' }).matches(':disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: 'Apply batch to report' }).matches(':disabled')).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Preview selected updates' }));
   await waitFor(() => expect(batchApi.previewReportAssembly).toHaveBeenCalledWith('P1', { ...plan.request, expected_revision: 8 }));
 });

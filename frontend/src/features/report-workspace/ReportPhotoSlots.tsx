@@ -54,7 +54,7 @@ export function ReportPhotoSlots({ projectId, state, disabled, onChanged, beginO
   return <section aria-label="Approved report photo slots"><h4>Replace photos in approved slots</h4>
     <fieldset disabled={busy || disabled}><button type="button" onClick={() => void inspect()}>Inspect photo slots</button>
       {slots && <>
-        {slots.slots.length === 0 && <p>This working copy has no approved photo slots.</p>}
+        {slots.slots.length === 0 && <p>This report has no approved photo slots.</p>}
         {slots.slots.length > 0 && !state.sources.some(item => item.role === 'photo') && onChooseSources &&
           <button type="button" onClick={onChooseSources}>Add a replacement photo in Sources and decisions</button>}
         <label>Approved photo slot <select value={slotId} onChange={event => { setSlotId(event.target.value); setImages([]); setConfirmed(false); setTransform(false); }}>

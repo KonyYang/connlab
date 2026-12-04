@@ -11,6 +11,7 @@ import stat
 import tempfile
 from pathlib import Path
 from backend.infrastructure.files.recoverable_output_publisher import require_safe_output_path
+from backend.infrastructure.files.report_submission_materials import is_lab_report, is_technical
 
 
 class PublicFolderWorkflowTargetChangedError(RuntimeError):
@@ -23,6 +24,36 @@ class _NoReplaceMoveUnavailable(PublicFolderWorkflowTargetChangedError):
 
 class PublicFolderWorkflowGateway:
     """Conservative file operations for Sync, Submit, and Pull."""
+
+    def verify_report_pair(self, root: Path, reports: dict | None) -> None:
+        files = (reports or {}).get('files', [])
+        if reports is not None and len(files) != 2:
+            raise ValueError("The reviewed report pair is incomplete. Check Report delivery.")
+        expected = set()
+        for item in files:
+            relative = Path(item.get('relative_path', ''))
+            if relative.anchor or '..' in relative.parts or relative.suffix.casefold() != '.docx':
+                raise ValueError("The reviewed report location is invalid. Check Report delivery.")
+            path = root / relative
+            require_safe_output_path(path)
+            if path in expected or not path.is_file() or self.fingerprint(path) != item.get('sha256'):
+                raise ValueError(f"Review and sync the current report before Submit. File missing or changed in {path}.")
+            expected.add(path)
+        # Verify each ancestor before descending. A linked folder must not expand the approval package.
+        hashes = {item['sha256'] for item in files}
+        sizes = {path.stat().st_size for path in expected}
+        pending = [root]
+        while pending:
+            for path in pending.pop().iterdir():
+                require_safe_output_path(path)
+                if is_technical(path):
+                    raise ValueError(f"Keep backup, draft and temporary files outside the approval folder. Check {path}.")
+                if path.is_dir():
+                    pending.append(path)
+                elif (path not in expected and
+                      ((sizes and path.stat().st_size in sizes and self.fingerprint(path) in hashes)
+                       or is_lab_report(path))):
+                    raise ValueError(f"Check the unreviewed report in Report Workbench before Submit. See {path}.")
 
     def fingerprint(self, path: Path) -> str:
         """Return a SHA-256 fingerprint for a file."""

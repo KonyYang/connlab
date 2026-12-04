@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from backend.api.dependencies import get_report_authoring_service
 from backend.api.routes_report_candidates import router as candidates_router
+from backend.api.routes_live_report import router as live_router
 from backend.api.report_authoring_schemas import ProjectInformationPreview, ProjectInformationApply
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.api.report_authoring_schemas import MappingRequest, SelectBaseRequest, ResultImportRequest, FactUpdateRequest, ResultUpdateRequest
@@ -23,6 +24,7 @@ from backend.application.report_authoring import consistency
 
 router = APIRouter(prefix="/api/projects/{project_id}/report-workspace/authoring")
 router.include_router(candidates_router)
+router.include_router(live_router)
 logger = logging.getLogger(__name__)
 from backend.api.report_force_schemas import ForceSource, ForceConfirm, ForceWrite, ForceKeep
 from backend.application.report_authoring.force_adoption import write_selected, keep_word
@@ -88,6 +90,8 @@ def delivery_resume(project_id: str, request: DeliveryResumeRequest, service=Dep
 def _state(service, project_id):
     state, context = service.state(project_id)
     payload = asdict(state)
+    if service.live and state.live is not None:
+        payload['live'] = service.live.describe(state)
     payload["context"] = context
     payload['delivery'] = service.delivery.public_projection(state.delivery)
     payload['applied_result_ids'] = service.active_result_ids(state)
@@ -334,7 +338,7 @@ def apply_project_information(project_id: str, request: ProjectInformationApply,
 @router.post("/base", dependencies=[Depends(require_project_folder_write_slot)])
 def select_base(project_id: str, request: SelectBaseRequest, service=Depends(get_report_authoring_service)):
     try:
-        service.select_base(project_id, request.source_id, request.expected_revision)
+        service.select_base(project_id, request.source_id, request.expected_revision, confirm_replace=request.confirm_replace)
         return _state(service, project_id)
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc

@@ -296,24 +296,16 @@ Do not use a dated snapshot as a substitute for the code.
 
 ### Report Workspace presentation
 
-- `Review and save` binds the selected Internal Report and matching customer projection to server
-  content/coverage/disclosure checks and each exact Word/PDF all-page review. Current-project retained
-  content may receive one explicit exact-version review; cross-project inherited regions and detected
-  conflicts still need scoped evidence. Known initialized Conclusions/personnel placeholders remain
-  location-specific incomplete blockers and cannot be acknowledged away. Historical revision notes
-  containing "draft" alone are not a blocker. Unused source candidates do not revoke valid checks.
-- Explicit save reuses report staging/History protections and writes the reviewed bytes, never regenerates.
-  A bounded report-delivery receipt is the sole filesystem recovery authority; authoring JSON retains
-  its approved intent and projected receipts. Partial saves stay visible and block separate project
-  writes until the same operation is resumed. Saving current project files is not formal issuance.
-  Customer Word preview reuses the existing renderer with its own exact output/PDF identity.
-  Staging/History paths are recorded before file actions; History receives complete old bytes, never an
-  empty reservation. Unproven staging ownership fails closed and preserves files. Completed replay
-  retains report/History bytes, identity and modification times; identical internal receipt metadata
-  may be atomically rewritten. Saved-pair status does not approve a later working version.
-- Batch 6 part 1 development and independent acceptance are complete. Autonomous acceptance and local
-  closure are authorized for this task; primary board/Git establish actual integration/closure, with
-  no push. Isolated native Word acceptance covered all six Internal and three Customer
+- The registered project's official Word is the current internal report from creation onward.
+  See [Live report ownership and recovery](architecture/ConnLab_Live_Report.md).
+  The report icon opens this file in Word. Supported chapter edits update it directly.
+  Versions are retained outside the approval folder. Word saves refresh clean editors.
+  A conflicting editor retains its input until the user resolves the change.
+- Review binds the exact saved internal and customer pair to content, disclosure, coverage and
+  page checks. Public submission rechecks the pair. Earlier partial deliveries still use the
+  original receipt and must be resolved before editing. Historical acceptance below describes
+  the previous delivery implementation.
+- Earlier isolated native Word acceptance covered all six Internal and three Customer
   pages, real Windows file-lock partial save, same-database process restart and same-operation resume.
   This does not qualify a release package or second computer. That acceptance case bound existing
   appendix targets through the public API; this was not evidence that basic UI controls were absent.
@@ -326,8 +318,8 @@ Do not use a dated snapshot as a substitute for the code.
   the earlier delivery acceptance record for their respective evidence and bounds.
 
 - Update report content includes source-bound semantic region review, confirmed batch photo mappings,
-  figure-number changes and retained Word/PDF visual previews. These operate on the selected working
-  copy, never publish it. Layout references retain unresolved inherited facts until current scoped
+  figure-number changes and retained Word/PDF visual previews. Edits update the connected project
+  file. Submission is separate. Layout references retain unresolved inherited facts until current scoped
   evidence is confirmed; a matching date or result tag alone does not approve other old results/Pass.
 - Photo proposals are hints, not authority. Step photos bind Matrix Group/Step; sample-overview and
   project-context photos do not invent steps. Photo bytes, target slots and Matrix identity invalidate
@@ -353,11 +345,9 @@ Do not use a dated snapshot as a substitute for the code.
   drafts never supply that label. Optional label lookups do not block report operations.
 - Authority version counters are not displayed in a permanent strip. Existing contextual blockers
   still explain missing confirmation or mismatched sources; authority checks remain unchanged.
-- Report Workspace opens the current Word working copy on its last selected section. Daily
-  section navigation uses a sidebar on wide screens and a selector on narrow screens.
-  Confirming LLCR workbook readings and writing them to Word are distinct actions. Missing
-  measurements identify the sample and source cell and offer a corrected workbook in place.
-  File actions contain working-copy replacement/download and deliberate project delivery.
+- Report Workspace opens the connected Word on the selected section. Daily navigation uses
+  a sidebar on wide screens and a selector on narrow screens. Confirming LLCR readings and
+  writing them to Word remain separate. File actions include history, backup and export.
   - Equipment List uses one `Update Equipment List` action with no normal preview or calibration
     acknowledgement. It reads `EquipmentID.docx` in the registered pure-LTR folder, deduplicates IDs
     in source order, joins the Settings calibration workbook in read order (first match wins), and
@@ -382,44 +372,14 @@ Do not use a dated snapshot as a substitute for the code.
     staging (including no-op) and before publication. Changed report revisions retain `History/Report`;
     unchanged content and due-date colors do not create an archive. Legacy preview/update APIs remain
     compatible, but the UI no longer exposes external-row corrections or expired-calibration consent.
-- Without a working copy, an empty project offers to create its internal report or continue an
-  existing Word file for its registered LTR. An existing official report is offered by name.
-  Regeneration requires explicit confirmation of the existing report's archival.
-- Customer generation defaults to the displayed working Word, then the registered internal
-  report when there is no working copy. Tools and the file menu also accept a finished internal
-  report. Downloading a customer Word uses the registered E-4515 template. Formal delivery is a
-  separate action with project-specific content checks, named destinations and history safeguards.
-- The customer content check asks for a decision only when the document contains an ambiguous
-  sample, a material without a recognized public name, or an unclear measured maximum. Busbar
-  and PCB descriptions can denote either tested parts or auxiliary equipment. Each affected
-  sample must be explicitly kept or omitted. Choices are bound to the exact source document.
-  Copper-alloy base materials and known plastic housings use the public labels `Copper Alloy` and
-  `High Temperature Resin`. Customer temperature tables retain measured maxima per condition and
-  their currents/units. Internal channel readings, sample maxima and averages stay in the working
-  Word. Conversion notices identify content to check in Word and formal saving retains its own review.
-- Generation approval binds the operation, expected report/absence, source record identities and
-  content, Matrix revision, template bytes, workspace identities and latest report revision. Fresh
-  independent database reads recheck that context after writing and before publication; a changed
-  source or target requires another preview. Report generation and retained initial/publish/LLCR/
-  equipment writes share the project-folder writer lock, including unfinished-operation blockers.
-- Fresh generation is staged and validated before the old file is retired. Its collision-safe
-  timestamp archive remains available until report metadata and registry revision commit together.
-  Failed publication or metadata persistence restores the old current file when its locations remain
-  unchanged; a foreign edit during rollback is preserved with the recovery archive and an explicit
-  manual-review blocker. Only owned temporary files are cleaned. Regeneration archives even identical
-  output, and its completed revision invalidates the used preview. The new filename follows latest
-  confirmed authority, and historical revision downloads follow the retained archive location.
+- Entry discovers existing project reports before offering creation. Standard and reviewed
+  similar-report creation use the registered project folder. Historical Purpose remains
+  available for explicit adoption in chapter 1. Customer generation uses the current file.
 - The header provides `Open project folder` immediately left of `Back to Workspace`, independently
   of report existence. Only local official-folder availability enables it; loading, missing,
   unavailable or failed checks explain the disabled state on hover. Public-drive blockers do not
   gate this action. It uses the existing project-ID-resolved backend opener, never the displayed
-  report path as input. Managed drafts retain Download and
-  explicit publication. Generation success is concise and transient; errors and blockers remain
-  actionable. Acceptance covers cancellation, stale sources, same-byte replay, competing writers,
-  file/metadata rollback and existing section/customer-report flows using isolated test storage.
-- Customer generation retains real stage/elapsed feedback, task recovery and separate status-query,
-  generation/publication and download retry handling. Layout changes do not change output locations,
-  source authority, file fingerprints, archive rules or backend task lifecycle.
+  report path as input. Old retained outputs remain available for explicit migration.
 
 ### Project Schedule in Matrix Editor
 

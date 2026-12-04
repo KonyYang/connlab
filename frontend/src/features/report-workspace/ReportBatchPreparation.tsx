@@ -99,7 +99,7 @@ export function ReportBatchPreparation({ projectId, state, disabled, onChanged, 
       if (saved?.results.some(item => !nextTargets[item.result_id])) errors.push('Some saved result locations cannot be restored. Resolve their inspection errors; these results remain unselected.');
       if (photo?.error) errors.push(`Photo slots: ${photo.error}`);
       const validPhoto = photo?.value?.output_sha256 === output?.artifact?.sha256;
-      if (photo?.value && !validPhoto) errors.push('Photo slots no longer match the working copy. Reload saved evidence.');
+      if (photo?.value && !validPhoto) errors.push('Photo slots no longer match the report. Reload saved evidence.');
       setSlots(validPhoto ? photo?.value?.slots || [] : []);
       setReadErrors(errors); setRetainedSelection({}); setMappingIds(saved?.mapping_ids || []); setLlcrDatasetId(saved?.llcr_dataset_id || '');
       setAssignments(Object.fromEntries((saved?.assignments || []).map(item => [item.slot_id, item])));
@@ -155,7 +155,7 @@ export function ReportBatchPreparation({ projectId, state, disabled, onChanged, 
 
   return <section className="report-batch" aria-label="Prepare report batch">
     <h4>Prepare report batch</h4>
-    <p>Inspect project materials and gaps, select updates, then preview one batch. A single new working copy is produced; original and official reports stay unchanged.</p>
+    <p>Inspect project materials and gaps, select updates, then preview one batch. Applying updates changes the project report. Review the selected locations first.</p>
     <button type="button" disabled={locked} onClick={() => void inspect()}>Inspect materials and coverage</button>
     {busy && <p role="status">Preparing report batch…</p>}
     {error && <p role="alert">{error}</p>}
@@ -183,10 +183,10 @@ export function ReportBatchPreparation({ projectId, state, disabled, onChanged, 
       <button type="button" disabled={locked || !previewReady} onClick={() => void preview()}>Preview selected updates</button>
     </>}
     {plan && <section className="report-batch-plan" aria-label="Saved batch preview"><h5>Saved batch preview</h5>
-      {plan.status === 'completed' ? <p role="status">This batch already produced a working copy. Inspect again to prepare a different batch; do not replay completed updates.</p> : <>
+      {plan.status === 'completed' ? <p role="status">This batch has been applied. Inspect the report again before preparing other changes.</p> : <>
         <button type="button" disabled={locked || !planMatches} onClick={() => void inspect(true)}>Edit result and appendix locations</button>
-        <p>Reopen the saved selections against this working copy. Preview again after editing; the old confirmation cannot generate changed selections.</p>
-        <p>Base: {output?.file_name || plan.base_output_id}. {plan.changes.length} selected change(s). This is a review copy, not a complete-report or Pass declaration.</p>
+        <p>Reopen the saved selections against this report. Preview again after editing; the old confirmation cannot generate changed selections.</p>
+        <p>Base: {output?.file_name || plan.base_output_id}. {plan.changes.length} selected change(s). Review unresolved items separately before delivery.</p>
         <ul>{plan.changes.map((change, index) => <li key={index}>{change.label}</li>)}</ul>
         {!!plan.document_plan?.facts.length && <div className="report-batch-table-wrap"><table aria-label="Exact fact replacements"><thead><tr><th>Existing text</th><th>Replacement</th><th>Occurrences / locations</th></tr></thead>
           <tbody>{plan.document_plan.facts.map((fact, index) => <tr key={index}><td>{fact.old}</td><td>{fact.new}</td><td>{fact.occurrences} — {fact.parts.join(', ')}</td></tr>)}</tbody></table></div>}
@@ -210,11 +210,11 @@ export function ReportBatchPreparation({ projectId, state, disabled, onChanged, 
         {plan.issues.length > 0 && <div role={plan.can_apply ? 'status' : 'alert'}><h5>{plan.can_apply ? 'Review notes / unresolved decisions' : 'Resolve before generation'}</h5>
           <ul>{plan.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul></div>}
         {plan.omitted.length > 0 && <div><h5>Not included / still pending</h5><ul>{plan.omitted.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
-        {!planMatches && <p role="alert">Preview no longer matches the selected working copy. Inspect and preview again.</p>}
+        {!planMatches && <p role="alert">Preview no longer matches the selected report. Inspect and preview again.</p>}
         {draftChanged && <p role="status">Selections changed. Preview the new selection before generating.</p>}
         <label className="report-batch-check"><input type="checkbox" disabled={locked || !plan.can_apply || !planMatches || draftChanged}
           checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />I checked this batch preview; unresolved items remain pending</label>
-        <button type="button" disabled={locked || !confirmed || !plan.can_apply || !planMatches || draftChanged} onClick={() => void apply()}>Generate one working copy</button>
+        <button type="button" disabled={locked || !confirmed || !plan.can_apply || !planMatches || draftChanged} onClick={() => void apply()}>Apply batch to report</button>
       </>}
     </section>}
   </section>;

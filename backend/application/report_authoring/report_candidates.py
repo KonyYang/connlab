@@ -13,7 +13,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict
 _CHANGED = 'The report or its location changed. Search again and select the current file.'
 _EXCLUDED = re.compile(
     r'(?:^|[^a-z0-9])(?:customer|external report|history|archive[s]?|backup[s]?|bak|obsolete|superseded|'
-    r'temp|tmp|trash|recycle|old versions?|interim reports?)(?:$|[^a-z0-9])|客户|客戶|备份|備份|历史|歷史|作废|旧版|临时', re.I)
+    r'tmp|trash|recycle|old versions?|interim reports?)(?:$|[^a-z0-9])|客户|客戶|备份|備份|历史|歷史|作废|旧版|临时', re.I)
 
 
 def _eligible(relative):
@@ -55,7 +55,7 @@ class ReportCandidates:
                 if not entry.get('indexed_available'):
                     continue
                 folder = entry['folder_path']
-                if _EXCLUDED.search(PureWindowsPath(folder).name):
+                if PureWindowsPath(folder).name.casefold() == 'temp' or _EXCLUDED.search(PureWindowsPath(folder).name):
                     continue
                 for item in self.catalog.indexed_files(entry['key']):
                     relative = item['relative_path']

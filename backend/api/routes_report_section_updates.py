@@ -10,6 +10,7 @@ from typing import Literal
 
 from backend.api.dependencies import get_report_section_update_service
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
+from backend.api.routes_live_report import require_legacy_report
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 
 
@@ -48,7 +49,7 @@ class LlcrUpdate(BaseModel):
     expected_mode: Literal["official", "download_draft"] = "download_draft"
 
 
-@router.post("/select", dependencies=[Depends(require_project_folder_write_slot)])
+@router.post("/select", dependencies=[Depends(require_project_folder_write_slot), Depends(require_legacy_report)])
 async def select_source(project_id: str, file: UploadFile = File(...), expected_report_sha256: str | None = Form(default=None),
                         service=Depends(get_report_section_update_service)):
     if not (file.filename or "").casefold().endswith(".docx"):
@@ -74,7 +75,7 @@ def _result(project_id, result):
     return result
 
 
-@router.post("/llcr", dependencies=[Depends(require_project_folder_write_slot)])
+@router.post("/llcr", dependencies=[Depends(require_project_folder_write_slot), Depends(require_legacy_report)])
 def update_llcr(project_id: str, request: LlcrUpdate, service=Depends(get_report_section_update_service)):
     try:
         return _result(project_id, service.update_llcr(project_id, request.dataset_id, request.expected_report_sha256, request.expected_mode))
@@ -82,7 +83,7 @@ def update_llcr(project_id: str, request: LlcrUpdate, service=Depends(get_report
         raise _update_error(project_id, exc) from exc
 
 
-@router.post("/equipment", dependencies=[Depends(require_project_folder_write_slot)])
+@router.post("/equipment", dependencies=[Depends(require_project_folder_write_slot), Depends(require_legacy_report)])
 async def update_equipment(project_id: str, expected_report_sha256: str = Form(min_length=64, max_length=64),
                            expected_mode: Literal["official", "download_draft"] = Form("download_draft"),
                            file: UploadFile | None = File(default=None), references_text: str | None = Form(default=None),

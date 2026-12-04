@@ -243,7 +243,9 @@ class PublicFolderBinding:
             raise ValueError("Public folder association is missing after Submit.")
         binding.update(location="closed", path=str(closed_path), identity=file_identity(closed_path),
                        year_identity=file_identity(closed_path.parent))
-        binding.pop("pending_submit", None)
+        pending = binding.pop("pending_submit", None) or {}
+        if pending.get("reports"):
+            binding["approved_reports"] = pending["reports"]
         return json.dumps(binding, ensure_ascii=False)
 
     def pending_moved(self, project_id, *, paths=None):
@@ -271,7 +273,20 @@ class PublicFolderBinding:
             raise ValueError("Pending approval source is missing or changed; review recovery.")
         return False
 
-    def prepare_submit(self, project_id, closed_path):
+    def pending_reports(self, project_id):
+        binding = self._read(self.repository.get_state(project_id)) or {}
+        return (binding.get("pending_submit") or {}).get("reports")
+
+    def release_unmoved_reports(self, project_id):
+        if not self.pending_reports(project_id) or self.pending_moved(project_id):
+            return
+        state = self.repository.get_state(project_id)
+        binding = self._read(state)
+        binding.pop("pending_submit")
+        self.repository.save_state(replace(state, binding_json=json.dumps(binding, ensure_ascii=False)))
+        self.commit()
+
+    def prepare_submit(self, project_id, closed_path, reports=None):
         _, _, paths = self._inputs(project_id)
         resolved = self.verified(project_id, paths)
         if resolved.public_closed_path != closed_path:
@@ -282,5 +297,7 @@ class PublicFolderBinding:
         if binding is None or binding["location"] != "open":
             raise ValueError("A confirmed Open folder association is required before Submit.")
         binding["pending_submit"] = {"target": str(closed_path), "year_identity": file_identity(paths.closed_year_path)}
+        if reports:
+            binding["pending_submit"]["reports"] = reports
         self.repository.save_state(replace(state, binding_json=json.dumps(binding, ensure_ascii=False)))
         self.commit()

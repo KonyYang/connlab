@@ -52,7 +52,7 @@ export function ReportPhotoPlan({ projectId, state, review, disabled, onConfirm 
     } catch (cause) { if (token === epoch.current) setError(cause instanceof Error ? cause.message : 'Photo comparison failed.'); }
     finally { if (token === epoch.current) setComparing(false); }
   }
-  return <section className="report-photo-plan" aria-label="Batch photo mapping"><h5>Confirm photos once for this working copy</h5>
+  return <section className="report-photo-plan" aria-label="Batch photo mapping"><h5>Confirm photos once for this report</h5>
     <p>Filename matches are suggestions, not identity evidence. Select Group / Step, specimens and stage. This saves decisions only; use Prepare report batch to generate one copy.</p>
     {output.photo_plan && <p role="status">Saved photo mapping: {output.photo_plan.assignments.length} slot(s), confirmed by {output.photo_plan.confirmed_by}.</p>}
     <fieldset disabled={disabled || comparing}>

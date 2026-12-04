@@ -69,6 +69,9 @@ class FolderCheckPort(Protocol):
 class PublicFolderWorkflowGatewayPort(Protocol):
     """Filesystem operations required by the workflow."""
 
+    def verify_report_pair(self, root: Path, reports: dict | None) -> None:
+        """Verify the exact reviewed versions and exclude technical files."""
+
     def fingerprint(self, path: Path) -> str:
         """Return a file fingerprint."""
 
@@ -254,6 +257,7 @@ class PublicFolderWorkflowPreview:
     sync_locked: bool
     public_open_identity: tuple[int, int] | None = None
     binding_context: str | None = None
+    reviewed_reports: dict | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,6 +332,7 @@ class PublicFolderWorkflowService:
         gateway: PublicFolderWorkflowGatewayPort | None = None,
         commit=None,
         workspace_validator=None,
+        report_submission=None,
     ) -> None:
         """Create the workflow service."""
         self._projects = project_repository
@@ -345,6 +350,7 @@ class PublicFolderWorkflowService:
             gateway = PublicFolderWorkflowGateway()
         self._gateway = gateway
         self._validate_workspace = workspace_validator or (lambda workspace: None)
+        self._report_submission = report_submission or (lambda project_id, public_folder: None)
         from backend.application.public_folder_binding import PublicFolderBinding
         self._commit = commit or (lambda: None)
         self.bindings = PublicFolderBinding(repository=self._repository, workspaces=self._workspaces,
@@ -740,9 +746,14 @@ class PublicFolderWorkflowService:
         if base.blockers:
             return base
         if self.bindings.pending_moved(project_id):
+            reports = self.bindings.pending_reports(project_id)
+            try:
+                self._gateway.verify_report_pair(base.public_closed_path, reports)
+            except (OSError, ValueError, RuntimeError) as exc:
+                return self._final_preview(replace(base, blockers=(str(exc),)))
             item = PublicFolderWorkflowItem("directory", Path("."), base.public_open_path,
                 base.public_closed_path, "move", "ready", "Complete the retained approval move's directory association.")
-            return self._final_preview(replace(base, items=(item,)))
+            return self._final_preview(replace(base, items=(item,), reviewed_reports=reports))
         folder_blockers = _folder_check_blockers(self._folder_check.preview(project_id))
         blockers = list(base.blockers) + list(folder_blockers)
         items = list(base.items)
@@ -764,6 +775,13 @@ class PublicFolderWorkflowService:
                     )
                 )
             else:
+                try:
+                    reports = self._report_submission(project_id, base.public_open_path)
+                    self._gateway.verify_report_pair(base.local_official_folder_path, reports)
+                    self._gateway.verify_report_pair(base.public_open_path, reports)
+                    base = replace(base, reviewed_reports=reports)
+                except (LookupError, OSError, ValueError, RuntimeError) as exc:
+                    blockers.append(str(exc))
                 unmanaged_items = self._unmanaged_public_open_submit_items(
                     project_id,
                     base.public_open_path,
@@ -806,11 +824,16 @@ class PublicFolderWorkflowService:
             assert preview.public_closed_path is not None
             _require_public_directory(preview.public_closed_path.parent)
             if not self.bindings.pending_moved(project_id):
-                self.bindings.prepare_submit(project_id, preview.public_closed_path)
+                if self._report_submission(project_id, preview.public_open_path) != preview.reviewed_reports:
+                    raise ValueError("Report review changed before submission. Preview again.")
+                self.bindings.prepare_submit(project_id, preview.public_closed_path, preview.reviewed_reports)
+                self._gateway.verify_report_pair(preview.local_official_folder_path, preview.reviewed_reports)
+                self._gateway.verify_report_pair(preview.public_open_path, preview.reviewed_reports)
                 self._gateway.move_directory_no_overwrite(
                     preview.public_open_path,
                     preview.public_closed_path,
                 )
+            self._gateway.verify_report_pair(preview.public_closed_path, preview.reviewed_reports)
             self._repository.rebase_files(
                 project_id=project_id,
                 old_root=preview.public_open_path,
@@ -819,6 +842,11 @@ class PublicFolderWorkflowService:
                 updated_at=_now(),
             )
         except (OSError, RuntimeError, ValueError) as exc:
+            if preview.reviewed_reports:
+                try:
+                    self.bindings.release_unmoved_reports(project_id)
+                except (OSError, RuntimeError, ValueError) as recovery_error:
+                    errors.append(str(recovery_error))
             if preview.public_closed_path is not None and not preview.public_closed_path.parent.is_dir():
                 exc = RuntimeError(_missing_public_directory_message(preview.public_closed_path.parent))
             errors.append(str(exc))
@@ -1270,6 +1298,7 @@ def _preview_hash(preview: PublicFolderWorkflowPreview) -> str:
 
 def _preview_snapshot(preview: PublicFolderWorkflowPreview) -> dict[str, object]:
     return {
+        **({"reviewed_reports": preview.reviewed_reports} if preview.reviewed_reports else {}),
         "project_id": preview.project_id,
         "operation_type": preview.operation_type,
         "public_root": _path(preview.public_root),

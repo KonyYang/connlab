@@ -145,6 +145,21 @@ class ReportDeliveryReceipts:
     def item(self, project_id, operation_id, role):
         return DeliveryFileReceipt(self, project_id, operation_id, role)
 
+    def record_existing(self, record, files):
+        """A live final review records evidence only. Never create an unfinished file operation."""
+        project_id = record['project_id']
+        if self.active(project_id) or self._path(project_id, record['operation_id']).exists():
+            raise CurrentReportFileConflictError('The delivery journal changed. Review the current reports again.')
+        for item in record['items']:
+            target = safe_path(item['target'])
+            if (item['current'] != item['target'] or identity(target) != item['old_identity']
+                    or files.fingerprint(target) != item['sha256']
+                    or files.fingerprint(safe_path(item['source'])) != item['sha256']):
+                raise CurrentReportFileConflictError('The reviewed report changed. Review the current version again.')
+        self._write(project_id, {**record, 'status': 'completed', 'items': [
+            {**item, 'status': 'unchanged', 'target_identity': item['old_identity']} for item in record['items']
+        ]})
+
     def complete(self, project_id, operation_id):
         record = self.read(project_id, operation_id)
         if any(item['status'] not in {'committed', 'unchanged'} for item in record['items']):
