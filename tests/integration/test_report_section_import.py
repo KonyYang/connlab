@@ -100,12 +100,13 @@ def test_multi_sample_import_uses_one_reviewed_source_row_per_target(lab):
     second = samples.add_row()
     second.cells[1].text = 'Part B'
     second.cells[3].text = 'Material B'
+    second.cells[3].add_paragraph('Finish B')
     second.cells[4].text = 'Plating B'
     request = _history(client, state, old)
     plan = ok(client.post(INFO+'/preview', json=request))
     choices = {item['proposed']: item for item in plan['changes']}
     assert any(text.startswith('Evaluate durability against') for text in choices)
-    target = choices['Material B']
+    target = choices['Material B\nFinish B']
     assert target['sample_target'] == 1 and target['sample_source'] == 2
     assert 'Part B' in target['sample_label']
     before = path.read_bytes()
@@ -114,7 +115,7 @@ def test_multi_sample_import_uses_one_reviewed_source_row_per_target(lab):
     assert path.read_bytes() == before
     ok(_apply(client, request, plan, [target['id'], choices['Plating B']['id']]))
     result = Document(path).tables[0]
-    assert result.cell(1, 3).text == 'Material B' and result.cell(1, 4).text == 'Plating B'
+    assert result.cell(1, 3).text == 'Material B\nFinish B' and result.cell(1, 4).text == 'Plating B'
     assert result.cell(1, 1).text != 'Part B'
 
 
