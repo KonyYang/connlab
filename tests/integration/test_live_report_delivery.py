@@ -111,14 +111,21 @@ def test_final_delivery_does_not_replace_either_project_file_and_tracks_issued_b
     history = ok(client.get(BASE + '/delivery/history'))
     entry = history[0]
     assert [client.get(item['download_url']).content for item in entry['items']] == [x[2] for x in prior]
-    # The isolated converter produces identical bytes. Its new review still belongs to the new output.
+    # Even if someone restores the previously reviewed bytes after generation, the new
+    # customer output still needs its own review. DOCX ZIP timestamps can vary per run.
     request = customer_request(sync(client))
     request['replace_customer_sha256'] = sha256(customer.read_bytes()).hexdigest()
     ok(client.post(BASE + '/customer/generate', json=request))
-    assert customer.read_bytes() == prior[1][2]
+    customer.write_bytes(prior[1][2])
     with lab['factory']() as session:
+        service = deps.get_report_authoring_service(session, lab['settings'])
+        current, _ = service.state('P1')
+        checks = service.delivery.preview('P1', {
+            **customer_request({'revision': current.revision, 'outputs': current.outputs}),
+            'customer_output_id': state['customer_outputs'][-1]['output_id']})
+        assert 'customer_superseded' in {item['code'] for item in checks['issues']}
         with pytest.raises(ReportAuthoringConflict):
-            reviewed_pair(deps.get_report_authoring_service(session, lab['settings']), 'P1')
+            reviewed_pair(service, 'P1')
 
 
 def test_public_submit_route_enforces_delivery_and_locks_the_reviewed_project(lab, monkeypatch):
