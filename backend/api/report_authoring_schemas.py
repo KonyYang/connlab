@@ -6,13 +6,14 @@ from backend.api.temperature_schemas import DataSelectionRequest
 
 class ProjectInformationPreview(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    mode: Literal['standard', 'similar', 'update']
+    mode: Literal['standard', 'similar', 'update', 'import']
     expected_revision: int = Field(ge=0)
     source_id: str | None = Field(default=None, max_length=200)
     output_id: str | None = Field(default=None, max_length=200)
 
 
 class ProjectInformationApply(ProjectInformationPreview):
+    confirm_replace: bool = False
     preview_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     selected: list[Annotated[str, Field(max_length=512)]] = Field(max_length=10000)
 

@@ -244,7 +244,7 @@ def _method_choices(parts, fresh, proposed_methods, plan):
         _set_cell_text(matches[0].cells[1], wording)
 
 
-def _additional_content(parts, document, report, plan):
+def _additional_content(parts, document, report, plan, *, wording_only=False):
     """Offer unrecognized sample and method blocks without importing old evidence."""
     headings = {}
     for p in document.paragraphs:
@@ -263,6 +263,8 @@ def _additional_content(parts, document, report, plan):
             label = f'{number}. Historical block {index}'
             key = f'reuse.extra.{number}.{index}'
             if isinstance(block, Table):
+                if wording_only:
+                    continue
                 if block is tables[0] or not block.rows:
                     continue
                 plan.warnings.append(f'Historical report · {label} contains a custom table. Review its layout.')
@@ -270,7 +272,7 @@ def _additional_content(parts, document, report, plan):
                 if plan.choose(key, label, '', shape, default=False):
                     anchor._p.addprevious(_summary_shell(block))
                 continue
-            if number == 3:
+            if number == 3 and not wording_only:
                 # Word stores a modern drawing and its legacy fallback in one
                 # AlternateContent wrapper. They occupy one visible location.
                 alternate = '{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent'
