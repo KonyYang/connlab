@@ -1,7 +1,10 @@
 """Selective imports edit the current Word only at explicitly reviewed destinations."""
 from io import BytesIO
 
+import pytest
 from docx import Document
+from docx.enum.style import WD_STYLE_TYPE
+from docx.oxml import OxmlElement
 
 from tests.integration.test_internal_report_generation_api import lab
 from tests.integration.test_live_report import create, empty, ok, sync
@@ -26,6 +29,99 @@ def _history(client, state, document):
     state = ok(upload({'client': client}, role='layout_reference', revision=state['revision'],
                       content=stream.getvalue()))
     return _request(state, source_id=state['sources'][-1]['source_id'])
+
+
+def _heading(document, number):
+    return next(p for p in document.paragraphs if p.text.startswith(f'{number}.'))
+
+
+@pytest.mark.parametrize('layout', ['missing', 'custom', 'reordered'])
+def test_extra_wording_stays_inside_the_actual_target_section(lab, layout):
+    client = lab['client']
+    folder, _ = empty(lab)
+    path = folder / create(client)['live']['file_name']
+    reference = Document(path)
+    sentence = 'Samples use a keyed housing.'
+    _heading(reference, 4).insert_paragraph_before(sentence)
+    current = Document(path)
+    samples, sequence = _heading(current, 3), _heading(current, 4)
+    if layout == 'missing':
+        samples.text = 'SPECIAL INSTRUCTIONS'
+        samples.style = 'Heading 1'
+    elif layout == 'custom':
+        sequence.insert_paragraph_before('Special instructions', style='Heading 1')
+    else:
+        samples._p.addprevious(sequence._p)
+    current.save(path)
+    request = _history(client, sync(client), reference)
+    plan = ok(client.post(INFO + '/preview', json=request))
+    choices = [item['id'] for item in plan['changes'] if item['proposed'] == sentence]
+    if layout == 'missing':
+        assert not choices
+        assert any('Chapter 3' in message for message in plan['warnings'])
+        return
+    assert len(choices) == 1
+    ok(_apply(client, request, plan, choices))
+    actual = Document(path)
+    paragraphs = [p.text for p in actual.paragraphs]
+    following = 'Special instructions' if layout == 'custom' else _heading(actual, 5).text
+    assert paragraphs.index(_heading(actual, 3).text) < paragraphs.index(sentence) < paragraphs.index(following)
+
+
+def test_historical_paragraphs_exclude_hidden_structured_and_signed_text(lab):
+    client = lab['client']
+    folder, _ = empty(lab)
+    state = create(client)
+    source = Document(folder / state['live']['file_name'])
+    source.paragraphs[1].text = 'Evaluate fit.'
+    hidden = source.styles.add_style('Historical hidden', WD_STYLE_TYPE.CHARACTER)
+    hidden.font.hidden = True
+    for following in (2, 4, 5, 6):
+        anchor = _heading(source, following)
+        anchor.insert_paragraph_before('Signed by John')
+        anchor.insert_paragraph_before('Hidden source').runs[0].font.hidden = True
+        anchor.insert_paragraph_before('Inherited secret').runs[0].style = hidden
+        structured = anchor.insert_paragraph_before('Field result')
+        structured.runs[0]._r.append(OxmlElement('w:fldChar'))
+    _heading(source, 4).insert_paragraph_before('The mating housing is keyed.')
+    request = _history(client, state, source)
+    plan = ok(client.post(INFO + '/preview', json=request))
+    proposed = [item['proposed'] for item in plan['changes']]
+    assert 'Evaluate fit.' in proposed and 'The mating housing is keyed.' in proposed
+    assert not any(s in str(proposed) for s in ('Signed by John', 'Hidden source', 'Inherited secret', 'Field result'))
+    chosen = [item['id'] for item in plan['changes'] if item['proposed'] in ('Evaluate fit.', 'The mating housing is keyed.')]
+    ok(_apply(client, request, plan, chosen))
+    actual = Document(folder / state['live']['file_name'])._element.xml
+    assert 'Evaluate fit.' in actual and 'The mating housing is keyed.' in actual
+    assert not any(s in actual for s in ('Signed by John', 'Hidden source', 'Inherited secret', 'Field result'))
+
+
+def test_plain_insertions_are_reviewed_as_complete_visible_text(lab):
+    client = lab['client']
+    folder, _ = empty(lab)
+    state = create(client)
+    source = Document(folder / state['live']['file_name'])
+
+    def inserted(paragraph, value):
+        marker = OxmlElement('w:ins')
+        run = paragraph.add_run(value)
+        marker.append(run._r)
+        paragraph._p.append(marker)
+        return run
+
+    source.paragraphs[1].text = 'Check fit'
+    inserted(source.paragraphs[1], ' before assembly.')
+    anchor = _heading(source, 4)
+    inserted(anchor.insert_paragraph_before('This was '), 'signed by John')
+    inserted(anchor.insert_paragraph_before('A private '), 'note').font.hidden = True
+    request = _history(client, state, source)
+    plan = ok(client.post(INFO + '/preview', json=request))
+    values = {item['proposed']: item['id'] for item in plan['changes']}
+    assert 'Check fit before assembly.' in values
+    assert 'This was' not in str(values) and 'A private' not in str(values)
+    ok(_apply(client, request, plan, [values['Check fit before assembly.']]))
+    result = Document(folder / state['live']['file_name']).paragraphs[1]
+    assert result.text == 'Check fit before assembly.' and not result._p.xpath('.//w:ins')
 
 
 def test_import_only_reviewed_purpose_and_material_without_old_findings(lab):

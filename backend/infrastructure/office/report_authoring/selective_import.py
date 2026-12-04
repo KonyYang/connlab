@@ -3,30 +3,17 @@ import re
 from zipfile import ZipFile
 
 from docx.text.paragraph import Paragraph
-from lxml import etree
 
 from backend.application.report_authoring.methods import method_headers
 from backend.application.report_authoring.purpose_wording import generated_purpose
 from backend.infrastructure.office.report_purpose import _chapter_body, write_purpose
 from backend.infrastructure.office.test_report_document_gateway import _validate_template_contract
-from .chapters import _plain
-from .historical_layout import _additional_content, _matching_methods, _tables, history_options, sections
+from .historical_layout import (
+    _additional_content, _matching_methods, _tables, history_options, reviewable, sections, visible_plain,
+)
 from .matrix_fields import change_text, editable, protected
 from .matrix_sync import _chapters, _insert_end, _Plan, _summary, sync_matrix
 from .project_word_fields import replace_text, update_headers, update_narrative, update_samples
-
-
-_OLD_EVIDENCE = re.compile(
-    r'\b(?:passed|failed|approved|rejected|signed|accepted|observed|deviations?|DL-[\w-]+)\b'
-    r'|\b(?:actual|measured|test)\s+results?\b|(?:^|\s)(?:pass|fail)\s*$'
-    r'|[\w.+-]+@[\w.-]+|已批准|测试结果|实测值', re.I)
-
-
-def _reviewable(text, plan):
-    if _OLD_EVIDENCE.search(text):
-        plan.advise('Previous decisions, results and identifiers were excluded. Check the source if wording is missing.')
-        return False
-    return True
 
 
 def _purpose(document, wording, plan):
@@ -58,15 +45,14 @@ def _simple_table(parts, number, accepts):
 
 def _readable(cell):
     # Multiple plain source paragraphs can become line breaks in one editable target cell.
-    return (not protected(cell) and not cell.xpath('.//w:vanish|.//w:webHidden')
-            and all(_plain(etree.fromstring(etree.tostring(p))) for p in cell.p_lst))
+    return not protected(cell._tc) and all(visible_plain(p) for p in cell.paragraphs)
 
 
 def _choose_cell(plan, key, label, current, reference, **metadata):
     proposed = reference.text.strip()
-    if not proposed or current.text == proposed or not _reviewable(proposed, plan):
+    if not proposed or current.text == proposed or not reviewable(proposed, plan):
         return
-    if not editable(current._tc) or not _readable(reference._tc):
+    if not editable(current._tc) or not _readable(reference):
         plan.warnings.append(f'{label} · Check structured text in Word.')
         return
     if plan.choose(key, label, current.text, proposed, default=False) != current.text:
@@ -131,8 +117,8 @@ def _methods(document, old, current, plan):
         selected = []
         for i, row in enumerate(source.rows[1:], 1):
             values = [cell.text.strip() for cell in row.cells]
-            if (not values[0] or not all(_readable(cell._tc) for cell in row.cells)
-                    or not all(_reviewable(value, plan) for value in values)):
+            if (not values[0] or not all(_readable(cell) for cell in row.cells)
+                    or not all(reviewable(value, plan) for value in values)):
                 continue
             if plan.choose(f'reuse.method.row.{i}', f'5. Add method · {values[0]}', '',
                            ' | '.join(values), default=False):
@@ -200,7 +186,7 @@ def import_sections(document, base, pristine, approved, reference, report, plan)
         replacements = {}
         plan.warnings.append('Check product, material and method wording against this project. '
                              'Test sequence follows the current Matrix. Review changed methods and related results.')
-        wording = history_options(reference, report, plan, allow_wording=lambda text: _reviewable(text, plan))
+        wording = history_options(reference, report, plan)
         _purpose(document, wording, plan)
         old, current = sections(reference), sections(document)
         _samples(old, current, plan)

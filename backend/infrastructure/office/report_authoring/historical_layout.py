@@ -1,4 +1,5 @@
 """Transfer reviewed wording and formatting onto the approved, clean Word package."""
+from copy import deepcopy
 import re
 
 from docx.oxml import OxmlElement
@@ -9,7 +10,8 @@ from lxml import etree
 
 from backend.application.report_authoring.methods import method_headers
 from backend.infrastructure.files.report_chapter_patterns import table_shell
-from .chapters import _heading
+from .chapters import _heading, _plain
+from .matrix_fields import protected
 from backend.infrastructure.office.test_report_document_gateway import _set_cell_text
 from .project_word_fields import PENDING, SPEC
 
@@ -81,6 +83,62 @@ _VERDICT = re.compile(r'\b(?:pass(?:ed|es)?|fail(?:ed|ure|s)?|compli\w*|met|sati
                       r'exceed\w*|measured|observed|nonconform\w*)\b|[≤≥<>%]|\d\s*(?:°|Ω|kgf|mA|V\b|N\b)', re.I)
 
 
+_OLD_EVIDENCE = re.compile(
+    r'\b(?:passed|failed|approved|rejected|signed|accepted|observed|deviations?|DL-[\w-]+)\b'
+    r'|\b(?:actual|measured|test)\s+results?\b|(?:^|\s)(?:pass|fail)\s*$'
+    r'|[\w.+-]+@[\w.-]+|已批准|测试结果|实测值|签字|签名', re.I)
+
+
+def reviewable(text, plan):
+    if _OLD_EVIDENCE.search(text):
+        plan.advise('Previous decisions, results and identifiers were excluded. Check the source if wording is missing.')
+        return False
+    return True
+
+
+def _hidden(node):
+    flags = node.iter(qn('w:vanish'), qn('w:webHidden'), qn('w:specVanish'))
+    return any(flag.get(qn('w:val'), '1').lower() not in ('0', 'false', 'off') for flag in flags)
+
+
+def visible_plain(paragraph):
+    node = paragraph._p
+    if protected(node) or _hidden(node) or not _plain(etree.fromstring(etree.tostring(node))):
+        return False
+    # Copying just the string strips character and paragraph styles. Check inherited
+    # hiding before offering text that would become visible in the destination.
+    seen = set()
+    for style in [paragraph.style, *(run.style for run in paragraph.runs)]:
+        while style is not None and style.style_id not in seen:
+            seen.add(style.style_id)
+            if _hidden(style.element):
+                return False
+            style = style.base_style
+    return not any(_hidden(default) for default in paragraph.part.styles.element.xpath('./w:docDefaults'))
+
+
+def _safe_wording(paragraph, plan):
+    if not paragraph._p.xpath('.//w:t'):
+        return ''
+    # Some retained reports track even single word insertions. Inspect the complete
+    # visible sentence, including inserted runs, without importing revision markup.
+    if paragraph._p.xpath('./w:ins'):
+        node = deepcopy(paragraph._p)
+        for insertion in node.xpath('./w:ins'):
+            if any(child.tag != qn('w:r') for child in insertion):
+                continue
+            for run in list(insertion):
+                insertion.addprevious(run)
+            node.remove(insertion)
+        paragraph = Paragraph(node, paragraph._parent)
+        plan.advise('Check wording from tracked insertions. Only the displayed text can be imported.')
+    if not visible_plain(paragraph):
+        plan.advise('Hidden or structured source paragraphs were excluded. Check the original in Word.')
+        return ''
+    text = paragraph.text.strip()
+    return text if not _VERDICT.search(text) and reviewable(text, plan) else ''
+
+
 def _wording(text, report, old_product):
     text = re.sub(r'\bDL-[\w-]+(?:\s+Rev\.?\s*\w+)?', lambda _: report.report_number, text, flags=re.I)
     text = SPEC.sub(lambda _: report.applicable_specification or PENDING, text)
@@ -142,12 +200,12 @@ def _summary_shell(table):
     return shell
 
 
-def history_options(old, report, plan, *, allow_wording=None):
+def history_options(old, report, plan):
     parts = sections(old)
     samples = _tables(parts, 3)
     product = samples[0].cell(1, 0).text.strip() if samples and len(samples[0].rows) > 1 else ''
-    purpose = '\n'.join(_wording(p.text, report, product) for p in _paragraphs(parts, 1)
-                        if not _VERDICT.search(p.text) and (allow_wording is None or allow_wording(p.text)))
+    purpose = '\n'.join(_wording(text, report, product) for p in _chapter(parts, 1)
+                        if isinstance(p, Paragraph) and (text := _safe_wording(p, plan)))
     plan.warnings.append('Historical report · Review selected wording and layout. Old results, photos, charts, '
                          'equipment, signatures and revision history are excluded. Add current evidence.')
     for (number, title), blocks in parts.items():
@@ -246,18 +304,23 @@ def _method_choices(parts, fresh, proposed_methods, plan):
 
 def _additional_content(parts, document, report, plan, *, wording_only=False):
     """Offer unrecognized sample and method blocks without importing old evidence."""
-    headings = {}
+    headings = []
     for p in document.paragraphs:
         heading = _heading(etree.fromstring(etree.tostring(p._p)))
         if heading:
-            headings[heading[0]] = p
+            headings.append((heading[0], p))
     existing = {p.text.strip() for p in document.paragraphs}
     captions = [p for p in _paragraphs(sections(document), 3) if re.match(r'^\s*Figure\s+1\b', p.text, re.I)]
     photo_number = 0
     for number in (3, 4, 5):
-        anchor = headings.get(number + 1)
-        if anchor is None:
+        # A custom heading or a reordered chapter can intervene before N+1.
+        # Only insert immediately before the actual next heading of this exact chapter.
+        positions = [i for i, (n, _) in enumerate(headings) if n == number]
+        if len(positions) != 1 or positions[0] + 1 == len(headings):
+            if _chapter(parts, number):
+                plan.advise(f'Chapter {number} has no unique insertion boundary. Review additional wording in Word.')
             continue
+        anchor = headings[positions[0] + 1][1]
         tables = _tables(parts, number)
         for index, block in enumerate(_chapter(parts, number), 1):
             label = f'{number}. Historical block {index}'
@@ -285,13 +348,13 @@ def _additional_content(parts, document, report, plan, *, wording_only=False):
                     slot = f'Sample photo {photo_number} · {PENDING}'
                     if plan.choose(f'{key}.photo.{position}', label + ' · Illustration position', '', slot, default=True):
                         (captions[0] if len(captions) == 1 else anchor).insert_paragraph_before(slot)
-            text = block.text.strip()
+            text = _safe_wording(block, plan)
             if not text or text in existing:
                 continue
             plan.warnings.append(f'Historical report · {label} requires review in the source.')
             # Existing dates, IDs, acceptance statements and numeric conditions need
             # project evidence. Offer only neutral prose and require an explicit choice.
-            if _VERDICT.search(text) or re.search(r'\d|@|receiv|\[|\]', text, re.I):
+            if re.search(r'\d|@|receiv|\[|\]', text, re.I):
                 continue
             wording = _wording(text, report, '')
             if plan.choose(key, label + ' · Additional wording', '', wording, default=False):
