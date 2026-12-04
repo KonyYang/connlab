@@ -79,6 +79,7 @@ class ReportAuthoringService:
         return self.repository.save(state, expected_revision)
 
     def coverage(self, project_id):
+        from .first_report import preparing
         from backend.application.report_authoring.coverage import report_coverage
         from backend.application.report_authoring.llcr_projection import (
             coverage_results, describe_dataset, word_coverage,
@@ -88,6 +89,9 @@ class ReportAuthoringService:
         if self.live and state.live is not None:
             self.live.ensure_current(state)
         errors = {}
+        if preparing(state):
+            # Matrix only credits evidence written to an actual project report.
+            state = replace(state, outputs=(), base_source_id=None)
         verified_source_ids = set()
         for result in state.results:
             try:
@@ -589,6 +593,8 @@ class ReportAuthoringService:
 
     def _customer_source(self, project_id, request):
         state, context = self._editable(project_id, request['expected_revision'])
+        if (state.live or {}).get('preparing'):
+            raise ReportAuthoringConflict('Create the project report before generating a customer report.')
         output = self._current_output(state, request['output_id'])
         artifact = ReportSource(**output['artifact'])
         if artifact.sha256 != request['output_sha256']:

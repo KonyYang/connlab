@@ -22,6 +22,7 @@ class VersionAction(BaseModel):
     model_config = ConfigDict(extra='forbid')
     expected_revision: int = Field(ge=0)
     output_id: str = ''
+    creation_review: str = Field(default='', max_length=64)
 
 
 @router.get('/status')
@@ -44,11 +45,17 @@ def sync(project_id: str, service=Depends(get_report_authoring_service)):
 
 
 @router.post('/{action}', dependencies=write)
-def version_action(project_id: str, action: Literal['migrate','folder','backup','preview','restore'],
+def version_action(project_id: str, action: Literal['begin','create','migrate','folder','backup','preview','restore'],
                    request: VersionAction, service=Depends(get_report_authoring_service)):
-    from .routes_report_authoring import _state, _error
+    from .routes_report_authoring import _state, _error, get_working_report_preparation
+    from backend.application.report_authoring.first_report import begin, StandardStart
     try:
-        service.live.action(project_id, action, request.expected_revision, request.output_id)
+        if action == 'begin':
+            begin(get_working_report_preparation(service), project_id, StandardStart(request.expected_revision))
+        elif action == 'create':
+            service.live.create(project_id, request.expected_revision, request.creation_review)
+        else:
+            service.live.action(project_id, action, request.expected_revision, request.output_id)
         return _state(service, project_id)
     except errors as exc:
         raise _error(exc) from exc

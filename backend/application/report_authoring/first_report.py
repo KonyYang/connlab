@@ -1,0 +1,95 @@
+"""Prepare editable chapters in retained storage until the user creates the project Word."""
+from dataclasses import dataclass, replace
+
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from .project_information import digest, last_sync
+
+
+def preparing(state):
+    return bool((state.live or {}).get('preparing'))
+
+
+def untouched(state):
+    return preparing(state) and state.live.get('initial_output') == state.outputs[-1]['output_id']
+
+
+def begin(preparation, project_id, request):
+    service = preparation.authoring
+    state, _ = service.state(project_id)
+    if preparing(state):
+        return
+    if state.live is None or state.revision != request.expected_revision or state.outputs:
+        raise Conflict('Refresh Report Workbench before starting a report.')
+    service.live.require_write(state)
+    if service.live.status(state)['status'] != 'new':
+        raise Conflict('Check the project folder and any existing reports before starting.')
+    preview = preparation.preview(project_id, request)
+    selected = [field['id'] for change in preview['changes']
+                for field in (change.get('fields') or [change]) if field['default']]
+    apply = replace(request, selected=tuple(selected), preview_sha256=preview['preview_sha256'])
+    preparation.apply(project_id, apply, defer_creation=True)
+
+
+@dataclass(frozen=True)
+class StandardStart:
+    expected_revision: int
+    mode: str = 'standard'
+    output_id: str | None = None
+    source_id: str | None = None
+    selected: tuple = ()
+    preview_sha256: str = ''
+    confirm_replace: bool = False
+
+
+def remember(live, previous, updated):
+    """The initial activation is distinct from migration of historical retained reports."""
+    live.require_write(previous)
+    location = live._location(previous)
+    if not preparing(previous):
+        if previous.outputs or previous.live is None:
+            raise Conflict('Choose how to continue the existing report first.')
+        live._new_path(previous, location)
+        marker = dict(preparing=True, folder_identity=location.identity, dl_number=location.number,
+                      initial_output=updated.outputs[-1]['output_id'])
+    else:
+        check_folder(previous, location)
+        marker = previous.live
+    return live.repo.save(replace(updated, live=marker), previous.revision)
+
+
+def check_folder(state, location):
+    if state.live['folder_identity'] != location.identity or state.live['dl_number'] != location.number:
+        raise Conflict('The project folder or report number changed. Check the original registration before creating.')
+
+
+def readiness(live, state, location):
+    check_folder(state, location)
+    context = live.service.project_context(state.project_id)
+    info = live.service.read_information(state.project_id, context)
+    name = live.filename(info.report)
+    result = dict(status='preparing', file_name=name, can_create=False, creation_review='', message='')
+    found, uncertain = live._discover(location)
+    if found or uncertain or location.path(name).exists():
+        return dict(result, message='A report appeared in the project folder. Your edits are retained. '
+                    'Use Import report to select the existing file, or check the folder and retry.')
+    previous = last_sync(state)
+    review = ''
+    if previous:
+        current = info.summary(state)
+        baseline = (previous.get('signature'), (previous.get('template') or {}).get('sha256'), previous.get('matrix_id'))
+        actual = (info.signature, current['template_sha256'], context['matrix_id'])
+        if baseline != actual:
+            review = digest([state.revision, name, actual])
+    return dict(result, can_create=True, creation_review=review,
+                message='Project details or the template changed. Compare project information or create with the current edits.' if review else '')
+
+
+def verify_create(live, state, location, review):
+    if not preparing(state):
+        raise Conflict('Refresh and check the current project report before creating.')
+    ready = readiness(live, state, location)
+    if not ready['can_create']:
+        raise Conflict(ready['message'])
+    if ready['creation_review'] != review:
+        raise Conflict('Project details or the template changed. Refresh and review the current edits before creating.')
+    return location.path(ready['file_name'])

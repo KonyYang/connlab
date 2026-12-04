@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.report_authoring.llcr_projection import changed_dataset_targets
+from . import first_report
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
 
 _FAILURES = (OSError, ValueError, CurrentReportFileConflictError)
@@ -14,6 +15,11 @@ _MISSING = 'The current report is missing or unavailable. Restore its original n
 
 def bound(state):
     return bool(state.live and state.live.get('relative_path'))
+
+
+def _binding(state, location, path):
+    retained = {} if first_report.preparing(state) else (state.live or {})
+    return {**retained, **location.binding(path)}
 
 
 def latest(state):
@@ -94,6 +100,12 @@ class LiveReports:
         try:
             reason = self.protection(state.project_id)
             result['protected'] = bool(reason)
+            if first_report.preparing(state):
+                ready = first_report.readiness(self, state, location)
+                result.update(ready)
+                if reason:
+                    result.update(message=reason, can_create=False)
+                return result
             if bound(state):
                 try:
                     location.bound(state.live).stat()
@@ -122,7 +134,7 @@ class LiveReports:
             versions.append(backup)
         result.update(versions=sorted(versions, key=lambda v: v['created_at'], reverse=True),
                       legacy_purpose=self.purpose(state.project_id), customer_target=None, legacy_source=None)
-        if result['status'] == 'new':
+        if result['status'] in ('new', 'preparing'):
             try:
                 old = self.service.sections.current_source(state.project_id)
                 if old.status == 'ready' and old.mode != 'official' and old.file_path and old.file_sha256:
@@ -164,7 +176,7 @@ class LiveReports:
         return replace(state, outputs=(*state.outputs, record))
 
     def _attach(self, state, location, path, data, source=None):
-        binding = {**(state.live or {}), **location.binding(path)}
+        binding = _binding(state, location, path)
 
         def verify_selection():
             if self._location(state) != location or self.files.read(path) != data:
@@ -188,6 +200,8 @@ class LiveReports:
         state = self.repo.get(project_id)
         if state.live is None:
             state = self.repo.save(replace(state, live={}), state.revision)
+        if first_report.preparing(state):
+            return
         if bound(state):
             try:
                 path, data = self._disk(state)
@@ -222,14 +236,14 @@ class LiveReports:
         info = self.service.read_information(state.project_id, context)
         return location.path(self.filename(info.report))
 
-    def _publish(self, previous, updated, path, location, *, missing=False, importing=None):
+    def _publish(self, previous, updated, path, location, *, missing=False, importing=None, review=''):
         self.require_write(previous)
         expected = latest(previous).sha256 if bound(previous) and not missing else None
         artifact = replace(latest(updated), file_name=path.name)
         data = self.service.assets.read(previous.project_id, artifact)
         self.service.inspect_upload(path.name, data, 'original', location.number)
         record = {**updated.outputs[-1], 'artifact': asdict(artifact)}
-        binding = {**(previous.live or {}), **location.binding(path)}
+        binding = _binding(previous, location, path)
         updated = replace(updated, live=binding, outputs=(*updated.outputs[:-1], record))
 
         def write():
@@ -237,20 +251,44 @@ class LiveReports:
             current = self._location(previous)
             if current != location:
                 raise Conflict('Project folder changed. Refresh before saving.')
-            if not bound(previous) and self._new_path(previous, current, importing) != path:
+            if first_report.preparing(previous):
+                if first_report.verify_create(self, previous, current, review) != path:
+                    raise Conflict('The report name changed. Refresh before creating.')
+            elif not bound(previous) and self._new_path(previous, current, importing) != path:
                 raise Conflict('Project information changed. Review the report name again.')
             self.files.publish(path, data, expected, location.history)
 
         return self.repo.save_with_file(updated, previous.revision, write)
+
+    def prepare(self, previous, updated):
+        return first_report.remember(self, previous, updated)
+
+    def create(self, project_id, revision, review):
+        state = self.repo.get(project_id)
+        if state.revision != revision:
+            raise Conflict(_CHANGED)
+        location = self._location(state)
+        path = first_report.verify_create(self, state, location, review)
+        return self._publish(state, state, path, location, review=review)
+
+    def replace_prepared_base(self, previous, updated):
+        if first_report.preparing(previous):
+            return self.prepare(previous, updated)
+        if not bound(previous):
+            raise Conflict('Connect the current report before replacing it.')
+        path = self.ensure_current(previous)
+        return self._publish(previous, updated, path, self._location(previous))
 
     def commit(self, updated, expected_revision):
         previous = self.repo.get(updated.project_id)
         if previous.revision != expected_revision:
             raise Conflict(_CHANGED)
         location = self._location(previous)
-        if bound(previous):
+        if bound(previous) or first_report.preparing(previous):
             if updated.outputs[-1].get('parent_output_id') != previous.outputs[-1]['output_id']:
                 raise Conflict('Use Replace report and confirm the replacement before changing this report.')
+            if first_report.preparing(previous):
+                return self.prepare(previous, updated)
             path = self.ensure_current(previous)
         else:
             if previous.outputs:
@@ -264,6 +302,12 @@ class LiveReports:
         location = self._location(state)
         data = self.service.assets.read(state.project_id, source)
         selected = location.selected(source)
+        preparing = first_report.preparing(state)
+        if preparing:
+            self.require_write(state)
+            first_report.check_folder(state, location)
+            if not confirm_replace:
+                raise Conflict('Confirm switching reports. Your current edits will remain in version history.')
         if selected is not None and self.files.read(selected) != data:
             raise Conflict('The selected project report changed. Search again.')
         if bound(state):
@@ -278,11 +322,13 @@ class LiveReports:
             matches = [(p, b) for p, b in found if b == data and p.name == source.file_name]
             if len(matches) == 1:
                 return self._attach(state, location, *matches[0], source)
-            path = self._new_path(state, location, source)
+            path = location.path(source.file_name) if preparing else self._new_path(state, location, source)
         artifact = self._artifact(state, path, data)
         record = self.service._base_record(state, context, source, artifact, [])
         record['live_reason'] = 'Replaced report' if bound(state) else 'Imported report'
         updated = replace(state, base_source_id=source.source_id, outputs=(*state.outputs, record))
+        if preparing:
+            return self.prepare(state, updated)
         return self._publish(state, updated, path, location, importing=source)
 
     def open(self, state):
@@ -320,6 +366,15 @@ class LiveReports:
             self.service.assets.open_preview(project_id, artifact, data)
             return
         location = self._location(state)
+        if first_report.preparing(state):
+            if action != 'restore':
+                raise Conflict('Create the project report before using this action.')
+            version = next((item for item in state.outputs if item['output_id'] == output_id), None)
+            if version is None:
+                raise ValueError('Select a retained report version.')
+            _, data = self.service.output_content(project_id, output_id)
+            path = location.path(latest(state).file_name)
+            return self.prepare(state, self._restore(state, path, version, data))
         if action == 'migrate':
             if bound(state) or not state.outputs:
                 raise Conflict('Choose an unconnected retained report first.')
