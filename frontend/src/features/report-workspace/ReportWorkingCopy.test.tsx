@@ -738,6 +738,35 @@ it('enters the template chapters once, recovers typed text, then creates from th
   expect(saveWordChapter).toHaveBeenCalledWith('P1','W1',4,'purpose',[{id:'p',text:'New purpose'}],undefined);
 });
 
+it('labels the report as not created and enables the Word icon only after creation',async () => {
+  const initial = preparingReport();
+  const created = {...retained, revision: initial.revision + 1};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(initial);
+  vi.mocked(authoring.liveReportAction).mockResolvedValueOnce(initial).mockResolvedValueOnce(created);
+  vi.mocked(authoring.openReportOutput).mockResolvedValue({status:'opened'});
+  purposeChapter('Original');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Original');
+  const icon = screen.getByRole('button',{name:'Open report in Word'});
+  expect(screen.getByText('Not created yet')).toBeTruthy();
+  expect(icon).toHaveProperty('disabled',true);
+  fireEvent.click(icon);
+  expect(authoring.liveReportAction).not.toHaveBeenCalled();
+  expect(authoring.openReportOutput).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button',{name:'Preview'}));
+  await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenCalledWith('P1','preview',initial.revision,'W1'));
+  const create = screen.getByRole('button',{name:'Create report'});
+  await waitFor(()=>expect(create).toHaveProperty('disabled',false));
+  fireEvent.click(create);
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Open report in Word'})).toHaveProperty('disabled',false));
+  expect(authoring.liveReportAction).toHaveBeenLastCalledWith('P1','create',initial.revision);
+  expect(screen.queryByText('Not created yet')).toBeNull();
+  expect(authoring.openReportOutput).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Open report in Word'}));
+  await waitFor(()=>expect(authoring.openReportOutput).toHaveBeenCalledExactlyOnceWith('P1','W1'));
+});
+
 it('keeps preparing edits when a chapter cannot be applied and does not create or open Word',async () => {
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(preparingReport());
   vi.mocked(saveWordChapter).mockRejectedValue(new Error('Review this paragraph.'));
