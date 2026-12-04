@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { openReportTemplate, type ReportAuthoringState, type ReportProjectInformation } from '../../api/reportAuthoring';
+import { openReportTemplate, type ReportAuthoringState, type ReportCandidate, type ReportProjectInformation } from '../../api/reportAuthoring';
 import { boundResourceUrl } from '../../api/runtime';
 import { UiIcon } from '../../components/common/UiIcon';
 import { ProjectPurposeDraft } from './ProjectPurposeDraft';
 import { ReportInformationError } from './ReportPreparation';
 import type { StartOptions, useReportPreparation } from './useReportPreparation';
+import { ReportCandidates } from './ReportCandidates';
 import './reportStart.css';
 
 function TemplateLine({info,disabled}: {info:ReportProjectInformation;disabled:boolean}) {
@@ -59,6 +60,7 @@ export function ReportStart({state,preparation,disabled,dirty,onDirtyChange,resu
   onDirtyChange:(dirty:boolean) => void;resume:ReactNode;chooseExisting:()=>void;openBasic?:()=>void;
 }) {
   const [mode,setMode] = useState(resume ? 'existing' : 'standard');
+  const [candidate,setCandidate] = useState<ReportCandidate>();
   const [file,setFile] = useState<File>();
   const [sourceId,setSourceId] = useState('');
   const references = state.sources.filter(item => item.role === 'layout_reference');
@@ -68,10 +70,13 @@ export function ReportStart({state,preparation,disabled,dirty,onDirtyChange,resu
   const existing = mode === 'existing';
   const similar = mode === 'similar';
   const locked = disabled || !dl;
-  const canPreview = !!info?.template_name && !info.template_error && (!similar || !!file || !!retainedId);
+  const canPreview = !!info?.template_name && !info.template_error && (!similar || !!candidate || !!file || !!retainedId);
 
   function start(options:StartOptions) {
     if (!similar) void preparation.preview({mode:'standard'},undefined,options);
+    else if (candidate) void preparation.preview({mode:'library',candidate_id:candidate.candidate_id,onRetained:id => {
+      setSourceId(id);setCandidate(undefined);
+    }},undefined,options);
     else if (file) void preparation.preview({mode:'upload',file,onRetained:id => {
       setSourceId(id);
       setFile(undefined);
@@ -91,11 +96,20 @@ export function ReportStart({state,preparation,disabled,dirty,onDirtyChange,resu
       {dl ? 'Expected project LTR: ' + dl : 'Register this project’s LTR number before selecting a report.'}
     </p>}
     {existing && <>{resume}
+      <ReportCandidates projectId={state.project_id} scope="project" disabled={locked}
+        select={item => void preparation.continueCandidate(item.candidate_id)} />
       <button type="button" className="ui-secondary-action" aria-describedby="report-entry-expected-ltr"
         disabled={locked} onClick={chooseExisting}>Continue this project’s Word report…</button>
     </>}
     {!existing && <>
-      {similar && <div className="report-start-controls">
+      {similar && <section>
+        {candidate ? <div className="report-candidate">
+          <div><strong>{candidate.file_name}</strong><small>{candidate.relative_path}</small></div>
+          <button type="button" className="report-editor-link" disabled={disabled} onClick={() => setCandidate(undefined)}>Change reference</button>
+        </div> : <>
+        <ReportCandidates projectId={state.project_id} scope="library" disabled={locked}
+          select={item => {setCandidate(item);setFile(undefined);setSourceId('');}} />
+        <div className="report-start-controls">
         {!!references.length && <label>Reference
           <select value={retainedId} disabled={locked} onChange={event => {setSourceId(event.target.value);setFile(undefined);}}>
             <option value="">Choose a Word file…</option>
@@ -106,8 +120,9 @@ export function ReportStart({state,preparation,disabled,dirty,onDirtyChange,resu
         </label>}
         {!retainedId && <input type="file" accept=".docx" aria-label="Similar Word report" disabled={locked}
           onChange={event => setFile(event.target.files?.[0])} />}
+        </div></>}
         <p>Preview retains the file as a reference. Select the content to reuse in the approved template.</p>
-      </div>}
+      </section>}
       <ReportInformationError preparation={preparation} />
       {!info && !preparation.readError && <p role="status">Loading project information…</p>}
       {info && <>

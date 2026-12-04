@@ -23,7 +23,7 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
   const groups = [...preview.changes].sort((a,b) => Number(b.id === focus) - Number(a.id === focus));
   const results = (id:string) => id.startsWith('matrix:') && !['matrix:4','matrix:5'].includes(id);
   const [selected,setSelected] = useState(() => new Set(groups.flatMap(group =>
-    fields(group).filter(field => field.default && (!focus || group.id === focus)).map(field => field.id))));
+    fields(group).filter(field => field.default && !group.id.startsWith('reuse.') && (!focus || group.id === focus)).map(field => field.id))));
   const [reviewed,setReviewed] = useState(false);
   const confirming = updating && selected.size === 0 && preparation.suggestUpdate;
   const chosen = groups.flatMap(fields).filter(item => selected.has(item.id));
@@ -34,7 +34,13 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
     setReviewed(false);
     setSelected(previous => {
       const next = new Set(previous);
-      for (const id of ids) checked ? next.add(id) : next.delete(id);
+      for (const id of ids) {
+        if (checked) {
+          if (id === 'purpose') next.delete('reuse.purpose');
+          if (id === 'reuse.purpose') next.delete('purpose');
+          next.add(id);
+        } else next.delete(id);
+      }
       return next;
     });
   }

@@ -50,6 +50,25 @@ export type ReportMappingInput = Omit<ReportMapping, "mapping_id" | "matrix_id" 
   expected_revision: number; mapping_id?: string; confirmed_by?: string;
 };
 const base = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}/report-workspace/authoring`;
+export type ReportCandidate = {
+  candidate_id:string; file_name:string; relative_path:string; report_number:string; title:string; modified_at:string;
+  origin:'project'|'materials'|'projects';
+};
+export type CandidateScope = 'project'|'library';
+export type CandidateFilters = {product_series:string;test_type:string;standard:string;report_number:string};
+export type CandidatePage = {items:ReportCandidate[];warnings:string[];total:number;next_offset:number|null};
+
+export function findReportCandidates(projectId:string,scope:CandidateScope,filters:CandidateFilters,offset:number) {
+  const query = new URLSearchParams({scope,...filters,offset:String(offset),limit:'20'});
+  return requestJson<CandidatePage>(base(projectId) + '/report-candidates?' + query);
+}
+
+export function retainReportCandidate(projectId:string,request:{scope:CandidateScope;candidate_id:string;expected_revision:number}) {
+  return requestJson<{source_id:string;revision:number}>(base(projectId) + '/report-candidates/retain',{
+    method:'POST',body:JSON.stringify(request),
+  });
+}
+
 export type ReportProjectInformation = {
   startup_signature: string; purpose_revision: number;
   suggested_purpose: string; resolved_purpose: string; template_url: string | null;

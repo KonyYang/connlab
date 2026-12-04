@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  applyReportPreparation, getReportProjectInformation, previewReportPreparation, uploadReportSource,
+  applyReportPreparation, getReportAuthoring, retainReportCandidate, selectReportBase, getReportProjectInformation, previewReportPreparation, uploadReportSource,
   type ReportAuthoringState, type ReportPreparationRequest, type ReportPreparationPreview, type ReportProjectInformation,
 } from '../../api/reportAuthoring';
 
@@ -27,6 +27,7 @@ export const preparationFields = (group:ReportPreparationPreview['changes'][numb
 
 type Review = { chapter?: number; request: ReportPreparationRequest; preview: ReportPreparationPreview; trigger: HTMLElement | null };
 type Selection = { mode: 'standard' } | { mode: 'update'; output_id: string }
+  | { mode:'library'; candidate_id:string; onRetained:(id:string) => void }
   | { mode: 'similar'; source_id: string } | { mode: 'upload'; file: File; onRetained: (id: string) => void };
 
 export function useReportPreparation(
@@ -62,6 +63,36 @@ export function useReportPreparation(
     return () => { current = false; };
   }, [projectId, available, outputId, attempt]);
 
+  async function retainCandidate(scope:'library'|'project',candidate_id:string,revision:number,isCurrent:()=>boolean) {
+    const retained = await retainReportCandidate(projectId,{scope,candidate_id,expected_revision:revision});
+    if (!isCurrent()) return;
+    const next = await getReportAuthoring(projectId);
+    if (!isCurrent()) return;
+    changed(next);
+    const role = scope === 'project' ? 'original' : 'layout_reference';
+    if (next.project_id !== projectId || next.revision !== retained.revision ||
+        !next.sources.some(item => item.source_id === retained.source_id && item.role === role)) {
+      throw new Error('The saved report selection changed. Refresh the list and select the file again.');
+    }
+    return retained;
+  }
+
+  async function continueCandidate(candidate_id:string) {
+    if (disabled || !available || !state) return;
+    const release = begin();
+    if (!release) return;
+    const token = owner.current;
+    reportError(null);
+    try {
+      const retained = await retainCandidate('project',candidate_id,state.revision,() => owner.current === token);
+      if (!retained || owner.current !== token) return;
+      const next = await selectReportBase(projectId,retained.source_id,retained.revision);
+      if (owner.current === token) changed(next);
+    } catch (cause) {
+      if (owner.current === token) reportError(cause instanceof Error ? cause.message : 'Unable to continue this report. Refresh project files and retry.');
+    } finally {release();}
+  }
+
   async function commit(request:ReportPreparationRequest, result:ReportPreparationPreview, selected:string[], token:object|null) {
     try {
       const next = await applyReportPreparation(projectId, {
@@ -95,8 +126,10 @@ export function useReportPreparation(
       const purposeRevision = await start?.savePurpose();
       if (!isCurrent() || (start && purposeRevision === undefined)) return;
       let request: ReportPreparationRequest;
-      if (selection.mode === 'upload') {
-        const source = await retainWordSource(projectId, selection.file, 'layout_reference', state.revision, isCurrent, changed);
+      if (selection.mode === 'upload' || selection.mode === 'library') {
+        const source = selection.mode === 'library'
+          ? await retainCandidate('library',selection.candidate_id,state.revision,isCurrent)
+          : await retainWordSource(projectId, selection.file, 'layout_reference', state.revision, isCurrent, changed);
         if (!source || !isCurrent()) return;
         selection.onRetained(source.source_id);
         request = { mode: 'similar', source_id: source.source_id, expected_revision: source.revision };
@@ -144,6 +177,6 @@ export function useReportPreparation(
   return {
     information, readError, retry: () => setAttempt(n => n + 1),
     suggestUpdate: information?.update_available,
-    previewing, preview, review, apply, applyError, cancel: () => setReview(undefined),
+    continueCandidate, previewing, preview, review, apply, applyError, cancel: () => setReview(undefined),
   };
 }

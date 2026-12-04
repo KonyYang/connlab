@@ -5,6 +5,11 @@ import { preparationFields } from './useReportPreparation';
 const chapters = ['Header','Purpose','Conclusions','Sample description','Test description','Test methods and requirements','Results','Equipment'];
 function chapterOf(change:ReportChange) {
   if (typeof change.chapter === 'number') return change.chapter;
+  if (change.id === 'purpose' || change.id === 'reuse.purpose') return 1;
+  if (change.id === 'reuse.intro' || change.id === 'reuse.summary') return 2;
+  if (change.id.startsWith('reuse.method.')) return 5;
+  const extra = change.id.match(/^reuse\.extra\.(\d+)\./);
+  if (extra) return Number(extra[1]);
   if (change.id.startsWith('header.') || change.label.startsWith('Header')) return 0;
   if (change.id.startsWith('matrix:')) return change.id === 'matrix:4' ? 4 : change.id === 'matrix:5' ? 5 : 6;
   const number = change.label.match(/^(\d+)\./);
@@ -35,6 +40,10 @@ export function ReportPreviewSections({changes,render,selected,choose,disabled}:
   return <>{grouped(changes,chapterOf).sort(([a],[b]) => a-b).map(([number,items]) =>
     <details open key={number} className="report-preview-chapter">
       <summary>{number < 0 ? 'Project information' : number + '. ' + (chapters[number] ?? 'Report content')}</summary>
+      {number === 1 && items.some(item => item.id === 'reuse.purpose') &&
+        <p>Choose one Purpose. Selecting historical wording replaces the project wording in this copy only.</p>}
+      {number === 5 && items.some(item => item.id.startsWith('reuse.method.')) &&
+        <p>Review each historical method before reuse. Conditions and requirements come from the current Matrix.</p>}
       {grouped(items,item => item.id.startsWith('reuse.')).map(([historical,source]) => <section key={String(historical)}>
         {select(historical ? 'Reuse historical content' : 'Use project values',source)}
         {grouped(source,item => item.id.match(/^sample\.(\d+)\./)?.[1] ?? '').map(([sample,rows]) =>
