@@ -16,7 +16,9 @@ def is_technical(path: Path) -> bool:
         return True
     if path.suffix.casefold() != '.docx':
         return False
-    return bool(re.search(r'(?:^|[\W_])(?:draft|working[\s_-]*copy|temp|backup|back-up|recovery)(?:[\W_]|$)'
+    # "Temp cycling" is a laboratory test. Only explicit filename markers denote a temporary copy.
+    return bool(re.search(r'(?:^|_)temp(?:[\W_]|$)|[\W_]temp$'
+                          r'|(?:^|[\W_])(?:draft|working[\s_-]*copy|backup|back-up|recovery)(?:[\W_]|$)'
                           r'|备份|副本|草稿|临时', path.stem, re.I))
 
 

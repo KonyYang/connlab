@@ -20,9 +20,9 @@ def test_submitted_and_interrupted_associations_are_protected():
     assert report_protection(replace(state, binding_json='invalid'))
 
 
-def synced(tmp_path):
+def synced(tmp_path, internal='DL-2026-06-001 Internal Report.docx'):
     service, repo, paths = _service(tmp_path)
-    names = ['DL-2026-06-001 Internal Report.docx', 'DL-2026-06-001-CR Customer Report.docx']
+    names = [internal, 'DL-2026-06-001-CR Customer Report.docx']
     files = []
     for name in names:
         (paths['local'] / name).write_bytes(name.encode())
@@ -32,6 +32,14 @@ def synced(tmp_path):
     proof = dict(operation_id='reviewed', files=files)
     service._report_submission = lambda project, public_folder: proof
     return service, repo, proof
+
+
+def test_temperature_test_title_is_allowed_but_temporary_copy_blocks_submission(tmp_path):
+    service, _, _ = synced(tmp_path, 'DL-2026-06-001 Vibration + Temp cycling Report_Rev_A.docx')
+    preview = service.preview_submit('P1')
+    assert preview.status == 'ready'
+    (preview.public_open_path / 'Notes_Temp.docx').write_bytes(b'temporary')
+    assert service.preview_submit('P1').blockers
 
 
 def test_submit_rechecks_local_and_public_bytes_and_records_the_approved_pair(tmp_path):

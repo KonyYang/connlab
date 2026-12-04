@@ -166,6 +166,13 @@ def test_ambiguous_existing_and_legacy_are_not_silently_replaced(lab):
     assert path.read_bytes() == other.read_bytes()
 
 
+def test_temperature_project_report_is_discovered(lab):
+    folder, _ = empty(lab)
+    path = folder / 'DL-2026-05-001 Vibration + Temp cycling Report_Rev_A.docx'
+    path.write_bytes(docx_bytes())
+    assert sync(lab['client'])['live']['file_name'] == path.name
+
+
 def test_supplier_attachment_does_not_hide_creation_but_unreadable_report_needs_review(lab):
     folder, _ = empty(lab)
     Document().save(folder / 'Supplier report.docx')
