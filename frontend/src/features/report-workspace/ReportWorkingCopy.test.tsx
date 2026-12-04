@@ -1,3 +1,5 @@
+import {StrictMode} from 'react';
+import * as deliveryApi from '../../api/reportAuthoringDelivery';
 import * as purpose from '../../api/reportPurpose';
 vi.mock('../../api/reportPurpose', async () => ({
   ...await vi.importActual<typeof import('../../api/reportPurpose')>('../../api/reportPurpose'),
@@ -391,7 +393,7 @@ it('generates the project customer report and opens review without a second down
     expected_revision: 4, output_id: 'W1', output_sha256: 'w'.repeat(64), temperature_result_ids: [],customer_decisions:{}
   }));
   expect(authoring.downloadReportArtifact).not.toHaveBeenCalled();
-  expect(await screen.findByRole('region', {name:'Customer report review copy'})).toBeTruthy();
+  expect(await screen.findByRole('region', {name:'Customer report review'})).toBeTruthy();
 });
 
 it('keeps missing equipment-source selection on the working-copy path', async () => {
@@ -682,4 +684,76 @@ it('allows confirmed recovery only at a verified missing destination',async () =
     await screen.findByText(live.file_name);
     expect(authoring.liveReportAction).toHaveBeenCalledWith('P1','restore',4,'V1');
   } finally { confirm.mockRestore(); }
+});
+
+it('shares a single discovery request during a StrictMode remount',async () => {
+  render(<StrictMode><ReportWorkspace projectId="P1" onBack={vi.fn()}/></StrictMode>);
+  await screen.findByText(live.file_name);
+  expect(authoring.syncLiveReport).toHaveBeenCalledTimes(1);
+});
+
+it('resumes interrupted delivery when it prevents entry and verifies the report again',async () => {
+  const read=vi.spyOn(deliveryApi,'getReportDelivery').mockResolvedValue({can_save:false,issues:[],preview_sha256:null,
+    operation:{operation_id:'interrupted',status:'saving',items:[]}});
+  const resume=vi.spyOn(deliveryApi,'resumeReviewedReportSave').mockResolvedValue(retained);
+  try {
+    vi.mocked(authoring.syncLiveReport).mockRejectedValueOnce(new Error('Finish the interrupted delivery before editing.'));
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Resume delivery'}));
+    await screen.findByText(live.file_name);
+    expect(resume).toHaveBeenCalledWith('P1','interrupted');
+    expect(authoring.syncLiveReport).toHaveBeenCalledTimes(2);
+  } finally { read.mockRestore(); resume.mockRestore(); }
+});
+
+it('keeps Word Purpose until the user chooses older wording and saves the chapter',async () => {
+  purposeChapter('Current wording');
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,live:{...live,legacy_purpose:'Earlier wording'}});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Current wording');
+  fireEvent.click(screen.getByText('Earlier project Purpose available'));
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  try {
+    fireEvent.click(screen.getByText('Use earlier wording'));
+    expect(screen.getByDisplayValue('Current wording')).toBeTruthy();
+    fireEvent.click(screen.getByText('Use earlier wording'));
+    expect(screen.getByDisplayValue('Earlier wording')).toBeTruthy();
+    expect(saveWordChapter).not.toHaveBeenCalled();
+    expect(purpose.savePurposeDraft).not.toHaveBeenCalled();
+  } finally { confirm.mockRestore(); }
+});
+
+it('confirms replacement against the exact customer file and leaves it intact on cancel',async () => {
+  const customer_target={file_name:'Customer Rev A.docx',sha256:'c'.repeat(64)};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,live:{...live,customer_target}});
+  vi.mocked(inspectProjectCustomerSource).mockResolvedValue({source_sha256:'w'.repeat(64),decisions:{},fields:[],samples:[],temperatures:[]});
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  try {
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+    const generate=async () => {
+      fireEvent.click(await screen.findByText('Report delivery'));
+      fireEvent.click(screen.getByRole('button',{name:'Generate customer report'}));
+    };
+    await generate();
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining(customer_target.file_name)));
+    expect(authoring.generateCustomerReviewCopy).not.toHaveBeenCalled();
+    await generate();
+    await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1',
+      expect.objectContaining({replace_customer_sha256:customer_target.sha256})));
+  } finally { confirm.mockRestore(); }
+});
+
+it('does not install a late refresh over text entered during discovery',async () => {
+  purposeChapter('Previously saved');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const field=await screen.findByDisplayValue('Previously saved');
+  let resolve!:(state:authoring.ReportAuthoringState)=>void;
+  vi.mocked(authoring.syncLiveReport).mockImplementationOnce(() => new Promise(done => {resolve=done;}));
+  vi.mocked(authoring.getLiveStatus).mockResolvedValue({revision:4,status:'changed',message:'Changed outside ConnLab.'});
+  fireEvent.focus(window);
+  await waitFor(() => expect(authoring.syncLiveReport).toHaveBeenCalledTimes(2));
+  fireEvent.change(field,{target:{value:'Keep this text'}});
+  resolve({...retained,revision:5,outputs:[{...retained.outputs[0],output_id:'W2'}]});
+  await screen.findByText('Reload and discard edits…');
+  expect(screen.getByDisplayValue('Keep this text')).toBeTruthy();
 });

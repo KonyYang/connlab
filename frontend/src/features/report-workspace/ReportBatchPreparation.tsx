@@ -186,7 +186,7 @@ export function ReportBatchPreparation({ projectId, state, disabled, onChanged, 
       {plan.status === 'completed' ? <p role="status">This batch has been applied. Inspect the report again before preparing other changes.</p> : <>
         <button type="button" disabled={locked || !planMatches} onClick={() => void inspect(true)}>Edit result and appendix locations</button>
         <p>Reopen the saved selections against this report. Preview again after editing; the old confirmation cannot generate changed selections.</p>
-        <p>Base: {output?.file_name || plan.base_output_id}. {plan.changes.length} selected change(s). This is a review copy, not a complete-report or Pass declaration.</p>
+        <p>Base: {output?.file_name || plan.base_output_id}. {plan.changes.length} selected change(s). Review unresolved items separately before delivery.</p>
         <ul>{plan.changes.map((change, index) => <li key={index}>{change.label}</li>)}</ul>
         {!!plan.document_plan?.facts.length && <div className="report-batch-table-wrap"><table aria-label="Exact fact replacements"><thead><tr><th>Existing text</th><th>Replacement</th><th>Occurrences / locations</th></tr></thead>
           <tbody>{plan.document_plan.facts.map((fact, index) => <tr key={index}><td>{fact.old}</td><td>{fact.new}</td><td>{fact.occurrences} — {fact.parts.join(', ')}</td></tr>)}</tbody></table></div>}

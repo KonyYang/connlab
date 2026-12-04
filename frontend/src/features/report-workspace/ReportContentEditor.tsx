@@ -74,7 +74,7 @@ function ReportActionMenu({ label, trigger, children }: { label: string; trigger
 type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
-  fileActions: ReactNode; onOpenWorkingCopy: () => void; openForProjectSave: boolean; step?: StepLink | null;
+  fileActions: ReactNode; onOpenWorkingCopy: () => void; leaveTool:()=>boolean; step?: StepLink | null;
   navigationBusy?:boolean;
   onDirtyChange: (dirty: boolean) => void;
   officialCustomerToCheck?: string | null;
@@ -85,7 +85,7 @@ type Props = {
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const origin = [...state.outputs].reverse().find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
@@ -122,7 +122,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const section: Section = isSection(selection) ? selection : "llcr";
   const activeId = chapter?.id ?? section;
   const interruptedSave = !!state.delivery && state.delivery.status !== 'completed';
-  const [customer, setCustomer] = useState(interruptedSave || openForProjectSave);
+  const [customer, setCustomer] = useState(interruptedSave);
   const [dirty, setDirty] = useState(false);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const updateDirty = useCallback((value: boolean) => {
@@ -131,7 +131,8 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     onDirtyChange(value);
   }, [onDirtyChange]);
   function choose(value: string) {
-    if (dirty) return;
+    if (dirty || !leaveTool()) return;
+    setCustomer(false);
     setSavedHeaderOutput(undefined);
     setLocateResult(undefined);
     setHandledLink(linkKey);
@@ -214,13 +215,14 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const chapterLinks = new Map<number,() => void>();
   for (const item of chapters) {
     if (item.number !== null && chapters.filter(other => other.number === item.number).length === 1) {
-      chapterLinks.set(item.number,() => { choose(item.id); setCustomer(false); });
+      chapterLinks.set(item.number,() => choose(item.id));
     }
   }
   const chapterTitle = chapter && chapterLabel(chapter.title).label;
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
+  const reviewDelivery = () => {if (leaveTool()) setCustomer(true);};
   const reviewAction = <button type="button" disabled={disabled || dirty}
-    onClick={() => setCustomer(true)}>Prepare delivery…</button>;
+    onClick={reviewDelivery}>Prepare delivery…</button>;
   return <section className="report-editor" aria-label="Internal report editor">
     <header className="report-editor-file">
       <div className="report-editor-filename">
@@ -246,11 +248,11 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     </header>
     {projectInformationAction}
     {!customer && chapters.length > 0 && <ReportProgress state={state} info={information} chapters={chapters}
-      disabled={disabled || dirty || interruptedSave} choose={choose} delivery={() => setCustomer(true)} />}
+      disabled={disabled || dirty || interruptedSave} choose={choose} delivery={reviewDelivery} />}
     {output.issues.length > 0 && <details className="report-editor-notes"><summary>Review notes ({output.issues.length})</summary>
       <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
-    {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => setCustomer(false)}>Back to report content</button>
-      <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={value => { choose(value); setCustomer(false); }} />{deliveryHistory}</div>
+    {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => {if (leaveTool()) setCustomer(false);}}>Back to report content</button>
+      <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={choose} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
       : <div className="report-editor-columns">
         <aside className="report-editor-sidebar">
@@ -273,7 +275,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
               disabled={disabled || dirty || interruptedSave} onClick={() => onCompareMatrix(chapter.number!)}>Compare with Matrix</button>}
           </div>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</button></p>}
-          {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word. Its report tools are available below.</p>}
+          {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word report. Its report tools are available below.</p>}
           {chapter ? chapterContent(chapter) : <>
             {fromStep && <ReportGroupSteps {...toolProps} step={step} />}
             {section === "results" && <><StepForceImport {...props}/><ElectricalWorkbookImport {...props}/></>}

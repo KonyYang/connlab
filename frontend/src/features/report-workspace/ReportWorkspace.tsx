@@ -1,3 +1,4 @@
+import {useReportLeaveGuard} from './useReportLeaveGuard';
 import {DeliveryRecovery} from './DeliveryRecovery';
 import {useCallback,useEffect,useRef,useState,type ReactElement} from "react";
 import {createPortal} from "react-dom";
@@ -107,12 +108,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const compareProject = (chapter?:number) => {
     if (workingCopy) void preparation.preview({mode:'update',output_id:workingCopy.output_id},chapter);
   };
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (event:BeforeUnloadEvent) => {event.preventDefault();event.returnValue='';};
-    window.addEventListener('beforeunload',warn);
-    return () => window.removeEventListener('beforeunload',warn);
-  },[unsaved]);
+  const leave = useReportLeaveGuard(unsaved);
   useEffect(() => {
     mounted.current=true;
     return () => {mounted.current=false;equipmentSequence.current++;};
@@ -326,7 +322,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const commandbar = (
     <div className="report-workspace-commandbar" aria-label="Report Workspace actions">
       <span className="report-workspace-identity" title={identityLabel}>{identityLabel}</span>
-      <button className="report-workspace-back" onClick={() => { if (!unsaved || window.confirm("Leave this report and discard unsaved changes?")) onBack(); }} type="button"
+      <button className="report-workspace-back" onClick={() => leave(onBack)} type="button"
         aria-label="Back To Workspace" title="Back To Workspace">Back</button>
     </div>
   );
@@ -338,15 +334,15 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   return <section className="report-workspace-page" aria-busy={session.loading}>
     {topBarRoot ? createPortal(commandbar,topBarRoot) : <header className="report-workspace-header"><h1>Report</h1>{commandbar}</header>}
     {session.loading && <p role="status">Checking project report…</p>}
-    {error && <ErrorMessage message={error} />}
+    {error && error !== liveMessage && <ErrorMessage message={error} />}
     {message && <p role="status">{message}</p>}
     {(liveMessage || blocked && !session.loading) && <div className="report-live-notice" role={blocked ? 'alert' : 'status'}>
       <span>{liveMessage || (live?.protected ? 'This report is protected. Follow the project revision process before editing.' : 'Check the project report before continuing.')}</span>
-      {live?.status==='folder' && <button type="button" className="ui-secondary-action" onClick={onBack}>Open project to create or link its folder</button>}
+      {live?.status==='folder' && <button type="button" className="ui-secondary-action" onClick={onBack}>Open project · Folder Actions → Create folder</button>}
       {blocked && <button type="button" className="report-editor-link" disabled={!!busyAction || session.loading || modal}
         onClick={() => {setError(null);session.reload();}}>{unsaved ? 'Reload and discard edits…' : 'Check again'}</button>}
     </div>}
-    {(session.notice || live?.status === 'blocked') && <DeliveryRecovery projectId={projectId}
+    {(session.notice?.syncFailed && !unsaved || !!authoringState?.delivery && authoringState.delivery.status !== 'completed' && !workingCopy) && <DeliveryRecovery projectId={projectId}
       disabled={unsaved || !!busyAction || session.loading} reload={session.reload}/>}
     {live?.status==='blocked' && live.versions.length > 0 && <button className="report-editor-link" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</button>}
     {live?.status==='legacy' && <section className="report-entry">
@@ -363,7 +359,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
       }} />
     {workingCopy && authoringState && <div className="report-live-editor" onChangeCapture={event => {
       const field=event.target as HTMLElement;
-      if (field.matches('input,textarea,select') && !field.closest('.report-word-chapter,.report-editor-picker,.report-workspace-dialog') && !field.matches('[aria-label="LLCR result workbook"]')) setToolEdited(true);
+      if (field.matches('input:not([type="search"]),textarea') && !field.closest('.report-word-chapter,.report-editor-picker,.report-workspace-dialog') && !field.matches('[aria-label="LLCR result workbook"]')) setToolEdited(true);
     }}>
       <ReportContentEditor key={workingCopy.base_source_id+':'+session.reset}
         officialCustomerToCheck={officialCustomerForHeaderReview(live?.customer_target ? {
@@ -371,7 +367,12 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
           file_sha256:live.customer_target.sha256,generated_from_internal_sha256:null,
         } : null,authoringState)}
         projectId={projectId} state={authoringState} step={evidenceStep} onDirtyChange={onDraftChanged}
-        openForProjectSave={false} navigationBusy={!!busyAction || session.loading} disabled={locked} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
+        leaveTool={() => {
+          if (toolEdited && !window.confirm('Leave this section and discard unsaved tool inputs?')) return false;
+          setToolEdited(false);
+          return true;
+        }}
+        navigationBusy={!!busyAction || session.loading} disabled={locked} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
         information={preparation.information} newlyCreated={preparation.createdOutput===workingCopy.output_id}
@@ -385,6 +386,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
         fileActions={<div className="report-workspace-action-row">
           <button disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</button>
           <button disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</button>
+          {!blocked && <button disabled={!!busyAction || session.loading || modal} onClick={session.reload}>Reload report…</button>}
           <button disabled={!canChange} onClick={() => void fileAction('backup')}>Back up report</button>
           <button disabled={preparationLocked} onClick={() => compareProject()}>Update project information…</button>
           <button disabled={!canChange} onClick={() => wordPicker.current?.click()}>Replace report…</button>

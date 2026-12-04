@@ -100,7 +100,7 @@ export function PurposeWordingLibrary({ text, templateId, disabled, onUse }: Pro
         {selected.source_name && <small>Source report · {selected.source_name}</small>}
         <blockquote>{selected.text}</blockquote>
         <button type="button" disabled={disabled || busy} onClick={() => onUse(selected)}>
-          {text ? 'Replace draft text with this wording' : 'Use this wording'}
+          {text ? 'Replace text with this wording' : 'Use this wording'}
         </button>
       </div>}
     </>}
@@ -118,7 +118,7 @@ export function PurposeWordingLibrary({ text, templateId, disabled, onUse }: Pro
           const previous = templates.find(item => item.id === templateId);
           setSource({ text, source_name: previous?.source_name || '', source_sha256: previous?.source_sha256 || '' });
           setName(''); setError(''); setNotice('');
-        }}>Start from this project draft</button>}
+        }}>Use this project’s wording</button>}
         {source && <>
           {source.source_name && <small>Extracted from {source.source_name}</small>}
           <label>Wording name<input maxLength={160} value={name} onChange={e => setName(e.target.value)} /></label>

@@ -107,13 +107,16 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
   }
   async function generate(input: InspectedSource, decisions: CustomerDecisions) {
     if (submitting.current) return;
+    const item = input.source;
+    const target = item.kind === 'working' ? live?.customer_target : undefined;
+    if (target && !window.confirm('Replace '+target.file_name+'? The previous customer report will be backed up.')) {
+      if (!dialog) finish();
+      return;
+    }
     submitting.current = true;
     setDialog(null);
-    const item = input.source;
     try {
       if (item.kind === 'working') {
-        const target = live?.customer_target;
-        if (target && !window.confirm('Replace '+target.file_name+'? The previous customer report will be backed up.')) return;
         const state = await generateCustomerReviewCopy(item.project, {...item.identity, customer_decisions:decisions,
           ...(target ? {replace_customer_sha256:target.sha256} : {})});
         if (!alive.current || state.project_id !== item.project) return;

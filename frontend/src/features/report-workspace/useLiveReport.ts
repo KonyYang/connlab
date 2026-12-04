@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {getLiveStatus, syncLiveReport, type ReportAuthoringState} from '../../api/reportAuthoring';
 
-type Notice = {message:string; conflict:boolean};
+type Notice = {message:string; syncFailed?:boolean};
 const changed = 'The project report changed. Your edits are still here. Export or copy them before reloading Word content.';
 
 // StrictMode may remount while discovery still holds the project lock.
@@ -45,6 +45,7 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean) {
     const valid = () => guard.active && request === guard.request && epoch === guard.epoch && (mode === 'entry' || explicit || !guard.busy);
     guard.pending = true;
     if (explicit) setLoading(true);
+    let syncing = false;
     try {
       if (mode === 'poll' || mode === 'focus') {
         const status = await getLiveStatus(projectId);
@@ -53,29 +54,34 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean) {
           || status.status !== guard.live?.status
           || (status.protected !== undefined && status.protected !== guard.live?.protected)
           || (status.file_name !== undefined && status.file_name !== guard.live?.file_name);
-        setAdvisory(status.message);
+        if (status.status === 'current') setAdvisory(status.message);
         if (guard.dirty) {
-          if (different) setNotice({message:[status.message,changed].filter(Boolean).join(' '),conflict:true});
-          else if (status.status === 'blocked') setNotice({message:status.message,conflict:false});
+          if (different) setNotice({message:status.status === 'changed' ? changed : status.message || changed});
+          else if (status.status === 'blocked') setNotice({message:status.message});
           else setNotice(undefined);
           return;
         }
-        if (mode === 'poll' && !different && status.message === guard.live?.message) {
+        if (mode === 'poll' && !different && (status.status === 'current' || status.message === guard.live?.message)) {
           setNotice(undefined);
           return;
         }
       }
+      syncing = true;
       const next = await syncOnce(projectId);
       if (!valid()) return;
       if (!next.live || next.project_id !== projectId) throw new Error('Unable to verify the current report. Retry after checking the project folder.');
       if (guard.dirty && (!explicit || ['blocked','changed'].includes(next.live.status))) {
-        setNotice({message:next.live.message || changed,conflict:true});
+        if (next.revision === guard.revision && next.live.status === 'current' && !next.live.protected) {
+          setAdvisory(next.live.message);
+          return;
+        }
+        setNotice({message:next.live.message || changed});
         return;
       }
       if (explicit && guard.dirty) setReset(value => value+1);
       accept(next);
     } catch (cause) {
-      if (valid()) setNotice({message:cause instanceof Error ? cause.message : 'Unable to check the report. Check the project folder and retry.',conflict:guard.dirty});
+      if (valid()) setNotice({message:cause instanceof Error ? cause.message : 'Unable to check the report. Check the project folder and retry.',syncFailed:syncing});
     } finally {
       if (request === guard.request) {
         if (mode === 'entry' || explicit) setLoading(false);

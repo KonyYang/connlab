@@ -55,9 +55,9 @@ it('updates only explicitly chosen report destinations with the inspected exact 
   fireEvent.click(screen.getByText('Inspect report destinations'));
   await screen.findByLabelText('Appendix destination');
   fireEvent.change(screen.getByLabelText('Appendix destination'), { target: { value: '7' } });
-  expect((screen.getByText('Update report copy') as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByText('Update report') as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByLabelText('I checked the result row, appendix, title and measurement meaning'));
-  fireEvent.click(screen.getByText('Update report copy'));
+  fireEvent.click(screen.getByText('Update report'));
   await waitFor(() => expect(api.applyReportResult).toHaveBeenCalledWith('P1', expect.objectContaining({
     expected_revision: 2, output_sha256: 'b'.repeat(64), result_table: 3, result_row: 4, appendix_table: 7 })));
 });
@@ -116,9 +116,9 @@ it('shows every selected old temperature block and sends an explicitly confirmed
   fireEvent.change(screen.getByLabelText('Last evidence block'), { target: { value: '67' } });
   expect(screen.getByLabelText('Selected evidence blocks').textContent).toContain('1 image/object(s)');
   expect(screen.getByLabelText('Selected evidence blocks').textContent).not.toContain('Figure 14');
-  expect((screen.getByText('Update report copy') as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByText('Update report') as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByLabelText('I checked the result row and complete old temperature evidence region, including table, curve and conclusion'));
-  fireEvent.click(screen.getByText('Update report copy'));
+  fireEvent.click(screen.getByText('Update report'));
   await waitFor(() => expect(api.applyReportResult).toHaveBeenCalledWith('P1', expect.objectContaining({
     output_sha256: 'b'.repeat(64), evidence_start: 64, evidence_end: 67, evidence_selection_confirmed: true, appendix_table: null })));
 });

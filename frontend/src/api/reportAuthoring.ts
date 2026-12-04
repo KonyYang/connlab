@@ -41,7 +41,7 @@ export type LiveReport = {
   status:'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
   message:string; file_name:string; protected:boolean; versions:LiveVersion[]; legacy_purpose:string;
   busy?:boolean; can_restore_missing?:boolean;
-  legacy_source?:{file_name:string;source_sha256:string;source_mode:"download_draft"}|null;
+  legacy_source?:{file_name:string;source_sha256:string;source_mode:string}|null;
   customer_target?:{file_name:string;sha256:string}|null;
 };
 export type ReportAuthoringState = {
