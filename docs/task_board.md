@@ -1192,14 +1192,14 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-04T03:48:37.720243Z",
+        "updated_at": "2026-12-04T03:56:49.093100Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_CONSISTENCY_20261203",
           "stage": "revision",
           "status": "running",
-          "summary": "用户要求将 Import report 下拉改为 Initialize 普通按钮，直接打开文件选择框，默认使用已配置的 Library。",
+          "summary": "用户调整为保留 Initialize report 下拉，仅 Standard template 和 Historical report。历史报告默认从 Library 查找，可切换项目目录或本地 Word。取消之前的单按钮直开文件框方案。",
           "requires_user": false
         },
         "report": null
