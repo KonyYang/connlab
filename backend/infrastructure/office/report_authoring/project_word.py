@@ -144,15 +144,16 @@ def _prepare(source, template, target, report, mode, selected, baseline):
         invalidated = []
         field_warnings = list(dict.fromkeys(plan.warnings))
         blocking_issues = []
+        proposed_methods = [] if historical is not None else None
         if plan.initial or report.groups:
             matrix_changes, warnings = sync_matrix(
                 document, pristine, report, selected, initial=plan.initial, invalidated_steps=invalidated,
-                blocking_issues=blocking_issues,
+                blocking_issues=blocking_issues, proposed_methods=proposed_methods,
             )
             plan.changes.extend(matrix_changes)
             plan.warnings.extend(warnings)
         if historical is not None:
-            reuse_history(historical, document, report, plan)
+            reuse_history(historical, document, report, plan, proposed_methods)
         if plan.initial and target is not None:
             _keep_template_headings(document)
         if target is not None:

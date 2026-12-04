@@ -185,7 +185,7 @@ def _retain_summary_content(number, current, proposed):
     return all(previous.count(values) == fresh.count(values) == 1 for values in previous)
 
 
-def _summary(plan, chapter, number, source, report):
+def _summary(plan, chapter, number, source, report, proposed_methods=None):
     label = "4. Test description" if number == 4 else "5. Test methods and requirements"
     if not chapter:
         plan.issue(number, f"{label} has no unique heading. Check the Word outline.")
@@ -206,6 +206,9 @@ def _summary(plan, chapter, number, source, report):
         gateway._fill_test_description_table(table, report)
     else:
         gateway._fill_method_table(table, report)
+        # Historical choices must match the actual Word rows, including combined requirements.
+        if proposed_methods is not None:
+            proposed_methods.extend(tuple(c.text.strip() for c in row.cells) for row in table.rows[1:])
     if current is None:
         if plan.choose(str(number), label + " (insert whole table)", "", _display(_rows(new)), blocking=True):
             _insert_end(chapter, [new])
@@ -530,16 +533,16 @@ def _dependencies(plan, report, selected):
         raise ValueError("Check the affected Chapter 6 rows before changing Chapter 5. " + issue["message"])
 
 
-def _compare(chapters, anchors, report, selected):
+def _compare(chapters, anchors, report, selected, proposed_methods=None):
     plan = _Plan(selected)
     _summary(plan, chapters.get(4), 4, anchors.description_table, report)
-    methods = _summary(plan, chapters.get(5), 5, anchors.method_table, report)
+    methods = _summary(plan, chapters.get(5), 5, anchors.method_table, report, proposed_methods)
     _sync_results(plan, chapters.get(6), anchors, report, _compatible_methods(methods, report))
     return plan
 
 
 def sync_matrix(document, template, report, selected=None, *, initial=False, invalidated_steps=None,
-                blocking_issues=None):
+                blocking_issues=None, proposed_methods=None):
     """Return selectable changes and outstanding reviews. Preview leaves both inputs intact."""
     if template is None:
         if initial:
@@ -567,7 +570,7 @@ def sync_matrix(document, template, report, selected=None, *, initial=False, inv
         return [], []
     chapters = _chapters(body)
     # Validate dependencies against the previous methods before editing any XML.
-    preview = _compare(chapters, anchors, report, None)
+    preview = _compare(chapters, anchors, report, None, proposed_methods)
     _dependencies(preview, report, selected)
     if blocking_issues is not None:
         blocking_issues.extend(preview.issues)

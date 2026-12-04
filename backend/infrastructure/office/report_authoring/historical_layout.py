@@ -10,7 +10,8 @@ from lxml import etree
 from backend.application.report_authoring.methods import method_headers
 from backend.infrastructure.files.report_chapter_patterns import table_shell
 from .chapters import _heading
-from .project_word_fields import PENDING, SPEC, replace_text
+from backend.infrastructure.office.test_report_document_gateway import _set_cell_text
+from .project_word_fields import PENDING, SPEC
 
 # Only appearance properties travel across packages. Copying historical XML wholesale
 # would also bring comments, hidden revisions, links, relationships and adoption markers.
@@ -161,7 +162,7 @@ def history_options(old, report, plan):
     return purpose
 
 
-def reuse_history(old, document, report, plan):
+def reuse_history(old, document, report, plan, proposed_methods):
     parts, fresh = sections(old), sections(document)
     if plan.choose('reuse.layout', 'Page and table layout', 'Approved template',
                    'Historical page geometry, fonts and compatible table widths', default=True) != 'Approved template':
@@ -185,8 +186,8 @@ def reuse_history(old, document, report, plan):
             for table in summaries:
                 next_heading._p.addprevious(_summary_shell(table))
     _additional_content(parts, document, report, plan)
-    if report.groups:
-        _method_choices(parts, fresh, report, plan)
+    if proposed_methods:
+        _method_choices(parts, fresh, proposed_methods, plan)
 
 
 def _method_rows(parts):
@@ -202,25 +203,30 @@ def _item_key(item):
     return ' '.join(item.casefold().split())
 
 
-def _method_choices(parts, fresh, report, plan):
-    # Repeated Matrix steps can share one summary row. Never guess between variants.
+def _matching_methods(parts, proposed_methods, plan):
     methods = {}
-    for group in report.groups:
-        for step in group.steps:
-            values = tuple(v.strip() for v in (step.test_item, step.method, step.condition, step.requirement))
-            methods.setdefault(_item_key(step.test_item), set()).add(values)
+    for values in proposed_methods:
+        methods.setdefault(_item_key(values[0]), []).append(values)
     history = {}
     for index, (_, values) in enumerate(_method_rows(parts)):
         history.setdefault(_item_key(values[0]), {})[values] = index
     for key in methods:
         if not key or key not in history:
             continue
-        if len(methods[key]) != 1 or len(history[key]) != 1:
-            plan.warnings.append(f'5. Multiple methods for {key}. Compare them in Chapter 5 after creation.')
-            continue
-        target, = methods[key]
+        targets, references = methods[key], history[key]
+        single = len(targets) == len(references) == 1
+        for target in targets:
+            matches = [old for old in references if single or old[2:] == target[2:]]
+            if len(matches) != 1 or sum(t[2:] == target[2:] for t in targets) != 1:
+                plan.warnings.append(f'5. Multiple methods for {key}. Compare them in Chapter 5 after creation.')
+                continue
+            old = matches[0]
+            yield target, old, references[old]
+
+
+def _method_choices(parts, fresh, proposed_methods, plan):
+    for target, old, index in _matching_methods(parts, proposed_methods, plan):
         item, current, condition, requirement = target
-        (old, index), = history[key].items()
         _, wording, old_condition, old_requirement = old
         if not wording or current == wording or _VERDICT.search(wording):
             continue
@@ -228,12 +234,14 @@ def _method_choices(parts, fresh, report, plan):
         if (condition, requirement) != (old_condition, old_requirement):
             label += (f' · Historical condition / requirement ({old_condition} / {old_requirement})'
                       f' · Keep Matrix values ({condition} / {requirement})')
+        else:
+            label += f' · {condition} / {requirement}'
         if plan.choose(f'reuse.method.{index}', label, current, wording, default=False) == current:
             continue
         matches = [row for row, values in _method_rows(fresh) if values == target]
         if len(matches) != 1:
             raise ValueError(f'5. {item} needs its matching Matrix method row. Select it or clear historical wording.')
-        replace_text(matches[0].cells[1].paragraphs[0], wording)
+        _set_cell_text(matches[0].cells[1], wording)
 
 
 def _additional_content(parts, document, report, plan):

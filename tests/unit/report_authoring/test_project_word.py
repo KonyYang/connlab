@@ -39,6 +39,28 @@ def test_missing_template_share_still_returns_project_wording(tmp_path):
     assert summary['resolved_purpose']
 
 
+def test_method_reuse_matches_actual_summary_rows_including_merged_requirements(tmp_path):
+    template = _build_template(tmp_path / 'template.docx')
+    source = tmp_path / 'history.docx'
+    report = _report()
+    first, second = report.groups
+    second = replace(second, steps=(replace(second.steps[0], condition='20x'), second.steps[1]))
+    report = replace(report, groups=(first, second))
+    apply(template, template, source, report, 'standard')
+    old = Document(source)
+    table = next(t for t in old.tables if t.cell(0, 1).text.strip().lower() == 'test method')
+    expected = {}
+    for row in table.rows[1:]:
+        condition = row.cells[2].text
+        expected[condition] = 'Reviewed procedure\n' + str(len(expected))
+        row.cells[1].text = expected[condition]
+    old.save(source)
+    target = tmp_path / 'selected.docx'
+    apply(source, template, target, report, 'similar', choices=lambda c: c['id'].startswith('reuse.method.'))
+    table = next(t for t in Document(target).tables if t.cell(0, 1).text.strip().lower() == 'test method')
+    assert {r.cells[2].text: r.cells[1].text for r in table.rows[1:]} == expected
+
+
 def test_similar_method_requires_selection_and_keeps_current_conditions(tmp_path):
     template = _build_template(tmp_path / 'template.docx')
     source = tmp_path / 'history.docx'

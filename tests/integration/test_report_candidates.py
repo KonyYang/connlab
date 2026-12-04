@@ -2,12 +2,9 @@
 from io import BytesIO
 
 from docx import Document
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 import pytest
 
 from backend.api.routes_project_library import get_configured_library
-from backend.api.routes_report_candidates import router
 from backend.application.project_library.configured_folders import ConfiguredFolderCatalog, ConfiguredFolderLibrary
 from backend.infrastructure.project_library.search_files import SearchFiles
 from backend.infrastructure.storage.repositories.material_archive import MaterialArchiveRepository
@@ -21,9 +18,7 @@ URL = BASE + '/report-candidates'
 
 @pytest.fixture
 def discovery(lab):
-    app = FastAPI()
-    app.include_router(router, prefix='/api/projects/{project_id}/report-workspace/authoring')
-    app.dependency_overrides.update(lab['client'].app.dependency_overrides)
+    app = lab['client'].app
     root = lab['root'] / 'library'
     root.mkdir()
     with lab['factory']() as session:
@@ -36,8 +31,7 @@ def discovery(lab):
         def index(folder):
             store.index_directory(folder, 'DL-2024-03-012', 'Orion connectors', files.scan(folder)[0])
 
-        with TestClient(app) as client:
-            yield client, root, index
+        yield lab['client'], root, index
 
 
 def retain(client, scope, row, revision=0):
@@ -187,10 +181,6 @@ def test_configured_project_root_is_distinct_and_does_not_offer_interim_deliveri
     with lab['factory']() as session:
         MaterialArchiveRepository(session).index_directory(
             root, 'DL-2026-05-001', 'Existing project', SearchFiles(exclude_internal=True).scan(root)[0])
-    app = FastAPI()
-    app.include_router(router, prefix='/api/projects/{project_id}/report-workspace/authoring')
-    app.dependency_overrides.update(lab['client'].app.dependency_overrides)
-    with TestClient(app) as client:
-        response = client.get(URL, params={'scope': 'library'})
-        assert response.status_code == 200, response.text
-        assert [(row['origin'], row['file_name']) for row in response.json()['items']] == [('projects', report.name)]
+    response = lab['client'].get(URL, params={'scope': 'library'})
+    assert response.status_code == 200, response.text
+    assert [(row['origin'], row['file_name']) for row in response.json()['items']] == [('projects', report.name)]
