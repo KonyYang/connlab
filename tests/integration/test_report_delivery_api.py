@@ -329,7 +329,7 @@ def test_delivery_reports_missing_copy_and_cannot_accept_a_client_pass(lab):
     response = lab['client'].get(BASE + '/delivery')
     assert response.status_code == 200, response.text
     assert not response.json()['can_save']
-    assert any('working copy' in issue['message'].lower() for issue in response.json()['issues'])
+    assert any(issue['code'] == 'working_copy_missing' for issue in response.json()['issues'])
     state = upload(lab).json()
     state = lab['client'].post(BASE+'/base', json={'expected_revision': state['revision'],
         'source_id': state['sources'][0]['source_id']}).json()
