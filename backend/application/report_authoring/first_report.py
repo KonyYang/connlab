@@ -84,7 +84,7 @@ def readiness(live, state, location):
             return dict(result, message='The selected earlier report changed in Word. Review and select it again before creating.')
     if found or uncertain or location.path(name).exists():
         return dict(result, message='A report appeared in the project folder. Your edits are retained. '
-                    'Use Import report to select the existing file, or check the folder and retry.')
+                    'Select Initialize report → Historical report → Project folder, or check the folder and retry.')
     previous = last_sync(state)
     review = ''
     if previous:

@@ -249,6 +249,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const reviewAction = <button type="button" disabled={disabled || dirty}
     onClick={reviewDelivery}>Prepare delivery…</button>;
   const chapterReady=outline?.output===output.output_id && !outline.error;
+  const initializeMenu = <ReportActionMenu label="Initialize report" trigger={<>Initialize report <UiIcon name="chevron-down" /></>}>
+    {importActions}
+  </ReportActionMenu>;
   return <section className="report-editor" aria-label="Internal report editor">
     <header className="report-editor-file">
       <div className="report-editor-filename">
@@ -260,7 +263,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         <div><small>Internal report{preparing && " · Not created yet"}</small><strong>{state.live?.file_name || output.file_name}</strong></div>
       </div>
       {preparing ? <div className="report-editor-file-actions">
-        <ReportActionMenu label="Import report" trigger={<>Import report <UiIcon name="chevron-down" /></>}>{importActions}</ReportActionMenu>
+        {initializeMenu}
         <ReportActionMenu label="Report file actions" trigger="•••">{fileActions}</ReportActionMenu>
       </div> : <CustomerReportDownload key={output.output_id} live={state.live} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
         onReviewInProject={customer ? undefined : () => setCustomer(true)}
@@ -268,7 +271,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
         renderActions={(generate) => <div className="report-editor-file-actions">
-          <ReportActionMenu label="Import report" trigger={<>Import report <UiIcon name="chevron-down" /></>}>{importActions}</ReportActionMenu>
+          {initializeMenu}
           <ReportActionMenu label="Report delivery" trigger={<>Report delivery <UiIcon name="chevron-down" /></>}>
             {generate}{reviewAction}
           </ReportActionMenu>

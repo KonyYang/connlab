@@ -418,7 +418,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
           <ReportInformationError preparation={preparation}/>
           {preparing && preparation.information && <ProjectDetails info={preparation.information}
             number={authoringState.context.dl_number} disabled={!canChange} open={onOpenBasicInformation}/>}
-          {preparing && live?.legacy_source && <p>Earlier project file · {live.legacy_source.file_name}. To use it, select Import report → Existing project report.</p>}
+          {preparing && live?.legacy_source && <p>Earlier project file · {live.legacy_source.file_name}. Select Initialize report → Historical report → Project folder.</p>}
           {preparation.suggestUpdate && <p>Project information may have changed. <button className="report-editor-link"
             disabled={preparationLocked} onClick={() => compareProject()}>Compare with Word</button></p>}
         </>}

@@ -216,7 +216,13 @@
 .report-import p { margin: 0; }
 .report-project-details { margin-block: 10px; }
 .report-project-details > summary { color: var(--color-primary-strong); cursor:pointer; }
-.report-editor-file-actions .report-file-options:first-child > div { inset-inline: 0 auto; }
+.report-editor-file-actions .report-file-options:first-child > div {
+  width: max-content;
+  min-width: 100%;
+  max-width: 72vw;
+  box-sizing: border-box;
+}
+.report-import select { max-width:100%; }
 .report-import-sample { display: grid; gap: 8px; min-width: 0; }
 .report-import-sample select { max-width: 100%; }
 .report-import-sample h4,.report-import-sample small { overflow-wrap: anywhere; }
