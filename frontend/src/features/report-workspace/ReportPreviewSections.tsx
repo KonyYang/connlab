@@ -64,9 +64,11 @@ export function ReportPreviewSections({changes,render,selected,choose,disabled,i
     <details open key={number} className="report-preview-chapter">
       <summary>{number < 0 ? 'Project information' : number + '. ' + (chapters[number] ?? 'Report content')}</summary>
       {number === 1 && items.some(item => item.id === 'reuse.purpose') &&
-        <p>Choose one Purpose. Selecting historical wording replaces the project wording in this copy only.</p>}
+        <p>{importing ? 'Select Purpose to update the wording in this report. Check the project details before applying.' :
+          'Choose one Purpose. Historical wording replaces the proposed project wording.'}</p>}
       {number === 5 && items.some(item => item.id.startsWith('reuse.method.')) &&
-        <p>Review each historical method before reuse. Conditions and requirements come from the current Matrix.</p>}
+        <p>{importing ? 'Only selected fields will change. Check historical conditions, units and requirements against the current Matrix.' :
+          'Review each historical method before reuse. Conditions and requirements come from the current Matrix.'}</p>}
       {grouped(items.filter(item=>item.sample_target!==undefined),item=>item.sample_target).map(([target,rows])=>
         <SampleSources key={target} rows={rows} render={render} select={select} disabled={disabled}
           clear={ids=>choose(ids,false)}/>)}
