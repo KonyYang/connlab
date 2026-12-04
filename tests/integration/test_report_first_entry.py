@@ -70,9 +70,10 @@ def test_preparation_restore_and_preview_never_publish(lab, monkeypatch):
     first = begin(client)
     second = ok(edit(client, first, 'Retained edit'))
     opened = []
-    monkeypatch.setattr(ReportAuthoringAssets, 'open_preview', lambda self,p,a,data: opened.append(data))
+    monkeypatch.setattr(ReportAuthoringAssets, 'open_preview', lambda self,p,a,data: opened.append((a.file_name, data)))
     ok(action(client, second, 'preview', output_id=second['outputs'][-1]['output_id']))
-    assert opened == [client.get(second['outputs'][-1]['download_url']).content]
+    assert opened[0][0] == second['live']['file_name']
+    assert opened[0][1] == client.get(second['outputs'][-1]['download_url']).content
     restored = ok(action(client, second, 'restore', output_id=first['outputs'][-1]['output_id']))
     assert restored['live']['status'] == 'preparing'
     assert restored['outputs'][-1]['artifact']['sha256'] == first['outputs'][-1]['artifact']['sha256']

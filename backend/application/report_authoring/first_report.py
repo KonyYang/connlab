@@ -55,7 +55,12 @@ def remember(live, previous, updated):
     else:
         check_folder(previous, location)
         marker = previous.live
-    return live.repo.save(replace(updated, live=marker), previous.revision)
+    # Assets are addressed by digest. Keep temporary generator names out of previews and exports.
+    context = live.service.project_context(previous.project_id)
+    name = live.filename(live.service.read_information(previous.project_id, context).report)
+    output = updated.outputs[-1]
+    named = {**output, 'artifact': {**output['artifact'], 'file_name': name}}
+    return live.repo.save(replace(updated, live=marker, outputs=(*updated.outputs[:-1], named)), previous.revision)
 
 
 def check_folder(state, location):

@@ -224,7 +224,8 @@ class WorkingReportPreparation:
         result = service.drafts.update(project_id, context['dl_number'], path, generate, revalidate,
                                        matrix_id=context['matrix_id'], make_current=False)
         content = result.file_path.read_bytes()
-        artifact = ReportSource(result.report_revision_id, 'working_copy', result.file_name,
+        name = service.live.filename(info.report) if state.live is not None else result.file_name
+        artifact = ReportSource(result.report_revision_id, 'working_copy', name,
             sha256(content).hexdigest(), len(content), service._now(), context['dl_number'])
         service.assets.retain(project_id, artifact, content)
         sources = list(state.sources)
