@@ -5,6 +5,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from backend.api.dependencies import get_report_authoring_service
+from backend.api.routes_report_candidates import router as candidates_router
 from backend.api.report_authoring_schemas import ProjectInformationPreview, ProjectInformationApply
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.api.report_authoring_schemas import MappingRequest, SelectBaseRequest, ResultImportRequest, FactUpdateRequest, ResultUpdateRequest
@@ -21,6 +22,7 @@ from backend.application.report_authoring import consistency
 
 
 router = APIRouter(prefix="/api/projects/{project_id}/report-workspace/authoring")
+router.include_router(candidates_router)
 logger = logging.getLogger(__name__)
 from backend.api.report_force_schemas import ForceSource, ForceConfirm, ForceWrite, ForceKeep
 from backend.application.report_authoring.force_adoption import write_selected, keep_word
