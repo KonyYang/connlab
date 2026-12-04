@@ -75,6 +75,19 @@ def test_quick_history_skips_unresolved_old_identity_and_ambiguous_samples(tmp_p
     assert any('part number' in w.lower() for w in preview['warnings'])
 
 
+def test_quick_history_keeps_findings_out_of_purpose(tmp_path):
+    template = _build_template(tmp_path / 'approved.docx')
+    source = tmp_path / 'old.docx'
+    report = _report()
+    old, _, _ = _initialize(template, template, source, report)
+    old.paragraphs[1].text = 'Evaluate the connector. Samples showed visible cracks after testing.'
+    old.save(source)
+    doc, preview, selected = _initialize(source, template, tmp_path / 'new.docx', report)
+    assert 'reuse.purpose' not in selected
+    assert 'visible cracks' not in doc._element.xml
+    assert any('Purpose' in warning for warning in preview['warnings'])
+
+
 def test_quick_history_fills_only_empty_compatible_matrix_methods(tmp_path):
     template = _build_template(tmp_path / 'approved.docx')
     source = tmp_path / 'old.docx'

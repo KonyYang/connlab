@@ -155,8 +155,7 @@ def _unresolved_identity(text):
 
 
 def reusable_detail(text):
-    # A material or method cell can contain a previous finding instead of a
-    # specification. Such wording needs explicit review even for identical parts.
+    # Historical prose and table cells can both contain findings about a past lot.
     return not (DATE.search(text) or _VERDICT.search(text) or _unresolved_identity(text)
                 or re.search(r'\b(?:after|before|during|visible|visual|appearance|inspection results?|'
                              r'inspected|observation\w*|damage\w*|crack\w*|defect\w*|broken|'
@@ -178,8 +177,8 @@ def startup_purpose(old, report, plan):
     # A remaining capitalized name or model is ambiguous after the known
     # product/specification substitutions. Leave it for explicit review.
     unknown = re.sub(r'(^|[.!?]\s+)\s*[A-Z][a-z]+\b|\b(?:AFCI|IEC|EIA|ASTM)\b', '', remainder)
-    if re.search(r'\d|[A-Z]', unknown) or _unresolved_identity(remainder):
-        plan.advise('1. Check historical names, dates and identifiers in Advanced import before reusing Purpose.')
+    if re.search(r'\d|[A-Z]', unknown) or not reusable_detail(remainder):
+        plan.advise('1. Check historical identifiers and observations in Advanced import before reusing Purpose.')
         return wording, False
     wording = re.sub(r'\b(?:qualification|validation|verification|reliability) test(?:ing|s)?\b',
                      lambda _: report.test_description or PENDING, wording, flags=re.I)
