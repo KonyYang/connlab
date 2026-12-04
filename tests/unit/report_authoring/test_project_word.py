@@ -19,6 +19,16 @@ def apply(source, template, target, report, mode, baseline=None, choices=None):
     return prepare_word(source, template, target, report, mode, ids, baseline or {})
 
 
+def test_missing_template_share_still_returns_project_wording(tmp_path):
+    from types import SimpleNamespace
+    from backend.application.report_authoring.project_information import ProjectInformation
+
+    info = ProjectInformation(_report(), False, tmp_path / 'unavailable.docx', None, ())
+    summary = info.summary(SimpleNamespace(outputs=[]))
+    assert summary['template_sha256'] is None and summary['template_error']
+    assert summary['resolved_purpose']
+
+
 def test_method_change_retires_only_affected_force_links_in_saved_package(tmp_path):
     import json
     from docx.oxml import OxmlElement

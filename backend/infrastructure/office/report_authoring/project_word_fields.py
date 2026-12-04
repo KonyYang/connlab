@@ -3,6 +3,7 @@ import json
 import re
 
 from docx.text.paragraph import Paragraph
+from backend.application.report_authoring.purpose_wording import PENDING, generated_purpose
 
 from backend.infrastructure.office.report_purpose import _chapter_body, write_purpose
 from backend.infrastructure.office.test_report_document_gateway import (
@@ -10,7 +11,6 @@ from backend.infrastructure.office.test_report_document_gateway import (
 )
 from .word_headers import _Headers, header_literal_groups, replace_header_literal
 
-PENDING = '[To be confirmed]'
 DATE = re.compile(
     r'\[RECEIVED SAMPLES DATE\]|\[To be confirmed\]|DDMMMYYYY|'
     r'\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|'
@@ -27,6 +27,11 @@ class FieldPlan:
         self.baseline = dict(baseline)
         self.changes = []
         self.warnings = []
+        self.advisories = []
+
+    def advise(self, message):
+        self.advisories.append(message)
+        self.warnings.append(message)
 
     def choose(self, key, label, current, proposed, *, fallback=None, default=None):
         if current == proposed:
@@ -125,17 +130,6 @@ def update_headers(archive, template_archive, report, plan):
         plan.warnings.append('Header · Check the report number manually.')
     changed = headers.edit(edits)
     return {part: headers.roots[part] for part in changed}
-
-
-def generated_purpose(report):
-    values = {name: value or PENDING for name, value in (
-        ('product', report.product_name), ('test_item', report.test_description),
-        ('specification', report.applicable_specification))}
-    if report.purpose_text.strip():
-        return re.sub(r'\{\{(product|test_item|specification)\}\}',
-                      lambda m: values[m.group(1)], report.purpose_text)
-    return (f"This report summarizes the {values['test_item']} conducted on {values['product']} "
-            f"to assess the conformance to AFCI product specification {values['specification']}.")
 
 
 def update_purpose(document, report, plan, historical=None):
@@ -256,7 +250,7 @@ def update_narrative(document, report, plan):
             match = example.search(paragraph.text)
             if match:
                 _replace_paragraph(paragraph._p, match.group(), '')
-                plan.warnings.append('3. Sample description · The template inspection statement was removed. '
+                plan.advise('3. Sample description · The template inspection statement was removed. '
                                      'Record the actual sample condition after inspection.')
     values = {'product': report.product_name, 'test': report.test_description,
               'standard': report.applicable_specification,
@@ -337,4 +331,7 @@ def update_samples(document, report, plan):
                     table.add_row()
                 replace_text(table.cell(i, j).paragraphs[0], chosen)
     if report.sample_rows and len(table.rows) > len(rows)+1:
-        plan.warnings.append(f'3. Sample description · Check extra Word sample rows after sample {len(rows)}.')
+        extra = table.rows[len(rows)+1:]
+        if any(cell.text.strip() or cell._tc.xpath('.//w:drawing|.//w:pict|.//w:object|.//w:tbl')
+               for row in extra for cell in row.cells):
+            plan.warnings.append(f'3. Sample description · Check extra Word sample rows after sample {len(rows)}.')

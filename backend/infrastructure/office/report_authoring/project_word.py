@@ -169,5 +169,6 @@ def _prepare(source, template, target, report, mode, selected, baseline):
                 gateway.restore_password_protection(stage, protection)
                 shutil.copyfile(stage, target)
     return {'changes': plan.changes, 'warnings': list(dict.fromkeys(plan.warnings)),
+            'requires_review': bool(set(plan.warnings) - set(plan.advisories)),
             'blocking_issues': blocking_issues, 'field_warnings': field_warnings,
             'baseline': plan.baseline, 'matrix_invalidated_steps': invalidated}
