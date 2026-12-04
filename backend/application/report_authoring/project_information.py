@@ -144,7 +144,7 @@ class WorkingReportPreparation:
     def preview(self, project_id, request):
         return self._preview(self._inputs(project_id, request), request.mode)
 
-    def apply(self, project_id, request):
+    def apply(self, project_id, request, *, defer_creation=False):
         service = self.authoring
         inputs = self._inputs(project_id, request)
         state, context, info = inputs.state, inputs.context, inputs.information
@@ -210,5 +210,8 @@ class WorkingReportPreparation:
         output = {'output_id': artifact.source_id, 'artifact': asdict(artifact),
                   'base_source_id': source.source_id, 'operation': 'prepare_base',
                   'status': 'needs_review', 'issues': issues, 'evidence': evidence}
-        return service._commit_internal(replace(state, sources=tuple(sources), base_source_id=source.source_id,
-            outputs=(*state.outputs, output)), state.revision)
+        updated = replace(state, sources=tuple(sources), base_source_id=source.source_id,
+                          outputs=(*state.outputs, output))
+        if defer_creation:
+            return service.live.prepare(state, updated)
+        return service._commit_internal(updated, state.revision)
