@@ -6,13 +6,26 @@ import { getPurposeDraft, savePurposeDraft, type PurposeDraft } from '../../api/
 import { PurposeWordingLibrary } from './PurposeWordingLibrary';
 import './projectPurposeDraft.css';
 
+const purposeLabels:Record<string,string> = {product:'Product',test_item:'Test item',specification:'Specification'};
+
+function PurposeSummary({text,pending}:{text:string;pending:string[]}) {
+  const parts = text.split(/(\[To be confirmed\]|\{\{[^{}]+\}\})/gi);
+  const matched = pending.length === (parts.length - 1) / 2;
+  return <p className="purpose-summary">{parts.map((part,i) => {
+    if (!(i % 2)) return part;
+    const token = part.startsWith('{{') ? part : matched ? pending[(i-1)/2] : '';
+    const label = purposeLabels[token.slice(2,-2)] || 'Pending project value';
+    return <mark key={i} title={label} aria-label={label + ' · ' + part}>{part}</mark>;
+  })}</p>;
+}
+
 type Props = {
   projectId: string;
   disabled?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   startup?: {
     info?: ReportProjectInformation; onSaved: () => void;
-    actions: (save: () => Promise<number | undefined>, locked: boolean) => ReactNode;
+    actions: (save: () => Promise<number | undefined>, locked: boolean, reviewBlank:boolean) => ReactNode;
   };
 };
 
@@ -32,13 +45,19 @@ function PurposeEditor({ projectId, disabled = false, onDirtyChange, startup }: 
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const dirty = !!saved && (saved.text !== text || saved.template_id !== templateId);
-  const fields = [...new Set(text.match(/\{\{[^{}\r\n]+\}\}/g) || [])];
-  const confirmedValue = (token: string) => {
-    const field = token.slice(2, -2);
-    return saved?.confirmed_fields && Object.hasOwn(saved.confirmed_fields, field) ? saved.confirmed_fields[field] : undefined;
+  const reviewBlank = !!startup && typed && !text.trim();
+  const suggested = !!startup && !text && !saved?.text && !typed;
+  const input = suggested ? startup?.info?.suggested_purpose || '' : text;
+  const tokens = input.match(/\{\{[^{}\r\n]+\}\}/g) || [];
+  const fields = [...new Set(tokens)];
+  const fieldValue = (token:string) => {
+    const field = token.slice(2,-2);
+    const value = startup?.info?.fields.find(item => item.label === purposeLabels[field])?.value?.trim();
+    if (value !== undefined) return value === '[To be confirmed]' ? '' : value;
+    return saved?.confirmed_fields && Object.hasOwn(saved.confirmed_fields,field) ? saved.confirmed_fields[field] : undefined;
   };
-  const pending = fields.filter(token => !confirmedValue(token));
-  const resolved = fields.filter(token => confirmedValue(token));
+  const pending = fields.filter(token => !fieldValue(token));
+  const resolved = fields.filter(token => fieldValue(token));
   useEffect(() => {
     let current = true;
     setError('');
@@ -59,15 +78,18 @@ function PurposeEditor({ projectId, disabled = false, onDirtyChange, startup }: 
 
   async function save(explicit: boolean) {
     if (!saved || disabled || busy || conflict) return;
-    if (!dirty && !explicit) return saved.revision;
+    if (!dirty && (!explicit || reviewBlank)) {
+      if (explicit) setTyped(false);
+      return saved.revision;
+    }
     setBusy(true);
     setError('');
     try {
-      const result = await savePurposeDraft(projectId, { expected_revision: saved.revision, text:input, template_id: templateId });
+      const result = await savePurposeDraft(projectId, { expected_revision: saved.revision, text:reviewBlank ? '' : input, template_id: reviewBlank ? null : templateId });
       setSaved(result);
       setText(result.text);
       setTemplateId(result.template_id);
-      setTyped(false);
+      setTyped(reviewBlank && !explicit);
       startup?.onSaved();
       return result.revision;
     } catch (cause) {
@@ -82,9 +104,7 @@ function PurposeEditor({ projectId, disabled = false, onDirtyChange, startup }: 
   }
 
   const locked = disabled || busy || !saved;
-  const suggested = !!startup && !text && !saved?.text && !typed;
-  const input = suggested ? startup?.info?.suggested_purpose || '' : text;
-  const canSave = dirty || (suggested && !!input);
+  const canSave = dirty || reviewBlank || (suggested && !!input);
   const display = !dirty && saved?.revision === startup?.info?.purpose_revision
     ? startup?.info?.resolved_purpose || input : input;
   const editor = !startup || editing || !!conflict;
@@ -102,13 +122,13 @@ function PurposeEditor({ projectId, disabled = false, onDirtyChange, startup }: 
       {error && <p role="alert">{error} {!saved && <button type="button" onClick={() => setReload(n => n + 1)}>Retry loading draft</button>}</p>}
       {saved && <>
         {!startup && <p>Write the test purpose now. The saved wording will be used when you create the internal Word report.</p>}
-        {!editor && <p className="purpose-summary">{display.split(/(\[To be confirmed\]|\{\{[^{}]+\}\})/gi)
-          .map((part,i) => i % 2 ? <mark key={i}>{part}</mark> : part)}</p>}
+        {!editor && <PurposeSummary text={display} pending={tokens.filter(token => pending.includes(token))} />}
+        {reviewBlank && <p role="status">An empty Purpose restores the suggested wording. Review Chapter 1 in Preview and clear its selection to skip the suggestion.</p>}
         {editor && <>
           <label>Project Purpose<textarea rows={startup ? 3 : 6} disabled={locked} maxLength={40000} value={input}
             onChange={event => { setTyped(true); setText(event.target.value); }} /></label>
           {pending.length > 0 && <small>Fields to complete · {pending.join(', ')}</small>}
-          {resolved.length > 0 && <small>Confirmed project fields · {resolved.map(token => token + ' → ' + confirmedValue(token)).join(', ')}</small>}
+          {resolved.length > 0 && <small>{startup ? 'Available' : 'Confirmed'} project fields · {resolved.map(token => token + ' → ' + fieldValue(token)).join(', ')}</small>}
           <details><summary>Project fields</summary>
             <small>Use <code>{'{{product}}'}</code>, <code>{'{{test_item}}'}</code> or <code>{'{{specification}}'}</code> for details to fill from confirmed project information.</small>
           </details>
@@ -134,9 +154,9 @@ function PurposeEditor({ projectId, disabled = false, onDirtyChange, startup }: 
           }}>Use saved version</button>
         </div>}
         {(editor || dirty) && <button type="button" className={startup ? 'ui-secondary-action' : undefined}
-          disabled={locked || !canSave || !!conflict} onClick={() => void save(true)}>Save project Purpose</button>}
+          disabled={locked || !canSave || !!conflict} onClick={() => void save(true)}>{reviewBlank ? 'Restore suggested Purpose' : 'Save project Purpose'}</button>}
       </>}
     </section>
-    {startup?.actions(() => save(false),locked || !!conflict)}
+    {startup?.actions(() => save(false),locked || !!conflict,reviewBlank)}
   </>;
 }

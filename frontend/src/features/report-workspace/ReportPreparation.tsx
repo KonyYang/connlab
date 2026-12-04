@@ -14,6 +14,17 @@ export function ReportInformationError({ preparation }: { preparation: Preparati
   </p> : null;
 }
 
+function PreviewWarnings({warnings}:{warnings:string[]}) {
+  const details = warnings.filter(message => /^Historical report .*?(Replace historical illustration|Excluded historical section|Historical block \d+ requires review)/i.test(message));
+  const primary = warnings.filter(message => !details.includes(message));
+  return <>
+    {!!primary.length && <ul>{primary.map((message,i) => <li key={i}>{message}</li>)}</ul>}
+    {!!details.length && <details><summary>Review excluded sections and historical illustrations ({details.length})</summary>
+      <ul>{details.map((message,i) => <li key={i}>{message}</li>)}</ul>
+    </details>}
+  </>;
+}
+
 export function ReportChangeDialog({ preparation, busy, reload }: {
   preparation: Preparation; busy: boolean; reload: () => void;
 }) {
@@ -74,7 +85,7 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
       <strong>{preview.source_name}</strong>
       {updating && <ReportInformationError preparation={preparation} />}
       {request.mode === 'similar' && <p>Check selected wording for details from the previous project.</p>}
-      {preview.warnings.length > 0 && <ul>{preview.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
+      <PreviewWarnings warnings={preview.warnings} />
       {focus && <p>{groups.some(group => group.id === focus)
         ? 'Chapter ' + chapter + ' is shown first.' : 'No proposed Matrix changes for Chapter ' + chapter + '.'}
         {' '}Review the other chapters too. Applying records the review for the whole report.</p>}

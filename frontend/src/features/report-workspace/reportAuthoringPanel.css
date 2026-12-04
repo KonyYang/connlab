@@ -213,3 +213,11 @@
 .report-delivery label:not(.report-batch-check) { display: grid; gap: 6px; }
 .report-delivery textarea { width: 100%; min-height: 70px; box-sizing: border-box; }
 .report-delivery [role="dialog"] { background: #fbfdff; border: 1px solid #d8e0ea; border-radius: 10px; padding: 16px; margin-top: 12px; }
+
+.report-preparation :is(fieldset, label, legend, select, input, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.report-preparation legend { white-space: normal; overflow-wrap: anywhere; }
+.report-preparation select { width: 100%; }

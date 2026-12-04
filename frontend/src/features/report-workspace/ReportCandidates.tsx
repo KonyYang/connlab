@@ -7,7 +7,15 @@ const empty:CandidateFilters = {product_series:'',test_type:'',standard:'',repor
 const labels = [['product_series','Product series'],['test_type','Test type'],['standard','Standard'],['report_number','Report number']] as const;
 const origins = {project:'This project',materials:'Materials library',projects:'Project library'};
 
-export function ReportCandidates({projectId,scope,disabled,select}: {
+function sameProjectPath(path:string|undefined,relative:string) {
+  if (!path) return false;
+  const normalize = (value:string) => value.replaceAll('\\','/').toLowerCase();
+  const key = normalize(relative);
+  return key.includes('/') && ('/' + normalize(path)).endsWith('/' + key);
+}
+
+export function ReportCandidates({projectId,scope,disabled,select,currentPath}: {
+  currentPath?:string;
   projectId:string;scope:CandidateScope;disabled:boolean;select:(item:ReportCandidate) => void;
 }) {
   const project = scope === 'project';
@@ -54,13 +62,13 @@ export function ReportCandidates({projectId,scope,disabled,select}: {
     {result && !busy && !result.items.length && <p>{result.next_offset != null
       ? 'No matches in this batch. Continue searching the remaining files.'
       : project ? 'No matching Word reports found in this project.' : 'No matching reports. Try fewer filters or choose a local file.'}</p>}
-    {result?.items.map(item => <div key={item.candidate_id} className="report-candidate">
+    {result?.items.filter(item => !project || !sameProjectPath(currentPath,item.relative_path)).map(item => <div key={item.candidate_id} className="report-candidate">
       <div><strong>{item.file_name}</strong>
         <span>{[item.report_number,item.title].filter(Boolean).join(' · ')}</span>
         <small>{[origins[item.origin],item.relative_path,item.modified_at?.slice(0,16).replace('T',' ')].filter(Boolean).join(' · ')}</small>
       </div>
       <button type="button" className="ui-secondary-action" disabled={disabled || busy}
-        aria-label={(project ? 'Continue with ' : 'Select ') + item.file_name}
+        aria-label={project ? 'Continue with ' + item.relative_path : 'Select ' + item.file_name}
         onClick={() => select(item)}>{project ? 'Continue' : 'Select'}</button>
     </div>)}
     {result?.next_offset != null && <button type="button" className="report-editor-link" disabled={disabled || busy}

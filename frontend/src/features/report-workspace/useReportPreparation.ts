@@ -38,6 +38,7 @@ export function useReportPreparation(
   const [information, setInformation] = useState<ReportProjectInformation>();
   const [readError, setReadError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [createdOutput,setCreatedOutput] = useState<string>();
   const [review, setReview] = useState<Review>();
   const [previewing, setPreviewing] = useState(false);
   const [applyError, setApplyError] = useState('');
@@ -46,6 +47,7 @@ export function useReportPreparation(
   const owner = useRef<object | null>(null);
   useEffect(() => {
     owner.current = {};
+    setCreatedOutput(undefined);
     setPreviewing(false);
     setReview(undefined);
     return () => { owner.current = null; };
@@ -99,6 +101,7 @@ export function useReportPreparation(
         ...request, preview_sha256:result.preview_sha256, selected,
       });
       if (owner.current !== token) return;
+      if (request.mode !== 'update') setCreatedOutput(next.outputs.at(-1)?.output_id);
       changed(next);
       setAttempt(n => n + 1);
       setReview(undefined);
@@ -177,6 +180,6 @@ export function useReportPreparation(
   return {
     information, readError, retry: () => setAttempt(n => n + 1),
     suggestUpdate: information?.update_available,
-    continueCandidate, previewing, preview, review, apply, applyError, cancel: () => setReview(undefined),
+    createdOutput, continueCandidate, previewing, preview, review, apply, applyError, cancel: () => setReview(undefined),
   };
 }

@@ -681,6 +681,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
         projectId={projectId} state={authoringState} step={evidenceStep} onDirtyChange={onDraftChanged} openForProjectSave={projectSaveBase === workingCopy.base_source_id} disabled={Boolean(busyAction)}
         onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation} llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={deliveryHistory} onReuseReport={reuseReport}
+        information={preparation.information} newlyCreated={preparation.createdOutput === workingCopy.output_id}
         onCompareMatrix={compareProject}
         projectInformationAction={<>
           <ReportInformationError preparation={preparation} />
@@ -706,6 +707,7 @@ export function ReportWorkspace({ projectId, onBack, onOpenBasicInformation, ide
           {authoringState?.project_id === projectId && <ReportStart key={projectId} state={authoringState} preparation={preparation}
             disabled={Boolean(busyAction || (authoringState.delivery && authoringState.delivery.status !== "completed"))}
             dirty={dirty} onDirtyChange={onDraftChanged} chooseExisting={() => wordPicker.current?.click()} openBasic={onOpenBasicInformation}
+            currentPath={officialReport?.file_path ?? undefined}
             resume={resumeSource?.file_name && resumeSource.file_sha256 && <div className="report-entry-row">
             <button className="ui-primary-action report-entry-resume" type="button"
               disabled={dirty || Boolean(busyAction) || !authoringState?.context.dl_number} onClick={() => void continueReport()}>

@@ -63,3 +63,13 @@
 .report-candidates input { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid var(--color-border); border-radius: 5px; }
 .report-candidate { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-block: 10px; border-top: 1px solid var(--color-border); }
 .report-candidate > div { display: grid; flex: 1 1 220px; min-width: 0; }
+
+@media (max-width: 640px) {
+  .report-template { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 10px; }
+  .report-template button { grid-column: 2; justify-self: start; }
+  .report-template p { grid-column: 1 / -1; }
+  .report-start .report-start-status { grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); }
+  .report-start-status > :first-child { grid-column: 1 / -1; }
+  .report-start .project-purpose header { gap: 6px; }
+  .report-start .project-purpose header small[role=status] { padding-inline: 4px; font-size: .8rem; }
+}

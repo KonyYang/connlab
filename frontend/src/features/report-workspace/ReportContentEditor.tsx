@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { ReportAuthoringState } from "../../api/reportAuthoring";
+import { ReportProgress } from "./ReportProgress";
+import type { ReportAuthoringState, ReportProjectInformation } from "../../api/reportAuthoring";
 import { runtimeLocalStorage } from "../../runtimeEnvironment";
 import { UiIcon } from "../../components/common/UiIcon";
 import { ReportAuthoringPanel } from "./ReportAuthoringPanel";
@@ -79,17 +80,19 @@ type Props = {
   deliveryHistory?: ReactNode;
   onReuseReport: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
+  information?: ReportProjectInformation; newlyCreated?: boolean;
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated }: Props) {
   const output = state.outputs[state.outputs.length - 1];
-  const origin = state.outputs.find(item => item.operation === 'prepare_base'
+  const origin = [...state.outputs].reverse().find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
   const originalName = origin?.mode === 'standard' ? origin.template?.file_name
     : state.sources.find(source => source.source_id === output.base_source_id)?.file_name;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
   const [selection, setSelection] = useState<string>(() => {
+    if (newlyCreated) return "";
     try { return runtimeLocalStorage.getItem(storageKey) || ""; } catch { return ""; }
   });
   const [attempt, setAttempt] = useState(0);
@@ -110,7 +113,13 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
   const chapter = (fromStep && chapters.find(item => item.number === 6))
     || chapters.find(item => item.id === selection)
     || (isSection(selection) && chapters.find(item => item.number === chapterForTool[selection]))
+    || (!isSection(selection) && origin && chapters.find(item => item.number === 0))
     || (!isSection(selection) && firstBodyChapter) || undefined;
+  useEffect(() => {
+    if (newlyCreated && !fromStep && !selection && chapter) {
+      try { runtimeLocalStorage.setItem(storageKey,chapter.id); } catch { /* Storage is optional. */ }
+    }
+  },[newlyCreated,fromStep,selection,chapter,storageKey]);
   const section: Section = isSection(selection) ? selection : "llcr";
   const activeId = chapter?.id ?? section;
   const interruptedSave = !!state.delivery && state.delivery.status !== 'completed';
@@ -238,6 +247,8 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
         </div>}/>
     </header>
     {projectInformationAction}
+    {!customer && chapters.length > 0 && <ReportProgress state={state} info={information} chapters={chapters}
+      disabled={disabled || dirty || interruptedSave} choose={choose} delivery={() => setCustomer(true)} />}
     {output.issues.length > 0 && <details className="report-editor-notes"><summary>Review notes ({output.issues.length})</summary>
       <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
     {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={disabled} onClick={() => setCustomer(false)}>Back to report content</button>
