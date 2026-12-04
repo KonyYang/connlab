@@ -122,8 +122,9 @@ it('retains a local similar report and previews its exact source before applying
   vi.mocked(authoring.uploadReportSource).mockResolvedValue({...state,revision:5,sources:[source]});
   vi.stubGlobal('crypto',{subtle:{digest:async()=>new Uint8Array(32).buffer}});
   try {
-    fireEvent.click(screen.getByLabelText('Import report'));
-    fireEvent.click(screen.getByRole('button',{name:'From local file…'}));
+    fireEvent.click(screen.getByLabelText('Initialize report'));
+    fireEvent.click(screen.getByRole('button',{name:'Historical report…'}));
+    fireEvent.change(screen.getByLabelText('Report source'),{target:{value:'local'}});
     fireEvent.change(screen.getByLabelText('Choose a local Word file'),{target:{files:[file]}});
     fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
     const review = within(await screen.findByRole('dialog',{name:'Import report content'}));
@@ -464,8 +465,8 @@ it('confirms changed project information against its exact review token before c
 it('keeps the current content if a reviewed import becomes stale',async()=>{
   await startWithoutReport();
   vi.mocked(authoring.applyReportPreparation).mockRejectedValueOnce(new Error('Refresh the source.'));
-  fireEvent.click(screen.getByLabelText('Import report'));
-  fireEvent.click(screen.getByRole('button',{name:'Use standard template…'}));
+  fireEvent.click(screen.getByLabelText('Initialize report'));
+  fireEvent.click(screen.getByRole('button',{name:'Standard template…'}));
   fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
   const review=within(await screen.findByRole('dialog',{name:'Import report content'}));
   fireEvent.click(review.getByRole('checkbox',{name:'Prepared by'}));
@@ -501,8 +502,8 @@ it('searches the report library on request, continues past empty pages and lets 
       {...field,id:'reuse.purpose',label:'Historical Purpose'},
       {...field,id:'reuse.method.1',label:'Earlier method',chapter:5},
     ]});
-  fireEvent.click(screen.getByLabelText('Import report'));
-  fireEvent.click(screen.getByRole('button',{name:'From library…'}));
+  fireEvent.click(screen.getByLabelText('Initialize report'));
+  fireEvent.click(screen.getByRole('button',{name:'Historical report…'}));
   fireEvent.change(screen.getByLabelText('Product series'),{target:{value:'Connector'}});
   expect(authoring.findReportCandidates).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Search library'}));
@@ -752,8 +753,8 @@ it('keeps preparing edits when a chapter cannot be applied and does not create o
 it('imports only selected fields into the current report without authorizing replacement',async()=>{
   purposeChapter('Current text');
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  fireEvent.click(await screen.findByLabelText('Import report'));
-  fireEvent.click(screen.getByRole('button',{name:'Use standard template…'}));
+  fireEvent.click(await screen.findByLabelText('Initialize report'));
+  fireEvent.click(screen.getByRole('button',{name:'Standard template…'}));
   fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
   const review=within(await screen.findByRole('dialog',{name:'Import report content'}));
   expect(authoring.previewReportPreparation).toHaveBeenCalledWith('P1',{mode:'import',output_id:'W1',expected_revision:4});
@@ -770,8 +771,8 @@ it('requires an explicit confirmation to rebuild an existing report from the sta
   const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   try {
     render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-    fireEvent.click(await screen.findByLabelText('Import report'));
-    fireEvent.click(screen.getByRole('button',{name:'Use standard template…'}));
+    fireEvent.click(await screen.findByLabelText('Initialize report'));
+    fireEvent.click(screen.getByRole('button',{name:'Standard template…'}));
     fireEvent.click(screen.getByLabelText('Replace the entire report'));
     fireEvent.click(screen.getByRole('button',{name:'Review replacement'}));
     const review=within(await screen.findByRole('dialog',{name:'Review replacement'}));
@@ -849,8 +850,8 @@ it('selects one historical sample per target and drops checks from a previous so
     changes:[{...base,id:'reuse.sample.1.1.1',label:'First part',sample_source:1,sample_label:'First historical sample'},
       {...base,id:'reuse.sample.1.2.1',label:'Second part',sample_source:2,sample_label:'Second historical sample'}],
   });
-  fireEvent.click(screen.getByLabelText('Import report'));
-  fireEvent.click(screen.getByRole('button',{name:'Use standard template…'}));
+  fireEvent.click(screen.getByLabelText('Initialize report'));
+  fireEvent.click(screen.getByRole('button',{name:'Standard template…'}));
   fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
   const review=within(await screen.findByRole('dialog',{name:'Import report content'}));
   const source=review.getByRole('combobox',{name:'Source for Current sample'});
@@ -902,4 +903,26 @@ it('can leave a retained preparation without a discard prompt and keeps a second
     expect(back).toHaveBeenCalled();
     expect(confirm).not.toHaveBeenCalled();
   } finally {confirm.mockRestore();}
+});
+
+it.each(['preparing','current'])('offers two initialization choices for a %s report and clears stale selections',async status=>{
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(status==='preparing'?preparingReport():retained);
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const trigger=await screen.findByLabelText('Initialize report');
+  fireEvent.click(trigger);
+  const menu=within(trigger.closest('details')!);
+  expect(menu.getAllByRole('button').map(button=>button.textContent)).toEqual(['Standard template…','Historical report…']);
+  fireEvent.click(menu.getByRole('button',{name:'Historical report…'}));
+  const dialog=within(await screen.findByRole('dialog',{name:'Historical report'}));
+  const location=dialog.getByLabelText('Report source');
+  expect(location).toHaveProperty('value','library');
+  fireEvent.change(location,{target:{value:'local'}});
+  fireEvent.change(dialog.getByLabelText('Choose a local Word file'),{target:{files:[new File(['doc'],'Local.docx')]}});
+  fireEvent.click(dialog.getByLabelText('Replace the entire report'));
+  fireEvent.change(location,{target:{value:'project'}});
+  await waitFor(()=>expect(authoring.findReportCandidates).toHaveBeenCalledWith('P1','project',expect.anything(),0));
+  expect(dialog.queryByText(/Local.docx/)).toBeNull();
+  expect(dialog.getByRole('button',{name:'Compare content'})).toHaveProperty('disabled',true);
+  fireEvent.click(dialog.getByRole('button',{name:'Cancel'}));
+  expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
 });
