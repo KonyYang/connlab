@@ -69,7 +69,7 @@ class FolderCheckPort(Protocol):
 class PublicFolderWorkflowGatewayPort(Protocol):
     """Filesystem operations required by the workflow."""
 
-    def verify_report_pair(self, root: Path, reports: dict) -> None:
+    def verify_report_pair(self, root: Path, reports: dict | None) -> None:
         """Verify the exact reviewed versions and exclude technical files."""
 
     def fingerprint(self, path: Path) -> str:
@@ -747,11 +747,10 @@ class PublicFolderWorkflowService:
             return base
         if self.bindings.pending_moved(project_id):
             reports = self.bindings.pending_reports(project_id)
-            if reports:
-                try:
-                    self._gateway.verify_report_pair(base.public_closed_path, reports)
-                except (OSError, ValueError, RuntimeError) as exc:
-                    return self._final_preview(replace(base, blockers=(str(exc),)))
+            try:
+                self._gateway.verify_report_pair(base.public_closed_path, reports)
+            except (OSError, ValueError, RuntimeError) as exc:
+                return self._final_preview(replace(base, blockers=(str(exc),)))
             item = PublicFolderWorkflowItem("directory", Path("."), base.public_open_path,
                 base.public_closed_path, "move", "ready", "Complete the retained approval move's directory association.")
             return self._final_preview(replace(base, items=(item,), reviewed_reports=reports))
@@ -778,10 +777,9 @@ class PublicFolderWorkflowService:
             else:
                 try:
                     reports = self._report_submission(project_id, base.public_open_path)
-                    if reports:
-                        self._gateway.verify_report_pair(base.local_official_folder_path, reports)
-                        self._gateway.verify_report_pair(base.public_open_path, reports)
-                        base = replace(base, reviewed_reports=reports)
+                    self._gateway.verify_report_pair(base.local_official_folder_path, reports)
+                    self._gateway.verify_report_pair(base.public_open_path, reports)
+                    base = replace(base, reviewed_reports=reports)
                 except (LookupError, OSError, ValueError, RuntimeError) as exc:
                     blockers.append(str(exc))
                 unmanaged_items = self._unmanaged_public_open_submit_items(
@@ -829,15 +827,13 @@ class PublicFolderWorkflowService:
                 if self._report_submission(project_id, preview.public_open_path) != preview.reviewed_reports:
                     raise ValueError("Report review changed before submission. Preview again.")
                 self.bindings.prepare_submit(project_id, preview.public_closed_path, preview.reviewed_reports)
-                if preview.reviewed_reports:
-                    self._gateway.verify_report_pair(preview.local_official_folder_path, preview.reviewed_reports)
-                    self._gateway.verify_report_pair(preview.public_open_path, preview.reviewed_reports)
+                self._gateway.verify_report_pair(preview.local_official_folder_path, preview.reviewed_reports)
+                self._gateway.verify_report_pair(preview.public_open_path, preview.reviewed_reports)
                 self._gateway.move_directory_no_overwrite(
                     preview.public_open_path,
                     preview.public_closed_path,
                 )
-            if preview.reviewed_reports:
-                self._gateway.verify_report_pair(preview.public_closed_path, preview.reviewed_reports)
+            self._gateway.verify_report_pair(preview.public_closed_path, preview.reviewed_reports)
             self._repository.rebase_files(
                 project_id=project_id,
                 old_root=preview.public_open_path,

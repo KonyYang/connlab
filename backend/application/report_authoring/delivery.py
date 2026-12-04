@@ -91,7 +91,7 @@ class ReportDelivery:
             for marker in markers:
                 if marker.casefold() in text:
                     issues.append({'code': 'content_incomplete', 'location': region['region_id'],
-                        'message': f"Replace the unfilled report placeholder '{marker}' in {region['kind']} ({region['region_id']}) before saving. Retained-content confirmation cannot waive it."})
+                        'message': f"Replace the unfilled report placeholder '{marker}' in {region['kind']} ({region['region_id']}) before delivery. Retained-content confirmation cannot waive it."})
         return issues
 
     @staticmethod
@@ -122,7 +122,7 @@ class ReportDelivery:
     def status(self, project_id):
         state, _ = self.authoring.state(project_id)
         if not state.outputs:
-            return {'can_save': False, 'issues': [{'code': 'working_copy_missing', 'message': 'Choose a report working copy first.'}],
+            return {'can_save': False, 'issues': [{'code': 'working_copy_missing', 'message': 'Create or select the project report first.'}],
                 'operation': None, 'preview_sha256': None}
         output = state.outputs[-1]
         customer = next((item for item in reversed(state.customer_outputs) if item['parent_output_id'] == output['output_id']), None)
@@ -134,7 +134,7 @@ class ReportDelivery:
         state, context = service._editable(project_id, request['expected_revision'])
         output = service._current_output(state, request['output_id'])
         if output['artifact']['sha256'] != request['output_sha256']:
-            raise ReportAuthoringConflict('The working report changed. Review this version again.')
+            raise ReportAuthoringConflict('The project report changed. Review this version again.')
         issues = []
         def issue(code, message):
             issues.append({'code': code, 'message': message})
@@ -143,9 +143,9 @@ class ReportDelivery:
         if service.read_information:
             information = service.read_information(project_id, context)
             if not information.basic_confirmed:
-                issue('basic_information_pending', 'Confirm Basic Information before saving this report to the project.')
+                issue('basic_information_pending', 'Confirm Basic Information before delivery.')
             if reviewed and reviewed['signature'] != information.signature:
-                issue('project_information_changed', 'Use Update project information to review the current project and Matrix before saving.')
+                issue('project_information_changed', 'Use Update project information to review the current project and Matrix before delivery.')
         service.assets.read(project_id, ReportSource(**output['artifact']))
         review = service.document_review.inspect(project_id, output['output_id'], state.revision)
         incomplete = self._incomplete_content(review)
@@ -160,7 +160,7 @@ class ReportDelivery:
         chapters = WordChapters().inspect(path)
         comparison = consistency.compare(state, output, path, information, scope, [c['number'] for c in chapters])
         if any(i['blocking'] or not i['reason'] for i in comparison['items']):
-            issue('report_consistency', 'Resolve report differences or explain equivalent wording before saving.')
+            issue('report_consistency', 'Resolve report differences or explain equivalent wording before delivery.')
         chapter_two = next((c for c in chapters if c['number'] == 2), {})
         conclusion = conclusion_status(service, state, context, output, chapter_two)
         if chapter_two and conclusion['status'] == 'unreviewed':
@@ -182,7 +182,7 @@ class ReportDelivery:
             issue('content_conflict', 'Resolve the reported content, photo or figure-reference conflicts.')
         if review['base_role'] == 'layout_reference':
             if not review['complete']:
-                issue('inherited_content', 'Confirm inherited regions against this project evidence before saving.')
+                issue('inherited_content', 'Check inherited content against the project evidence before delivery.')
         elif not incomplete and output.get('content_review', {}).get('content_sha256') != self._content_stamp(state, context, review):
             issue('content_review_required', 'Review the retained content of this exact project report.')
         if not self._visual(output):
@@ -192,12 +192,12 @@ class ReportDelivery:
         selected = request.get('customer_output_id')
         customer = next((item for item in state.customer_outputs if item['output_id'] == selected), None) if selected else None
         if selected and (not customer or customer['parent_output_id'] != output['output_id']):
-            issue('customer_parent_changed', 'Choose a customer copy derived from this Internal Report version.')
+            issue('customer_parent_changed', 'Use a customer report generated from this Internal Report version.')
         if (customer and getattr(state, 'live', None) and not selection
                 and state.customer_outputs[-1]['output_id'] != selected):
             issue('customer_superseded', 'Review the latest generated customer report before final delivery.')
         if not customer:
-            issue('customer_copy_required', 'Generate and check the matching customer review copy.')
+            issue('customer_copy_required', 'Generate and review the matching customer report.')
         else:
             service.assets.read(project_id, ReportSource(**customer['artifact']))
             audit = customer.get('audit') or {}
@@ -244,7 +244,7 @@ class ReportDelivery:
                 issue('source_unavailable', 'A report dependency is missing or superseded. Review its current source.')
         workspace = None
         if self.workspace is None:
-            issue('workspace_unavailable', 'The project save location is not configured.')
+            issue('workspace_unavailable', 'Set up the project folder before delivery.')
         else:
             try:
                 live = getattr(state, 'live', None)
@@ -489,7 +489,7 @@ class ReportDelivery:
         else:
             current = self.preview(project_id, request)
             if request['preview_sha256'] != current['preview_sha256'] or not current['can_save']:
-                raise ReportAuthoringConflict('Delivery checks or target reports changed. Inspect the current save preview.')
+                raise ReportAuthoringConflict('The reports or delivery checks changed. Review the latest delivery details.')
             state, _ = service._editable(project_id, request['expected_revision'])
             if getattr(state, 'live', None) is not None:
                 service.live.require_write(state)

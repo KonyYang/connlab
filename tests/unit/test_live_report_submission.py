@@ -75,3 +75,49 @@ def test_technical_report_files_never_travel_in_a_reviewed_package(tmp_path):
     (preview.public_open_path / 'History').mkdir()
     (preview.public_open_path / 'History' / 'old.docx').write_bytes(b'backup')
     assert service.preview_submit('P1').blockers
+
+
+def test_nested_renamed_reports_and_backups_are_blocked_but_ordinary_attachments_are_allowed(tmp_path):
+    from docx import Document
+    service, _, proof = synced(tmp_path)
+    root = service.preview_submit('P1').local_official_folder_path
+    folder = root / 'Submitted Material'
+    folder.mkdir()
+    attachment = Document()
+    attachment.add_paragraph('Reference to E-3707 and E-4515')
+    attachment.save(folder / 'Supplier report.docx')
+    assert service.preview_submit('P1').status == 'ready'
+    for name, form in [('Save As.docx', None), ('Save As.bin', None), ('Second report.docx', '3707'),
+                       ('Renamed.docx', '4515'), ('Report backup.docx', None)]:
+        path = folder / name
+        if form:
+            doc = Document()
+            footer = doc.sections[0].footer.paragraphs[0]
+            footer.add_run('E-')
+            footer.add_run(form + '_F')
+            doc.save(path)
+        elif name.startswith('Save'):
+            path.write_bytes((root / proof['files'][1]['relative_path']).read_bytes())
+        else:
+            path.write_bytes(b'old copy')
+        assert service.preview_submit('P1').blockers, name
+        path.unlink()
+
+
+def test_projects_without_a_report_still_reject_technical_files_and_hidden_reports(tmp_path):
+    from docx import Document
+    service, _, paths = _service(tmp_path)
+    (paths['local'] / 'application.txt').write_bytes(b'ordinary')
+    plan = service.preview_sync('P1')
+    service.execute_sync('P1', PublicFolderWorkflowExecuteCommand(plan.preview_hash, True, confirm_directory_creation=True))
+    ready = service.preview_submit('P1')
+    assert ready.status == 'ready'
+    debris = ready.public_open_path / '.cl-interrupted.tmp'
+    debris.write_bytes(b'temporary')
+    assert service.preview_submit('P1').blockers
+    debris.unlink()
+    report = Document()
+    report.sections[0].footer.paragraphs[0].text = 'E-4515'
+    report.save(paths['local'] / 'Another document.docx')
+    with pytest.raises(PublicFolderWorkflowBlockedError):
+        service.execute_submit('P1', PublicFolderWorkflowExecuteCommand(ready.preview_hash, True))
