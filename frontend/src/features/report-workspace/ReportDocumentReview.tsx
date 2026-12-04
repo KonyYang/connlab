@@ -40,7 +40,7 @@ export function ReportDocumentReview({ projectId, state, disabled, beginOperatio
     <h4>Approved original, photos and Word preview</h4>
     <p>Working copy: {output.file_name}. Review inherited project content separately from layout. No global acknowledgement marks unknown content complete.</p>
     <button type="button" disabled={disabled || busy} onClick={() => void run(() => getReportDocumentReview(projectId, output.output_id, state.revision))}>Inspect original coverage and photo candidates</button>
-    {busy && <p role="status">Checking this exact working version…</p>}{error && <p role="alert">{error}</p>}
+    {busy && <p role="status">Checking this report version…</p>}{error && <p role="alert">{error}</p>}
     {review && <>
       <p role="status">{review.complete ? 'Evidence coverage checked — not release approval' : 'Content still needs verification'} · source role: {review.base_role}</p>
       {review.findings.length > 0 && <details><summary>{review.findings.length} unresolved findings</summary><ul>{review.findings.map((item, index) => <li key={index}>{item.location}: {item.message}</li>)}</ul></details>}

@@ -8,7 +8,7 @@ import type {
 
 import type { ReportAuthoringState } from "../../api/reportAuthoring";
 
-export function officialCustomerForHeaderReview(customer: CustomerReportState | null, state: ReportAuthoringState) {
+export function officialCustomerForHeaderReview(customer: Pick<CustomerReportState,'project_id'|'mode'|'file_name'|'file_sha256'|'generated_from_internal_sha256'> | null, state: ReportAuthoringState) {
   if (customer?.project_id !== state.project_id || customer.mode !== 'official' ||
       !customer.file_name || !customer.file_sha256 || state.customer_outputs?.length) return null;
   const generatedFrom = customer.generated_from_internal_sha256?.toLowerCase();

@@ -1,0 +1,10 @@
+.report-live-editor { min-width:0; display:contents; }
+.report-live-notice { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-block:8px; padding:10px 12px; background:#fff5df; color:#663e00; overflow-wrap:anywhere; }
+.report-history-list { list-style:none; padding:0; max-height:55vh; overflow:auto; }
+.report-history-list li { display:flex; gap:8px; flex-wrap:wrap; align-items:center; border-bottom:1px solid #d6e0ef; padding:10px 0; }
+.report-history-list li > div { flex:1 1 190px; min-width:0; overflow-wrap:anywhere; }
+.report-history-list small { display:block; color:#526983; }
+.report-history-list button { padding:7px 10px; border-radius:6px; color:#134c9c; border:1px solid #bdd0ea; background:white; }
+.report-history-list button:disabled { opacity:.6; }
+.report-legacy-purpose { margin:8px 0; overflow-wrap:anywhere; }
+.report-legacy-purpose blockquote { white-space:pre-wrap; margin:8px 0; }

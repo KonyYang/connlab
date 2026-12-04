@@ -21,20 +21,20 @@ it('does not save on inspection, cancellation or download; exact pair requires e
   render(<ReportDelivery projectId="P1" state={state} disabled={false} onChanged={vi.fn()} />);
   await screen.findByText('Delivery checks passed for the selected pair.');
   expect(api.saveReviewedReports).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Save reviewed reports to project folder' }));
-  expect(screen.getByRole('dialog', { name: 'Confirm saving reviewed reports' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Complete delivery' }));
+  expect(screen.getByRole('dialog', { name: 'Confirm delivery' })).toBeTruthy();
   expect(screen.getByRole('dialog').textContent).toContain('D:/Isolated/Report/Current.docx');
-  expect(screen.getByRole('dialog').textContent).toContain('History/Report');
+  expect(screen.getByRole('dialog').textContent).toContain('does not submit or approve');
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(api.saveReviewedReports).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Save reviewed reports to project folder' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Complete delivery' }));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(api.saveReviewedReports).not.toHaveBeenCalled();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Save reviewed reports to project folder' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Save reviewed reports to project folder' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm save' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Complete delivery' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Complete delivery' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm delivery' }));
   await waitFor(() => expect(api.saveReviewedReports).toHaveBeenCalledWith('P1', {
     expected_revision: 7, output_id: 'internal', output_sha256: 'a'.repeat(64), customer_output_id: 'customer',
     preview_sha256: 'c'.repeat(64), confirmed_by: 'Lab User' }));
@@ -45,7 +45,7 @@ it('shows precise blockers instead of enabling save for a generated but unchecke
     preview_sha256: null, operation: null });
   render(<ReportDelivery projectId="P1" state={state} disabled={false} onChanged={vi.fn()} />);
   await screen.findByText('Group A evidence missing');
-  expect(screen.queryByRole('button', { name: 'Save reviewed reports to project folder' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Complete delivery' })).toBeNull();
 });
 
 it('does not present an earlier completed pair as the currently selected version', async () => {
@@ -54,8 +54,8 @@ it('does not present an earlier completed pair as the currently selected version
     operation: { operation_id: 'old', status: 'completed', output_id: 'previous', output_sha256: 'e'.repeat(64),
       customer_output_id: 'old-customer', customer_sha256: 'f'.repeat(64), items: [] } });
   render(<ReportDelivery projectId="P1" state={state} disabled={false} onChanged={vi.fn()} />);
-  await screen.findByText('An earlier report version was saved; current delivery checks are separate.');
-  expect(screen.queryByText('Selected report pair saved — not formally issued.')).toBeNull();
+  await screen.findByText('Earlier delivery records remain available. Check the current versions before delivery.');
+  expect(screen.queryByText('The reviewed pair is recorded. Approval submission and issue are separate steps.')).toBeNull();
 });
 
 it('shows the verified saved pair without asking for a second save', async () => {
@@ -63,9 +63,9 @@ it('shows the verified saved pair without asking for a second save', async () =>
     customer_output_id: 'customer', operation_matches_current: true, operation: { operation_id: 'done', status: 'completed',
       items: [{ role: 'customer', file_name: 'Reviewed.docx', status: 'saved' }] } });
   render(<ReportDelivery projectId="P1" state={state} disabled={false} onChanged={vi.fn()} />);
-  await screen.findByText('Selected report pair saved — not formally issued.');
+  await screen.findByText('The reviewed pair is recorded. Approval submission and issue are separate steps.');
   expect(screen.getByText(/Reviewed.docx/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Save reviewed reports to project folder' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Complete delivery' })).toBeNull();
 });
 
 it('previews the exact interim steps and opens both recorded files independently of the working copy', async () => {
@@ -84,10 +84,10 @@ it('previews the exact interim steps and opens both recorded files independently
   fireEvent.change(screen.getByLabelText('Report type'), { target: { value: 'interim' } });
   fireEvent.click(screen.getByLabelText('Group 6a'));
   fireEvent.click(screen.getByLabelText(/I checked both Word files/));
-  fireEvent.click(await screen.findByRole('button', { name: 'Save reviewed reports to project folder' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Complete delivery' }));
   expect(screen.getByRole('dialog').textContent).toContain('R0001');
   expect(screen.getByRole('dialog').textContent).toContain('Step 2');
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm delivery' }));
   expect(api.saveReviewedReports).toHaveBeenCalledWith('P1', expect.objectContaining({ delivery_scope: {
     matrix_id: 'matrix', steps: [{ group_id: 'g6', row_id: 'r1', step_token: '2' }], conclusions_checked: true } }));
   fireEvent.click(screen.getByText('Delivery history'));
@@ -126,7 +126,7 @@ it('locates mandatory fixes and records only equivalent wording with all reasons
     expected_revision:7,output_id:'internal',output_sha256:'a'.repeat(64),customer_output_id:'customer',
     consistency_sha256:'comparison',decisions:[{id:'method',reason:'Same test, alternate name'},{id:'limit',reason:'Equivalent units'}],
   });
-  expect(screen.queryByRole('button',{name:'Save reviewed reports to project folder'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Complete delivery'})).toBeNull();
 });
 
 it('records the exact interim scope before customer generation and directs conclusion changes to Chapter 2', async () => {

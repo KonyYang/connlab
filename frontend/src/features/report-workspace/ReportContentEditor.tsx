@@ -75,21 +75,20 @@ type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
   fileActions: ReactNode; onOpenWorkingCopy: () => void; openForProjectSave: boolean; step?: StepLink | null;
+  navigationBusy?:boolean;
   onDirtyChange: (dirty: boolean) => void;
   officialCustomerToCheck?: string | null;
   deliveryHistory?: ReactNode;
-  onReuseReport: (sourceId: string) => void;
+  onReuseReport?: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
   information?: ReportProjectInformation; newlyCreated?: boolean;
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, openForProjectSave, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const origin = [...state.outputs].reverse().find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
-  const originalName = origin?.mode === 'standard' ? origin.template?.file_name
-    : state.sources.find(source => source.source_id === output.base_source_id)?.file_name;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
   const [selection, setSelection] = useState<string>(() => {
     if (newlyCreated) return "";
@@ -113,7 +112,7 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
   const chapter = (fromStep && chapters.find(item => item.number === 6))
     || chapters.find(item => item.id === selection)
     || (isSection(selection) && chapters.find(item => item.number === chapterForTool[selection]))
-    || (!isSection(selection) && origin && chapters.find(item => item.number === 0))
+    || (!isSection(selection) && (origin || state.live) && chapters.find(item => item.number === 0))
     || (!isSection(selection) && firstBodyChapter) || undefined;
   useEffect(() => {
     if (newlyCreated && !fromStep && !selection && chapter) {
@@ -144,7 +143,7 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
   const [locateResult,setLocateResult] = useState<{id:string}>();
   const toolProps = { ...props, disabled: disabled || dirty };
   function sectionButton(id: string, name: string, number?: string) {
-    return <button key={id} type="button" disabled={disabled || dirty} className={number ? "report-numbered-chapter" : undefined}
+    return <button key={id} type="button" disabled={navigationBusy || dirty} className={number ? "report-numbered-chapter" : undefined}
       aria-current={activeId === id ? "true" : undefined} onClick={() => choose(id)}>
       {number && <span className="report-chapter-number">{number}</span>}<span>{name}</span>
     </button>;
@@ -205,7 +204,7 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
       {item.number === 6 ? <details><summary>Word chapter text</summary>{editor}</details> : editor}
       {item.number === 0 && savedHeaderOutput === output.output_id && <p role="status">Header saved.</p>}
       {item.number === 0 && officialCustomerToCheck && <p role="status">
-        This working copy has saved header edits. Check the header in {officialCustomerToCheck} before delivery.
+        The report header changed. Check the header in {officialCustomerToCheck} before delivery.
       </p>}
       {tools[item.number ?? 0]?.map(id => <details key={id} open={selection === id || undefined}><summary>{sections[id]}</summary><fieldset className="report-context-actions" disabled={dirty}>{content(id)}</fieldset></details>)}
     </>;
@@ -221,28 +220,27 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
   const chapterTitle = chapter && chapterLabel(chapter.title).label;
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
   const reviewAction = <button type="button" disabled={disabled || dirty}
-    onClick={() => setCustomer(true)}>Review and save to project…</button>;
-  return <section className="report-editor" aria-label="Selected report working copy">
+    onClick={() => setCustomer(true)}>Prepare delivery…</button>;
+  return <section className="report-editor" aria-label="Internal report editor">
     <header className="report-editor-file">
       <div className="report-editor-filename">
-        <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={disabled}
-          aria-label="Open working copy in Word" title="Open a read-only preview in Word" onClick={onOpenWorkingCopy}>
+        <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={disabled || dirty}
+          aria-label="Open report in Word" title="Edit the project report in Word" onClick={onOpenWorkingCopy}>
           <UiIcon name="file" />
         </button>
-        <div><small>Internal Word working copy</small><strong>{output.file_name}</strong>{originalName && <small>Source: {originalName}</small>}</div>
+        <div><small>Internal report</small><strong>{state.live?.file_name || output.file_name}</strong>{dirty && <small>Unsaved changes</small>}</div>
       </div>
-      <CustomerReportDownload key={output.output_id} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
+      <CustomerReportDownload key={output.output_id} live={state.live} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
         onReviewInProject={customer ? undefined : () => setCustomer(true)}
-        source={output.artifact ? {kind:'working',project:projectId,name:output.file_name, identity:{expected_revision:state.revision,
+        source={output.artifact ? {kind:'working',project:projectId,name:state.live?.file_name || output.file_name, identity:{expected_revision:state.revision,
           output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
-        renderActions={(generate, pick) => <div className="report-editor-file-actions">
+        renderActions={(generate) => <div className="report-editor-file-actions">
           <ReportActionMenu label="Report delivery" trigger={<>Report delivery <UiIcon name="chevron-down" /></>}>
             {generate}{reviewAction}
           </ReportActionMenu>
           <ReportActionMenu label="Report file actions" trigger="•••">
             {fileActions}
-            <button type="button" disabled={disabled || dirty} onClick={pick}>Use another finished Word for a customer report…</button>
           </ReportActionMenu>
         </div>}/>
     </header>
@@ -251,7 +249,7 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
       disabled={disabled || dirty || interruptedSave} choose={choose} delivery={() => setCustomer(true)} />}
     {output.issues.length > 0 && <details className="report-editor-notes"><summary>Review notes ({output.issues.length})</summary>
       <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
-    {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={disabled} onClick={() => setCustomer(false)}>Back to report content</button>
+    {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => setCustomer(false)}>Back to report content</button>
       <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={value => { choose(value); setCustomer(false); }} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
       : <div className="report-editor-columns">
@@ -265,7 +263,7 @@ export function ReportContentEditor({ projectId, state, disabled, beginOperation
           </nav>
           {deliveryHistory}
         </aside>
-        <label className="report-editor-picker">Report section<select aria-label="Report section" value={activeId} disabled={disabled || dirty} onChange={e => choose(e.target.value)}>
+        <label className="report-editor-picker">Report section<select aria-label="Report section" value={activeId} disabled={navigationBusy || dirty} onChange={e => choose(e.target.value)}>
           <optgroup label="Report content">{options.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
           <optgroup label="More tools">{moreTools.map(id => <option key={id} value={id}>{sections[id]}</option>)}</optgroup>
         </select></label>

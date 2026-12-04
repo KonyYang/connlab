@@ -43,7 +43,7 @@ export function ReportBatchPreparationInventory({ inventory, coverage, selected,
     </details>}
     {coverage && <section className="report-batch-section" aria-label="Matrix evidence coverage">
       <h5>Matrix evidence coverage</h5>
-      <p>Ready means evidence is available, not a Pass decision. Missing or unconfirmed items stay visible; a new working copy is not a complete or released report.</p>
+      <p>Ready means evidence is available, not a Pass decision. Missing or unconfirmed items stay visible; saving changes does not approve or release the report.</p>
       {!coverage.has_confirmed_matrix && <p role="alert">A confirmed Matrix is required before step coverage can be established.</p>}
       <p>{coverage.counts.ready || 0} ready · {coverage.counts.missing || 0} missing · {coverage.counts.needs_review || 0} need review · {coverage.counts.not_applicable || 0} not applicable</p>
       <div className="report-batch-table-wrap"><table>

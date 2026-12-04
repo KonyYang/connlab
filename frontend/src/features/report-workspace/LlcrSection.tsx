@@ -36,7 +36,7 @@ export function LlcrSection({ dataset, busy, inspecting, updating, workingCopy, 
         <p className="report-workspace-note">This dataset has no saved sample readings. Import its workbook to view them.</p>}
       {blocker && <p className="report-workspace-blocker">{blocker}</p>}
       <button type="button" className="primary-action" disabled={busy || updateBlocked} onClick={onUpdate}>
-        {updating ? "Updating…" : workingCopy ? "Update LLCR in working copy" : "Update LLCR Results"}
+        {updating ? "Updating…" : workingCopy ? "Update LLCR in report" : "Update LLCR Results"}
       </button>
     </>}
   </div>;

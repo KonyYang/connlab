@@ -9,6 +9,7 @@ import {
 } from "./reportWorkspaceModel";
 
 type LlcrImportPreviewDialogProps = {
+  modal?: boolean;
   preview: LlcrImportPreview;
   drafts: LlcrDecisionDrafts;
   confirming: boolean;
@@ -21,6 +22,7 @@ type LlcrImportPreviewDialogProps = {
 };
 
 export function LlcrImportPreviewDialog({
+  modal = false,
   preview,
   drafts,
   confirming,
@@ -31,7 +33,7 @@ export function LlcrImportPreviewDialog({
   onReplace,
   inspecting = false,
 }: LlcrImportPreviewDialogProps): ReactElement {
-  const inline = Boolean(onReplace);
+  const inline = !modal && Boolean(onReplace);
   const busy = confirming || canceling || inspecting;
   const replacePicker = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLElement>(null);

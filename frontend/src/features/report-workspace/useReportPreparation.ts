@@ -22,7 +22,7 @@ export async function retainWordSource(
   return { source_id: source.source_id, revision: retained.revision };
 }
 
-export type StartOptions = { create:boolean; savePurpose:() => Promise<number|undefined> };
+export type StartOptions = { create:boolean };
 export const preparationFields = (group:ReportPreparationPreview['changes'][number]) => group.fields?.length ? group.fields : [group];
 
 type Review = { chapter?: number; request: ReportPreparationRequest; preview: ReportPreparationPreview; trigger: HTMLElement | null };
@@ -107,13 +107,13 @@ export function useReportPreparation(
       setReview(undefined);
       return true;
     } catch (cause) {
-      if (owner.current === token) setApplyError(cause instanceof Error ? cause.message : 'Unable to prepare this copy. Try again.');
+      if (owner.current === token) setApplyError(cause instanceof Error ? cause.message : 'Unable to prepare this report. Try again.');
       return false;
     }
   }
 
   async function preview(selection: Selection, chapter?: number, start?:StartOptions) {
-    if ((disabled && !start) || !available || !state) return;
+    if (disabled || !available || !state) return;
     const release = begin();
     if (!release) return;
     const token = owner.current;
@@ -126,8 +126,6 @@ export function useReportPreparation(
     if (selection.mode === 'update') setAttempt(n => n + 1);
     setApplyError('');
     try {
-      const purposeRevision = await start?.savePurpose();
-      if (!isCurrent() || (start && purposeRevision === undefined)) return;
       let request: ReportPreparationRequest;
       if (selection.mode === 'upload' || selection.mode === 'library') {
         const source = selection.mode === 'library'
@@ -142,7 +140,7 @@ export function useReportPreparation(
       const result = await previewReportPreparation(projectId, request);
       if (!isCurrent()) return;
       const changedSinceLoad = start && (!information?.startup_signature
-        || result.startup_signature !== information.startup_signature || result.purpose_revision !== purposeRevision);
+        || result.startup_signature !== information.startup_signature || result.purpose_revision !== information.purpose_revision);
       if (start?.create && request.mode === 'standard' && !changedSinceLoad && result.requires_review === false) {
         const selected = result.changes.flatMap(preparationFields).filter(item => item.default).map(item => item.id);
         if (await commit(request,result,selected,token) || !isCurrent()) return;
@@ -163,7 +161,7 @@ export function useReportPreparation(
   async function apply(selected: string[]) {
     if (!review || disabled) return;
     if (review.request.expected_revision !== state?.revision) {
-      setApplyError('This working copy changed. Cancel and preview the latest version.');
+      setApplyError('This report changed. Cancel and preview the latest version.');
       return;
     }
     const release = begin();

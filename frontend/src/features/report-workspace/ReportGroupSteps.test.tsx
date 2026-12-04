@@ -34,7 +34,7 @@ it('opens a Workbench link at its exact Group and Step and shares the component-
   expect(detail.closest('details')?.open).toBe(true);
   expect(within(detail).getByText(/1 of 2/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', {name:/Step 8/}));
-  expect(screen.getByText(/Used in the current working copy: 2 of 2/)).toBeTruthy();
+  expect(screen.getByText(/Used in the current report: 2 of 2/)).toBeTruthy();
   expect(screen.queryByText(/MF_UMF!O8/)).toBeNull();
   expect(getReportCoverage).toHaveBeenCalledTimes(2);
 });
@@ -56,7 +56,7 @@ it('keeps the individual measurements in view while resolving a manually changed
     word_differences:[{result_id:'verdict-1',direction:'verdict',expected:'Pass',actual:'Fail',source_cell:'Group 3 / Step 5 / Comment'}]}]});
   render(<ReportGroupSteps projectId="P" state={currentReport} step={step} onChanged={changed} />);
   const keep = await screen.findByRole('button',{name:'Keep Word verdict (Fail)'});
-  expect(screen.getByText('Used in the current working copy: 2 of 2')).toBeTruthy();
+  expect(screen.getByText('Used in the current report: 2 of 2')).toBeTruthy();
   fireEvent.click(keep);
   await waitFor(() => expect(changed).toHaveBeenCalledWith(next));
   expect(requestJson).toHaveBeenCalledWith('/api/projects/P/report-workspace/authoring/word-reconciliation/keep',
@@ -75,7 +75,7 @@ it('counts effective evidence by component, identifies stale sources and opens t
   await screen.findByText(/1 in Word · 1 pending · 1 stale/);
   expect(screen.getByText('Force!C2')).toBeTruthy();
   expect(screen.getByText('Source changed')).toBeTruthy();
-  expect(screen.queryByText(/Used in the current working copy: 2/)).toBeNull();
+  expect(screen.queryByText(/Used in the current report: 2/)).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Open Unmating result'}));
   expect(locate).toHaveBeenCalledWith('results','out');
 });

@@ -1,8 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { openReportTemplate, type ReportAuthoringState, type ReportCandidate, type ReportProjectInformation } from '../../api/reportAuthoring';
 import { boundResourceUrl } from '../../api/runtime';
 import { UiIcon } from '../../components/common/UiIcon';
-import { ProjectPurposeDraft } from './ProjectPurposeDraft';
 import { ReportInformationError } from './ReportPreparation';
 import type { StartOptions, useReportPreparation } from './useReportPreparation';
 import { ReportCandidates } from './ReportCandidates';
@@ -53,14 +52,14 @@ function ProjectSummary({info,number,disabled,open}: {
   </section>;
 }
 
-const modes = [['standard','Standard template','file'],['similar','Similar report','copy'],['existing','Existing report','folder']] as const;
+const modes = [['standard','Standard template','file'],['similar','Similar report','copy'],['existing','Existing project report','folder']] as const;
 
-export function ReportStart({state,preparation,disabled,dirty,onDirtyChange,resume,chooseExisting,openBasic,currentPath}: {
-  currentPath?:string;
-  state:ReportAuthoringState;preparation:ReturnType<typeof useReportPreparation>;disabled:boolean;dirty:boolean;
-  onDirtyChange:(dirty:boolean) => void;resume:ReactNode;chooseExisting:()=>void;openBasic?:()=>void;
+export function ReportStart({state,preparation,disabled,chooseExisting,adoptPrevious,openBasic}: {
+  state:ReportAuthoringState;preparation:ReturnType<typeof useReportPreparation>;disabled:boolean;
+  chooseExisting:()=>void;adoptPrevious:()=>void;openBasic?:()=>void;
 }) {
-  const [mode,setMode] = useState(resume ? 'existing' : 'standard');
+  const choose = state.live?.status === 'choose' || state.live?.status === 'legacy';
+  const [mode,setMode] = useState('standard');
   const [candidate,setCandidate] = useState<ReportCandidate>();
   const [file,setFile] = useState<File>();
   const [sourceId,setSourceId] = useState('');
@@ -68,7 +67,7 @@ export function ReportStart({state,preparation,disabled,dirty,onDirtyChange,resu
   const retainedId = references.some(item => item.source_id === sourceId) ? sourceId : '';
   const info = preparation.information;
   const dl = state.context.dl_number;
-  const existing = mode === 'existing';
+  const existing = choose || mode === 'existing';
   const similar = mode === 'similar';
   const locked = disabled || !dl;
   const canPreview = !!info?.template_name && !info.template_error && (!similar || !!candidate || !!file || !!retainedId);
@@ -87,20 +86,23 @@ export function ReportStart({state,preparation,disabled,dirty,onDirtyChange,resu
 
   return <div className="report-start">
     <h2>{existing ? 'Continue an existing report' : 'Create internal report'}</h2>
-    <div className="report-start-modes" role="group" aria-label="Start from">
+    {!choose && <div className="report-start-modes" role="group" aria-label="Start from">
       {modes.map(([id,label,icon]) => <button key={id} type="button" aria-pressed={mode === id}
-        disabled={disabled || (dirty && id === 'existing')} onClick={() => {if (mode !== id) {setMode(id);setFile(undefined);}}}>
+        disabled={disabled} onClick={() => {if (mode !== id) {setMode(id);setFile(undefined);}}}>
         {mode === id ? <span aria-hidden="true">✓</span> : <UiIcon name={icon} />}{label}
       </button>)}
-    </div>
+    </div>}
+    {state.live?.legacy_source && <p>Previous project file · {state.live.legacy_source.file_name}{' '}
+      {existing ? <button type="button" className="ui-secondary-action" disabled={locked} onClick={adoptPrevious}>Use previous project file</button>
+        : <button type="button" className="report-editor-link" disabled={disabled} onClick={() => setMode('existing')}>Review existing report</button>}</p>}
     {(!dl || existing) && <p id="report-entry-expected-ltr" className={dl ? undefined : 'report-workspace-blocker'}>
       {dl ? 'Expected project LTR: ' + dl : 'Register this project’s LTR number before selecting a report.'}
     </p>}
-    {existing && <>{resume}
-      <ReportCandidates projectId={state.project_id} scope="project" currentPath={currentPath} disabled={locked}
+    {existing && <>
+      <ReportCandidates projectId={state.project_id} scope="project"  disabled={locked}
         select={item => void preparation.continueCandidate(item.candidate_id)} />
       <button type="button" className="ui-secondary-action" aria-describedby="report-entry-expected-ltr"
-        disabled={locked} onClick={chooseExisting}>Continue this project’s Word report…</button>
+        disabled={locked} onClick={chooseExisting}>Choose a local Word report…</button>
     </>}
     {!existing && <>
       {similar && <section>
@@ -128,17 +130,15 @@ export function ReportStart({state,preparation,disabled,dirty,onDirtyChange,resu
       {!info && !preparation.readError && <p role="status">Loading project information…</p>}
       {info && <>
         <TemplateLine info={info} disabled={disabled} />
-        <ProjectSummary info={info} number={dl} disabled={disabled || dirty} open={openBasic} />
+        <ProjectSummary info={info} number={dl} disabled={disabled} open={openBasic} />
       </>}
-      <ProjectPurposeDraft projectId={state.project_id} disabled={disabled} onDirtyChange={onDirtyChange}
-        startup={{info,onSaved:preparation.retry,actions:(savePurpose,purposeLocked,reviewBlank) =>
-          <footer className="report-start-footer">
-            <span>{dirty ? 'Preview or create saves your Purpose edits.' : 'Creates a working copy only.'}</span>
-            <button type="button" className="ui-secondary-action" disabled={locked || purposeLocked || !canPreview}
-              onClick={() => start({savePurpose,create:false})}>Preview</button>
-            {!similar && <button type="button" className="ui-primary-action" disabled={locked || purposeLocked || !canPreview}
-              onClick={() => start({savePurpose,create:!reviewBlank})}>Create report</button>}
-          </footer>}} />
+      <footer className="report-start-footer">
+        <span>The report will be saved in the project folder.</span>
+        <button type="button" className="ui-secondary-action" disabled={locked || !canPreview}
+          onClick={() => start({create:false})}>Preview</button>
+        {!similar && <button type="button" className="ui-primary-action" disabled={locked || !canPreview}
+          onClick={() => start({create:true})}>Create report</button>}
+      </footer>
     </>}
   </div>;
 }

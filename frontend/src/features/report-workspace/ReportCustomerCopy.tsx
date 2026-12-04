@@ -73,7 +73,7 @@ export function ReportCustomerCopy(props: Props) {
   </>;
   if (!customer) return <div>
     {earlyReview}
-    <p>Generate a customer report from the current working copy before saving it to the project.</p>
+    <p>Choose Generate customer report in Report delivery to prepare the customer file for review.</p>
     {previous && <button className="report-editor-link" type="button" disabled={disabled || busy}
       onClick={() => download(previous)}>Download previous customer copy</button>}
     {error && <p role="alert">{error}</p>}

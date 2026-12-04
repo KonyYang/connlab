@@ -24,8 +24,8 @@ it('keeps an older copy downloadable without offering to save it as the current 
   render(<ReportCustomerCopy {...props} state={{ ...state, customer_outputs: [{ ...customer, parent_output_id: 'older' }] }} />);
   expect(screen.getByRole('button', { name: 'Download previous customer copy' })).toBeTruthy();
   expect(screen.queryByRole('checkbox')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Save reviewed reports to project folder' })).toBeNull();
-  expect(screen.getByText(/Generate a customer report from the current working copy/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Complete delivery' })).toBeNull();
+  expect(screen.getByText(/Choose Generate customer report/)).toBeTruthy();
   expect(api.generateCustomerReviewCopy).not.toHaveBeenCalled();
 });
 
@@ -76,8 +76,8 @@ it('stops offering regeneration after an interrupted save on the same page', asy
     preview_sha256: null, customer_output_id: customer.output_id, operation: { operation_id: 'partial', status: 'saving', items: [] } });
   vi.mocked(delivery.saveReviewedReports).mockRejectedValue(new Error('Customer document is open in Word.'));
   render(<ReportCustomerCopy {...props} state={{ ...state, customer_outputs: [{ ...customer, status: 'package_checked', audit }] }} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Save reviewed reports to project folder' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm save' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Complete delivery' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm delivery' }));
   await screen.findByRole('button', { name: 'Resume this report save' });
   expect(screen.getByRole('alert').textContent).toContain('open in Word');
   expect(screen.queryByText('Generate another copy')).toBeNull();
@@ -101,5 +101,5 @@ it('lets an author inspect chapter differences before a customer copy exists wit
   render(<ReportCustomerCopy projectId="P1" state={{...state,customer_outputs:[]}} disabled={false} onChanged={vi.fn()} />);
   fireEvent.click(screen.getByRole('button',{name:'Check chapter consistency'}));
   await screen.findByText('Earlier limit');
-  expect(screen.queryByRole('button',{name:'Save reviewed reports to project folder'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Complete delivery'})).toBeNull();
 });

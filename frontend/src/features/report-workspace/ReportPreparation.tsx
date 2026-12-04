@@ -79,7 +79,7 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
             {group.fields.map(row)}
           </section>;
   }
-  return <ReportDialog title={updating ? 'Update project information' : 'Preview working copy'}
+  return <ReportDialog title={updating ? 'Update project information' : 'Review report'}
     focusHeading busy={busy} onClose={preparation.cancel} returnFocusTarget={trigger}>
     <div className="report-change-review">
       <strong>{preview.source_name}</strong>
@@ -90,8 +90,8 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
         ? 'Chapter ' + chapter + ' is shown first.' : 'No proposed Matrix changes for Chapter ' + chapter + '.'}
         {' '}Review the other chapters too. Applying records the review for the whole report.</p>}
       {preview.changes.length > 0 ? <>
-        <p>{updating ? 'Select changes to apply to a new working copy. Unchecked fields keep their Word values.'
-          : 'Select the changes to include in the working copy.'}</p>
+        <p>{updating ? 'Select changes to apply to the project report. Unchecked fields keep their Word values.'
+          : 'Select the changes to include in the project report.'}</p>
         <div className="report-change-head" aria-hidden="true"><strong>Apply</strong><strong>Current</strong><strong>Proposed</strong></div>
         {updating ? groups.map(groupRows) : <ReportPreviewSections changes={groups} render={groupRows}
           selected={selected} choose={toggle} disabled={busy} />}
@@ -112,7 +112,7 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
         <button type="button" disabled={busy} onClick={preparation.cancel}>Cancel</button>
         <button type="button" className="primary-action" disabled={busy || !!missing.length || (affectsResults && !reviewed) || (updating && selected.size === 0 && !confirming)}
           onClick={() => void preparation.apply(chosen.map(change => change.id))}>
-          {busy ? 'Preparing…' : confirming ? 'Confirm review and keep Word values' : updating ? 'Apply selected changes' : 'Create working copy'}
+          {busy ? 'Preparing…' : confirming ? 'Confirm review and keep Word values' : updating ? 'Apply selected changes' : 'Create report'}
         </button>
       </div>
     </div>

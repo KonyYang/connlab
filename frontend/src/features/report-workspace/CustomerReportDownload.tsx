@@ -12,6 +12,7 @@ type Source = {kind: 'upload'; file: File} | {kind: 'project'; project: string; 
 type InspectedSource = {source: Source; inspection: CustomerInspection};
 type Download = {read: () => Promise<BlobDownloadResponse>; name: string; projectCopy?: boolean};
 type Props = {
+  live?:ReportAuthoringState["live"];
   entryPicker?: RefObject<HTMLInputElement | null>;
   source?: Exclude<Source, {kind:'upload'}>; disabled?: boolean; tools?: boolean;
   begin?: () => (() => void) | null; changed?: (state: ReportAuthoringState) => void;
@@ -23,7 +24,7 @@ function hasExpired(error: unknown) {
   return typeof error === 'object' && error !== null && 'status' in error && [404,410].includes(Number(error.status));
 }
 
-export function CustomerReportDownload({source, disabled, tools, begin, changed, renderActions, onReviewInProject, entryPicker}: Props) {
+export function CustomerReportDownload({live,source, disabled, tools, begin, changed, renderActions, onReviewInProject, entryPicker}: Props) {
   const ownPicker = useRef<HTMLInputElement>(null);
   const picker = entryPicker ?? ownPicker;
   const chooseFinishedFile = Boolean(entryPicker && !source);
@@ -111,12 +112,16 @@ export function CustomerReportDownload({source, disabled, tools, begin, changed,
     const item = input.source;
     try {
       if (item.kind === 'working') {
-        const state = await generateCustomerReviewCopy(item.project, {...item.identity, customer_decisions:decisions});
+        const target = live?.customer_target;
+        if (target && !window.confirm('Replace '+target.file_name+'? The previous customer report will be backed up.')) return;
+        const state = await generateCustomerReviewCopy(item.project, {...item.identity, customer_decisions:decisions,
+          ...(target ? {replace_customer_sha256:target.sha256} : {})});
         if (!alive.current || state.project_id !== item.project) return;
         const result = state.customer_outputs?.at(-1);
         if (!result || result.parent_output_id !== item.identity.output_id) throw new Error('Generated file does not match this internal report. Refresh and try again.');
         setNotices(result.review_notices || []);
         changed?.(state);
+        if (live) {onReviewInProject?.();return;}
         await download({name:result.file_name, read:() => downloadReportArtifact(result.download_url), projectCopy:true});
       } else {
         if (!input.inspection.input_id) throw new Error('The checked internal report is unavailable. Select it again.');
@@ -172,7 +177,7 @@ export function CustomerReportDownload({source, disabled, tools, begin, changed,
     {notices.length > 0 && <details className="customer-review-notices"><summary>{notices.length} item{notices.length === 1 ? '' : 's'} to review in Word</summary><ul>{notices.map((note,i) => <li key={i}>{note}</li>)}</ul></details>}
     {fileName && <p role="status" aria-label="Downloaded File">{fileName}</p>}
     {!busy && last?.projectCopy && onReviewInProject && <button type="button" className="report-editor-link"
-      disabled={disabled} onClick={onReviewInProject}>Review and save to project…</button>}
+      disabled={disabled} onClick={onReviewInProject}>Prepare delivery…</button>}
     {!busy && last && <button type="button" className="report-editor-link" onClick={() => void retry(() => download(last))}>{fileName ? 'Download again' : 'Retry download'}</button>}
     {!busy && retryStart && <button type="button" className="report-editor-link"
       onClick={() => { if (beginAction()) void generate(retryStart.input,retryStart.decisions); }}>Retry generation request</button>}
