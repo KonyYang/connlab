@@ -1,3 +1,4 @@
+import type {ImportSource,ImportMode} from './ReportImport';
 import { useEffect, useRef, useState } from 'react';
 import {
   applyReportPreparation, getReportAuthoring, retainReportCandidate, selectReportBase, getReportProjectInformation, previewReportPreparation, uploadReportSource,
@@ -22,18 +23,15 @@ export async function retainWordSource(
   return { source_id: source.source_id, revision: retained.revision };
 }
 
-export type StartOptions = { create:boolean };
 export const preparationFields = (group:ReportPreparationPreview['changes'][number]) => group.fields?.length ? group.fields : [group];
 
 type Review = { chapter?: number; request: ReportPreparationRequest; preview: ReportPreparationPreview; trigger: HTMLElement | null };
-type Selection = { mode: 'standard' } | { mode: 'update'; output_id: string }
-  | { mode:'library'; candidate_id:string; onRetained:(id:string) => void }
-  | { mode: 'similar'; source_id: string } | { mode: 'upload'; file: File; onRetained: (id: string) => void };
+type Selection = {mode:'update';output_id:string} | {mode:'import';source:ImportSource;action:ImportMode};
 
 export function useReportPreparation(
   projectId: string, state: ReportAuthoringState | null, disabled: boolean,
   begin: () => (() => void) | null, changed: (state: ReportAuthoringState) => void,
-  reportError: (message: string | null) => void,
+  reportError: (message: string | null) => void, closeImport:()=>void,
 ) {
   const [information, setInformation] = useState<ReportProjectInformation>();
   const [readError, setReadError] = useState('');
@@ -99,12 +97,14 @@ export function useReportPreparation(
     try {
       const next = await applyReportPreparation(projectId, {
         ...request, preview_sha256:result.preview_sha256, selected,
+        ...((request.mode==='standard' || request.mode==='similar') && request.output_id ? {confirm_replace:true} : {}),
       });
       if (owner.current !== token) return;
-      if (request.mode !== 'update') setCreatedOutput(next.outputs.at(-1)?.output_id);
+      if (request.mode === 'standard' || request.mode === 'similar') setCreatedOutput(next.outputs.at(-1)?.output_id);
       changed(next);
       setAttempt(n => n + 1);
       setReview(undefined);
+      closeImport();
       return true;
     } catch (cause) {
       if (owner.current === token) setApplyError(cause instanceof Error ? cause.message : 'Unable to prepare this report. Try again.');
@@ -112,7 +112,7 @@ export function useReportPreparation(
     }
   }
 
-  async function preview(selection: Selection, chapter?: number, start?:StartOptions) {
+  async function preview(selection: Selection, chapter?: number) {
     if (disabled || !available || !state) return;
     const release = begin();
     if (!release) return;
@@ -127,29 +127,29 @@ export function useReportPreparation(
     setApplyError('');
     try {
       let request: ReportPreparationRequest;
-      if (selection.mode === 'upload' || selection.mode === 'library') {
-        const source = selection.mode === 'library'
-          ? await retainCandidate('library',selection.candidate_id,state.revision,isCurrent)
-          : await retainWordSource(projectId, selection.file, 'layout_reference', state.revision, isCurrent, changed);
-        if (!source || !isCurrent()) return;
-        selection.onRetained(source.source_id);
-        request = { mode: 'similar', source_id: source.source_id, expected_revision: source.revision };
+      if (selection.mode==='update') {
+        request={...selection,expected_revision:state.revision};
       } else {
-        request = { ...selection, expected_revision: state.revision };
+        if (!outputId) throw new Error('Connect or prepare a report before importing.');
+        const {source,action}=selection;
+        if (action==='original' && !window.confirm('Use the complete selected project report, including its results? The previous version will remain in Version history.')) return;
+        const retained = source.kind==='standard' ? undefined :
+          source.kind==='retained' ? {source_id:source.source.source_id,revision:state.revision} :
+          source.kind==='local' ? await retainWordSource(projectId,source.file,action==='original'?'original':'layout_reference',
+            state.revision,isCurrent,changed) :
+          await retainCandidate(source.kind,source.candidate.candidate_id,state.revision,isCurrent);
+        if (!isCurrent() || (source.kind!=='standard' && !retained)) return;
+        if (action==='original' && retained) {
+          const next=await selectReportBase(projectId,retained.source_id,retained.revision,true);
+          if (isCurrent()) {changed(next);closeImport();}
+          return;
+        }
+        const common={output_id:outputId,expected_revision:retained?.revision ?? state.revision};
+        request=action==='fields' ? {...common,mode:'import',...(retained && {source_id:retained.source_id})} :
+          retained ? {...common,mode:'similar',source_id:retained.source_id} : {...common,mode:'standard'};
       }
-      const result = await previewReportPreparation(projectId, request);
-      if (!isCurrent()) return;
-      const changedSinceLoad = start && (!information?.startup_signature
-        || result.startup_signature !== information.startup_signature || result.purpose_revision !== information.purpose_revision);
-      if (start?.create && request.mode === 'standard' && !changedSinceLoad && result.requires_review === false) {
-        const selected = result.changes.flatMap(preparationFields).filter(item => item.default).map(item => item.id);
-        if (await commit(request,result,selected,token) || !isCurrent()) return;
-      }
-      const preview = changedSinceLoad ? {...result,warnings:[
-        'Project information, the template or Purpose changed since this page loaded. Review the current values before creating the report.',
-        ...result.warnings,
-      ]} : result;
-      setReview({ request, preview, trigger, chapter });
+      const preview = await previewReportPreparation(projectId,request);
+      if (isCurrent()) setReview({request,preview,trigger,chapter});
     } catch (cause) {
       if (isCurrent()) reportError(cause instanceof Error ? cause.message : 'Unable to preview this report. Check the source and retry.');
     } finally {
@@ -164,6 +164,8 @@ export function useReportPreparation(
       setApplyError('This report changed. Cancel and preview the latest version.');
       return;
     }
+    if ((review.request.mode==='standard' || review.request.mode==='similar') &&
+        !window.confirm('Replace the entire report with the reviewed content? The previous version will remain in Version history.')) return;
     const release = begin();
     if (!release) return;
     const token = owner.current;

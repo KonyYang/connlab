@@ -1,0 +1,217 @@
+"""Edit chapters before the first exclusive publication, then continue on the same file."""
+from docx import Document
+import pytest
+from tests.integration.test_live_report import lab, BASE, LIVE, empty, sync, ok, edit, docx_bytes
+
+
+def action(client, state, name, **values):
+    return client.post(LIVE + '/' + name, json=dict(expected_revision=state['revision'], **values))
+
+
+def begin(client):
+    return ok(action(client, sync(client), 'begin'))
+
+
+def test_first_entry_edits_survive_reentry_and_publish_exactly_once(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    initial = begin(client)
+    assert initial['live']['status'] == 'preparing' and initial['live']['can_create']
+    assert initial['live']['file_name'].endswith('Report_Rev_A.docx')
+    assert ok(action(client, initial, 'begin'))['revision'] == initial['revision']
+    changed = ok(edit(client, initial, 'Purpose before publication'))
+    resumed = sync(client)
+    assert resumed['revision'] == changed['revision']
+    assert resumed['live']['status'] == 'preparing'
+    assert not list(folder.iterdir())
+    assert action(client, initial, 'create').status_code == 409
+    assert action(client, resumed, 'migrate').status_code == 409
+    assert action(client, resumed, 'backup').status_code == 409
+    assert client.post(BASE+'/outputs/'+resumed['outputs'][-1]['output_id']+'/open').status_code == 409
+    expected = client.get(resumed['outputs'][-1]['download_url']).content
+    created = ok(action(client, resumed, 'create'))
+    path = folder / initial['live']['file_name']
+    assert created['live']['status'] == 'current'
+    assert list(folder.iterdir()) == [path] and path.read_bytes() == expected
+    assert 'Purpose before publication' in Document(path)._element.xml
+    assert action(client, created, 'create').status_code == 409
+    ok(edit(client, created, 'Purpose after publication'))
+    assert 'Purpose after publication' in Document(path)._element.xml
+
+
+def test_new_project_file_during_preparation_requires_explicit_choice(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = ok(edit(client, begin(client), 'Keep my earlier wording'))
+    version = state['outputs'][-1]['output_id']
+    incoming = folder / 'Existing report.docx'
+    incoming.write_bytes(docx_bytes())
+    before = incoming.read_bytes()
+    same = sync(client)
+    assert same['live']['status'] == 'preparing' and not same['live']['can_create']
+    assert action(client, same, 'create').status_code == 409
+    row = next(i for i in ok(client.get(BASE+'/report-candidates?scope=project'))['items']
+               if i['file_name'] == incoming.name)
+    source = ok(client.post(BASE+'/report-candidates/retain', json=dict(scope='project',
+                candidate_id=row['candidate_id'], expected_revision=same['revision'])))
+    selection = dict(source_id=source['source_id'], expected_revision=source['revision'])
+    assert client.post(BASE+'/base', json=selection).status_code == 409
+    attached = ok(client.post(BASE+'/base', json={**selection, 'confirm_replace':True}))
+    assert attached['live']['status'] == 'current' and attached['live']['file_name'] == incoming.name
+    assert incoming.read_bytes() == before and list(folder.iterdir()) == [incoming]
+    ok(action(client, attached, 'restore', output_id=version))
+    assert 'Keep my earlier wording' in Document(incoming)._element.xml
+
+
+def test_preparation_restore_and_preview_never_publish(lab, monkeypatch):
+    from backend.infrastructure.files.report_authoring_assets import ReportAuthoringAssets
+    folder, _ = empty(lab)
+    client = lab['client']
+    first = begin(client)
+    second = ok(edit(client, first, 'Retained edit'))
+    opened = []
+    monkeypatch.setattr(ReportAuthoringAssets, 'open_preview', lambda self,p,a,data: opened.append((a.file_name, data)))
+    ok(action(client, second, 'preview', output_id=second['outputs'][-1]['output_id']))
+    assert opened[0][0] == second['live']['file_name']
+    assert opened[0][1] == client.get(second['outputs'][-1]['download_url']).content
+    restored = ok(action(client, second, 'restore', output_id=first['outputs'][-1]['output_id']))
+    assert restored['live']['status'] == 'preparing'
+    assert restored['outputs'][-1]['artifact']['sha256'] == first['outputs'][-1]['artifact']['sha256']
+    assert not list(folder.iterdir())
+
+
+def test_first_entry_does_not_mask_existing_or_unavailable_project(lab):
+    client = lab['client']
+    assert action(client, sync(client), 'begin').status_code == 409
+    folder, _ = empty(lab)
+    state = sync(client)
+    existing = folder / 'Report.docx'
+    existing.write_bytes(docx_bytes())
+    assert action(client, state, 'begin').status_code == 409
+    assert sync(client)['live']['file_name'] == existing.name
+    assert list(folder.iterdir()) == [existing]
+
+
+def test_template_drift_needs_fresh_confirmation_and_preserves_edited_bytes(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = ok(edit(client, begin(client), 'Do not regenerate this text'))
+    expected = client.get(state['outputs'][-1]['download_url']).content
+    template = Document(lab['template'])
+    template.add_paragraph('New template content')
+    template.save(lab['template'])
+    assert action(client, state, 'create').status_code == 409
+    review = sync(client)['live']['creation_review']
+    assert review
+    template.add_paragraph('Another change')
+    template.save(lab['template'])
+    assert action(client, state, 'create', creation_review=review).status_code == 409
+    assert not list(folder.iterdir())
+    latest = sync(client)
+    created = ok(action(client, latest, 'create', creation_review=latest['live']['creation_review']))
+    assert (folder / created['live']['file_name']).read_bytes() == expected
+
+
+@pytest.mark.parametrize('mode', ['standard', 'update'])
+def test_restoring_earlier_edits_reviews_their_own_inputs_before_creation(lab, mode):
+    from tests.integration.test_report_project_information import INFO, set_confirmed
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = ok(edit(client, begin(client), 'Earlier wording'))
+    original = state['outputs'][-1]['output_id']
+    if mode == 'standard':
+        template = Document(lab['template'])
+        template.add_paragraph('Revised template')
+        template.save(lab['template'])
+    else:
+        set_confirmed(lab, False)
+    request = dict(mode=mode, expected_revision=state['revision'], output_id=original)
+    plan = ok(client.post(INFO + '/preview', json=request))
+    selected = [item['id'] for item in plan['changes'] if item['default']]
+    current = ok(client.post(INFO + '/apply', json=dict(**request, selected=selected,
+                 confirm_replace=mode == 'standard', preview_sha256=plan['preview_sha256'])))
+    assert not current['live']['creation_review']
+    restored = ok(action(client, current, 'restore', output_id=original))
+    assert action(client, restored, 'create').status_code == 409
+    assert not list(folder.iterdir())
+    again = ok(action(client, restored, 'restore', output_id=restored['outputs'][-1]['output_id']))
+    assert again['live']['creation_review']
+    ok(action(client, again, 'create', creation_review=again['live']['creation_review']))
+
+
+def test_browsing_alone_does_not_change_submission_but_prepared_edits_need_creation(lab):
+    from backend.api import dependencies as deps
+    from backend.domain.report_authoring import ReportAuthoringConflict
+    from tests.integration.test_live_report_delivery import customer_request
+    folder, _ = empty(lab)
+    public = lab['root'] / 'PublicProject'
+    public.mkdir()
+    client = lab['client']
+    state = begin(client)
+    with lab['factory']() as session:
+        service = deps._build_public_folder_workflow_service(session, lab['settings'],
+            deps.ProjectOfficialWorkspaceRepository(session))
+        assert service._report_submission('P1', public) is None
+        edited = ok(edit(client, state, 'Entered before creation'))
+        with pytest.raises(ReportAuthoringConflict):
+            service._report_submission('P1', public)
+    assert not ok(client.get(BASE+'/delivery'))['can_save']
+    assert client.post(BASE+'/customer/generate', json=customer_request(edited)).status_code == 409
+    assert not list(folder.iterdir())
+
+
+def test_local_original_replaces_only_prepared_content_until_create(lab):
+    from tests.integration.test_report_authoring_api import upload
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    data = docx_bytes()
+    uploaded = ok(upload(lab, revision=state['revision'], content=data))
+    choice = dict(source_id=uploaded['sources'][-1]['source_id'], expected_revision=uploaded['revision'])
+    assert client.post(BASE+'/base', json=choice).status_code == 409
+    chosen = ok(client.post(BASE+'/base', json={**choice, 'confirm_replace':True}))
+    assert chosen['live']['status'] == 'preparing' and not list(folder.iterdir())
+    created = ok(action(client, chosen, 'create'))
+    assert (folder / created['live']['file_name']).read_bytes() == data
+
+
+def test_prepared_step_evidence_counts_only_after_project_word_exists(lab):
+    from tests.integration.test_report_authoring_api import upload
+    from tests.integration.test_report_delivery_api import apply_review_batch
+    from tests.integration.test_report_preparation_coverage import confirm_cr
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    for index in range(2):
+        state = ok(upload(lab, role='cr', revision=state['revision'], name=f'CR{index}.csv',
+                          content=f'SN,V,I\nSN{index+1},{50+10*index},100\n'.encode()))
+        state = confirm_cr(lab, state, step_index=index, outcome='pass')
+    state = apply_review_batch(lab, state, state['results'])
+    assert not list(folder.iterdir())
+    assert not any(row['applied_result_ids'] for row in ok(client.get(BASE+'/coverage'))['rows'])
+    ok(action(client, state, 'create'))
+    assert ok(client.get(BASE+'/coverage'))['complete']
+
+
+def test_explicit_legacy_selection_during_preparation_checks_original_again_at_creation(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    original = folder / 'DL-2026-05-001 Internal Report_Draft.docx'
+    data = docx_bytes()
+    original.write_bytes(data)
+    row = next(i for i in ok(client.get(BASE+'/report-candidates?scope=project'))['items']
+               if i['file_name'] == original.name)
+    source = ok(client.post(BASE+'/report-candidates/retain', json=dict(scope='project',
+                candidate_id=row['candidate_id'], expected_revision=state['revision'])))
+    chosen = ok(client.post(BASE+'/base', json=dict(source_id=source['source_id'],
+                expected_revision=source['revision'], confirm_replace=True)))
+    assert chosen['live']['can_create'] and list(folder.iterdir()) == [original]
+    changed = Document(original)
+    changed.add_paragraph('Later Word edit')
+    changed.save(original)
+    assert action(client, chosen, 'create').status_code == 409
+    assert 'Later Word edit' in Document(original)._element.xml
+    original.write_bytes(data)
+    created = ok(action(client, chosen, 'create'))
+    assert (folder / created['live']['file_name']).read_bytes() == original.read_bytes() == data

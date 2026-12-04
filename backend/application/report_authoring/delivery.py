@@ -121,7 +121,7 @@ class ReportDelivery:
 
     def status(self, project_id):
         state, _ = self.authoring.state(project_id)
-        if not state.outputs:
+        if not state.outputs or (state.live or {}).get('preparing'):
             return {'can_save': False, 'issues': [{'code': 'working_copy_missing', 'message': 'Create or select the project report first.'}],
                 'operation': None, 'preview_sha256': None}
         output = state.outputs[-1]
@@ -132,6 +132,8 @@ class ReportDelivery:
     def preview(self, project_id, request):
         service = self.authoring
         state, context = service._editable(project_id, request['expected_revision'])
+        if (state.live or {}).get('preparing'):
+            raise ReportAuthoringConflict('Create the project report before reviewing delivery.')
         output = service._current_output(state, request['output_id'])
         if output['artifact']['sha256'] != request['output_sha256']:
             raise ReportAuthoringConflict('The project report changed. Review this version again.')

@@ -1,3 +1,4 @@
+import '../../api/runtime.testHelpers';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
@@ -78,4 +79,17 @@ it('counts effective evidence by component, identifies stale sources and opens t
   expect(screen.queryByText(/Used in the current report: 2/)).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Open Unmating result'}));
   expect(locate).toHaveBeenCalledWith('results','out');
+});
+
+it('resumes the selected step but gives an explicit Matrix destination priority',async()=>{
+  vi.mocked(getReportCoverage).mockResolvedValue(data);
+  const page=render(<ReportGroupSteps projectId="P" state={state}/>);
+  fireEvent.click(await screen.findByText(/Group 3 · 2 steps/));
+  fireEvent.click(screen.getByRole('button',{name:/Step 8/}));
+  page.unmount();
+  const reopened=render(<ReportGroupSteps projectId="P" state={state}/>);
+  expect(await screen.findByRole('button',{name:/Step 8/,expanded:true})).toBeTruthy();
+  reopened.unmount();
+  render(<ReportGroupSteps projectId="P" state={state} step={step}/>);
+  expect(await screen.findByRole('button',{name:/Step 5/,expanded:true})).toBeTruthy();
 });

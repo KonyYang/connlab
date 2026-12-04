@@ -372,9 +372,12 @@ Do not use a dated snapshot as a substitute for the code.
     staging (including no-op) and before publication. Changed report revisions retain `History/Report`;
     unchanged content and due-date colors do not create an archive. Legacy preview/update APIs remain
     compatible, but the UI no longer exposes external-row corrections or expired-calibration consent.
-- Entry discovers existing project reports before offering creation. Standard and reviewed
-  similar-report creation use the registered project folder. Historical Purpose remains
-  available for explicit adoption in chapter 1. Customer generation uses the current file.
+- Entry resolves existing reports first. In an empty registered folder the approved template
+  opens directly in the chapter editor. The preparation marker distinguishes unpublished
+  chapters from legacy outputs. Preview and chapter changes leave the official folder empty.
+  Create installs the reviewed bytes once. Import can apply selected differences or explicitly
+  replace a report with recovery history. Historical Purpose remains available in chapter 1.
+  Customer generation and submission checks require the actual project file for report work.
 - The header provides `Open project folder` immediately left of `Back to Workspace`, independently
   of report existence. Only local official-folder availability enables it; loading, missing,
   unavailable or failed checks explain the disabled state on hover. Public-drive blockers do not

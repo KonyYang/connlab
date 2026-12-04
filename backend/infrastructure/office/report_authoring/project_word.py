@@ -1,4 +1,5 @@
 """Build a reviewed working copy while preserving the source and unrelated package parts."""
+from contextlib import nullcontext
 from pathlib import Path
 import re
 import shutil
@@ -17,7 +18,7 @@ from backend.infrastructure.office.office_protected_document_gateway import (
 )
 from backend.infrastructure.office.test_report_document_gateway import _resize_rows, _set_cell_text
 from .historical_layout import history_options, reuse_history, sections
-from .matrix_sync import sync_matrix
+from .matrix_sync import guard_method_edit, sync_matrix
 from .project_word_fields import FieldPlan, replace_text, update_headers, update_narrative, update_purpose, update_samples
 
 
@@ -87,10 +88,10 @@ def _read_document(path):
 
 
 def prepare_word(source: Path, template: Path | None, target: Path | None, report, mode: str,
-                 selected: set[str] | None, baseline: dict) -> dict:
+                 selected: set[str] | None, baseline: dict, *, reference: Path | None = None) -> dict:
     """Preview field choices or apply reviewed IDs to a caller-owned staging destination."""
     try:
-        return _prepare(source, template, target, report, mode, selected, baseline)
+        return _prepare(source, template, target, report, mode, selected, baseline, reference)
     except OfficeProtectedDocumentError as exc:
         raise ValueError('Check Word protection on the report and template, then retry with a readable copy. '
                          + str(exc)) from exc
@@ -98,18 +99,18 @@ def prepare_word(source: Path, template: Path | None, target: Path | None, repor
         raise ValueError('Repair the report or template in Word and select a valid Word .docx copy.') from exc
 
 
-def _prepare(source, template, target, report, mode, selected, baseline):
-    if mode not in {'standard', 'similar', 'update'} or (target is None) != (selected is None):
+def _prepare(source, template, target, report, mode, selected, baseline, reference):
+    if mode not in {'standard', 'similar', 'update', 'import'} or (target is None) != (selected is None):
         raise ValueError('Choose a report source and review changes before applying them.')
     if mode == 'similar' and template is None:
         raise ValueError('Select the approved E-3707_H template to reuse a historical report safely.')
     if mode == 'standard':
         template = source
-    if target is not None and (target.resolve() in {path.resolve() for path in (source, template) if path}
+    if target is not None and (target.resolve() in {path.resolve() for path in (source, template, reference) if path}
                                or (target.exists() and target.stat().st_size)):
         raise ValueError('Choose a separate empty working copy destination.')
     gateway = ProtectedWordPackageGateway()
-    plan = FieldPlan(mode, selected, baseline)
+    plan = FieldPlan('update' if mode == 'import' else mode, selected, baseline)
     with TemporaryDirectory(prefix='report-setup-') as folder:
         retained = Path(folder) / 'source.docx'
         protection = gateway.stage_editable_copy(source, retained)
@@ -128,6 +129,24 @@ def _prepare(source, template, target, report, mode, selected, baseline):
         settings = document.settings.element
         original_settings = etree.tostring(settings)
         pristine = _read_document(approved) if approved else None
+        if mode == 'import':
+            from .selective_import import import_sections
+            with (gateway.readable_copy(reference) if reference else nullcontext(None)) as readable:
+                replacements = import_sections(document, base, pristine, approved,
+                                               _read_document(readable) if readable else None, report, plan)
+            if target is not None:
+                if etree.tostring(document._element) != original:
+                    replacements['word/document.xml'] = document._element
+                if not replacements:
+                    raise ValueError('The selected fields no longer change the report. Preview again.')
+                stage = Path(folder) / 'import.docx'
+                _save_package(base, stage, replacements)
+                if any(key.startswith(('reuse.method.', 'matrix:5')) for key in selected):
+                    guard_method_edit(base, stage, report)
+                gateway.restore_password_protection(stage, protection)
+                shutil.copyfile(stage, target)
+            return {'changes': plan.changes, 'warnings': list(dict.fromkeys(plan.warnings)),
+                    'requires_review': True}
         historical = _read_document(retained) if mode == 'similar' else None
         if plan.initial:
             _initialize_approval_sections(document)

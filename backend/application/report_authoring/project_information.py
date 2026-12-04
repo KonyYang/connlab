@@ -59,8 +59,16 @@ class ProjectInformation:
 
 
 def last_sync(state):
+    # A restore resumes the selected version's inputs, even across a replacement.
+    # Follow only its preparation history. Review decisions still belong to their outputs.
+    resume_at = None
     for output in reversed(state.outputs):
+        if resume_at and output['output_id'] != resume_at:
+            continue
         evidence = output.get('evidence', {})
+        resume_at = evidence.get('restored_output_id')
+        if resume_at:
+            continue
         if 'project_information' in evidence:
             return evidence['project_information']
         if output['operation'] == 'prepare_base':
@@ -77,6 +85,7 @@ class PreparationInputs:
     source: ReportSource | None
     baseline: dict
     identity: str
+    reference: ReportSource | None = None
 
 
 class WorkingReportPreparation:
@@ -105,30 +114,44 @@ class WorkingReportPreparation:
         if not context['dl_number']:
             raise ValueError('Register the project LTR before creating a Word copy.')
         info = self.read_information(project_id, context)
-        if not info.template and request.mode != 'update':
+        importing = request.mode == 'import'
+        if not info.template and request.mode != 'update' and not (importing and request.source_id):
             raise ValueError(info.template_error or 'Choose the approved report template in Settings.')
         template_bytes = info.template.read_bytes() if info.template else None
         template_hash = sha256(template_bytes).hexdigest() if template_bytes is not None else None
         source = None
+        reference = None
         baseline = {}
-        if request.mode == 'update':
+        if request.mode in ('update', 'import'):
             output = service._current_output(state, request.output_id)
             source = ReportSource(**output['artifact'])
             baseline = last_sync(state).get('baseline', {})
-        elif request.mode == 'similar':
-            source = service._source(state, request.source_id)
-            if source.role != 'layout_reference':
+        elif state.live is not None and state.outputs:
+            service._current_output(state, request.output_id)
+        if request.mode == 'similar' or (importing and request.source_id):
+            reference = service._source(state, request.source_id)
+            if reference.role != 'layout_reference' and not (importing and reference.role == 'original'):
                 raise ValueError('Select a similar report as a layout reference.')
+            if request.mode == 'similar':
+                source = reference
+            else:
+                service.assets.read(project_id, reference)
         if source:
             service.assets.read(project_id, source)
-        identity = digest([project_id, state.revision, request.mode, source and asdict(source),
+        identity = digest([project_id, state.revision, request.mode, source and asdict(source), reference,
                            info.signature, info.template, template_hash, baseline, context, info.warnings])
-        return PreparationInputs(state, context, info, template_bytes, source, baseline, identity)
+        return PreparationInputs(state, context, info, template_bytes, source, baseline, identity, reference)
+
+    def _import_source(self, inputs):
+        if inputs.reference:
+            return self.authoring.assets.path(inputs.state.project_id, inputs.reference)
+        return None
 
     def _preview(self, inputs, mode):
         info, source = inputs.information, inputs.source
         path = self.authoring.assets.path(inputs.state.project_id, source) if source else info.template
-        plan = self.prepare_word(path, info.template, None, info.report, mode, None, inputs.baseline)
+        extra = {'reference': self._import_source(inputs)} if mode == 'import' else {}
+        plan = self.prepare_word(path, info.template, None, info.report, mode, None, inputs.baseline, **extra)
         identifiers = [entry['id'] for item in plan['changes'] for entry in (item, *item.get('fields', []))]
         if len(set(identifiers)) != len(identifiers):
             raise ValueError('Several Word locations match the same change. Check the report layout before updating.')
@@ -139,12 +162,14 @@ class WorkingReportPreparation:
                                      or any(not item['default'] for item in choices),
                   'source_name': source.file_name if source else info.template.name,
                   'changes': plan['changes'], 'warnings': [*info.warnings, *plan['warnings']]}
+        if mode == 'import':
+            result['source_name'] = inputs.reference.file_name if inputs.reference else info.template.name
         return {**result, 'preview_sha256': digest([inputs.identity, result])}
 
     def preview(self, project_id, request):
         return self._preview(self._inputs(project_id, request), request.mode)
 
-    def apply(self, project_id, request):
+    def apply(self, project_id, request, *, defer_creation=False):
         service = self.authoring
         inputs = self._inputs(project_id, request)
         state, context, info = inputs.state, inputs.context, inputs.information
@@ -163,6 +188,11 @@ class WorkingReportPreparation:
             raise ValueError('Choose only changes from this preview.')
         if state.delivery and state.delivery.get('status') != 'completed':
             raise ReportAuthoringConflict('Resume the unfinished report save before changing the working copy.')
+        replacing = state.live is not None and bool(state.outputs) and request.mode in ('standard', 'similar')
+        if replacing and (defer_creation or not request.confirm_replace):
+            raise ReportAuthoringConflict('Confirm replacement of the entire report. The previous version will be retained.')
+        if request.mode == 'import' and not selected:
+            raise ValueError('Select at least one change to import.')
 
         # Freeze the reviewed template for Word and retain its provenance with new bases.
         template = None
@@ -191,6 +221,9 @@ class WorkingReportPreparation:
             if self._inputs(project_id, request).identity != inputs.identity:
                 raise ReportAuthoringConflict('Project information changed while writing Word. Preview again.')
 
+        if request.mode == 'import':
+            return self._apply_import(inputs, selected, template, template_source, preview, revalidate)
+
         if request.mode == 'update':
             return service._updated_copy(state, context, state.outputs[-1], 'project_information',
                 state.revision, generate, revalidate, evidence, issues=issues)
@@ -199,7 +232,8 @@ class WorkingReportPreparation:
         result = service.drafts.update(project_id, context['dl_number'], path, generate, revalidate,
                                        matrix_id=context['matrix_id'], make_current=False)
         content = result.file_path.read_bytes()
-        artifact = ReportSource(result.report_revision_id, 'working_copy', result.file_name,
+        name = service.live.filename(info.report) if state.live is not None else result.file_name
+        artifact = ReportSource(result.report_revision_id, 'working_copy', name,
             sha256(content).hexdigest(), len(content), service._now(), context['dl_number'])
         service.assets.retain(project_id, artifact, content)
         sources = list(state.sources)
@@ -210,5 +244,36 @@ class WorkingReportPreparation:
         output = {'output_id': artifact.source_id, 'artifact': asdict(artifact),
                   'base_source_id': source.source_id, 'operation': 'prepare_base',
                   'status': 'needs_review', 'issues': issues, 'evidence': evidence}
-        return service._commit_internal(replace(state, sources=tuple(sources), base_source_id=source.source_id,
-            outputs=(*state.outputs, output)), state.revision)
+        updated = replace(state, sources=tuple(sources), base_source_id=source.source_id,
+                          outputs=(*state.outputs, output))
+        if defer_creation:
+            return service.live.prepare(state, updated)
+        if replacing:
+            output['live_reason'] = 'Replaced from similar report' if request.mode == 'similar' else 'Replaced from standard template'
+            return service.live.replace_prepared_base(state, updated)
+        return service._commit_internal(updated, state.revision)
+
+    def _apply_import(self, inputs, selected, template, template_source, preview, revalidate):
+        service, state = self.authoring, inputs.state
+        reference = inputs.reference or template_source
+        samples = {}
+        for item in preview['changes']:
+            if item['id'] in selected and 'sample_target' in item:
+                row, source = item['sample_target'], item['sample_source']
+                if samples.setdefault(row, source) != source:
+                    raise ValueError(f'Select one source row for sample {row}.')
+        choices = [dict(id=entry['id'], label=entry['label'], proposed=entry['proposed'])
+                   for item in preview['changes'] for entry in (item, *item.get('fields', []))
+                   if entry['id'] in selected]
+        evidence = {'section_import': dict(source_id=reference.source_id, file_name=reference.file_name,
+                                           sha256=reference.sha256, selected=sorted(selected),
+                                           choices=choices,
+                                           preview_sha256=preview['preview_sha256'])}
+
+        def generate(path, target):
+            self.prepare_word(path, template, target, inputs.information.report, 'import', selected,
+                              inputs.baseline, reference=self._import_source(inputs))
+            evidence.update(service.live.compare(path, target, inputs.context['steps']))
+
+        return service._updated_copy(state, inputs.context, state.outputs[-1], 'section_import',
+                                     state.revision, generate, revalidate, evidence)

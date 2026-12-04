@@ -192,3 +192,47 @@
   padding: 0;
   accent-color: var(--color-primary);
 }
+
+.report-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 0;
+  margin-top: 14px;
+  background: var(--color-surface, #fff);
+  border-top: 1px solid var(--color-border, #cad5e3);
+}
+.report-save-bar > span { margin-inline-end: auto; font-size: .88rem; color: var(--color-text-muted, #475569); }
+.report-live-editor :is(textarea,input,select,button) { scroll-margin-bottom: 100px; }
+.report-import { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.report-import fieldset { display: grid; gap: 10px; padding: 12px; min-width: 0; border: 1px solid var(--color-border); }
+.report-import input[type=file] { display:block; max-width:100%; margin-top:6px; }
+.report-import details button { display: block; text-align: start; overflow-wrap: anywhere; }
+.report-import p { margin: 0; }
+.report-project-details { margin-block: 10px; }
+.report-project-details > summary { color: var(--color-primary-strong); cursor:pointer; }
+.report-editor-file-actions .report-file-options:first-child > div { inset-inline: 0 auto; }
+.report-import-sample { display: grid; gap: 8px; min-width: 0; }
+.report-import-sample select { max-width: 100%; }
+.report-import-sample h4,.report-import-sample small { overflow-wrap: anywhere; }
+.report-overview { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 22px; }
+.report-overview > details { min-width:0; margin:0; padding:8px 0 0; }
+.report-overview > details > summary { color:var(--color-primary-strong); cursor:pointer; }
+.report-overview > details[open], .report-overview > p { flex-basis:100%; }
+.report-overview > details[open] > summary { margin-bottom:8px; }
+.report-overview > .report-editor-notes > summary { color:var(--color-ink); }
+@media (max-width: 650px) {
+  .report-editor .report-wide-only { display:none; }
+  .report-overview { gap:2px 12px; font-size:.94rem; }
+  .report-overview > details > summary { text-transform:capitalize; }
+  .report-editor-file { padding-block:5px 10px; gap:8px; }
+  .report-editor-filename strong { font-size:1rem; }
+  .report-save-bar { padding-block:6px; }
+  .report-save-bar > button { min-width:0; padding-inline:6px; min-height:40px; }
+  .report-editor-columns { padding-top:10px; }
+}

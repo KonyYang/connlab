@@ -1,22 +1,34 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {getLiveStatus, syncLiveReport, type ReportAuthoringState} from '../../api/reportAuthoring';
+import {getLiveStatus, liveReportAction, syncLiveReport, type ReportAuthoringState} from '../../api/reportAuthoring';
 
 type Notice = {message:string; syncFailed?:boolean};
 const changed = 'The project report changed. Your edits are still here. Export or copy them before reloading Word content.';
 
 // StrictMode may remount while discovery still holds the project lock.
-const inFlight = new Map<string,Promise<ReportAuthoringState>>();
+type Entry = ReportAuthoringState & {beginError?:string};
+const inFlight = new Map<string,Promise<Entry>>();
+async function discover(projectId:string):Promise<Entry> {
+  const state = await syncLiveReport(projectId);
+  if (state.live?.status !== 'new' || state.live.protected || state.live.legacy_source) return state;
+  try {
+    const prepared = await liveReportAction(projectId,'begin',state.revision);
+    if (!prepared?.live) throw new Error('Unable to load the standard template.');
+    return prepared;
+  } catch (cause) {
+    return {...state,beginError:cause instanceof Error ? cause.message : 'Check the standard template and retry.'};
+  }
+}
 function syncOnce(projectId:string) {
   const pending=inFlight.get(projectId);
   if (pending) return pending;
-  const request=syncLiveReport(projectId).finally(() => inFlight.delete(projectId));
+  const request=discover(projectId).finally(() => inFlight.delete(projectId));
   inFlight.set(projectId,request);
   return request;
 }
 
 // Never install an asynchronous snapshot over a newer save or an edit begun during the read.
-export function useLiveReport(projectId:string, busy:boolean, dirty:boolean) {
-  const [state,setState] = useState<ReportAuthoringState | null>(null);
+export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, discardPending?:()=>void) {
+  const [state,setState] = useState<Entry | null>(null);
   const [notice,setNotice] = useState<Notice>();
   const [advisory,setAdvisory] = useState<string>();
   const [loading,setLoading] = useState(true);
@@ -53,15 +65,25 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean) {
         const different = status.revision !== guard.revision || status.status === 'changed'
           || status.status !== guard.live?.status
           || (status.protected !== undefined && status.protected !== guard.live?.protected)
+          || (status.status === 'preparing' && (status.can_create !== guard.live?.can_create ||
+            (status.creation_review || '') !== (guard.live?.creation_review || '')))
           || (status.file_name !== undefined && status.file_name !== guard.live?.file_name);
-        if (status.status === 'current') setAdvisory(status.message);
+        if (status.status === 'current' || status.status === 'preparing') setAdvisory(status.message);
         if (guard.dirty) {
+          if (different && status.status==='preparing' && guard.live?.status==='preparing' &&
+              status.revision===guard.revision && !status.protected) {
+            const live={...guard.live,...status,status:'preparing' as const,creation_review:status.creation_review};
+            guard.live=live;
+            setState(previous=>previous && {...previous,live});
+            setNotice(undefined);
+            return;
+          }
           if (different) setNotice({message:status.status === 'changed' ? changed : status.message || changed});
           else if (status.status === 'blocked') setNotice({message:status.message});
           else setNotice(undefined);
           return;
         }
-        if (mode === 'poll' && !different && (status.status === 'current' || status.message === guard.live?.message)) {
+        if (mode === 'poll' && !different && (['current','preparing'].includes(status.status) || status.message === guard.live?.message)) {
           setNotice(undefined);
           return;
         }
@@ -71,14 +93,17 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean) {
       if (!valid()) return;
       if (!next.live || next.project_id !== projectId) throw new Error('Unable to verify the current report. Retry after checking the project folder.');
       if (guard.dirty && (!explicit || ['blocked','changed'].includes(next.live.status))) {
-        if (next.revision === guard.revision && next.live.status === 'current' && !next.live.protected) {
+        if (next.revision === guard.revision && ['current','preparing'].includes(next.live.status) && !next.live.protected) {
           setAdvisory(next.live.message);
           return;
         }
         setNotice({message:next.live.message || changed});
         return;
       }
-      if (explicit && guard.dirty) setReset(value => value+1);
+      if (explicit && guard.dirty) {
+        discardPending?.();
+        setReset(value => value+1);
+      }
       accept(next);
     } catch (cause) {
       if (valid()) setNotice({message:cause instanceof Error ? cause.message : 'Unable to check the report. Check the project folder and retry.',syncFailed:syncing});
@@ -88,7 +113,7 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean) {
         guard.pending = false;
       }
     }
-  },[accept,guard,projectId]);
+  },[accept,guard,projectId,discardPending]);
 
   useEffect(() => {
     guard.active = true;

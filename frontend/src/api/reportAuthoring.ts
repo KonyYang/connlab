@@ -38,8 +38,9 @@ export type ReportAuthoringOutput = {
 export type ReportMatrixStep = { group_id: string; row_id: string; group_label: string; test_item: string; step_token: string };
 export type LiveVersion = {output_id:string;created_at:string;reason:string;sha256:string};
 export type LiveReport = {
-  status:'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
+  status:'preparing'|'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
   message:string; file_name:string; protected:boolean; versions:LiveVersion[]; legacy_purpose:string;
+  can_create?:boolean; creation_review?:string;
   busy?:boolean; can_restore_missing?:boolean;
   legacy_source?:{file_name:string;source_sha256:string;source_mode:string}|null;
   customer_target?:{file_name:string;sha256:string}|null;
@@ -91,15 +92,19 @@ export type ReportProjectInformation = {
 };
 
 export type ReportPreparationRequest = { expected_revision: number } & (
-  | { mode: 'standard' }
-  | { mode: 'similar'; source_id: string }
+  | { mode: 'standard'; output_id?:string }
+  | { mode: 'similar'; source_id: string; output_id?:string }
+  | { mode:'import'; source_id?:string; output_id:string }
   | { mode: 'update'; output_id: string }
 );
 
 export type ReportChangeField = {
   id: string; label: string; current: string; proposed: string; default: boolean; requires?: string[];
 };
-export type ReportChange = ReportChangeField & { chapter?: number; fields?: ReportChangeField[] };
+export type ReportChange = ReportChangeField & {
+  chapter?: number; fields?: ReportChangeField[];
+  sample_target?:number; sample_source?:number; sample_label?:string; sample_target_label?:string;
+};
 
 export type ReportPreparationPreview = {
   startup_signature: string; purpose_revision: number; requires_review: boolean;
@@ -120,7 +125,7 @@ export const previewReportPreparation = (projectId: string, request: ReportPrepa
   });
 
 export const applyReportPreparation = (projectId: string, request: ReportPreparationRequest & {
-  preview_sha256: string; selected: string[];
+  preview_sha256: string; selected: string[]; confirm_replace?:boolean;
 }) => requestJson<ReportAuthoringState>(base(projectId) + '/project-information/apply', {
   method: 'POST', body: JSON.stringify(request),
 });
@@ -129,11 +134,11 @@ export const applyReportPreparation = (projectId: string, request: ReportPrepara
 export const syncLiveReport = (projectId:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/sync', {method:'POST',body:'{}'});
 export const getLiveStatus = (projectId:string) =>
-  requestJson<{revision:number;status:string;message:string;busy?:boolean;protected?:boolean;file_name?:string}>(base(projectId) + '/live/status');
-export type LiveAction = 'backup'|'restore'|'preview'|'folder'|'migrate';
-export const liveReportAction = (projectId:string, action:LiveAction, revision:number, outputId?:string) =>
+  requestJson<{revision:number;status:string;message:string;busy?:boolean;protected?:boolean;file_name?:string;can_create?:boolean;creation_review?:string}>(base(projectId) + '/live/status');
+export type LiveAction = 'begin'|'create'|'backup'|'restore'|'preview'|'folder'|'migrate';
+export const liveReportAction = (projectId:string, action:LiveAction, revision:number, outputId?:string, creationReview?:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/' + action, {
-    method:'POST',body:JSON.stringify({expected_revision:revision,output_id:outputId}),
+    method:'POST',body:JSON.stringify({expected_revision:revision,output_id:outputId,creation_review:creationReview}),
   });
 
 export const getReportAuthoring = (projectId: string) => requestJson<ReportAuthoringState>(base(projectId));

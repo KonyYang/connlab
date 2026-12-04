@@ -32,7 +32,7 @@ function StepProgress({state}: {state:ReportAuthoringState}) {
 
 export function ReportProgress({state,info,chapters,disabled,choose,delivery}: {
   state:ReportAuthoringState;info?:ReportProjectInformation;chapters:ReportChapter[];disabled:boolean;
-  choose:(id:string) => void;delivery:() => void;
+  choose:(id:string) => void;delivery?:() => void;
 }) {
   const [open,setOpen] = useState(false);
   const matrix = info?.matrix_ready ?? !!state.context.matrix_id;
@@ -51,7 +51,7 @@ export function ReportProgress({state,info,chapters,disabled,choose,delivery}: {
     [7,'Equipment','Check the equipment used.'],
   ] as const;
   return <details className="report-progress" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary><span>Report progress</span>{!matrix && <small> · Start with Header, Purpose and samples</small>}</summary>
+    <summary aria-label="Report progress"><span className="report-wide-only">Report </span>progress</summary>
     {open && <>
       {!matrix && <p>Confirm the Matrix before filling Chapters 4–6 from the test plan.</p>}
       {info && !info.basic_confirmed && <p>Confirm Basic Information before delivery.</p>}
@@ -66,9 +66,9 @@ export function ReportProgress({state,info,chapters,disabled,choose,delivery}: {
           <span>{pending > 0 && <strong>{pending} pending {pending === 1 ? 'field' : 'fields'} · </strong>}{description}</span>
         </div>;
       })}
-      <div><button type="button" className="report-editor-link" disabled={disabled} onClick={delivery}>Delivery checks</button>
+      {delivery && <div><button type="button" className="report-editor-link" disabled={disabled} onClick={delivery}>Delivery checks</button>
         <span>Review chapter differences and select the scope before completing delivery.</span>
-      </div>
+      </div>}
     </>}
   </details>;
 }

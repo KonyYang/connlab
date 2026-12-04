@@ -14,9 +14,11 @@ import {LlcrSection} from "./LlcrSection";
 import {DeliveryHistory} from "./DeliveryScope";
 import {StepForceImport} from "./StepForceImport";
 import {ElectricalWorkbookImport} from "./ElectricalWorkbookImport";
+import type {ChapterHandle} from "./WordChapterEditor";
 import {ReportContentEditor} from "./ReportContentEditor";
 import {ReportDialog} from "./ReportDialog";
-import {ReportStart} from "./ReportStart";
+import {ImportActions,ReportImport,type ImportKind} from "./ReportImport";
+import {ProjectDetails,ReportStart} from "./ReportStart";
 import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
 import {retainWordSource,useReportPreparation} from "./useReportPreparation";
 import {StepReportEvidence,type StepLink} from './StepReportEvidence';
@@ -46,8 +48,14 @@ export function ReportWorkspace(props:ReportWorkspaceProps) {
 function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="Connector Project",evidenceStep}:ReportWorkspaceProps):ReactElement {
   const topBarRoot = useTopBarActionsRoot();
   const [state,setState] = useState<ReportWorkspaceState|null>(null);
-  const [dirty,onDraftChanged] = useState(false);
+  const [dirty,setDirty] = useState(false);
+  const [retained,setRetained] = useState(false);
+  const onDraftChanged=useCallback((value:boolean,kept=false)=>{setDirty(value);setRetained(kept);},[]);
   const [toolEdited,setToolEdited] = useState(false);
+  const [handledLink,setHandledLink] = useState("");
+  useEffect(()=>{ if (!evidenceStep) setHandledLink(""); },[evidenceStep]);
+  const [importing,setImporting]=useState<{kind:ImportKind;trigger:HTMLElement|null}>();
+  function closeImport() {setImporting(undefined);setError(null);}
   const [history,setHistory] = useState(false);
   const [historyError,setHistoryError] = useState('');
   const [pollPaused,setPollPaused] = useState(false);
@@ -73,14 +81,17 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const equipmentSequence = useRef(0);
   const equipmentTrigger = useRef<HTMLButtonElement>(null);
 
-  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || pollPaused);
+  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
   const unsaved = dirty || toolEdited;
-  const session = useLiveReport(projectId,Boolean(busyAction) || modal,unsaved);
+  const saveRef=useRef<ChapterHandle>(null);
+  const discardPending=useCallback(()=>saveRef.current?.discardPending(),[]);
+  const session = useLiveReport(projectId,Boolean(busyAction) || modal,unsaved,discardPending);
   const authoringState = session.state;
   const live = authoringState?.live;
   const blocked = !!session.notice || !live || live.protected || ['blocked','changed','folder'].includes(live.status);
-  const workingCopy = live?.status === 'current' ? authoringState?.outputs.at(-1) : undefined;
+  const preparing = live?.status==='preparing';
+  const workingCopy = preparing || live?.status === 'current' ? authoringState?.outputs.at(-1) : undefined;
   const locked = blocked || !!busyAction || session.loading;
   const readiness = state && deriveReportWorkspaceReadiness(state);
   const latestDataset = state?.datasets.at(-1) ?? null;
@@ -102,13 +113,13 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   }
 
   const preparationLocked = dirty || locked || Boolean(authoringState?.delivery && authoringState.delivery.status !== 'completed');
-  const preparation = useReportPreparation(projectId,authoringState,preparationLocked,beginAuthoringOperation,acceptAuthoringState,setError);
+  const preparation = useReportPreparation(projectId,authoringState,preparationLocked,beginAuthoringOperation,acceptAuthoringState,setError,closeImport);
   const reviewing = !!preparation.review;
   useEffect(() => setPollPaused(reviewing),[reviewing]);
   const compareProject = (chapter?:number) => {
     if (workingCopy) void preparation.preview({mode:'update',output_id:workingCopy.output_id},chapter);
   };
-  const leave = useReportLeaveGuard(unsaved);
+  const leave = useReportLeaveGuard(toolEdited || (dirty && !retained));
   useEffect(() => {
     mounted.current=true;
     return () => {mounted.current=false;equipmentSequence.current++;};
@@ -138,6 +149,26 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     } catch(cause) {
       (history ? setHistoryError : setError)(errorMessage(cause,'Unable to complete this report action. Check the file and retry.'));
     } finally {if(mounted.current)setBusyAction(null);}
+  }
+
+  function prepareAction(action:'preview'|'create'|'open',current:ReportAuthoringState) {
+    const output=current.outputs.at(-1);
+    if (!output || current.live?.status!=='preparing') return;
+    void runAction('authoring',async()=>{
+      if (action==='preview') {
+        await liveReportAction(projectId,'preview',current.revision,output.output_id);
+        return null;
+      }
+      const review=current.live?.creation_review;
+      if (review && !window.confirm('Project details or the template changed. Create with the content shown here? Cancel to compare and update first.')) return null;
+      const next=review ? await liveReportAction(projectId,'create',current.revision,undefined,review)
+                        : await liveReportAction(projectId,'create',current.revision);
+      if (!mounted.current) return null;
+      acceptAuthoringState(next);
+      const created=next.outputs.at(-1);
+      if (action==='open' && next.live?.status==='current' && created) await openReportOutput(projectId,created.output_id);
+      return null;
+    });
   }
 
   async function openWordFile(file:File) {
@@ -334,7 +365,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   return <section className="report-workspace-page" aria-busy={session.loading}>
     {topBarRoot ? createPortal(commandbar,topBarRoot) : <header className="report-workspace-header"><h1>Report</h1>{commandbar}</header>}
     {session.loading && <p role="status">Checking project report…</p>}
-    {error && error !== liveMessage && <ErrorMessage message={error} />}
+    {error && !importing && error !== liveMessage && <ErrorMessage message={error} />}
     {message && <p role="status">{message}</p>}
     {(liveMessage || blocked && !session.loading) && <div className="report-live-notice" role={blocked ? 'alert' : 'status'}>
       <span>{liveMessage || (live?.protected ? 'This report is protected. Follow the project revision process before editing.' : 'Check the project report before continuing.')}</span>
@@ -361,7 +392,8 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
       const field=event.target as HTMLElement;
       if (field.matches('input:not([type="search"]),textarea') && !field.closest('.report-word-chapter,.report-editor-picker,.report-workspace-dialog') && !field.matches('[aria-label="LLCR result workbook"]')) setToolEdited(true);
     }}>
-      <ReportContentEditor key={workingCopy.base_source_id+':'+session.reset}
+      <ReportContentEditor saveRef={saveRef} key={workingCopy.base_source_id+':'+session.reset}
+        handledLink={handledLink} setHandledLink={setHandledLink}
         officialCustomerToCheck={officialCustomerForHeaderReview(live?.customer_target ? {
           project_id:projectId,mode:'official',file_name:live.customer_target.file_name,
           file_sha256:live.customer_target.sha256,generated_from_internal_sha256:null,
@@ -375,29 +407,37 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
         navigationBusy={!!busyAction || session.loading} disabled={locked} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
+        importActions={<ImportActions disabled={!canChange} open={kind=>{
+          setError(null);
+          setImporting({kind,trigger:document.activeElement?.closest('.report-file-options')?.querySelector('summary') ?? null});
+        }}/>}
+        onPrepareAction={prepareAction} toolEdited={toolEdited}
         information={preparation.information} newlyCreated={preparation.createdOutput===workingCopy.output_id}
         onCompareMatrix={compareProject}
         projectInformationAction={<>
           <ReportInformationError preparation={preparation}/>
+          {preparing && preparation.information && <ProjectDetails info={preparation.information}
+            number={authoringState.context.dl_number} disabled={!canChange} open={onOpenBasicInformation}/>}
+          {preparing && live?.legacy_source && <p>Earlier project file · {live.legacy_source.file_name}. To use it, select Import report → Existing project report.</p>}
           {preparation.suggestUpdate && <p>Project information may have changed. <button className="report-editor-link"
             disabled={preparationLocked} onClick={() => compareProject()}>Compare with Word</button></p>}
         </>}
         onOpenWorkingCopy={() => void runAction('open-word',async () => {await openReportOutput(projectId,workingCopy.output_id);return null;})}
         fileActions={<div className="report-workspace-action-row">
-          <button disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</button>
+          {!preparing && <button disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</button>}
           <button disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</button>
           {!blocked && <button disabled={!!busyAction || session.loading || modal} onClick={session.reload}>Reload report…</button>}
-          <button disabled={!canChange} onClick={() => void fileAction('backup')}>Back up report</button>
+          {!preparing && <button disabled={!canChange} onClick={() => void fileAction('backup')}>Back up report</button>}
           <button disabled={preparationLocked} onClick={() => compareProject()}>Update project information…</button>
-          <button disabled={!canChange} onClick={() => wordPicker.current?.click()}>Replace report…</button>
-          <button disabled={locked || dirty} onClick={() => void runAction('download',async () => {
+          {!preparing && <button disabled={locked || dirty} onClick={() => void runAction('download',async () => {
             const response=await downloadReportArtifact(workingCopy.download_url);
             if(mounted.current) downloadBlob(response.blob,live?.file_name || workingCopy.file_name);
             return null;
-          })}>Export a copy</button>
+          })}>Export a copy</button>}
         </div>} />
     </div>}
     {authoringState && canStart && <section className="report-entry report-landing" aria-label="Internal Report">
+      {authoringState.beginError && <p role="alert">{authoringState.beginError} <button type="button" onClick={session.reload}>Retry standard template</button></p>}
       <ReportStart state={authoringState} preparation={preparation} disabled={locked}
         adoptPrevious={() => void runAction('authoring',async () => {
           const prior=live.legacy_source;
@@ -406,7 +446,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
           }));
           return null;
         })}
-        chooseExisting={() => wordPicker.current?.click()} openBasic={onOpenBasicInformation}/>
+        chooseExisting={() => wordPicker.current?.click()} begin={()=>void fileAction('begin')}/>
     </section>}
     {!workingCopy && authoringState && evidenceStep && <StepReportEvidence projectId={projectId} step={evidenceStep} report={authoringState}/>}
     {!workingCopy && authoringState && authoringState.context.matrix_id && <details className="report-entry">
@@ -418,7 +458,11 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     {llcrPreview}
     {history && live && <ReportHistory live={live} busy={!!busyAction} canRestore={canChange && !!workingCopy || Boolean(live.can_restore_missing && !live.protected && !session.notice && !unsaved)}
       error={historyError} close={() => setHistory(false)} action={fileAction}/>}
-    {preparation.review && <ReportChangeDialog preparation={preparation} busy={!!busyAction} reload={session.reload}/>}
+    {importing && authoringState && !preparation.review && <ReportImport projectId={projectId} kind={importing.kind}
+      trigger={importing.trigger} template={preparation.information?.template_name} sources={authoringState.sources}
+      busy={!!busyAction} close={closeImport} error={error}
+      proceed={(source,action)=>void preparation.preview({mode:'import',source,action})}/>}
+    {preparation.review && <ReportChangeDialog preparation={preparation} busy={!!busyAction} reload={()=>{closeImport();void session.reload();}}/>}
       {equipmentSourceOpen ? (
         <ReportDialog title="Provide equipment IDs" busy={pageBusyAction === "equipment-update"}
           returnFocusTarget={equipmentTrigger.current} onClose={() => { setEquipmentSourceOpen(false); setEquipmentFile(null); setEquipmentIds(""); }}>
