@@ -1142,7 +1142,7 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
@@ -1179,71 +1179,17 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-04T23:10:31.092902Z",
+        "updated_at": "2026-12-04T23:15:34.196948Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_CONSISTENCY_20261203",
           "stage": "revision",
           "status": "running",
-          "summary": "用户要求保留创建前的预计文件名，使用常规字重和与页面正文一致的字号。明确标注为 Planned file name。",
+          "summary": "报告创建前和创建后的文件名均与顶部项目名称使用相同的14px常规字重。",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
-          "subject": "de636d6c151437916b51bc3f72fe008cd6019643",
-          "summary": "创建前以常规正文显示 Planned file name，保留项目文件命名核对。创建后显示实际文件名。",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx"
-          ],
-          "validation": [
-            {
-              "name": "Review and preflight",
-              "status": "passed",
-              "evidence": "Independent planning, exact review and preflight on de636d6c. Three paths within scope, clean trees and git diff --check."
-            },
-            {
-              "name": "Vitest and production build",
-              "status": "passed",
-              "evidence": "197 workbench tests passed, production build passed. Verified creation and status refresh."
-            },
-            {
-              "name": "Isolated browser",
-              "status": "passed",
-              "evidence": "Runtime-identical d465c2e8 checked 654 and 390 px, planned filename 16px/400 matches body, created state and refresh, no overflow. tmp/uv26-icon/tmpplsh6g82/styles.json and before/after screenshots."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "de636d6c151437916b51bc3f72fe008cd6019643",
-            "primary_before": "867d2f218048975017e838f45555bc214f39b26a",
-            "integrated_head": "05ce62ff8e228e51b8c167dd3a6fe12ed16ea780",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
