@@ -1142,7 +1142,7 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
@@ -1179,71 +1179,17 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-04T23:19:07.596407Z",
+        "updated_at": "2026-12-04T23:25:55.026241Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_CONSISTENCY_20261203",
           "stage": "revision",
           "status": "running",
-          "summary": "报告创建前和创建后的文件名均与顶部项目名称使用相同的14px常规字重。",
+          "summary": "用户有人工修改 Word 文件名的业务需求。原文件名缺失时提供重新关联，核对同项目同内容候选，确认后更新文件名并保持源文件与历史。",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
-          "subject": "bd269b468a17e2721ec8fb6e5636ade9531b196f",
-          "summary": "报告创建前后，文件名统一为顶部项目名称的 14px 常规字重，移除预计文件名前缀。",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx"
-          ],
-          "validation": [
-            {
-              "name": "Review and preflight",
-              "status": "passed",
-              "evidence": "Independent planning, exact review and preflight on bd269b46. Three paths within scope, clean worktrees, diff check passed."
-            },
-            {
-              "name": "Vitest and production build",
-              "status": "passed",
-              "evidence": "197 workbench tests passed and production build succeeded."
-            },
-            {
-              "name": "Isolated Chrome",
-              "status": "passed",
-              "evidence": "654px and 390px confirmed filenames in both states match actual project identity at 14px/400, no prefix or horizontal overflow. Created state persists. Evidence under tmp/uv26-icon/tmpzcdjq9j5."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "bd269b468a17e2721ec8fb6e5636ade9531b196f",
-            "primary_before": "bc1a73253898adf61ece2aeb1c5ddcdfbbd347d1",
-            "integrated_head": "f438158a3651b9fec793b3e34b5bc270a4bfaae2",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
