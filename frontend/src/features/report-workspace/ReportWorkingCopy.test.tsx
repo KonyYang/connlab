@@ -749,6 +749,7 @@ it('labels the report as not created and enables the Word icon only after creati
   await screen.findByDisplayValue('Original');
   const icon = screen.getByRole('button',{name:'Open report in Word'});
   expect(screen.getByText('Not created yet')).toBeTruthy();
+  expect(screen.getByText('Planned file name · DL-001 Report_Rev_A.docx')).toBeTruthy();
   expect(icon).toHaveProperty('disabled',true);
   fireEvent.click(icon);
   expect(authoring.liveReportAction).not.toHaveBeenCalled();
@@ -762,6 +763,8 @@ it('labels the report as not created and enables the Word icon only after creati
   await waitFor(()=>expect(screen.getByRole('button',{name:'Open report in Word'})).toHaveProperty('disabled',false));
   expect(authoring.liveReportAction).toHaveBeenLastCalledWith('P1','create',initial.revision);
   expect(screen.queryByText('Not created yet')).toBeNull();
+  expect(screen.queryByText(/Planned file name/)).toBeNull();
+  expect(screen.getByText(created.live!.file_name)).toBeTruthy();
   expect(authoring.openReportOutput).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Open report in Word'}));
   await waitFor(()=>expect(authoring.openReportOutput).toHaveBeenCalledExactlyOnceWith('P1','W1'));

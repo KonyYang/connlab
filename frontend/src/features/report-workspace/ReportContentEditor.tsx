@@ -91,6 +91,7 @@ type Props = {
 
 export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, showHeader, onHeaderShown, handledLink, setHandledLink }: Props) {
   const output = state.outputs[state.outputs.length - 1];
+  const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
   const [pending,setPending]=useState(()=>readPending(projectId,output.output_id,state.revision));
   useEffect(()=>setPending(readPending(projectId,output.output_id,state.revision)),[projectId,output.output_id,state.revision,preparing]);
@@ -263,14 +264,17 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           onClick={preparing?undefined:onOpenWorkingCopy}>
           <UiIcon name="file" />
         </button>
-        <div><small>Internal report{preparing && <> · <b>Not created yet</b></>}</small><strong>{state.live?.file_name || output.file_name}</strong></div>
+        <div>
+          <small>Internal report{preparing && <> · <b>Not created yet</b></>}</small>
+          {preparing ? <span>Planned file name · {reportFileName}</span> : <strong>{reportFileName}</strong>}
+        </div>
       </div>
       {preparing ? <div className="report-editor-file-actions">
         {initializeMenu}
         <ReportActionMenu label="Report file actions" trigger="•••">{fileActions}</ReportActionMenu>
       </div> : <CustomerReportDownload key={output.output_id} live={state.live} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
         onReviewInProject={customer ? undefined : () => setCustomer(true)}
-        source={output.artifact ? {kind:'working',project:projectId,name:state.live?.file_name || output.file_name, identity:{expected_revision:state.revision,
+        source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,
           output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
         renderActions={(generate) => <div className="report-editor-file-actions">
