@@ -101,6 +101,54 @@ def test_auto_attach_does_not_follow_save_as_or_recreate_missing_file(lab, monke
     assert sync(client)['live']['status'] == 'current'
 
 
+def test_discovery_rechecks_project_file_before_binding(lab, monkeypatch):
+    from backend.infrastructure.files.report_authoring_assets import ReportAuthoringAssets
+    path, _ = official_report(lab)
+    path.write_bytes(docx_bytes())
+    retain = ReportAuthoringAssets.retain
+
+    def concurrent_save(*args, **kwargs):
+        result = retain(*args, **kwargs)
+        doc = Document(path)
+        doc.add_paragraph('Saved during discovery')
+        doc.save(path)
+        return result
+
+    client = lab['client']
+    with monkeypatch.context() as patch:
+        patch.setattr(ReportAuthoringAssets, 'retain', concurrent_save)
+        assert client.post(LIVE + '/sync', json={}).status_code == 409
+    state = sync(client)
+    assert len(state['outputs']) == 1
+    assert client.get(state['outputs'][0]['download_url']).content == path.read_bytes()
+
+
+def test_commit_interruption_recovers_published_file_without_replaying_edit(lab, monkeypatch):
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = create(client)
+    path = folder / state['live']['file_name']
+    original = path.read_bytes()
+    url, body = edit(client, state, 'Published before interruption', send=False)
+    commit = Session.commit
+
+    def interrupted(session):
+        if path.read_bytes() != original:
+            raise SQLAlchemyError('Isolated commit interruption')
+        return commit(session)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, 'commit', interrupted)
+        assert client.post(url, json=body).status_code == 409
+    assert 'Published before interruption' in Document(path)._element.xml
+    assert client.post(url, json=body).status_code == 409
+    recovered = sync(client)
+    assert client.get(recovered['outputs'][-1]['download_url']).content == path.read_bytes()
+    assert client.get(state['outputs'][-1]['download_url']).content == original
+
+
 def test_ambiguous_existing_and_legacy_are_not_silently_replaced(lab):
     path, _ = official_report(lab)
     path.write_bytes(docx_bytes())

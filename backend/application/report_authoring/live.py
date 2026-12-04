@@ -141,6 +141,7 @@ class LiveReports:
     def _external(self, state, path, data, reason):
         artifact = self._artifact(state, path, data)
         old = state.outputs[-1]
+        self.service.assets.read(state.project_id, latest(state))
         before = self.service.assets.path(state.project_id, latest(state))
         after = self.service.assets.path(state.project_id, artifact)
         context = self.service.project_context(state.project_id)
@@ -152,9 +153,15 @@ class LiveReports:
 
     def _attach(self, state, location, path, data, source=None):
         binding = {**(state.live or {}), **location.binding(path)}
+
+        def verify_selection():
+            if self._location(state) != location or self.files.read(path) != data:
+                raise Conflict(_CHANGED)
+
         if state.outputs and latest(state).sha256 == sha256(data).hexdigest():
             record = {**state.outputs[-1], 'artifact': asdict(replace(latest(state), file_name=path.name))}
-            return self.repo.save(replace(state, live=binding, outputs=(*state.outputs[:-1], record)), state.revision)
+            updated = replace(state, live=binding, outputs=(*state.outputs[:-1], record))
+            return self.repo.save_with_file(updated, state.revision, verify_selection)
         artifact = self._artifact(state, path, data)
         if source is None:
             source = replace(artifact, source_id=uuid4().hex, role='original',
@@ -162,8 +169,8 @@ class LiveReports:
             state = replace(state, sources=(*state.sources, source))
         record = self.service._base_record(state, self.service.project_context(state.project_id), source, artifact, [])
         record['live_reason'] = 'Existing project report'
-        return self.repo.save(replace(state, live=binding, base_source_id=source.source_id,
-                                      outputs=(*state.outputs, record)), state.revision)
+        updated = replace(state, live=binding, base_source_id=source.source_id, outputs=(*state.outputs, record))
+        return self.repo.save_with_file(updated, state.revision, verify_selection)
 
     def sync(self, project_id):
         state = self.repo.get(project_id)
