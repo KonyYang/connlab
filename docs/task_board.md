@@ -1142,7 +1142,7 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
@@ -1179,81 +1179,17 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-04T09:20:25.965054Z",
+        "updated_at": "2026-12-04T22:52:13.034319Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_CONSISTENCY_20261203",
           "stage": "revision",
           "status": "running",
-          "summary": "用户同意实施 Standard template 一键初始化，统一确认、历史保护与页眉处理，保留高级导入。",
+          "summary": "用户同意在未创建 Word 报告时禁用页眉图标，右侧显示 Not created yet。通过底栏预览或创建，报告创建后由图标打开。",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
-          "subject": "5da67ba07f6f6be7ba2356b4bc678df0445937ac",
-          "summary": "Standard template 一键采用认可模板并定位第 0 节，与历史报告共用初始化确认及历史保护。同一未编辑准备版本不重复生成，标准及历史来源均可逐项导入。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/report_authoring_schemas.py",
-            "backend/application/report_authoring/first_report.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/infrastructure/office/report_authoring/project_word_fields.py",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportImport.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/useReportPreparation.ts",
-            "tests/integration/test_report_first_entry.py",
-            "tests/integration/test_report_section_import.py"
-          ],
-          "validation": [
-            {
-              "name": "Review and preflight",
-              "status": "passed",
-              "evidence": "Independent planning, exact diff review and integration preflight. 13 paths in the registered scope and clean trees. git diff --check passed."
-            },
-            {
-              "name": "Regression and build",
-              "status": "passed",
-              "evidence": "Independent QA verified 221 frontend tests and production build, and 233 distinct backend tests including final section import, Word headers, first entry, delivery and architecture. No failures or skips. Focused RED/GREEN for protection, no-op and missing header facts."
-            },
-            {
-              "name": "Browser acceptance",
-              "status": "passed",
-              "evidence": "Isolated Chrome on runtime-identical eccbc70b exercised no-op repeat, confirmation and cancel, byte-exact restore, both advanced import sources, missing settings and 390px. 17 images in tmp/uv26/tmpjtee0vrn/index.html."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "5da67ba07f6f6be7ba2356b4bc678df0445937ac",
-            "primary_before": "ce12bc084afcc5f8c733c80b43d036448250b52d",
-            "integrated_head": "83eb422edba9ce9f95850d917cc6cc9ac2125bf1",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
