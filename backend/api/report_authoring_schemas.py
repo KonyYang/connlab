@@ -10,11 +10,11 @@ class ProjectInformationPreview(BaseModel):
     expected_revision: int = Field(ge=0)
     source_id: str | None = Field(default=None, max_length=200)
     output_id: str | None = Field(default=None, max_length=200)
+    initialize: bool = False
 
 
 class ProjectInformationApply(ProjectInformationPreview):
     confirm_replace: bool = False
-    initialize: bool = False
     preview_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     selected: list[Annotated[str, Field(max_length=512)]] = Field(max_length=10000)
 

@@ -43,7 +43,7 @@ class FieldPlan:
             default = (self.initial or current == self.baseline.get(key)
                        or current.strip() in ('', PENDING, '[To be assigned]', 'TBD'))
         self.changes.append(dict(id=key, label=label, current=current, proposed=proposed, default=default))
-        if self.similar and (key.startswith('reuse.') or automatic is not None):
+        if automatic is not None or (self.similar and key.startswith('reuse.')):
             # Manual preview defaults remain independent of unattended reuse.
             self.changes[-1]['automatic'] = bool(automatic)
         use = default if self.selected is None else key in self.selected
@@ -112,7 +112,7 @@ def update_headers(archive, template_archive, report, plan):
             continue
         value = values[key]
         inferred_tester = key == 'tested_by' and not report.tested_by and bool(value)
-        if plan.similar and (not value or inferred_tester) and old.strip() not in _PLACEHOLDERS:
+        if plan.initial and (not value or inferred_tester) and old.strip() not in _PLACEHOLDERS:
             # Named rows in approved forms sometimes contain a previous example
             # or a blank title. Keep manual defaults but clear unverified values at startup.
             updated = plan.choose(f'reuse.header.{index}', 'Header · Confirm ' + label, old, PENDING,
@@ -138,7 +138,7 @@ def update_headers(archive, template_archive, report, plan):
             updated = plan.choose(ident, 'Header · ' + label, old, prefix + value,
                                   fallback=PENDING if plan.initial else None,
                                   automatic=False if inferred_tester else None)
-            if plan.similar and inferred_tester:
+            if plan.initial and inferred_tester:
                 plan.advise('Header · Confirm who performed the tests. The project leader is only a suggestion.')
         if updated != old:
             edits.append({'id': info['id'], 'text': updated})

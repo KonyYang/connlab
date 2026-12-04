@@ -25,6 +25,15 @@ def _initialize(source, template, output, report):
     return Document(output), preview, selected
 
 
+def test_quick_standard_leaves_tester_pending_when_only_project_leader_is_known(tmp_path):
+    template = _build_template(tmp_path / 'approved.docx')
+    report = replace(_report(), tested_by='', project_leader='Only the project leader')
+    doc, _, _ = _initialize(template, template, tmp_path / 'current.docx', report)
+    header = doc.sections[0].first_page_header.tables[0]
+    assert header.cell(0, 3).text == '[To be confirmed]'
+    assert report.project_leader not in header._element.xml
+
+
 def test_quick_history_prefers_project_facts_and_reuses_only_matching_gaps(tmp_path):
     template = _build_template(tmp_path / 'approved.docx')
     source = tmp_path / 'old.docx'
