@@ -13,7 +13,7 @@ import { UiIcon } from '../../components/common/UiIcon';
 
 export type ChapterHandle = {discardPending:()=>void;save:()=>Promise<ReportAuthoringState|undefined>};
 type Props = { saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
-  onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean) => void;
+  onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean,retained?:boolean) => void;
   beginOperation?: () => (() => void) | null };
 const key = (step: ScopeStep) => JSON.stringify([step.group_id, step.row_id, step.step_token]);
 
@@ -29,8 +29,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const output = state.outputs.at(-1);
   const preparing = state.live?.status === 'preparing';
   const [restored] = useState(() => {
-    const entry=preparing ? readPending(projectId,output?.output_id) : undefined;
-    return entry && entry.output===output?.output_id && entry.chapter===chapter.id ? entry : undefined;
+    const entry=preparing ? readPending(projectId,output?.output_id,state.revision) : undefined;
+    return entry && entry.revision===state.revision && entry.output===output?.output_id && entry.chapter===chapter.id ? entry : undefined;
   });
   const snapshot=useRef(restored?.token);
   function discardPending() {
@@ -68,16 +68,16 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const dirtyCallback = useRef(onDirtyChange);
   dirtyCallback.current = onDirtyChange;
   const dirty = !!Object.keys(edits).length || photos.length > 0 || review || missingPhotos.length > 0;
-  useLayoutEffect(() => { dirtyCallback.current?.(dirty); }, [dirty]);
   useLayoutEffect(() => {
-    if (!preparing || !output) return;
+    if (!preparing || !output) {dirtyCallback.current?.(dirty);return;}
     try {
-      if (dirty) snapshot.current=keepPending(projectId,{output:output.output_id,chapter:chapter.id,title:chapter.title,targetId,
+      if (dirty) snapshot.current=keepPending(projectId,{revision:state.revision,output:output.output_id,chapter:chapter.id,title:chapter.title,targetId,
         edits,methodCells,photos,missingPhotos,review,scope,sourceIds,note},snapshot.current);
       else discardPending();
+      dirtyCallback.current?.(dirty,dirty && !photos.some(item=>item.photo instanceof File));
       setStorageError(false);
-    } catch { setStorageError(true); }
-  },[preparing,output,projectId,chapter.id,chapter.title,targetId,dirty,edits,methodCells,photos,missingPhotos,review,scope,sourceIds,note]);
+    } catch { dirtyCallback.current?.(dirty);setStorageError(true); }
+  },[preparing,output,projectId,state.revision,chapter.id,chapter.title,targetId,dirty,edits,methodCells,photos,missingPhotos,review,scope,sourceIds,note]);
   useLayoutEffect(() => { active.current = true; return () => { active.current = false; dirtyCallback.current?.(false); }; }, []);
   const isHeader = chapter.number === 0;
   const isSample = chapter.number === 3;

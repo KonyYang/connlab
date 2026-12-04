@@ -79,7 +79,7 @@ type Props = {
   onPrepareAction?:(action:'preview'|'create'|'open',current:ReportAuthoringState)=>void;
   fileActions: ReactNode; onOpenWorkingCopy: () => void; leaveTool:()=>boolean; step?: StepLink | null;
   navigationBusy?:boolean;
-  onDirtyChange: (dirty: boolean) => void;
+  onDirtyChange: (dirty: boolean,retained?:boolean) => void;
   officialCustomerToCheck?: string | null;
   deliveryHistory?: ReactNode;
   onReuseReport?: (sourceId: string) => void;
@@ -91,14 +91,14 @@ type Props = {
 export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const preparing = state.live?.status==='preparing';
-  const [pending,setPending]=useState(()=>readPending(projectId,output.output_id));
-  useEffect(()=>setPending(readPending(projectId,output.output_id)),[projectId,output.output_id]);
-  const stale = pending && pending.output !== output.output_id ? pending : undefined;
+  const [pending,setPending]=useState(()=>readPending(projectId,output.output_id,state.revision));
+  useEffect(()=>setPending(readPending(projectId,output.output_id,state.revision)),[projectId,output.output_id,state.revision,preparing]);
+  const stale = pending && (!preparing || pending.revision!==state.revision || pending.output!==output.output_id) ? pending : undefined;
   const origin = [...state.outputs].reverse().find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
   const [selection, setSelection] = useState<string>(() => {
-    if (pending?.output===output.output_id) return pending.chapter;
+    if (pending && !stale) return pending.chapter;
     if (newlyCreated) return "";
     try { return runtimeLocalStorage.getItem(storageKey) || ""; } catch { return ""; }
   });
@@ -116,7 +116,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const firstBodyChapter = chapters.find(item => item.number !== 0);
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
   const [handledLink, setHandledLink] = useState("");
-  const fromStep = linkKey && linkKey !== handledLink && pending?.output!==output.output_id;
+  const fromStep = linkKey && linkKey !== handledLink && (!pending || !!stale);
   const chapter = (fromStep && chapters.find(item => item.number === 6))
     || chapters.find(item => item.id === selection)
     || (isSection(selection) && chapters.find(item => item.number === chapterForTool[selection]))
@@ -137,10 +137,10 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const [customer, setCustomer] = useState(interruptedSave);
   const [dirty, setDirty] = useState(false);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
-  const updateDirty = useCallback((value: boolean) => {
+  const updateDirty = useCallback((value: boolean,retained?:boolean) => {
     setDirty(value);
     if (value) setSavedHeaderOutput(undefined);
-    onDirtyChange(value);
+    onDirtyChange(value,retained);
   }, [onDirtyChange]);
   const canNavigate = !navigationBusy && (!dirty || (preparing && !disabled));
   async function flush() {
@@ -279,7 +279,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     </header>
     {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Export them before continuing. Local photo files must be reselected.
       <button onClick={()=>exportChanges(stale)}>Export earlier edits</button>
-      <button onClick={()=>{if(window.confirm('Discard these earlier edits?')){clearPending(projectId,stale.token);setPending(readPending(projectId,output.output_id));}}}>Discard earlier edits…</button>
+      <button onClick={()=>{if(window.confirm('Discard these earlier edits?')){clearPending(projectId,stale.token);setPending(readPending(projectId,output.output_id,state.revision));}}}>Discard earlier edits…</button>
     </div>}
     <div className="report-overview">
     {projectInformationAction}

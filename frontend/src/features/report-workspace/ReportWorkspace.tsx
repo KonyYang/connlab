@@ -48,7 +48,9 @@ export function ReportWorkspace(props:ReportWorkspaceProps) {
 function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="Connector Project",evidenceStep}:ReportWorkspaceProps):ReactElement {
   const topBarRoot = useTopBarActionsRoot();
   const [state,setState] = useState<ReportWorkspaceState|null>(null);
-  const [dirty,onDraftChanged] = useState(false);
+  const [dirty,setDirty] = useState(false);
+  const [retained,setRetained] = useState(false);
+  const onDraftChanged=useCallback((value:boolean,kept=false)=>{setDirty(value);setRetained(kept);},[]);
   const [toolEdited,setToolEdited] = useState(false);
   const [importing,setImporting]=useState<{kind:ImportKind;trigger:HTMLElement|null}>();
   function closeImport() {setImporting(undefined);setError(null);}
@@ -115,7 +117,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const compareProject = (chapter?:number) => {
     if (workingCopy) void preparation.preview({mode:'update',output_id:workingCopy.output_id},chapter);
   };
-  const leave = useReportLeaveGuard(unsaved);
+  const leave = useReportLeaveGuard(toolEdited || (dirty && !retained));
   useEffect(() => {
     mounted.current=true;
     return () => {mounted.current=false;equipmentSequence.current++;};

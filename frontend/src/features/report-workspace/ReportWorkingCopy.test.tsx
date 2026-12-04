@@ -840,18 +840,42 @@ it('selects one historical sample per target and drops checks from a previous so
   await waitFor(()=>expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',expect.objectContaining({selected:['reuse.sample.1.2.1']})));
 });
 
-it('never applies retained input to a different Word output',async()=>{
+it.each(['output','revision','created'])('never applies retained input after a different %s',async change=>{
   const state=preparingReport();
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(state);
   purposeChapter('Initial');
   const first=render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   fireEvent.change(await screen.findByDisplayValue('Initial'),{target:{value:'Unfinished'}});
   first.unmount();
-  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...state,revision:5,outputs:[{...state.outputs[0],output_id:'W2'}]});
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(change==='created'?retained:
+    {...state,revision:5,outputs:change==='output'?[{...state.outputs[0],output_id:'W2'}]:state.outputs});
   purposeChapter('Different Word');
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   await screen.findByDisplayValue('Different Word');
   expect(screen.queryByDisplayValue('Unfinished')).toBeNull();
   expect(screen.getByRole('button',{name:'Export earlier edits'})).toBeTruthy();
-  expect(screen.getByRole('button',{name:'Create report'})).toHaveProperty('disabled',true);
+  if (change!=='created') expect(screen.getByRole('button',{name:'Create report'})).toHaveProperty('disabled',true);
+});
+
+it('can leave a retained preparation without a discard prompt and keeps a second editor’s independent text',async()=>{
+  const state=preparingReport();
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(state);
+  purposeChapter('Initial');
+  const back=vi.fn();
+  const first=render(<ReportWorkspace projectId="P1" onBack={back}/>);
+  fireEvent.change(await screen.findByDisplayValue('Initial'),{target:{value:'First editor'}});
+  const second=render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  fireEvent.change(await within(second.container).findByDisplayValue('First editor'),{target:{value:'Second editor'}});
+  fireEvent.change(within(first.container).getByDisplayValue('First editor'),{target:{value:'Updated first editor'}});
+  fireEvent.click(within(first.container).getByRole('button',{name:'Discard edits'}));
+  second.unmount();
+  first.unmount();
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+  try {
+    render(<ReportWorkspace projectId="P1" onBack={back}/>);
+    expect(await screen.findByDisplayValue('Second editor')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Back To Workspace'}));
+    expect(back).toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  } finally {confirm.mockRestore();}
 });

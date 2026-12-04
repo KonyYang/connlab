@@ -68,6 +68,7 @@ export function ReportGroupSteps({ projectId, state, step, ...actions }: Evidenc
   const current = selected || (linked && rowKey(linked));
   return <section aria-label="Group and Step results" className="report-group-steps">
     <h3>Group and Step results</h3>
+    {state.live?.status==='preparing' && <p>Matrix counts linked results after you create the project report.</p>}
     {step && !linked && <p role="alert">The linked step is no longer in the confirmed Matrix. Select its current Group and Step.</p>}
     {Array.from(groups, ([id, rows]) => <details key={id} open={rows.some(row=>rowKey(row)===current) || undefined}>
       <summary>{rows[0].group_label} · {rows.length} {rows.length === 1 ? 'step' : 'steps'}</summary>
