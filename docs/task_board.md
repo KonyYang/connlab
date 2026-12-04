@@ -1142,11 +1142,11 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
-      "integrated_head": "83eb422edba9ce9f95850d917cc6cc9ac2125bf1",
+      "integrated_head": "efeedde4606066a0a3de3383ea4abf6b9f215042",
       "task": {
         "task_id": "TASK_REPORT_CONSISTENCY_20261203",
         "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
@@ -1179,7 +1179,7 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-04T22:52:13.034319Z",
+        "updated_at": "2026-12-04T22:55:43.763179Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1189,7 +1189,62 @@
           "summary": "用户同意在未创建 Word 报告时禁用页眉图标，右侧显示 Not created yet。通过底栏预览或创建，报告创建后由图标打开。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
+          "subject": "22cc3346c332aa112b9c1aad08ed3d24dcf44239",
+          "summary": "未创建报告时禁用 Word 图标，右侧加粗显示 Not created yet。底部可预览与创建，创建后点击图标打开当前 Word。",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx"
+          ],
+          "validation": [
+            {
+              "name": "Review and integration preflight",
+              "status": "passed",
+              "evidence": "Independent planning, exact code review and independent integration preflight passed. Four paths within scope. git diff --check passed."
+            },
+            {
+              "name": "Report workbench and build",
+              "status": "passed",
+              "evidence": "Focused RED/GREEN and independent QA on 22cc3346. All 197 workbench cases passed, production build succeeded. Opening asserted via Word API call."
+            },
+            {
+              "name": "Browser acceptance",
+              "status": "passed",
+              "evidence": "Isolated Chrome tested empty official folder, disabled icon, bold status, enabled Preview/Create, single report creation and enabled icon after refresh, 654/390px, no HTTP/browser errors. Screenshots in tmp/uv26-icon/tmpku9_c7rs."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "22cc3346c332aa112b9c1aad08ed3d24dcf44239",
+            "primary_before": "34aa2ce1e6e8e7fb65e74a3de0a7251c989f8fca",
+            "integrated_head": "efeedde4606066a0a3de3383ea4abf6b9f215042",
+            "recovered": false
+          }
+        }
       }
     }
   }
