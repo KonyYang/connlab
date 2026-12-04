@@ -2249,11 +2249,19 @@ def _build_public_folder_workflow_service(session, settings, workspaces) -> Publ
         identity = resolve_project_identity(project_repository.get(workspace.project_id), ltr_repository.list_by_project(workspace.project_id))
         if identity.ltr_number != workspace.dl_number:
             raise ValueError("Local project folder registration changed; review its association.")
-    def report_submission(project_id):
+    def report_submission(project_id, public_folder):
         from backend.application.report_authoring.submission import reviewed_pair
+        from backend.domain.report_authoring import ReportAuthoringConflict
+        from backend.infrastructure.office.report_authoring.live_workspace import has_project_report
         from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
         with Session(bind=session.get_bind()) as fresh:
-            if getattr(ReportAuthoringRepository(fresh).get(project_id), 'live', None) is None:
+            state = ReportAuthoringRepository(fresh).get(project_id)
+            if not (state.live or {}).get('relative_path'):
+                workspace = ProjectOfficialWorkspaceRepository(fresh).get_by_project(project_id)
+                if (state.outputs or state.customer_outputs or state.delivery or
+                        (workspace and any(has_project_report(folder, workspace.dl_number)
+                                           for folder in (workspace.official_folder_path, public_folder)))):
+                    raise ReportAuthoringConflict('Connect and review the project reports in Report Workbench before submitting.')
                 return None
             return reviewed_pair(get_report_authoring_service(fresh, settings), project_id)
 

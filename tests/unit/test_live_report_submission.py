@@ -30,7 +30,7 @@ def synced(tmp_path):
     sync = service.preview_sync('P1')
     service.execute_sync('P1', PublicFolderWorkflowExecuteCommand(sync.preview_hash, True, confirm_directory_creation=True))
     proof = dict(operation_id='reviewed', files=files)
-    service._report_submission = lambda project: proof
+    service._report_submission = lambda project, public_folder: proof
     return service, repo, proof
 
 

@@ -76,3 +76,18 @@ def official_name(report):
     if len(name.encode('utf-16-le')) > 510:
         raise ValueError('The official filename exceeds the Windows limit. Review product and test wording before creating it.')
     return name
+
+
+def has_project_report(folder, number):
+    """Detect unconnected reports even when renamed or present only on the public drive."""
+    from backend.infrastructure.files.report_authoring_assets import inspect_upload
+    from backend.infrastructure.files.report_publication_gateway import ReportPublicationGateway
+    from .live_files import LiveReportFiles
+
+    folder = safe_path(folder)
+    gateway = ReportPublicationGateway()
+    if (gateway.discover_internal_reports(official_folder=folder, dl_number=number)
+            or gateway.discover_customer_reports(folder=folder, dl_number=number)):
+        return True
+    found, uncertain = Location(folder, number, []).candidates(LiveReportFiles().read, inspect_upload)
+    return bool(found or uncertain)

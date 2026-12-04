@@ -350,7 +350,7 @@ class PublicFolderWorkflowService:
             gateway = PublicFolderWorkflowGateway()
         self._gateway = gateway
         self._validate_workspace = workspace_validator or (lambda workspace: None)
-        self._report_submission = report_submission or (lambda project_id: None)
+        self._report_submission = report_submission or (lambda project_id, public_folder: None)
         from backend.application.public_folder_binding import PublicFolderBinding
         self._commit = commit or (lambda: None)
         self.bindings = PublicFolderBinding(repository=self._repository, workspaces=self._workspaces,
@@ -777,7 +777,7 @@ class PublicFolderWorkflowService:
                 )
             else:
                 try:
-                    reports = self._report_submission(project_id)
+                    reports = self._report_submission(project_id, base.public_open_path)
                     if reports:
                         self._gateway.verify_report_pair(base.local_official_folder_path, reports)
                         self._gateway.verify_report_pair(base.public_open_path, reports)
@@ -826,7 +826,7 @@ class PublicFolderWorkflowService:
             assert preview.public_closed_path is not None
             _require_public_directory(preview.public_closed_path.parent)
             if not self.bindings.pending_moved(project_id):
-                if self._report_submission(project_id) != preview.reviewed_reports:
+                if self._report_submission(project_id, preview.public_open_path) != preview.reviewed_reports:
                     raise ValueError("Report review changed before submission. Preview again.")
                 self.bindings.prepare_submit(project_id, preview.public_closed_path, preview.reviewed_reports)
                 if preview.reviewed_reports:

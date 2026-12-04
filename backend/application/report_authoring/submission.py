@@ -19,9 +19,7 @@ def report_protection(state):
 
 def reviewed_pair(service, project_id):
     state, _ = service.state(project_id)
-    if getattr(state, 'live', None) is None:
-        return None
-    if not state.live.get('relative_path'):
+    if not (state.live or {}).get('relative_path'):
         raise ReportAuthoringConflict('Connect the current project report in Report Workbench before submitting.')
     delivery = state.delivery or {}
     if delivery.get('status') != 'completed' or (delivery.get('scope') or {}).get('kind') != 'final':
