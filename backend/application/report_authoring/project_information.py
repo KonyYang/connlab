@@ -133,9 +133,10 @@ class WorkingReportPreparation:
         if len(set(identifiers)) != len(identifiers):
             raise ValueError('Several Word locations match the same change. Check the report layout before updating.')
         checksum = sha256(inputs.template_bytes).hexdigest() if inputs.template_bytes is not None else None
+        choices = (field for item in plan['changes'] for field in (item.get('fields') or [item]))
         result = {**info.startup(checksum),
-                  'requires_review': mode != 'standard' or plan.get('requires_review', False)
-                                     or any(not item['default'] for item in plan['changes']),
+                  'requires_review': mode != 'standard' or plan.get('requires_review', True)
+                                     or any(not item['default'] for item in choices),
                   'source_name': source.file_name if source else info.template.name,
                   'changes': plan['changes'], 'warnings': [*info.warnings, *plan['warnings']]}
         return {**result, 'preview_sha256': digest([inputs.identity, result])}

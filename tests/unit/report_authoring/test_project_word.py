@@ -19,6 +19,16 @@ def apply(source, template, target, report, mode, baseline=None, choices=None):
     return prepare_word(source, template, target, report, mode, ids, baseline or {})
 
 
+def test_ambiguous_sample_cell_requires_review_before_standard_creation(tmp_path):
+    template = _build_template(tmp_path / 'template.docx')
+    doc = Document(template)
+    doc.tables[0].cell(1, 1).add_paragraph('Confirm this sample manually')
+    doc.save(template)
+    plan = prepare_word(template, template, None, replace(_report(), groups=()), 'standard', None, {})
+    assert plan['requires_review']
+    assert any('structured cell' in warning for warning in plan['warnings'])
+
+
 def test_missing_template_share_still_returns_project_wording(tmp_path):
     from types import SimpleNamespace
     from backend.application.report_authoring.project_information import ProjectInformation
@@ -27,6 +37,33 @@ def test_missing_template_share_still_returns_project_wording(tmp_path):
     summary = info.summary(SimpleNamespace(outputs=[]))
     assert summary['template_sha256'] is None and summary['template_error']
     assert summary['resolved_purpose']
+
+
+def test_similar_method_requires_selection_and_keeps_current_conditions(tmp_path):
+    template = _build_template(tmp_path / 'template.docx')
+    source = tmp_path / 'history.docx'
+    report = _report()
+    apply(template, template, source, report, 'standard')
+    old = Document(source)
+    table = next(t for t in old.tables if t.cell(0, 1).text.strip().lower() == 'test method')
+    original = [c.text for c in table.rows[1].cells]
+    table.cell(1, 1).text = 'Historical inspection procedure'
+    table.cell(1, 2).text = 'Old condition'
+    old_table = table
+    old.save(source)
+    plan = prepare_word(source, template, None, report, 'similar', None, {})
+    choice = next(c for c in plan['changes'] if c['id'].startswith('reuse.method.'))
+    assert not choice['default'] and 'Old condition' in choice['label']
+    target = tmp_path / 'selected.docx'
+    apply(source, template, target, report, 'similar', choices=lambda c: c == choice)
+    table = next(t for t in Document(target).tables if t.cell(0, 1).text.strip().lower() == 'test method')
+    assert [c.text for c in table.rows[1].cells] == [original[0], choice['proposed'], *original[2:]]
+    duplicate = old_table.add_row()
+    duplicate.cells[0].text = original[0]
+    duplicate.cells[1].text = 'Different historical procedure'
+    old.save(source)
+    ambiguous = prepare_word(source, template, None, report, 'similar', None, {})
+    assert not any(c['id'].startswith('reuse.method.') for c in ambiguous['changes'])
 
 
 def test_method_change_retires_only_affected_force_links_in_saved_package(tmp_path):

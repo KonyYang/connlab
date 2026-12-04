@@ -7,6 +7,7 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 from lxml import etree
 
+from backend.application.report_authoring.methods import method_headers
 from backend.infrastructure.files.report_chapter_patterns import table_shell
 from .chapters import _heading
 from .project_word_fields import PENDING, SPEC, replace_text
@@ -188,26 +189,51 @@ def reuse_history(old, document, report, plan):
         _method_choices(parts, fresh, report, plan)
 
 
+def _method_rows(parts):
+    for table in _tables(parts, 5):
+        if not table.rows or not method_headers([c.text for c in table.rows[0].cells]):
+            continue
+        for row in table.rows[1:]:
+            if len(row.cells) == 4 and len(row._tr.tc_lst) == 4:
+                yield row, tuple(cell.text.strip() for cell in row.cells)
+
+
+def _item_key(item):
+    return ' '.join(item.casefold().split())
+
+
 def _method_choices(parts, fresh, report, plan):
-    methods = {(step.test_item.strip(), step.condition.strip(), step.requirement.strip()): step.method.strip()
-               for group in report.groups for step in group.steps}
-    targets = [row for table in _tables(fresh, 5) for row in table.rows[1:] if len(row.cells) == 4]
-    for index, row in enumerate(row for table in _tables(parts, 5) for row in table.rows[1:]):
-        if len(row.cells) != 4:
+    # Repeated Matrix steps can share one summary row. Never guess between variants.
+    methods = {}
+    for group in report.groups:
+        for step in group.steps:
+            values = tuple(v.strip() for v in (step.test_item, step.method, step.condition, step.requirement))
+            methods.setdefault(_item_key(step.test_item), set()).add(values)
+    history = {}
+    for index, (_, values) in enumerate(_method_rows(parts)):
+        history.setdefault(_item_key(values[0]), {})[values] = index
+    for key in methods:
+        if not key or key not in history:
             continue
-        item, wording, condition, requirement = (cell.text.strip() for cell in row.cells)
-        current = methods.get((item, condition, requirement))
-        if current is None or not wording or current == wording or _VERDICT.search(wording):
+        if len(methods[key]) != 1 or len(history[key]) != 1:
+            plan.warnings.append(f'5. Multiple methods for {key}. Compare them in Chapter 5 after creation.')
             continue
-        chosen = plan.choose(f'reuse.method.{index}', f'5. {item} · Review historical method wording',
-                             current, wording, default=False)
-        if chosen == current:
+        target, = methods[key]
+        item, current, condition, requirement = target
+        (old, index), = history[key].items()
+        _, wording, old_condition, old_requirement = old
+        if not wording or current == wording or _VERDICT.search(wording):
             continue
-        matches = [r for r in targets if [c.text.strip() for c in r.cells] == [item, current, condition, requirement]]
-        if len(matches) == 1:
-            replace_text(matches[0].cells[1].paragraphs[0], chosen)
-        else:
-            plan.warnings.append(f'5. {item} · Check the method wording against the selected Matrix rows.')
+        label = f'5. {item} · Review historical method wording'
+        if (condition, requirement) != (old_condition, old_requirement):
+            label += (f' · Historical condition / requirement ({old_condition} / {old_requirement})'
+                      f' · Keep Matrix values ({condition} / {requirement})')
+        if plan.choose(f'reuse.method.{index}', label, current, wording, default=False) == current:
+            continue
+        matches = [row for row, values in _method_rows(fresh) if values == target]
+        if len(matches) != 1:
+            raise ValueError(f'5. {item} needs its matching Matrix method row. Select it or clear historical wording.')
+        replace_text(matches[0].cells[1].paragraphs[0], wording)
 
 
 def _additional_content(parts, document, report, plan):
