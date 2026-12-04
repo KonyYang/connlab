@@ -2249,7 +2249,16 @@ def _build_public_folder_workflow_service(session, settings, workspaces) -> Publ
         identity = resolve_project_identity(project_repository.get(workspace.project_id), ltr_repository.list_by_project(workspace.project_id))
         if identity.ltr_number != workspace.dl_number:
             raise ValueError("Local project folder registration changed; review its association.")
+    def report_submission(project_id):
+        from backend.application.report_authoring.submission import reviewed_pair
+        from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
+        with Session(bind=session.get_bind()) as fresh:
+            if getattr(ReportAuthoringRepository(fresh).get(project_id), 'live', None) is None:
+                return None
+            return reviewed_pair(get_report_authoring_service(fresh, settings), project_id)
+
     return PublicFolderWorkflowService(
+        report_submission=report_submission,
         project_repository=project_repository,
         workspace_repository=workspaces,
         year_resolver=PublicFolderYearResolver(

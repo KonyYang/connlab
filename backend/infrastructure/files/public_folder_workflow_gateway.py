@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import errno
 import os
+import re
 import shutil
 import sys
 import stat
@@ -23,6 +24,36 @@ class _NoReplaceMoveUnavailable(PublicFolderWorkflowTargetChangedError):
 
 class PublicFolderWorkflowGateway:
     """Conservative file operations for Sync, Submit, and Pull."""
+
+    def verify_report_pair(self, root: Path, reports: dict) -> None:
+        files = reports.get('files', [])
+        if len(files) != 2:
+            raise ValueError("The reviewed report pair is incomplete. Check Report delivery.")
+        expected = set()
+        for item in files:
+            relative = Path(item.get('relative_path', ''))
+            if relative.anchor or '..' in relative.parts or relative.suffix.casefold() != '.docx':
+                raise ValueError("The reviewed report location is invalid. Check Report delivery.")
+            path = root / relative
+            require_safe_output_path(path)
+            if path in expected or not path.is_file() or self.fingerprint(path) != item.get('sha256'):
+                raise ValueError(f"Review and sync the current report before Submit. File missing or changed in {path}.")
+            expected.add(path)
+        # Verify each ancestor before descending. A linked folder must not expand the approval package.
+        pending = [root]
+        while pending:
+            for path in pending.pop().iterdir():
+                require_safe_output_path(path)
+                name = path.name.casefold()
+                if (name in {'.connlab', 'history', 'backup', 'backups', 'cache', 'recovery'}
+                        or name.startswith(('~$', '.report-')) or path.suffix.lower() in {'.bak', '.tmp', '.stage'}
+                        or (name.endswith('.docx') and re.search(r'_(draft|workingcopy|temp|backup)(?:\W|_|$)', name))):
+                    raise ValueError(f"Keep backup, draft and temporary files outside the approval folder. Check {path}.")
+                if path.is_dir():
+                    pending.append(path)
+                elif (path not in expected and path.parent == root and name.endswith('.docx')
+                      and 'report' in name and name.startswith('dl-') and 'test record' not in name):
+                    raise ValueError(f"An additional report needs review before Submit. Check {path}.")
 
     def fingerprint(self, path: Path) -> str:
         """Return a SHA-256 fingerprint for a file."""
