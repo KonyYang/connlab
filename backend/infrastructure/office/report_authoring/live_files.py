@@ -25,6 +25,8 @@ def _checked(path, *, document=False):
         raise ReportAuthoringConflict('Select a fixed, absolute project location.')
     path = material_io_path(path)
     display_path(path)
+    if os.name == 'nt' and any(':' in part for part in path.parts[1:]):
+        raise ReportAuthoringConflict('Select a regular project file or folder.')
     if document and (path.suffix.casefold() != '.docx' or path.name.startswith('~')):
         raise ReportAuthoringConflict('Select the project Word report (.docx).')
     for entry in (*reversed(path.parents), path):
@@ -50,7 +52,7 @@ def _identity(info):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
-def _open(path, *, publishing=False):
+def _open(path, *, publishing=False, allow_writes=False):
     if os.name != 'nt':
         return path.open('rb')
     import ctypes
@@ -62,7 +64,7 @@ def _open(path, *, publishing=False):
     # Word replaces a file on Save. Allow that during reads, but hold a deny-write
     # handle with DELETE access throughout publication. ReplaceFile needs share-delete.
     access = flags.GENERIC_READ | (flags.DELETE if publishing else 0)
-    share = flags.FILE_SHARE_READ | flags.FILE_SHARE_DELETE | (0 if publishing else flags.FILE_SHARE_WRITE)
+    share = flags.FILE_SHARE_READ | flags.FILE_SHARE_DELETE | (flags.FILE_SHARE_WRITE if allow_writes else 0)
     try:
         handle = win32file.CreateFile(str(path), access, share, None, flags.OPEN_EXISTING,
                                       0x00200000, None)  # FILE_FLAG_OPEN_REPARSE_POINT
@@ -79,7 +81,7 @@ def _open(path, *, publishing=False):
 
 def _read(path, stream):
     before = os.fstat(stream.fileno())
-    if before.st_nlink != 1 or not stat.S_ISREG(before.st_mode):
+    if not before.st_ino or before.st_nlink != 1 or not stat.S_ISREG(before.st_mode):
         raise ReportAuthoringConflict('The report is not a single regular file.')
     if before.st_size > _LIMIT:
         raise ReportAuthoringConflict('The report exceeds 50 MB. Check the document size in Word.')
@@ -100,6 +102,7 @@ def _expect(data, expected):
 def _staged(folder, content):
     fd, name = tempfile.mkstemp(dir=folder, prefix='.cl-', suffix='.tmp')
     stage = Path(name)
+    owner = os.fstat(fd)
     try:
         with os.fdopen(fd, 'wb') as stream:
             stream.write(content)
@@ -107,7 +110,14 @@ def _staged(folder, content):
             os.fsync(stream.fileno())
         yield stage
     finally:
-        stage.unlink(missing_ok=True)
+        if stage.exists():
+            _remove_owned(stage, owner)
+
+
+def _remove_owned(path, owner):
+    if not owner.st_ino or not os.path.samestat(path.lstat(), owner):
+        raise ReportAuthoringConflict(f'The temporary file changed. Keep {display_path(path)} and check the folder.')
+    path.unlink()
 
 
 def _install_new(stage, path):
@@ -146,12 +156,7 @@ def _swap(path, stage, displaced):
     else:
         # Portable test hosts have no ReplaceFileW. Never clobber a racing create.
         path.rename(displaced)
-        try:
-            _install_new(stage, path)
-        except OSError:
-            if not path.exists():
-                _install_new(displaced, path)
-            raise
+        _install_new(stage, path)
 
 
 def _replace(path, stage, reviewed, content, root, *, recovering=False):
@@ -165,16 +170,31 @@ def _replace(path, stage, reviewed, content, root, *, recovering=False):
         # last check and ReplaceFile. Inspect the actual displaced bytes, not the handle.
         with _open(displaced) as stream:
             actual = _read(displaced, stream)
+            owner = os.fstat(stream.fileno())
         if actual != reviewed:
             saved = _retain(root, actual)
             if recovering:
                 raise ReportAuthoringConflict(f'Another edit arrived during recovery. Review {saved}.')
             with _staged(path.parent, actual) as restore:
                 _replace(path, restore, content, actual, root, recovering=True)
-            displaced.unlink()
+            _remove_owned(displaced, owner)
             raise ReportAuthoringConflict(_CHANGED)
-        displaced.unlink()
+        # A disappearing history volume must never leave the replacement as the only version.
+        _retain(root, reviewed)
+        _remove_owned(displaced, owner)
     except (OSError, ReportAuthoringConflict) as exc:
+        if displaced.exists() and not path.exists():
+            # ReplaceFile can fail after moving the old file out of the way.
+            # Restore only those exact bytes, and only into an empty slot.
+            try:
+                with _open(displaced) as stream:
+                    original = _read(displaced, stream)
+                if original == reviewed:
+                    _install_new(displaced, _checked(path, document=True))
+            except (OSError, ReportAuthoringConflict) as recovery:
+                raise ReportAuthoringConflict(
+                    f'Save interrupted. Keep {display_path(displaced)} and check the project location before retrying.'
+                ) from recovery
         if displaced.exists():
             raise ReportAuthoringConflict(
                 f'Publication was interrupted. Keep {display_path(displaced)} for recovery and check the project report.'
@@ -187,7 +207,19 @@ class LiveReportFiles:
         for attempt in range(3):
             try:
                 source = _checked(path, document=True)
-                with _open(source) as stream:
+                try:
+                    stream = _open(source)
+                except PermissionError:
+                    # Word may keep its write handle after saving. Accept two matching
+                    # snapshots even when the filesystem delays its last-write timestamp.
+                    with _open(source, allow_writes=True) as stream:
+                        first = _read(source, stream)
+                    sleep(0.05)
+                    with _open(source, allow_writes=True) as stream:
+                        if first != _read(source, stream):
+                            raise ReportAuthoringConflict(_CHANGED)
+                    return first
+                with stream:
                     return _read(source, stream)
             except (FileNotFoundError, PermissionError, ReportAuthoringConflict) as exc:
                 if attempt == 2:
@@ -219,6 +251,8 @@ class LiveReportFiles:
             if expected_sha256 is None:
                 with _staged(target.parent, content) as stage:
                     _install_new(stage, _checked(target, document=True))
+                if self.read(target) != content:
+                    raise ReportAuthoringConflict(_CHANGED)
                 return None
             old = self.read(target)
             _expect(old, expected_sha256)
@@ -227,6 +261,8 @@ class LiveReportFiles:
             saved = _retain(root, old)
             with _staged(target.parent, content) as stage:
                 _replace(target, stage, old, content, root)
+            if self.read(target) != content:
+                raise ReportAuthoringConflict(_CHANGED)
             return saved
         except FileExistsError as exc:
             raise ReportAuthoringConflict('A report already exists. Refresh and choose the existing report.') from exc
