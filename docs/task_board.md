@@ -1142,11 +1142,11 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
-      "integrated_head": "0a34bcb24c4556d95ee428f09becf108e1bbb10f",
+      "integrated_head": "4d7510fb472d183119036280100bec11ace0ad3c",
       "task": {
         "task_id": "TASK_REPORT_CONSISTENCY_20261203",
         "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
@@ -1169,7 +1169,7 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-03T23:55:30.081762Z",
+        "updated_at": "2026-12-04T00:24:52.307526Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1179,7 +1179,98 @@
           "summary": "按用户要求修订报告工作台，依次简化首次创建、完善资料库和已有报告复用、增加按项目进度的章节引导。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
+          "subject": "dad89e02dd6ec3703df2c2da60dd36c3a3522842",
+          "summary": "Simplified first-time internal Word creation, added verified report discovery and selective reuse, and connected Header and chapter guidance to existing project and Matrix state. Await user acceptance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_authoring.py",
+            "backend/api/routes_report_candidates.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/purpose_wording.py",
+            "backend/application/report_authoring/report_candidates.py",
+            "backend/infrastructure/office/report_authoring/candidate_word.py",
+            "backend/infrastructure/office/report_authoring/historical_layout.py",
+            "backend/infrastructure/office/report_authoring/matrix_sync.py",
+            "backend/infrastructure/office/report_authoring/project_word.py",
+            "backend/infrastructure/office/report_authoring/project_word_fields.py",
+            "docs/architecture/ConnLab_Report_Consistency.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/ProjectPurposeDraft.tsx",
+            "frontend/src/features/report-workspace/ReportCandidates.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportPreparation.tsx",
+            "frontend/src/features/report-workspace/ReportPreviewSections.tsx",
+            "frontend/src/features/report-workspace/ReportProgress.tsx",
+            "frontend/src/features/report-workspace/ReportStart.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/reportAuthoringPanel.css",
+            "frontend/src/features/report-workspace/reportPreparation.css",
+            "frontend/src/features/report-workspace/reportProgress.css",
+            "frontend/src/features/report-workspace/reportStart.css",
+            "frontend/src/features/report-workspace/useReportPreparation.ts",
+            "tests/integration/test_report_candidates.py",
+            "tests/integration/test_report_project_information.py",
+            "tests/unit/report_authoring/test_project_word.py"
+          ],
+          "validation": [
+            {
+              "name": "Independent review",
+              "status": "passed",
+              "evidence": "Passed 783ddf5e..dad89e02 after fixes for cleared Purpose and unique matching of combined Matrix requirements. Diff check clean."
+            },
+            {
+              "name": "Independent QA",
+              "status": "passed",
+              "evidence": "1058 backend and 1 architecture check passed, 4 skipped for optional samples and symlink support. 822 Vitest passed, optional Matrix profiling skipped. TypeScript and Vite production build passed. Registered checkout tmp/revision-qa-* contains logs and lists."
+            },
+            {
+              "name": "Isolated Chrome",
+              "status": "passed",
+              "evidence": "Verified all three sources, saved and inline Purpose, chapter selection, Header, resume, progress and delivery navigation at 852 and 390 pixels. Inputs unchanged. See tmp/report-start-visual-20261204/tmp1vdtg3y3."
+            },
+            {
+              "name": "Word acceptance",
+              "status": "passed",
+              "evidence": "Verified hash-matched isolated E-3707_H, EK200 and EK500 inputs. Checked standard, update and similar outputs, retained existing originals, excluded old results and inspected 11 Word-rendered pages in tmp/real-cd9x5wlq. No live project writes."
+            },
+            {
+              "name": "Integration preflight",
+              "status": "passed",
+              "evidence": "Independent preflight passed for 30 in-scope paths and clean primary and registered checkout. Local finish only."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "dad89e02dd6ec3703df2c2da60dd36c3a3522842",
+            "primary_before": "1b3956f6376fd50cbf1b77844964f136bd8be253",
+            "integrated_head": "4d7510fb472d183119036280100bec11ace0ad3c",
+            "recovered": false
+          }
+        }
       }
     }
   }
