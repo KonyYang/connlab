@@ -36,7 +36,7 @@ export function useReportPreparation(
   const [information, setInformation] = useState<ReportProjectInformation>();
   const [readError, setReadError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [createdOutput,setCreatedOutput] = useState<string>();
+  const [headerOutput,setHeaderOutput] = useState<string>();
   const [review, setReview] = useState<Review>();
   const [previewing, setPreviewing] = useState(false);
   const [applyError, setApplyError] = useState('');
@@ -45,7 +45,7 @@ export function useReportPreparation(
   const owner = useRef<object | null>(null);
   useEffect(() => {
     owner.current = {};
-    setCreatedOutput(undefined);
+    setHeaderOutput(undefined);
     setPreviewing(false);
     setReview(undefined);
     return () => { owner.current = null; };
@@ -94,37 +94,56 @@ export function useReportPreparation(
   }
 
   function acceptPreparation(next:ReportAuthoringState,mode:ReportPreparationRequest['mode']) {
-    if (mode==='standard' || mode==='similar') setCreatedOutput(next.outputs.at(-1)?.output_id);
+    if (mode==='standard' || mode==='similar') setHeaderOutput(next.outputs.at(-1)?.output_id);
     changed(next);
     setAttempt(n=>n+1);
     setReview(undefined);
     closeImport();
   }
 
-  async function initializeHistorical() {
+  async function initialize(mode:'standard'|'similar') {
     if (disabled || !available || !state || !outputId) return;
     const release=begin();
     if (!release) return;
     const token=owner.current;
     reportError(null);
     try {
-      const picked=await pickReportSource(projectId,state.revision);
-      if (owner.current!==token || !picked) return;
-      const source=picked.state.sources.find(item=>item.source_id===picked.source_id && item.role==='layout_reference');
-      if (!source || picked.state.project_id!==projectId || picked.state.outputs.at(-1)?.output_id!==outputId) {
-        throw new Error('The report changed during selection. Reload and choose the file again.');
+      let request:ReportPreparationRequest;
+      let plan:{source_name:string;preview_sha256:string;selected:string[];requires_confirmation:boolean};
+      if (mode==='standard') {
+        const standard={mode,initialize:true,output_id:outputId,expected_revision:state.revision} as const;
+        const preview=await previewReportPreparation(projectId,standard);
+        if (owner.current!==token) return;
+        if (preview.unchanged) {
+          setHeaderOutput(outputId);
+          return;
+        }
+        request=standard;
+        plan=preview;
+      } else {
+        const picked=await pickReportSource(projectId,state.revision);
+        if (owner.current!==token || !picked) return;
+        const source=picked.state.sources.find(item=>item.source_id===picked.source_id && item.role==='layout_reference');
+        if (!source || picked.state.project_id!==projectId || picked.state.outputs.at(-1)?.output_id!==outputId) {
+          throw new Error('The report changed during selection. Reload and choose the file again.');
+        }
+        // Retaining a source can advance the revision even if replacement is declined.
+        changed(picked.state);
+        request={mode,output_id:outputId,source_id:picked.source_id,expected_revision:picked.state.revision};
+        plan={source_name:source.file_name,preview_sha256:picked.preview.preview_sha256,
+          selected:picked.selected,requires_confirmation:picked.requires_confirmation};
       }
-      // Retaining a source can advance the revision even if replacement is declined.
-      changed(picked.state);
-      if (picked.requires_confirmation && !window.confirm(
-        'Initialize from '+source.file_name+'? This replaces the current report and keeps the previous version in history.'
+      if (!Array.isArray(plan.selected) || typeof plan.requires_confirmation!=='boolean') {
+        throw new Error('The initialization plan is incomplete. Refresh the report and try again.');
+      }
+      if (plan.requires_confirmation && !window.confirm(
+        'Initialize from '+plan.source_name+'? This replaces the current report and keeps the previous version in history.'
       )) return;
       const next=await applyReportPreparation(projectId,{
-        mode:'similar',output_id:outputId,source_id:picked.source_id,expected_revision:picked.state.revision,
-        preview_sha256:picked.preview.preview_sha256,selected:picked.selected,initialize:true,
-        confirm_replace:picked.requires_confirmation,
+        ...request,preview_sha256:plan.preview_sha256,selected:plan.selected,initialize:true,
+        confirm_replace:plan.requires_confirmation,
       });
-      if (owner.current===token) acceptPreparation(next,'similar');
+      if (owner.current===token) acceptPreparation(next,mode);
     } catch (cause) {
       if (owner.current===token) reportError(cause instanceof Error ? cause.message : 'Unable to initialize the report. Retry or choose Advanced import from the file actions menu.');
     } finally {release();}
@@ -205,6 +224,7 @@ export function useReportPreparation(
   return {
     information, readError, retry: () => setAttempt(n => n + 1),
     suggestUpdate: information?.update_available,
-    createdOutput, continueCandidate, initializeHistorical, previewing, preview, review, apply, applyError, cancel: () => setReview(undefined),
+    headerOutput,clearHeader:()=>setHeaderOutput(undefined),
+    continueCandidate, initialize, previewing, preview, review, apply, applyError, cancel: () => setReview(undefined),
   };
 }

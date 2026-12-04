@@ -84,12 +84,12 @@ type Props = {
   deliveryHistory?: ReactNode;
   onReuseReport?: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
-  information?: ReportProjectInformation; newlyCreated?: boolean;
+  information?: ReportProjectInformation; showHeader:boolean; onHeaderShown:()=>void;
   handledLink: string; setHandledLink: (key:string)=>void;
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated, handledLink, setHandledLink }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, showHeader, onHeaderShown, handledLink, setHandledLink }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const preparing = state.live?.status==='preparing';
   const [pending,setPending]=useState(()=>readPending(projectId,output.output_id,state.revision));
@@ -100,7 +100,6 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
   const [selection, setSelection] = useState<string>(() => {
     if (pending && !stale) return pending.chapter;
-    if (newlyCreated) return "";
     try { return runtimeLocalStorage.getItem(storageKey) || ""; } catch { return ""; }
   });
   const [attempt, setAttempt] = useState(0);
@@ -116,25 +115,30 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const chapters = outline?.output === output.output_id ? outline.chapters : [];
   const firstBodyChapter = chapters.find(item => item.number !== 0);
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
-  const fromStep = linkKey && linkKey !== handledLink && (!pending || !!stale);
-  const chapter = (fromStep && chapters.find(item => item.number === 6))
+  const fromStep = !showHeader && linkKey && linkKey !== handledLink && (!pending || !!stale);
+  const chapter = (showHeader && chapters.find(item => item.number === 0))
+    || (fromStep && chapters.find(item => item.number === 6))
     || chapters.find(item => item.id === selection)
     || (isSection(selection) && chapters.find(item => item.number === chapterForTool[selection]))
     || (!isSection(selection) && (origin || state.live) && chapters.find(item => item.number === 0))
     || (!isSection(selection) && firstBodyChapter) || undefined;
+  const interruptedSave = !!state.delivery && state.delivery.status !== 'completed';
+  const [customer, setCustomer] = useState(interruptedSave);
+  const heading=useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (fromStep && chapter && chapter.number===6) {
+    if (showHeader && customer) { setCustomer(false); return; }
+    if (chapter && (showHeader || (fromStep && chapter.number===6))) {
       setSelection(chapter.id);
       setHandledLink(linkKey);
       try {runtimeLocalStorage.setItem(storageKey,chapter.id);} catch { /* Storage is optional. */ }
-    } else if (newlyCreated && !fromStep && !selection && chapter) {
-      try { runtimeLocalStorage.setItem(storageKey,chapter.id); } catch { /* Storage is optional. */ }
+      if (showHeader) {
+        heading.current?.focus({preventScroll:true});
+        onHeaderShown();
+      }
     }
-  },[newlyCreated,fromStep,selection,chapter,storageKey,linkKey,setHandledLink]);
+  },[showHeader,onHeaderShown,customer,fromStep,chapter,storageKey,linkKey,setHandledLink]);
   const section: Section = isSection(selection) ? selection : "llcr";
   const activeId = chapter?.id ?? section;
-  const interruptedSave = !!state.delivery && state.delivery.status !== 'completed';
-  const [customer, setCustomer] = useState(interruptedSave);
   const [dirty, setDirty] = useState(false);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const updateDirty = useCallback((value: boolean,retained?:boolean) => {
@@ -312,7 +316,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           <optgroup label="More tools">{moreTools.map(id => <option key={id} value={id}>{sections[id]}</option>)}</optgroup>
         </select></label>
         <section className={`report-editor-detail${detailStyle}`} aria-label={chapterTitle ?? sections[section]}>
-          {chapterTitle && <div className="report-chapter-heading"><h2 className="report-editor-chapter-title">{chapterTitle}</h2>
+          {chapterTitle && <div className="report-chapter-heading"><h2 ref={heading} tabIndex={-1} className="report-editor-chapter-title">{chapterTitle}</h2>
             {(chapter?.number === 4 || chapter?.number === 5) && <button type="button" className="ui-secondary-action"
               disabled={disabled || dirty || interruptedSave} onClick={() => onCompareMatrix(chapter.number!)}>Compare with Matrix</button>}
           </div>}

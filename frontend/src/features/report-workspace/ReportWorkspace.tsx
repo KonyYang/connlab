@@ -17,7 +17,7 @@ import {ElectricalWorkbookImport} from "./ElectricalWorkbookImport";
 import type {ChapterHandle} from "./WordChapterEditor";
 import {ReportContentEditor} from "./ReportContentEditor";
 import {ReportDialog} from "./ReportDialog";
-import {ReportImport,type ImportKind} from "./ReportImport";
+import {ReportImport} from "./ReportImport";
 import {ProjectDetails,ReportStart} from "./ReportStart";
 import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
 import {retainWordSource,useReportPreparation} from "./useReportPreparation";
@@ -54,11 +54,11 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const [toolEdited,setToolEdited] = useState(false);
   const [handledLink,setHandledLink] = useState("");
   useEffect(()=>{ if (!evidenceStep) setHandledLink(""); },[evidenceStep]);
-  const [importing,setImporting]=useState<{kind:ImportKind;trigger:HTMLElement|null}>();
+  const [importing,setImporting]=useState<{trigger:HTMLElement|null}>();
   function closeImport() {setImporting(undefined);setError(null);}
-  function openImport(kind:ImportKind,button:HTMLButtonElement) {
+  function openImport(button:HTMLButtonElement) {
     setError(null);
-    setImporting({kind,trigger:button.closest('.report-file-options')?.querySelector('summary') ?? null});
+    setImporting({trigger:button.closest('.report-file-options')?.querySelector('summary') ?? null});
   }
   const [history,setHistory] = useState(false);
   const [historyError,setHistoryError] = useState('');
@@ -396,7 +396,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
       const field=event.target as HTMLElement;
       if (field.matches('input:not([type="search"]),textarea') && !field.closest('.report-word-chapter,.report-editor-picker,.report-workspace-dialog') && !field.matches('[aria-label="LLCR result workbook"]')) setToolEdited(true);
     }}>
-      <ReportContentEditor saveRef={saveRef} key={[workingCopy.base_source_id,session.reset,preparation.createdOutput].join(':')}
+      <ReportContentEditor saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
         handledLink={handledLink} setHandledLink={setHandledLink}
         officialCustomerToCheck={officialCustomerForHeaderReview(live?.customer_target ? {
           project_id:projectId,mode:'official',file_name:live.customer_target.file_name,
@@ -412,11 +412,12 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
         importActions={hasStaleEdits=><div className="report-workspace-action-row">
-          <button type="button" disabled={!canChange || hasStaleEdits} onClick={event=>openImport('standard',event.currentTarget)}>Standard template…</button>
-          <button type="button" disabled={!canChange || hasStaleEdits} onClick={()=>void preparation.initializeHistorical()}>Historical report…</button>
+          <button type="button" disabled={!canChange || hasStaleEdits} onClick={()=>void preparation.initialize('standard')}>Standard template</button>
+          <button type="button" disabled={!canChange || hasStaleEdits} onClick={()=>void preparation.initialize('similar')}>Historical report…</button>
         </div>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
-        information={preparation.information} newlyCreated={preparation.createdOutput===workingCopy.output_id}
+        information={preparation.information} showHeader={preparation.headerOutput===workingCopy.output_id}
+        onHeaderShown={preparation.clearHeader}
         onCompareMatrix={compareProject}
         projectInformationAction={<>
           <ReportInformationError preparation={preparation}/>
@@ -428,7 +429,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
         </>}
         onOpenWorkingCopy={() => void runAction('open-word',async () => {await openReportOutput(projectId,workingCopy.output_id);return null;})}
         fileActions={<div className="report-workspace-action-row">
-          <button type="button" disabled={!canChange} onClick={event=>openImport('historical',event.currentTarget)}>Advanced import…</button>
+          <button type="button" disabled={!canChange} onClick={event=>openImport(event.currentTarget)}>Advanced import…</button>
           {!preparing && <button disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</button>}
           <button disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</button>
           {!blocked && <button disabled={!!busyAction || session.loading || modal} onClick={session.reload}>Reload report…</button>}
@@ -463,7 +464,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     {llcrPreview}
     {history && live && <ReportHistory live={live} busy={!!busyAction} canRestore={canChange && !!workingCopy || Boolean(live.can_restore_missing && !live.protected && !session.notice && !unsaved)}
       error={historyError} close={() => setHistory(false)} action={fileAction}/>}
-    {importing && authoringState && !preparation.review && <ReportImport projectId={projectId} kind={importing.kind}
+    {importing && authoringState && !preparation.review && <ReportImport projectId={projectId}
       trigger={importing.trigger} template={preparation.information?.template_name} sources={authoringState.sources}
       busy={!!busyAction} close={closeImport} error={error}
       proceed={(source,action)=>void preparation.preview({mode:'import',source,action})}/>}
