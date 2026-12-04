@@ -166,6 +166,33 @@ class WorkingReportPreparation:
             result['source_name'] = inputs.reference.file_name if inputs.reference else info.template.name
         return {**result, 'preview_sha256': digest([inputs.identity, result])}
 
+    def historical_preview(self, project_id, revision, path, content):
+        from .first_report import ReportStart, historical_choices, needs_confirmation
+        service = self.authoring
+        state = service.repository.get(project_id)
+        if state.revision != revision:
+            raise ReportAuthoringConflict('The report changed during selection. Refresh and choose the file again.')
+        service.live.require_write(state)
+        if not state.outputs:
+            raise ReportAuthoringConflict('Open the report editor before initializing.')
+        current = service.live.ensure_current(state)
+        if current and path.samefile(current):
+            raise ValueError('This is the current project report. Choose a different historical report.')
+        name = path.name
+        # Keep picks independent from mapped evidence, including similarly named files.
+        locator = 'Historical report/' + sha256(content).hexdigest()
+        state = service.add_source(project_id, role='layout_reference', file_name=name, content=content,
+                                   expected_revision=revision, source_locator=locator)
+        source = next(item for item in reversed(state.sources) if item.role == 'layout_reference'
+                      and item.source_locator == locator and item.file_name.casefold() == name.casefold())
+        request = ReportStart(state.revision, mode='similar', output_id=state.outputs[-1]['output_id'],
+                             source_id=source.source_id)
+        inputs = self._inputs(project_id, request)
+        confirm = needs_confirmation(service.live, inputs)
+        preview = self._preview(inputs, request.mode)
+        return dict(source_id=source.source_id, preview=preview, selected=historical_choices(preview),
+                    requires_confirmation=confirm)
+
     def preview(self, project_id, request):
         return self._preview(self._inputs(project_id, request), request.mode)
 
@@ -189,8 +216,18 @@ class WorkingReportPreparation:
         if state.delivery and state.delivery.get('status') != 'completed':
             raise ReportAuthoringConflict('Resume the unfinished report save before changing the working copy.')
         replacing = state.live is not None and bool(state.outputs) and request.mode in ('standard', 'similar')
-        if replacing and (defer_creation or not request.confirm_replace):
-            raise ReportAuthoringConflict('Confirm replacement of the entire report. The previous version will be retained.')
+        initialize = getattr(request, 'initialize', False)
+        if initialize:
+            from .first_report import historical_choices, needs_confirmation
+            if not replacing or request.mode != 'similar' or selected != set(historical_choices(preview)):
+                raise ReportAuthoringConflict('The initialization choices changed. Select the historical report again.')
+
+        def check_replacement():
+            required = needs_confirmation(service.live, inputs) if initialize else replacing
+            if required and (defer_creation or not request.confirm_replace):
+                raise ReportAuthoringConflict('Confirm replacement of the entire report. The previous version will be retained.')
+
+        check_replacement()
         if request.mode == 'import' and not selected:
             raise ValueError('Select at least one change to import.')
 
@@ -220,6 +257,8 @@ class WorkingReportPreparation:
         def revalidate():
             if self._inputs(project_id, request).identity != inputs.identity:
                 raise ReportAuthoringConflict('Project information changed while writing Word. Preview again.')
+            if initialize:
+                check_replacement()
 
         if request.mode == 'import':
             return self._apply_import(inputs, selected, template, template_source, preview, revalidate)

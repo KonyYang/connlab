@@ -30,6 +30,9 @@ def native(monkeypatch):
             events.append(("filter", args[1][0].pattern))
         elif index == 9:
             events.append(("flags", args[0]))
+        elif index == 12:
+            events.append(("folder", args[0].value))
+            return outcome.get("folder", 0)
         elif index == 17:
             events.append(("title", args[0]))
         elif index == 10:
@@ -73,6 +76,35 @@ def test_native_failure_is_not_treated_as_cancel(native):
         dialog.pick_project_folder()
     assert ("release", 1) in events
     assert events[-1] == "uninitialize"
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_report_picker_uses_first_available_directory_and_releases_it(native, tmp_path, monkeypatch, failure):
+    dialog, events, outcome = native
+    def create(path, context, iid, result):
+        assert path == str(tmp_path)
+        result._obj.value = 3
+        return 0
+    monkeypatch.setattr(ctypes, "WinDLL", lambda name: SimpleNamespace(SHCreateItemFromParsingName=create))
+    outcome["show"] = -2147023673
+    directories = [tmp_path / "offline", tmp_path]
+    if failure:
+        outcome["folder"] = -2147467259
+        with pytest.raises(OSError):
+            dialog.pick_report_source(directories)
+    else:
+        assert dialog.pick_report_source(directories) is None
+        assert ("owner", 321) in events
+    assert ("filter", "*.docx") in events
+    assert ("folder", 3) in events and ("release", 3) in events
+    assert ("release", 1) in events and events[-1] == "uninitialize"
+
+
+def test_report_picker_uses_system_location_when_all_roots_are_offline(native, tmp_path):
+    dialog, events, outcome = native
+    outcome["show"] = -2147023673
+    assert dialog.pick_report_source([tmp_path / "offline"]) is None
+    assert not any(event[0] == "folder" for event in events)
 
 
 @pytest.mark.parametrize("kind", ["file", "directory"])
