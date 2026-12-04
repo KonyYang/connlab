@@ -17,7 +17,7 @@ import {ElectricalWorkbookImport} from "./ElectricalWorkbookImport";
 import type {ChapterHandle} from "./WordChapterEditor";
 import {ReportContentEditor} from "./ReportContentEditor";
 import {ReportDialog} from "./ReportDialog";
-import {ImportActions,ReportImport,type ImportKind} from "./ReportImport";
+import {ReportImport,type ImportKind} from "./ReportImport";
 import {ProjectDetails,ReportStart} from "./ReportStart";
 import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
 import {retainWordSource,useReportPreparation} from "./useReportPreparation";
@@ -56,6 +56,10 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   useEffect(()=>{ if (!evidenceStep) setHandledLink(""); },[evidenceStep]);
   const [importing,setImporting]=useState<{kind:ImportKind;trigger:HTMLElement|null}>();
   function closeImport() {setImporting(undefined);setError(null);}
+  function openImport(kind:ImportKind,button:HTMLButtonElement) {
+    setError(null);
+    setImporting({kind,trigger:button.closest('.report-file-options')?.querySelector('summary') ?? null});
+  }
   const [history,setHistory] = useState(false);
   const [historyError,setHistoryError] = useState('');
   const [pollPaused,setPollPaused] = useState(false);
@@ -392,7 +396,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
       const field=event.target as HTMLElement;
       if (field.matches('input:not([type="search"]),textarea') && !field.closest('.report-word-chapter,.report-editor-picker,.report-workspace-dialog') && !field.matches('[aria-label="LLCR result workbook"]')) setToolEdited(true);
     }}>
-      <ReportContentEditor saveRef={saveRef} key={workingCopy.base_source_id+':'+session.reset}
+      <ReportContentEditor saveRef={saveRef} key={[workingCopy.base_source_id,session.reset,preparation.createdOutput].join(':')}
         handledLink={handledLink} setHandledLink={setHandledLink}
         officialCustomerToCheck={officialCustomerForHeaderReview(live?.customer_target ? {
           project_id:projectId,mode:'official',file_name:live.customer_target.file_name,
@@ -407,10 +411,10 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
         navigationBusy={!!busyAction || session.loading} disabled={locked} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
-        importActions={<ImportActions disabled={!canChange} open={kind=>{
-          setError(null);
-          setImporting({kind,trigger:document.activeElement?.closest('.report-file-options')?.querySelector('summary') ?? null});
-        }}/>}
+        importActions={hasStaleEdits=><div className="report-workspace-action-row">
+          <button type="button" disabled={!canChange || hasStaleEdits} onClick={event=>openImport('standard',event.currentTarget)}>Standard template…</button>
+          <button type="button" disabled={!canChange || hasStaleEdits} onClick={()=>void preparation.initializeHistorical()}>Historical report…</button>
+        </div>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
         information={preparation.information} newlyCreated={preparation.createdOutput===workingCopy.output_id}
         onCompareMatrix={compareProject}
@@ -418,12 +422,13 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
           <ReportInformationError preparation={preparation}/>
           {preparing && preparation.information && <ProjectDetails info={preparation.information}
             number={authoringState.context.dl_number} disabled={!canChange} open={onOpenBasicInformation}/>}
-          {preparing && live?.legacy_source && <p>Earlier project file · {live.legacy_source.file_name}. Select Initialize report → Historical report → Project folder.</p>}
+          {preparing && live?.legacy_source && <p>Earlier project file · {live.legacy_source.file_name}. Select … → Advanced import → Project folder.</p>}
           {preparation.suggestUpdate && <p>Project information may have changed. <button className="report-editor-link"
             disabled={preparationLocked} onClick={() => compareProject()}>Compare with Word</button></p>}
         </>}
         onOpenWorkingCopy={() => void runAction('open-word',async () => {await openReportOutput(projectId,workingCopy.output_id);return null;})}
         fileActions={<div className="report-workspace-action-row">
+          <button type="button" disabled={!canChange} onClick={event=>openImport('historical',event.currentTarget)}>Advanced import…</button>
           {!preparing && <button disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</button>}
           <button disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</button>
           {!blocked && <button disabled={!!busyAction || session.loading || modal} onClick={session.reload}>Reload report…</button>}

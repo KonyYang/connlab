@@ -125,12 +125,19 @@ export const previewReportPreparation = (projectId: string, request: ReportPrepa
   });
 
 export const applyReportPreparation = (projectId: string, request: ReportPreparationRequest & {
-  preview_sha256: string; selected: string[]; confirm_replace?:boolean;
+  preview_sha256: string; selected: string[]; confirm_replace?:boolean; initialize?:boolean;
 }) => requestJson<ReportAuthoringState>(base(projectId) + '/project-information/apply', {
   method: 'POST', body: JSON.stringify(request),
 });
 
 
+export const pickReportSource = (projectId:string,revision:number) =>
+  requestJson<{
+    state:ReportAuthoringState; source_id:string; preview:ReportPreparationPreview;
+    selected:string[]; requires_confirmation:boolean;
+  } | null>(base(projectId) + '/live/pick-source', {
+    method:'POST',body:JSON.stringify({expected_revision:revision}),
+  });
 export const syncLiveReport = (projectId:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/sync', {method:'POST',body:'{}'});
 export const getLiveStatus = (projectId:string) =>

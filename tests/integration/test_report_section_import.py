@@ -1,4 +1,5 @@
 """Selective imports edit the current Word only at explicitly reviewed destinations."""
+from dataclasses import replace
 from io import BytesIO
 
 import pytest
@@ -11,6 +12,120 @@ from tests.integration.test_live_report import create, empty, ok, sync
 from tests.integration.test_report_authoring_api import upload
 from tests.integration.test_report_first_entry import action, begin
 from tests.integration.test_report_project_information import INFO
+from backend.infrastructure.office.report_authoring.project_word import prepare_word
+from tests.unit.test_test_report_document_gateway import _build_template, _report
+
+
+def _initialize(source, template, output, report):
+    mode = 'standard' if source == template else 'similar'
+    preview = prepare_word(source, template, None, report, mode, None, {})
+    selected = {c['id'] for item in preview['changes'] for c in (item.get('fields') or [item])
+                if c.get('automatic', c['default'])}
+    prepare_word(source, template, output, report, mode, selected, {})
+    return Document(output), preview, selected
+
+
+def test_quick_history_prefers_project_facts_and_reuses_only_matching_gaps(tmp_path):
+    template = _build_template(tmp_path / 'approved.docx')
+    source = tmp_path / 'old.docx'
+    report = _report()
+    old, _, _ = _initialize(template, template, source, report)
+    old.paragraphs[1].text = 'Evaluate Pin by qualification testing against GS-12-2005.'
+    old.tables[0].cell(1, 3).text = 'Copper alloy'
+    old.tables[0].cell(1, 4).text = 'Old plating'
+    old.tables[0].cell(1, 5).text = 'No visible damage after inspection'
+    old.tables[0].cell(2, 3).text = 'Wrong part material'
+    old.sections[0].first_page_header.tables[0].cell(1, 2).text = 'Old Author'
+    methods = next(t for t in old.tables if t.cell(0, 1).text.lower().strip() == 'test method')
+    methods.cell(1, 1).text = 'Historical procedure'
+    old.save(source)
+    a, b = report.sample_rows
+    report = replace(report, product_name='New Connector', test_description='validation testing',
+                     sample_rows=(replace(a, material='', lubricant=''), replace(b, part_number='Different', material='')))
+    doc, preview, selected = _initialize(source, template, tmp_path / 'new.docx', report)
+    assert 'reuse.purpose' in selected and 'reuse.summary' not in selected
+    assert 'Evaluate New Connector by validation testing' in doc._element.xml
+    assert doc.tables[0].cell(1, 3).text == 'Copper alloy'
+    assert doc.tables[0].cell(1, 4).text == a.plating
+    assert not doc.tables[0].cell(1, 5).text
+    assert 'Wrong part material' not in doc._element.xml
+    assert 'Historical procedure' not in doc._element.xml
+    assert 'Old Author' not in doc.sections[0].first_page_header._element.xml
+    assert doc.sections[0].first_page_header.tables[0].cell(0, 3).text == '[To be confirmed]'
+    assert next(c for c in preview['changes'] if c['id'].endswith('.tested_by'))['default']
+    assert not next(c for c in preview['changes'] if c['id'] == 'reuse.purpose')['default']
+    manual, _, _ = _initialize(source, template, tmp_path / 'manual.docx',
+                               replace(report, purpose_text='Keep this project purpose.'))
+    assert 'Keep this project purpose.' in manual._element.xml
+    assert 'Evaluate New Connector' not in manual._element.xml
+
+
+def test_quick_history_skips_unresolved_old_identity_and_ambiguous_samples(tmp_path):
+    template = _build_template(tmp_path / 'approved.docx')
+    source = tmp_path / 'old.docx'
+    report = _report()
+    old, _, _ = _initialize(template, template, source, report)
+    old.paragraphs[1].text = 'Evaluate Legacy99 for John Smith on 12 March 2020.'
+    old.tables[0].cell(2, 1).text = report.sample_rows[0].part_number
+    old.save(source)
+    report = replace(report, sample_rows=(replace(report.sample_rows[0], material=''),))
+    doc, preview, selected = _initialize(source, template, tmp_path / 'new.docx', report)
+    assert 'reuse.purpose' not in selected
+    assert 'Legacy99' not in doc._element.xml and not doc.tables[0].cell(1, 3).text
+    assert any('part number' in w.lower() for w in preview['warnings'])
+
+
+def test_quick_history_keeps_findings_out_of_purpose(tmp_path):
+    template = _build_template(tmp_path / 'approved.docx')
+    source = tmp_path / 'old.docx'
+    report = _report()
+    old, _, _ = _initialize(template, template, source, report)
+    old.paragraphs[1].text = 'Evaluate the connector. Samples showed visible cracks after testing.'
+    old.save(source)
+    doc, preview, selected = _initialize(source, template, tmp_path / 'new.docx', report)
+    assert 'reuse.purpose' not in selected
+    assert 'visible cracks' not in doc._element.xml
+    assert any('Purpose' in warning for warning in preview['warnings'])
+
+
+def test_quick_history_fills_only_empty_compatible_matrix_methods(tmp_path):
+    template = _build_template(tmp_path / 'approved.docx')
+    source = tmp_path / 'old.docx'
+    report = _report()
+    old, _, _ = _initialize(template, template, source, report)
+    methods = next(t for t in old.tables if t.cell(0, 1).text.lower().strip() == 'test method')
+    methods.cell(1, 1).text = 'Historical inspection procedure'
+    methods.cell(2, 1).text = 'Incompatible method'
+    methods.cell(2, 2).text = 'Different condition'
+    _heading(old, 4).insert_paragraph_before('Samples use a keyed housing.')
+    _heading(old, 4).insert_paragraph_before('Samples were supplied by John Smith.')
+    _heading(old, 4).insert_paragraph_before('Samples have visible cracks after testing.')
+    _heading(old, 4).insert_paragraph_before('The samples have no visible damage after inspection.')
+    old.save(source)
+    groups = tuple(replace(g, steps=tuple(replace(s, method='') for s in g.steps)) for g in report.groups)
+    doc, plan, _ = _initialize(source, template, tmp_path / 'new.docx', replace(report, groups=groups))
+    assert 'Historical inspection procedure' in doc._element.xml
+    assert 'Incompatible method' not in doc._element.xml
+    assert 'Samples use a keyed housing.' in doc._element.xml
+    assert 'John Smith' not in doc._element.xml
+    assert 'visible cracks' not in doc._element.xml and 'visible damage' not in doc._element.xml
+    assert any('Verify the historical method' in w for w in plan['warnings'])
+
+
+def test_quick_history_never_combines_duplicate_source_chapters(tmp_path):
+    template = _build_template(tmp_path / 'approved.docx')
+    source = tmp_path / 'old.docx'
+    report = _report()
+    old, _, _ = _initialize(template, template, source, report)
+    old.paragraphs[1].text = 'Evaluate fit.'
+    old.paragraphs[1].insert_paragraph_before(_heading(old, 1).text)
+    _heading(old, 4).insert_paragraph_before(_heading(old, 3).text)
+    old.save(source)
+    report = replace(report, sample_rows=(replace(report.sample_rows[0], material=''),))
+    doc, plan, selected = _initialize(source, template, tmp_path / 'new.docx', report)
+    assert 'reuse.purpose' not in selected
+    assert not doc.tables[0].cell(1, 3).text
+    assert any('duplicate' in w.lower() for w in plan['warnings'])
 
 
 def _request(state, mode='import', **extra):

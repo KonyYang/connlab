@@ -13,7 +13,7 @@ from backend.infrastructure.files.report_chapter_patterns import table_shell
 from .chapters import _heading, _plain
 from .matrix_fields import protected
 from backend.infrastructure.office.test_report_document_gateway import _set_cell_text
-from .project_word_fields import PENDING, SPEC
+from .project_word_fields import DATE, PENDING, SPEC
 
 # Only appearance properties travel across packages. Copying historical XML wholesale
 # would also bring comments, hidden revisions, links, relationships and adoption markers.
@@ -148,6 +148,44 @@ def _wording(text, report, old_product):
     return text.strip()
 
 
+def _unresolved_identity(text):
+    if re.search(r'@|\b(?:prepared|requested|tested|reviewed|witnessed|supplied) by\b|\b(?:Mr|Ms|Dr)\.', text, re.I):
+        return True
+    return bool(re.search(r'\b[A-Z][a-z]+\s+[A-Z][a-z]+\b', text))
+
+
+def reusable_detail(text):
+    # Historical prose and table cells can both contain findings about a past lot.
+    return not (DATE.search(text) or _VERDICT.search(text) or _unresolved_identity(text)
+                or re.search(r'\b(?:after|before|during|visible|visual|appearance|inspection results?|'
+                             r'inspected|observation\w*|damage\w*|crack\w*|defect\w*|broken|'
+                             r'fractur\w*|discolor\w*|corrosion|found|showed|exhibited|tested|'
+                             r'condition was|results?|acceptable|unacceptable|intact|normal)\b|'
+                             r'损伤|损坏|开裂|裂纹|断裂|外观|异常|检查|观察|合格|不良', text, re.I))
+
+
+def startup_purpose(old, report, plan):
+    wording = history_options(old, report, plan)
+    if not wording or report.purpose_text.strip():
+        return wording, False
+    # Check only unresolved historical text. Current product and specification
+    # numbers were substituted by history_options and can legitimately contain dates.
+    remainder = wording
+    for value in (report.product_name, report.applicable_specification, PENDING):
+        if value:
+            remainder = remainder.replace(value, '')
+    # A remaining capitalized name or model is ambiguous after the known
+    # product/specification substitutions. Leave it for explicit review.
+    unknown = re.sub(r'(^|[.!?]\s+)\s*[A-Z][a-z]+\b|\b(?:AFCI|IEC|EIA|ASTM)\b', '', remainder)
+    if re.search(r'\d|[A-Z]', unknown) or not reusable_detail(remainder):
+        plan.advise('1. Check historical identifiers and observations in Advanced import before reusing Purpose.')
+        return wording, False
+    wording = re.sub(r'\b(?:qualification|validation|verification|reliability) test(?:ing|s)?\b',
+                     lambda _: report.test_description or PENDING, wording, flags=re.I)
+    plan.advise('1. Verify the product, test and specification in the historical Purpose.')
+    return wording, True
+
+
 def _copy_appearance(old, new):
     for left, right in zip(old.sections, new.sections):
         _transfer(left._sectPr, right._sectPr, 'pgSz pgMar cols docGrid')
@@ -220,7 +258,7 @@ def history_options(old, report, plan):
     return purpose
 
 
-def reuse_history(old, document, report, plan, proposed_methods):
+def reuse_history(old, document, report, plan, proposed_methods, *, same_parts=False):
     parts, fresh = sections(old), sections(document)
     if plan.choose('reuse.layout', 'Page and table layout', 'Approved template',
                    'Historical page geometry, fonts and compatible table widths', default=True) != 'Approved template':
@@ -243,7 +281,7 @@ def reuse_history(old, document, report, plan, proposed_methods):
         else:
             for table in summaries:
                 next_heading._p.addprevious(_summary_shell(table))
-    _additional_content(parts, document, report, plan)
+    _additional_content(parts, document, report, plan, same_parts=same_parts)
     if proposed_methods:
         _method_choices(parts, fresh, proposed_methods, plan)
 
@@ -283,6 +321,7 @@ def _matching_methods(parts, proposed_methods, plan):
 
 
 def _method_choices(parts, fresh, proposed_methods, plan):
+    rows = list(_method_rows(parts))
     for target, old, index in _matching_methods(parts, proposed_methods, plan):
         item, current, condition, requirement = target
         _, wording, old_condition, old_requirement = old
@@ -294,7 +333,16 @@ def _method_choices(parts, fresh, proposed_methods, plan):
                       f' · Keep Matrix values ({condition} / {requirement})')
         else:
             label += f' · {condition} / {requirement}'
-        if plan.choose(f'reuse.method.{index}', label, current, wording, default=False) == current:
+        compatible = (condition, requirement) == (old_condition, old_requirement)
+        automatic = (compatible and current.strip() in ('', PENDING, 'TBD')
+                     and reusable_detail(wording) and reviewable(wording, plan)
+                     and all(not protected(cell._tc) and all(visible_plain(p) for p in cell.paragraphs)
+                             for cell in rows[index][0].cells))
+        if automatic:
+            plan.advise(f'5. Verify the historical method for {item} against the current Matrix.')
+        else:
+            plan.advise(f'5. Keep the current Matrix method for {item}. Compare historical wording in Advanced import.')
+        if plan.choose(f'reuse.method.{index}', label, current, wording, default=False, automatic=automatic) == current:
             continue
         matches = [row for row, values in _method_rows(fresh) if values == target]
         if len(matches) != 1:
@@ -302,7 +350,15 @@ def _method_choices(parts, fresh, proposed_methods, plan):
         _set_cell_text(matches[0].cells[1], wording)
 
 
-def _additional_content(parts, document, report, plan, *, wording_only=False):
+_PHYSICAL_DESCRIPTION = re.compile(
+    r'(?:the )?(?:samples?|connectors?|terminals?|housings?) '
+    r'(?:use|uses|have|has|include|includes|consist of|consists of) (?:a |an )?'
+    r'(?:(?:keyed|polarized|shielded|molded|plastic|metal|copper|brass|steel|aluminum|'
+    r'gold[- ]plated|tin[- ]plated|silver[- ]plated) )+'
+    r'(?:housings?|contacts?|terminals?|shells?|pins?|sockets?|latches?)\.?', re.I)
+
+
+def _additional_content(parts, document, report, plan, *, wording_only=False, same_parts=False):
     """Offer unrecognized sample and method blocks without importing old evidence."""
     headings = []
     for p in document.paragraphs:
@@ -357,6 +413,9 @@ def _additional_content(parts, document, report, plan, *, wording_only=False):
             if re.search(r'\d|@|receiv|\[|\]', text, re.I):
                 continue
             wording = _wording(text, report, '')
-            if plan.choose(key, label + ' · Additional wording', '', wording, default=False):
+            # Only physical descriptions for the exact same set of parts can
+            # follow automatically. Receipt and inspection remain project facts.
+            automatic = bool(number == 3 and same_parts and _PHYSICAL_DESCRIPTION.fullmatch(wording))
+            if plan.choose(key, label + ' · Additional wording', '', wording, default=False, automatic=automatic):
                 paragraph = anchor.insert_paragraph_before(wording)
                 _font_and_spacing(block, paragraph)

@@ -30,6 +30,7 @@ vi.mock('../../api/client', async () => ({
 }));
 vi.mock('../../api/reportAuthoring', async () => ({
   ...await vi.importActual<typeof import('../../api/reportAuthoring')>('../../api/reportAuthoring'),
+  pickReportSource:vi.fn(),
   syncLiveReport:vi.fn(),getLiveStatus:vi.fn(),liveReportAction:vi.fn(),findReportCandidates:vi.fn(),retainReportCandidate:vi.fn(),openReportTemplate:vi.fn(), downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
   openReportOutput: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
@@ -48,6 +49,7 @@ beforeEach(() => {
   vi.mocked(getReportChapters).mockRejectedValue(new Error("No readable outline in test working copy."));
   vi.clearAllMocks();
   vi.mocked(authoring.liveReportAction).mockReset();
+  vi.mocked(authoring.pickReportSource).mockReset();
   vi.mocked(authoring.syncLiveReport).mockImplementation(async id => {
     const state=await authoring.getReportAuthoring(id);
     return state.outputs.length ? state : {...state,live:{...live,status:'new',file_name:''}};
@@ -122,8 +124,8 @@ it('retains a local similar report and previews its exact source before applying
   vi.mocked(authoring.uploadReportSource).mockResolvedValue({...state,revision:5,sources:[source]});
   vi.stubGlobal('crypto',{subtle:{digest:async()=>new Uint8Array(32).buffer}});
   try {
-    fireEvent.click(screen.getByLabelText('Initialize report'));
-    fireEvent.click(screen.getByRole('button',{name:'Historical report…'}));
+    fireEvent.click(screen.getByLabelText('Report file actions'));
+    fireEvent.click(screen.getByRole('button',{name:'Advanced import…'}));
     fireEvent.change(screen.getByLabelText('Report source'),{target:{value:'local'}});
     fireEvent.change(screen.getByLabelText('Choose a local Word file'),{target:{files:[file]}});
     fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
@@ -502,8 +504,8 @@ it('searches the report library on request, continues past empty pages and lets 
       {...field,id:'reuse.purpose',label:'Historical Purpose'},
       {...field,id:'reuse.method.1',label:'Earlier method',chapter:5},
     ]});
-  fireEvent.click(screen.getByLabelText('Initialize report'));
-  fireEvent.click(screen.getByRole('button',{name:'Historical report…'}));
+  fireEvent.click(screen.getByLabelText('Report file actions'));
+  fireEvent.click(screen.getByRole('button',{name:'Advanced import…'}));
   fireEvent.change(screen.getByLabelText('Product series'),{target:{value:'Connector'}});
   expect(authoring.findReportCandidates).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Search library'}));
@@ -879,6 +881,8 @@ it.each(['output','revision','created'])('never applies retained input after a d
   await screen.findByDisplayValue('Different Word');
   expect(screen.queryByDisplayValue('Unfinished')).toBeNull();
   expect(screen.getByRole('button',{name:'Export earlier edits'})).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('Initialize report'));
+  expect(screen.getByRole('button',{name:'Historical report…'})).toHaveProperty('disabled',true);
   if (change!=='created') expect(screen.getByRole('button',{name:'Create report'})).toHaveProperty('disabled',true);
 });
 
@@ -912,7 +916,9 @@ it.each(['preparing','current'])('offers two initialization choices for a %s rep
   fireEvent.click(trigger);
   const menu=within(trigger.closest('details')!);
   expect(menu.getAllByRole('button').map(button=>button.textContent)).toEqual(['Standard template…','Historical report…']);
-  fireEvent.click(menu.getByRole('button',{name:'Historical report…'}));
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByLabelText('Report file actions'));
+  fireEvent.click(screen.getByRole('button',{name:'Advanced import…'}));
   const dialog=within(await screen.findByRole('dialog',{name:'Historical report'}));
   const location=dialog.getByLabelText('Report source');
   expect(location).toHaveProperty('value','library');
@@ -924,5 +930,94 @@ it.each(['preparing','current'])('offers two initialization choices for a %s rep
   expect(dialog.queryByText(/Local.docx/)).toBeNull();
   expect(dialog.getByRole('button',{name:'Compare content'})).toHaveProperty('disabled',true);
   fireEvent.click(dialog.getByRole('button',{name:'Cancel'}));
+  expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+});
+
+function pickedReport(state:authoring.ReportAuthoringState,requires_confirmation:boolean) {
+  const source={source_id:'chosen',role:'layout_reference' as const,file_name:'Earlier.docx',
+    sha256:'a'.repeat(64),download_url:'/source',size_bytes:1,report_dl:'DL-999',created_at:''};
+  return {source_id:source.source_id,state:{...state,revision:5,
+    sources:[source,{...source,source_id:'other',file_name:'Other.docx'}]},
+    preview:{source_name:source.file_name,preview_sha256:'picked',changes:[],warnings:['Review test methods.'],
+      startup_signature:'startup',purpose_revision:0,requires_review:true},
+    selected:['reuse.purpose'],requires_confirmation};
+}
+
+function chooseHistorical() {
+  fireEvent.click(screen.getByLabelText('Initialize report'));
+  fireEvent.click(screen.getByRole('button',{name:'Historical report…'}));
+}
+
+it.each([false,true])('initializes from the picked version and returns to Header (confirmation %s)',async mustConfirm=>{
+  const state=mustConfirm?retained:preparingReport();
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(state);
+  const picked=pickedReport(state,mustConfirm);
+  vi.mocked(authoring.pickReportSource).mockResolvedValue(picked);
+  vi.mocked(authoring.applyReportPreparation).mockResolvedValue({...picked.state,revision:6,
+    outputs:[...state.outputs,{...state.outputs[0],output_id:'W2',operation:'prepare_base',
+      evidence:{project_information:{mode:'similar',template:null}},issues:['Review test methods.']}]});
+  vi.mocked(getReportChapters).mockImplementation(async (_,id)=>({chapters:[
+    {id:'header',number:0,title:'0. Header',blocks:[{id:'title',kind:'paragraph' as const,editable:true,
+      text:id==='W1'?'Old title':'Current project title',field_key:'title',label:'Report title',header_area:'first',header_variant:'Section 1'}]},
+    {id:'purpose',number:1,title:'1. Purpose',blocks:[]},
+  ]}) as never);
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
+  try {
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+    fireEvent.change(await screen.findByLabelText('Report section'),{target:{value:'purpose'}});
+    await waitFor(()=>expect(screen.getByLabelText('Report section')).toHaveProperty('value','purpose'));
+    chooseHistorical();
+    expect(authoring.pickReportSource).toHaveBeenCalledWith('P1',4);
+    expect(await screen.findByDisplayValue('Current project title')).toBeTruthy();
+    expect(confirm).toHaveBeenCalledTimes(mustConfirm?1:0);
+    expect(authoring.previewReportPreparation).not.toHaveBeenCalled();
+    expect(authoring.applyReportPreparation).toHaveBeenCalledTimes(1);
+    expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',{
+      mode:'similar',source_id:'chosen',output_id:'W1',expected_revision:5,preview_sha256:'picked',
+      selected:['reuse.purpose'],initialize:true,confirm_replace:mustConfirm,
+    });
+    expect(screen.getByLabelText('Report section')).toHaveProperty('value','header');
+    fireEvent.click(screen.getByText(/Review imported content and test methods/));
+    expect(screen.getByText('Review test methods.').closest('details')?.open).toBe(true);
+  } finally {confirm.mockRestore();}
+});
+
+it('preserves the report on picker cancellation, declined replacement and failed apply, and blocks dirty edits',async()=>{
+  const picked=pickedReport(retained,true);
+  vi.mocked(authoring.pickReportSource).mockResolvedValueOnce(null).mockResolvedValue(picked);
+  vi.mocked(authoring.applyReportPreparation).mockRejectedValue(new Error('The report changed outside ConnLab.'));
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    purposeChapter('Current text');
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+    await screen.findByDisplayValue('Current text');
+    chooseHistorical();
+    await waitFor(()=>expect(screen.getByDisplayValue('Current text').matches(':disabled')).toBe(false));
+    expect(confirm).not.toHaveBeenCalled();
+    chooseHistorical();
+    await waitFor(()=>expect(confirm).toHaveBeenCalledTimes(1));
+    expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+    chooseHistorical();
+    await screen.findByText(/The report changed outside ConnLab/);
+    expect(authoring.pickReportSource).toHaveBeenLastCalledWith('P1',5);
+    fireEvent.change(screen.getByDisplayValue('Current text'),{target:{value:'Manual edit'}});
+    fireEvent.click(screen.getByLabelText('Initialize report'));
+    expect(screen.getByRole('button',{name:'Historical report…'})).toHaveProperty('disabled',true);
+  } finally {confirm.mockRestore();}
+});
+
+it('ignores a late picker response after leaving the report and prevents duplicate requests',async()=>{
+  let finish!:(value:ReturnType<typeof pickedReport>)=>void;
+  const pending=new Promise<ReturnType<typeof pickedReport>>(resolve=>{finish=resolve;});
+  vi.mocked(authoring.pickReportSource).mockReturnValue(pending);
+  purposeChapter('Original');
+  const page=render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Original');
+  chooseHistorical();
+  chooseHistorical();
+  expect(authoring.pickReportSource).toHaveBeenCalledTimes(1);
+  page.unmount();
+  finish(pickedReport(retained,false));
+  await pending;
   expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
 });

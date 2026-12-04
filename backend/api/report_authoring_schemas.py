@@ -14,6 +14,7 @@ class ProjectInformationPreview(BaseModel):
 
 class ProjectInformationApply(ProjectInformationPreview):
     confirm_replace: bool = False
+    initialize: bool = False
     preview_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     selected: list[Annotated[str, Field(max_length=512)]] = Field(max_length=10000)
 

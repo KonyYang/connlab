@@ -9,10 +9,6 @@ export type ImportSource = {kind:'standard'} | {kind:'local';file:File} |
   {kind:'library'|'project';candidate:ReportCandidate} | {kind:'retained';source:ReportSource};
 export type ImportMode = 'fields'|'replace'|'original';
 const labels = {standard:'Standard template',historical:'Historical report'};
-export function ImportActions({disabled,open}:{disabled:boolean;open:(kind:ImportKind)=>void}) {
-  return <div className="report-workspace-action-row">{(Object.keys(labels) as ImportKind[]).map(kind=>
-    <button key={kind} type="button" disabled={disabled} onClick={()=>open(kind)}>{labels[kind]}…</button>)}</div>;
-}
 
 export function ReportImport({projectId,kind,template,sources,busy,close,proceed,error,trigger}:{
   projectId:string;kind:ImportKind;template?:string|null;sources:ReportSource[];busy:boolean;close:()=>void;

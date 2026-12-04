@@ -12,6 +12,160 @@ def begin(client):
     return ok(action(client, sync(client), 'begin'))
 
 
+def historical_picker(lab, monkeypatch, state):
+    from backend.infrastructure.files import windows_project_folder_dialog as dialog
+    from backend.infrastructure.storage.repositories.material_receipt import MaterialReceiptRepository
+    library = lab['root'] / 'Historical library'
+    library.mkdir()
+    with lab['factory']() as session:
+        MaterialReceiptRepository(session).configure(str(library))
+    file = library / 'Earlier.docx'
+    file.write_bytes(lab['client'].get(state['outputs'][-1]['download_url']).content)
+    calls = []
+    def choose(*args, **kwargs):
+        calls.append(kwargs)
+        return choose.file
+    choose.file = file
+    monkeypatch.setattr(dialog, '_pick_existing_path', choose)
+    return choose, calls
+
+
+def initialize(client, picked, confirm=False, **changes):
+    from tests.integration.test_report_project_information import INFO
+    state = picked['state']
+    request = dict(mode='similar', initialize=True, expected_revision=state['revision'],
+                   output_id=state['outputs'][-1]['output_id'], source_id=picked['source_id'],
+                   preview_sha256=picked['preview']['preview_sha256'], selected=picked['selected'],
+                   confirm_replace=confirm)
+    return client.post(INFO + '/apply', json={**request, **changes})
+
+
+def test_picker_uses_library_and_reuses_exact_source_without_publishing(lab, monkeypatch):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    choose, calls = historical_picker(lab, monkeypatch, state)
+    original = choose.file
+    before = original.read_bytes()
+    choose.file = None
+    assert ok(action(client, state, 'pick-source')) is None
+    assert calls[-1]['initial_directory'] == original.parent
+    assert calls[-1]['file_filter'][1] == '*.docx'
+    assert sync(client)['revision'] == state['revision']
+    choose.file = original
+    first = ok(action(client, state, 'pick-source'))
+    assert not first['requires_confirmation']
+    choose.file = original.with_name('Other.docx')
+    choose.file.write_bytes(before)
+    other = ok(action(client, first['state'], 'pick-source'))
+    choose.file = original
+    picked = ok(action(client, other['state'], 'pick-source'))
+    assert picked['source_id'] == first['source_id'] != other['source_id']
+    assert initialize(client, first).status_code == 409
+    assert initialize(client, picked, selected=['unreviewed']).status_code in (409, 422)
+    updated = ok(initialize(client, picked))
+    assert updated['live']['status'] == 'preparing'
+    assert updated['base_source_id'] == picked['source_id']
+    assert not list(folder.iterdir()) and original.read_bytes() == before
+    again = ok(action(client, updated, 'pick-source'))
+    assert again['requires_confirmation']
+    assert initialize(client, again).status_code == 409
+
+
+@pytest.mark.parametrize('published', [False, True])
+def test_history_initialization_protects_edits_and_checks_word_again(lab, monkeypatch, published):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    choose, _ = historical_picker(lab, monkeypatch, state)
+    edited = ok(edit(client, state, 'Preserve my manual Purpose'))
+    if published:
+        edited = ok(action(client, edited, 'create'))
+        historical = choose.file
+        choose.file = folder / edited['live']['file_name']
+        assert action(client, edited, 'pick-source').status_code == 422
+        choose.file = historical
+    version = edited['outputs'][-1]['output_id']
+    before = client.get(edited['outputs'][-1]['download_url']).content
+    picked = ok(action(client, edited, 'pick-source'))
+    assert picked['requires_confirmation']
+    assert initialize(client, picked).status_code == 409
+    assert sync(client)['outputs'][-1]['output_id'] == version
+    if published:
+        path = folder / edited['live']['file_name']
+        assert path.read_bytes() == before
+        changed = Document(path)
+        changed.add_paragraph('New external edit')
+        changed.save(path)
+        assert initialize(client, picked, True).status_code == 409
+        assert 'New external edit' in Document(path)._element.xml
+        picked = ok(action(client, sync(client), 'pick-source'))
+    updated = ok(initialize(client, picked, True))
+    restored = ok(action(client, updated, 'restore', output_id=version))
+    assert client.get(restored['outputs'][-1]['download_url']).content == before
+
+
+def test_picker_rejects_invalid_files_and_new_project_candidate(lab, monkeypatch):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    choose, _ = historical_picker(lab, monkeypatch, state)
+    original = choose.file
+    choose.file = original.with_suffix('.docm')
+    choose.file.write_bytes(original.read_bytes())
+    assert action(client, state, 'pick-source').status_code == 422
+    choose.file = original
+    picked = ok(action(client, state, 'pick-source'))
+    existing = folder / 'Existing report.docx'
+    existing.write_bytes(docx_bytes())
+    assert initialize(client, picked).status_code == 409
+    assert sync(client)['outputs'][-1]['output_id'] == state['outputs'][-1]['output_id']
+
+
+def test_picker_does_not_lock_project_or_replace_edits_made_while_choosing(lab, monkeypatch):
+    from backend.infrastructure.files import windows_project_folder_dialog as dialog
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    choose, _ = historical_picker(lab, monkeypatch, state)
+    def during_dialog(*args, **kwargs):
+        ok(edit(client, state, 'New edit from a second window'))
+        return choose.file
+    monkeypatch.setattr(dialog, '_pick_existing_path', during_dialog)
+    assert action(client, state, 'pick-source').status_code == 409
+    assert sync(client)['revision'] == state['revision'] + 1
+
+
+def test_picker_preserves_saved_project_purpose_and_requires_confirmation(lab, monkeypatch):
+    from io import BytesIO
+    empty(lab)
+    client = lab['client']
+    purpose = 'Review the first production lot.'
+    ok(client.put('/api/projects/P1/report-workspace/purpose', json=dict(expected_revision=0, text=purpose)))
+    state = begin(client)
+    historical_picker(lab, monkeypatch, state)
+    picked = ok(action(client, state, 'pick-source'))
+    assert picked['requires_confirmation']
+    assert initialize(client, picked).status_code == 409
+    updated = ok(initialize(client, picked, True))
+    document = Document(BytesIO(client.get(updated['outputs'][-1]['download_url']).content))
+    assert purpose in document._element.xml
+
+
+def test_historical_initialization_rechecks_template_after_selection(lab, monkeypatch):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    historical_picker(lab, monkeypatch, state)
+    picked = ok(action(client, state, 'pick-source'))
+    template = Document(lab['template'])
+    template.add_paragraph('Revised while choosing the source')
+    template.save(lab['template'])
+    assert initialize(client, picked).status_code == 409
+    assert sync(client)['outputs'][-1]['output_id'] == state['outputs'][-1]['output_id']
+    assert not list(folder.iterdir())
+
+
 def test_first_entry_edits_survive_reentry_and_publish_exactly_once(lab):
     folder, _ = empty(lab)
     client = lab['client']

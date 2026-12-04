@@ -75,7 +75,7 @@ function ReportActionMenu({ label, trigger, children }: { label: string; trigger
 type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
-  saveRef:RefObject<ChapterHandle|null>; importActions?:ReactNode; toolEdited?:boolean;
+  saveRef:RefObject<ChapterHandle|null>; importActions:(hasStaleEdits:boolean)=>ReactNode; toolEdited?:boolean;
   onPrepareAction?:(action:'preview'|'create'|'open',current:ReportAuthoringState)=>void;
   fileActions: ReactNode; onOpenWorkingCopy: () => void; leaveTool:()=>boolean; step?: StepLink | null;
   navigationBusy?:boolean;
@@ -250,7 +250,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     onClick={reviewDelivery}>Prepare delivery…</button>;
   const chapterReady=outline?.output===output.output_id && !outline.error;
   const initializeMenu = <ReportActionMenu label="Initialize report" trigger={<>Initialize report <UiIcon name="chevron-down" /></>}>
-    {importActions}
+    {importActions(!!stale)}
   </ReportActionMenu>;
   return <section className="report-editor" aria-label="Internal report editor">
     <header className="report-editor-file">
@@ -288,7 +288,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     {projectInformationAction}
     {!customer && chapters.length > 0 && <ReportProgress state={state} info={information} chapters={chapters}
       disabled={disabled || !canNavigate || interruptedSave} choose={choose} delivery={preparing?undefined:reviewDelivery} />}
-    {output.issues.length > 0 && <details className="report-editor-notes"><summary aria-label={`Review notes (${output.issues.length})`}><span className="report-wide-only">Review </span>notes ({output.issues.length})</summary>
+    {output.issues.length > 0 && <details className="report-editor-notes"><summary aria-label={origin?.mode==='similar' ? undefined : `Review notes (${output.issues.length})`}>
+      {origin?.mode==='similar' ? 'Review imported content and test methods' : <><span className="report-wide-only">Review </span>notes</>} ({output.issues.length})
+    </summary>
       <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
     </div>
     {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => {if (leaveTool()) setCustomer(false);}}>Back to report content</button>

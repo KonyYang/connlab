@@ -32,7 +32,7 @@ def begin(preparation, project_id, request):
 
 
 @dataclass(frozen=True)
-class StandardStart:
+class ReportStart:
     expected_revision: int
     mode: str = 'standard'
     output_id: str | None = None
@@ -40,6 +40,26 @@ class StandardStart:
     selected: tuple = ()
     preview_sha256: str = ''
     confirm_replace: bool = False
+    initialize: bool = False
+
+
+def historical_choices(preview):
+    return [field['id'] for change in preview['changes']
+            for field in (change.get('fields') or [change])
+            if field.get('automatic', field['default'])]
+
+
+def needs_confirmation(live, inputs):
+    state = inputs.state
+    live.require_write(state)
+    if preparing(state):
+        status = live.status(state)
+        if not status.get('can_create'):
+            raise Conflict(status['message'] or 'Check the project folder before initializing.')
+    elif not (state.live or {}).get('relative_path'):
+        raise Conflict('Connect the current project report before initializing.')
+    report = inputs.information.report
+    return not untouched(state) or bool(report.purpose_revision or report.purpose_text.strip())
 
 
 def remember(live, previous, updated):
@@ -84,7 +104,7 @@ def readiness(live, state, location):
             return dict(result, message='The selected earlier report changed in Word. Review and select it again before creating.')
     if found or uncertain or location.path(name).exists():
         return dict(result, message='A report appeared in the project folder. Your edits are retained. '
-                    'Select Initialize report → Historical report → Project folder, or check the folder and retry.')
+                    'Select … → Advanced import → Project folder, or check the folder and retry.')
     previous = last_sync(state)
     review = ''
     if previous:

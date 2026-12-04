@@ -23,6 +23,7 @@ SPEC = re.compile(r'\[GS-XX-XXXX \(Rev.X, DATE\)\]|\bGS[- ]\d[\w.-]*\d'
 class FieldPlan:
     def __init__(self, mode, selected, baseline):
         self.initial = mode != 'update'
+        self.similar = mode == 'similar'
         self.selected = selected
         self.baseline = dict(baseline)
         self.changes = []
@@ -33,7 +34,7 @@ class FieldPlan:
         self.advisories.append(message)
         self.warnings.append(message)
 
-    def choose(self, key, label, current, proposed, *, fallback=None, default=None):
+    def choose(self, key, label, current, proposed, *, fallback=None, default=None, automatic=None):
         if current == proposed:
             if self.initial:
                 self.baseline[key] = proposed
@@ -42,6 +43,9 @@ class FieldPlan:
             default = (self.initial or current == self.baseline.get(key)
                        or current.strip() in ('', PENDING, '[To be assigned]', 'TBD'))
         self.changes.append(dict(id=key, label=label, current=current, proposed=proposed, default=default))
+        if self.similar and (key.startswith('reuse.') or automatic is not None):
+            # Manual preview defaults remain independent of unattended reuse.
+            self.changes[-1]['automatic'] = bool(automatic)
         use = default if self.selected is None else key in self.selected
         if use:
             self.baseline[key] = proposed
@@ -74,6 +78,8 @@ def update_headers(archive, template_archive, report, plan):
     headers = _Headers(archive)
     reference = _Headers(template_archive) if template_archive else None
     values = header_values(report)
+    if plan.similar:
+        values.update(prepared_title='', approved_title='')
     edits = []
     identified = set()
     for index, block in enumerate(headers.blocks):
@@ -105,6 +111,15 @@ def update_headers(archive, template_archive, report, plan):
             plan.warnings.append(f'Header · {label} is controlled by Word. Check it in the preview.')
             continue
         value = values[key]
+        inferred_tester = key == 'tested_by' and not report.tested_by and bool(value)
+        if plan.similar and (not value or inferred_tester) and old.strip() not in _PLACEHOLDERS:
+            # Named rows in approved forms sometimes contain a previous example
+            # or a blank title. Keep manual defaults but clear unverified values at startup.
+            updated = plan.choose(f'reuse.header.{index}', 'Header · Confirm ' + label, old, PENDING,
+                                  default=False, automatic=True)
+            if updated != old:
+                edits.append({'id': info['id'], 'text': updated})
+            continue
         if key == 'tested_by' and not report.tested_by and old.strip() not in (*_PLACEHOLDERS, PENDING, '[To be assigned]', ''):
             continue
         if not value:
@@ -121,7 +136,10 @@ def update_headers(archive, template_archive, report, plan):
             plan.baseline[ident] = updated
         else:
             updated = plan.choose(ident, 'Header · ' + label, old, prefix + value,
-                                  fallback=PENDING if plan.initial else None)
+                                  fallback=PENDING if plan.initial else None,
+                                  automatic=False if inferred_tester else None)
+            if plan.similar and inferred_tester:
+                plan.advise('Header · Confirm who performed the tests. The project leader is only a suggestion.')
         if updated != old:
             edits.append({'id': info['id'], 'text': updated})
     if 'report_number' not in identified:
@@ -132,7 +150,7 @@ def update_headers(archive, template_archive, report, plan):
     return {part: headers.roots[part] for part in changed}
 
 
-def update_purpose(document, report, plan, historical=None):
+def update_purpose(document, report, plan, historical=None, *, automatic=False):
     try:
         nodes, _ = _chapter_body(document._element.body)
     except ValueError as exc:
@@ -146,7 +164,7 @@ def update_purpose(document, report, plan, historical=None):
                           fallback=PENDING if plan.initial else None)
     if historical:
         updated = plan.choose('reuse.purpose', '1. Purpose · Use reviewed historical wording instead',
-                              proposed, historical, fallback=updated, default=False)
+                              proposed, historical, fallback=updated, default=False, automatic=automatic)
         if updated == historical:
             plan.baseline.pop('purpose', None)
     if current == updated:
