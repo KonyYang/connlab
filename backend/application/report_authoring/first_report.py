@@ -25,8 +25,7 @@ def begin(preparation, project_id, request):
     if service.live.status(state)['status'] != 'new':
         raise Conflict('Check the project folder and any existing reports before starting.')
     preview = preparation.preview(project_id, request)
-    selected = [field['id'] for change in preview['changes']
-                for field in (change.get('fields') or [change]) if field['default']]
+    selected = initialization_choices(preview)
     apply = replace(request, selected=tuple(selected), preview_sha256=preview['preview_sha256'])
     preparation.apply(project_id, apply, defer_creation=True)
 
@@ -43,7 +42,7 @@ class ReportStart:
     initialize: bool = False
 
 
-def historical_choices(preview):
+def initialization_choices(preview):
     return [field['id'] for change in preview['changes']
             for field in (change.get('fields') or [change])
             if field.get('automatic', field['default'])]

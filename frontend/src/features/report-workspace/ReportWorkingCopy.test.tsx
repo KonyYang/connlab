@@ -467,8 +467,7 @@ it('confirms changed project information against its exact review token before c
 it('keeps the current content if a reviewed import becomes stale',async()=>{
   await startWithoutReport();
   vi.mocked(authoring.applyReportPreparation).mockRejectedValueOnce(new Error('Refresh the source.'));
-  fireEvent.click(screen.getByLabelText('Initialize report'));
-  fireEvent.click(screen.getByRole('button',{name:'Standard template…'}));
+  await advancedStandard();
   fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
   const review=within(await screen.findByRole('dialog',{name:'Import report content'}));
   fireEvent.click(review.getByRole('checkbox',{name:'Prepared by'}));
@@ -755,8 +754,7 @@ it('keeps preparing edits when a chapter cannot be applied and does not create o
 it('imports only selected fields into the current report without authorizing replacement',async()=>{
   purposeChapter('Current text');
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  fireEvent.click(await screen.findByLabelText('Initialize report'));
-  fireEvent.click(screen.getByRole('button',{name:'Standard template…'}));
+  await advancedStandard();
   fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
   const review=within(await screen.findByRole('dialog',{name:'Import report content'}));
   expect(authoring.previewReportPreparation).toHaveBeenCalledWith('P1',{mode:'import',output_id:'W1',expected_revision:4});
@@ -773,8 +771,7 @@ it('requires an explicit confirmation to rebuild an existing report from the sta
   const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   try {
     render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-    fireEvent.click(await screen.findByLabelText('Initialize report'));
-    fireEvent.click(screen.getByRole('button',{name:'Standard template…'}));
+    await advancedStandard();
     fireEvent.click(screen.getByLabelText('Replace the entire report'));
     fireEvent.click(screen.getByRole('button',{name:'Review replacement'}));
     const review=within(await screen.findByRole('dialog',{name:'Review replacement'}));
@@ -852,8 +849,7 @@ it('selects one historical sample per target and drops checks from a previous so
     changes:[{...base,id:'reuse.sample.1.1.1',label:'First part',sample_source:1,sample_label:'First historical sample'},
       {...base,id:'reuse.sample.1.2.1',label:'Second part',sample_source:2,sample_label:'Second historical sample'}],
   });
-  fireEvent.click(screen.getByLabelText('Initialize report'));
-  fireEvent.click(screen.getByRole('button',{name:'Standard template…'}));
+  await advancedStandard();
   fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
   const review=within(await screen.findByRole('dialog',{name:'Import report content'}));
   const source=review.getByRole('combobox',{name:'Source for Current sample'});
@@ -915,11 +911,11 @@ it.each(['preparing','current'])('offers two initialization choices for a %s rep
   const trigger=await screen.findByLabelText('Initialize report');
   fireEvent.click(trigger);
   const menu=within(trigger.closest('details')!);
-  expect(menu.getAllByRole('button').map(button=>button.textContent)).toEqual(['Standard template…','Historical report…']);
+  expect(menu.getAllByRole('button').map(button=>button.textContent)).toEqual(['Standard template','Historical report…']);
   fireEvent.click(trigger);
   fireEvent.click(screen.getByLabelText('Report file actions'));
   fireEvent.click(screen.getByRole('button',{name:'Advanced import…'}));
-  const dialog=within(await screen.findByRole('dialog',{name:'Historical report'}));
+  const dialog=within(await screen.findByRole('dialog',{name:'Advanced import'}));
   const location=dialog.getByLabelText('Report source');
   expect(location).toHaveProperty('value','library');
   fireEvent.change(location,{target:{value:'local'}});
@@ -930,6 +926,93 @@ it.each(['preparing','current'])('offers two initialization choices for a %s rep
   expect(dialog.queryByText(/Local.docx/)).toBeNull();
   expect(dialog.getByRole('button',{name:'Compare content'})).toHaveProperty('disabled',true);
   fireEvent.click(dialog.getByRole('button',{name:'Cancel'}));
+  expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+});
+
+async function advancedStandard() {
+  fireEvent.click(await screen.findByLabelText('Report file actions'));
+  fireEvent.click(screen.getByRole('button',{name:'Advanced import…'}));
+  fireEvent.change(screen.getByLabelText('Report source'),{target:{value:'standard'}});
+}
+
+function chooseStandard() {
+  fireEvent.click(screen.getByLabelText('Initialize report'));
+  fireEvent.click(screen.getByRole('button',{name:'Standard template'}));
+}
+
+function standardPreview(unchanged:boolean,requires_confirmation:boolean) {
+  return {source_name:'Approved.docx',preview_sha256:'standard-plan',changes:[],warnings:[],
+    startup_signature:'startup',purpose_revision:0,requires_review:false,
+    unchanged,requires_confirmation,selected:['purpose']};
+}
+
+it('returns to Header on every unchanged standard initialization, including from a Matrix link, without writing',async()=>{
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(preparingReport());
+  vi.mocked(authoring.previewReportPreparation).mockResolvedValue(standardPreview(true,false));
+  vi.mocked(getReportChapters).mockResolvedValue({chapters:[
+    {id:'header',number:0,title:'0. Header',blocks:[]},
+    {id:'resultsChapter',number:6,title:'6. Test results',blocks:[]},
+  ]} as never);
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+  try {
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()}
+      evidenceStep={{projectId:'P1',matrix:'M1',group:'g',row:'r',token:'5'}}/>);
+    for (let i=0;i<2;i++) {
+      await waitFor(()=>expect(screen.getByLabelText('Report section')).toHaveProperty('value','resultsChapter'));
+      chooseStandard();
+      await waitFor(()=>expect(screen.getByLabelText('Report section')).toHaveProperty('value','header'));
+      expect(document.activeElement).toBe(screen.getByRole('heading',{name:'0. Header'}));
+      if (!i) fireEvent.change(screen.getByLabelText('Report section'),{target:{value:'resultsChapter'}});
+    }
+    expect(authoring.previewReportPreparation).toHaveBeenCalledWith('P1',{
+      mode:'standard',initialize:true,output_id:'W1',expected_revision:4,
+    });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+    expect(authoring.pickReportSource).not.toHaveBeenCalled();
+  } finally {confirm.mockRestore();}
+});
+
+it.each([false,true])('applies the exact standard plan directly with confirmation only when required (%s)',async mustConfirm=>{
+  vi.mocked(authoring.previewReportPreparation).mockResolvedValue(standardPreview(false,mustConfirm));
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
+  try {
+    purposeChapter('Current text');
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+    await screen.findByDisplayValue('Current text');
+    if (mustConfirm) {
+      confirm.mockReturnValueOnce(false);
+      chooseStandard();
+      await waitFor(()=>expect(confirm).toHaveBeenCalledTimes(1));
+      expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+    }
+    chooseStandard();
+    await waitFor(()=>expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',{
+      mode:'standard',initialize:true,output_id:'W1',expected_revision:4,preview_sha256:'standard-plan',
+      selected:['purpose'],confirm_replace:mustConfirm,
+    }));
+    expect(confirm).toHaveBeenCalledTimes(mustConfirm?2:0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally {confirm.mockRestore();}
+});
+
+it('keeps the open chapter on a failed standard check and ignores a retry completed after leaving',async()=>{
+  let finish!:(value:ReturnType<typeof standardPreview>)=>void;
+  const pending=new Promise<ReturnType<typeof standardPreview>>(resolve=>{finish=resolve;});
+  vi.mocked(authoring.previewReportPreparation).mockRejectedValueOnce(new Error('The approved template changed.'))
+    .mockReturnValueOnce(pending);
+  purposeChapter('Current text');
+  const page=render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Current text');
+  chooseStandard();
+  await screen.findByText('The approved template changed.');
+  expect(screen.getByDisplayValue('Current text')).toBeTruthy();
+  chooseStandard();
+  chooseStandard();
+  expect(authoring.previewReportPreparation).toHaveBeenCalledTimes(2);
+  page.unmount();
+  finish(standardPreview(false,false));
+  await pending;
   expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
 });
 

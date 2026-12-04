@@ -40,6 +40,75 @@ def initialize(client, picked, confirm=False, **changes):
     return client.post(INFO + '/apply', json={**request, **changes})
 
 
+def standard_preview(client, state):
+    from tests.integration.test_report_project_information import INFO
+    request = dict(mode='standard', initialize=True, expected_revision=state['revision'],
+                   output_id=state['outputs'][-1]['output_id'])
+    return request, client.post(INFO + '/preview', json=request)
+
+
+def apply_standard(client, request, plan, *, confirm=False):
+    from tests.integration.test_report_project_information import INFO
+    return client.post(INFO + '/apply', json={**request, 'preview_sha256': plan['preview_sha256'],
+                       'selected': plan['selected'], 'confirm_replace': confirm})
+
+
+def test_standard_initialization_skips_duplicate_versions_and_refreshes_changed_template(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    initial = begin(client)
+    request, response = standard_preview(client, initial)
+    plan = ok(response)
+    assert plan['unchanged'] and not plan['requires_confirmation']
+    assert ok(apply_standard(client, request, plan))['revision'] == initial['revision']
+    template = Document(lab['template'])
+    template.add_paragraph('Current approved template addition')
+    template.save(lab['template'])
+    assert apply_standard(client, request, plan).status_code == 409
+    request, response = standard_preview(client, initial)
+    plan = ok(response)
+    assert not plan['unchanged'] and not plan['requires_confirmation']
+    updated = ok(apply_standard(client, request, plan))
+    assert len(updated['outputs']) == len(initial['outputs']) + 1
+    assert not list(folder.iterdir())
+    assert ok(standard_preview(client, updated)[1])['unchanged']
+
+
+@pytest.mark.parametrize('published', [False, True])
+def test_standard_replacement_confirms_and_retains_prior_content(lab, published):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = ok(edit(client, begin(client), 'My project observations'))
+    if published:
+        state = ok(action(client, state, 'create'))
+    old = state['outputs'][-1]
+    before = client.get(old['download_url']).content
+    request, response = standard_preview(client, state)
+    plan = ok(response)
+    assert plan['requires_confirmation'] and not plan['unchanged']
+    assert apply_standard(client, request, plan).status_code == 409
+    assert sync(client)['revision'] == state['revision']
+    updated = ok(apply_standard(client, request, plan, confirm=True))
+    if published:
+        assert (folder / state['live']['file_name']).read_bytes() != before
+    else:
+        assert not list(folder.iterdir())
+    restored = ok(action(client, updated, 'restore', output_id=old['output_id']))
+    assert client.get(restored['outputs'][-1]['download_url']).content == before
+
+
+def test_standard_unavailable_template_preserves_report(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    lab['template'].rename(lab['template'].with_suffix('.offline'))
+    _, response = standard_preview(client, state)
+    assert response.status_code in (422, 503)
+    assert 'Settings' in response.json()['detail']
+    assert sync(client)['revision'] == state['revision']
+    assert not list(folder.iterdir())
+
+
 def test_picker_uses_library_and_reuses_exact_source_without_publishing(lab, monkeypatch):
     folder, _ = empty(lab)
     client = lab['client']

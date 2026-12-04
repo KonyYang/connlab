@@ -119,10 +119,15 @@ export const openReportTemplate = (url:string) => requestJson<unknown>(url,{meth
 export const getReportProjectInformation = (projectId: string) =>
   requestJson<ReportProjectInformation>(base(projectId) + '/project-information');
 
-export const previewReportPreparation = (projectId: string, request: ReportPreparationRequest) =>
-  requestJson<ReportPreparationPreview>(base(projectId) + '/project-information/preview', {
+type StandardInitialization = {mode:'standard';initialize:true;output_id:string;expected_revision:number};
+type StandardPreview = ReportPreparationPreview & {selected:string[];requires_confirmation:boolean;unchanged:boolean};
+export function previewReportPreparation(projectId:string,request:StandardInitialization):Promise<StandardPreview>;
+export function previewReportPreparation(projectId:string,request:ReportPreparationRequest):Promise<ReportPreparationPreview>;
+export function previewReportPreparation(projectId:string,request:ReportPreparationRequest | StandardInitialization) {
+  return requestJson<ReportPreparationPreview | StandardPreview>(base(projectId) + '/project-information/preview', {
     method: 'POST', body: JSON.stringify(request),
   });
+}
 
 export const applyReportPreparation = (projectId: string, request: ReportPreparationRequest & {
   preview_sha256: string; selected: string[]; confirm_replace?:boolean; initialize?:boolean;

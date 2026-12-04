@@ -115,9 +115,17 @@ class WorkingReportPreparation:
             raise ValueError('Register the project LTR before creating a Word copy.')
         info = self.read_information(project_id, context)
         importing = request.mode == 'import'
+        initialize = getattr(request, 'initialize', False)
         if not info.template and request.mode != 'update' and not (importing and request.source_id):
+            if initialize:
+                raise ValueError('The approved report template is unavailable. Check Settings and retry.')
             raise ValueError(info.template_error or 'Choose the approved report template in Settings.')
-        template_bytes = info.template.read_bytes() if info.template else None
+        try:
+            template_bytes = info.template.read_bytes() if info.template else None
+        except OSError as exc:
+            if initialize:
+                raise ValueError('The approved report template is unavailable. Check Settings and retry.') from exc
+            raise
         template_hash = sha256(template_bytes).hexdigest() if template_bytes is not None else None
         source = None
         reference = None
@@ -167,7 +175,7 @@ class WorkingReportPreparation:
         return {**result, 'preview_sha256': digest([inputs.identity, result])}
 
     def historical_preview(self, project_id, revision, path, content):
-        from .first_report import ReportStart, historical_choices, needs_confirmation
+        from .first_report import ReportStart
         service = self.authoring
         state = service.repository.get(project_id)
         if state.revision != revision:
@@ -188,13 +196,47 @@ class WorkingReportPreparation:
         request = ReportStart(state.revision, mode='similar', output_id=state.outputs[-1]['output_id'],
                              source_id=source.source_id)
         inputs = self._inputs(project_id, request)
-        confirm = needs_confirmation(service.live, inputs)
         preview = self._preview(inputs, request.mode)
-        return dict(source_id=source.source_id, preview=preview, selected=historical_choices(preview),
-                    requires_confirmation=confirm)
+        return dict(source_id=source.source_id, preview=preview,
+                    **self._initialization_options(inputs, preview, request.mode))
+
+    @staticmethod
+    def _standard_initialization_key(inputs, preview, selected):
+        return digest([inputs.information.signature, inputs.context, inputs.information.template,
+                       sha256(inputs.template_bytes).hexdigest(), preview['changes'], preview['warnings'], sorted(selected)])
+
+    def _initialization_options(self, inputs, preview, mode):
+        from .first_report import initialization_choices, needs_confirmation, preparing, untouched
+        state = inputs.state
+        live = self.authoring.live
+        if mode not in ('standard', 'similar') or not state.live or not state.outputs:
+            raise ReportAuthoringConflict('Open the report editor before initializing.')
+        confirm = needs_confirmation(live, inputs)
+        selected = initialization_choices(preview)
+        unchanged = False
+        if mode == 'standard' and preparing(state):
+            output = state.outputs[-1]
+            previous = output.get('evidence', {}).get('project_information', {})
+            if output['operation'] == 'prepare_base' and previous.get('mode') == 'standard':
+                key = previous.get('standard_initialization')
+                if key:
+                    unchanged = key == self._standard_initialization_key(inputs, preview, selected)
+                elif untouched(state):
+                    # Older automatic starts can still match the current choices.
+                    unchanged = (previous.get('signature') == inputs.information.signature
+                                 and (previous.get('template') or {}).get('sha256') == sha256(inputs.template_bytes).hexdigest()
+                                 and previous.get('matrix_id') == inputs.context['matrix_id']
+                                 and set(previous.get('selected', [])) == set(selected))
+                if unchanged:
+                    self.authoring.assets.read(state.project_id, ReportSource(**output['artifact']))
+        return dict(selected=selected, unchanged=unchanged, requires_confirmation=confirm and not unchanged)
 
     def preview(self, project_id, request):
-        return self._preview(self._inputs(project_id, request), request.mode)
+        inputs = self._inputs(project_id, request)
+        preview = self._preview(inputs, request.mode)
+        if getattr(request, 'initialize', False):
+            return {**preview, **self._initialization_options(inputs, preview, request.mode)}
+        return preview
 
     def apply(self, project_id, request, *, defer_creation=False):
         service = self.authoring
@@ -217,17 +259,17 @@ class WorkingReportPreparation:
             raise ReportAuthoringConflict('Resume the unfinished report save before changing the working copy.')
         replacing = state.live is not None and bool(state.outputs) and request.mode in ('standard', 'similar')
         initialize = getattr(request, 'initialize', False)
+        requires_confirmation = replacing
         if initialize:
-            from .first_report import historical_choices, needs_confirmation
-            if not replacing or request.mode != 'similar' or selected != set(historical_choices(preview)):
-                raise ReportAuthoringConflict('The initialization choices changed. Select the historical report again.')
-
-        def check_replacement():
-            required = needs_confirmation(service.live, inputs) if initialize else replacing
-            if required and (defer_creation or not request.confirm_replace):
-                raise ReportAuthoringConflict('Confirm replacement of the entire report. The previous version will be retained.')
-
-        check_replacement()
+            from .first_report import needs_confirmation
+            options = self._initialization_options(inputs, preview, request.mode)
+            if selected != set(options['selected']):
+                raise ReportAuthoringConflict('The initialization choices changed. Start initialization again.')
+            if options['unchanged']:
+                return state
+            requires_confirmation = options['requires_confirmation']
+        if requires_confirmation and (defer_creation or not request.confirm_replace):
+            raise ReportAuthoringConflict('Confirm replacement of the entire report. The previous version will be retained.')
         if request.mode == 'import' and not selected:
             raise ValueError('Select at least one change to import.')
 
@@ -241,6 +283,8 @@ class WorkingReportPreparation:
         sync = {'signature': info.signature, 'selected': sorted(selected), 'mode': request.mode,
                 'template': asdict(template_source) if template_source else None,
                 'matrix_id': context['matrix_id'], 'preview_sha256': request.preview_sha256}
+        if (initialize or defer_creation) and request.mode == 'standard':
+            sync['standard_initialization'] = self._standard_initialization_key(inputs, preview, selected)
         evidence = {'project_information': sync}
         old_warnings = last_sync(state).get('warnings', [])
         issues = ([item for item in state.outputs[-1]['issues']
@@ -255,10 +299,11 @@ class WorkingReportPreparation:
             issues.extend(sync['warnings'])
 
         def revalidate():
-            if self._inputs(project_id, request).identity != inputs.identity:
+            current = self._inputs(project_id, request)
+            if current.identity != inputs.identity:
                 raise ReportAuthoringConflict('Project information changed while writing Word. Preview again.')
-            if initialize:
-                check_replacement()
+            if initialize and needs_confirmation(service.live, current) and not request.confirm_replace:
+                raise ReportAuthoringConflict('Confirm replacement of the entire report. The previous version will be retained.')
 
         if request.mode == 'import':
             return self._apply_import(inputs, selected, template, template_source, preview, revalidate)
