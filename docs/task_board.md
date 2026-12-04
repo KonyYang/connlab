@@ -1142,11 +1142,11 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
-      "integrated_head": "7cb2902b9af7c3642088ba0f29d9c5b47d96f26a",
+      "integrated_head": "f83d2f2d95e9012a64d07350f831df8e50cfbe86",
       "task": {
         "task_id": "TASK_REPORT_CONSISTENCY_20261203",
         "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
@@ -1192,7 +1192,7 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-04T03:56:49.093100Z",
+        "updated_at": "2026-12-04T03:59:22.361282Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1202,7 +1202,65 @@
           "summary": "用户调整为保留 Initialize report 下拉，仅 Standard template 和 Historical report。历史报告默认从 Library 查找，可切换项目目录或本地 Word。取消之前的单按钮直开文件框方案。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
+          "subject": "45428aa407e13c1bf9c5d86c9aac484634a7c27f",
+          "summary": "Initialize report 只保留 Standard template 和 Historical report 两项。历史报告默认 Library，项目目录、本地 Word 和留存来源仍可选。保留比较、确认及历史保护。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/first_report.py",
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportImport.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "validation": [
+            {
+              "name": "Review and integration preflight",
+              "status": "passed",
+              "evidence": "Independent planning, review and integration preflight for the two-option menu. All seven paths within scope. git diff --check passed."
+            },
+            {
+              "name": "Regression and build",
+              "status": "passed",
+              "evidence": "New two-state tests failed before implementation and passed after. Independent QA verified 188 report-workspace tests and production build at 45428aa4. 24 first-entry and section-import integration tests passed on identical backend at 78851775."
+            },
+            {
+              "name": "Browser acceptance",
+              "status": "passed",
+              "evidence": "Isolated Chrome at 852, 681 and 390 px, both report states, source switching, comparison and replacement cancellation. Report hash unchanged. 19 screenshots in primary tmp/uv26/tmpen21ultz/index.html."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "45428aa407e13c1bf9c5d86c9aac484634a7c27f",
+            "primary_before": "83f5fff2178305be855944de4769286418dfdd11",
+            "integrated_head": "f83d2f2d95e9012a64d07350f831df8e50cfbe86",
+            "recovered": false
+          }
+        }
       }
     }
   }
