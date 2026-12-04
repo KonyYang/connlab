@@ -142,12 +142,12 @@ def _summary_shell(table):
     return shell
 
 
-def history_options(old, report, plan):
+def history_options(old, report, plan, *, allow_wording=None):
     parts = sections(old)
     samples = _tables(parts, 3)
     product = samples[0].cell(1, 0).text.strip() if samples and len(samples[0].rows) > 1 else ''
     purpose = '\n'.join(_wording(p.text, report, product) for p in _paragraphs(parts, 1)
-                        if not _VERDICT.search(p.text))
+                        if not _VERDICT.search(p.text) and (allow_wording is None or allow_wording(p.text)))
     plan.warnings.append('Historical report · Review selected wording and layout. Old results, photos, charts, '
                          'equipment, signatures and revision history are excluded. Add current evidence.')
     for (number, title), blocks in parts.items():

@@ -247,8 +247,18 @@ class WorkingReportPreparation:
     def _apply_import(self, inputs, selected, template, template_source, preview, revalidate):
         service, state = self.authoring, inputs.state
         reference = inputs.reference or template_source
+        samples = {}
+        for item in preview['changes']:
+            if item['id'] in selected and 'sample_target' in item:
+                row, source = item['sample_target'], item['sample_source']
+                if samples.setdefault(row, source) != source:
+                    raise ValueError(f'Select one source row for sample {row}.')
+        choices = [dict(id=entry['id'], label=entry['label'], proposed=entry['proposed'])
+                   for item in preview['changes'] for entry in (item, *item.get('fields', []))
+                   if entry['id'] in selected]
         evidence = {'section_import': dict(source_id=reference.source_id, file_name=reference.file_name,
                                            sha256=reference.sha256, selected=sorted(selected),
+                                           choices=choices,
                                            preview_sha256=preview['preview_sha256'])}
 
         def generate(path, target):

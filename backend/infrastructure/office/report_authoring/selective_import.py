@@ -13,6 +13,19 @@ from .matrix_sync import _chapters, _insert_end, _Plan, _summary, sync_matrix
 from .project_word_fields import replace_text, update_headers, update_narrative, update_samples
 
 
+_OLD_EVIDENCE = re.compile(
+    r'\b(?:passed|failed|approved|rejected|signed|accepted|observed|deviations?|DL-[\w-]+)\b'
+    r'|\b(?:actual|measured|test)\s+results?\b|(?:^|\s)(?:pass|fail)\s*$'
+    r'|[\w.+-]+@[\w.-]+|已批准|测试结果|实测值', re.I)
+
+
+def _reviewable(text, plan):
+    if _OLD_EVIDENCE.search(text):
+        plan.advise('Previous decisions, results and identifiers were excluded. Check the source if wording is missing.')
+        return False
+    return True
+
+
 def _purpose(document, wording, plan):
     if not wording:
         return
@@ -40,15 +53,16 @@ def _simple_table(parts, number, accepts):
     return table
 
 
-def _choose_cell(plan, key, label, current, reference):
+def _choose_cell(plan, key, label, current, reference, **metadata):
     proposed = reference.text.strip()
-    if not proposed or current.text == proposed:
+    if not proposed or current.text == proposed or not _reviewable(proposed, plan):
         return
     if not editable(current._tc) or not editable(reference._tc):
         plan.warnings.append(f'{label} · Check structured text in Word.')
         return
     if plan.choose(key, label, current.text, proposed, default=False) != current.text:
         change_text(current._tc, proposed)
+    plan.changes[-1].update(metadata)
 
 
 def _sample_key(value):
@@ -59,29 +73,37 @@ def _sample_key(value):
 
 def _samples(old, current, plan):
     def sample(headers):
-        return len(headers) >= 2 and _sample_key(headers[0]) == 'description'
+        return (len(headers) >= 2 and _sample_key(headers[0]) == 'description'
+                and _sample_key(headers[1]) in {'part#', 'partnumber', 'partno', 'p/n'})
 
     source, target = (_simple_table(parts, 3, sample) for parts in (old, current))
     if source is None or target is None:
         plan.warnings.append('3. Match the sample tables manually in Word.')
         return
     headers = [_sample_key(c.text) for c in source.rows[0].cells]
-    # Multiple samples need unique matching part numbers. Lot and traceability never transfer.
-    parts = [row.cells[1].text.strip().casefold() for row in source.rows[1:]]
-    targets = [row.cells[1].text.strip().casefold() for row in target.rows[1:]]
-    for i, part in enumerate(targets, 1):
-        if len(parts) == len(targets) == 1:
-            index = 1
-        elif part and parts.count(part) == targets.count(part) == 1:
-            index = parts.index(part) + 1
-        else:
-            plan.warnings.append(f'3. Sample {i} · No unique matching part number. Review in Word.')
-            continue
-        for j, header in enumerate(target.rows[0].cells):
-            key = _sample_key(header.text)
-            if key in {'description', 'basematerial', 'plating', 'lubricant', 'housingmaterial'} and headers.count(key) == 1:
-                _choose_cell(plan, f'reuse.sample.{i}.{j}', f'3. Sample {i} · {header.text}',
-                             target.cell(i, j), source.cell(index, headers.index(key)))
+    columns = []
+    for j, header in enumerate(target.rows[0].cells):
+        key = _sample_key(header.text)
+        if key in {'description', 'basematerial', 'plating', 'lubricant', 'housingmaterial'} and headers.count(key) == 1:
+            columns.append((j, headers.index(key), header.text))
+
+    def label(number, cells):
+        return ' · '.join(x for x in (f'Row {number}', cells[0].text.strip(), cells[1].text.strip()) if x)
+
+    # Part numbers disambiguate matching rows. If they differ, require an explicit
+    # source choice. The part number and lot themselves stay with the current project.
+    rows = [row.cells for row in source.rows[1:]]
+    for i, row in enumerate(target.rows[1:], 1):
+        cells = row.cells
+        target_label = label(i, cells)
+        part = cells[1].text.strip().casefold()
+        matches = [(n, old) for n, old in enumerate(rows, 1) if part and old[1].text.strip().casefold() == part]
+        for n, old in matches or enumerate(rows, 1):
+            source_label = label(n, old)
+            for j, k, title in columns:
+                _choose_cell(plan, f'reuse.sample.{i}.{n}.{j}', f'3. Sample {i} · {title}',
+                             cells[j], old[k], sample_target=i, sample_source=n,
+                             sample_label=source_label, sample_target_label=target_label)
 
 
 def _methods(document, old, current, plan):
@@ -100,7 +122,8 @@ def _methods(document, old, current, plan):
         selected = []
         for i, row in enumerate(source.rows[1:], 1):
             values = [cell.text.strip() for cell in row.cells]
-            if not values[0] or not all(editable(cell._tc) for cell in row.cells):
+            if (not values[0] or not all(editable(cell._tc) for cell in row.cells)
+                    or not all(_reviewable(value, plan) for value in values)):
                 continue
             if plan.choose(f'reuse.method.row.{i}', f'5. Add method · {values[0]}', '',
                            ' | '.join(values), default=False):
@@ -156,13 +179,20 @@ def _standard(document, base, pristine, approved, report, plan):
 
 
 def import_sections(document, base, pristine, approved, reference, report, plan):
+    for origin, word in [('current report', document), ('source report', reference)]:
+        if word is not None:
+            for number, blocks in _chapters(word.element.body, range(1, 7)).items():
+                if not blocks:
+                    raise ValueError(f'Chapter {number} appears more than once in the {origin}. '
+                                     'Check the headings before importing.')
     if reference is None:
         replacements = _standard(document, base, pristine, approved, report, plan)
     else:
         replacements = {}
         plan.warnings.append('Check product, material and method wording against this project. '
                              'Test sequence follows the current Matrix. Review changed methods and related results.')
-        _purpose(document, history_options(reference, report, plan), plan)
+        wording = history_options(reference, report, plan, allow_wording=lambda text: _reviewable(text, plan))
+        _purpose(document, wording, plan)
         old, current = sections(reference), sections(document)
         _samples(old, current, plan)
         _sequence(document, pristine, report, plan)

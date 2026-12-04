@@ -87,6 +87,37 @@ def test_import_rejects_changed_current_word_and_preview_substitution(lab):
     assert path.read_bytes() == before
 
 
+def test_multi_sample_import_uses_one_reviewed_source_row_per_target(lab):
+    client = lab['client']
+    folder, _ = empty(lab)
+    state = create(client)
+    path = folder / state['live']['file_name']
+    old = Document(path)
+    old.paragraphs[1].text = 'Evaluate durability against GS-12-2005.'
+    samples = old.tables[0]
+    samples.cell(1, 1).text = 'Part A'
+    samples.cell(1, 3).text = 'Material A'
+    second = samples.add_row()
+    second.cells[1].text = 'Part B'
+    second.cells[3].text = 'Material B'
+    second.cells[4].text = 'Plating B'
+    request = _history(client, state, old)
+    plan = ok(client.post(INFO+'/preview', json=request))
+    choices = {item['proposed']: item for item in plan['changes']}
+    assert any(text.startswith('Evaluate durability against') for text in choices)
+    target = choices['Material B']
+    assert target['sample_target'] == 1 and target['sample_source'] == 2
+    assert 'Part B' in target['sample_label']
+    before = path.read_bytes()
+    mixed = [choices['Material A']['id'], choices['Plating B']['id']]
+    assert _apply(client, request, plan, mixed).status_code == 422
+    assert path.read_bytes() == before
+    ok(_apply(client, request, plan, [target['id'], choices['Plating B']['id']]))
+    result = Document(path).tables[0]
+    assert result.cell(1, 3).text == 'Material B' and result.cell(1, 4).text == 'Plating B'
+    assert result.cell(1, 1).text != 'Part B'
+
+
 def test_whole_rebuild_requires_current_version_and_explicit_confirmation(lab):
     client = lab['client']
     folder, _ = empty(lab)
@@ -149,3 +180,48 @@ def test_import_method_keeps_unselected_condition_and_requirement(lab):
     ok(_apply(client, request, plan, [choices['Reviewed historical method']]))
     current = next(t for t in Document(path).tables if len(t.columns) == 4 and t.cell(0, 1).text.lower() == 'test method')
     assert [c.text for c in current.rows[1].cells] == [old[0], 'Reviewed historical method', *old[2:]]
+
+
+def test_import_omits_result_claims_and_refuses_ambiguous_chapter_boundaries(lab):
+    client = lab['client']
+    folder, _ = empty(lab)
+    state = create(client)
+    path = folder / state['live']['file_name']
+    source = Document(path)
+    methods = next(t for t in source.tables if len(t.columns) == 4 and t.cell(0, 1).text.lower() == 'test method')
+    methods.cell(1, 1).text = 'Approved by the previous requestor'
+    methods.cell(1, 2).text = 'Samples passed on 10/Dec/2020.'
+    methods.cell(1, 3).text = 'Force ≤ 25 N'
+    request = _history(client, state, source)
+    plan = ok(client.post(INFO+'/preview', json=request))
+    values = [item['proposed'] for item in plan['changes']]
+    assert 'Force ≤ 25 N' in values
+    assert 'Samples passed on 10/Dec/2020.' not in values
+    assert 'Approved by the previous requestor' not in values
+    source.add_paragraph('5. TEST METHODS/REQUIREMENTS')
+    request = _history(client, sync(client), source)
+    response = client.post(INFO+'/preview', json=request)
+    assert response.status_code == 422 and 'Chapter 5' in response.text
+
+
+def test_rebuild_from_similar_during_preparation_preserves_previous_content(lab):
+    client = lab['client']
+    folder, _ = empty(lab)
+    state = begin(client)
+    current = state['outputs'][-1]
+    before = client.get(current['download_url']).content
+    old = Document(BytesIO(before))
+    old.paragraphs[1].text = 'Reusable wording.'
+    old.paragraphs[3].text = 'Previous result passed.'
+    old.add_paragraph('Do not carry this historical appendix over')
+    request = {**_history(client, state, old), 'mode': 'similar'}
+    plan = ok(client.post(INFO+'/preview', json=request))
+    choices = [item['id'] for item in plan['changes'] if item['default'] or item['id'] == 'reuse.purpose']
+    assert _apply(client, request, plan, choices).status_code == 409
+    state = ok(_apply(client, request, plan, choices, confirm_replace=True))
+    assert state['live']['status'] == 'preparing' and not list(folder.iterdir())
+    assert client.get(current['download_url']).content == before
+    state = ok(action(client, state, 'create'))
+    result = Document(folder / state['live']['file_name'])._element.xml
+    assert 'Reusable wording.' in result
+    assert 'Previous result passed.' not in result and 'Do not carry this historical appendix' not in result
