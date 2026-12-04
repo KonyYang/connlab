@@ -209,10 +209,6 @@
 }
 .report-save-bar > span { margin-inline-end: auto; font-size: .88rem; color: var(--color-text-muted, #475569); }
 .report-live-editor :is(textarea,input,select,button) { scroll-margin-bottom: 100px; }
-@media (max-width: 560px) {
-  .report-save-bar > span:not(:empty) { flex-basis: 100%; }
-  .report-live-editor :is(textarea,input,select,button) { scroll-margin-bottom: 145px; }
-}
 .report-import { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
 .report-import fieldset { display: grid; gap: 10px; padding: 12px; min-width: 0; border: 1px solid var(--color-border); }
 .report-import input[type=file] { display:block; max-width:100%; margin-top:6px; }
@@ -237,5 +233,6 @@
   .report-editor-file { padding-block:5px 10px; gap:8px; }
   .report-editor-filename strong { font-size:1rem; }
   .report-save-bar { padding-block:6px; }
+  .report-save-bar > button { min-width:0; padding-inline:6px; min-height:40px; }
   .report-editor-columns { padding-top:10px; }
 }

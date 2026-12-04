@@ -15,6 +15,7 @@ vi.mock('../../api/reportChapters', async () => ({
   getReportChapters:vi.fn(), saveWordChapter:vi.fn()
 }));
 import * as api from '../../api/client';
+import * as batch from '../../api/reportAuthoringBatch';
 import * as authoring from '../../api/reportAuthoring';
 import { ReportWorkspace } from './ReportWorkspace';
 import { officialCustomerForHeaderReview } from './reportWorkspaceModel';
@@ -796,6 +797,29 @@ it('keeps typed content editable if only creation checks or the proposed filenam
   expect(screen.getByDisplayValue('Still typing').matches(':disabled')).toBe(false);
   expect(screen.getByRole('button',{name:'Create report'})).toHaveProperty('disabled',true);
   expect(screen.getByRole('button',{name:'Keep changes'})).toHaveProperty('disabled',false);
+});
+
+it('keeps the manually chosen Step across chapters after following a Matrix link',async()=>{
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(preparingReport());
+  const coverage=vi.spyOn(batch,'getReportCoverage').mockResolvedValue({
+    has_confirmed_matrix:true,matrix_id:'M1',complete:false,counts:{},pending_mappings:[],
+    rows:['5','8'].map(step_token=>({group_id:'g',row_id:'r',group_label:'Group 1',step_token,
+      test_item:'Force',status:'ready',reasons:[],result_ids:[],usable_result_ids:[],applied_result_ids:[],word_differences:[]})),
+  });
+  try {
+    vi.mocked(getReportChapters).mockResolvedValue({chapters:[
+      {id:'purpose',number:1,title:'1. Purpose',blocks:[]},
+      {id:'resultsChapter',number:6,title:'6. Test results',blocks:[]},
+    ]} as never);
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()}
+      evidenceStep={{projectId:'P1',matrix:'M1',group:'g',row:'r',token:'5'}}/>);
+    await screen.findByRole('button',{name:/Step 5/,expanded:true});
+    fireEvent.click(screen.getByRole('button',{name:/Step 8/}));
+    fireEvent.change(screen.getByLabelText('Report section'),{target:{value:'purpose'}});
+    await waitFor(()=>expect(screen.getByLabelText('Report section')).toHaveProperty('value','purpose'));
+    fireEvent.change(screen.getByLabelText('Report section'),{target:{value:'resultsChapter'}});
+    expect(await screen.findByRole('button',{name:/Step 8/,expanded:true})).toBeTruthy();
+  } finally { coverage.mockRestore(); }
 });
 
 it('flushes the edited chapter before navigating and uses the new revision for creation',async()=>{

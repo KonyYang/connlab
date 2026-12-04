@@ -52,6 +52,8 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const [retained,setRetained] = useState(false);
   const onDraftChanged=useCallback((value:boolean,kept=false)=>{setDirty(value);setRetained(kept);},[]);
   const [toolEdited,setToolEdited] = useState(false);
+  const [handledLink,setHandledLink] = useState("");
+  useEffect(()=>{ if (!evidenceStep) setHandledLink(""); },[evidenceStep]);
   const [importing,setImporting]=useState<{kind:ImportKind;trigger:HTMLElement|null}>();
   function closeImport() {setImporting(undefined);setError(null);}
   const [history,setHistory] = useState(false);
@@ -391,6 +393,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
       if (field.matches('input:not([type="search"]),textarea') && !field.closest('.report-word-chapter,.report-editor-picker,.report-workspace-dialog') && !field.matches('[aria-label="LLCR result workbook"]')) setToolEdited(true);
     }}>
       <ReportContentEditor saveRef={saveRef} key={workingCopy.base_source_id+':'+session.reset}
+        handledLink={handledLink} setHandledLink={setHandledLink}
         officialCustomerToCheck={officialCustomerForHeaderReview(live?.customer_target ? {
           project_id:projectId,mode:'official',file_name:live.customer_target.file_name,
           file_sha256:live.customer_target.sha256,generated_from_internal_sha256:null,

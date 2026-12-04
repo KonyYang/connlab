@@ -112,6 +112,33 @@ def test_template_drift_needs_fresh_confirmation_and_preserves_edited_bytes(lab)
     assert (folder / created['live']['file_name']).read_bytes() == expected
 
 
+@pytest.mark.parametrize('mode', ['standard', 'update'])
+def test_restoring_earlier_edits_reviews_their_own_inputs_before_creation(lab, mode):
+    from tests.integration.test_report_project_information import INFO, set_confirmed
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = ok(edit(client, begin(client), 'Earlier wording'))
+    original = state['outputs'][-1]['output_id']
+    if mode == 'standard':
+        template = Document(lab['template'])
+        template.add_paragraph('Revised template')
+        template.save(lab['template'])
+    else:
+        set_confirmed(lab, False)
+    request = dict(mode=mode, expected_revision=state['revision'], output_id=original)
+    plan = ok(client.post(INFO + '/preview', json=request))
+    selected = [item['id'] for item in plan['changes'] if item['default']]
+    current = ok(client.post(INFO + '/apply', json=dict(**request, selected=selected,
+                 confirm_replace=mode == 'standard', preview_sha256=plan['preview_sha256'])))
+    assert not current['live']['creation_review']
+    restored = ok(action(client, current, 'restore', output_id=original))
+    assert action(client, restored, 'create').status_code == 409
+    assert not list(folder.iterdir())
+    again = ok(action(client, restored, 'restore', output_id=restored['outputs'][-1]['output_id']))
+    assert again['live']['creation_review']
+    ok(action(client, again, 'create', creation_review=again['live']['creation_review']))
+
+
 def test_browsing_alone_does_not_change_submission_but_prepared_edits_need_creation(lab):
     from backend.api import dependencies as deps
     from backend.domain.report_authoring import ReportAuthoringConflict

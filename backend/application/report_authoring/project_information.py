@@ -59,8 +59,16 @@ class ProjectInformation:
 
 
 def last_sync(state):
+    # A restore resumes the selected version's inputs, even across a replacement.
+    # Follow only its preparation history. Review decisions still belong to their outputs.
+    resume_at = None
     for output in reversed(state.outputs):
+        if resume_at and output['output_id'] != resume_at:
+            continue
         evidence = output.get('evidence', {})
+        resume_at = evidence.get('restored_output_id')
+        if resume_at:
+            continue
         if 'project_information' in evidence:
             return evidence['project_information']
         if output['operation'] == 'prepare_base':

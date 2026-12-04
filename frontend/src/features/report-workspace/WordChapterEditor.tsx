@@ -166,8 +166,6 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     {chapter.review?.status === 'stale' && <p role="alert">Referenced test evidence changed. Review the conclusion and its scope.</p>}
     {chapter.review?.status === 'current' && <p>Conclusion reviewed against {chapter.review.scope.length} Matrix steps.</p>}
     {earlierCustomerCopy && <p role="status">The existing customer copy uses an earlier internal report. Generate a new customer copy to include the current header.</p>}
-    {dirty && <button className="report-editor-link" type="button" onClick={exportEdits}
-      title="Save entered text and photo references. Original photo files are separate.">Export unsaved edits as text</button>}
     <fieldset disabled={disabled || busy}>
       {isHeader ? <WordHeaderFields blocks={choices} edits={edits} onEdit={edit} /> : isSample ?
         <SampleChapterFields projectId={projectId} outputId={output?.output_id ?? ''} chapter={chapter}
@@ -252,6 +250,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
           onClick={() => void save()}>{isHeader ? 'Save header' : 'Save chapter'}</button>}
       </div>}
     </fieldset>
+    {dirty && <button className="report-editor-link" type="button" onClick={exportEdits}
+      title="Save entered text and photo references. Original photo files are separate.">Export unsaved edits as text</button>}
     {notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
   </section>;
 }

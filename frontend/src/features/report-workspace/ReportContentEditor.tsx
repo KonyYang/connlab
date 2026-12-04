@@ -85,10 +85,11 @@ type Props = {
   onReuseReport?: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
   information?: ReportProjectInformation; newlyCreated?: boolean;
+  handledLink: string; setHandledLink: (key:string)=>void;
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated, handledLink, setHandledLink }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const preparing = state.live?.status==='preparing';
   const [pending,setPending]=useState(()=>readPending(projectId,output.output_id,state.revision));
@@ -115,7 +116,6 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const chapters = outline?.output === output.output_id ? outline.chapters : [];
   const firstBodyChapter = chapters.find(item => item.number !== 0);
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
-  const [handledLink, setHandledLink] = useState("");
   const fromStep = linkKey && linkKey !== handledLink && (!pending || !!stale);
   const chapter = (fromStep && chapters.find(item => item.number === 6))
     || chapters.find(item => item.id === selection)
@@ -130,7 +130,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     } else if (newlyCreated && !fromStep && !selection && chapter) {
       try { runtimeLocalStorage.setItem(storageKey,chapter.id); } catch { /* Storage is optional. */ }
     }
-  },[newlyCreated,fromStep,selection,chapter,storageKey,linkKey]);
+  },[newlyCreated,fromStep,selection,chapter,storageKey,linkKey,setHandledLink]);
   const section: Section = isSection(selection) ? selection : "llcr";
   const activeId = chapter?.id ?? section;
   const interruptedSave = !!state.delivery && state.delivery.status !== 'completed';
@@ -221,7 +221,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"], 7: ["equipment"] };
     return <>
       {item.number === 6 && <div ref={evidenceTools} className="report-step-tools">
-        <ReportGroupSteps key={linkKey} {...toolProps} step={step} onLocate={locateEvidence} />
+        <ReportGroupSteps key={linkKey} {...toolProps} step={fromStep ? step : undefined} onLocate={locateEvidence} />
         <details data-tool="force" className="report-measurements"><summary>Mating and unmating force workbook</summary><StepForceImport {...toolProps} /></details>
         <div data-tool="electrical" className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
         <details data-tool="llcr" open={selection === "llcr" || undefined}><summary>LLCR dataset and readings</summary><fieldset className="report-context-actions" disabled={dirty}>{content("llcr")}</fieldset></details>
@@ -314,19 +314,20 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</button></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word report. Its report tools are available below.</p>}
           {chapter ? chapterContent(chapter) : <>
-            {fromStep && <ReportGroupSteps {...toolProps} step={step} />}
+            {fromStep && <ReportGroupSteps key={linkKey} {...toolProps} step={step} />}
             {section === "results" && <><StepForceImport {...props}/><ElectricalWorkbookImport {...props}/></>}
             {content(section)}
           </>}
         </section>
       </div>}
     {!customer && (preparing || chapter) && <footer className="report-save-bar">
-      <span className={!dirty?'report-wide-only':undefined}>{dirty ? 'Unsaved changes' : preparing ? 'Create the Word file in the project folder.' : ''}</span>
-      {preparing && dirty && <button type="button" className="report-editor-link" disabled={disabled} onClick={()=>void flush()}>Keep changes</button>}
+      <span className={preparing || !dirty?'report-wide-only':undefined}>{dirty ? 'Unsaved changes' : preparing ? 'Create the Word file in the project folder.' : ''}</span>
+      {preparing && dirty && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes without creating the report" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}
       {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady}
         onClick={()=>void prepare('preview')}>Preview</button>}
       <button type="button" className="ui-primary-action" disabled={disabled || !!stale || (preparing ? !!toolEdited || !chapterReady || state.live?.can_create===false : !dirty)}
-        onClick={()=>void (preparing ? prepare('create') : flush())}>{preparing ? 'Create report' : 'Save report'}</button>
+        aria-label={preparing ? 'Create report' : 'Save report'}
+        onClick={()=>void (preparing ? prepare('create') : flush())}>{preparing ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</button>
     </footer>}
   </section>;
 }

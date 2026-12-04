@@ -19,9 +19,11 @@ function statusText(row: Row) {
   return row.applied_result_ids.length + ' of ' + row.result_ids.length + ' used in Word';
 }
 
-export function ReportGroupSteps({ projectId, state, step, ...actions }: EvidenceActions & {
+export function ReportGroupSteps({ projectId, state, step:entryStep, ...actions }: EvidenceActions & {
   projectId: string; state: ReportAuthoringState; step?: StepLink | null; onLocate?: LocateEvidence;
 }) {
+  // The parent keys this view by destination. Only the opening visit follows the link.
+  const [step] = useState(entryStep);
   const [attempt, setAttempt] = useState(0);
   const key = JSON.stringify([projectId, state.context.matrix_id, state.revision, attempt]);
   const [reading, setReading] = useState<{key: string; data?: ReportCoverage; error?: string}>();
