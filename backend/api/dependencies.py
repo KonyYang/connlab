@@ -1590,9 +1590,11 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
         draft = ReportPurposeRepository(session).get(project_id)
         return draft.text if draft else ''
 
+    from backend.infrastructure.office.report_authoring.revision_record import read_revision_record
+
     service.live = LiveReports(service, locate=lambda pid: resolve(service.delivery.workspace, pid),
         files=LiveReportFiles(), protection=protection, filename=official_name,
-        compare=changed_evidence, purpose=purpose)
+        compare=changed_evidence, purpose=purpose, read_revisions=read_revision_record)
     return service
 
 

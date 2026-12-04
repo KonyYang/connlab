@@ -1,5 +1,6 @@
 """The registered project Word is the editable authority. All directories are isolated."""
 from shutil import copyfile
+from hashlib import sha256
 
 from docx import Document
 
@@ -99,6 +100,128 @@ def test_auto_attach_does_not_follow_save_as_or_recreate_missing_file(lab, monke
     assert not path.exists() and other.read_bytes() == original
     other.rename(path)
     assert sync(client)['live']['status'] == 'current'
+
+
+def test_relink_renamed_word_keeps_content_review_and_opens_new_path(lab, monkeypatch):
+    from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+    client = lab['client']
+    folder, _ = empty(lab)
+    state = ok(edit(client, create(client), 'Keep my reviewed text'))
+    path = folder / state['live']['file_name']
+    state = ok(client.post(LIVE + '/backup', json={'expected_revision': state['revision']}))
+    original = path.read_bytes()
+    renamed = path.with_name('Internal Qualification Report.docx')
+    duplicate = path.with_name('Internal Qualification Report Copy.docx')
+    path.rename(renamed)
+    copyfile(renamed, duplicate)
+    other = path.with_name('Unrelated report.docx')
+    other.write_bytes(docx_bytes('DL-2026-05-002'))
+    changed = path.with_name('Edited report.docx')
+    changed_doc = Document(renamed)
+    changed_doc.add_paragraph('Unreviewed Word edit')
+    changed_doc.save(changed)
+
+    assert sync(client)['live']['status'] == 'blocked'
+    search = {'expected_revision': state['revision']}
+    request = {**search, 'sha256': sha256(original).hexdigest()}
+    assert client.get(LIVE + '/relink-candidates', params=search).status_code == 409
+    assert client.post(LIVE + '/relink', json={**request, 'file_name': renamed.name}).status_code == 409
+    duplicate = duplicate.rename(lab['root'] / duplicate.name)
+    candidates = ok(client.get(LIVE + '/relink-candidates', params=search))['candidates']
+    assert candidates == [{'file_name': renamed.name, 'revision': 'A', 'kind': 'renamed', 'sha256': request['sha256']}]
+    assert client.post(LIVE + '/restore', json={**search,
+                       'output_id': state['outputs'][-1]['output_id']}).status_code == 409
+    for invalid in (other.name, changed.name, '../' + renamed.name):
+        assert client.post(LIVE + '/relink', json={**request, 'file_name': invalid}).status_code in (409, 422)
+    assert sync(client)['revision'] == state['revision']
+    linked = ok(client.post(LIVE + '/relink', json={**request, 'file_name': renamed.name}))
+    latest = linked['outputs'][-1]
+    assert latest['output_id'] == state['outputs'][-1]['output_id']
+    assert latest['evidence'] == state['outputs'][-1]['evidence']
+    assert linked['live']['file_name'] == latest['file_name'] == renamed.name
+    assert linked['live']['versions'][-1]['sha256'] == state['live']['versions'][-1]['sha256']
+    assert not path.exists() and renamed.read_bytes() == duplicate.read_bytes() == original
+    assert sync(client)['live']['status'] == 'current'
+    opened = []
+    monkeypatch.setattr(LiveReportFiles, 'open_editable', lambda self, target: opened.append(target))
+    assert client.post(BASE+'/outputs/'+latest['output_id']+'/open').is_success
+    assert opened == [renamed]
+    ok(edit(client, linked, 'Edit after re-link'))
+    assert 'Edit after re-link' in Document(renamed)._element.xml
+    assert not path.exists() and duplicate.read_bytes() == original
+
+
+def test_relink_revalidates_original_and_selected_report(lab, monkeypatch):
+    from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
+    path, _ = official_report(lab)
+    path.write_bytes(docx_bytes())
+    client = lab['client']
+    state = sync(client)
+    renamed = path.with_name('Renamed report.docx')
+    path.rename(renamed)
+    data = renamed.read_bytes()
+    request = {'expected_revision': state['revision'], 'file_name': renamed.name, 'sha256': sha256(data).hexdigest()}
+    assert ok(client.get(LIVE + '/relink-candidates', params={'expected_revision': state['revision']}))['candidates']
+    renamed.write_bytes(docx_bytes('DL-2026-05-002'))
+    assert client.post(LIVE + '/relink', json=request).status_code == 409
+    renamed.write_bytes(data)
+    assert client.post(LIVE + '/relink', json={**request, 'expected_revision': state['revision']-1}).status_code == 409
+
+    save = ReportAuthoringRepository.save_with_file
+    def return_original(self, updated, expected_revision, verify):
+        def during_save():
+            path.write_bytes(data)
+            verify()
+        return save(self, updated, expected_revision, during_save)
+    monkeypatch.setattr(ReportAuthoringRepository, 'save_with_file', return_original)
+    assert client.post(LIVE + '/relink', json=request).status_code == 409
+    restored = sync(client)
+    assert restored['revision'] == state['revision']
+    assert restored['live']['file_name'] == path.name
+    assert path.read_bytes() == renamed.read_bytes() == data
+
+
+def test_relink_later_revision_requires_matching_chapter_eight_and_preserves_old_version(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = create(client)
+    original = folder / state['live']['file_name']
+    earlier = original.read_bytes()
+    renamed = original.with_name(original.name.replace('Rev_A', 'Rev_B'))
+    original.rename(renamed)
+    search = {'expected_revision': state['revision']}
+    url = LIVE + '/relink-candidates'
+    assert not ok(client.get(url, params=search))['candidates']  # Filename alone is insufficient.
+    revision_b = Document(renamed)
+    table = next(t for t in revision_b.tables if 'Revision Level' in t.cell(0, 0).text)
+    for cell, text in zip(table.add_row().cells, ('C', 'All', 'Revised purpose', '05/Dec/2026'), strict=True):
+        cell.text = text
+    revision_b.save(renamed)
+    assert not ok(client.get(url, params=search))['candidates']
+    table.cell(2, 0).text = 'B'
+    revision_b.add_paragraph('Revision B uses the updated connector.')
+    revision_b.save(renamed)
+    wrong_project = Document(renamed)
+    wrong_project.sections[0].header.paragraphs[0].text = 'DL-2026-05-002'
+    wrong_project.save(renamed.with_name('Different Project Report_Rev_B.docx'))
+    candidate, = ok(client.get(url, params=search))['candidates']
+    assert candidate['revision'] == 'B' and candidate['kind'] == 'revision'
+    request = {**search, 'file_name': renamed.name, 'sha256': candidate['sha256']}
+    refreshed = Document(renamed)
+    refreshed.add_paragraph('Saved after the candidate was listed.')
+    refreshed.save(renamed)
+    assert client.post(LIVE + '/relink', json=request).status_code == 409
+    candidate, = ok(client.get(url, params=search))['candidates']
+    new_bytes = renamed.read_bytes()
+    linked = ok(client.post(LIVE + '/relink', json={**request, 'sha256': candidate['sha256']}))
+    assert linked['live']['file_name'] == renamed.name
+    assert linked['outputs'][-1]['status'] == 'needs_review'
+    assert linked['outputs'][-1]['parent_output_id'] == state['outputs'][-1]['output_id']
+    assert client.get(linked['outputs'][-2]['download_url']).content == earlier
+    assert client.get(linked['outputs'][-1]['download_url']).content == new_bytes
+    assert client.post(LIVE + '/restore', json={'expected_revision': linked['revision'],
+                       'output_id': state['outputs'][-1]['output_id']}).status_code == 409
+    assert not original.exists() and renamed.read_bytes() == new_bytes
 
 
 def test_discovery_rechecks_project_file_before_binding(lab, monkeypatch):
