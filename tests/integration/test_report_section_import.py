@@ -27,11 +27,19 @@ def _initialize(source, template, output, report):
 
 def test_quick_standard_leaves_tester_pending_when_only_project_leader_is_known(tmp_path):
     template = _build_template(tmp_path / 'approved.docx')
+    original = Document(template)
+    roles = original.sections[0].first_page_header.tables[0].rows[1].cells
+    for cell, label in zip(roles[2:], ('Prepared By/Title', 'Approved By/Title'), strict=True):
+        cell.paragraphs[0].insert_paragraph_before(label)
+        cell.add_paragraph('Template example role')
+    original.save(template)
     report = replace(_report(), tested_by='', project_leader='Only the project leader')
     doc, _, _ = _initialize(template, template, tmp_path / 'current.docx', report)
     header = doc.sections[0].first_page_header.tables[0]
     assert header.cell(0, 3).text == '[To be confirmed]'
     assert report.project_leader not in header._element.xml
+    for cell in header.rows[1].cells[2:]:
+        assert cell.paragraphs[-1].text == '[To be confirmed]'
 
 
 def test_quick_history_prefers_project_facts_and_reuses_only_matching_gaps(tmp_path):

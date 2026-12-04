@@ -78,7 +78,7 @@ def update_headers(archive, template_archive, report, plan):
     headers = _Headers(archive)
     reference = _Headers(template_archive) if template_archive else None
     values = header_values(report)
-    if plan.similar:
+    if plan.initial:
         values.update(prepared_title='', approved_title='')
     edits = []
     identified = set()
