@@ -398,7 +398,7 @@ def get_current_customer_report(
 
 
 @router.post(
-    "/api/projects/{project_id}/report-workspace/current-customer-report"
+    "/api/projects/{project_id}/report-workspace/current-customer-report", dependencies=legacy_write
 )
 def generate_current_customer_report(
     project_id: str,

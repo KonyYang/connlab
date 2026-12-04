@@ -2,10 +2,12 @@
 from dataclasses import dataclass
 from pathlib import Path
 import re
+from zipfile import is_zipfile
 
 from backend.application.report_authoring.report_candidates import _eligible
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.infrastructure.files.report_delivery_receipt import safe_path
+from backend.infrastructure.files.report_submission_materials import is_lab_report, is_technical
 from backend.infrastructure.files.report_publication_gateway import _is_internal_report_name
 from backend.infrastructure.official_workspace_manifest import stable_folder_identity
 
@@ -51,11 +53,19 @@ class Location:
                 data = read(self.path(path.name))
                 number = inspect(path.name, data, 'original', self.number)
             except (OSError, ValueError):
-                if named or 'report' in path.stem.casefold():
+                if named:
                     uncertain.append(path.name)
+                elif 'report' in path.stem.casefold():
+                    # A supplier report can be a valid attachment. Keep unreadable candidates visible.
+                    try:
+                        checked = self.path(path.name)
+                        if not is_zipfile(checked) or is_lab_report(checked):
+                            uncertain.append(path.name)
+                    except (OSError, ValueError):
+                        uncertain.append(path.name)
                 continue
             if number.casefold() == self.number.casefold():
-                if re.search(r'(?:^|[ _-])(?:draft|working[ _-]?copy|temp)(?:$|[ _-])', path.stem, re.I):
+                if is_technical(path):
                     uncertain.append(path.name)
                 else:
                     found.append((path, data))

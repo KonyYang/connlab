@@ -58,14 +58,14 @@ class ReportAuthoringAssets:
                     pass  # Another open already staged this version.
         self._check_path(path)
         if path.read_bytes() != content:
-            raise ValueError('The Word preview copy changed. Use Download working copy to view the retained version.')
+            raise ValueError('The Word preview changed. Export a copy to view the retained version.')
         # Word keeps using the file after launch. Reopen the same read-only copy for this version.
         if path.stat().st_mode & stat.S_IWRITE:
             path.chmod(stat.S_IREAD)
         try:
             open_associated_file(str(path))
         except OSError as exc:
-            raise ValueError('Windows could not open the report. Check Microsoft Word or use Download working copy.') from exc
+            raise ValueError('Windows could not open the report. Check Microsoft Word or export a copy.') from exc
 
     @staticmethod
     def _check_path(path):

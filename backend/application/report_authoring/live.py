@@ -4,6 +4,7 @@ from hashlib import sha256
 from uuid import uuid4
 
 from backend.application.current_report_update_service import CurrentReportFileConflictError
+from backend.application.report_authoring.llcr_projection import changed_dataset_targets
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
 
 _FAILURES = (OSError, ValueError, CurrentReportFileConflictError)
@@ -76,7 +77,10 @@ class LiveReports:
                               'or move the retained content into an empty report location. Both versions remain available.')
         if candidates or uncertain:
             return 'choose', ('Check the existing project reports and select the correct file. '
-                              'No file has been replaced.' + (' Verify ' + ', '.join(uncertain) + '.' if uncertain else ''))
+                              'No file has been replaced.' + (' Check ' + ', '.join(uncertain) +
+                              '. Selecting a legacy file creates a formally named report and keeps the original. '
+                              'Keep older reports outside the approval folder before submission. '
+                              'If a file cannot be identified, verify it in Word or set it aside and retry.' if uncertain else ''))
         return 'new', ''
 
     def status(self, state):
@@ -146,6 +150,14 @@ class LiveReports:
         after = self.service.assets.path(state.project_id, artifact)
         context = self.service.project_context(state.project_id)
         evidence = self.compare(before, after, context['steps'])
+        changed = set(evidence.get('changed_measurements', []))
+        targets = [item['target'] for item in state.results if item['result_id'] in changed]
+        targets.extend(changed_dataset_targets(self.service, state, context, after, latest(state).sha256))
+        retired = evidence['matrix_invalidated_steps']
+        for target in targets:
+            step = {key: target[key] for key in ('group_label', 'step_token')}
+            if step not in retired:
+                retired.append(step)
         record = dict(output_id=artifact.source_id, artifact=asdict(artifact), base_source_id=state.base_source_id,
                       parent_output_id=old['output_id'], operation='external_edit', live_reason=reason,
                       status='needs_review', issues=old.get('issues', []), evidence=evidence)
@@ -197,15 +209,20 @@ class LiveReports:
             if not state.outputs or latest(state).sha256 == sha256(data).hexdigest():
                 self._attach(state, location, path, data)
 
-    def _new_path(self, state, location):
+    def _new_path(self, state, location, importing=None):
         found, uncertain = self._discover(location)
+        if importing and importing.file_name in uncertain:
+            original = location.path(importing.file_name)
+            if sha256(self.files.read(original)).hexdigest() != importing.sha256:
+                raise Conflict('The selected project report changed. Search again.')
+            uncertain.remove(importing.file_name)
         if found or uncertain:
-            raise Conflict('A project report already exists. Refresh and select it before creating another.')
+            raise Conflict('Other project reports need review. Select the current report or keep older files outside the approval folder and retry.')
         context = self.service.project_context(state.project_id)
         info = self.service.read_information(state.project_id, context)
         return location.path(self.filename(info.report))
 
-    def _publish(self, previous, updated, path, location, *, missing=False):
+    def _publish(self, previous, updated, path, location, *, missing=False, importing=None):
         self.require_write(previous)
         expected = latest(previous).sha256 if bound(previous) and not missing else None
         artifact = replace(latest(updated), file_name=path.name)
@@ -220,7 +237,7 @@ class LiveReports:
             current = self._location(previous)
             if current != location:
                 raise Conflict('Project folder changed. Refresh before saving.')
-            if not bound(previous) and self._new_path(previous, current) != path:
+            if not bound(previous) and self._new_path(previous, current, importing) != path:
                 raise Conflict('Project information changed. Review the report name again.')
             self.files.publish(path, data, expected, location.history)
 
@@ -255,20 +272,18 @@ class LiveReports:
                 return state
             if not confirm_replace:
                 raise Conflict('Confirm replacement of the current report. Its previous contents will be retained.')
-        elif selected is not None:
-            return self._attach(state, location, selected, data, source)
         else:
             # A manual picker can select the same existing file without supplying a path.
             found, uncertain = self._discover(location)
             matches = [(p, b) for p, b in found if b == data and p.name == source.file_name]
             if len(matches) == 1:
-                return self._attach(state, location, *matches, source)
-            path = self._new_path(state, location)
+                return self._attach(state, location, *matches[0], source)
+            path = self._new_path(state, location, source)
         artifact = self._artifact(state, path, data)
         record = self.service._base_record(state, context, source, artifact, [])
         record['live_reason'] = 'Replaced report' if bound(state) else 'Imported report'
         updated = replace(state, base_source_id=source.source_id, outputs=(*state.outputs, record))
-        return self._publish(state, updated, path, location)
+        return self._publish(state, updated, path, location, importing=source)
 
     def open(self, state):
         self.require_write(state)

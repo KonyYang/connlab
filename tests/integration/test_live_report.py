@@ -166,6 +166,32 @@ def test_ambiguous_existing_and_legacy_are_not_silently_replaced(lab):
     assert path.read_bytes() == other.read_bytes()
 
 
+def test_supplier_attachment_does_not_hide_creation_but_unreadable_report_needs_review(lab):
+    folder, _ = empty(lab)
+    Document().save(folder / 'Supplier report.docx')
+    client = lab['client']
+    assert sync(client)['live']['status'] == 'new'
+    (folder / 'Report.docx').write_bytes(b'interrupted')
+    assert sync(client)['live']['status'] == 'choose'
+
+
+def test_selecting_legacy_named_project_file_imports_without_binding_or_replacing_it(lab):
+    folder, _ = empty(lab)
+    original = folder / 'DL-2026-05-001 Internal Report_Draft.docx'
+    data = docx_bytes()
+    original.write_bytes(data)
+    client = lab['client']
+    state = sync(client)
+    assert state['live']['status'] == 'choose'
+    row = next(i for i in ok(client.get(BASE+'/report-candidates?scope=project'))['items']
+               if i['file_name'] == original.name)
+    source = ok(client.post(BASE+'/report-candidates/retain', json=dict(scope='project',
+                candidate_id=row['candidate_id'], expected_revision=state['revision'])))
+    state = ok(client.post(BASE+'/base', json=dict(source_id=source['source_id'],expected_revision=source['revision'])))
+    assert state['live']['file_name'].endswith('Report_Rev_A.docx')
+    assert (folder / state['live']['file_name']).read_bytes() == original.read_bytes() == data
+
+
 def test_legacy_migration_is_explicit_and_preserves_original(lab):
     folder, _ = empty(lab)
     client = lab['client']
@@ -240,10 +266,64 @@ def test_external_step_changes_retire_only_the_affected_matrix_evidence(lab):
     assert coverage['rows'][1]['applied_result_ids']
 
 
+def test_external_measurement_appendix_removal_retires_only_its_step(lab):
+    from tests.integration.test_report_batch_assembly_api import prepared_results
+    from tests.integration.test_report_delivery_api import apply_review_batch
+    client = lab['client']
+    folder, _ = empty(lab)
+    prepared_results(lab)
+    state = sync(client)
+    state = ok(client.post(LIVE+'/migrate', json=dict(expected_revision=state['revision'])))
+    state = apply_review_batch(lab, state, state['results'])
+    path = folder / state['live']['file_name']
+    doc = Document(path)
+    regions = doc.element.xpath('//w:sdt[starts-with(w:sdtPr/w:tag/@w:val,"connlab-report-result:")]')
+    regions[0].getparent().remove(regions[0])
+    doc.save(path)
+    sync(client)
+    coverage = ok(client.get(BASE+'/coverage'))
+    assert not coverage['complete']
+    assert sum(bool(row['applied_result_ids']) for row in coverage['rows']) == 1
+
+
+def test_external_llcr_summary_change_rechecks_appendix_a(lab, monkeypatch):
+    from tests.integration.test_report_batch_llcr_api import WordGateway, prepared_llcr_and_cr
+    gateway = WordGateway()
+    for name in ('inspect_llcr_adoption', 'synchronize_tracked_llcr_results', 'synchronize_llcr_results'):
+        monkeypatch.setattr(lab['writer'], name, getattr(gateway, name), raising=False)
+    client = lab['client']
+    folder, _ = empty(lab)
+    initial, dataset, _ = prepared_llcr_and_cr(lab, all_steps=True)
+    ok(client.post(BASE + '/working-copy/llcr', json={
+        'expected_revision': initial['revision'], 'dataset_revision_id': dataset.dataset_id,
+        'expected_sha256': initial['outputs'][-1]['artifact']['sha256']}))
+    state = sync(client)
+    state = ok(client.post(LIVE+'/migrate', json=dict(expected_revision=state['revision'])))
+    path = folder / state['live']['file_name']
+    doc = Document(path)
+    doc.add_paragraph('Unrelated note')
+    doc.save(path)
+    sync(client)
+    assert all(row['applied_result_ids'] for row in ok(client.get(BASE+'/coverage'))['rows'])
+    from backend.infrastructure.office.test_report_document_gateway import _appendix_a_region
+    _, table = _appendix_a_region(doc)
+    table.rows[-1].cells[2].text = 'Changed in Word'
+    doc.save(path)
+    sync(client)
+    coverage = ok(client.get(BASE+'/coverage'))
+    assert sum(bool(row['applied_result_ids']) for row in coverage['rows']) == 1
+
+
 def test_connected_report_rejects_parallel_legacy_generation(lab):
+    import pytest
+    from backend.api.project_customer_report_runner import ProjectCustomerReportRunner
     empty(lab)
     client = lab['client']
     create(client)
+    runner = ProjectCustomerReportRunner(session_factory=lab['factory'], settings=lab['settings'])
+    with pytest.raises(ValueError, match='Report Workbench'):
+        runner('P1', '', '', lab['settings'].data_dir, lambda stage: None)
+    assert client.post('/api/projects/P1/report-workspace/current-customer-report', json={}).status_code == 409
     response = client.post('/api/projects/P1/report-workspace/internal-report/generate',
                            json={'preview_token': 'obsolete', 'archive_and_regenerate': True})
     assert response.status_code == 409 and 'Report Workbench' in response.text

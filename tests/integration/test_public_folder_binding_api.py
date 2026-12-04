@@ -67,7 +67,7 @@ def test_browsing_does_not_relink_a_renamed_local_folder(tmp_path, monkeypatch):
             return sha256(rows).digest(), sha256(registered_manifest.read_bytes()).digest()
 
         launched = []
-        monkeypatch.setattr("backend.infrastructure.files.local_folder_open_gateway._windows_startfile",
+        monkeypatch.setattr("backend.infrastructure.files.local_folder_open_gateway.launch_shell_path",
                             lambda path: launched.append(Path(path)))
         initial = signatures()
         response = client.get(prefix + "/context", params={"browse_only": "true"})
@@ -101,7 +101,7 @@ def test_only_verified_approval_folder_can_be_opened_before_and_after_submission
         preview=lambda _: SimpleNamespace(status="complete", blockers=())))
     with fixture["prepared"](tmp_path) as (client, _, _, public):
         local = Path(fixture["create"](client)["official_project_folder_path"])
-        (local / "report.docx").write_bytes(b"local original")
+        (local / "measurements.csv").write_bytes(b"local original")
         opened = public / "Open" / "2026" / "DL-2026-09-002A Confirmed name"
         closed = public / "Closed" / "2026" / opened.name
         opened.mkdir()
@@ -140,7 +140,7 @@ def test_only_verified_approval_folder_can_be_opened_before_and_after_submission
         with GenerationJournal(tmp_path / "data" / "project_folder_generation").lock("P1"):
             assert client.post(browse + "open-closed", json={"path": str(local)}).json()["status"] == "opened"
         assert launched == [opened, closed]
-        assert (closed / "report.docx").read_bytes() == (local / "report.docx").read_bytes() == b"local original"
+        assert (closed / "measurements.csv").read_bytes() == (local / "measurements.csv").read_bytes() == b"local original"
         closed.rename(closed.with_name("moved aside"))
         assert not ctx()["public_closed_folder_available"]
         closed.mkdir()

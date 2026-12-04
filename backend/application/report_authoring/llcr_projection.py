@@ -143,6 +143,21 @@ def reconcile_dataset(service, state, context, path, source_sha):
     return result if prior or result['anchored'] else None
 
 
+def changed_dataset_targets(service, state, context, path, previous_sha):
+    """Recheck Appendix A against the adopted dataset, retaining links from the previous Word."""
+    applied = applied_dataset_evidence(state.outputs)
+    if not applied:
+        return []
+    dataset, _ = service.sections.current_llcr_dataset(state.project_id, context['matrix_id'])
+    if not dataset or dataset.dataset_id != applied['dataset_id']:
+        return []
+    checked = reconcile_dataset(service, state, context, path, previous_sha)
+    valid = set()
+    if checked and not checked.get('appendix_issues'):
+        valid = {row['result_id'] for row in checked['rows'] if not row['issues']}
+    return [item['target'] for item in coverage_results(dataset) if item['result_id'] not in valid]
+
+
 def coverage_adoption(state, dataset, applied, projected):
     """A subsequent write to a result row supersedes that row's prior dataset adoption."""
     evidence = applied_dataset_evidence(state.outputs)
