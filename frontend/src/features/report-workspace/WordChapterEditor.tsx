@@ -1,5 +1,6 @@
 import { isMethodTable, MethodTable, methodSources, type MethodCell } from './MethodTable';
-import { useEffect, useRef, useState } from 'react';
+import {clearPending,exportChanges,keepPending,readPending} from './pendingChapter';
+import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { saveSampleChapter, type ReportAuthoringState, type SampleChapter, type SamplePhotoDraft } from '../../api/reportAuthoring';
 import { SampleChapterFields } from './SampleChapterFields';
 import { saveWordChapter, type ChapterEdit, type ChapterPattern, type ScopeStep } from '../../api/reportChapters';
@@ -10,7 +11,8 @@ import { StepEvidenceDetail } from './StepReportEvidence';
 import { WordHeaderFields } from './WordHeaderFields';
 import { UiIcon } from '../../components/common/UiIcon';
 
-type Props = { projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
+export type ChapterHandle = {save:()=>Promise<ReportAuthoringState|undefined>};
+type Props = { saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean) => void;
   beginOperation?: () => (() => void) | null };
 const key = (step: ScopeStep) => JSON.stringify([step.group_id, step.row_id, step.step_token]);
@@ -23,20 +25,28 @@ function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boole
         line.map((value,j) => j === c ? e.target.value : value) : line))} />}</td>)}</tr>)}</tbody></table></div>;
 }
 
-function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange }: Props) {
+function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef }: Props) {
+  const output = state.outputs.at(-1);
+  const preparing = state.live?.status === 'preparing';
+  const [restored] = useState(() => {
+    const entry=preparing ? readPending(projectId) : undefined;
+    return entry && entry.output===output?.output_id && entry.chapter===chapter.id ? entry : undefined;
+  });
+  const [missingPhotos,setMissingPhotos]=useState(restored?.missingPhotos ?? []);
+  const [storageError,setStorageError]=useState(false);
   const choices = chapter.blocks;
   const singleBlock = choices.length === 1;
-  const [methodCells,setMethodCells] = useState<MethodCell[]>([]);
-  const [targetId, setTargetId] = useState(() => choices.find(block =>
+  const [methodCells,setMethodCells] = useState<MethodCell[]>(restored?.methodCells ?? []);
+  const [targetId, setTargetId] = useState(() => restored?.targetId || choices.find(block =>
     chapter.number === 5 && block.kind === 'table' && block.editable && isMethodTable(block))?.id || choices.find(b => b.editable)?.id || choices[0]?.id || '');
-  const [edits, setEdits] = useState<Record<string, ChapterEdit>>({});
-  const [photos, setPhotos] = useState<SamplePhotoDraft[]>([]);
-  const [review, setReview] = useState(false);
-  const [scope, setScope] = useState<ScopeStep[]>(chapter.review?.scope ?? []);
+  const [edits, setEdits] = useState<Record<string, ChapterEdit>>(restored?.edits ?? {});
+  const [photos, setPhotos] = useState<SamplePhotoDraft[]>(restored?.photos ?? []);
+  const [review, setReview] = useState(restored?.review ?? false);
+  const [scope, setScope] = useState<ScopeStep[]>(restored?.scope ?? chapter.review?.scope ?? []);
   const supportingSources = state.sources.filter(source => source.role !== 'layout_reference');
   const eligible = (ids: string[]) => ids.filter(id => supportingSources.some(source => source.source_id === id));
-  const [sourceIds, setSourceIds] = useState(() => eligible(chapter.review?.source_ids ?? []));
-  const [note, setNote] = useState(chapter.review?.note ?? '');
+  const [sourceIds, setSourceIds] = useState(() => eligible(restored?.sourceIds ?? chapter.review?.source_ids ?? []));
+  const [note, setNote] = useState(restored?.note ?? chapter.review?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -52,10 +62,18 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const active = useRef(true);
   const dirtyCallback = useRef(onDirtyChange);
   dirtyCallback.current = onDirtyChange;
-  const dirty = !!Object.keys(edits).length || photos.length > 0 || review;
-  useEffect(() => { dirtyCallback.current?.(dirty); }, [dirty]);
-  useEffect(() => { active.current = true; return () => { active.current = false; dirtyCallback.current?.(false); }; }, []);
-  const output = state.outputs.at(-1);
+  const dirty = !!Object.keys(edits).length || photos.length > 0 || review || missingPhotos.length > 0;
+  useLayoutEffect(() => { dirtyCallback.current?.(dirty); }, [dirty]);
+  useLayoutEffect(() => {
+    if (!preparing || !output) return;
+    try {
+      if (dirty) keepPending(projectId,{output:output.output_id,chapter:chapter.id,title:chapter.title,targetId,
+        edits,methodCells,photos,missingPhotos,review,scope,sourceIds,note});
+      else if (readPending(projectId)?.chapter===chapter.id) clearPending(projectId,output.output_id);
+      setStorageError(false);
+    } catch { setStorageError(true); }
+  },[preparing,output,projectId,chapter.id,chapter.title,targetId,dirty,edits,methodCells,photos,missingPhotos,review,scope,sourceIds,note]);
+  useLayoutEffect(() => { active.current = true; return () => { active.current = false; dirtyCallback.current?.(false); }; }, []);
   const isHeader = chapter.number === 0;
   const isSample = chapter.number === 3;
   const earlierCustomerCopy = isHeader && !!state.customer_outputs?.length &&
@@ -89,8 +107,13 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       }
     } else edit(target.id, {text:pattern.text, pattern_id:pattern.id});
   }
+  useImperativeHandle(saveRef,()=>({save}));
   async function save() {
     if (!output || disabled || busy) return;
+    if (missingPhotos.length) {setError('Check the missing photos before continuing.');return;}
+    if (review && (!scope.length || pendingFields.length)) {
+      setError('Select the evidence scope and complete the remaining fields before saving.');return;
+    }
     const release = beginOperation ? beginOperation() : () => undefined;
     if (!release) return;
     setBusy(true); setError('');
@@ -101,7 +124,9 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
         : await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
             review ? {scope, source_ids:eligible(sourceIds), note} : undefined, ...(sources.length ? [sources] : []));
       if (active.current) {
+        if (preparing) clearPending(projectId,output.output_id);
         setEdits({}); setMethodCells([]); setPhotos([]); setReview(false); dirtyCallback.current?.(false); setNotice(isHeader ? '' : 'Chapter saved.'); onChanged(updated);
+        return updated;
       }
     } catch (reason) { if (active.current) setError(reason instanceof Error ? reason.message : 'Unable to save this chapter.'); }
     finally { release(); if (active.current) setBusy(false); }
@@ -124,14 +149,13 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     })) ?? null, layout:currentTable?.layout ?? null };
   function exportEdits() {
     const values = {chapter:chapter.title,changes:Object.values(edits),methodCells,photos,review,scope,sourceIds,note};
-    const file = new Blob([JSON.stringify(values,(_key,value) => value instanceof File ? value.name : value,2)],{type:'text/plain;charset=utf-8'});
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(file);
-    link.download = 'Unsaved chapter changes.txt';
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(link.href),1000);
+    exportChanges(values);
   }
   return <section className="report-word-chapter" aria-label={chapter.title + ' content'}>
+    {storageError && <p role="alert">This browser cannot retain edits. Keep changes before leaving.</p>}
+    {preparing && photos.some(item=>item.photo instanceof File) && <p>Keep changes before leaving. Local photo files cannot be restored by the browser.</p>}
+    {!!missingPhotos.length && <p role="alert">Reselect these local photos and check their captions: {missingPhotos.join(', ')}.{' '}
+      <button type="button" onClick={()=>{setMissingPhotos([]);setError('');}}>Continue with the current photo selection</button></p>}
     {pendingFields.length > 0 && <p role="status">Fields to complete · {pendingFields.join(', ')}</p>}
     {chapter.plan_changed && <p role="alert">The Matrix changed after this Purpose was written. Review its scope.</p>}
     {chapter.review?.status === 'stale' && <p role="alert">Referenced test evidence changed. Review the conclusion and its scope.</p>}
@@ -215,12 +239,12 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       </>}
       {(choices.some(b => b.editable) || chapter.number === 2 || chapter.sample_photos?.some(item => item.editable)) && <div className="report-chapter-actions">
         {dirty && <button type="button" className="report-editor-link" onClick={() => {
-          setEdits({}); setMethodCells([]); setPhotos([]); setReview(false); setScope(chapter.review?.scope ?? []);
+          setEdits({}); setMethodCells([]); setPhotos([]); setMissingPhotos([]); setReview(false); setScope(chapter.review?.scope ?? []);
           setSourceIds(eligible(chapter.review?.source_ids ?? [])); setNote(chapter.review?.note ?? '');
           setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
         }}>Discard edits</button>}
-        <button type="button" className="ui-primary-action" disabled={!dirty || (review && (scope.length === 0 || pendingFields.length > 0))}
-          onClick={() => void save()}>{isHeader ? 'Save header' : 'Save chapter'}</button>
+        {!saveRef && <button type="button" className="ui-primary-action" disabled={!dirty || (review && (scope.length === 0 || pendingFields.length > 0))}
+          onClick={() => void save()}>{isHeader ? 'Save header' : 'Save chapter'}</button>}
       </div>}
     </fieldset>
     {notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}

@@ -192,3 +192,32 @@
   padding: 0;
   accent-color: var(--color-primary);
 }
+
+.report-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 0;
+  margin-top: 14px;
+  background: var(--color-surface, #fff);
+  border-top: 1px solid var(--color-border, #cad5e3);
+}
+.report-save-bar > span { margin-inline-end: auto; font-size: .88rem; color: var(--color-text-muted, #475569); }
+.report-live-editor :is(textarea,input,select,button) { scroll-margin-bottom: 100px; }
+@media (max-width: 560px) {
+  .report-save-bar > span:not(:empty) { flex-basis: 100%; }
+  .report-live-editor :is(textarea,input,select,button) { scroll-margin-bottom: 145px; }
+}
+.report-import { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.report-import fieldset { display: grid; gap: 10px; padding: 12px; min-width: 0; border: 1px solid var(--color-border); }
+.report-import input[type=file] { display:block; max-width:100%; margin-top:6px; }
+.report-import details button { display: block; text-align: start; overflow-wrap: anywhere; }
+.report-import p { margin: 0; }
+.report-project-details { margin-block: 10px; }
+.report-project-details > summary { color: var(--color-primary-strong); cursor:pointer; }
+.report-editor-file-actions .report-file-options:first-child > div { inset-inline: 0 auto; }

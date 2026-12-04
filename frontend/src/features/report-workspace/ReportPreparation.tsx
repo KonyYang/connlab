@@ -30,17 +30,18 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
 }) {
   const { request, preview, trigger, chapter } = preparation.review!;
   const updating = request.mode === 'update';
+  const importing = request.mode === 'import';
   const focus = chapter && 'matrix:' + chapter;
   const groups = [...preview.changes].sort((a,b) => Number(b.id === focus) - Number(a.id === focus));
   const results = (id:string) => id.startsWith('matrix:') && !['matrix:4','matrix:5'].includes(id);
   const [selected,setSelected] = useState(() => new Set(groups.flatMap(group =>
-    fields(group).filter(field => field.default && !group.id.startsWith('reuse.') && (!focus || group.id === focus)).map(field => field.id))));
+    fields(group).filter(field => !importing && field.default && !group.id.startsWith('reuse.') && (!focus || group.id === focus)).map(field => field.id))));
   const [reviewed,setReviewed] = useState(false);
   const confirming = updating && selected.size === 0 && preparation.suggestUpdate;
   const chosen = groups.flatMap(fields).filter(item => selected.has(item.id));
   const required = new Set(chosen.flatMap(item => item.requires ?? []));
   const missing = [...required].filter(id => !selected.has(id));
-  const affectsResults = updating && groups.some(group => results(group.id) && fields(group).some(item => selected.has(item.id)));
+  const affectsResults = (updating || importing) && groups.some(group => results(group.id) && fields(group).some(item => selected.has(item.id)));
   function toggle(ids:string[],checked:boolean) {
     setReviewed(false);
     setSelected(previous => {
@@ -79,7 +80,7 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
             {group.fields.map(row)}
           </section>;
   }
-  return <ReportDialog title={updating ? 'Update project information' : 'Review report'}
+  return <ReportDialog title={updating ? 'Update project information' : importing ? 'Import report content' : 'Review replacement'}
     focusHeading busy={busy} onClose={preparation.cancel} returnFocusTarget={trigger}>
     <div className="report-change-review">
       <strong>{preview.source_name}</strong>
@@ -90,12 +91,12 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
         ? 'Chapter ' + chapter + ' is shown first.' : 'No proposed Matrix changes for Chapter ' + chapter + '.'}
         {' '}Review the other chapters too. Applying records the review for the whole report.</p>}
       {preview.changes.length > 0 ? <>
-        <p>{updating ? 'Select changes to apply to the project report. Unchecked fields keep their Word values.'
+        <p>{importing ? 'Only checked content will change. Review names, dates and references before applying.' : updating ? 'Select changes to apply to the project report. Unchecked fields keep their Word values.'
           : 'Select the changes to include in the project report.'}</p>
         <div className="report-change-head" aria-hidden="true"><strong>Apply</strong><strong>Current</strong><strong>Proposed</strong></div>
         {updating ? groups.map(groupRows) : <ReportPreviewSections changes={groups} render={groupRows}
-          selected={selected} choose={toggle} disabled={busy} />}
-      </> : updating && <p>No project changes to apply.</p>}
+          selected={selected} choose={toggle} disabled={busy} importing={importing} />}
+      </> : (updating || importing) && <p>{importing?'No supported differences to import.':'No project changes to apply.'}</p>}
     </div>
     <div className="report-change-footer">
       {missing.length > 0 && <p role="alert">Also select the affected Chapter 6 changes or keep the current method. {missing.map(id =>
@@ -110,9 +111,9 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
           reload();
         }}>Reload report</button>}
         <button type="button" disabled={busy} onClick={preparation.cancel}>Cancel</button>
-        <button type="button" className="primary-action" disabled={busy || !!missing.length || (affectsResults && !reviewed) || (updating && selected.size === 0 && !confirming)}
+        <button type="button" className="primary-action" disabled={busy || !!missing.length || (affectsResults && !reviewed) || ((updating || importing) && selected.size === 0 && !confirming)}
           onClick={() => void preparation.apply(chosen.map(change => change.id))}>
-          {busy ? 'Preparing…' : confirming ? 'Confirm review and keep Word values' : updating ? 'Apply selected changes' : 'Create report'}
+          {busy ? 'Preparing…' : confirming ? 'Confirm review and keep Word values' : updating ? 'Apply selected changes' : importing ? 'Apply selected content' : 'Replace report'}
         </button>
       </div>
     </div>

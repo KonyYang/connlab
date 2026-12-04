@@ -15,7 +15,8 @@ import { ReportPhotoSlots } from "./ReportPhotoSlots";
 import { ReportCustomerCopy } from "./ReportCustomerCopy";
 import { CustomerReportDownload } from "./CustomerReportDownload";
 import { getReportChapters, type ReportChapter } from "../../api/reportChapters";
-import { WordChapterEditor } from "./WordChapterEditor";
+import {readPending,clearPending,exportChanges} from "./pendingChapter";
+import { WordChapterEditor, type ChapterHandle } from "./WordChapterEditor";
 import { ReportGroupSteps } from "./ReportGroupSteps";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
 import { StepForceImport } from "./StepForceImport";
@@ -74,6 +75,8 @@ function ReportActionMenu({ label, trigger, children }: { label: string; trigger
 type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
+  importActions?:ReactNode; toolEdited?:boolean;
+  onPrepareAction?:(action:'preview'|'create'|'open',current:ReportAuthoringState)=>void;
   fileActions: ReactNode; onOpenWorkingCopy: () => void; leaveTool:()=>boolean; step?: StepLink | null;
   navigationBusy?:boolean;
   onDirtyChange: (dirty: boolean) => void;
@@ -85,12 +88,17 @@ type Props = {
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, newlyCreated }: Props) {
   const output = state.outputs[state.outputs.length - 1];
+  const preparing = state.live?.status==='preparing';
+  const saveRef = useRef<ChapterHandle>(null);
+  const [pending,setPending]=useState(()=>readPending(projectId));
+  const stale = pending && pending.output !== output.output_id ? pending : undefined;
   const origin = [...state.outputs].reverse().find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
   const [selection, setSelection] = useState<string>(() => {
+    if (pending?.output===output.output_id) return pending.chapter;
     if (newlyCreated) return "";
     try { return runtimeLocalStorage.getItem(storageKey) || ""; } catch { return ""; }
   });
@@ -130,8 +138,20 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     if (value) setSavedHeaderOutput(undefined);
     onDirtyChange(value);
   }, [onDirtyChange]);
-  function choose(value: string) {
-    if (dirty || !leaveTool()) return;
+  const canNavigate = !navigationBusy && (!dirty || (preparing && !disabled));
+  async function flush() {
+    if (!dirty) return state;
+    const saved=await saveRef.current?.save();
+    if (saved) setPending(undefined);
+    return saved;
+  }
+  async function prepare(action:'preview'|'create'|'open') {
+    if (action==='open' && !window.confirm('Create the project report and open it in Word?')) return;
+    const current=await flush();
+    if (current) onPrepareAction?.(action,current);
+  }
+  async function choose(value: string) {
+    if (!canNavigate || !leaveTool() || (dirty && !await flush())) return;
     setCustomer(false);
     setSavedHeaderOutput(undefined);
     setLocateResult(undefined);
@@ -144,7 +164,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const [locateResult,setLocateResult] = useState<{id:string}>();
   const toolProps = { ...props, disabled: disabled || dirty };
   function sectionButton(id: string, name: string, number?: string) {
-    return <button key={id} type="button" disabled={navigationBusy || dirty} className={number ? "report-numbered-chapter" : undefined}
+    return <button key={id} type="button" disabled={!canNavigate} className={number ? "report-numbered-chapter" : undefined}
       aria-current={activeId === id ? "true" : undefined} onClick={() => choose(id)}>
       {number && <span className="report-chapter-number">{number}</span>}<span>{name}</span>
     </button>;
@@ -188,9 +208,10 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     if (resultId) setLocateResult({id:resultId});
   }
   function chapterContent(item: ReportChapter) {
-    const editor = <WordChapterEditor key={item.id} {...props} chapter={item} onDirtyChange={updateDirty}
+    const editor = <WordChapterEditor key={item.id} {...props} disabled={disabled || !!stale} saveRef={saveRef} chapter={item} onDirtyChange={updateDirty}
       onChanged={updated => {
-        if (item.number === 0) setSavedHeaderOutput(updated.outputs.at(-1)?.output_id);
+        setPending(undefined);
+        if (!preparing && item.number === 0) setSavedHeaderOutput(updated.outputs.at(-1)?.output_id);
         onChanged(updated);
       }} />;
     const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"], 7: ["equipment"] };
@@ -223,32 +244,42 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const reviewDelivery = () => {if (leaveTool()) setCustomer(true);};
   const reviewAction = <button type="button" disabled={disabled || dirty}
     onClick={reviewDelivery}>Prepare delivery…</button>;
+  const chapterReady=outline?.output===output.output_id && !outline.error;
   return <section className="report-editor" aria-label="Internal report editor">
     <header className="report-editor-file">
       <div className="report-editor-filename">
-        <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={disabled || dirty}
-          aria-label="Open report in Word" title="Edit the project report in Word" onClick={onOpenWorkingCopy}>
+        <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={disabled || !!stale || !!toolEdited || (preparing ? state.live?.can_create===false || !chapterReady : dirty)}
+          aria-label={preparing?'Create and open in Word':'Open report in Word'} title={preparing?'Create and open in Word':'Edit the project report in Word'}
+          onClick={preparing?()=>void prepare('open'):onOpenWorkingCopy}>
           <UiIcon name="file" />
         </button>
-        <div><small>Internal report</small><strong>{state.live?.file_name || output.file_name}</strong>{dirty && <small>Unsaved changes</small>}</div>
+        <div><small>Internal report{preparing && " · Not created yet"}</small><strong>{state.live?.file_name || output.file_name}</strong></div>
       </div>
-      <CustomerReportDownload key={output.output_id} live={state.live} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
+      {preparing ? <div className="report-editor-file-actions">
+        <ReportActionMenu label="Import report" trigger={<>Import report <UiIcon name="chevron-down" /></>}>{importActions}</ReportActionMenu>
+        <ReportActionMenu label="Report file actions" trigger="•••">{fileActions}</ReportActionMenu>
+      </div> : <CustomerReportDownload key={output.output_id} live={state.live} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
         onReviewInProject={customer ? undefined : () => setCustomer(true)}
         source={output.artifact ? {kind:'working',project:projectId,name:state.live?.file_name || output.file_name, identity:{expected_revision:state.revision,
           output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
         renderActions={(generate) => <div className="report-editor-file-actions">
+          <ReportActionMenu label="Import report" trigger={<>Import report <UiIcon name="chevron-down" /></>}>{importActions}</ReportActionMenu>
           <ReportActionMenu label="Report delivery" trigger={<>Report delivery <UiIcon name="chevron-down" /></>}>
             {generate}{reviewAction}
           </ReportActionMenu>
           <ReportActionMenu label="Report file actions" trigger="•••">
             {fileActions}
           </ReportActionMenu>
-        </div>}/>
+        </div>}/> }
     </header>
+    {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Export them before continuing. Local photo files must be reselected.
+      <button onClick={()=>exportChanges(stale)}>Export earlier edits</button>
+      <button onClick={()=>{if(window.confirm('Discard these earlier edits?')){clearPending(projectId,stale.output);setPending(undefined);}}}>Discard earlier edits…</button>
+    </div>}
     {projectInformationAction}
     {!customer && chapters.length > 0 && <ReportProgress state={state} info={information} chapters={chapters}
-      disabled={disabled || dirty || interruptedSave} choose={choose} delivery={reviewDelivery} />}
+      disabled={disabled || !canNavigate || interruptedSave} choose={choose} delivery={preparing?undefined:reviewDelivery} />}
     {output.issues.length > 0 && <details className="report-editor-notes"><summary>Review notes ({output.issues.length})</summary>
       <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
     {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => {if (leaveTool()) setCustomer(false);}}>Back to report content</button>
@@ -265,7 +296,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           </nav>
           {deliveryHistory}
         </aside>
-        <label className="report-editor-picker">Report section<select aria-label="Report section" value={activeId} disabled={navigationBusy || dirty} onChange={e => choose(e.target.value)}>
+        <label className="report-editor-picker">Report section<select aria-label="Report section" value={activeId} disabled={!canNavigate} onChange={e => choose(e.target.value)}>
           <optgroup label="Report content">{options.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
           <optgroup label="More tools">{moreTools.map(id => <option key={id} value={id}>{sections[id]}</option>)}</optgroup>
         </select></label>
@@ -283,5 +314,13 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           </>}
         </section>
       </div>}
+    {!customer && (preparing || chapter) && <footer className="report-save-bar">
+      <span>{dirty ? 'Unsaved changes' : preparing ? 'Create the Word file in the project folder.' : ''}</span>
+      {preparing && dirty && <button type="button" className="report-editor-link" disabled={disabled} onClick={()=>void flush()}>Keep changes</button>}
+      {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady}
+        onClick={()=>void prepare('preview')}>Preview</button>}
+      <button type="button" className="ui-primary-action" disabled={disabled || !!stale || (preparing ? !!toolEdited || !chapterReady || state.live?.can_create===false : !dirty)}
+        onClick={()=>void (preparing ? prepare('create') : flush())}>{preparing ? 'Create report' : 'Save report'}</button>
+    </footer>}
   </section>;
 }

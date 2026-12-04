@@ -32,7 +32,7 @@ function StepProgress({state}: {state:ReportAuthoringState}) {
 
 export function ReportProgress({state,info,chapters,disabled,choose,delivery}: {
   state:ReportAuthoringState;info?:ReportProjectInformation;chapters:ReportChapter[];disabled:boolean;
-  choose:(id:string) => void;delivery:() => void;
+  choose:(id:string) => void;delivery?:() => void;
 }) {
   const [open,setOpen] = useState(false);
   const matrix = info?.matrix_ready ?? !!state.context.matrix_id;
@@ -66,9 +66,9 @@ export function ReportProgress({state,info,chapters,disabled,choose,delivery}: {
           <span>{pending > 0 && <strong>{pending} pending {pending === 1 ? 'field' : 'fields'} · </strong>}{description}</span>
         </div>;
       })}
-      <div><button type="button" className="report-editor-link" disabled={disabled} onClick={delivery}>Delivery checks</button>
+      {delivery && <div><button type="button" className="report-editor-link" disabled={disabled} onClick={delivery}>Delivery checks</button>
         <span>Review chapter differences and select the scope before completing delivery.</span>
-      </div>
+      </div>}
     </>}
   </details>;
 }

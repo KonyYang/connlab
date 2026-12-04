@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { openReportTemplate, type ReportAuthoringState, type ReportCandidate, type ReportProjectInformation } from '../../api/reportAuthoring';
+import { openReportTemplate, type ReportAuthoringState, type ReportProjectInformation } from '../../api/reportAuthoring';
 import { boundResourceUrl } from '../../api/runtime';
 import { UiIcon } from '../../components/common/UiIcon';
-import { ReportInformationError } from './ReportPreparation';
-import type { StartOptions, useReportPreparation } from './useReportPreparation';
+import type { useReportPreparation } from './useReportPreparation';
 import { ReportCandidates } from './ReportCandidates';
 import './reportStart.css';
 
@@ -52,93 +51,28 @@ function ProjectSummary({info,number,disabled,open}: {
   </section>;
 }
 
-const modes = [['standard','Standard template','file'],['similar','Similar report','copy'],['existing','Existing project report','folder']] as const;
+export function ProjectDetails({info,number,disabled,open}:Parameters<typeof ProjectSummary>[0]) {
+  return <details className="report-project-details report-start"><summary>Project information and template</summary>
+    <ProjectSummary info={info} number={number} disabled={disabled} open={open}/>
+    <TemplateLine info={info} disabled={disabled}/>
+  </details>;
+}
 
-export function ReportStart({state,preparation,disabled,chooseExisting,adoptPrevious,openBasic}: {
+export function ReportStart({state,preparation,disabled,chooseExisting,adoptPrevious,begin}: {
   state:ReportAuthoringState;preparation:ReturnType<typeof useReportPreparation>;disabled:boolean;
-  chooseExisting:()=>void;adoptPrevious:()=>void;openBasic?:()=>void;
+  chooseExisting:()=>void;adoptPrevious:()=>void;begin:()=>void;
 }) {
-  const choose = state.live?.status === 'choose' || state.live?.status === 'legacy';
-  const [mode,setMode] = useState('standard');
-  const [candidate,setCandidate] = useState<ReportCandidate>();
-  const [file,setFile] = useState<File>();
-  const [sourceId,setSourceId] = useState('');
-  const references = state.sources.filter(item => item.role === 'layout_reference');
-  const retainedId = references.some(item => item.source_id === sourceId) ? sourceId : '';
-  const info = preparation.information;
-  const dl = state.context.dl_number;
-  const existing = choose || mode === 'existing';
-  const similar = mode === 'similar';
-  const locked = disabled || !dl;
-  const canPreview = !!info?.template_name && !info.template_error && (!similar || !!candidate || !!file || !!retainedId);
-
-  function start(options:StartOptions) {
-    if (!similar) void preparation.preview({mode:'standard'},undefined,options);
-    else if (candidate) void preparation.preview({mode:'library',candidate_id:candidate.candidate_id,onRetained:id => {
-      setSourceId(id);setCandidate(undefined);
-    }},undefined,options);
-    else if (file) void preparation.preview({mode:'upload',file,onRetained:id => {
-      setSourceId(id);
-      setFile(undefined);
-    }},undefined,options);
-    else if (retainedId) void preparation.preview({mode:'similar',source_id:retainedId},undefined,options);
-  }
-
+  const prior=state.live?.legacy_source;
   return <div className="report-start">
-    <h2>{existing ? 'Continue an existing report' : 'Create internal report'}</h2>
-    {!choose && <div className="report-start-modes" role="group" aria-label="Start from">
-      {modes.map(([id,label,icon]) => <button key={id} type="button" aria-pressed={mode === id}
-        disabled={disabled} onClick={() => {if (mode !== id) {setMode(id);setFile(undefined);}}}>
-        {mode === id ? <span aria-hidden="true">✓</span> : <UiIcon name={icon} />}{label}
-      </button>)}
-    </div>}
-    {state.live?.legacy_source && <p>Previous project file · {state.live.legacy_source.file_name}{' '}
-      {existing ? <button type="button" className="ui-secondary-action" disabled={locked} onClick={adoptPrevious}>Use previous project file</button>
-        : <button type="button" className="report-editor-link" disabled={disabled} onClick={() => setMode('existing')}>Review existing report</button>}</p>}
-    {(!dl || existing) && <p id="report-entry-expected-ltr" className={dl ? undefined : 'report-workspace-blocker'}>
-      {dl ? 'Expected project LTR: ' + dl : 'Register this project’s LTR number before selecting a report.'}
+    {prior && <p>Previous project file · {prior.file_name}{' '}
+      <button type="button" className="ui-secondary-action" disabled={disabled} onClick={adoptPrevious}>Use previous project file</button>{' '}
+      <button type="button" className="report-editor-link" disabled={disabled} onClick={begin}>Use standard template</button>
     </p>}
-    {existing && <>
-      <ReportCandidates projectId={state.project_id} scope="project"  disabled={locked}
-        select={item => void preparation.continueCandidate(item.candidate_id)} />
-      <button type="button" className="ui-secondary-action" aria-describedby="report-entry-expected-ltr"
-        disabled={locked} onClick={chooseExisting}>Choose a local Word report…</button>
-    </>}
-    {!existing && <>
-      {similar && <section>
-        {candidate ? <div className="report-candidate">
-          <div><strong>{candidate.file_name}</strong><small>{candidate.relative_path}</small></div>
-          <button type="button" className="report-editor-link" disabled={disabled} onClick={() => setCandidate(undefined)}>Change reference</button>
-        </div> : <>
-        <ReportCandidates projectId={state.project_id} scope="library" disabled={locked}
-          select={item => {setCandidate(item);setFile(undefined);setSourceId('');}} />
-        <div className="report-start-controls">
-        {!!references.length && <label>Reference
-          <select value={retainedId} disabled={locked} onChange={event => {setSourceId(event.target.value);setFile(undefined);}}>
-            <option value="">Choose a Word file…</option>
-            {references.map(source => <option key={source.source_id} value={source.source_id}>
-              {source.file_name} · {source.created_at.slice(0,16).replace('T',' ')} · {source.source_id.slice(-6)}
-            </option>)}
-          </select>
-        </label>}
-        {!retainedId && <input type="file" accept=".docx" aria-label="Similar Word report" disabled={locked}
-          onChange={event => setFile(event.target.files?.[0])} />}
-        </div></>}
-        <p>Preview retains the file as a reference. Select the content to reuse in the approved template.</p>
-      </section>}
-      <ReportInformationError preparation={preparation} />
-      {!info && !preparation.readError && <p role="status">Loading project information…</p>}
-      {info && <>
-        <TemplateLine info={info} disabled={disabled} />
-        <ProjectSummary info={info} number={dl} disabled={disabled} open={openBasic} />
-      </>}
-      <footer className="report-start-footer">
-        <span>The report will be saved in the project folder.</span>
-        <button type="button" className="ui-secondary-action" disabled={locked || !canPreview}
-          onClick={() => start({create:false})}>Preview</button>
-        {!similar && <button type="button" className="ui-primary-action" disabled={locked || !canPreview}
-          onClick={() => start({create:true})}>Create report</button>}
-      </footer>
-    </>}
+    <h2>Existing project report</h2>
+    <p id="expected-ltr">{state.context.dl_number ? 'Expected project LTR: '+state.context.dl_number : 'Register this project’s LTR number before selecting a report.'}</p>
+    <ReportCandidates projectId={state.project_id} scope="project" disabled={disabled}
+      select={item=>void preparation.continueCandidate(item.candidate_id)}/>
+    <button type="button" className="ui-secondary-action" disabled={disabled || !state.context.dl_number}
+      aria-describedby="expected-ltr" onClick={chooseExisting}>Choose a local Word report…</button>
   </div>;
 }

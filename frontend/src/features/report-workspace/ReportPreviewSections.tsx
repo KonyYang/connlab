@@ -26,9 +26,9 @@ function grouped<T>(items:ReportChange[], key:(change:ReportChange) => T) {
   return [...groups];
 }
 
-export function ReportPreviewSections({changes,render,selected,choose,disabled}: {
+export function ReportPreviewSections({changes,render,selected,choose,disabled,importing}: {
   changes:ReportChange[]; render:(change:ReportChange) => ReactNode; selected:Set<string>;
-  choose:(ids:string[],checked:boolean) => void; disabled:boolean;
+  choose:(ids:string[],checked:boolean) => void; disabled:boolean; importing?:boolean;
 }) {
   function select(label:string,items:ReportChange[]) {
     const ids = items.flatMap(preparationFields).map(field => field.id);
@@ -45,7 +45,7 @@ export function ReportPreviewSections({changes,render,selected,choose,disabled}:
       {number === 5 && items.some(item => item.id.startsWith('reuse.method.')) &&
         <p>Review each historical method before reuse. Conditions and requirements come from the current Matrix.</p>}
       {grouped(items,item => item.id.startsWith('reuse.')).map(([historical,source]) => <section key={String(historical)}>
-        {select(historical ? 'Reuse historical content' : 'Use project values',source)}
+        {select(importing ? 'Select fields' : historical ? 'Reuse historical content' : 'Use project values',source)}
         {grouped(source,item => item.id.match(/^sample\.(\d+)\./)?.[1] ?? '').map(([sample,rows]) =>
           <div key={sample}>{sample && <h4>Sample {sample}</h4>}{rows.map(render)}</div>)}
       </section>)}
