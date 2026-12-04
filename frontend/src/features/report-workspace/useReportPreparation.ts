@@ -1,7 +1,7 @@
 import type {ImportSource,ImportMode} from './ReportImport';
 import { useEffect, useRef, useState } from 'react';
 import {
-  applyReportPreparation, getReportAuthoring, retainReportCandidate, selectReportBase, getReportProjectInformation, previewReportPreparation, uploadReportSource,
+  applyReportPreparation, getReportAuthoring, pickReportSource, retainReportCandidate, selectReportBase, getReportProjectInformation, previewReportPreparation, uploadReportSource,
   type ReportAuthoringState, type ReportPreparationRequest, type ReportPreparationPreview, type ReportProjectInformation,
 } from '../../api/reportAuthoring';
 
@@ -93,23 +93,41 @@ export function useReportPreparation(
     } finally {release();}
   }
 
-  async function commit(request:ReportPreparationRequest, result:ReportPreparationPreview, selected:string[], token:object|null) {
+  function acceptPreparation(next:ReportAuthoringState,mode:ReportPreparationRequest['mode']) {
+    if (mode==='standard' || mode==='similar') setCreatedOutput(next.outputs.at(-1)?.output_id);
+    changed(next);
+    setAttempt(n=>n+1);
+    setReview(undefined);
+    closeImport();
+  }
+
+  async function initializeHistorical() {
+    if (disabled || !available || !state || !outputId) return;
+    const release=begin();
+    if (!release) return;
+    const token=owner.current;
+    reportError(null);
     try {
-      const next = await applyReportPreparation(projectId, {
-        ...request, preview_sha256:result.preview_sha256, selected,
-        ...((request.mode==='standard' || request.mode==='similar') && request.output_id ? {confirm_replace:true} : {}),
+      const picked=await pickReportSource(projectId,state.revision);
+      if (owner.current!==token || !picked) return;
+      const source=picked.state.sources.find(item=>item.source_id===picked.source_id && item.role==='layout_reference');
+      if (!source || picked.state.project_id!==projectId || picked.state.outputs.at(-1)?.output_id!==outputId) {
+        throw new Error('The report changed during selection. Reload and choose the file again.');
+      }
+      // Retaining a source can advance the revision even if replacement is declined.
+      changed(picked.state);
+      if (picked.requires_confirmation && !window.confirm(
+        'Initialize from '+source.file_name+'? This replaces the current report and keeps the previous version in history.'
+      )) return;
+      const next=await applyReportPreparation(projectId,{
+        mode:'similar',output_id:outputId,source_id:picked.source_id,expected_revision:picked.state.revision,
+        preview_sha256:picked.preview.preview_sha256,selected:picked.selected,initialize:true,
+        confirm_replace:picked.requires_confirmation,
       });
-      if (owner.current !== token) return;
-      if (request.mode === 'standard' || request.mode === 'similar') setCreatedOutput(next.outputs.at(-1)?.output_id);
-      changed(next);
-      setAttempt(n => n + 1);
-      setReview(undefined);
-      closeImport();
-      return true;
+      if (owner.current===token) acceptPreparation(next,'similar');
     } catch (cause) {
-      if (owner.current === token) setApplyError(cause instanceof Error ? cause.message : 'Unable to prepare this report. Try again.');
-      return false;
-    }
+      if (owner.current===token) reportError(cause instanceof Error ? cause.message : 'Unable to initialize the report. Retry or choose Advanced import from the file actions menu.');
+    } finally {release();}
   }
 
   async function preview(selection: Selection, chapter?: number) {
@@ -171,7 +189,14 @@ export function useReportPreparation(
     const token = owner.current;
     setApplyError('');
     try {
-      await commit(review.request,review.preview,selected,token);
+      const {request,preview}=review;
+      const next=await applyReportPreparation(projectId,{
+        ...request,preview_sha256:preview.preview_sha256,selected,
+        ...((request.mode==='standard' || request.mode==='similar') && request.output_id ? {confirm_replace:true} : {}),
+      });
+      if (owner.current===token) acceptPreparation(next,request.mode);
+    } catch (cause) {
+      if (owner.current===token) setApplyError(cause instanceof Error ? cause.message : 'Unable to prepare this report. Try again.');
     } finally {
       release();
     }
@@ -180,6 +205,6 @@ export function useReportPreparation(
   return {
     information, readError, retry: () => setAttempt(n => n + 1),
     suggestUpdate: information?.update_available,
-    createdOutput, continueCandidate, previewing, preview, review, apply, applyError, cancel: () => setReview(undefined),
+    createdOutput, continueCandidate, initializeHistorical, previewing, preview, review, apply, applyError, cancel: () => setReview(undefined),
   };
 }
