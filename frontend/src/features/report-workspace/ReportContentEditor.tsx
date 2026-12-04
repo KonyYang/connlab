@@ -266,7 +266,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         </button>
         <div>
           <small>Internal report{preparing && <> · <b>Not created yet</b></>}</small>
-          {preparing ? <span>Planned file name · {reportFileName}</span> : <strong>{reportFileName}</strong>}
+          <span style={{fontSize:'14px'}}>{reportFileName}</span>
         </div>
       </div>
       {preparing ? <div className="report-editor-file-actions">
