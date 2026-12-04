@@ -11,7 +11,7 @@ import { StepEvidenceDetail } from './StepReportEvidence';
 import { WordHeaderFields } from './WordHeaderFields';
 import { UiIcon } from '../../components/common/UiIcon';
 
-export type ChapterHandle = {save:()=>Promise<ReportAuthoringState|undefined>};
+export type ChapterHandle = {discardPending:()=>void;save:()=>Promise<ReportAuthoringState|undefined>};
 type Props = { saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean) => void;
   beginOperation?: () => (() => void) | null };
@@ -29,9 +29,14 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const output = state.outputs.at(-1);
   const preparing = state.live?.status === 'preparing';
   const [restored] = useState(() => {
-    const entry=preparing ? readPending(projectId) : undefined;
+    const entry=preparing ? readPending(projectId,output?.output_id) : undefined;
     return entry && entry.output===output?.output_id && entry.chapter===chapter.id ? entry : undefined;
   });
+  const snapshot=useRef(restored?.token);
+  function discardPending() {
+    try {clearPending(projectId,snapshot.current);snapshot.current=undefined;}
+    catch {setStorageError(true);}
+  }
   const [missingPhotos,setMissingPhotos]=useState(restored?.missingPhotos ?? []);
   const [storageError,setStorageError]=useState(false);
   const choices = chapter.blocks;
@@ -67,9 +72,9 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   useLayoutEffect(() => {
     if (!preparing || !output) return;
     try {
-      if (dirty) keepPending(projectId,{output:output.output_id,chapter:chapter.id,title:chapter.title,targetId,
-        edits,methodCells,photos,missingPhotos,review,scope,sourceIds,note});
-      else if (readPending(projectId)?.chapter===chapter.id) clearPending(projectId,output.output_id);
+      if (dirty) snapshot.current=keepPending(projectId,{output:output.output_id,chapter:chapter.id,title:chapter.title,targetId,
+        edits,methodCells,photos,missingPhotos,review,scope,sourceIds,note},snapshot.current);
+      else discardPending();
       setStorageError(false);
     } catch { setStorageError(true); }
   },[preparing,output,projectId,chapter.id,chapter.title,targetId,dirty,edits,methodCells,photos,missingPhotos,review,scope,sourceIds,note]);
@@ -107,7 +112,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       }
     } else edit(target.id, {text:pattern.text, pattern_id:pattern.id});
   }
-  useImperativeHandle(saveRef,()=>({save}));
+  useImperativeHandle(saveRef,()=>({save,discardPending}));
   async function save() {
     if (!output || disabled || busy) return;
     if (missingPhotos.length) {setError('Check the missing photos before continuing.');return;}
@@ -124,7 +129,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
         : await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
             review ? {scope, source_ids:eligible(sourceIds), note} : undefined, ...(sources.length ? [sources] : []));
       if (active.current) {
-        if (preparing) clearPending(projectId,output.output_id);
+        if (preparing) discardPending();
         setEdits({}); setMethodCells([]); setPhotos([]); setReview(false); dirtyCallback.current?.(false); setNotice(isHeader ? '' : 'Chapter saved.'); onChanged(updated);
         return updated;
       }

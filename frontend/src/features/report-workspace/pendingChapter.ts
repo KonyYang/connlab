@@ -9,23 +9,36 @@ export type PendingChapter = {
   photos:SamplePhotoDraft[]; missingPhotos:string[];
   review:boolean; scope:ScopeStep[]; sourceIds:string[]; note:string;
 };
+type Snapshot=PendingChapter & {token:string};
 const key = (project:string) => 'report-pending:'+project;
-export function readPending(project:string):PendingChapter|undefined {
+function snapshots(project:string):Snapshot[] {
+  const values=JSON.parse(storage.getItem(key(project)) || '[]');
+  return values.filter((value:Snapshot) => value && typeof value.token==='string' &&
+    typeof value.output==='string' && typeof value.chapter==='string' && value.edits &&
+    Array.isArray(value.photos) && Array.isArray(value.missingPhotos));
+}
+export function readPending(project:string,output?:string) {
   try {
-    const value=JSON.parse(storage.getItem(key(project)) || 'null');
-    if (value && typeof value.output==='string' && typeof value.chapter==='string' &&
-        value.edits && Array.isArray(value.photos) && Array.isArray(value.missingPhotos)) return value;
-  } catch { /* Storage may be unavailable. Keep the live editor usable. */ }
+    const rows=snapshots(project);
+    return [...rows].reverse().find(item=>item.output===output) ?? rows.at(-1);
+  } catch { return undefined; }
 }
-export function keepPending(project:string, pending:PendingChapter) {
+export function keepPending(project:string,pending:PendingChapter,previous?:string) {
   const files=pending.photos.filter(item=>item.photo instanceof File);
-  const value=JSON.stringify({...pending,photos:pending.photos.filter(item=>!(item.photo instanceof File)),
-    missingPhotos:[...pending.missingPhotos,...files.map(item=>(item.photo as File).name)]});
-  storage.setItem(key(project),value);
-  if (storage.getItem(key(project))!==value) throw new Error('Storage unavailable');
+  const token=crypto.randomUUID?.() ?? Date.now()+'-'+Math.random();
+  const value={...pending,token,photos:pending.photos.filter(item=>!(item.photo instanceof File)),
+    missingPhotos:[...pending.missingPhotos,...files.map(item=>(item.photo as File).name)]};
+  // Replace only the exact snapshot this editor read. Another tab can have newer inputs for the same output.
+  const rows=snapshots(project).filter(item=>item.token!==previous);
+  storage.setItem(key(project),JSON.stringify([...rows,value]));
+  if (!snapshots(project).some(item=>item.token===token)) throw new Error('Storage unavailable');
+  return token;
 }
-export function clearPending(project:string, output:string) {
-  if (readPending(project)?.output===output) storage.removeItem(key(project));
+export function clearPending(project:string,token?:string) {
+  if (!token) return;
+  const rows=snapshots(project).filter(item=>item.token!==token);
+  if (rows.length) storage.setItem(key(project),JSON.stringify(rows));
+  else storage.removeItem(key(project));
 }
 export function exportChanges(values:unknown) {
   const file = new Blob([JSON.stringify(values,(_key,value) => value instanceof File ? value.name : value,2)],{type:'text/plain;charset=utf-8'});

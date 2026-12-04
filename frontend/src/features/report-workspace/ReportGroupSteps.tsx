@@ -1,3 +1,4 @@
+import {runtimeLocalStorage} from '../../runtimeEnvironment';
 import { useEffect, useState } from 'react';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
@@ -24,7 +25,23 @@ export function ReportGroupSteps({ projectId, state, step, ...actions }: Evidenc
   const [attempt, setAttempt] = useState(0);
   const key = JSON.stringify([projectId, state.context.matrix_id, state.revision, attempt]);
   const [reading, setReading] = useState<{key: string; data?: ReportCoverage; error?: string}>();
-  const [selected, setSelected] = useState<string>();
+  const storageKey=JSON.stringify(['report-step',projectId,state.context.matrix_id,state.base_source_id]);
+  const [selected,setSelected]=useState<string|undefined>(() => {
+    if (step) return;
+    try { return runtimeLocalStorage.getItem(storageKey) || undefined; } catch { return; }
+  });
+  const destination=JSON.stringify(step && [step.group,step.row,step.token]);
+  useEffect(()=>{
+    if (!step || step.projectId!==projectId || step.matrix!==state.context.matrix_id) return;
+    const row=reading?.data?.rows.find(item=>rowKey(item)===destination);
+    if (row && !selected) {
+      try {runtimeLocalStorage.setItem(storageKey,rowKey(row));} catch { /* Navigation remains available. */ }
+    }
+  },[destination,projectId,reading,selected,state.context.matrix_id,step,storageKey]);
+  function choose(value:string) {
+    setSelected(value);
+    try {runtimeLocalStorage.setItem(storageKey,value);} catch { /* Navigation remains available. */ }
+  }
   useEffect(() => {
     let live = true;
     getReportCoverage(projectId, state.revision).then(
@@ -52,10 +69,10 @@ export function ReportGroupSteps({ projectId, state, step, ...actions }: Evidenc
   return <section aria-label="Group and Step results" className="report-group-steps">
     <h3>Group and Step results</h3>
     {step && !linked && <p role="alert">The linked step is no longer in the confirmed Matrix. Select its current Group and Step.</p>}
-    {Array.from(groups, ([id, rows]) => <details key={id} open={linked?.group_id === id || undefined}>
+    {Array.from(groups, ([id, rows]) => <details key={id} open={rows.some(row=>rowKey(row)===current) || undefined}>
       <summary>{rows[0].group_label} · {rows.length} {rows.length === 1 ? 'step' : 'steps'}</summary>
       {rows.map(row => <div key={rowKey(row)}>
-        <button type="button" aria-expanded={current === rowKey(row)} onClick={() => setSelected(current === rowKey(row) ? '-' : rowKey(row))}>
+        <button type="button" aria-expanded={current === rowKey(row)} onClick={() => choose(current === rowKey(row) ? '-' : rowKey(row))}>
           Step {row.step_token} · {row.test_item}<small>{statusText(row)}</small>
         </button>
         {current === rowKey(row) && <StepEvidenceDetail projectId={projectId} report={state} coverage={data} entry={row} {...actions} />}

@@ -51,7 +51,7 @@ export function ReportProgress({state,info,chapters,disabled,choose,delivery}: {
     [7,'Equipment','Check the equipment used.'],
   ] as const;
   return <details className="report-progress" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary><span>Report progress</span>{!matrix && <small> · Start with Header, Purpose and samples</small>}</summary>
+    <summary aria-label="Report progress"><span className="report-wide-only">Report </span>progress</summary>
     {open && <>
       {!matrix && <p>Confirm the Matrix before filling Chapters 4–6 from the test plan.</p>}
       {info && !info.basic_confirmed && <p>Confirm Basic Information before delivery.</p>}

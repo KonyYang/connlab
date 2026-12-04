@@ -104,7 +104,7 @@ it('starts without Basic Information or Matrix confirmation and previews the ret
   vi.mocked(authoring.liveReportAction).mockResolvedValue(state);
   expect(screen.queryByLabelText('Project Purpose')).toBeNull();
   expect(screen.queryByText('Create internal report')).toBeNull();
-  fireEvent.click(screen.getByText('Project information and template'));
+  fireEvent.click(screen.getByLabelText('Project information and template'));
   fireEvent.click(await screen.findByRole('button',{name:'View template'}));
   await waitFor(()=>expect(authoring.openReportTemplate).toHaveBeenCalledWith('/approved'));
   fireEvent.click(screen.getByRole('button',{name:'Preview'}));
@@ -550,7 +550,7 @@ it.each(['standard','similar'] as const)('starts a new %s copy at Header and fol
   ]});
   const view = render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   expect(await screen.findByLabelText('Report section')).toHaveProperty('value','header');
-  fireEvent.click(screen.getByText('Report progress'));
+  fireEvent.click(screen.getByLabelText('Report progress'));
   expect(await screen.findByText(/Confirm the Matrix/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Open Purpose'}));
   expect(screen.getByLabelText('Report section')).toHaveProperty('value','goal');
@@ -815,4 +815,43 @@ it('flushes the edited chapter before navigating and uses the new revision for c
   expect(saveWordChapter).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button',{name:'Create report'}));
   await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenCalledWith('P1','create',5));
+});
+
+it('selects one historical sample per target and drops checks from a previous source row',async()=>{
+  await startWithoutReport();
+  const base={default:false,current:'',proposed:'Imported',chapter:3,sample_target:1,sample_target_label:'Current sample'};
+  vi.mocked(authoring.previewReportPreparation).mockResolvedValue({
+    source_name:'Template',preview_sha256:'samples',startup_signature:'s',purpose_revision:0,requires_review:true,warnings:[],
+    changes:[{...base,id:'reuse.sample.1.1.1',label:'First part',sample_source:1,sample_label:'First historical sample'},
+      {...base,id:'reuse.sample.1.2.1',label:'Second part',sample_source:2,sample_label:'Second historical sample'}],
+  });
+  fireEvent.click(screen.getByLabelText('Import report'));
+  fireEvent.click(screen.getByRole('button',{name:'Use standard template…'}));
+  fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
+  const review=within(await screen.findByRole('dialog',{name:'Import report content'}));
+  const source=review.getByRole('combobox',{name:'Source for Current sample'});
+  fireEvent.change(source,{target:{value:'1'}});
+  fireEvent.click(review.getByRole('checkbox',{name:'First part'}));
+  fireEvent.change(source,{target:{value:'2'}});
+  expect(review.queryByText('First part')).toBeNull();
+  expect(review.getByRole('button',{name:'Apply selected content'})).toHaveProperty('disabled',true);
+  fireEvent.click(review.getByRole('checkbox',{name:'Second part'}));
+  fireEvent.click(review.getByRole('button',{name:'Apply selected content'}));
+  await waitFor(()=>expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',expect.objectContaining({selected:['reuse.sample.1.2.1']})));
+});
+
+it('never applies retained input to a different Word output',async()=>{
+  const state=preparingReport();
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(state);
+  purposeChapter('Initial');
+  const first=render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  fireEvent.change(await screen.findByDisplayValue('Initial'),{target:{value:'Unfinished'}});
+  first.unmount();
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...state,revision:5,outputs:[{...state.outputs[0],output_id:'W2'}]});
+  purposeChapter('Different Word');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Different Word');
+  expect(screen.queryByDisplayValue('Unfinished')).toBeNull();
+  expect(screen.getByRole('button',{name:'Export earlier edits'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Create report'})).toHaveProperty('disabled',true);
 });

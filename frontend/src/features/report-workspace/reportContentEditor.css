@@ -221,3 +221,21 @@
 .report-project-details { margin-block: 10px; }
 .report-project-details > summary { color: var(--color-primary-strong); cursor:pointer; }
 .report-editor-file-actions .report-file-options:first-child > div { inset-inline: 0 auto; }
+.report-import-sample { display: grid; gap: 8px; min-width: 0; }
+.report-import-sample select { max-width: 100%; }
+.report-import-sample h4,.report-import-sample small { overflow-wrap: anywhere; }
+.report-overview { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 22px; }
+.report-overview > details { min-width:0; margin:0; padding:8px 0 0; }
+.report-overview > details > summary { color:var(--color-primary-strong); cursor:pointer; }
+.report-overview > details[open], .report-overview > p { flex-basis:100%; }
+.report-overview > details[open] > summary { margin-bottom:8px; }
+.report-overview > .report-editor-notes > summary { color:var(--color-ink); }
+@media (max-width: 650px) {
+  .report-editor .report-wide-only { display:none; }
+  .report-overview { gap:2px 12px; font-size:.94rem; }
+  .report-overview > details > summary { text-transform:capitalize; }
+  .report-editor-file { padding-block:5px 10px; gap:8px; }
+  .report-editor-filename strong { font-size:1rem; }
+  .report-save-bar { padding-block:6px; }
+  .report-editor-columns { padding-top:10px; }
+}

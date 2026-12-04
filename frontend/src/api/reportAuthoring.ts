@@ -101,7 +101,10 @@ export type ReportPreparationRequest = { expected_revision: number } & (
 export type ReportChangeField = {
   id: string; label: string; current: string; proposed: string; default: boolean; requires?: string[];
 };
-export type ReportChange = ReportChangeField & { chapter?: number; fields?: ReportChangeField[] };
+export type ReportChange = ReportChangeField & {
+  chapter?: number; fields?: ReportChangeField[];
+  sample_target?:number; sample_source?:number; sample_label?:string; sample_target_label?:string;
+};
 
 export type ReportPreparationPreview = {
   startup_signature: string; purpose_revision: number; requires_review: boolean;

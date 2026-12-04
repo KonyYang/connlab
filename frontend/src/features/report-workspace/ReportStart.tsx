@@ -52,7 +52,7 @@ function ProjectSummary({info,number,disabled,open}: {
 }
 
 export function ProjectDetails({info,number,disabled,open}:Parameters<typeof ProjectSummary>[0]) {
-  return <details className="report-project-details report-start"><summary>Project information and template</summary>
+  return <details className="report-project-details report-start"><summary aria-label="Project information and template">Project<span className="report-wide-only"> information and template</span></summary>
     <ProjectSummary info={info} number={number} disabled={disabled} open={open}/>
     <TemplateLine info={info} disabled={disabled}/>
   </details>;

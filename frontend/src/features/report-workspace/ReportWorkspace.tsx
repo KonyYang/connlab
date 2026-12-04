@@ -14,6 +14,7 @@ import {LlcrSection} from "./LlcrSection";
 import {DeliveryHistory} from "./DeliveryScope";
 import {StepForceImport} from "./StepForceImport";
 import {ElectricalWorkbookImport} from "./ElectricalWorkbookImport";
+import type {ChapterHandle} from "./WordChapterEditor";
 import {ReportContentEditor} from "./ReportContentEditor";
 import {ReportDialog} from "./ReportDialog";
 import {ImportActions,ReportImport,type ImportKind} from "./ReportImport";
@@ -79,7 +80,9 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
   const unsaved = dirty || toolEdited;
-  const session = useLiveReport(projectId,Boolean(busyAction) || modal,unsaved);
+  const saveRef=useRef<ChapterHandle>(null);
+  const discardPending=useCallback(()=>saveRef.current?.discardPending(),[]);
+  const session = useLiveReport(projectId,Boolean(busyAction) || modal,unsaved,discardPending);
   const authoringState = session.state;
   const live = authoringState?.live;
   const blocked = !!session.notice || !live || live.protected || ['blocked','changed','folder'].includes(live.status);
@@ -385,7 +388,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
       const field=event.target as HTMLElement;
       if (field.matches('input:not([type="search"]),textarea') && !field.closest('.report-word-chapter,.report-editor-picker,.report-workspace-dialog') && !field.matches('[aria-label="LLCR result workbook"]')) setToolEdited(true);
     }}>
-      <ReportContentEditor key={workingCopy.base_source_id+':'+session.reset}
+      <ReportContentEditor saveRef={saveRef} key={workingCopy.base_source_id+':'+session.reset}
         officialCustomerToCheck={officialCustomerForHeaderReview(live?.customer_target ? {
           project_id:projectId,mode:'official',file_name:live.customer_target.file_name,
           file_sha256:live.customer_target.sha256,generated_from_internal_sha256:null,
