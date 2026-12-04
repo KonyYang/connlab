@@ -57,6 +57,7 @@ vi.mock("../../api/client", async () => {
 
 vi.mock("../../api/reportAuthoring", async () => ({
   ...await vi.importActual<typeof import('../../api/reportAuthoring')>('../../api/reportAuthoring'),
+  findReportCandidates: async () => ({items:[],warnings:[],total:0,next_offset:null}),
   getReportProjectInformation: async () => ({template_name:'Standard.docx', fields:[], warnings:[], update_available:false}),
   getReportAuthoring: vi.fn(), selectReportBase: vi.fn(), adoptCurrentReportWorkingCopy: vi.fn(),
 }));
@@ -580,7 +581,9 @@ describe("ReportWorkspace", () => {
     vi.mocked(api.fetchReportUpdateSource).mockResolvedValue({...currentReport,status:"missing",mode:null,file_name:null,file_sha256:null});
     vi.mocked(getPurposeDraft).mockResolvedValueOnce({revision:1,text:"Project scope under review",template_id:null});
     render(<ReportWorkspace projectId="project-1" onBack={vi.fn()} />);
-    expect(await screen.findByDisplayValue("Project scope under review")).toBeTruthy();
+    await screen.findByText("Project scope under review");
+    fireEvent.click(screen.getByRole("button",{name:"Edit Purpose"}));
+    expect(screen.getByDisplayValue("Project scope under review")).toBeTruthy();
     expect(screen.getByRole("button", {name:"Create a new internal report"}).matches(":disabled")).toBe(true);
   });
 

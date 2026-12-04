@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from backend.application.test_report_draft_service import TestReportDraftData
+from .purpose_wording import SUGGESTED_PURPOSE, generated_purpose
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportAuthoringState, ReportSource
 
 
@@ -25,6 +26,12 @@ class ProjectInformation:
     def signature(self):
         return digest([asdict(self.report), self.basic_confirmed])
 
+    def startup(self, template_hash):
+        # Purpose can be saved in the same interaction. Compare its own revision separately.
+        facts = replace(self.report, purpose_text='', purpose_revision=0)
+        return {'startup_signature': digest([asdict(facts), self.basic_confirmed, template_hash, self.warnings]),
+                'purpose_revision': self.report.purpose_revision}
+
     def summary(self, state):
         report = self.report
         fields = [
@@ -33,10 +40,19 @@ class ProjectInformation:
             ('Specification', report.applicable_specification), ('Requestor', report.requestor),
         ]
         previous = last_sync(state)
+        template_error = self.template_error
+        try:
+            checksum = sha256(self.template.read_bytes()).hexdigest() if self.template else None
+        except OSError as exc:
+            # A disconnected template share must not prevent drafting Purpose.
+            checksum = None
+            template_error = f'Cannot read the approved template. Check Settings and reload. {exc}'
         return {
+            **self.startup(checksum), 'template_sha256': checksum,
+            'suggested_purpose': SUGGESTED_PURPOSE, 'resolved_purpose': generated_purpose(report),
             'fields': [{'label': label, 'value': value} for label, value in fields],
-            'template_name': self.template.name if self.template else None,
-            'template_error': self.template_error, 'basic_confirmed': self.basic_confirmed,
+            'template_name': self.template.name if checksum else None,
+            'template_error': template_error, 'basic_confirmed': self.basic_confirmed,
             'matrix_ready': bool(report.groups), 'warnings': list(self.warnings),
             'update_available': bool(state.outputs and previous.get('signature') != self.signature),
         }
@@ -73,6 +89,16 @@ class WorkingReportPreparation:
         state, context = self.authoring.state(project_id)
         return self.read_information(project_id, context).summary(state)
 
+    def template_copy(self, project_id, expected_hash):
+        _, context = self.authoring.state(project_id)
+        template = self.read_information(project_id, context).template
+        if not template:
+            raise ReportAuthoringConflict('The approved report template is unavailable. Check Settings and reload.')
+        content = template.read_bytes()
+        if sha256(content).hexdigest() != expected_hash:
+            raise ReportAuthoringConflict('The approved report template changed. Reload before viewing it.')
+        return ReportSource(expected_hash, 'template', template.name, expected_hash, len(content), ''), content
+
     def _inputs(self, project_id, request):
         service = self.authoring
         state, context = service._editable(project_id, request.expected_revision)
@@ -106,7 +132,12 @@ class WorkingReportPreparation:
         identifiers = [entry['id'] for item in plan['changes'] for entry in (item, *item.get('fields', []))]
         if len(set(identifiers)) != len(identifiers):
             raise ValueError('Several Word locations match the same change. Check the report layout before updating.')
-        result = {'source_name': source.file_name if source else info.template.name,
+        checksum = sha256(inputs.template_bytes).hexdigest() if inputs.template_bytes is not None else None
+        choices = (field for item in plan['changes'] for field in (item.get('fields') or [item]))
+        result = {**info.startup(checksum),
+                  'requires_review': mode != 'standard' or plan.get('requires_review', True)
+                                     or any(not item['default'] for item in choices),
+                  'source_name': source.file_name if source else info.template.name,
                   'changes': plan['changes'], 'warnings': [*info.warnings, *plan['warnings']]}
         return {**result, 'preview_sha256': digest([inputs.identity, result])}
 

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import type { ReportAuthoringState, ReportChange, ReportChangeField } from '../../api/reportAuthoring';
-import type { useReportPreparation } from './useReportPreparation';
+import type { ReportChange, ReportChangeField } from '../../api/reportAuthoring';
+import { preparationFields as fields, type useReportPreparation } from './useReportPreparation';
 import { ReportDialog } from './ReportDialog';
+import { ReportPreviewSections } from './ReportPreviewSections';
 import './reportPreparation.css';
 
 type Preparation = ReturnType<typeof useReportPreparation>;
@@ -13,78 +14,15 @@ export function ReportInformationError({ preparation }: { preparation: Preparati
   </p> : null;
 }
 
-export function ReportStart({ state, preparation, disabled, hasReport, chooseExisting, openBasic }: {
-  state: ReportAuthoringState; preparation: Preparation; disabled: boolean; hasReport: boolean;
-  chooseExisting: () => void; openBasic?: () => void;
-}) {
-  const [mode, setMode] = useState(hasReport ? 'existing' : 'standard');
-  const [file, setFile] = useState<File>();
-  const [sourceId, setSourceId] = useState('');
-  const references = state.sources.filter(item => item.role === 'layout_reference');
-  const retainedId = references.some(item => item.source_id === sourceId) ? sourceId : '';
-  const info = preparation.information;
-  const dl = state.context.dl_number;
-  const existing = mode === 'existing';
-  const similar = mode === 'similar';
-  const locked = disabled || !dl;
-  const canPreview = !!info?.template_name && (!similar || !!file || !!retainedId);
-
-  function preview() {
-    if (!similar) void preparation.preview({ mode: 'standard' });
-    else if (file) void preparation.preview({ mode: 'upload', file, onRetained: id => {
-      setSourceId(id);
-      setFile(undefined);
-    } });
-    else if (retainedId) void preparation.preview({ mode: 'similar', source_id: retainedId });
-  }
-
-  return <div className="report-start">
-    <div className="report-start-controls">
-      <label>Start from
-        <select value={mode} disabled={disabled} onChange={event => { setMode(event.target.value); setFile(undefined); }}>
-          <option value="standard">Standard template</option>
-          <option value="similar">Similar report</option>
-          <option value="existing">Existing project report</option>
-        </select>
-      </label>
-      {similar && references.length > 0 && <label>Reference
-        <select value={retainedId} disabled={locked} onChange={event => {
-          setSourceId(event.target.value);
-          setFile(undefined);
-        }}>
-          <option value="">Choose a Word file…</option>
-          {references.map(source => <option key={source.source_id} value={source.source_id}>
-            {source.file_name} · {source.created_at.slice(0, 16).replace('T', ' ')} · {source.source_id.slice(-6)}
-          </option>)}
-        </select>
-      </label>}
-      {similar && !retainedId && <input type="file" accept=".docx" aria-label="Similar Word report" disabled={locked}
-        onChange={event => setFile(event.target.files?.[0])} />}
-      {existing
-        ? <button type="button" className="ui-secondary-action" aria-describedby="report-entry-expected-ltr"
-            disabled={locked} onClick={chooseExisting}>Continue this project’s Word report…</button>
-        : <button type="button" className="ui-primary-action" disabled={locked || !canPreview} onClick={preview}>
-            Preview working copy
-          </button>}
-    </div>
-    {(!dl || existing) && <p id="report-entry-expected-ltr" className={dl ? undefined : 'report-workspace-blocker'}>
-      {dl ? 'Expected project LTR: ' + dl : 'Register this project’s LTR number before selecting a report.'}
-    </p>}
-    {!existing && <>
-      {similar && <p>Preview retains the selected file as a reference. Only selected layout and wording can be reused in the approved template.</p>}
-      <ReportInformationError preparation={preparation} />
-      {!info && !preparation.readError && <p role="status">Loading project information…</p>}
-      {info?.template_error && <p className="report-workspace-blocker" role="alert">{info.template_error}</p>}
-      {info?.template_name && <small>Template · {info.template_name} · Creates a working copy only</small>}
-      {info && <section aria-label="Project information">
-        <header><h3>Project information</h3>
-          {openBasic && <button type="button" className="report-editor-link" disabled={disabled} onClick={openBasic}>Open Basic Information</button>}
-        </header>
-        <dl>{info.fields.map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value || '—'}</dd></div>)}</dl>
-        {info.warnings.map(warning => <p key={warning}>{warning}</p>)}
-      </section>}
-    </>}
-  </div>;
+function PreviewWarnings({warnings}:{warnings:string[]}) {
+  const details = warnings.filter(message => /^Historical report .*?(Replace historical illustration|Excluded historical section|Historical block \d+ requires review)/i.test(message));
+  const primary = warnings.filter(message => !details.includes(message));
+  return <>
+    {!!primary.length && <ul>{primary.map((message,i) => <li key={i}>{message}</li>)}</ul>}
+    {!!details.length && <details><summary>Review excluded sections and historical illustrations ({details.length})</summary>
+      <ul>{details.map((message,i) => <li key={i}>{message}</li>)}</ul>
+    </details>}
+  </>;
 }
 
 export function ReportChangeDialog({ preparation, busy, reload }: {
@@ -94,10 +32,9 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
   const updating = request.mode === 'update';
   const focus = chapter && 'matrix:' + chapter;
   const groups = [...preview.changes].sort((a,b) => Number(b.id === focus) - Number(a.id === focus));
-  const fields = (change:ReportChange) => change.fields?.length ? change.fields : [change];
   const results = (id:string) => id.startsWith('matrix:') && !['matrix:4','matrix:5'].includes(id);
   const [selected,setSelected] = useState(() => new Set(groups.flatMap(group =>
-    fields(group).filter(field => field.default && (!focus || group.id === focus)).map(field => field.id))));
+    fields(group).filter(field => field.default && !group.id.startsWith('reuse.') && (!focus || group.id === focus)).map(field => field.id))));
   const [reviewed,setReviewed] = useState(false);
   const confirming = updating && selected.size === 0 && preparation.suggestUpdate;
   const chosen = groups.flatMap(fields).filter(item => selected.has(item.id));
@@ -108,7 +45,13 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
     setReviewed(false);
     setSelected(previous => {
       const next = new Set(previous);
-      for (const id of ids) checked ? next.add(id) : next.delete(id);
+      for (const id of ids) {
+        if (checked) {
+          if (id === 'purpose') next.delete('reuse.purpose');
+          if (id === 'reuse.purpose') next.delete('purpose');
+          next.add(id);
+        } else next.delete(id);
+      }
       return next;
     });
   }
@@ -125,21 +68,7 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
         : change.proposed || '—'}</div>
     </div>;
   }
-  return <ReportDialog title={updating ? 'Update project information' : 'Preview working copy'}
-    focusHeading busy={busy} onClose={preparation.cancel} returnFocusTarget={trigger}>
-    <div className="report-change-review">
-      <strong>{preview.source_name}</strong>
-      {updating && <ReportInformationError preparation={preparation} />}
-      {request.mode === 'similar' && <p>Check selected wording for details from the previous project.</p>}
-      {preview.warnings.length > 0 && <ul>{preview.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
-      {focus && <p>{groups.some(group => group.id === focus)
-        ? 'Chapter ' + chapter + ' is shown first.' : 'No proposed Matrix changes for Chapter ' + chapter + '.'}
-        {' '}Review the other chapters too. Applying records the review for the whole report.</p>}
-      {preview.changes.length > 0 ? <>
-        <p>{updating ? 'Select changes to apply to a new working copy. Unchecked fields keep their Word values.'
-          : 'Select the changes to include in the working copy.'}</p>
-        <div className="report-change-head" aria-hidden="true"><strong>Apply</strong><strong>Current</strong><strong>Proposed</strong></div>
-        {groups.map(group => {
+  function groupRows(group:ReportChange) {
           if (!group.fields?.length) return row(group);
           const ids = group.fields.map(item => item.id);
           const all = ids.every(id => selected.has(id));
@@ -149,7 +78,23 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
               onChange={event => toggle(ids,event.target.checked)} />{group.label} · Select all fields</label>
             {group.fields.map(row)}
           </section>;
-        })}
+  }
+  return <ReportDialog title={updating ? 'Update project information' : 'Preview working copy'}
+    focusHeading busy={busy} onClose={preparation.cancel} returnFocusTarget={trigger}>
+    <div className="report-change-review">
+      <strong>{preview.source_name}</strong>
+      {updating && <ReportInformationError preparation={preparation} />}
+      {request.mode === 'similar' && <p>Check selected wording for details from the previous project.</p>}
+      <PreviewWarnings warnings={preview.warnings} />
+      {focus && <p>{groups.some(group => group.id === focus)
+        ? 'Chapter ' + chapter + ' is shown first.' : 'No proposed Matrix changes for Chapter ' + chapter + '.'}
+        {' '}Review the other chapters too. Applying records the review for the whole report.</p>}
+      {preview.changes.length > 0 ? <>
+        <p>{updating ? 'Select changes to apply to a new working copy. Unchecked fields keep their Word values.'
+          : 'Select the changes to include in the working copy.'}</p>
+        <div className="report-change-head" aria-hidden="true"><strong>Apply</strong><strong>Current</strong><strong>Proposed</strong></div>
+        {updating ? groups.map(groupRows) : <ReportPreviewSections changes={groups} render={groupRows}
+          selected={selected} choose={toggle} disabled={busy} />}
       </> : updating && <p>No project changes to apply.</p>}
     </div>
     <div className="report-change-footer">

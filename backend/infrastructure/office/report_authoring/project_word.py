@@ -144,15 +144,16 @@ def _prepare(source, template, target, report, mode, selected, baseline):
         invalidated = []
         field_warnings = list(dict.fromkeys(plan.warnings))
         blocking_issues = []
+        proposed_methods = [] if historical is not None else None
         if plan.initial or report.groups:
             matrix_changes, warnings = sync_matrix(
                 document, pristine, report, selected, initial=plan.initial, invalidated_steps=invalidated,
-                blocking_issues=blocking_issues,
+                blocking_issues=blocking_issues, proposed_methods=proposed_methods,
             )
             plan.changes.extend(matrix_changes)
             plan.warnings.extend(warnings)
         if historical is not None:
-            reuse_history(historical, document, report, plan)
+            reuse_history(historical, document, report, plan, proposed_methods)
         if plan.initial and target is not None:
             _keep_template_headings(document)
         if target is not None:
@@ -169,5 +170,6 @@ def _prepare(source, template, target, report, mode, selected, baseline):
                 gateway.restore_password_protection(stage, protection)
                 shutil.copyfile(stage, target)
     return {'changes': plan.changes, 'warnings': list(dict.fromkeys(plan.warnings)),
+            'requires_review': bool(set(plan.warnings) - set(plan.advisories)),
             'blocking_issues': blocking_issues, 'field_warnings': field_warnings,
             'baseline': plan.baseline, 'matrix_invalidated_steps': invalidated}

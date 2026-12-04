@@ -5,6 +5,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from backend.api.dependencies import get_report_authoring_service
+from backend.api.routes_report_candidates import router as candidates_router
 from backend.api.report_authoring_schemas import ProjectInformationPreview, ProjectInformationApply
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.api.report_authoring_schemas import MappingRequest, SelectBaseRequest, ResultImportRequest, FactUpdateRequest, ResultUpdateRequest
@@ -21,6 +22,7 @@ from backend.application.report_authoring import consistency
 
 
 router = APIRouter(prefix="/api/projects/{project_id}/report-workspace/authoring")
+router.include_router(candidates_router)
 logger = logging.getLogger(__name__)
 from backend.api.report_force_schemas import ForceSource, ForceConfirm, ForceWrite, ForceKeep
 from backend.application.report_authoring.force_adoption import write_selected, keep_word
@@ -281,7 +283,31 @@ def get_working_report_preparation(authoring=Depends(get_report_authoring_servic
 @router.get('/project-information')
 def project_information(project_id: str, preparation=Depends(get_working_report_preparation)):
     try:
-        return preparation.summary(project_id)
+        summary = preparation.summary(project_id)
+        checksum = summary.pop('template_sha256')
+        base = f"/api/projects/{quote(project_id, safe='')}/report-workspace/authoring/project-information"
+        return {**summary, 'template_url': f'{base}/template/{checksum}' if checksum else None}
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.get('/project-information/template/{checksum}')
+def download_approved_template(project_id: str, checksum: str, preparation=Depends(get_working_report_preparation)):
+    try:
+        source, content = preparation.template_copy(project_id, checksum)
+        return Response(content, media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(source.file_name, safe='')}",
+                                 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/project-information/template/{checksum}')
+def open_approved_template(project_id: str, checksum: str, preparation=Depends(get_working_report_preparation)):
+    try:
+        source, content = preparation.template_copy(project_id, checksum)
+        preparation.authoring.assets.open_preview(project_id, source, content)
+        return {'status': 'opened'}
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc
 

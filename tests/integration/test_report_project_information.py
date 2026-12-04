@@ -46,6 +46,41 @@ def preview(client, **request):
             'selected': [item['id'] for item in plan['changes'] if item['default']]}
 
 
+def test_start_summary_matches_word_and_views_only_the_selected_template_version(lab, monkeypatch):
+    from backend.infrastructure.files.report_authoring_assets import ReportAuthoringAssets
+
+    client = lab['client']
+    opened = []
+    monkeypatch.setattr(ReportAuthoringAssets, 'open_preview',
+                        lambda self, project, artifact, content: opened.append((project, artifact.file_name, content)))
+    template = _build_template(lab['template'])
+    info = client.get(INFO).json()
+    url = info['template_url']
+    assert '{{product}}' in info['suggested_purpose']
+    assert client.get(url).content == template.read_bytes()
+    assert client.post(url).is_success
+    assert opened == [('P1', template.name, template.read_bytes())]
+    request = dict(mode='standard', expected_revision=0)
+    first = client.post(INFO + '/preview', json=request).json()
+    assert first['startup_signature'] == info['startup_signature']
+    assert first['purpose_revision'] == info['purpose_revision'] == 0
+    assert next(c['proposed'] for c in first['changes'] if c['id'] == 'purpose') == info['resolved_purpose']
+    assert client.put('/api/projects/P1/report-workspace/purpose', json={
+        'expected_revision': 0, 'text': 'Confirm {{product}} against {{specification}}.'}).is_success
+    saved = client.get(INFO).json()
+    second = client.post(INFO + '/preview', json=request).json()
+    assert second['startup_signature'] == first['startup_signature']
+    assert second['purpose_revision'] == saved['purpose_revision'] > 0
+    assert next(c['proposed'] for c in second['changes'] if c['id'] == 'purpose') == saved['resolved_purpose']
+    doc = Document(template)
+    doc.add_paragraph('Replacement')
+    doc.save(template)
+    assert client.get(INFO).json()['startup_signature'] != first['startup_signature']
+    assert client.post(url).status_code == client.get(url).status_code == 409
+    assert len(opened) == 1
+    assert client.get(BASE).json()['outputs'] == []
+
+
 def test_standard_creates_only_a_working_copy_and_rejects_stale_template(lab):
     client = lab['client']
     template = _build_template(lab['template'])
