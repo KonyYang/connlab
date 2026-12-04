@@ -145,3 +145,45 @@ def test_local_original_replaces_only_prepared_content_until_create(lab):
     assert chosen['live']['status'] == 'preparing' and not list(folder.iterdir())
     created = ok(action(client, chosen, 'create'))
     assert (folder / created['live']['file_name']).read_bytes() == data
+
+
+def test_prepared_step_evidence_counts_only_after_project_word_exists(lab):
+    from tests.integration.test_report_authoring_api import upload
+    from tests.integration.test_report_delivery_api import apply_review_batch
+    from tests.integration.test_report_preparation_coverage import confirm_cr
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    for index in range(2):
+        state = ok(upload(lab, role='cr', revision=state['revision'], name=f'CR{index}.csv',
+                          content=f'SN,V,I\nSN{index+1},{50+10*index},100\n'.encode()))
+        state = confirm_cr(lab, state, step_index=index, outcome='pass')
+    state = apply_review_batch(lab, state, state['results'])
+    assert not list(folder.iterdir())
+    assert not any(row['applied_result_ids'] for row in ok(client.get(BASE+'/coverage'))['rows'])
+    ok(action(client, state, 'create'))
+    assert ok(client.get(BASE+'/coverage'))['complete']
+
+
+def test_explicit_legacy_selection_during_preparation_checks_original_again_at_creation(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    original = folder / 'DL-2026-05-001 Internal Report_Draft.docx'
+    data = docx_bytes()
+    original.write_bytes(data)
+    row = next(i for i in ok(client.get(BASE+'/report-candidates?scope=project'))['items']
+               if i['file_name'] == original.name)
+    source = ok(client.post(BASE+'/report-candidates/retain', json=dict(scope='project',
+                candidate_id=row['candidate_id'], expected_revision=state['revision'])))
+    chosen = ok(client.post(BASE+'/base', json=dict(source_id=source['source_id'],
+                expected_revision=source['revision'], confirm_replace=True)))
+    assert chosen['live']['can_create'] and list(folder.iterdir()) == [original]
+    changed = Document(original)
+    changed.add_paragraph('Later Word edit')
+    changed.save(original)
+    assert action(client, chosen, 'create').status_code == 409
+    assert 'Later Word edit' in Document(original)._element.xml
+    original.write_bytes(data)
+    created = ok(action(client, chosen, 'create'))
+    assert (folder / created['live']['file_name']).read_bytes() == original.read_bytes() == data

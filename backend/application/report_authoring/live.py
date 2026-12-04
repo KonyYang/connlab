@@ -323,6 +323,11 @@ class LiveReports:
             if len(matches) == 1:
                 return self._attach(state, location, *matches[0], source)
             path = location.path(source.file_name) if preparing else self._new_path(state, location, source)
+            if preparing and source.file_name in uncertain:
+                if self.files.read(path) != data:
+                    raise Conflict('The selected project report changed. Search again.')
+                accepted = dict(name=path.name, sha256=source.sha256)
+                state = replace(state, live={**state.live, 'selected_legacy': accepted})
         artifact = self._artifact(state, path, data)
         record = self.service._base_record(state, context, source, artifact, [])
         record['live_reason'] = 'Replaced report' if bound(state) else 'Imported report'

@@ -1,5 +1,6 @@
 """Prepare editable chapters in retained storage until the user creates the project Word."""
 from dataclasses import dataclass, replace
+from hashlib import sha256
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from .project_information import digest, last_sync
@@ -69,6 +70,13 @@ def readiness(live, state, location):
     name = live.filename(info.report)
     result = dict(status='preparing', file_name=name, can_create=False, creation_review='', message='')
     found, uncertain = live._discover(location)
+    accepted = state.live.get('selected_legacy')
+    if accepted and accepted['name'] in uncertain:
+        original = location.path(accepted['name'])
+        if sha256(live.files.read(original)).hexdigest() == accepted['sha256']:
+            uncertain.remove(accepted['name'])
+        else:
+            return dict(result, message='The selected earlier report changed in Word. Review and select it again before creating.')
     if found or uncertain or location.path(name).exists():
         return dict(result, message='A report appeared in the project folder. Your edits are retained. '
                     'Use Import report to select the existing file, or check the folder and retry.')
@@ -80,8 +88,12 @@ def readiness(live, state, location):
         actual = (info.signature, current['template_sha256'], context['matrix_id'])
         if baseline != actual:
             review = digest([state.revision, name, actual])
-    return dict(result, can_create=True, creation_review=review,
-                message='Project details or the template changed. Compare project information or create with the current edits.' if review else '')
+    notices = []
+    if accepted and location.path(accepted['name']).exists():
+        notices.append('The earlier file will be preserved. Keep it outside the approval folder before submission.')
+    if review:
+        notices.append('Project details or the template changed. Compare project information or create with the current edits.')
+    return dict(result, can_create=True, creation_review=review, message=' '.join(notices))
 
 
 def verify_create(live, state, location, review):
