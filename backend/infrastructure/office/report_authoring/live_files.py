@@ -1,0 +1,252 @@
+"""Publish a reviewed Word version without exposing partial writes or replacing unseen edits."""
+from contextlib import contextmanager
+from hashlib import sha256
+import os
+from pathlib import Path
+import stat
+import subprocess
+import tempfile
+from time import sleep
+from uuid import uuid4
+
+from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.infrastructure.files.windows_shell_open import launch_shell_parent_with_selection
+from backend.infrastructure.project_library.material_paths import display_path, material_io_path, shell_path
+
+
+_CHANGED = 'The project report changed. Refresh and compare your edits before saving.'
+_BUSY = 'The report is in use. Save and close it in Word, then retry.'
+_LIMIT = 50 * 1024 * 1024
+
+
+def _checked(path, *, document=False):
+    path = Path(path)
+    if not path.is_absolute() or '..' in path.parts:
+        raise ReportAuthoringConflict('Select a fixed, absolute project location.')
+    path = material_io_path(path)
+    display_path(path)
+    if document and (path.suffix.casefold() != '.docx' or path.name.startswith('~')):
+        raise ReportAuthoringConflict('Select the project Word report (.docx).')
+    for entry in (*reversed(path.parents), path):
+        try:
+            info = entry.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ReportAuthoringConflict('The report or history path is redirected. Check the project location.')
+        if entry == path and document and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
+            raise ReportAuthoringConflict('The report must be a regular file with one location.')
+    return path
+
+
+def _history(path, root):
+    root = _checked(root)
+    if root.is_relative_to(path.parent):
+        raise ReportAuthoringConflict('Keep report history in the local workspace outside the project folder.')
+    return root
+
+
+def _identity(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def _open(path, *, publishing=False):
+    if os.name != 'nt':
+        return path.open('rb')
+    import ctypes
+    import msvcrt
+    import pywintypes
+    import win32con as flags
+    import win32file
+
+    # Word replaces a file on Save. Allow that during reads, but hold a deny-write
+    # handle with DELETE access throughout publication. ReplaceFile needs share-delete.
+    access = flags.GENERIC_READ | (flags.DELETE if publishing else 0)
+    share = flags.FILE_SHARE_READ | flags.FILE_SHARE_DELETE | (0 if publishing else flags.FILE_SHARE_WRITE)
+    try:
+        handle = win32file.CreateFile(str(path), access, share, None, flags.OPEN_EXISTING,
+                                      0x00200000, None)  # FILE_FLAG_OPEN_REPARSE_POINT
+    except pywintypes.error as exc:
+        raise ctypes.WinError(exc.winerror) from exc
+    try:
+        descriptor = msvcrt.open_osfhandle(int(handle), os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        handle.Close()
+        raise
+    handle.Detach()
+    return os.fdopen(descriptor, 'rb')
+
+
+def _read(path, stream):
+    before = os.fstat(stream.fileno())
+    if before.st_nlink != 1 or not stat.S_ISREG(before.st_mode):
+        raise ReportAuthoringConflict('The report is not a single regular file.')
+    if before.st_size > _LIMIT:
+        raise ReportAuthoringConflict('The report exceeds 50 MB. Check the document size in Word.')
+    data = stream.read(_LIMIT + 1)
+    after = os.fstat(stream.fileno())
+    if not data or len(data) != before.st_size or not (
+            _identity(before) == _identity(after) == _identity(_checked(path).stat())):
+        raise ReportAuthoringConflict(_CHANGED)
+    return data
+
+
+def _expect(data, expected):
+    if sha256(data).hexdigest() != expected:
+        raise ReportAuthoringConflict(_CHANGED)
+
+
+@contextmanager
+def _staged(folder, content):
+    fd, name = tempfile.mkstemp(dir=folder, prefix='.cl-', suffix='.tmp')
+    stage = Path(name)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        yield stage
+    finally:
+        stage.unlink(missing_ok=True)
+
+
+def _install_new(stage, path):
+    if os.name == 'nt':
+        stage.rename(path)  # Windows rename never replaces an existing target.
+    else:
+        os.link(stage, path)
+        stage.unlink()
+
+
+def _retain(root, content):
+    root.mkdir(parents=True, exist_ok=True)
+    target = _checked(root / (sha256(content).hexdigest() + '.docx'), document=True)
+    if not target.exists():
+        with _staged(root, content) as stage:
+            try:
+                _install_new(stage, target)
+            except FileExistsError:
+                pass  # The winning backup must still match below.
+    with _open(target) as stream:
+        if _read(target, stream) != content:
+            raise ReportAuthoringConflict('The saved report backup changed. Check History/Report before retrying.')
+    return display_path(target)
+
+
+def _swap(path, stage, displaced):
+    if os.name == 'nt':
+        import ctypes
+        from ctypes import wintypes
+
+        replace = ctypes.WinDLL('kernel32', use_last_error=True).ReplaceFileW
+        replace.argtypes = [wintypes.LPCWSTR] * 3 + [wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+        replace.restype = wintypes.BOOL
+        if not replace(str(path), str(stage), str(displaced), 0, None, None):
+            raise ctypes.WinError(ctypes.get_last_error())
+    else:
+        # Portable test hosts have no ReplaceFileW. Never clobber a racing create.
+        path.rename(displaced)
+        try:
+            _install_new(stage, path)
+        except OSError:
+            if not path.exists():
+                _install_new(displaced, path)
+            raise
+
+
+def _replace(path, stage, reviewed, content, root, *, recovering=False):
+    displaced = path.with_name('.cl-' + uuid4().hex + '.tmp')
+    try:
+        with _open(path, publishing=True) as stream:
+            if _read(path, stream) != reviewed:
+                raise ReportAuthoringConflict(_CHANGED)
+            _swap(path, stage, displaced)
+        # A different file can be renamed over a share-delete handle between the
+        # last check and ReplaceFile. Inspect the actual displaced bytes, not the handle.
+        with _open(displaced) as stream:
+            actual = _read(displaced, stream)
+        if actual != reviewed:
+            saved = _retain(root, actual)
+            if recovering:
+                raise ReportAuthoringConflict(f'Another edit arrived during recovery. Review {saved}.')
+            with _staged(path.parent, actual) as restore:
+                _replace(path, restore, content, actual, root, recovering=True)
+            displaced.unlink()
+            raise ReportAuthoringConflict(_CHANGED)
+        displaced.unlink()
+    except (OSError, ReportAuthoringConflict) as exc:
+        if displaced.exists():
+            raise ReportAuthoringConflict(
+                f'Publication was interrupted. Keep {display_path(displaced)} for recovery and check the project report.'
+            ) from exc
+        raise
+
+
+class LiveReportFiles:
+    def read(self, path: Path) -> bytes:
+        for attempt in range(3):
+            try:
+                source = _checked(path, document=True)
+                with _open(source) as stream:
+                    return _read(source, stream)
+            except (FileNotFoundError, PermissionError, ReportAuthoringConflict) as exc:
+                if attempt == 2:
+                    if isinstance(exc, PermissionError):
+                        raise ReportAuthoringConflict(_BUSY) from exc
+                    raise
+                sleep(0.05 * (attempt + 1))
+
+    def busy(self, path: Path) -> bool:
+        source = _checked(path, document=True)
+        try:
+            with _open(source, publishing=True):
+                return not bool(source.stat().st_mode & stat.S_IWRITE)
+        except PermissionError:
+            return True
+
+    def backup(self, path: Path, expected_sha256: str, history_root: Path) -> Path:
+        source = _checked(path, document=True)
+        data = self.read(source)
+        _expect(data, expected_sha256)
+        return _retain(_history(source, history_root), data)
+
+    def publish(self, path: Path, content: bytes, expected_sha256: str | None, history_root: Path) -> Path | None:
+        target = _checked(path, document=True)
+        root = _history(target, history_root)
+        if not 0 < len(content) <= _LIMIT:
+            raise ReportAuthoringConflict('The new report is empty or exceeds 50 MB.')
+        try:
+            if expected_sha256 is None:
+                with _staged(target.parent, content) as stage:
+                    _install_new(stage, _checked(target, document=True))
+                return None
+            old = self.read(target)
+            _expect(old, expected_sha256)
+            if old == content:
+                return None
+            saved = _retain(root, old)
+            with _staged(target.parent, content) as stage:
+                _replace(target, stage, old, content, root)
+            return saved
+        except FileExistsError as exc:
+            raise ReportAuthoringConflict('A report already exists. Refresh and choose the existing report.') from exc
+        except PermissionError as exc:
+            raise ReportAuthoringConflict(_BUSY + ' Check write access to the project and history folders.') from exc
+
+    def open_editable(self, path: Path) -> None:
+        target = _checked(path, document=True)
+        if not target.stat().st_mode & stat.S_IWRITE:
+            raise ReportAuthoringConflict('The report is read-only. Check the project folder permissions.')
+        if os.name != 'nt':
+            raise OSError('Opening the report requires Microsoft Word on Windows.')
+        try:
+            os.startfile('WINWORD.EXE', arguments=subprocess.list2cmdline([shell_path(display_path(target))]))
+        except OSError as exc:
+            raise OSError('Could not open the project report. Check Microsoft Word and the project location.') from exc
+
+    def show_in_folder(self, path: Path) -> None:
+        target = _checked(path, document=True)
+        target.stat()
+        if os.name != 'nt':
+            raise OSError('Showing the project folder requires Windows.')
+        launch_shell_parent_with_selection(shell_path(display_path(target)))
