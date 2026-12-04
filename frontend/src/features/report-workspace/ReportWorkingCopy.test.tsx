@@ -825,7 +825,7 @@ it('keeps typed content editable if only creation checks or the proposed filenam
   vi.mocked(authoring.getLiveStatus).mockResolvedValue({revision:4,status:'preparing',can_create:false,
     message:'Check the project folder.',file_name:'Updated name.docx'});
   fireEvent.focus(window);
-  await screen.findByText('Updated name.docx');
+  await screen.findByText('Planned file name · Updated name.docx');
   expect(screen.getByDisplayValue('Still typing').matches(':disabled')).toBe(false);
   expect(screen.getByRole('button',{name:'Create report'})).toHaveProperty('disabled',true);
   expect(screen.getByRole('button',{name:'Keep changes'})).toHaveProperty('disabled',false);
