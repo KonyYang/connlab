@@ -23,7 +23,7 @@ import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
 import {preparationFields,retainWordSource,useReportPreparation} from "./useReportPreparation";
 import {StepReportEvidence,type StepLink} from './StepReportEvidence';
 import {adoptCurrentReportWorkingCopy, liveReportAction, syncLiveReport, updateWorkingCopyLlcr, updateWorkingCopyEquipment, selectReportBase,
-  downloadReportArtifact, openReportOutput, type LiveAction, type PickedTemplate, type ReportAuthoringState} from "../../api/reportAuthoring";
+  downloadReportArtifact, openReportOutput, previewReportTemplate, type LiveAction, type PickedTemplate, type ReportAuthoringState} from "../../api/reportAuthoring";
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
 import {
@@ -61,7 +61,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     setImporting({trigger:button.closest('.report-file-options')?.querySelector('summary') ?? null});
   }
   const [history,setHistory] = useState(false);
-  const [collision,setCollision]=useState<{trigger:HTMLButtonElement;revision:number;name:string;hash:string;review?:string}>();
+  const [collision,setCollision]=useState<{trigger:HTMLButtonElement;revision:number;outputId:string;name:string;hash:string;review?:string}>();
   const [historyError,setHistoryError] = useState('');
   const [pollPaused,setPollPaused] = useState(false);
   const [loadingError,setLoadingError] = useState('');
@@ -159,9 +159,10 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
 
   function offerCreationReplacement(current:ReportAuthoringState,trigger:HTMLButtonElement) {
     const target=current.live;
-    if (target?.status!=='preparing' || target.protected || !target.can_create || !target.creation_replace_sha256) return false;
+    const outputId=current.outputs.at(-1)?.output_id;
+    if (!outputId || target?.status!=='preparing' || target.protected || !target.can_create || !target.creation_replace_sha256) return false;
     setError(null);
-    setCollision({trigger,revision:current.revision,name:target.file_name,
+    setCollision({trigger,revision:current.revision,outputId,name:target.file_name,
       hash:target.creation_replace_sha256,review:target.creation_review});
     return true;
   }
@@ -481,8 +482,16 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     {llcrPreview}
     {replacement && <ReplaceReportDialog trigger={replacement.trigger} busy={!!busyAction} name={live?.file_name}
       picked={replacement.picked} preparing={preparing} cancel={preparation.cancelReplacement}
+      previewWord={()=>{
+        const {mode,source_id,state,preview}=replacement.picked;
+        const output_id=state.outputs.at(-1)?.output_id;
+        if (!output_id) throw new Error('Reload the report and choose the template again.');
+        return previewReportTemplate(projectId,{mode,...(source_id?{source_id}:{}),output_id,
+          expected_revision:state.revision,preview_sha256:preview.preview_sha256});
+      }}
       confirm={()=>void preparation.importTemplate(replacement.trigger,replacement.picked)}/>}
     {collision && <ReplaceReportDialog trigger={collision.trigger} busy={!!busyAction} name={collision.name}
+      previewWord={()=>liveReportAction(projectId,'preview',collision.revision,collision.outputId)}
       drift={!!collision.review} cancel={()=>setCollision(undefined)} confirm={()=>void runAction('authoring',async()=>{
         try {
           if (!canChange || collision.revision!==authoringState?.revision || collision.hash!==live?.creation_replace_sha256 ||
@@ -541,10 +550,24 @@ function errorMessage(reason: unknown, fallback: string): string {
   return reason instanceof Error ? reason.message : fallback;
 }
 
-function ReplaceReportDialog({trigger,busy,name,picked,preparing,drift,cancel,confirm}:{
+function ReplaceReportDialog({trigger,busy:writing,name,picked,preparing,drift,previewWord,cancel,confirm}:{
   trigger:HTMLElement;busy:boolean;name?:string;picked?:PickedTemplate;preparing?:boolean;drift?:boolean;
-  cancel:()=>void;confirm:()=>void;
+  previewWord:()=>Promise<unknown>;cancel:()=>void;confirm:()=>void;
 }) {
+  const [opening,setOpening]=useState(false);
+  const [previewError,setPreviewError]=useState('');
+  const busy=writing || opening;
+  async function openPreview(button:HTMLButtonElement) {
+    if (busy) return;
+    setOpening(true);
+    setPreviewError('');
+    try {await previewWord();}
+    catch (cause) {setPreviewError(errorMessage(cause,'Unable to open the preview. Check Word and try again.'));}
+    finally {
+      setOpening(false);
+      window.setTimeout(()=>{if (button.isConnected) button.focus();},0);
+    }
+  }
   const selected=new Set(picked?.selected);
   const changes=picked?.preview.changes.flatMap(group=>preparationFields(group)
     .filter(field=>selected.has(group.id) || selected.has(field.id))) ?? [];
@@ -555,12 +578,12 @@ function ReplaceReportDialog({trigger,busy,name,picked,preparing,drift,cancel,co
   }
   return <ReportDialog title="Replace report?" compact focusHeading busy={busy} onClose={dismiss} returnFocusTarget={null}>
     <div className="report-import">
-      {name && <strong>{name}</strong>}
+      {name && <p>{preparing && picked?'Prepared report':'Project report'} · <strong>{name}</strong></p>}
       {!picked && <p>A report with this name already exists in the project folder. It will be saved in history before the prepared report replaces it.</p>}
       {drift && <p>Project details or the template changed. Continuing uses your current edits. Cancel to compare first.</p>}
       {picked && <>
         <p>Import from <strong>{picked.preview.source_name}</strong> and keep the previous version in Version history.</p>
-        <p>{preparing?'This replaces your prepared edits. Use Preview to check the result before creating the Word file.':
+        <p>{preparing?'This replaces your prepared edits. You can still preview the result before creating the Word file.':
           'This replaces the current Word report, including its manual edits.'}</p>
         <details><summary>Preview changes</summary>
           {changes.length>0 && <dl>{changes.map(field=><div key={field.id}><dt>{field.label}</dt>
@@ -569,6 +592,12 @@ function ReplaceReportDialog({trigger,busy,name,picked,preparing,drift,cancel,co
           {!!picked.preview.warnings.length && <ul>{[...new Set(picked.preview.warnings)].map(note=><li key={note}>{note}</li>)}</ul>}
         </details>
       </>}
+      <div className="report-workspace-action-row">
+        <button type="button" className="ui-secondary-action" disabled={busy}
+          onClick={event=>void openPreview(event.currentTarget)}>Preview in Word</button>
+        <small role="status">{opening?'Opening preview…':'Read-only copy of the proposed report.'}</small>
+      </div>
+      {previewError && <p role="alert">{previewError}</p>}
       <div className="report-workspace-action-row">
         <button type="button" disabled={busy} onClick={dismiss}>Cancel</button>
         <button type="button" className="ui-primary-action" style={{maxWidth:'100%',whiteSpace:'normal'}} disabled={busy} onClick={confirm}>Keep previous version and replace</button>
