@@ -198,7 +198,10 @@ class WorkingReportPreparation:
         if current is None:
             from .first_report import preparing
             if preparing(state):
-                target = service.live._location(state).path(service.live.filename(inputs.information.report))
+                location = service.live._location(state)
+                replacement = state.live.get('replacement')
+                target = (location.bound(replacement['binding']) if replacement else
+                          location.path(service.live.filename(inputs.information.report)))
                 if target.exists() and path.samefile(target):
                     raise ValueError('This is the Word report in the project folder. Use Advanced import to continue it.')
         name = path.name
@@ -221,12 +224,12 @@ class WorkingReportPreparation:
                        sha256(inputs.template_bytes).hexdigest(), preview['changes'], preview['warnings'], sorted(selected)])
 
     def _initialization_options(self, inputs, preview, mode):
-        from .first_report import initialization_choices, needs_confirmation, preparing, untouched
+        from .first_report import check_template_import, initialization_choices, preparing, untouched
         state = inputs.state
         live = self.authoring.live
         if mode not in ('standard', 'similar') or not state.live or not state.outputs:
             raise ReportAuthoringConflict('Open the report editor before initializing.')
-        confirm = needs_confirmation(live, inputs)
+        check_template_import(live, inputs)
         selected = initialization_choices(preview)
         unchanged = False
         if mode == 'standard' and preparing(state):
@@ -244,7 +247,7 @@ class WorkingReportPreparation:
                                  and set(previous.get('selected', [])) == set(selected))
                 if unchanged:
                     self.authoring.assets.read(state.project_id, ReportSource(**output['artifact']))
-        return dict(selected=selected, unchanged=unchanged, requires_confirmation=confirm and not unchanged)
+        return dict(selected=selected, unchanged=unchanged, requires_confirmation=False)
 
     def preview(self, project_id, request):
         inputs = self._inputs(project_id, request)
@@ -255,7 +258,7 @@ class WorkingReportPreparation:
 
     def open_template_preview(self, project_id, request):
         """Open the proposed import without creating a report revision or writing to its folder."""
-        from .first_report import needs_confirmation
+        from .first_report import check_template_import
         inputs = self._inputs(project_id, request)
         preview = self._preview(inputs, request.mode)
         if preview['preview_sha256'] != request.preview_sha256:
@@ -277,8 +280,9 @@ class WorkingReportPreparation:
         current = self._inputs(project_id, request)
         if current.identity != inputs.identity:
             raise ReportAuthoringConflict('The template preview is out of date. Choose the template again.')
-        needs_confirmation(service.live, current)
-        name = current.state.live.get('relative_path') or service.live.filename(current.information.report)
+        check_template_import(service.live, current)
+        binding = current.state.live.get('replacement', {}).get('binding', current.state.live)
+        name = binding.get('relative_path') or service.live.filename(current.information.report)
         artifact = ReportSource(uuid4().hex, 'working_copy', name, sha256(content).hexdigest(),
                                 len(content), service._now(), current.context['dl_number'])
         service.assets.open_preview(project_id, artifact, content)
@@ -304,16 +308,14 @@ class WorkingReportPreparation:
             raise ReportAuthoringConflict('Resume the unfinished report save before changing the working copy.')
         replacing = state.live is not None and bool(state.outputs) and request.mode in ('standard', 'similar')
         initialize = getattr(request, 'initialize', False)
-        requires_confirmation = replacing
         if initialize:
-            from .first_report import needs_confirmation
+            from .first_report import check_template_import
             options = self._initialization_options(inputs, preview, request.mode)
             if selected != set(options['selected']):
                 raise ReportAuthoringConflict('The initialization choices changed. Start initialization again.')
             if options['unchanged']:
                 return state
-            requires_confirmation = options['requires_confirmation']
-        if requires_confirmation and (defer_creation or not request.confirm_replace):
+        elif replacing and (defer_creation or not request.confirm_replace):
             raise ReportAuthoringConflict('Confirm replacement of the entire report. The previous version will be retained.')
         if request.mode == 'import' and not selected:
             raise ValueError('Select at least one change to import.')
@@ -347,8 +349,8 @@ class WorkingReportPreparation:
             current = self._inputs(project_id, request)
             if current.identity != inputs.identity:
                 raise ReportAuthoringConflict('Project information changed while writing Word. Preview again.')
-            if initialize and needs_confirmation(service.live, current) and not request.confirm_replace:
-                raise ReportAuthoringConflict('Confirm replacement of the entire report. The previous version will be retained.')
+            if initialize:
+                check_template_import(service.live, current)
 
         if request.mode == 'import':
             return self._apply_import(inputs, selected, template, template_source, preview, revalidate)
@@ -375,11 +377,10 @@ class WorkingReportPreparation:
                   'status': 'needs_review', 'issues': issues, 'evidence': evidence}
         updated = replace(state, sources=tuple(sources), base_source_id=source.source_id,
                           outputs=(*state.outputs, output))
-        if defer_creation:
-            return service.live.prepare(state, updated)
-        if replacing:
-            output['live_reason'] = 'Replaced from similar report' if request.mode == 'similar' else 'Replaced from standard template'
-            return service.live.replace_prepared_base(state, updated)
+        if defer_creation or initialize or replacing:
+            if replacing:
+                output['live_reason'] = 'Imported similar report' if request.mode == 'similar' else 'Imported standard template'
+            return service.live.prepare(state, updated, replacing=replacing)
         return service._commit_internal(updated, state.revision)
 
     def _apply_import(self, inputs, selected, template, template_source, preview, revalidate):

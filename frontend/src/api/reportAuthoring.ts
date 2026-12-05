@@ -40,7 +40,7 @@ export type LiveVersion = {output_id:string;created_at:string;reason:string;sha2
 export type LiveReport = {
   status:'preparing'|'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
   message:string; file_name:string; protected:boolean; versions:LiveVersion[]; legacy_purpose:string;
-  can_create?:boolean; creation_review?:string; creation_replace_sha256?:string;
+  can_create?:boolean; creation_review?:string; creation_replace_sha256?:string; replacement_pending?:boolean; replacement_changed?:boolean;
   busy?:boolean; can_restore_missing?:boolean;
   legacy_source?:{file_name:string;source_sha256:string;source_mode:string}|null;
   customer_target?:{file_name:string;sha256:string}|null;
@@ -140,15 +140,10 @@ export const pickReportSource = (projectId:string,revision:number) =>
   requestJson<PickedTemplate | null>(base(projectId) + '/live/pick-source', {
     method:'POST',body:JSON.stringify({expected_revision:revision}),
   });
-export const previewReportTemplate = (projectId:string,plan:{
-  mode:'standard'|'similar';source_id?:string;expected_revision:number;output_id:string;preview_sha256:string;
-}) => requestJson<{status:'opened'}>(base(projectId) + '/live/preview-template', {
-  method:'POST',body:JSON.stringify(plan),
-});
 export const syncLiveReport = (projectId:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/sync', {method:'POST',body:'{}'});
 export const getLiveStatus = (projectId:string) =>
-  requestJson<{revision:number;status:string;message:string;busy?:boolean;protected?:boolean;file_name?:string;can_create?:boolean;creation_review?:string;creation_replace_sha256?:string}>(base(projectId) + '/live/status');
+  requestJson<{revision:number;status:string;message:string;busy?:boolean;protected?:boolean;file_name?:string;can_create?:boolean;creation_review?:string;creation_replace_sha256?:string; replacement_pending?:boolean; replacement_changed?:boolean}>(base(projectId) + '/live/status');
 export type LiveAction = 'begin'|'create'|'backup'|'restore'|'preview'|'folder'|'migrate';
 export const liveReportAction = (projectId:string, action:LiveAction, revision:number, outputId?:string, creationReview?:string, replaceSha256?:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/' + action, {

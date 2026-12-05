@@ -48,35 +48,47 @@ def initialization_choices(preview):
             if field.get('automatic', field['default'])]
 
 
-def needs_confirmation(live, inputs):
+def check_template_import(live, inputs):
     state = inputs.state
     live.require_write(state)
     if preparing(state):
-        status = live.status(state)
-        if not status.get('can_create'):
-            raise Conflict(status['message'] or 'Check the project folder before initializing.')
+        check_folder(state, live._location(state))
+        if not state.live.get('replacement'):
+            status = live.status(state)
+            if not status.get('can_create'):
+                raise Conflict(status['message'] or 'Check the project folder before importing a template.')
     elif not (state.live or {}).get('relative_path'):
-        raise Conflict('Connect the current project report before initializing.')
-    report = inputs.information.report
-    return not untouched(state) or bool(report.purpose_revision or report.purpose_text.strip())
+        raise Conflict('Connect the current project report before importing a template.')
+    else:
+        live.ensure_current(state)
 
 
-def remember(live, previous, updated):
+def remember(live, previous, updated, *, replacing=False):
     """The initial activation is distinct from migration of historical retained reports."""
     live.require_write(previous)
     location = live._location(previous)
-    if not preparing(previous):
+    if preparing(previous):
+        check_folder(previous, location)
+        marker = previous.live
+    elif replacing and previous.live and previous.live.get('relative_path'):
+        path = live.ensure_current(previous)
+        official = previous.outputs[-1]
+        marker = dict(preparing=True, folder_identity=location.identity, dl_number=location.number,
+                      replacement=dict(binding=location.binding(path), output_id=official['output_id'],
+                                       sha256=official['artifact']['sha256']))
+        if 'backups' in previous.live:
+            marker['backups'] = previous.live['backups']
+    else:
         if previous.outputs or previous.live is None:
             raise Conflict('Choose how to continue the existing report first.')
         live._new_path(previous, location)
         marker = dict(preparing=True, folder_identity=location.identity, dl_number=location.number,
                       initial_output=updated.outputs[-1]['output_id'])
-    else:
-        check_folder(previous, location)
-        marker = previous.live
     # Assets are addressed by digest. Keep temporary generator names out of previews and exports.
     context = live.service.project_context(previous.project_id)
-    name = live.filename(live.service.read_information(previous.project_id, context).report)
+    replacement = marker.get('replacement')
+    name = (replacement['binding']['relative_path'] if replacement else
+            live.filename(live.service.read_information(previous.project_id, context).report))
     output = updated.outputs[-1]
     named = {**output, 'artifact': {**output['artifact'], 'file_name': name}}
     return live.repo.save(replace(updated, live=marker, outputs=(*updated.outputs[:-1], named)), previous.revision)
@@ -91,23 +103,38 @@ def readiness(live, state, location, *, include_file_digest=False):
     check_folder(state, location)
     context = live.service.project_context(state.project_id)
     info = live.service.read_information(state.project_id, context)
-    name = live.filename(info.report)
+    pending = state.live.get('replacement')
+    target = location.bound(pending['binding']) if pending else location.path(live.filename(info.report))
+    name = target.name
     result = dict(status='preparing', file_name=name, can_create=False, creation_review='', message='')
-    found, uncertain = live._discover(location)
-    accepted = state.live.get('selected_legacy')
-    if accepted and accepted['name'] in uncertain:
-        original = location.path(accepted['name'])
-        if sha256(live.files.read(original)).hexdigest() == accepted['sha256']:
-            uncertain.remove(accepted['name'])
-        else:
-            return dict(result, message='The selected earlier report changed in Word. Review and select it again before creating.')
-    target = location.path(name)
     replacement = ''
-    if len(found) == 1 and not uncertain and found[0][0] == target:
-        replacement = sha256(found[0][1]).hexdigest()
-    elif found or uncertain or target.exists():
-        return dict(result, message='A report appeared in the project folder. Your edits are retained. '
-                    'Select … → Advanced import → Project folder, or check the folder and retry.')
+    if pending:
+        result['replacement_pending'] = True
+        try:
+            data = live.files.read(target)
+            replacement = sha256(data).hexdigest()
+            if replacement != pending['sha256']:
+                live.service.inspect_upload(name, data, 'original', location.number)
+                result['replacement_changed'] = True
+            if live.files.busy(target):
+                return dict(result, message='Save and close the existing report in Word before replacing it.')
+        except (OSError, ValueError):
+            return dict(result, message='The existing project report is unavailable or cannot be verified. '
+                        'Check the original Word file before saving this draft.')
+
+    accepted = state.live.get('selected_legacy')
+    if not pending:
+        found, uncertain = live._discover(location)
+        if accepted and accepted['name'] in uncertain:
+            original = location.path(accepted['name'])
+            if sha256(live.files.read(original)).hexdigest() != accepted['sha256']:
+                return dict(result, message='The selected earlier report changed in Word. Review and select it again before creating.')
+            uncertain.remove(accepted['name'])
+        if len(found) == 1 and not uncertain and found[0][0] == target:
+            replacement = sha256(found[0][1]).hexdigest()
+        elif found or uncertain or target.exists():
+            return dict(result, message='A report appeared in the project folder. Your edits are retained. '
+                        'Select … → Advanced import → Project folder, or check the folder and retry.')
     previous = last_sync(state)
     review = ''
     if previous or replacement:
@@ -123,7 +150,8 @@ def readiness(live, state, location, *, include_file_digest=False):
     if review:
         notices.append('Project details or the template changed. Compare project information or create with the current edits.')
     if replacement:
-        notices.append('An internal report with this filename already exists. Review it before replacing.')
+        if not pending:
+            notices.append('An internal report with this filename already exists. Review it before replacing.')
         if include_file_digest:
             result['replacement_file_sha256'] = replacement
         replacement = digest([state.revision, location.identity, name, actual, replacement])

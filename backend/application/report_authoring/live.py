@@ -18,7 +18,9 @@ def bound(state):
 
 
 def _binding(state, location, path):
-    retained = {} if first_report.preparing(state) else (state.live or {})
+    retained = state.live or {}
+    if first_report.preparing(state):
+        retained = {key: retained[key] for key in ('backups',) if key in retained}
     return {**retained, **location.binding(path)}
 
 
@@ -73,6 +75,17 @@ class LiveReports:
         if sha256(data).hexdigest() != latest(state).sha256:
             raise Conflict(_CHANGED)
         return path
+
+    def published_state(self, state):
+        """Expose the verified Word version to Matrix while the workbench edits a draft."""
+        pending = state.live.get('replacement')
+        if pending is None:
+            return replace(state, outputs=(), base_source_id=None)
+        index = next(i for i, item in enumerate(state.outputs) if item['output_id'] == pending['output_id'])
+        published = replace(state, live=pending['binding'], outputs=state.outputs[:index + 1],
+                            base_source_id=state.outputs[index]['base_source_id'])
+        self.ensure_current(published)
+        return published
 
     def _discover(self, location):
         return location.candidates(self.files.read, self.service.inspect_upload)
@@ -262,8 +275,8 @@ class LiveReports:
 
         return self.repo.save_with_file(updated, previous.revision, write)
 
-    def prepare(self, previous, updated):
-        return first_report.remember(self, previous, updated)
+    def prepare(self, previous, updated, *, replacing=False):
+        return first_report.remember(self, previous, updated, replacing=replacing)
 
     def create(self, project_id, revision, review, replace_sha256=''):
         state = self.repo.get(project_id)
@@ -272,7 +285,8 @@ class LiveReports:
         location = self._location(state)
         path, existing_sha256 = first_report.verify_create(self, state, location, review, replace_sha256)
         updated = state
-        if existing_sha256:
+        original_sha256 = state.live.get('replacement', {}).get('sha256')
+        if existing_sha256 and existing_sha256 != original_sha256:
             data = self.files.read(path)
             if sha256(data).hexdigest() != existing_sha256:
                 raise Conflict(_CHANGED)
@@ -285,14 +299,6 @@ class LiveReports:
             updated = replace(state, sources=(*state.sources, source),
                               outputs=(*state.outputs[:-1], record, state.outputs[-1]))
         return self._publish(state, updated, path, location, review=review, replace_sha256=replace_sha256)
-
-    def replace_prepared_base(self, previous, updated):
-        if first_report.preparing(previous):
-            return self.prepare(previous, updated)
-        if not bound(previous):
-            raise Conflict('Connect the current report before replacing it.')
-        path = self.ensure_current(previous)
-        return self._publish(previous, updated, path, self._location(previous))
 
     def commit(self, updated, expected_revision):
         previous = self.repo.get(updated.project_id)
