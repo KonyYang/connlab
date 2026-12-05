@@ -30,7 +30,7 @@ vi.mock('../../api/client', async () => ({
 }));
 vi.mock('../../api/reportAuthoring', async () => ({
   ...await vi.importActual<typeof import('../../api/reportAuthoring')>('../../api/reportAuthoring'),
-  pickReportSource:vi.fn(),
+  pickReportSource:vi.fn(),previewReportTemplate:vi.fn(),
   syncLiveReport:vi.fn(),getLiveStatus:vi.fn(),liveReportAction:vi.fn(),findReportCandidates:vi.fn(),retainReportCandidate:vi.fn(),openReportTemplate:vi.fn(), downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
   openReportOutput: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
@@ -50,6 +50,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(authoring.liveReportAction).mockReset();
   vi.mocked(authoring.pickReportSource).mockReset();
+  vi.mocked(authoring.previewReportTemplate).mockReset();
   vi.mocked(authoring.syncLiveReport).mockImplementation(async id => {
     const state=await authoring.getReportAuthoring(id);
     return state.outputs.length ? state : {...state,live:{...live,status:'new',file_name:''}};
@@ -970,7 +971,7 @@ function importTemplate() {
 const replaceLabel='Keep previous version and replace';
 async function replacement() {
   const dialog=within(await screen.findByRole('dialog',{name:'Replace report?'}));
-  expect(dialog.getAllByRole('button').map(button=>button.textContent)).toEqual(['Cancel',replaceLabel]);
+  expect(dialog.getAllByRole('button').map(button=>button.textContent)).toEqual(['Preview in Word','Cancel',replaceLabel]);
   return dialog;
 }
 
@@ -987,6 +988,39 @@ function pickedReport(state:authoring.ReportAuthoringState,requires_confirmation
       changes,warnings:['Review test methods.'],startup_signature:'startup',purpose_revision:0,requires_review:true},
     selected:['purpose'],requires_confirmation};
 }
+
+it.each(['standard','similar'] as const)('previews the frozen %s replacement in Word and retries without writing',async mode=>{
+  const state=mode==='standard'?preparingReport():retained;
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(state);
+  vi.mocked(authoring.pickReportSource).mockResolvedValue(pickedReport(state,true,mode));
+  let fail!:(reason:Error)=>void;
+  vi.mocked(authoring.previewReportTemplate).mockReturnValueOnce(new Promise((_,reject)=>{fail=reject;}))
+    .mockResolvedValue({status:'opened'});
+  purposeChapter('Original');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Original');
+  importTemplate();
+  const dialog=await replacement();
+  const preview=dialog.getByRole('button',{name:'Preview in Word'});
+  const replace=dialog.getByRole('button',{name:replaceLabel});
+  fireEvent.click(preview);
+  fireEvent.click(preview);
+  fireEvent.keyDown(preview,{key:'Escape'});
+  expect(replace).toHaveProperty('disabled',true);
+  expect(authoring.previewReportTemplate).toHaveBeenCalledExactlyOnceWith('P1',{
+    mode,...(mode==='similar'?{source_id:'chosen'}:{}),output_id:'W1',expected_revision:5,preview_sha256:'picked',
+  });
+  fail(new Error('Word is unavailable.'));
+  expect((await dialog.findByRole('alert')).textContent).toContain('Word is unavailable.');
+  fireEvent.click(preview);
+  await waitFor(()=>expect(replace).toHaveProperty('disabled',false));
+  expect(dialog.queryByRole('alert')).toBeNull();
+  expect(authoring.previewReportTemplate).toHaveBeenCalledTimes(2);
+  expect(authoring.pickReportSource).toHaveBeenCalledTimes(1);
+  fireEvent.click(dialog.getByRole('button',{name:'Cancel'}));
+  expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+  expect(authoring.liveReportAction).not.toHaveBeenCalled();
+});
 
 it('returns to Header after choosing the unchanged standard template, even from Matrix, without writing',async()=>{
   const state=preparingReport();
@@ -1160,8 +1194,12 @@ it.each(['','changed'])('confirms a same-name creation once against the exact fi
     const dialog=await replacement();
     expect(dialog.getByText(state.live!.file_name)).toBeTruthy();
     if (review) expect(dialog.getByText(/Project details or the template changed/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button',{name:'Preview in Word'}));
+    await waitFor(()=>expect(dialog.getByRole('button',{name:replaceLabel})).toHaveProperty('disabled',false));
+    expect(authoring.liveReportAction).toHaveBeenCalledExactlyOnceWith('P1','preview',4,'W1');
+    expect(authoring.previewReportTemplate).not.toHaveBeenCalled();
     fireEvent.click(dialog.getByRole('button',{name:replaceLabel}));
-    await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenCalledExactlyOnceWith('P1','create',4,undefined,review,hash));
+    await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenLastCalledWith('P1','create',4,undefined,review,hash));
     expect(native).not.toHaveBeenCalled();
   } finally { native.mockRestore(); }
 });

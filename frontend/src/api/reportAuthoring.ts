@@ -140,6 +140,11 @@ export const pickReportSource = (projectId:string,revision:number) =>
   requestJson<PickedTemplate | null>(base(projectId) + '/live/pick-source', {
     method:'POST',body:JSON.stringify({expected_revision:revision}),
   });
+export const previewReportTemplate = (projectId:string,plan:{
+  mode:'standard'|'similar';source_id?:string;expected_revision:number;output_id:string;preview_sha256:string;
+}) => requestJson<{status:'opened'}>(base(projectId) + '/live/preview-template', {
+  method:'POST',body:JSON.stringify(plan),
+});
 export const syncLiveReport = (projectId:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/sync', {method:'POST',body:'{}'});
 export const getLiveStatus = (projectId:string) =>
