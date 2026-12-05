@@ -1179,14 +1179,14 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-04T23:25:55.026241Z",
+        "updated_at": "2026-12-05T09:53:02.368829Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_CONSISTENCY_20261203",
           "stage": "revision",
           "status": "running",
-          "summary": "用户有人工修改 Word 文件名的业务需求。原文件名缺失时提供重新关联，核对同项目同内容候选，确认后更新文件名并保持源文件与历史。",
+          "summary": "模板导入收敛为单个直接选 Word 的入口，默认加载标准模板，保护同名现有项目报告。旧改名试做用反向提交移出本轮源码，页眉和升版下轮处理。",
           "requires_user": false
         },
         "report": null
