@@ -1154,26 +1154,28 @@
         "route": "full_chain",
         "scope": "Reviewed Word method and sequence editing, Matrix result evidence, delivery consistency, tests and guidance",
         "scope_paths": [
-          "backend/api/routes_live_report.py",
           "backend/application/report_authoring/first_report.py",
           "backend/application/report_authoring/live.py",
           "backend/application/report_authoring/project_information.py",
-          "backend/infrastructure/files/windows_project_folder_dialog.py",
+          "backend/application/report_authoring/service.py",
           "docs/architecture/ConnLab_Live_Report.md",
           "frontend/src/api/reportAuthoring.ts",
           "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+          "frontend/src/features/report-workspace/ReportImport.tsx",
+          "frontend/src/features/report-workspace/ReportPreparation.tsx",
           "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
           "frontend/src/features/report-workspace/ReportWorkspace.tsx",
           "frontend/src/features/report-workspace/useLiveReport.ts",
           "frontend/src/features/report-workspace/useReportPreparation.ts",
-          "tests/integration/test_report_first_entry.py"
+          "tests/integration/test_report_first_entry.py",
+          "tests/integration/test_report_section_import.py"
         ],
         "risk_reasons": [
           "Protect reviewed Word edits and result provenance across Matrix changes and delivery."
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-05T14:59:26.374475Z",
+        "updated_at": "2026-12-05T15:07:09.393117Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
