@@ -20,10 +20,10 @@ import {ReportDialog} from "./ReportDialog";
 import {ReportImport} from "./ReportImport";
 import {ProjectDetails,ReportStart} from "./ReportStart";
 import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
-import {retainWordSource,useReportPreparation} from "./useReportPreparation";
+import {preparationFields,retainWordSource,useReportPreparation} from "./useReportPreparation";
 import {StepReportEvidence,type StepLink} from './StepReportEvidence';
 import {adoptCurrentReportWorkingCopy, liveReportAction, updateWorkingCopyLlcr, updateWorkingCopyEquipment, selectReportBase,
-  downloadReportArtifact, openReportOutput, type LiveAction, type ReportAuthoringState} from "../../api/reportAuthoring";
+  downloadReportArtifact, openReportOutput, type LiveAction, type PickedTemplate, type ReportAuthoringState} from "../../api/reportAuthoring";
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
 import {
@@ -61,6 +61,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     setImporting({trigger:button.closest('.report-file-options')?.querySelector('summary') ?? null});
   }
   const [history,setHistory] = useState(false);
+  const [collision,setCollision]=useState<{trigger:HTMLButtonElement;revision:number;name:string;hash:string;review?:string}>();
   const [historyError,setHistoryError] = useState('');
   const [pollPaused,setPollPaused] = useState(false);
   const [loadingError,setLoadingError] = useState('');
@@ -85,7 +86,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const equipmentSequence = useRef(0);
   const equipmentTrigger = useRef<HTMLButtonElement>(null);
 
-  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused);
+  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused || collision);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
   const unsaved = dirty || toolEdited;
   const saveRef=useRef<ChapterHandle>(null);
@@ -118,7 +119,8 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
 
   const preparationLocked = dirty || locked || Boolean(authoringState?.delivery && authoringState.delivery.status !== 'completed');
   const preparation = useReportPreparation(projectId,authoringState,preparationLocked,beginAuthoringOperation,acceptAuthoringState,setError,closeImport);
-  const reviewing = !!preparation.review;
+  const replacement=preparation.replacement;
+  const reviewing = !!(preparation.review || replacement);
   useEffect(() => setPollPaused(reviewing),[reviewing]);
   const compareProject = (chapter?:number) => {
     if (workingCopy) void preparation.preview({mode:'update',output_id:workingCopy.output_id},chapter);
@@ -155,9 +157,15 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     } finally {if(mounted.current)setBusyAction(null);}
   }
 
-  function prepareAction(action:'preview'|'create',current:ReportAuthoringState) {
+  function prepareAction(action:'preview'|'create',current:ReportAuthoringState,trigger:HTMLButtonElement) {
     const output=current.outputs.at(-1);
     if (!output || current.live?.status!=='preparing') return;
+    if (action==='create' && current.live.creation_replace_sha256) {
+      setError(null);
+      setCollision({trigger,revision:current.revision,name:current.live.file_name,
+        hash:current.live.creation_replace_sha256,review:current.live.creation_review});
+      return;
+    }
     void runAction('authoring',async()=>{
       if (action==='preview') {
         await liveReportAction(projectId,'preview',current.revision,output.output_id);
@@ -406,13 +414,11 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
           setToolEdited(false);
           return true;
         }}
-        navigationBusy={!!busyAction || session.loading} disabled={locked} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
+        navigationBusy={!!busyAction || session.loading || !!replacement || !!collision} disabled={locked || !!replacement || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
-        importActions={hasStaleEdits=><div className="report-workspace-action-row">
-          <button type="button" disabled={!canChange || hasStaleEdits} onClick={()=>void preparation.initialize('standard')}>Standard template</button>
-          <button type="button" disabled={!canChange || hasStaleEdits} onClick={()=>void preparation.initialize('similar')}>Historical report…</button>
-        </div>}
+        importActions={hasStaleEdits=><button type="button" className="ui-secondary-action" disabled={!canChange || hasStaleEdits || !!collision || !!replacement}
+          onClick={event=>void preparation.importTemplate(event.currentTarget)}>Import template…</button>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
         information={preparation.information} showHeader={preparation.headerOutput===workingCopy.output_id}
         onHeaderShown={preparation.clearHeader}
@@ -460,6 +466,19 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
       {llcrControls}
     </details>}
     {llcrPreview}
+    {replacement && <ReplaceReportDialog trigger={replacement.trigger} busy={!!busyAction} name={live?.file_name}
+      picked={replacement.picked} preparing={preparing} cancel={preparation.cancelReplacement}
+      confirm={()=>void preparation.importTemplate(replacement.trigger,replacement.picked)}/>}
+    {collision && <ReplaceReportDialog trigger={collision.trigger} busy={!!busyAction} name={collision.name}
+      drift={!!collision.review} cancel={()=>setCollision(undefined)} confirm={()=>void runAction('authoring',async()=>{
+        try {
+          if (!canChange || collision.revision!==authoringState?.revision || collision.hash!==live?.creation_replace_sha256 ||
+              collision.review!==live.creation_review) throw new Error('The report changed. Check it again before creating.');
+          const next=await liveReportAction(projectId,'create',collision.revision,undefined,collision.review,collision.hash);
+          if (mounted.current) acceptAuthoringState(next);
+          return null;
+        } finally {if (mounted.current) setCollision(undefined);}
+      })}/>}
     {history && live && <ReportHistory live={live} busy={!!busyAction} canRestore={canChange && !!workingCopy || Boolean(live.can_restore_missing && !live.protected && !session.notice && !unsaved)}
       error={historyError} close={() => setHistory(false)} action={fileAction}/>}
     {importing && authoringState && !preparation.review && <ReportImport projectId={projectId}
@@ -507,6 +526,42 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
 
 function errorMessage(reason: unknown, fallback: string): string {
   return reason instanceof Error ? reason.message : fallback;
+}
+
+function ReplaceReportDialog({trigger,busy,name,picked,preparing,drift,cancel,confirm}:{
+  trigger:HTMLElement;busy:boolean;name?:string;picked?:PickedTemplate;preparing?:boolean;drift?:boolean;
+  cancel:()=>void;confirm:()=>void;
+}) {
+  const selected=new Set(picked?.selected);
+  const changes=picked?.preview.changes.flatMap(group=>preparationFields(group)
+    .filter(field=>selected.has(group.id) || selected.has(field.id))) ?? [];
+  function dismiss() {
+    cancel();
+    // Successful imports focus Header. Only cancellation returns to the original control.
+    window.setTimeout(()=>{if (trigger.isConnected) trigger.focus();},0);
+  }
+  return <ReportDialog title="Replace report?" compact focusHeading busy={busy} onClose={dismiss} returnFocusTarget={null}>
+    <div className="report-import">
+      {name && <strong>{name}</strong>}
+      {!picked && <p>A report with this name already exists in the project folder. It will be saved in history before the prepared report replaces it.</p>}
+      {drift && <p>Project details or the template changed. Continuing uses your current edits. Cancel to compare first.</p>}
+      {picked && <>
+        <p>Import from <strong>{picked.preview.source_name}</strong> and keep the previous version in Version history.</p>
+        <p>{preparing?'This replaces your prepared edits. Use Preview to check the result before creating the Word file.':
+          'This replaces the current Word report, including its manual edits.'}</p>
+        <details><summary>Preview changes</summary>
+          {changes.length>0 && <dl>{changes.map(field=><div key={field.id}><dt>{field.label}</dt>
+            <dd style={{whiteSpace:'pre-wrap'}}>{field.proposed || '—'}</dd></div>)}</dl>}
+          {!changes.length && <p>No additional fields selected. The template will still replace the current content.</p>}
+          {!!picked.preview.warnings.length && <ul>{[...new Set(picked.preview.warnings)].map(note=><li key={note}>{note}</li>)}</ul>}
+        </details>
+      </>}
+      <div className="report-workspace-action-row">
+        <button type="button" disabled={busy} onClick={dismiss}>Cancel</button>
+        <button type="button" className="ui-primary-action" style={{maxWidth:'100%',whiteSpace:'normal'}} disabled={busy} onClick={confirm}>Keep previous version and replace</button>
+      </div>
+    </div>
+  </ReportDialog>;
 }
 
 function downloadBlob(blob: Blob, fileName: string): void {
