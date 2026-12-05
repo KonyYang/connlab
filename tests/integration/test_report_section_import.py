@@ -350,7 +350,7 @@ def test_multi_sample_import_uses_one_reviewed_source_row_per_target(lab):
     assert result.cell(1, 1).text != 'Part B'
 
 
-def test_whole_rebuild_requires_current_version_and_explicit_confirmation(lab):
+def test_reviewed_whole_rebuild_waits_for_explicit_save_to_word(lab):
     client = lab['client']
     folder, _ = empty(lab)
     state = create(client)
@@ -365,9 +365,13 @@ def test_whole_rebuild_requires_current_version_and_explicit_confirmation(lab):
     choices = [item['id'] for item in plan['changes'] if item['default']]
     assert _apply(client, request, plan, choices).status_code == 409
     assert path.read_bytes() == before
-    result = ok(_apply(client, request, plan, choices, confirm_replace=True))
+    draft = ok(_apply(client, request, plan, choices, confirm_replace=True))
+    assert path.read_bytes() == before
+    assert draft['live']['replacement_pending']
+    assert client.get(draft['outputs'][-2]['download_url']).content == before
+    result = ok(action(client, draft, 'create', replace_sha256=draft['live']['creation_replace_sha256']))
+    assert result['live']['status'] == 'current'
     assert 'Keep in history' not in Document(path)._element.xml
-    assert client.get(result['outputs'][-2]['download_url']).content == before
     assert list(folder.iterdir()) == [path]
 
 

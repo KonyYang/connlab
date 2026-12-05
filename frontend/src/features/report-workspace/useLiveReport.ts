@@ -66,6 +66,8 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
           || status.status !== guard.live?.status
           || (status.protected !== undefined && status.protected !== guard.live?.protected)
           || (status.status === 'preparing' && (status.can_create !== guard.live?.can_create ||
+            !!status.replacement_pending !== !!guard.live?.replacement_pending ||
+            !!status.replacement_changed !== !!guard.live?.replacement_changed ||
             (status.creation_replace_sha256 || '') !== (guard.live?.creation_replace_sha256 || '') ||
             (status.creation_review || '') !== (guard.live?.creation_review || '')))
           || (status.file_name !== undefined && status.file_name !== guard.live?.file_name);
@@ -74,7 +76,8 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
           if (different && status.status==='preparing' && guard.live?.status==='preparing' &&
               status.revision===guard.revision && !status.protected) {
             const live={...guard.live,...status,status:'preparing' as const,creation_review:status.creation_review,
-              creation_replace_sha256:status.creation_replace_sha256};
+              creation_replace_sha256:status.creation_replace_sha256,
+              replacement_pending:status.replacement_pending,replacement_changed:status.replacement_changed};
             guard.live=live;
             setState(previous=>previous && {...previous,live});
             setNotice(undefined);

@@ -51,18 +51,18 @@ export function ReportImport({projectId,template,sources,busy,close,proceed,erro
       {source && <fieldset disabled={busy}><legend>How to use this report</legend>
         <label><input type="radio" name="report-import" checked={mode==='fields'} onChange={()=>setMode('fields')}/>Update selected content</label>
         {!isOriginal && <label><input type="radio" name="report-import" checked={mode==='replace'}
-          onChange={()=>setMode('replace')}/>Replace the entire report</label>}
+          onChange={()=>setMode('replace')}/>Rebuild the draft</label>}
         {(isOriginal || source?.kind==='local') && <label><input type="radio" name="report-import" checked={mode==='original'}
           onChange={()=>setMode('original')}/>Use the complete report for this project</label>}
       </fieldset>}
       {source && <p>{mode==='fields'?'Compare supported chapters and choose the fields to update. Other content stays in place.':
         mode==='original'?'The report number must match. The entire document, including its results, will be used. The previous version stays in history.':
-        'Rebuild using the approved template. Review the reusable content before replacing the entire report. The previous version stays in history.'}</p>}
+        'Review the content to include in a new draft. The project Word file stays unchanged until you save or create the report.'}</p>}
       {error && <p role="alert">{error}</p>}
       <div className="report-workspace-action-row">
         <button type="button" disabled={busy} onClick={close}>Cancel</button>
         <button type="button" className="ui-primary-action" disabled={busy || !source} onClick={()=>source && proceed(source,mode)}>
-          {mode==='fields'?'Compare content':mode==='original'?'Use complete report…':'Review replacement'}
+          {mode==='fields'?'Compare content':mode==='original'?'Use complete report…':'Review draft'}
         </button>
       </div>
     </div>

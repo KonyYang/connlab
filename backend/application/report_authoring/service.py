@@ -91,7 +91,7 @@ class ReportAuthoringService:
         errors = {}
         if preparing(state):
             # Matrix only credits evidence written to an actual project report.
-            state = replace(state, outputs=(), base_source_id=None)
+            state = self.live.published_state(state)
         verified_source_ids = set()
         for result in state.results:
             try:

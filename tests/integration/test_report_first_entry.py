@@ -53,6 +53,47 @@ def apply_standard(client, request, plan, *, confirm=False):
                        'selected': plan['selected'], 'confirm_replace': confirm})
 
 
+def test_imported_template_draft_survives_reentry_and_only_replaces_word_on_save(lab, monkeypatch):
+    folder, _ = empty(lab)
+    client = lab['client']
+    current = ok(action(client, ok(edit(client, begin(client), 'Previously saved Word purpose')), 'create'))
+    path = folder / current['live']['file_name']
+    original = path.read_bytes()
+    history = folder.parent / 'History' / 'Report'
+    choose, _ = historical_picker(lab, monkeypatch, current)
+    choose.file = lab['template']
+
+    picked = ok(action(client, current, 'pick-source'))
+    assert not picked['requires_confirmation']
+    draft = ok(initialize(client, picked))
+    assert draft['live']['status'] == 'preparing'
+    assert draft['live']['replacement_pending']
+    assert path.read_bytes() == original and not list(history.rglob('*.docx'))
+
+    draft = ok(edit(client, sync(client), 'New purpose edited in the draft'))
+    assert sync(client)['outputs'][-1] == draft['outputs'][-1]
+    assert action(client, draft, 'create').status_code == 409
+    assert path.read_bytes() == original and not list(history.rglob('*.docx'))
+    assert sync(client)['revision'] == draft['revision']
+
+    moved = path.with_suffix('.bak')
+    path.rename(moved)
+    unavailable = sync(client)
+    assert unavailable['live']['replacement_pending'] and not unavailable['live']['can_create']
+    assert unavailable['outputs'][-1] == draft['outputs'][-1]
+    assert action(client, draft, 'create', replace_sha256=draft['live']['creation_replace_sha256']).status_code == 409
+    assert not path.exists() and moved.read_bytes() == original
+    moved.rename(path)
+
+    saved = ok(action(client, draft, 'create', replace_sha256=draft['live']['creation_replace_sha256']))
+    assert saved['live']['status'] == 'current'
+    assert 'New purpose edited in the draft' in Document(path)._element.xml
+    assert [copy.read_bytes() for copy in history.rglob('*.docx')] == [original]
+    updated = ok(edit(client, saved, 'Normal edit after replacement'))
+    assert updated['live']['status'] == 'current'
+    assert 'Normal edit after replacement' in Document(path)._element.xml
+
+
 def test_standard_initialization_skips_duplicate_versions_and_refreshes_changed_template(lab):
     folder, _ = empty(lab)
     client = lab['client']
@@ -75,7 +116,7 @@ def test_standard_initialization_skips_duplicate_versions_and_refreshes_changed_
 
 
 @pytest.mark.parametrize('published', [False, True])
-def test_standard_replacement_confirms_and_retains_prior_content(lab, published):
+def test_standard_import_retains_prior_content_in_draft_history(lab, published):
     folder, _ = empty(lab)
     client = lab['client']
     state = ok(edit(client, begin(client), 'My project observations'))
@@ -85,12 +126,11 @@ def test_standard_replacement_confirms_and_retains_prior_content(lab, published)
     before = client.get(old['download_url']).content
     request, response = standard_preview(client, state)
     plan = ok(response)
-    assert plan['requires_confirmation'] and not plan['unchanged']
-    assert apply_standard(client, request, plan).status_code == 409
-    assert sync(client)['revision'] == state['revision']
-    updated = ok(apply_standard(client, request, plan, confirm=True))
+    assert not plan['requires_confirmation'] and not plan['unchanged']
+    updated = ok(apply_standard(client, request, plan))
+    assert updated['live']['status'] == 'preparing'
     if published:
-        assert (folder / state['live']['file_name']).read_bytes() != before
+        assert (folder / state['live']['file_name']).read_bytes() == before
     else:
         assert not list(folder.iterdir())
     restored = ok(action(client, updated, 'restore', output_id=old['output_id']))
@@ -117,7 +157,7 @@ def test_replacement_word_preview_opens_proposed_content_without_publishing(lab,
     else:
         choose.file.write_bytes(docx_bytes())
     picked = ok(action(client, state, 'pick-source'))
-    assert picked['mode'] == mode and picked['requires_confirmation']
+    assert picked['mode'] == mode and not picked['requires_confirmation']
     retained = picked['state']
     request = dict(mode=mode, expected_revision=retained['revision'],
                    output_id=retained['outputs'][-1]['output_id'], source_id=picked['source_id'],
@@ -140,7 +180,8 @@ def test_replacement_word_preview_opens_proposed_content_without_publishing(lab,
     assert client.post(LIVE + '/preview-template', json=request).status_code == 409
     assert len(opened) == 1 and path.read_bytes() == before
     lab['template'].write_bytes(approved_bytes)
-    confirmed = ok(initialize(client, picked, True))
+    draft = ok(initialize(client, picked))
+    confirmed = ok(action(client, draft, 'create', replace_sha256=draft['live']['creation_replace_sha256']))
     assert confirmed['live']['file_name'] == path.name
     assert Document(path)._element.xml == doc._element.xml
     assert any(copy.read_bytes() == before for copy in (folder.parent / 'History' / 'Report').rglob('*.docx'))
@@ -186,8 +227,8 @@ def test_picker_opens_template_folder_and_reuses_exact_source_without_publishing
     assert updated['base_source_id'] == picked['source_id']
     assert not list(folder.iterdir()) and original.read_bytes() == before
     again = ok(action(client, updated, 'pick-source'))
-    assert again['requires_confirmation']
-    assert initialize(client, again).status_code == 409
+    assert not again['requires_confirmation']
+    assert ok(initialize(client, again))['live']['status'] == 'preparing'
 
 
 def test_picker_can_reset_to_approved_template_after_historical_import(lab, monkeypatch):
@@ -206,9 +247,8 @@ def test_picker_can_reset_to_approved_template_after_historical_import(lab, monk
     state = ok(initialize(client, ok(action(client, state, 'pick-source'))))
     choose.file = approved
     reset = ok(action(client, state, 'pick-source'))
-    assert reset['mode'] == 'standard' and not reset['unchanged'] and reset['requires_confirmation']
-    assert initialize(client, reset).status_code == 409
-    result = ok(initialize(client, reset, True))
+    assert reset['mode'] == 'standard' and not reset['unchanged'] and not reset['requires_confirmation']
+    result = ok(initialize(client, reset))
     assert result['live']['status'] == 'preparing' and not list(folder.iterdir())
     assert ok(action(client, result, 'pick-source'))['unchanged']
     assert approved.read_bytes() == original
@@ -270,20 +310,27 @@ def test_history_initialization_protects_edits_and_checks_word_again(lab, monkey
     version = edited['outputs'][-1]['output_id']
     before = client.get(edited['outputs'][-1]['download_url']).content
     picked = ok(action(client, edited, 'pick-source'))
-    assert picked['requires_confirmation']
-    assert initialize(client, picked).status_code == 409
-    assert sync(client)['outputs'][-1]['output_id'] == version
+    assert not picked['requires_confirmation']
+    updated = ok(initialize(client, picked))
     if published:
         path = folder / edited['live']['file_name']
         assert path.read_bytes() == before
+        old_confirmation = updated['live']['creation_replace_sha256']
         changed = Document(path)
         changed.add_paragraph('New external edit')
         changed.save(path)
-        assert initialize(client, picked, True).status_code == 409
+        external = path.read_bytes()
+        assert action(client, updated, 'create', replace_sha256=old_confirmation).status_code == 409
         assert 'New external edit' in Document(path)._element.xml
-        picked = ok(action(client, sync(client), 'pick-source'))
-    updated = ok(initialize(client, picked, True))
-    restored = ok(action(client, updated, 'restore', output_id=version))
+        refreshed = sync(client)
+        assert refreshed['outputs'][-1] == updated['outputs'][-1]
+        assert refreshed['live']['replacement_changed']
+        assert refreshed['live']['creation_replace_sha256'] != old_confirmation
+        saved = ok(action(client, refreshed, 'create', replace_sha256=refreshed['live']['creation_replace_sha256']))
+        assert external in [copy.read_bytes() for copy in (folder.parent / 'History' / 'Report').rglob('*.docx')]
+    else:
+        saved = updated
+    restored = ok(action(client, saved, 'restore', output_id=version))
     assert client.get(restored['outputs'][-1]['download_url']).content == before
 
 
@@ -318,7 +365,7 @@ def test_picker_does_not_lock_project_or_replace_edits_made_while_choosing(lab, 
     assert sync(client)['revision'] == state['revision'] + 1
 
 
-def test_picker_preserves_saved_project_purpose_and_requires_confirmation(lab, monkeypatch):
+def test_picker_preserves_saved_project_purpose_in_imported_draft(lab, monkeypatch):
     from io import BytesIO
     empty(lab)
     client = lab['client']
@@ -327,9 +374,8 @@ def test_picker_preserves_saved_project_purpose_and_requires_confirmation(lab, m
     state = begin(client)
     historical_picker(lab, monkeypatch, state)
     picked = ok(action(client, state, 'pick-source'))
-    assert picked['requires_confirmation']
-    assert initialize(client, picked).status_code == 409
-    updated = ok(initialize(client, picked, True))
+    assert not picked['requires_confirmation']
+    updated = ok(initialize(client, picked))
     document = Document(BytesIO(client.get(updated['outputs'][-1]['download_url']).content))
     assert purpose in document._element.xml
 
@@ -555,8 +601,13 @@ def test_prepared_step_evidence_counts_only_after_project_word_exists(lab):
     state = apply_review_batch(lab, state, state['results'])
     assert not list(folder.iterdir())
     assert not any(row['applied_result_ids'] for row in ok(client.get(BASE+'/coverage'))['rows'])
-    ok(action(client, state, 'create'))
+    state = ok(action(client, state, 'create'))
     assert ok(client.get(BASE+'/coverage'))['complete']
+    request, response = standard_preview(client, state)
+    draft = ok(apply_standard(client, request, ok(response)))
+    assert ok(client.get(BASE+'/coverage'))['complete']
+    ok(action(client, draft, 'create', replace_sha256=draft['live']['creation_replace_sha256']))
+    assert not ok(client.get(BASE+'/coverage'))['complete']
 
 
 def test_explicit_legacy_selection_during_preparation_checks_original_again_at_creation(lab):

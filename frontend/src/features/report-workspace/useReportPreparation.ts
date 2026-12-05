@@ -2,7 +2,7 @@ import type {ImportSource,ImportMode} from './ReportImport';
 import { useEffect, useRef, useState } from 'react';
 import {
   applyReportPreparation, getReportAuthoring, pickReportSource, retainReportCandidate, selectReportBase, getReportProjectInformation, previewReportPreparation, uploadReportSource,
-  type PickedTemplate, type ReportAuthoringState, type ReportPreparationRequest, type ReportPreparationPreview, type ReportProjectInformation,
+  type ReportAuthoringState, type ReportPreparationRequest, type ReportPreparationPreview, type ReportProjectInformation,
 } from '../../api/reportAuthoring';
 
 export async function retainWordSource(
@@ -38,7 +38,6 @@ export function useReportPreparation(
   const [attempt, setAttempt] = useState(0);
   const [headerOutput,setHeaderOutput] = useState<string>();
   const [review, setReview] = useState<Review>();
-  const [replacement,setReplacement]=useState<{picked:PickedTemplate;trigger:HTMLElement}>();
   const [previewing, setPreviewing] = useState(false);
   const [applyError, setApplyError] = useState('');
   const outputId = state?.outputs.at(-1)?.output_id;
@@ -47,7 +46,6 @@ export function useReportPreparation(
   useEffect(() => {
     owner.current = {};
     setHeaderOutput(undefined);
-    setReplacement(undefined);
     setPreviewing(false);
     setReview(undefined);
     return () => { owner.current = null; };
@@ -103,14 +101,14 @@ export function useReportPreparation(
     closeImport();
   }
 
-  async function importTemplate(trigger:HTMLElement,confirmed?:PickedTemplate) {
+  async function importTemplate(trigger:HTMLElement) {
     if (disabled || !available || !state || !outputId) return;
     const release=begin();
     if (!release) return;
     const token=owner.current;
     reportError(null);
     try {
-      const picked=confirmed ?? await pickReportSource(projectId,state.revision);
+      const picked=await pickReportSource(projectId,state.revision);
       if (owner.current!==token) return;
       if (!picked) {
         window.setTimeout(()=>{if (trigger.isConnected) trigger.focus();},0);
@@ -118,35 +116,27 @@ export function useReportPreparation(
       }
       const validSource=picked.mode==='standard' || (picked.mode==='similar' &&
         picked.state.sources.some(item=>item.source_id===picked.source_id && item.role==='layout_reference'));
-      if (!validSource || picked.state.project_id!==projectId || picked.state.outputs.at(-1)?.output_id!==outputId ||
-          (confirmed && picked.state.revision!==state.revision)) {
+      if (!validSource || picked.state.project_id!==projectId || picked.state.outputs.at(-1)?.output_id!==outputId) {
         throw new Error('The report changed during selection. Reload and choose the file again.');
       }
-      if (!Array.isArray(picked.selected) || typeof picked.requires_confirmation!=='boolean') {
+      if (!Array.isArray(picked.selected)) {
         throw new Error('The import plan is incomplete. Refresh the report and try again.');
       }
-      // Retaining a source can advance the revision even if replacement is declined.
-      if (!confirmed) changed(picked.state);
+      // Picking a source can advance the revision even if staging later fails.
+      changed(picked.state);
       if (picked.unchanged) {
         setHeaderOutput(outputId);
-        return;
-      }
-      if (picked.requires_confirmation && !confirmed) {
-        setReplacement({picked,trigger});
         return;
       }
       const next=await applyReportPreparation(projectId,{
         ...(picked.mode==='similar'?{mode:'similar',source_id:picked.source_id}:{mode:'standard'}),
         output_id:outputId,expected_revision:picked.state.revision,preview_sha256:picked.preview.preview_sha256,
-        selected:picked.selected,initialize:true,confirm_replace:!!confirmed,
+        selected:picked.selected,initialize:true,confirm_replace:false,
       });
       if (owner.current===token) acceptPreparation(next,picked.mode);
     } catch (cause) {
       if (owner.current===token) reportError(cause instanceof Error ? cause.message : 'Unable to import this template. Retry or choose Advanced import from the file actions menu.');
-    } finally {
-      if (confirmed && owner.current===token) setReplacement(undefined);
-      release();
-    }
+    } finally {release();}
   }
 
   async function preview(selection: Selection, chapter?: number) {
@@ -201,8 +191,6 @@ export function useReportPreparation(
       setApplyError('This report changed. Cancel and preview the latest version.');
       return;
     }
-    if ((review.request.mode==='standard' || review.request.mode==='similar') &&
-        !window.confirm('Replace the entire report with the reviewed content? The previous version will remain in Version history.')) return;
     const release = begin();
     if (!release) return;
     const token = owner.current;
@@ -225,7 +213,7 @@ export function useReportPreparation(
     information, readError, retry: () => setAttempt(n => n + 1),
     suggestUpdate: information?.update_available,
     headerOutput,clearHeader:()=>setHeaderOutput(undefined),
-    continueCandidate, importTemplate, replacement, cancelReplacement:()=>setReplacement(undefined),
+    continueCandidate, importTemplate,
     previewing, preview, review, apply, applyError, cancel: () => setReview(undefined),
   };
 }

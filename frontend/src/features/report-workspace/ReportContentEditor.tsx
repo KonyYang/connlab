@@ -93,6 +93,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
+  const replacing = preparing && !!state.live?.replacement_pending;
+  const creating = preparing && !replacing;
+  const canWriteDraft = replacing ? !!state.live?.can_create && !!state.live.creation_replace_sha256 : state.live?.can_create!==false;
   const [pending,setPending]=useState(()=>readPending(projectId,output.output_id,state.revision));
   useEffect(()=>setPending(readPending(projectId,output.output_id,state.revision)),[projectId,output.output_id,state.revision,preparing]);
   const stale = pending && (!preparing || pending.revision!==state.revision || pending.output!==output.output_id) ? pending : undefined;
@@ -258,12 +261,12 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     <header className="report-editor-file">
       <div className="report-editor-filename">
         <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
-          aria-label="Open report in Word" title={preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
+          aria-label="Open report in Word" title={replacing?'Use Preview to view your draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
           onClick={preparing?undefined:onOpenWorkingCopy}>
           <UiIcon name="file" />
         </button>
         <div>
-          <small>Internal report{preparing && <> · <b>Not created yet</b></>}</small>
+          <small>Internal report{preparing && <> · <b>{replacing?'Draft not saved to Word':'Not created yet'}</b></>}</small>
           <span style={{fontSize:'14px'}}>{reportFileName}</span>
         </div>
       </div>
@@ -331,13 +334,13 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         </section>
       </div>}
     {!customer && (preparing || chapter) && <footer className="report-save-bar">
-      <span className={preparing || !dirty?'report-wide-only':undefined}>{dirty ? 'Unsaved changes' : preparing ? 'Create the Word file in the project folder.' : ''}</span>
-      {preparing && dirty && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes without creating the report" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}
+      <span className={preparing || !dirty?'report-wide-only':undefined}>{dirty ? 'Unsaved changes' : creating ? 'Create the Word file in the project folder.' : ''}</span>
+      {preparing && dirty && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}
       {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady}
         onClick={event=>void prepare('preview',event.currentTarget)}>Preview</button>}
-      <button type="button" className="ui-primary-action" disabled={disabled || !!stale || (preparing ? !!toolEdited || !chapterReady || state.live?.can_create===false : !dirty)}
-        aria-label={preparing ? 'Create report' : 'Save report'}
-        onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{preparing ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</button>
+      <button type="button" className="ui-primary-action" disabled={disabled || !!stale || (preparing ? !!toolEdited || !chapterReady || !canWriteDraft : !dirty)}
+        aria-label={creating ? 'Create report' : 'Save report'}
+        onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</button>
     </footer>}
   </section>;
 }
