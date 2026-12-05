@@ -145,14 +145,11 @@ export const pickReportSource = (projectId:string,revision:number) =>
   });
 export const syncLiveReport = (projectId:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/sync', {method:'POST',body:'{}'});
-export type RelinkCandidate = {
-  file_name:string; revision:string|null; kind:'renamed'|'revision'; sha256:string;
-};
 export const getRelinkCandidates = (projectId:string,revision:number) =>
-  requestJson<{candidates:RelinkCandidate[]}>(base(projectId) + '/live/relink-candidates?expected_revision=' + revision);
-export const relinkReport = (projectId:string,revision:number,fileName:string,sha256:string) =>
+  requestJson<{file_names:string[]}>(base(projectId) + '/live/relink-candidates?expected_revision=' + revision);
+export const relinkReport = (projectId:string,revision:number,fileName:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/relink', {
-    method:'POST',body:JSON.stringify({expected_revision:revision,file_name:fileName,sha256}),
+    method:'POST',body:JSON.stringify({expected_revision:revision,file_name:fileName}),
   });
 export const getLiveStatus = (projectId:string) =>
   requestJson<{revision:number;status:string;message:string;busy?:boolean;protected?:boolean;file_name?:string;can_create?:boolean;creation_review?:string}>(base(projectId) + '/live/status');

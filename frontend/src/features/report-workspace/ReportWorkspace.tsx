@@ -24,7 +24,7 @@ import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
 import {retainWordSource,useReportPreparation} from "./useReportPreparation";
 import {StepReportEvidence,type StepLink} from './StepReportEvidence';
 import {adoptCurrentReportWorkingCopy, getRelinkCandidates, relinkReport, liveReportAction, updateWorkingCopyLlcr, updateWorkingCopyEquipment, selectReportBase,
-  downloadReportArtifact, openReportOutput, type LiveAction, type RelinkCandidate, type ReportAuthoringState} from "../../api/reportAuthoring";
+  downloadReportArtifact, openReportOutput, type LiveAction, type ReportAuthoringState} from "../../api/reportAuthoring";
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
 import {
@@ -531,29 +531,27 @@ function RelinkDialog({projectId,revision,trigger,currentName,canApply,close,acc
   projectId:string;revision:number;trigger:HTMLButtonElement;currentName?:string;
   canApply:()=>boolean;close:()=>void;accept:(state:ReportAuthoringState)=>void;
 }) {
-  const [files,setFiles]=useState<RelinkCandidate[]>();
-  const [reviewed,setReviewed]=useState(false);
+  const [names,setNames]=useState<string[]>();
+  const [selected,setSelected]=useState('');
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
   const submitting=useRef(false);
   useEffect(()=>{
     let active=true;
     getRelinkCandidates(projectId,revision).then(
-      result=>{if (active) setFiles(result.candidates);},
+      result=>{if (active) setNames(result.file_names);},
       cause=>{if (active) setError(errorMessage(cause,'Unable to check the project folder.'));},
     );
     return ()=>{active=false;};
   },[projectId,revision]);
 
-  const file=files?.length===1 ? files[0] : undefined;
-  const needsReview=file?.kind==='revision';
   async function apply() {
-    if (submitting.current || error || !file || (needsReview && !reviewed)) return;
+    if (submitting.current || error || !names?.includes(selected)) return;
     if (!canApply()) {setError('The report or unsaved edits changed.');return;}
     submitting.current=true;
     setSaving(true);
     try {
-      accept(await relinkReport(projectId,revision,file.file_name,file.sha256));
+      accept(await relinkReport(projectId,revision,selected));
     } catch (cause) {
       setError(errorMessage(cause,'Unable to relink the selected file.'));
       setSaving(false);
@@ -563,22 +561,17 @@ function RelinkDialog({projectId,revision,trigger,currentName,canApply,close,acc
   return <ReportDialog title="Relink renamed report" compact focusHeading busy={saving} onClose={close} returnFocusTarget={trigger}>
     <div className="report-import">
       {currentName && <p>Missing file · {currentName}</p>}
+      <p>Only files in this project folder with the same report number and identical contents can be linked. No file will be moved or overwritten.</p>
       {error ? <p role="alert">{error} Cancel, then select Check again.</p>
-        : !files ? <p role="status">Checking the project folder…</p>
-        : !files.length ? <p>No matching Word files found. Check that the report is in the same project folder, has the same report number and either has unchanged contents or records a later revision in Chapter 8.</p>
-        : !file ? <p role="alert">Keep only the current internal report in the project folder. Store earlier versions separately and check again.</p>
-        : <>
-          <strong>{file.file_name}</strong>
-          {file.revision && <p>Chapter 8 revision · {file.revision}</p>}
-          {needsReview ? <>
-            <p>This revision will become the current report. The previous contents remain in Version history. Review the changed content and test evidence after relinking.</p>
-            <label><input type="checkbox" disabled={saving} checked={reviewed} onChange={event=>setReviewed(event.target.checked)}/>
-              {' '}I checked the filename and Chapter 8 revision.</label>
-          </> : <p>The contents match the previous report. Relinking updates its name in ConnLab and leaves the Word file unchanged.</p>}
-        </>}
+        : !names ? <p role="status">Checking the project folder…</p>
+        : !names.length ? <p>No matching Word files found. Check the folder or restore the original filename and try again.</p>
+        : <fieldset disabled={saving}><legend>Choose the current report</legend>
+          {names.map(name=><label key={name}><input type="radio" name="renamed-report" checked={selected===name}
+            onChange={()=>setSelected(name)}/> {name}</label>)}
+        </fieldset>}
       <div className="report-workspace-action-row">
         <button type="button" disabled={saving} onClick={close}>Cancel</button>
-        {!error && file && <button type="button" className="ui-primary-action" disabled={saving || (needsReview && !reviewed)}
+        {!error && !!names?.length && <button type="button" className="ui-primary-action" disabled={!selected || saving}
           onClick={()=>void apply()}>{saving?'Relinking…':'Relink report'}</button>}
       </div>
     </div>

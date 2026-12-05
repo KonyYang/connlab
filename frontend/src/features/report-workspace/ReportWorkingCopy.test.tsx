@@ -633,27 +633,26 @@ it('offers a previous project file without adopting or overwriting it on entry',
 const missingReport:authoring.ReportAuthoringState={...retained,
   live:{...live,status:'blocked',can_restore_missing:true,message:'The current report is missing.'}};
 
-const renamed={file_name:'Renamed.docx',revision:null,kind:'renamed' as const,sha256:'a'.repeat(64)};
-
-it('relinks a single renamed report only on confirmation and opens the returned Word version',async()=>{
+it('relinks only an explicitly selected renamed report and opens the returned Word version',async()=>{
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(missingReport);
-  vi.mocked(authoring.getRelinkCandidates).mockResolvedValue({candidates:[renamed]});
+  vi.mocked(authoring.getRelinkCandidates).mockResolvedValue({file_names:['Earlier.docx','Renamed.docx']});
   vi.mocked(authoring.relinkReport).mockResolvedValue({...retained,revision:5,live:{...live,file_name:'Renamed.docx'},
     outputs:[...retained.outputs,{...retained.outputs[0],output_id:'W2'}]});
   purposeChapter('Current text');
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   fireEvent.click(await screen.findByRole('button',{name:'Relink renamed report…'}));
   const dialog=within(await screen.findByRole('dialog',{name:'Relink renamed report'}));
-  await dialog.findByText('Renamed.docx');
+  await dialog.findByRole('radio',{name:'Earlier.docx'});
   expect(authoring.getRelinkCandidates).toHaveBeenCalledWith('P1',4);
   fireEvent.focus(window);
   expect(authoring.getLiveStatus).not.toHaveBeenCalled();
   const relink=dialog.getByRole('button',{name:'Relink report'});
-  expect(dialog.queryByRole('checkbox')).toBeNull();
+  expect(relink).toHaveProperty('disabled',true);
+  fireEvent.click(dialog.getByRole('radio',{name:'Renamed.docx'}));
   expect(authoring.relinkReport).not.toHaveBeenCalled();
   fireEvent.click(relink);
   expect(await screen.findByText('Renamed.docx')).toBeTruthy();
-  expect(authoring.relinkReport).toHaveBeenCalledExactlyOnceWith('P1',4,'Renamed.docx',renamed.sha256);
+  expect(authoring.relinkReport).toHaveBeenCalledExactlyOnceWith('P1',4,'Renamed.docx');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByText('Relink renamed report…')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Open report in Word'}));
@@ -661,46 +660,18 @@ it('relinks a single renamed report only on confirmation and opens the returned 
   expect(authoring.liveReportAction).not.toHaveBeenCalled();
 });
 
-it('requires review of a later Chapter 8 revision and confirms its exact file contents',async()=>{
-  const revised={...renamed,kind:'revision' as const,revision:'B',sha256:'b'.repeat(64)};
-  vi.mocked(authoring.syncLiveReport).mockResolvedValue(missingReport);
-  vi.mocked(authoring.getRelinkCandidates).mockResolvedValue({candidates:[revised]});
-  vi.mocked(authoring.relinkReport).mockResolvedValue({...retained,revision:5});
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  fireEvent.click(await screen.findByRole('button',{name:'Relink renamed report…'}));
-  await screen.findByText(/Chapter 8 revision · B/);
-  expect(screen.getByText(/Version history/)).toBeTruthy();
-  const apply=screen.getByRole('button',{name:'Relink report'});
-  expect(apply).toHaveProperty('disabled',true);
-  fireEvent.click(screen.getByRole('checkbox',{name:/I checked the filename/}));
-  expect(authoring.relinkReport).not.toHaveBeenCalled();
-  fireEvent.click(apply);
-  await screen.findByText(live.file_name);
-  expect(authoring.relinkReport).toHaveBeenCalledExactlyOnceWith('P1',4,revised.file_name,revised.sha256);
-});
-
-it('does not offer a report switch if multiple files are returned',async()=>{
-  vi.mocked(authoring.syncLiveReport).mockResolvedValue(missingReport);
-  vi.mocked(authoring.getRelinkCandidates).mockResolvedValue({candidates:[renamed,{...renamed,file_name:'Other.docx'}]});
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  fireEvent.click(await screen.findByRole('button',{name:'Relink renamed report…'}));
-  await screen.findByText(/Keep only the current internal report/);
-  expect(screen.queryByRole('button',{name:'Relink report'})).toBeNull();
-  expect(authoring.relinkReport).not.toHaveBeenCalled();
-});
-
 it('cancels a pending relink search, ignores its late result and explains empty matches',async()=>{
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(missingReport);
-  let finish!:(result:{candidates:authoring.RelinkCandidate[]})=>void;
+  let finish!:(result:{file_names:string[]})=>void;
   vi.mocked(authoring.getRelinkCandidates).mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}))
-    .mockResolvedValue({candidates:[]});
+    .mockResolvedValue({file_names:[]});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   const trigger=await screen.findByRole('button',{name:'Relink renamed report…'});
   fireEvent.click(trigger);
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
   await waitFor(()=>expect(document.activeElement).toBe(trigger));
   fireEvent.click(trigger);
-  finish({candidates:[{...renamed,file_name:'Stale.docx'}]});
+  finish({file_names:['Stale.docx']});
   await screen.findByText(/No matching Word files/);
   expect(screen.queryByText('Stale.docx')).toBeNull();
   expect(authoring.relinkReport).not.toHaveBeenCalled();
@@ -709,7 +680,7 @@ it('cancels a pending relink search, ignores its late result and explains empty 
 it('reports failed relink checks and refuses to reuse a stale selection',async()=>{
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(missingReport);
   vi.mocked(authoring.getRelinkCandidates).mockRejectedValueOnce(new Error('Folder unavailable.'))
-    .mockResolvedValue({candidates:[renamed]});
+    .mockResolvedValue({file_names:['Renamed.docx']});
   vi.mocked(authoring.relinkReport).mockRejectedValue(new Error('The selected file changed.'));
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   const trigger=await screen.findByRole('button',{name:'Relink renamed report…'});
@@ -717,9 +688,10 @@ it('reports failed relink checks and refuses to reuse a stale selection',async()
   await screen.findByText(/Folder unavailable/);
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
   fireEvent.click(trigger);
-  fireEvent.click(await screen.findByRole('button',{name:'Relink report'}));
+  fireEvent.click(await screen.findByRole('radio',{name:'Renamed.docx'}));
+  fireEvent.click(screen.getByRole('button',{name:'Relink report'}));
   await screen.findByText(/The selected file changed/);
-  expect(screen.queryByRole('button',{name:'Relink report'})).toBeNull();
+  expect(screen.queryByRole('radio')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
   expect(screen.getByText('The current report is missing.')).toBeTruthy();
 });
@@ -753,10 +725,10 @@ it('keeps live edits when the report disappears and never offers to relink over 
 
 it('checks again for browser edits saved after opening the relink dialog',async()=>{
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(missingReport);
-  vi.mocked(authoring.getRelinkCandidates).mockResolvedValue({candidates:[renamed]});
+  vi.mocked(authoring.getRelinkCandidates).mockResolvedValue({file_names:['Renamed.docx']});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   fireEvent.click(await screen.findByRole('button',{name:'Relink renamed report…'}));
-  await screen.findByText('Renamed.docx');
+  fireEvent.click(await screen.findByRole('radio',{name:'Renamed.docx'}));
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(preparingReport());
   purposeChapter('Another editor');
   const other=render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
