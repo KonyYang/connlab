@@ -1142,11 +1142,11 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
-      "integrated_head": "f438158a3651b9fec793b3e34b5bc270a4bfaae2",
+      "integrated_head": "5d482b40ef992b122b0804c26cf587a9aa424f67",
       "task": {
         "task_id": "TASK_REPORT_CONSISTENCY_20261203",
         "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
@@ -1173,7 +1173,7 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-05T11:29:01.329169Z",
+        "updated_at": "2026-12-05T11:29:10.743554Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1183,7 +1183,76 @@
           "summary": "模板导入收敛为单个直接选 Word 的入口，默认加载标准模板，保护同名现有项目报告。旧改名试做用反向提交移出本轮源码，页眉和升版下轮处理。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
+          "subject": "de201e0781ab5c45a3d0714b71fcd0a1c61c2926",
+          "summary": "首次自动准备默认模板。Import template… 直接从认可模板目录选择 Word，支持切回标准模板和同名确认。替换前保留旧版，目标变更后旧确认失效。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_live_report.py",
+            "backend/application/report_authoring/first_report.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/infrastructure/files/windows_project_folder_dialog.py",
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/useLiveReport.ts",
+            "frontend/src/features/report-workspace/useReportPreparation.ts",
+            "tests/integration/test_report_first_entry.py"
+          ],
+          "validation": [
+            {
+              "name": "Review and integration preflight",
+              "status": "passed",
+              "evidence": "Independent planning, final exact review and integration preflight on de201e07. Clean trees and diff checks. 13 paths match the manifest. No rename prototype net changes."
+            },
+            {
+              "name": "Backend including Windows picker adapter",
+              "status": "passed",
+              "evidence": "129 tests passed on runtime-identical backend a6f76629. Focused regressions verify late collision, archive outage, stale confirmation and wrong project. Logs in registered tmp/unified-qa-a6f76629-backend.*."
+            },
+            {
+              "name": "Frontend and build",
+              "status": "passed",
+              "evidence": "227 workbench/API cases on de201e07, then production build. Logs in registered tmp/unified-qa-de201e07-{vitest,build}.log."
+            },
+            {
+              "name": "Chrome and native file picker",
+              "status": "passed",
+              "evidence": "Final isolated native picker used configured template directory, EK200 copied historical report, reset to default, explicit cancel and byte-exact archive, 390/654. Delayed sync reproduces stale first attempt and one-click confirmation; no automatic write retry. First write 409, second write only after confirm 200. Primary tmp/uv26-template/tmp0g95kjar/template.log."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "de201e0781ab5c45a3d0714b71fcd0a1c61c2926",
+            "primary_before": "7c37a6877d93720112f9a49fadff5b67341c64d7",
+            "integrated_head": "5d482b40ef992b122b0804c26cf587a9aa424f67",
+            "recovered": false
+          }
+        }
       }
     }
   }
