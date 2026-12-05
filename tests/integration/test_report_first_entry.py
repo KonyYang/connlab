@@ -97,6 +97,55 @@ def test_standard_replacement_confirms_and_retains_prior_content(lab, published)
     assert client.get(restored['outputs'][-1]['download_url']).content == before
 
 
+@pytest.mark.parametrize('mode', ['standard', 'similar'])
+def test_replacement_word_preview_opens_proposed_content_without_publishing(lab, monkeypatch, mode):
+    from io import BytesIO
+    from backend.infrastructure.files.report_authoring_assets import ReportAuthoringAssets
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = ok(edit(client, begin(client), 'Saved manual chapter'))
+    state = ok(action(client, state, 'create'))
+    path = folder / state['live']['file_name']
+    before = path.read_bytes()
+    choose, _ = historical_picker(lab, monkeypatch, state)
+    approved = Document(lab['template'])
+    approved.add_paragraph('Proposed template appendix')
+    approved.save(lab['template'])
+    approved_bytes = lab['template'].read_bytes()
+    if mode == 'standard':
+        choose.file = lab['template']
+    else:
+        choose.file.write_bytes(docx_bytes())
+    picked = ok(action(client, state, 'pick-source'))
+    assert picked['mode'] == mode and picked['requires_confirmation']
+    retained = picked['state']
+    request = dict(mode=mode, expected_revision=retained['revision'],
+                   output_id=retained['outputs'][-1]['output_id'], source_id=picked['source_id'],
+                   preview_sha256=picked['preview']['preview_sha256'])
+    opened = []
+    monkeypatch.setattr(ReportAuthoringAssets, 'open_preview', lambda self, pid, artifact, data: opened.append((artifact, data)))
+    assert ok(client.post(LIVE + '/preview-template', json=request)) == {'status': 'opened'}
+    artifact, content = opened[0]
+    assert artifact.file_name == path.name
+    doc = Document(BytesIO(content))
+    assert 'Proposed template appendix' in doc._element.xml
+    assert 'Saved manual chapter' not in doc._element.xml
+    assert path.read_bytes() == before
+    assert sync(client)['revision'] == retained['revision']
+    assert list(folder.iterdir()) == [path]
+    assert not list((folder.parent / 'History' / 'Report').rglob('*.docx'))
+
+    approved.add_paragraph('Template changed after preview')
+    approved.save(lab['template'])
+    assert client.post(LIVE + '/preview-template', json=request).status_code == 409
+    assert len(opened) == 1 and path.read_bytes() == before
+    lab['template'].write_bytes(approved_bytes)
+    confirmed = ok(initialize(client, picked, True))
+    assert confirmed['live']['file_name'] == path.name
+    assert Document(path)._element.xml == doc._element.xml
+    assert any(copy.read_bytes() == before for copy in (folder.parent / 'History' / 'Report').rglob('*.docx'))
+
+
 def test_standard_unavailable_template_preserves_report(lab):
     folder, _ = empty(lab)
     client = lab['client']

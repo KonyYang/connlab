@@ -3,6 +3,7 @@ from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from backend.application.test_report_draft_service import TestReportDraftData
@@ -251,6 +252,36 @@ class WorkingReportPreparation:
         if getattr(request, 'initialize', False):
             return {**preview, **self._initialization_options(inputs, preview, request.mode)}
         return preview
+
+    def open_template_preview(self, project_id, request):
+        """Open the proposed import without creating a report revision or writing to its folder."""
+        from .first_report import needs_confirmation
+        inputs = self._inputs(project_id, request)
+        preview = self._preview(inputs, request.mode)
+        if preview['preview_sha256'] != request.preview_sha256:
+            raise ReportAuthoringConflict('The report, template or project information changed. Choose the template again.')
+        selected = set(self._initialization_options(inputs, preview, request.mode)['selected'])
+        service = self.authoring
+        with TemporaryDirectory(prefix='connlab-template-preview-') as folder:
+            stage = Path(folder)
+            template = stage / 'template.docx'
+            template.write_bytes(inputs.template_bytes)
+            source = template
+            if inputs.source:
+                source = stage / 'reference.docx'
+                source.write_bytes(service.assets.read(project_id, inputs.source))
+            target = stage / 'preview.docx'
+            self.prepare_word(source, template, target, inputs.information.report,
+                              request.mode, selected, inputs.baseline)
+            content = target.read_bytes()
+        current = self._inputs(project_id, request)
+        if current.identity != inputs.identity:
+            raise ReportAuthoringConflict('The template preview is out of date. Choose the template again.')
+        needs_confirmation(service.live, current)
+        name = current.state.live.get('relative_path') or service.live.filename(current.information.report)
+        artifact = ReportSource(uuid4().hex, 'working_copy', name, sha256(content).hexdigest(),
+                                len(content), service._now(), current.context['dl_number'])
+        service.assets.open_preview(project_id, artifact, content)
 
     def apply(self, project_id, request, *, defer_creation=False):
         service = self.authoring

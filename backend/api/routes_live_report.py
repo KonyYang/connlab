@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_report_authoring_service, get_session, get_settings
+from backend.api.report_authoring_schemas import ProjectInformationPreview
 from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.application.current_report_update_service import CurrentReportFileConflictError
@@ -88,6 +89,22 @@ def pick_source(project_id: str, selection=Depends(_pick_document), guard=Depend
     try:
         result = get_working_report_preparation(service).picked_template_preview(project_id, revision, *document)
         return {**result, 'state': _state(service, project_id)}
+    except errors as exc:
+        raise _error(exc) from exc
+
+
+class TemplateWordPreview(ProjectInformationPreview):
+    mode: Literal['standard', 'similar']
+    initialize: Literal[True] = True
+    preview_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
+
+
+@router.post('/preview-template')
+def preview_template(project_id: str, request: TemplateWordPreview, service=Depends(get_report_authoring_service)):
+    from .routes_report_authoring import _error, get_working_report_preparation
+    try:
+        get_working_report_preparation(service).open_template_preview(project_id, request)
+        return {'status': 'opened'}
     except errors as exc:
         raise _error(exc) from exc
 
