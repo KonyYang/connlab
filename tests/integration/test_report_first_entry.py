@@ -462,6 +462,36 @@ def test_local_original_replaces_only_prepared_content_until_create(lab):
     assert (folder / created['live']['file_name']).read_bytes() == data
 
 
+def test_same_name_confirmation_expires_on_target_rename_without_sync_baseline(lab):
+    import json
+    from sqlalchemy import update
+    from backend.infrastructure.storage.models import ProjectBasicInformationRecordModel
+    from tests.integration.test_report_authoring_api import upload
+    folder, _ = empty(lab)
+    client = lab['client']
+    initial = begin(client)
+    uploaded = ok(upload(lab, revision=initial['revision'], content=docx_bytes()))
+    current = ok(client.post(BASE + '/base', json={
+        'source_id': uploaded['sources'][-1]['source_id'], 'expected_revision': uploaded['revision'],
+        'confirm_replace': True}))
+    path = folder / current['live']['file_name']
+    existing = docx_bytes()
+    path.write_bytes(existing)
+    old = sync(client)
+    assert not old['live']['creation_review']
+    with lab['factory']() as session:
+        values = {**lab['basic'].values, 'product_description': 'Updated product'}
+        session.execute(update(ProjectBasicInformationRecordModel).values(values_json=json.dumps(values)))
+        session.commit()
+    target = folder / sync(client)['live']['file_name']
+    assert target != path
+    path.rename(target)
+    refused = action(client, old, 'create', replace_sha256=old['live']['creation_replace_sha256'])
+    assert refused.status_code == 409
+    assert target.read_bytes() == existing and not path.exists()
+    assert sync(client)['revision'] == old['revision']
+
+
 def test_prepared_step_evidence_counts_only_after_project_word_exists(lab):
     from tests.integration.test_report_authoring_api import upload
     from tests.integration.test_report_delivery_api import apply_review_batch

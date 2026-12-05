@@ -238,7 +238,7 @@ class LiveReports:
 
     def _publish(self, previous, updated, path, location, *, missing=False, importing=None, review='', replace_sha256=''):
         self.require_write(previous)
-        expected = latest(previous).sha256 if bound(previous) and not missing else replace_sha256 or None
+        previous_sha256 = latest(previous).sha256 if bound(previous) and not missing else None
         artifact = replace(latest(updated), file_name=path.name)
         data = self.service.assets.read(previous.project_id, artifact)
         self.service.inspect_upload(path.name, data, 'original', location.number)
@@ -247,12 +247,14 @@ class LiveReports:
         updated = replace(updated, live=binding, outputs=(*updated.outputs[:-1], record))
 
         def write():
+            expected = previous_sha256
             self.require_write(previous)
             current = self._location(previous)
             if current != location:
                 raise Conflict('Project folder changed. Refresh before saving.')
             if first_report.preparing(previous):
-                if first_report.verify_create(self, previous, current, review, replace_sha256) != path:
+                confirmed_path, expected = first_report.verify_create(self, previous, current, review, replace_sha256)
+                if confirmed_path != path:
                     raise Conflict('The report name changed. Refresh before creating.')
             elif not bound(previous) and self._new_path(previous, current, importing) != path:
                 raise Conflict('Project information changed. Review the report name again.')
@@ -268,11 +270,11 @@ class LiveReports:
         if state.revision != revision:
             raise Conflict(_CHANGED)
         location = self._location(state)
-        path = first_report.verify_create(self, state, location, review, replace_sha256)
+        path, existing_sha256 = first_report.verify_create(self, state, location, review, replace_sha256)
         updated = state
-        if replace_sha256:
+        if existing_sha256:
             data = self.files.read(path)
-            if sha256(data).hexdigest() != replace_sha256:
+            if sha256(data).hexdigest() != existing_sha256:
                 raise Conflict(_CHANGED)
             prior = self._artifact(state, path, data)
             source = replace(prior, role='original', source_id=uuid4().hex,
