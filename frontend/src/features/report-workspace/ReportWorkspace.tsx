@@ -17,13 +17,12 @@ import {ElectricalWorkbookImport} from "./ElectricalWorkbookImport";
 import type {ChapterHandle} from "./WordChapterEditor";
 import {ReportContentEditor} from "./ReportContentEditor";
 import {ReportDialog} from "./ReportDialog";
-import {readPending} from "./pendingChapter";
 import {ReportImport} from "./ReportImport";
 import {ProjectDetails,ReportStart} from "./ReportStart";
 import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
 import {retainWordSource,useReportPreparation} from "./useReportPreparation";
 import {StepReportEvidence,type StepLink} from './StepReportEvidence';
-import {adoptCurrentReportWorkingCopy, getRelinkCandidates, relinkReport, liveReportAction, updateWorkingCopyLlcr, updateWorkingCopyEquipment, selectReportBase,
+import {adoptCurrentReportWorkingCopy, liveReportAction, updateWorkingCopyLlcr, updateWorkingCopyEquipment, selectReportBase,
   downloadReportArtifact, openReportOutput, type LiveAction, type ReportAuthoringState} from "../../api/reportAuthoring";
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
@@ -62,7 +61,6 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     setImporting({trigger:button.closest('.report-file-options')?.querySelector('summary') ?? null});
   }
   const [history,setHistory] = useState(false);
-  const [relink,setRelink]=useState<{trigger:HTMLButtonElement;revision:number}>();
   const [historyError,setHistoryError] = useState('');
   const [pollPaused,setPollPaused] = useState(false);
   const [loadingError,setLoadingError] = useState('');
@@ -87,7 +85,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const equipmentSequence = useRef(0);
   const equipmentTrigger = useRef<HTMLButtonElement>(null);
 
-  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || relink || importing || pollPaused);
+  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
   const unsaved = dirty || toolEdited;
   const saveRef=useRef<ChapterHandle>(null);
@@ -357,7 +355,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const commandbar = (
     <div className="report-workspace-commandbar" aria-label="Report Workspace actions">
       <span className="report-workspace-identity" title={identityLabel}>{identityLabel}</span>
-      <button className="report-workspace-back" disabled={!!relink} onClick={() => leave(onBack)} type="button"
+      <button className="report-workspace-back" onClick={() => leave(onBack)} type="button"
         aria-label="Back To Workspace" title="Back To Workspace">Back</button>
     </div>
   );
@@ -366,10 +364,6 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const liveMessage = session.notice?.message || (session.advisory ?? live?.message);
   const canStart = live && ['new','choose','legacy'].includes(live.status) && !live.protected;
   const canChange = !preparationLocked && !unsaved;
-  const missingReport=authoringState && live?.status==='blocked' && live.can_restore_missing &&
-    !live.protected && !session.notice && !unsaved &&
-    (!authoringState.delivery || authoringState.delivery.status==='completed');
-  const hasPending=()=>!!readPending(projectId,authoringState?.outputs.at(-1)?.output_id,authoringState?.revision ?? -1);
   return <section className="report-workspace-page" aria-busy={session.loading}>
     {topBarRoot ? createPortal(commandbar,topBarRoot) : <header className="report-workspace-header"><h1>Report</h1>{commandbar}</header>}
     {session.loading && <p role="status">Checking project report…</p>}
@@ -378,16 +372,12 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     {(liveMessage || blocked && !session.loading) && <div className="report-live-notice" role={blocked ? 'alert' : 'status'}>
       <span>{liveMessage || (live?.protected ? 'This report is protected. Follow the project revision process before editing.' : 'Check the project report before continuing.')}</span>
       {live?.status==='folder' && <button type="button" className="ui-secondary-action" onClick={onBack}>Open project · Folder Actions → Create folder</button>}
-      {missingReport && (hasPending()
-        ? <span>Unsaved chapter edits are stored in this browser. Restore the original filename and check again before relinking.</span>
-        : <button type="button" className="ui-secondary-action" disabled={!!busyAction || session.loading || modal}
-          onClick={event=>setRelink({trigger:event.currentTarget,revision:authoringState.revision})}>Relink renamed report…</button>)}
       {blocked && <button type="button" className="report-editor-link" disabled={!!busyAction || session.loading || modal}
         onClick={() => {setError(null);session.reload();}}>{unsaved ? 'Reload and discard edits…' : 'Check again'}</button>}
     </div>}
     {(session.notice?.syncFailed && !unsaved || !!authoringState?.delivery && authoringState.delivery.status !== 'completed' && !workingCopy) && <DeliveryRecovery projectId={projectId}
       disabled={unsaved || !!busyAction || session.loading} reload={session.reload}/>}
-    {live?.status==='blocked' && live.versions.length > 0 && <button className="report-editor-link" disabled={!!busyAction || !!relink} onClick={() => setHistory(true)}>Version history</button>}
+    {live?.status==='blocked' && live.versions.length > 0 && <button className="report-editor-link" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</button>}
     {live?.status==='legacy' && <section className="report-entry">
       <h2>Previous report found</h2>
       <p>Continue an existing project file below, or place the previous report in the project folder if no report is there.</p>
@@ -470,14 +460,6 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
       {llcrControls}
     </details>}
     {llcrPreview}
-    {relink && <RelinkDialog projectId={projectId} revision={relink.revision} trigger={relink.trigger}
-      currentName={live?.file_name} canApply={()=>!!missingReport && authoringState.revision===relink.revision && !hasPending()}
-      close={()=>setRelink(undefined)} accept={next=>{
-        acceptAuthoringState(next);
-        setError(null);
-        setMessage(null);
-        setRelink(undefined);
-      }}/>}
     {history && live && <ReportHistory live={live} busy={!!busyAction} canRestore={canChange && !!workingCopy || Boolean(live.can_restore_missing && !live.protected && !session.notice && !unsaved)}
       error={historyError} close={() => setHistory(false)} action={fileAction}/>}
     {importing && authoringState && !preparation.review && <ReportImport projectId={projectId}
@@ -525,57 +507,6 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
 
 function errorMessage(reason: unknown, fallback: string): string {
   return reason instanceof Error ? reason.message : fallback;
-}
-
-function RelinkDialog({projectId,revision,trigger,currentName,canApply,close,accept}:{
-  projectId:string;revision:number;trigger:HTMLButtonElement;currentName?:string;
-  canApply:()=>boolean;close:()=>void;accept:(state:ReportAuthoringState)=>void;
-}) {
-  const [names,setNames]=useState<string[]>();
-  const [selected,setSelected]=useState('');
-  const [error,setError]=useState('');
-  const [saving,setSaving]=useState(false);
-  const submitting=useRef(false);
-  useEffect(()=>{
-    let active=true;
-    getRelinkCandidates(projectId,revision).then(
-      result=>{if (active) setNames(result.file_names);},
-      cause=>{if (active) setError(errorMessage(cause,'Unable to check the project folder.'));},
-    );
-    return ()=>{active=false;};
-  },[projectId,revision]);
-
-  async function apply() {
-    if (submitting.current || error || !names?.includes(selected)) return;
-    if (!canApply()) {setError('The report or unsaved edits changed.');return;}
-    submitting.current=true;
-    setSaving(true);
-    try {
-      accept(await relinkReport(projectId,revision,selected));
-    } catch (cause) {
-      setError(errorMessage(cause,'Unable to relink the selected file.'));
-      setSaving(false);
-    }
-  }
-
-  return <ReportDialog title="Relink renamed report" compact focusHeading busy={saving} onClose={close} returnFocusTarget={trigger}>
-    <div className="report-import">
-      {currentName && <p>Missing file · {currentName}</p>}
-      <p>Only files in this project folder with the same report number and identical contents can be linked. No file will be moved or overwritten.</p>
-      {error ? <p role="alert">{error} Cancel, then select Check again.</p>
-        : !names ? <p role="status">Checking the project folder…</p>
-        : !names.length ? <p>No matching Word files found. Check the folder or restore the original filename and try again.</p>
-        : <fieldset disabled={saving}><legend>Choose the current report</legend>
-          {names.map(name=><label key={name}><input type="radio" name="renamed-report" checked={selected===name}
-            onChange={()=>setSelected(name)}/> {name}</label>)}
-        </fieldset>}
-      <div className="report-workspace-action-row">
-        <button type="button" disabled={saving} onClick={close}>Cancel</button>
-        {!error && !!names?.length && <button type="button" className="ui-primary-action" disabled={!selected || saving}
-          onClick={()=>void apply()}>{saving?'Relinking…':'Relink report'}</button>}
-      </div>
-    </div>
-  </ReportDialog>;
 }
 
 function downloadBlob(blob: Blob, fileName: string): void {
