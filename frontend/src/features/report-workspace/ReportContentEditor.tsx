@@ -76,7 +76,7 @@ type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
   saveRef:RefObject<ChapterHandle|null>; importActions:(hasStaleEdits:boolean)=>ReactNode; toolEdited?:boolean;
-  onPrepareAction?:(action:'preview'|'create',current:ReportAuthoringState)=>void;
+  onPrepareAction?:(action:'preview'|'create',current:ReportAuthoringState,trigger:HTMLButtonElement)=>void;
   fileActions: ReactNode; onOpenWorkingCopy: () => void; leaveTool:()=>boolean; step?: StepLink | null;
   navigationBusy?:boolean;
   onDirtyChange: (dirty: boolean,retained?:boolean) => void;
@@ -154,9 +154,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     if (saved) setPending(undefined);
     return saved;
   }
-  async function prepare(action:'preview'|'create') {
+  async function prepare(action:'preview'|'create',trigger:HTMLButtonElement) {
     const current=await flush();
-    if (current) onPrepareAction?.(action,current);
+    if (current) onPrepareAction?.(action,current,trigger);
   }
   async function choose(value: string) {
     if (!canNavigate || !leaveTool() || (dirty && !await flush())) return;
@@ -253,9 +253,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const reviewAction = <button type="button" disabled={disabled || dirty}
     onClick={reviewDelivery}>Prepare delivery…</button>;
   const chapterReady=outline?.output===output.output_id && !outline.error;
-  const initializeMenu = <ReportActionMenu label="Initialize report" trigger={<>Initialize report <UiIcon name="chevron-down" /></>}>
-    {importActions(!!stale)}
-  </ReportActionMenu>;
+  const importButton=importActions(!!stale);
   return <section className="report-editor" aria-label="Internal report editor">
     <header className="report-editor-file">
       <div className="report-editor-filename">
@@ -270,7 +268,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         </div>
       </div>
       {preparing ? <div className="report-editor-file-actions">
-        {initializeMenu}
+        {importButton}
         <ReportActionMenu label="Report file actions" trigger="•••">{fileActions}</ReportActionMenu>
       </div> : <CustomerReportDownload key={output.output_id} live={state.live} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
         onReviewInProject={customer ? undefined : () => setCustomer(true)}
@@ -278,7 +276,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
         renderActions={(generate) => <div className="report-editor-file-actions">
-          {initializeMenu}
+          {importButton}
           <ReportActionMenu label="Report delivery" trigger={<>Report delivery <UiIcon name="chevron-down" /></>}>
             {generate}{reviewAction}
           </ReportActionMenu>
@@ -336,10 +334,10 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       <span className={preparing || !dirty?'report-wide-only':undefined}>{dirty ? 'Unsaved changes' : preparing ? 'Create the Word file in the project folder.' : ''}</span>
       {preparing && dirty && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes without creating the report" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}
       {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady}
-        onClick={()=>void prepare('preview')}>Preview</button>}
+        onClick={event=>void prepare('preview',event.currentTarget)}>Preview</button>}
       <button type="button" className="ui-primary-action" disabled={disabled || !!stale || (preparing ? !!toolEdited || !chapterReady || state.live?.can_create===false : !dirty)}
         aria-label={preparing ? 'Create report' : 'Save report'}
-        onClick={()=>void (preparing ? prepare('create') : flush())}>{preparing ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</button>
+        onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{preparing ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</button>
     </footer>}
   </section>;
 }

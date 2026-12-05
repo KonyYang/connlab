@@ -66,13 +66,15 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
           || status.status !== guard.live?.status
           || (status.protected !== undefined && status.protected !== guard.live?.protected)
           || (status.status === 'preparing' && (status.can_create !== guard.live?.can_create ||
+            (status.creation_replace_sha256 || '') !== (guard.live?.creation_replace_sha256 || '') ||
             (status.creation_review || '') !== (guard.live?.creation_review || '')))
           || (status.file_name !== undefined && status.file_name !== guard.live?.file_name);
         if (status.status === 'current' || status.status === 'preparing') setAdvisory(status.message);
         if (guard.dirty) {
           if (different && status.status==='preparing' && guard.live?.status==='preparing' &&
               status.revision===guard.revision && !status.protected) {
-            const live={...guard.live,...status,status:'preparing' as const,creation_review:status.creation_review};
+            const live={...guard.live,...status,status:'preparing' as const,creation_review:status.creation_review,
+              creation_replace_sha256:status.creation_replace_sha256};
             guard.live=live;
             setState(previous=>previous && {...previous,live});
             setNotice(undefined);

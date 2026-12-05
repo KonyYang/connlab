@@ -87,7 +87,7 @@ def check_folder(state, location):
         raise Conflict('The project folder or report number changed. Check the original registration before creating.')
 
 
-def readiness(live, state, location):
+def readiness(live, state, location, *, include_file_digest=False):
     check_folder(state, location)
     context = live.service.project_context(state.project_id)
     info = live.service.read_information(state.project_id, context)
@@ -101,15 +101,20 @@ def readiness(live, state, location):
             uncertain.remove(accepted['name'])
         else:
             return dict(result, message='The selected earlier report changed in Word. Review and select it again before creating.')
-    if found or uncertain or location.path(name).exists():
+    target = location.path(name)
+    replacement = ''
+    if len(found) == 1 and not uncertain and found[0][0] == target:
+        replacement = sha256(found[0][1]).hexdigest()
+    elif found or uncertain or target.exists():
         return dict(result, message='A report appeared in the project folder. Your edits are retained. '
                     'Select … → Advanced import → Project folder, or check the folder and retry.')
     previous = last_sync(state)
     review = ''
-    if previous:
+    if previous or replacement:
         current = info.summary(state)
-        baseline = (previous.get('signature'), (previous.get('template') or {}).get('sha256'), previous.get('matrix_id'))
         actual = (info.signature, current['template_sha256'], context['matrix_id'])
+    if previous:
+        baseline = (previous.get('signature'), (previous.get('template') or {}).get('sha256'), previous.get('matrix_id'))
         if baseline != actual:
             review = digest([state.revision, name, actual])
     notices = []
@@ -117,15 +122,23 @@ def readiness(live, state, location):
         notices.append('The earlier file will be preserved. Keep it outside the approval folder before submission.')
     if review:
         notices.append('Project details or the template changed. Compare project information or create with the current edits.')
-    return dict(result, can_create=True, creation_review=review, message=' '.join(notices))
+    if replacement:
+        notices.append('An internal report with this filename already exists. Review it before replacing.')
+        if include_file_digest:
+            result['replacement_file_sha256'] = replacement
+        replacement = digest([state.revision, location.identity, name, actual, replacement])
+    return dict(result, can_create=True, creation_review=review, creation_replace_sha256=replacement,
+                message=' '.join(notices))
 
 
-def verify_create(live, state, location, review):
+def verify_create(live, state, location, review, replace_sha256=''):
     if not preparing(state):
         raise Conflict('Refresh and check the current project report before creating.')
-    ready = readiness(live, state, location)
+    ready = readiness(live, state, location, include_file_digest=True)
     if not ready['can_create']:
         raise Conflict(ready['message'])
     if ready['creation_review'] != review:
         raise Conflict('Project details or the template changed. Refresh and review the current edits before creating.')
-    return location.path(ready['file_name'])
+    if ready['creation_replace_sha256'] != replace_sha256:
+        raise Conflict('Check the existing report and confirm keeping the previous version before replacing.')
+    return location.path(ready['file_name']), ready.get('replacement_file_sha256')

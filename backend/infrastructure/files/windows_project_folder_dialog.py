@@ -75,7 +75,7 @@ def pick_report_source(directories: list[Path]) -> tuple[Path, bytes] | None:
             logging.getLogger(__name__).warning('Report picker directory unavailable: %s', path, exc_info=True)
             continue
     try:
-        selected = _pick_existing_path("Initialize report", "Open", folder=False, topmost=True,
+        selected = _pick_existing_path("Import template", "Open", folder=False, topmost=True,
             initial_directory=initial, file_filter=("Word documents (*.docx)", "*.docx"))
     except (ImportError, OSError) as exc:
         raise OSError("Cannot open the Windows report picker.") from exc

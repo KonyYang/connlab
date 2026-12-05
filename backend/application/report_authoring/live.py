@@ -236,9 +236,9 @@ class LiveReports:
         info = self.service.read_information(state.project_id, context)
         return location.path(self.filename(info.report))
 
-    def _publish(self, previous, updated, path, location, *, missing=False, importing=None, review=''):
+    def _publish(self, previous, updated, path, location, *, missing=False, importing=None, review='', replace_sha256=''):
         self.require_write(previous)
-        expected = latest(previous).sha256 if bound(previous) and not missing else None
+        previous_sha256 = latest(previous).sha256 if bound(previous) and not missing else None
         artifact = replace(latest(updated), file_name=path.name)
         data = self.service.assets.read(previous.project_id, artifact)
         self.service.inspect_upload(path.name, data, 'original', location.number)
@@ -247,12 +247,14 @@ class LiveReports:
         updated = replace(updated, live=binding, outputs=(*updated.outputs[:-1], record))
 
         def write():
+            expected = previous_sha256
             self.require_write(previous)
             current = self._location(previous)
             if current != location:
                 raise Conflict('Project folder changed. Refresh before saving.')
             if first_report.preparing(previous):
-                if first_report.verify_create(self, previous, current, review) != path:
+                confirmed_path, expected = first_report.verify_create(self, previous, current, review, replace_sha256)
+                if confirmed_path != path:
                     raise Conflict('The report name changed. Refresh before creating.')
             elif not bound(previous) and self._new_path(previous, current, importing) != path:
                 raise Conflict('Project information changed. Review the report name again.')
@@ -263,13 +265,26 @@ class LiveReports:
     def prepare(self, previous, updated):
         return first_report.remember(self, previous, updated)
 
-    def create(self, project_id, revision, review):
+    def create(self, project_id, revision, review, replace_sha256=''):
         state = self.repo.get(project_id)
         if state.revision != revision:
             raise Conflict(_CHANGED)
         location = self._location(state)
-        path = first_report.verify_create(self, state, location, review)
-        return self._publish(state, state, path, location, review=review)
+        path, existing_sha256 = first_report.verify_create(self, state, location, review, replace_sha256)
+        updated = state
+        if existing_sha256:
+            data = self.files.read(path)
+            if sha256(data).hexdigest() != existing_sha256:
+                raise Conflict(_CHANGED)
+            prior = self._artifact(state, path, data)
+            source = replace(prior, role='original', source_id=uuid4().hex,
+                             source_locator='Previous project report/' + prior.sha256)
+            record = dict(output_id=prior.source_id, artifact=asdict(prior), base_source_id=source.source_id,
+                          operation='external_edit', live_reason='Previous project report',
+                          status='needs_review', issues=[])
+            updated = replace(state, sources=(*state.sources, source),
+                              outputs=(*state.outputs[:-1], record, state.outputs[-1]))
+        return self._publish(state, updated, path, location, review=review, replace_sha256=replace_sha256)
 
     def replace_prepared_base(self, previous, updated):
         if first_report.preparing(previous):

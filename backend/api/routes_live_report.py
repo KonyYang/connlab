@@ -24,6 +24,7 @@ class VersionAction(BaseModel):
     expected_revision: int = Field(ge=0)
     output_id: str = ''
     creation_review: str = Field(default='', max_length=64)
+    replace_sha256: str = Field(default='', pattern=r'^(?:[a-f0-9]{64})?$')
 
 
 @router.get('/status')
@@ -53,19 +54,27 @@ class PickSource(BaseModel):
 def _pick_document(request: PickSource, session=Depends(get_session), settings=Depends(get_settings)):
     from sqlalchemy.orm import Session
     from .routes_project_library import get_configured_library
+    from backend.application.test_report_template_resource import resolve_test_report_template_path
     from backend.infrastructure.files.windows_project_folder_dialog import pick_report_source
+    from backend.infrastructure.storage.repositories import ExternalResourceRepository
 
     # Release the catalog read before waiting for the operator. The write guard
     # and the revision check run only after the native dialog returns.
     with Session(session.get_bind()) as reader:
         roots = get_configured_library(reader, settings).store.roots
         directories = [path for _, path, enabled in roots if enabled]
+        try:
+            approved = resolve_test_report_template_path(ExternalResourceRepository(reader))
+        except (ValueError, OSError):
+            pass  # Fall back to the configured Library roots.
+        else:
+            directories.insert(0, approved.parent)
     try:
         return request.expected_revision, pick_report_source(directories)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except OSError as exc:
-        logging.getLogger(__name__).exception('Historical report selection failed')
+        logging.getLogger(__name__).exception('Report template selection failed')
         raise HTTPException(503, 'Cannot select or read the report. Check access or use … → Advanced import.') from exc
 
 
@@ -77,7 +86,7 @@ def pick_source(project_id: str, selection=Depends(_pick_document), guard=Depend
     if document is None:
         return None
     try:
-        result = get_working_report_preparation(service).historical_preview(project_id, revision, *document)
+        result = get_working_report_preparation(service).picked_template_preview(project_id, revision, *document)
         return {**result, 'state': _state(service, project_id)}
     except errors as exc:
         raise _error(exc) from exc
@@ -92,7 +101,7 @@ def version_action(project_id: str, action: Literal['begin','create','migrate','
         if action == 'begin':
             begin(get_working_report_preparation(service), project_id, ReportStart(request.expected_revision))
         elif action == 'create':
-            service.live.create(project_id, request.expected_revision, request.creation_review)
+            service.live.create(project_id, request.expected_revision, request.creation_review, request.replace_sha256)
         else:
             service.live.action(project_id, action, request.expected_revision, request.output_id)
         return _state(service, project_id)
