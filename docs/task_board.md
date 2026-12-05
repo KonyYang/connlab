@@ -1142,11 +1142,11 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
-      "integrated_head": "da801388583463795b7ceb4a93c4fdb1229fb99e",
+      "integrated_head": "1051d860d246759abffd98e72a1deddaad2a06b5",
       "task": {
         "task_id": "TASK_REPORT_CONSISTENCY_20261203",
         "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
@@ -1175,7 +1175,7 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-05T15:07:09.393117Z",
+        "updated_at": "2026-12-05T15:13:06.070256Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1185,7 +1185,78 @@
           "summary": "User approved draft-only template import and deferred confirmed replacement in this chat.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
+          "subject": "8cca96167d3c7e04384f437a7e5b38f36f42e7d3",
+          "summary": "导入模板只更新可续编的工作台草稿。首次 Save report 写入已有 Word 时提供保留旧版并替换或取消，取消保留草稿，成功后恢复日常保存。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/first_report.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/service.py",
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportImport.tsx",
+            "frontend/src/features/report-workspace/ReportPreparation.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/useLiveReport.ts",
+            "frontend/src/features/report-workspace/useReportPreparation.ts",
+            "tests/integration/test_report_first_entry.py",
+            "tests/integration/test_report_section_import.py"
+          ],
+          "validation": [
+            {
+              "name": "Backend report, Matrix and delivery regression",
+              "status": "passed",
+              "evidence": "Independent QA on 8cca9616: 133 tests across 13 files, completed in isolated entry (54), live (16), and delivery (63) pytest groups. The initial single-process run encountered Windows heap error 0xc0000374 while disposing a SQLAlchemy connection; the affected test passed in its group and the cause is undetermined. Worktree tmp/unified-qa-8cca9616-1796483220178-{backend,entry,live,delivery}.log."
+            },
+            {
+              "name": "Report workspace and API, production build",
+              "status": "passed",
+              "evidence": "Independent QA on 8cca9616: Vitest 231 tests across 33 files, then Vite production build succeeded. Worktree tmp/unified-qa-8cca9616-1796483220178-{vitest,build}.log."
+            },
+            {
+              "name": "Isolated Chrome and Word end-to-end validation",
+              "status": "passed",
+              "evidence": "Both standard and historical templates open a draft without confirmation. Reload and cancellation retain edits. Word 16 opens current draft read-only. The saved Word matches the preview, the original is archived byte for byte, ordinary saves proceed without confirmation. Separate Word instance; default system association not exercised. Main tmp/uv26-draft/tmpgzrp9js4/draft.log."
+            },
+            {
+              "name": "Independent review and integration preflight",
+              "status": "passed",
+              "evidence": "Exact-subject review and clean local integration preflight passed. Fifteen-path scope explicitly approved and amended; git diff --check passed. Minor Chapter 6 hint still refers to creation in a pending replacement."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "8cca96167d3c7e04384f437a7e5b38f36f42e7d3",
+            "primary_before": "9e5dc1dfbddc6c626a1ed2a6b62369e3f7a50983",
+            "integrated_head": "1051d860d246759abffd98e72a1deddaad2a06b5",
+            "recovered": false
+          }
+        }
       }
     }
   }
