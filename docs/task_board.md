@@ -1142,11 +1142,11 @@
   "tasks": {
     "TASK_REPORT_CONSISTENCY_20261203": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
       "branch": "codex/report-consistency-20261203",
       "resources": [],
-      "integrated_head": "5d482b40ef992b122b0804c26cf587a9aa424f67",
+      "integrated_head": "da801388583463795b7ceb4a93c4fdb1229fb99e",
       "task": {
         "task_id": "TASK_REPORT_CONSISTENCY_20261203",
         "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
@@ -1173,7 +1173,7 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-05T13:16:42.486265Z",
+        "updated_at": "2026-12-05T13:25:18.052273Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1183,7 +1183,70 @@
           "summary": "优化模板替换前核对，提供拟写入版本的只读 Word 预览，预览和取消均不写正式文件，已有两个写入决定不变。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
+          "subject": "b22bcf7f6332fedab5a0f4fbcfb13ad5615ebc56",
+          "summary": "替换确认新增只读 Word 预览。模板导入及创建时发现同名报告均可先查看拟写入版本，只有确认保留旧版并替换才写入。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_live_report.py",
+            "backend/application/report_authoring/project_information.py",
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "tests/integration/test_report_first_entry.py"
+          ],
+          "validation": [
+            {
+              "name": "Backend report authoring and delivery regression",
+              "status": "passed",
+              "evidence": "Independent QA on b22bcf7f: pytest 126 passed across 12 files. Worktree tmp/unified-qa-b22bcf7f-1796476895768-backend.log."
+            },
+            {
+              "name": "Frontend report workspace and API regression",
+              "status": "passed",
+              "evidence": "Independent QA on b22bcf7f: Vitest 229 passed across 33 files; sequential Vite production build passed. Worktree tmp/unified-qa-b22bcf7f-1796476895768-{vitest,build}.log."
+            },
+            {
+              "name": "Isolated Chrome and Word replacement acceptance",
+              "status": "passed",
+              "evidence": "On b22bcf7f, Chrome, Windows picker, isolated Word 16.0 verified both read-only proposals, unchanged originals/history on cancel, exact archive and matching replacement after confirmation. Final launch used DispatchEx; default shell association and window focus not tested. Main repository tmp/uv26-preview/tmpzpkn48w_/preview.log."
+            },
+            {
+              "name": "Diff and registered scope",
+              "status": "passed",
+              "evidence": "Independent review and integrator preflight both passed; git diff --check passed. Seven paths within the previously registered 13; worktree clean, master compatible."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b22bcf7f6332fedab5a0f4fbcfb13ad5615ebc56",
+            "primary_before": "1db94902001eb0b21f7ded899b4b0fa79fa4cc83",
+            "integrated_head": "da801388583463795b7ceb4a93c4fdb1229fb99e",
+            "recovered": false
+          }
+        }
       }
     }
   }
