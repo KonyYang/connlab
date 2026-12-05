@@ -1126,6 +1126,23 @@ it('uses the latest collision check after keeping typed edits and refuses a stal
   expect(screen.getByDisplayValue('Retain my edit')).toBeTruthy();
 });
 
+it('offers confirmation when a same-name file appears before the page refreshes',async()=>{
+  const state=preparingReport(),hash='e'.repeat(64);
+  const collision={...state,live:{...state.live!,creation_replace_sha256:hash}};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValueOnce(state).mockResolvedValue(collision);
+  vi.mocked(authoring.liveReportAction)
+    .mockRejectedValueOnce(new api.ApiRequestError('Confirm the existing report.',409,null))
+    .mockResolvedValueOnce(retained);
+  purposeChapter('Original');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Original');
+  fireEvent.click(screen.getByRole('button',{name:'Create report'}));
+  const dialog=await replacement();
+  expect(authoring.liveReportAction).toHaveBeenCalledExactlyOnceWith('P1','create',4);
+  fireEvent.click(dialog.getByRole('button',{name:replaceLabel}));
+  await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenLastCalledWith('P1','create',4,undefined,undefined,hash));
+});
+
 it.each(['','changed'])('confirms a same-name creation once against the exact file and project review %s',async review=>{
   const state=preparingReport(),hash='a'.repeat(64);
   vi.mocked(authoring.syncLiveReport).mockResolvedValue({...state,live:{...state.live!,creation_review:review,creation_replace_sha256:hash}});

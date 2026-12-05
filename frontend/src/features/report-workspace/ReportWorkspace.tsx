@@ -4,7 +4,7 @@ import {useCallback,useEffect,useRef,useState,type ReactElement} from "react";
 import {createPortal} from "react-dom";
 import {useTopBarActionsRoot} from "../../components/layout/TopBarActionsContext";
 import {
-  cancelLlcrResultPreview, confirmLlcrResultImport, fetchReportWorkspace,
+  ApiRequestError, cancelLlcrResultPreview, confirmLlcrResultImport, fetchReportWorkspace,
   inspectLlcrResultWorkbook, type EquipmentListOneClickResult,
   type LlcrImportPreview, type ReportWorkspaceState,
 } from "../../api/client";
@@ -22,7 +22,7 @@ import {ProjectDetails,ReportStart} from "./ReportStart";
 import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
 import {preparationFields,retainWordSource,useReportPreparation} from "./useReportPreparation";
 import {StepReportEvidence,type StepLink} from './StepReportEvidence';
-import {adoptCurrentReportWorkingCopy, liveReportAction, updateWorkingCopyLlcr, updateWorkingCopyEquipment, selectReportBase,
+import {adoptCurrentReportWorkingCopy, liveReportAction, syncLiveReport, updateWorkingCopyLlcr, updateWorkingCopyEquipment, selectReportBase,
   downloadReportArtifact, openReportOutput, type LiveAction, type PickedTemplate, type ReportAuthoringState} from "../../api/reportAuthoring";
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
@@ -157,15 +157,19 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
     } finally {if(mounted.current)setBusyAction(null);}
   }
 
+  function offerCreationReplacement(current:ReportAuthoringState,trigger:HTMLButtonElement) {
+    const target=current.live;
+    if (target?.status!=='preparing' || target.protected || !target.can_create || !target.creation_replace_sha256) return false;
+    setError(null);
+    setCollision({trigger,revision:current.revision,name:target.file_name,
+      hash:target.creation_replace_sha256,review:target.creation_review});
+    return true;
+  }
+
   function prepareAction(action:'preview'|'create',current:ReportAuthoringState,trigger:HTMLButtonElement) {
     const output=current.outputs.at(-1);
     if (!output || current.live?.status!=='preparing') return;
-    if (action==='create' && current.live.creation_replace_sha256) {
-      setError(null);
-      setCollision({trigger,revision:current.revision,name:current.live.file_name,
-        hash:current.live.creation_replace_sha256,review:current.live.creation_review});
-      return;
-    }
+    if (action==='create' && offerCreationReplacement(current,trigger)) return;
     void runAction('authoring',async()=>{
       if (action==='preview') {
         await liveReportAction(projectId,'preview',current.revision,output.output_id);
@@ -173,10 +177,19 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
       }
       const review=current.live?.creation_review;
       if (review && !window.confirm('Project details or the template changed. Create with the content shown here? Cancel to compare and update first.')) return null;
-      const next=review ? await liveReportAction(projectId,'create',current.revision,undefined,review)
-                        : await liveReportAction(projectId,'create',current.revision);
-      if (!mounted.current) return null;
-      acceptAuthoringState(next);
+      try {
+        const next=review ? await liveReportAction(projectId,'create',current.revision,undefined,review)
+                          : await liveReportAction(projectId,'create',current.revision);
+        if (mounted.current) acceptAuthoringState(next);
+      } catch (cause) {
+        if (!mounted.current || !(cause instanceof ApiRequestError) || cause.status!==409) throw cause;
+        // A same-name report can appear after the last poll. Re-read the target
+        // and offer the decision without resubmitting the write.
+        const refreshed=await syncLiveReport(projectId);
+        if (!mounted.current || refreshed.revision!==current.revision ||
+            !offerCreationReplacement(refreshed,trigger)) throw cause;
+        acceptAuthoringState(refreshed);
+      }
       return null;
     });
   }
