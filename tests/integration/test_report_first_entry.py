@@ -33,7 +33,7 @@ def historical_picker(lab, monkeypatch, state):
 def initialize(client, picked, confirm=False, **changes):
     from tests.integration.test_report_project_information import INFO
     state = picked['state']
-    request = dict(mode='similar', initialize=True, expected_revision=state['revision'],
+    request = dict(mode=picked['mode'], initialize=True, expected_revision=state['revision'],
                    output_id=state['outputs'][-1]['output_id'], source_id=picked['source_id'],
                    preview_sha256=picked['preview']['preview_sha256'], selected=picked['selected'],
                    confirm_replace=confirm)
@@ -109,7 +109,7 @@ def test_standard_unavailable_template_preserves_report(lab):
     assert not list(folder.iterdir())
 
 
-def test_picker_uses_library_and_reuses_exact_source_without_publishing(lab, monkeypatch):
+def test_picker_opens_template_folder_and_reuses_exact_source_without_publishing(lab, monkeypatch):
     folder, _ = empty(lab)
     client = lab['client']
     state = begin(client)
@@ -118,12 +118,12 @@ def test_picker_uses_library_and_reuses_exact_source_without_publishing(lab, mon
     before = original.read_bytes()
     choose.file = None
     assert ok(action(client, state, 'pick-source')) is None
-    assert calls[-1]['initial_directory'] == original.parent
+    assert calls[-1]['initial_directory'] == lab['template'].parent
     assert calls[-1]['file_filter'][1] == '*.docx'
     assert sync(client)['revision'] == state['revision']
     choose.file = original
     first = ok(action(client, state, 'pick-source'))
-    assert not first['requires_confirmation']
+    assert first['mode'] == 'similar' and not first['requires_confirmation']
     choose.file = original.with_name('Other.docx')
     choose.file.write_bytes(before)
     other = ok(action(client, first['state'], 'pick-source'))
@@ -139,6 +139,70 @@ def test_picker_uses_library_and_reuses_exact_source_without_publishing(lab, mon
     again = ok(action(client, updated, 'pick-source'))
     assert again['requires_confirmation']
     assert initialize(client, again).status_code == 409
+
+
+def test_picker_can_reset_to_approved_template_after_historical_import(lab, monkeypatch):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    choose, _ = historical_picker(lab, monkeypatch, state)
+    approved = lab['template']
+    original = approved.read_bytes()
+    choose.file = approved
+    standard = ok(action(client, state, 'pick-source'))
+    assert standard['mode'] == 'standard' and standard['source_id'] is None and standard['unchanged']
+    historical = approved.parent / 'Earlier model.docx'
+    historical.write_bytes(docx_bytes())
+    choose.file = historical
+    state = ok(initialize(client, ok(action(client, state, 'pick-source'))))
+    choose.file = approved
+    reset = ok(action(client, state, 'pick-source'))
+    assert reset['mode'] == 'standard' and not reset['unchanged'] and reset['requires_confirmation']
+    assert initialize(client, reset).status_code == 409
+    result = ok(initialize(client, reset, True))
+    assert result['live']['status'] == 'preparing' and not list(folder.iterdir())
+    assert ok(action(client, result, 'pick-source'))['unchanged']
+    assert approved.read_bytes() == original
+
+
+def test_create_replaces_verified_same_name_only_with_exact_confirmation(lab, monkeypatch):
+    from backend.infrastructure.office.report_authoring import live_files
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = ok(edit(client, begin(client), 'Reviewed new purpose'))
+    path = folder / state['live']['file_name']
+    path.write_bytes(docx_bytes('DL-2026-05-002'))
+    assert not sync(client)['live']['can_create']
+    original = docx_bytes()
+    path.write_bytes(original)
+    collision = sync(client)
+    assert collision['live']['can_create']
+    replacement = collision['live']['creation_replace_sha256']
+    assert action(client, collision, 'create').status_code == 409
+    assert path.read_bytes() == original
+    doc = Document(path)
+    doc.add_paragraph('Saved after confirmation was displayed')
+    doc.save(path)
+    changed = path.read_bytes()
+    assert action(client, collision, 'create', replace_sha256=replacement).status_code == 409
+    assert path.read_bytes() == changed
+    collision = sync(client)
+    with monkeypatch.context() as patch:
+        def fail_archive(*args):
+            raise PermissionError('Test history folder is unavailable.')
+        patch.setattr(live_files, '_retain', fail_archive)
+        refused = action(client, collision, 'create', replace_sha256=collision['live']['creation_replace_sha256'])
+        assert refused.status_code in (409, 503)
+    assert sync(client)['revision'] == collision['revision']
+    assert path.read_bytes() == changed
+    created = ok(action(client, collision, 'create',
+                        replace_sha256=collision['live']['creation_replace_sha256']))
+    assert created['live']['status'] == 'current'
+    assert list(folder.iterdir()) == [path]
+    assert 'Reviewed new purpose' in Document(path)._element.xml
+    assert any(copy.read_bytes() == changed for copy in (folder.parent / 'History' / 'Report').rglob('*.docx'))
+    previous = next(item for item in created['outputs'] if item.get('live_reason') == 'Previous project report')
+    assert client.get(previous['download_url']).content == changed
 
 
 @pytest.mark.parametrize('published', [False, True])

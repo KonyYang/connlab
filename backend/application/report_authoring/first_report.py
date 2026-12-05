@@ -101,7 +101,11 @@ def readiness(live, state, location):
             uncertain.remove(accepted['name'])
         else:
             return dict(result, message='The selected earlier report changed in Word. Review and select it again before creating.')
-    if found or uncertain or location.path(name).exists():
+    target = location.path(name)
+    replacement = ''
+    if len(found) == 1 and not uncertain and found[0][0] == target:
+        replacement = sha256(found[0][1]).hexdigest()
+    elif found or uncertain or target.exists():
         return dict(result, message='A report appeared in the project folder. Your edits are retained. '
                     'Select … → Advanced import → Project folder, or check the folder and retry.')
     previous = last_sync(state)
@@ -117,10 +121,13 @@ def readiness(live, state, location):
         notices.append('The earlier file will be preserved. Keep it outside the approval folder before submission.')
     if review:
         notices.append('Project details or the template changed. Compare project information or create with the current edits.')
-    return dict(result, can_create=True, creation_review=review, message=' '.join(notices))
+    if replacement:
+        notices.append('An internal report with this filename already exists. Review it before replacing.')
+    return dict(result, can_create=True, creation_review=review, creation_replace_sha256=replacement,
+                message=' '.join(notices))
 
 
-def verify_create(live, state, location, review):
+def verify_create(live, state, location, review, replace_sha256=''):
     if not preparing(state):
         raise Conflict('Refresh and check the current project report before creating.')
     ready = readiness(live, state, location)
@@ -128,4 +135,6 @@ def verify_create(live, state, location, review):
         raise Conflict(ready['message'])
     if ready['creation_review'] != review:
         raise Conflict('Project details or the template changed. Refresh and review the current edits before creating.')
+    if ready['creation_replace_sha256'] != replace_sha256:
+        raise Conflict('Check the existing report and confirm keeping the previous version before replacing.')
     return location.path(ready['file_name'])

@@ -174,10 +174,10 @@ class WorkingReportPreparation:
             result['source_name'] = inputs.reference.file_name if inputs.reference else info.template.name
         return {**result, 'preview_sha256': digest([inputs.identity, result])}
 
-    def historical_preview(self, project_id, revision, path, content):
+    def picked_template_preview(self, project_id, revision, path, content):
         from .first_report import ReportStart
         service = self.authoring
-        state = service.repository.get(project_id)
+        state, _ = service.state(project_id)
         if state.revision != revision:
             raise ReportAuthoringConflict('The report changed during selection. Refresh and choose the file again.')
         service.live.require_write(state)
@@ -186,6 +186,20 @@ class WorkingReportPreparation:
         current = service.live.ensure_current(state)
         if current and path.samefile(current):
             raise ValueError('This is the current project report. Choose a different historical report.')
+        standard = ReportStart(revision, output_id=state.outputs[-1]['output_id'], initialize=True)
+        inputs = self._inputs(project_id, standard)
+        if content == inputs.template_bytes:
+            preview = self._preview(inputs, 'standard')
+            return dict(mode='standard', source_id=None, preview=preview,
+                        **self._initialization_options(inputs, preview, 'standard'))
+        if path.samefile(inputs.information.template):
+            raise ReportAuthoringConflict('The approved template changed during selection. Choose it again.')
+        if current is None:
+            from .first_report import preparing
+            if preparing(state):
+                target = service.live._location(state).path(service.live.filename(inputs.information.report))
+                if target.exists() and path.samefile(target):
+                    raise ValueError('This is the Word report in the project folder. Use Advanced import to continue it.')
         name = path.name
         # Keep picks independent from mapped evidence, including similarly named files.
         locator = 'Historical report/' + sha256(content).hexdigest()
@@ -197,7 +211,7 @@ class WorkingReportPreparation:
                              source_id=source.source_id)
         inputs = self._inputs(project_id, request)
         preview = self._preview(inputs, request.mode)
-        return dict(source_id=source.source_id, preview=preview,
+        return dict(mode='similar', source_id=source.source_id, preview=preview,
                     **self._initialization_options(inputs, preview, request.mode))
 
     @staticmethod
