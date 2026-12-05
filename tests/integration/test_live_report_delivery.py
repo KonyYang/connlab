@@ -128,38 +128,6 @@ def test_final_delivery_does_not_replace_either_project_file_and_tracks_issued_b
             reviewed_pair(service, 'P1')
 
 
-def test_relinked_report_needs_delivery_review_at_its_new_name(lab, monkeypatch):
-    state, internal, _ = live_pair(lab, monkeypatch)
-    client = lab['client']
-    preview = ok(client.get(BASE + '/delivery'))
-    completed = ok(client.post(BASE + '/delivery/save', json=delivery.save_request(state, preview)))
-    old_name = internal.name
-    new = internal.rename(internal.with_name('Renamed Internal Report.docx'))
-    revision = completed['revision']
-    candidate, = ok(client.get(BASE + '/live/relink-candidates',
-                               params={'expected_revision': revision}))['candidates']
-    linked = ok(client.post(BASE + '/live/relink', json={
-        'expected_revision': revision, 'file_name': new.name, 'sha256': candidate['sha256']}))
-    assert linked['delivery'] is None
-    assert linked['live']['file_name'] == new.name
-    assert not internal.exists()
-
-    with lab['factory']() as session:
-        service = deps.get_report_authoring_service(session, lab['settings'])
-        with pytest.raises(ReportAuthoringConflict, match='Complete final delivery'):
-            reviewed_pair(service, 'P1')
-    history = ok(client.get(BASE + '/delivery/history'))
-    issued = next(item for item in history[0]['items'] if item['role'] == 'internal')
-    assert issued['file_name'] == old_name
-    assert client.get(issued['download_url']).content == new.read_bytes()
-    preview = ok(client.get(BASE + '/delivery'))
-    assert preview['can_save'], preview['issues']
-    ok(client.post(BASE + '/delivery/save', json=delivery.save_request(linked, preview)))
-    with lab['factory']() as session:
-        proof = reviewed_pair(deps.get_report_authoring_service(session, lab['settings']), 'P1')
-        assert new.name in {item['relative_path'] for item in proof['files']}
-
-
 def test_public_submit_route_enforces_delivery_and_locks_the_reviewed_project(lab, monkeypatch):
     state, internal, _ = live_pair(lab, monkeypatch)
     client = lab['client']

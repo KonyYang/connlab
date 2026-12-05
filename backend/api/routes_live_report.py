@@ -1,7 +1,7 @@
-"""Project Word operations using versions and verified names within the registered folder."""
+"""Project Word operations. Clients identify versions, never filesystem paths."""
 import logging
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_report_authoring_service, get_session, get_settings
@@ -79,33 +79,6 @@ def pick_source(project_id: str, selection=Depends(_pick_document), guard=Depend
     try:
         result = get_working_report_preparation(service).historical_preview(project_id, revision, *document)
         return {**result, 'state': _state(service, project_id)}
-    except errors as exc:
-        raise _error(exc) from exc
-
-
-class RelinkReport(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-    expected_revision: int = Field(ge=0)
-    file_name: str = Field(min_length=1, max_length=255)
-    sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
-
-
-@router.get('/relink-candidates')
-def relink_candidates(project_id: str, expected_revision: int = Query(ge=0),
-                      service=Depends(get_report_authoring_service)):
-    from .routes_report_authoring import _error
-    try:
-        return {'candidates': service.live.relink_candidates(project_id, expected_revision)}
-    except errors as exc:
-        raise _error(exc) from exc
-
-
-@router.post('/relink', dependencies=write)
-def relink(project_id: str, request: RelinkReport, service=Depends(get_report_authoring_service)):
-    from .routes_report_authoring import _state, _error
-    try:
-        service.live.relink(project_id, request.expected_revision, request.file_name, request.sha256)
-        return _state(service, project_id)
     except errors as exc:
         raise _error(exc) from exc
 
