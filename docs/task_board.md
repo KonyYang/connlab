@@ -1151,11 +1151,11 @@
   "tasks": {
     "TASK_REPORT_RELEASE_ENTRY_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-release-entry\\connlab",
       "branch": "codex/report-release-entry-20261206",
       "resources": [],
-      "integrated_head": "04d44f3fa1406b8e01b74a1f38e925c17efc7dad",
+      "integrated_head": "a13683a3885656ea1bd58167910c9c7ca553e356",
       "task": {
         "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
         "summary": "Separate customer report generation, release review and internal chapter checks",
@@ -1184,7 +1184,7 @@
         "risk_reasons": [],
         "activation_head": "daf0b9b30d63cdfe182a00501b18345204869086",
         "started_at": "2026-12-06T00:55:35.616609Z",
-        "updated_at": "2026-12-06T01:51:09.279318Z",
+        "updated_at": "2026-12-06T01:54:09.719733Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1194,7 +1194,54 @@
           "summary": "用户要求取消右侧编辑区重复显示的章节标题。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
+          "subject": "a1f60491b1a46ec25700e94e5a4dd01309207716",
+          "summary": "隐藏右侧所有章节的重复视觉标题与占位，保留章节导航、无障碍名和第 4、5 章 Matrix 比对。",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "validation": [
+            {
+              "name": "Chrome chapter layout",
+              "status": "passed",
+              "evidence": "All nine real fixture chapters at 915, 654 and 390 CSS px. Verified selected navigation, accessible clipped heading, comparison actions in Chapters 4 and 5, and no horizontal overflow or page/API errors. Primary tmp/uv26-release/tmpm9_42erm/titles.log."
+            },
+            {
+              "name": "Frontend regression and build",
+              "status": "passed",
+              "evidence": "Initial full run had one failure in preserved Matrix step selection. Focused retry and a full rerun on the same code passed all 238 tests; production build passed. Primary tmp/report-chapter-{step-check,titles-vitest,titles-rerun,titles-build}.log."
+            },
+            {
+              "name": "Focused review",
+              "status": "passed",
+              "evidence": "Same-agent exact two-path review. Accessible heading and focus ref retained, wrapper reserved for chapter-specific action only, no Word content changes. git diff --check passed."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "a1f60491b1a46ec25700e94e5a4dd01309207716",
+            "primary_before": "8dc4a5080d6e03bae21d363b2e6bdf7f32418016",
+            "integrated_head": "a13683a3885656ea1bd58167910c9c7ca553e356",
+            "recovered": false
+          }
+        }
       }
     }
   }
