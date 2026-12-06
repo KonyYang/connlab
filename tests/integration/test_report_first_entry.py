@@ -436,7 +436,7 @@ def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(l
     placeholders = form(first_page, 'WW-XXXX-YY-ZZZ')
     for row, column, text in ((1, 1, 'DDMMMYYYY'), (1, 2, 'DDMMMYYYY-DDMMMYYYY'),
                               (1, 3, 'Name(s)'), (3, 0, 'NAME'),
-                              (3, 1, 'PRODUCT NAME/TEST DESCRIPTION')):
+                              (3, 1, 'PRODUCT NAME/TEST DESCRIPTION ')):
         placeholders.cell(row, column).text = text
     template.save(lab['template'])
     basic = lab['basic']
