@@ -952,6 +952,9 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   render(<StrictMode><ReportWorkspace projectId="P1" onBack={vi.fn()}/></StrictMode>);
   await screen.findByDisplayValue('Current wording');
   expect(screen.queryByLabelText('Report file actions')).toBeNull();
+  const openWord=screen.getByRole('button',{name:'Open report in Word'});
+  const fileControls=within(openWord.closest('.report-editor-filename') as HTMLElement).getAllByRole('button');
+  expect(fileControls).toEqual([screen.getByRole('button',{name:'Import template…'}),openWord]);
   expect(screen.getByLabelText('Project information and template').closest('details')?.open).toBe(false);
   fireEvent.click(screen.getByLabelText('Project information and template'));
   const update=screen.getByRole('button',{name:'Update project information…'});
