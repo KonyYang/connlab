@@ -421,7 +421,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
       }} />
     {workingCopy && authoringState && <div className="report-live-editor" onChangeCapture={event => {
       const field=event.target as HTMLElement;
-      if (field.matches('input:not([type="search"]),textarea') && !field.closest('.report-word-chapter,.report-editor-picker,.report-workspace-dialog') && !field.matches('[aria-label="LLCR result workbook"]')) setToolEdited(true);
+      if (field.matches('input:not([type="search"]),textarea') && !field.closest('.report-word-chapter,.report-editor-picker,.report-workspace-dialog,.customer-content-dialog') && !field.matches('[aria-label="LLCR result workbook"]')) setToolEdited(true);
     }}>
       <ReportContentEditor saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
         handledLink={handledLink} setHandledLink={setHandledLink}

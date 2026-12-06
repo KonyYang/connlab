@@ -964,8 +964,9 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   fireEvent.click(review.getByRole('button',{name:'Cancel'}));
   await waitFor(()=>expect(document.activeElement).toBe(update));
   if (current) {
-    expect(screen.getByRole('button',{name:'Generate customer report'}).classList.contains('ui-primary-action')).toBe(true);
-    expect(screen.getByRole('button',{name:'Review for release…'}).classList.contains('ui-secondary-action')).toBe(true);
+    const bar=screen.getByRole('button',{name:'Save report'}).closest('footer') as HTMLElement;
+    expect(within(bar).getByRole('button',{name:'Generate customer report'}).classList.contains('ui-primary-action')).toBe(true);
+    expect(within(bar).getByRole('button',{name:'Review for release…'}).classList.contains('ui-secondary-action')).toBe(true);
   } else {
     expect(screen.queryByRole('button',{name:'Generate customer report'})).toBeNull();
     expect(screen.queryByRole('button',{name:'Review for release…'})).toBeNull();
@@ -998,6 +999,12 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   fireEvent.change(picker,{target:{value:previous}});
   fireEvent.change(await screen.findByDisplayValue('Current wording'),{target:{value:'Unsaved wording'}});
   expect(update).toHaveProperty('disabled',true);
+  if (current) {
+    expect(screen.getByRole('button',{name:'Save report'}).classList.contains('ui-primary-action')).toBe(true);
+    expect(screen.getByRole('button',{name:'Generate customer report'})).toHaveProperty('disabled',true);
+    expect(screen.getByRole('button',{name:'Review for release…'})).toHaveProperty('disabled',true);
+    expect(screen.getByText('Save the internal report before continuing.')).toBeTruthy();
+  }
 });
 
 it.each([false,true])('emphasizes release review only with a matching customer copy (%s)',async matches=>{
@@ -1013,6 +1020,9 @@ it.each([false,true])('emphasizes release review only with a matching customer c
   fireEvent.click(release);
   if (matches) expect(await screen.findByText('Customer.docx')).toBeTruthy();
   else expect(screen.getByRole('button',{name:'Download previous customer copy'})).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('button',{name:'Back to report content'}));
+  expect(screen.queryByRole('button',{name:'Review for release…'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Save report'})).toBeNull();
 });
 
 it('opens chapter checks next to report progress using only the current internal report',async ()=>{

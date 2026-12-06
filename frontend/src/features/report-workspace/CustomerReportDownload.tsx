@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState, type ReactNode, type RefObject} from 'react';
+import {createPortal} from 'react-dom';
 import {downloadStandaloneCustomerReport, readStandaloneCustomerReportJob, type BlobDownloadResponse, type StandaloneCustomerReportJob} from '../../api/client';
 import {discardCustomerInput, inspectProjectCustomerSource, inspectUploadedCustomerSource, startInspectedCustomerReport,
   type CustomerDecisions, type CustomerInspection, type WorkingCustomerSource} from '../../api/customerContent';
@@ -180,13 +181,15 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     {error && <p role="alert">{error}</p>}
     {notices.length > 0 && <details className="customer-review-notices"><summary>{notices.length} item{notices.length === 1 ? '' : 's'} to review in Word</summary><ul>{notices.map((note,i) => <li key={i}>{note}</li>)}</ul></details>}
     {fileName && <p role="status" aria-label="Downloaded File">{fileName}</p>}
-    {!busy && last?.projectCopy && onReviewInProject && <button type="button" className="report-editor-link"
+    {!busy && !renderActions && last?.projectCopy && onReviewInProject && <button type="button" className="report-editor-link"
       disabled={disabled} onClick={onReviewInProject}>Review for release…</button>}
-    {!busy && last && <button type="button" className="report-editor-link" onClick={() => void retry(() => download(last))}>{fileName ? 'Download again' : 'Retry download'}</button>}
-    {!busy && retryStart && <button type="button" className="report-editor-link"
+    {!busy && last && <button type="button" className="report-editor-link" disabled={disabled} onClick={() => void retry(() => download(last))}>{fileName ? 'Download again' : 'Retry download'}</button>}
+    {!busy && retryStart && <button type="button" className="report-editor-link" disabled={disabled}
       onClick={() => { if (beginAction()) void generate(retryStart.input,retryStart.decisions); }}>Retry generation request</button>}
-    {!busy && retryOperation && <button type="button" className="report-editor-link" onClick={() => void retry(() => completeJob(retryOperation))}>Retry status check</button>}
-    {!busy && !retryStart && !retryOperation && reviewedSource && <button type="button" className="report-editor-link" onClick={() => void inspect(reviewedSource.kind === 'working' && source?.kind === 'working' ? source : reviewedSource,true)}>Review customer content…</button>}
+    {!busy && retryOperation && <button type="button" className="report-editor-link" disabled={disabled}
+      onClick={() => void retry(() => completeJob(retryOperation))}>Retry status check</button>}
+    {!busy && !retryStart && !retryOperation && reviewedSource && <button type="button" className="report-editor-link" disabled={disabled}
+      onClick={() => void inspect(reviewedSource.kind === 'working' && source?.kind === 'working' ? source : reviewedSource,true)}>Review customer content…</button>}
   </div>;
   const actionClass = primary ? 'ui-primary-action' : 'ui-secondary-action';
   const generateAction = <button type="button" className={tools ? 'primary-action tools-picker-action' : chooseFinishedFile ? 'report-editor-link' : actionClass}
@@ -198,10 +201,10 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     }}/>
     {renderActions ? renderActions(generateAction, pick) : generateAction}
     {tools ? <ToolsFeedback>{feedback}</ToolsFeedback> : feedback}
-    {dialog && <CustomerContentDialog name={nameOf(dialog.source)} inspection={dialog.inspection}
+    {dialog && createPortal(<CustomerContentDialog name={nameOf(dialog.source)} inspection={dialog.inspection}
       onGenerate={values => void generate(dialog,values)} onCancel={() => {
         const id = inspectedInput.current; inspectedInput.current = undefined;
         if (id) void discardCustomerInput(id).catch(failed);
-        setDialog(null); finish(); }}/>}
+        setDialog(null); finish(); }}/>, document.body)}
   </>;
 }
