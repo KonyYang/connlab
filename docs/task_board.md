@@ -1148,7 +1148,43 @@
       "closed_at": "2026-12-03T11:07:20.970625Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_RELEASE_ENTRY_20261206": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-release-entry\\connlab",
+      "branch": "codex/report-release-entry-20261206",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
+        "summary": "Separate customer report generation, release review and internal chapter checks",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Report Workbench action visibility, customer-version-aware emphasis, internal-only chapter inspection, responsive placement and regression checks",
+        "scope_paths": [
+          "docs/architecture/ConnLab_Live_Report.md",
+          "frontend/src/api/reportAuthoringDelivery.ts",
+          "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+          "frontend/src/features/report-workspace/ReportCustomerCopy.test.tsx",
+          "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
+          "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
+          "frontend/src/features/report-workspace/ReportDelivery.tsx",
+          "frontend/src/features/report-workspace/ReportProgress.tsx",
+          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+          "frontend/src/features/report-workspace/reportContentEditor.css",
+          "frontend/src/features/report-workspace/reportWorkspaceModel.ts"
+        ],
+        "risk_reasons": [],
+        "activation_head": "daf0b9b30d63cdfe182a00501b18345204869086",
+        "started_at": "2026-12-06T00:55:35.616609Z",
+        "updated_at": "2026-12-06T00:55:35.616609Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
