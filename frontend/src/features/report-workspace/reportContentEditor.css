@@ -234,7 +234,7 @@
   .report-header-people-grid { grid-template-columns: repeat(2, minmax(0, 14.25rem)); }
 }
 @container report-header (min-width: 33rem) {
-  .report-word-chapter .report-header-people-grid:has(> :nth-child(4):last-child) {
+  .report-word-chapter .report-header-people-single-row {
     grid-template-columns: repeat(2, minmax(0, 1.18fr) minmax(0, 1fr));
     column-gap: 8px;
 

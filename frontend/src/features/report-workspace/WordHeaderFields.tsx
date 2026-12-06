@@ -53,10 +53,14 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
       if (!groups.has(field.header_variant)) groups.set(field.header_variant,[]);
       groups.get(field.header_variant)!.push(field);
     }
-    return Array.from(groups,([variant,items])=><div key={variant} className="report-header-variant">
-      {variant && (alwaysLabel || groups.size>1) && <h4>{variant}</h4>}
-      <div className={`report-header-grid ${gridClass}`}>{items.map(fieldControl)}</div>
-    </div>);
+    return Array.from(groups,([variant,items])=>{
+      const singleRow=gridClass==='report-header-people-grid' && items.length===people.length
+        && items.every((field,index)=>field.editable && field.field_key===people[index]);
+      return <div key={variant} className="report-header-variant">
+        {variant && (alwaysLabel || groups.size>1) && <h4>{variant}</h4>}
+        <div className={`report-header-grid ${gridClass}${singleRow?' report-header-people-single-row':''}`}>{items.map(fieldControl)}</div>
+      </div>;
+    });
   }
 
   const first=fields.filter(field=>field.header_area==='first');
