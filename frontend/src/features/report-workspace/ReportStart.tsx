@@ -52,17 +52,14 @@ function ProjectSummary({info,number}: {info:ReportProjectInformation;number:str
 export function ProjectDetails({info,number,disabled,open,update,changed,compact}:{
   info?:ReportProjectInformation;number:string;disabled:boolean;open?:()=>void;update:()=>void;changed?:boolean;compact?:boolean;
 }) {
-  if (compact && !changed) return open ? <button type="button" className="report-editor-link" disabled={disabled} onClick={open}>
+  const basicInformation = open && <button type="button" className="report-editor-link" disabled={disabled} onClick={open}>
     <UiIcon name="edit" />Basic Information
-  </button> : null;
+  </button>;
+  const compare = <button type="button" className="report-editor-link" disabled={disabled} onClick={update}>Update project information…</button>;
+  if (compact) return <>{basicInformation}{changed && compare}</>;
   return <section className="report-start report-start-info report-header-project" aria-label="Project information">
-    <header>
-      {open && <button type="button" className="report-editor-link" disabled={disabled} onClick={open}>
-        <UiIcon name="edit" />Basic Information
-      </button>}
-      <button type="button" className="report-editor-link" disabled={disabled} onClick={update}>Update project information…</button>
-    </header>
-    {changed && !compact && <p role="status">Project information may have changed. Compare it with the report before updating.</p>}
+    <header>{basicInformation}{compare}</header>
+    {changed && <p role="status">Project information may have changed. Compare it with the report before updating.</p>}
     {info && <details><summary>View project details</summary><ProjectSummary info={info} number={number}/></details>}
   </section>;
 }

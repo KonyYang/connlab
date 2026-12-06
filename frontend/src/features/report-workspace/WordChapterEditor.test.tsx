@@ -84,13 +84,52 @@ function sourcedHeader(values:Record<string,string>={}):api.ReportChapter {
     })),{...header.blocks[4] as api.ReportHeaderField,linked_field_id:'report_number'},header.blocks[5]]};
 }
 
-function renderHeader(chapter:api.ReportChapter) {
+function renderHeader(chapter:api.ReportChapter,disabled=false) {
   const changed=vi.fn(),dirty=vi.fn();
   vi.mocked(api.saveWordChapter).mockResolvedValue(state);
-  render(<WordChapterEditor state={state} chapter={chapter} projectId="p" disabled={false}
+  render(<WordChapterEditor state={state} chapter={chapter} projectId="p" disabled={disabled}
     projectInformationAction={<button>Basic Information</button>} onChanged={changed} onDirtyChange={dirty}/>);
   return {changed,dirty};
 }
+
+it('keeps ordinary project details folded and leaves editing shortcuts visible',async()=>{
+  const chapter = sourcedHeader();
+  chapter.header = {...chapter.header!,pending:false};
+  renderHeader(chapter);
+  const details = screen.getByText('Project details');
+  expect(details.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByText('Current project')).toBeNull();
+  expect(screen.getByRole('button',{name:'Basic Information'})).toBeTruthy();
+  expect(screen.getByText('Unconfirmed')).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Add tester'})).toBeTruthy();
+  fireEvent.click(details);
+  expect(await screen.findByText('Current project')).toBeTruthy();
+  expect(details.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('New requestor')).toBeTruthy();
+});
+
+it('lets a protected report show its project details with editing disabled',async()=>{
+  const chapter = sourcedHeader();
+  chapter.header = {...chapter.header!,pending:false};
+  renderHeader(chapter,true);
+  expect(screen.getByRole('button',{name:'Basic Information'}).matches(':disabled')).toBe(true);
+  expect(screen.getByLabelText('Test start').matches(':disabled')).toBe(true);
+  fireEvent.click(screen.getByText('Project details'));
+  expect(await screen.findByText('Current project')).toBeTruthy();
+});
+
+it('reuses an empty tester row and offers removal once a name is entered',async()=>{
+  renderHeader(sourcedHeader({tested_by:''}));
+  const first = screen.getByLabelText('Tester 1');
+  expect(screen.queryByRole('button',{name:'Remove tester 1'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Add tester'}));
+  expect(screen.queryByLabelText('Tester 2')).toBeNull();
+  await waitFor(()=>expect(document.activeElement).toBe(first));
+  fireEvent.change(first,{target:{value:'New tester'}});
+  fireEvent.click(screen.getByRole('button',{name:'Remove tester 1'}));
+  expect(first).toHaveProperty('value','');
+  expect(screen.queryByRole('button',{name:'Remove tester 1'})).toBeNull();
+});
 
 it('shows authoritative project values read-only and saves a pending projection without fabricating edits',async()=>{
   const {dirty,changed}=renderHeader(sourcedHeader());
