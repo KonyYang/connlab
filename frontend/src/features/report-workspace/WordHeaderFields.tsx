@@ -1,5 +1,5 @@
 import type {ChapterBlock,ChapterEdit,HeaderSources,ReportHeaderField} from '../../api/reportChapters';
-import {HeaderDate,PreparedTitle} from './WordHeaderControls';
+import {HeaderDate,PreparedTitle,RoleTitleLabel} from './WordHeaderControls';
 import {isHeaderField,isProjectField,projectLabels,type headerTextPlan,type headerDateFeedback} from './wordHeaderValues';
 
 type Props = {
@@ -26,12 +26,14 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
     const key=field.field_key;
     const projectField=header && isProjectField(key);
     const label=header && Object.hasOwn(labels,key)?labels[key]:field.label;
+    const labelContent=header && field.header_area==='first' && key==='approved_title'
+      ? <RoleTitleLabel role="Approved by"/> : <span>{label}</span>;
     if (!field.editable || field.report_number_alias || projectField) {
       const linked=field.linked_field_id && edits[field.linked_field_id]?.text;
       const displayed=header ? header.word_values?.[field.id] ?? field.text :
         linked!==undefined && field.linked_prefix!==undefined && field.linked_suffix!==undefined
           ? field.linked_prefix+linked+field.linked_suffix : field.text;
-      return <div key={field.id} className="report-header-field"><span>{label}</span><p>{displayed || '—'}</p></div>;
+      return <div key={field.id} className="report-header-field">{labelContent}<p>{displayed || '—'}</p></div>;
     }
     const input={value:value(field),change:(text:string)=>set(field,text)};
     if (header && field.header_area==='first') {
@@ -39,7 +41,7 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
       if (key==='prepared_title') return <PreparedTitle key={field.id} {...input}/>;
     }
     return <label key={field.id} className="report-header-field">
-      <span>{label}</span>
+      {labelContent}
       <textarea rows={Math.max(1,Math.min(4,input.value.split('\n').length))} value={input.value}
         onChange={event=>input.change(event.target.value)}/>
     </label>;

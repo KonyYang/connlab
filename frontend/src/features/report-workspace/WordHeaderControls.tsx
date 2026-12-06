@@ -73,12 +73,18 @@ function PeriodRows({periods,original,change}:{periods:TestPeriod[];original:str
   </div>;
 }
 
+export function RoleTitleLabel({role}:{role:'Prepared by'|'Approved by'}) {
+  return <span className="report-header-role-title">
+    <span className="report-header-role-prefix">{role} </span>title
+  </span>;
+}
+
 export function PreparedTitle({value,change}:TextInput) {
   const titles=['Engineer','Technician'];
   const title=/^(?:\[To be (?:assigned|confirmed)\]|TBD)$/i.test(value.trim()) ? '' : value;
   const [other,setOther]=useState(!!title.trim() && !titles.includes(title));
   return <div className="report-header-field">
-    <label><span>Prepared by title</span>
+    <label><RoleTitleLabel role="Prepared by"/>
       <select value={other?'Other':title} onChange={e=>{
         const selected=e.target.value;
         setOther(selected==='Other');
