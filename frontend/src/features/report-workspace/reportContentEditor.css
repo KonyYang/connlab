@@ -215,8 +215,7 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
 }
-.report-header-people-grid > .report-header-field > input { grid-column: 2; }
-.report-word-chapter .report-header-people-grid :is(input, textarea, select) {
+.report-word-chapter .report-header-people-grid :is(textarea, select) {
   padding-inline: 5px;
   font-size: .9rem;
 }
@@ -245,7 +244,7 @@
     & > .report-header-field > label { column-gap: 4px; }
     & .report-header-field > span,
     & .report-header-field > label > span,
-    & :is(input, textarea, select) { font-size: .8rem; }
+    & :is(textarea, select) { font-size: .8rem; }
     & .report-header-role-title { text-transform: capitalize; }
     & .report-header-role-prefix {
       position: absolute;

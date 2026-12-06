@@ -7,6 +7,8 @@ from .project_information import digest
 
 _REPORT_TEXT_FIELDS = ('title', 'requestor')
 _NUMBER_PLACEHOLDERS = {'', 'ww-xxxx-yy-zzz', 'xx-yy-zzz', '[to be confirmed]', '[to be assigned]', 'tbd'}
+_UNASSIGNED_TITLES = {'', '[to be confirmed]', '[to be assigned]', 'tbd'}
+DEFAULT_PREPARED_TITLE = 'Engineer'
 
 
 def project_header_fields(report):
@@ -70,6 +72,17 @@ def _editable_report_fields(chapter):
     return targets
 
 
+def _prepared_title_edit(chapter):
+    fields = _first_page_fields(chapter, 'prepared_title')
+    if len(fields) != 1:
+        return None
+    field = fields[0]
+    text = field['text']
+    if field['editable'] and not structured_value(text) and text.strip().casefold() in _UNASSIGNED_TITLES:
+        return {'id': field['id'], 'text': DEFAULT_PREPARED_TITLE}
+    return None
+
+
 def header_view(information, chapter):
     source = project_header_source(information)
     number_edit, review_number = _report_number_edit(source, chapter)
@@ -77,11 +90,12 @@ def header_view(information, chapter):
     needs_word_review = [key for key in _REPORT_TEXT_FIELDS if key not in editable_fields]
     if review_number:
         needs_word_review.insert(0, 'report_number')
-    values = {number_edit['id']: number_edit['text']} if number_edit else {}
+    title_edit = _prepared_title_edit(chapter)
+    values = {edit['id']: edit['text'] for edit in (number_edit, title_edit) if edit}
     for block in chapter['blocks']:
         if (value := values.get(block.get('linked_field_id'))) is not None:
             values[block['id']] = block['linked_prefix'] + value + block['linked_suffix']
-    return {**source, 'pending': number_edit is not None, 'needs_word_review': needs_word_review,
+    return {**source, 'pending': bool(number_edit or title_edit), 'needs_word_review': needs_word_review,
             'editable_word_fields': editable_fields, 'word_values': values}
 
 
@@ -102,7 +116,13 @@ def apply_header_source(information, chapter, token, submitted):
             if structured_value(edit.get('text') or ''):
                 raise ValueError(f'Enter {field["label"]} without line breaks or tabs.')
     number_edit, _ = _report_number_edit(source, chapter)
-    return [*submitted, number_edit] if number_edit else submitted
+    title_edit = _prepared_title_edit(chapter)
+    edits = list(submitted)
+    if number_edit:
+        edits.append(number_edit)
+    if title_edit and not any(edit['id'] == title_edit['id'] for edit in submitted):
+        edits.append(title_edit)
+    return edits
 
 
 def check_header_source(information, token):

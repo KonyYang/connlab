@@ -4,7 +4,9 @@ import json
 import re
 
 from docx.text.paragraph import Paragraph
-from backend.application.report_authoring.header import project_header_fields, report_number_matches, structured_value
+from backend.application.report_authoring.header import (
+    DEFAULT_PREPARED_TITLE, project_header_fields, report_number_matches, structured_value,
+)
 from backend.application.report_authoring.purpose_wording import PENDING, generated_purpose
 
 from backend.infrastructure.office.report_purpose import _chapter_body, write_purpose
@@ -79,7 +81,7 @@ def update_headers(archive, template_archive, report, plan, *, approver=None):
     reference = _Headers(template_archive) if template_archive else None
     values = header_values(report)
     if plan.initial:
-        values.update(prepared_title='', approved_title='')
+        values.update(prepared_title=DEFAULT_PREPARED_TITLE, approved_title='')
         if approver and (not values['approved_by'] or values['approved_by'] == approver[0]):
             values['approved_by'], values['approved_title'] = approver
     else:

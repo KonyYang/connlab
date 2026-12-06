@@ -38,7 +38,8 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
     const input={value:value(field),change:(text:string)=>set(field,text)};
     if (header && field.header_area==='first') {
       if (dates.includes(key)) return <HeaderDate key={field.id} {...input} original={field.text} range={key==='dates_tested'}/>;
-      if (key==='prepared_title') return <PreparedTitle key={field.id} {...input}/>;
+      if (key==='prepared_title') return <PreparedTitle key={field.id} {...input}
+        value={edits[field.id]?.text ?? header.word_values?.[field.id] ?? field.text}/>;
     }
     return <label key={field.id} className="report-header-field">
       {labelContent}
@@ -76,7 +77,8 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
   const extra=first.filter(field=>!isProjectField(field.field_key) && !testFields.includes(field) && !team.includes(field));
   const reviewKeys=new Set(header.needs_word_review);
   for (const input of textPlan.inputs) if (!input.target) reviewKeys.add(input.key);
-  const numbers=first.filter(field=>field.field_key==='report_number');
+  const numbers=first.filter(field=>field.field_key==='report_number'
+    && (header.word_values?.[field.id]!==undefined || reviewKeys.has('report_number')));
   return <div className="report-header-areas report-header-compact">
     <section aria-label="Report title and requestor">
       <div className="report-header-identity">
@@ -95,7 +97,7 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
           {invalid && <p role="alert">Remove tabs and line breaks from {projectLabels[key]}. Long text wraps automatically.</p>}
         </div>)}
       </div>
-      {(header.pending || reviewKeys.has('report_number')) && numbers.map(field=>
+      {numbers.map(field=>
         <p key={field.id}>Word report number · <span>{header.word_values?.[field.id] ?? field.text}</span></p>)}
       {!!reviewKeys.size && <p role="alert">Check these fields in Word · {[...reviewKeys].map(key=>labels[key] ?? key).join(', ')}</p>}
       {!!textPlan.unavailable.length && <div role="alert">

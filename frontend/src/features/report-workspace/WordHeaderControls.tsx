@@ -81,19 +81,13 @@ export function RoleTitleLabel({role}:{role:'Prepared by'|'Approved by'}) {
 
 export function PreparedTitle({value,change}:TextInput) {
   const titles=['Engineer','Technician'];
-  const title=/^(?:\[To be (?:assigned|confirmed)\]|TBD)$/i.test(value.trim()) ? '' : value;
-  const [other,setOther]=useState(!!title.trim() && !titles.includes(title));
+  const existingTitle=titles.includes(value) ? undefined : value;
   return <div className="report-header-field">
     <label><RoleTitleLabel role="Prepared by"/>
-      <select value={other?'Other':title} onChange={e=>{
-        const selected=e.target.value;
-        setOther(selected==='Other');
-        if (selected!=='Other') change(selected);
-      }}>
-        <option value="">Choose title</option>
-        {[...titles,'Other'].map(title=><option key={title}>{title}</option>)}
+      <select value={value} title={existingTitle || undefined} onChange={e=>change(e.target.value)}>
+        {existingTitle!==undefined && <option hidden value={existingTitle}>{existingTitle}</option>}
+        {titles.map(title=><option key={title}>{title}</option>)}
       </select>
     </label>
-    {other && <input aria-label="Other prepared title" value={title} onChange={e=>change(e.target.value)}/>}
   </div>;
 }

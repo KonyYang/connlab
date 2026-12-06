@@ -164,6 +164,7 @@ def test_header_round_trips_three_test_periods_and_verbatim_tester_text(lab):
     _, _, reopened = header(sync(client))
     assert reopened['dates_tested']['text'] == periods
     assert reopened['tested_by']['text'] == testers
+    assert reopened['prepared_title']['text'] == 'Lab Test Engineer'
     persisted = Document(path)
     values = persisted.sections[0].first_page_header.tables[0]
     assert [values.cell(1, i).text for i in range(4)] == [
@@ -171,6 +172,40 @@ def test_header_round_trips_three_test_periods_and_verbatim_tester_text(lab):
     assert [values.cell(3, i).text for i in range(4)] == [
         'Requester', 'Qualification', 'Engineer', 'Manager']
     assert persisted.paragraphs[1].text == 'Retain this body.'
+
+
+@pytest.mark.parametrize('selected_title', [None, 'Technician'])
+def test_header_saves_suggested_or_selected_prepared_title(lab, selected_title):
+    from tests.integration.test_internal_report_generation_api import official_report
+    from tests.integration.test_live_report import BASE, ok, sync
+    from tests.unit.report_authoring.test_word_headers import form
+
+    path, _ = official_report(lab)
+    word = Document()
+    section = word.sections[0]
+    section.different_first_page_header_footer = True
+    section.footer.paragraphs[0].text = 'E-3707'
+    table = form(section.first_page_header, 'DL-2026-05-001 Rev.B')
+    table.cell(3, 2)._tc.xpath('./w:sdt/w:sdtContent/w:p/w:r/w:t')[0].text = '[To be confirmed]'
+    word.add_paragraph('1. PURPOSE')
+    word.add_paragraph('Retain this body.')
+    word.save(path)
+
+    client = lab['client']
+    state = sync(client)
+    url = BASE + f"/outputs/{state['outputs'][-1]['output_id']}/chapters"
+    original = path.read_bytes()
+    chapter = ok(client.get(url, params={'expected_revision': state['revision']}))['chapters'][0]
+    title = next(block for block in chapter['blocks'] if block['field_key'] == 'prepared_title')
+    assert chapter['header']['word_values'][title['id']] == 'Engineer'
+    assert chapter['header']['pending']
+    assert path.read_bytes() == original
+
+    edits = [{'id': title['id'], 'text': selected_title}] if selected_title else []
+    ok(client.post(url, json={'chapter_id': chapter['id'], 'expected_revision': state['revision'],
+        'header_source_sha256': chapter['header']['source_sha256'], 'edits': edits}))
+    saved = Document(path).sections[0].first_page_header.tables[0]
+    assert saved.cell(3, 2)._tc.xpath('./w:sdt/w:sdtContent/w:p/w:r/w:t')[0].text == (selected_title or 'Engineer')
 
 
 def test_header_blocks_unlinked_report_number_aliases_without_locking_prose(lab):

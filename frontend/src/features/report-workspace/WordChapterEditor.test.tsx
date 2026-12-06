@@ -299,10 +299,12 @@ it('leaves annotated periods untouched until the user elects to replace the Word
   expect(screen.getByLabelText('Dates tested')).toHaveProperty('value',original);
 });
 
-it('keeps a custom prepared title editable',async()=>{
+it('shows the historic title and offers only Engineer and Technician as replacements',async()=>{
   const {changed}=renderHeader(sourcedHeader({tested_by:'',prepared_title:'Senior specialist'}));
-  expect(screen.getByLabelText('Prepared by title')).toHaveProperty('value','Other');
-  expect(screen.getByDisplayValue('Senior specialist')).toBeTruthy();
+  const title=screen.getByRole('combobox',{name:'Prepared by title'});
+  expect(title).toHaveProperty('value','Senior specialist');
+  expect(title.getAttribute('title')).toBe('Senior specialist');
+  expect(within(title).getAllByRole('option').map(option=>option.textContent)).toEqual(['Engineer','Technician']);
   fireEvent.change(screen.getByLabelText('Prepared by title'),{target:{value:'Technician'}});
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(changed).toHaveBeenCalled());
@@ -311,11 +313,17 @@ it('keeps a custom prepared title editable',async()=>{
   ]),undefined,undefined,'project-token');
 });
 
-it('treats a prepared title placeholder as unselected without editing Word',()=>{
-  renderHeader(sourcedHeader({prepared_title:'[To be confirmed]'}));
-  expect(screen.getByLabelText('Prepared by title')).toHaveProperty('value','');
-  expect(screen.queryByLabelText('Other prepared title')).toBeNull();
+it('shows the suggested Engineer title and saves it only on the header save action',async()=>{
+  const chapter=sourcedHeader({prepared_title:'[To be confirmed]'});
+  chapter.header!.word_values!.prepared_title='Engineer';
+  const {changed}=renderHeader(chapter);
+  const title=screen.getByRole('combobox',{name:'Prepared by title'});
+  expect(title).toHaveProperty('value','Engineer');
+  expect(within(title).getAllByRole('option').map(option=>option.textContent)).toEqual(['Engineer','Technician']);
   expect(api.saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[],undefined,undefined,'project-token');
 });
 
 it('keeps the original revision and flags a protected Word value without inventing a linked replacement',async()=>{
