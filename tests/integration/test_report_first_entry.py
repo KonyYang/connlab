@@ -464,7 +464,7 @@ def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(l
     assert fields['tested_by']['text'] == fields['prepared_by']['text'] == 'Project Leader'
     assert fields['approved_by']['text'] == 'Gentle Zeng'
     assert fields['approved_title']['text'] == 'Lab Manager'
-    assert fields['prepared_title']['text'] == '[To be confirmed]'
+    assert fields['prepared_title']['text'] == 'Engineer'
     assert fields['dates_tested']['text'] == '01/Jun/2026 to 10/Jun/2026'
     assert fields['report_date']['text'] == '12/Jun/2026'
     assert fields['title']['text'] == 'Latest Connector Qualification Testing'
@@ -503,6 +503,7 @@ def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(l
         '13/Jun/2026', '02/Jun/2026 to 11/Jun/2026', 'Project Leader, Second Engineer']
     assert published.cell(3, 0).text == ''
     assert published.cell(3, 1).text == 'Title for current Word only'
+    assert published.cell(3, 2)._tc.xpath('./w:sdt/w:sdtContent/w:p/w:r/w:t')[0].text == 'Engineer'
 
 
 def test_new_project_file_during_preparation_requires_explicit_choice(lab):
