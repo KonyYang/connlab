@@ -201,11 +201,11 @@
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
-.report-header-people-grid > .report-header-field,
-.report-header-people-grid > .report-header-field > label {
+.report-word-chapter .report-header-people-grid > .report-header-field,
+.report-word-chapter .report-header-people-grid > .report-header-field > label {
   display: grid;
   grid-template-columns: var(--role-label-width) minmax(0, 1fr);
-  column-gap: 8px;
+  gap: 4px 8px;
   align-items: start;
 }
 .report-header-people-grid > .report-header-field > label { grid-column: 1 / -1; }
