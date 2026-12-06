@@ -1,4 +1,6 @@
 """Edit chapters before the first exclusive publication, then continue on the same file."""
+from dataclasses import replace
+
 from docx import Document
 import pytest
 from tests.integration.test_live_report import lab, BASE, LIVE, empty, sync, ok, edit, docx_bytes
@@ -419,6 +421,81 @@ def test_first_entry_edits_survive_reentry_and_publish_exactly_once(lab):
     assert action(client, created, 'create').status_code == 409
     ok(edit(client, created, 'Purpose after publication'))
     assert 'Purpose after publication' in Document(path)._element.xml
+
+
+def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(lab, monkeypatch):
+    from backend.infrastructure.storage.repositories import ProjectBasicInformationRepository
+    from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
+    from tests.unit.report_authoring.test_word_headers import form
+
+    folder, _ = empty(lab)
+    template = Document(lab['template'])
+    first_page = template.sections[0].first_page_header
+    for table in first_page.tables:
+        table._tbl.getparent().remove(table._tbl)
+    placeholders = form(first_page, 'WW-XXXX-YY-ZZZ')
+    for row, column, text in ((1, 1, 'DDMMMYYYY'), (1, 2, 'DDMMMYYYY-DDMMMYYYY'),
+                              (1, 3, 'Name(s)'), (3, 0, 'NAME'),
+                              (3, 1, 'PRODUCT NAME/TEST DESCRIPTION ')):
+        placeholders.cell(row, column).text = text
+    template.save(lab['template'])
+    basic = lab['basic']
+
+    def confirm(version, requestor):
+        with lab['factory']() as session:
+            ProjectBasicInformationRepository(session).create_confirmed(replace(
+                basic, record_id=f'basic-{version}', version=version,
+                values={**basic.values, 'project_leader': 'Project Leader', 'requestor_email': requestor}))
+            session.commit()
+
+    confirm(2, 'owner@example.test')
+
+    client = lab['client']
+    state = begin(client)
+
+    def header(state):
+        url = BASE + f"/outputs/{state['outputs'][-1]['output_id']}/chapters"
+        return url, ok(client.get(url, params={'expected_revision': state['revision']}))['chapters'][0]
+
+    url, chapter = header(state)
+    fields = {b['field_key']: b for b in chapter['blocks'] if b['header_area'] == 'first'}
+    assert chapter['header']['schedule'] == {'start': '2026-06-01', 'end': '2026-06-10', 'report_date': '2026-06-12'}
+    assert chapter['header']['approver'] == {'name': 'Gentle Zeng', 'title': 'Lab Manager'}
+    assert fields['tested_by']['text'] == fields['prepared_by']['text'] == 'Project Leader'
+    assert fields['approved_by']['text'] == 'Gentle Zeng'
+    assert fields['approved_title']['text'] == 'Lab Manager'
+    assert fields['prepared_title']['text'] == '[To be confirmed]'
+    assert fields['dates_tested']['text'] == '01/Jun/2026 to 10/Jun/2026'
+    assert fields['report_date']['text'] == '12/Jun/2026'
+    request = {'expected_revision': state['revision'], 'chapter_id': chapter['id'],
+        'header_source_sha256': chapter['header']['source_sha256'], 'edits': [
+            {'id': fields['tested_by']['id'], 'text': 'Project Leader, Second Engineer'},
+            {'id': fields['dates_tested']['id'], 'text': '02/Jun/2026 to 11/Jun/2026'},
+            {'id': fields['report_date']['id'], 'text': '13/Jun/2026'},
+        ]}
+    persist = ReportAuthoringRepository.save_with_file
+
+    def confirm_before_draft_commit(*args, **kwargs):
+        confirm(3, 'confirmed-owner@example.test')
+        return persist(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ReportAuthoringRepository, 'save_with_file', confirm_before_draft_commit)
+        assert client.post(url, json=request).status_code == 409
+    assert sync(client)['revision'] == state['revision']
+    _, refreshed = header(state)
+    assert refreshed['header']['project']['requestor'] == 'confirmed-owner@example.test'
+    request['header_source_sha256'] = refreshed['header']['source_sha256']
+    state = ok(client.post(url, json=request))
+    state = sync(client)
+    _, resumed = header(state)
+    assert resumed['header']['schedule'] == chapter['header']['schedule']
+    assert not list(folder.iterdir())
+    state = ok(action(client, state, 'create', creation_review=state['live']['creation_review']))
+    published = Document(folder / state['live']['file_name']).sections[0].first_page_header.tables[0]
+    assert [published.cell(1, i).text for i in range(1, 4)] == [
+        '13/Jun/2026', '02/Jun/2026 to 11/Jun/2026', 'Project Leader, Second Engineer']
+    assert published.cell(3, 0).text == 'confirmed-owner@example.test'
 
 
 def test_new_project_file_during_preparation_requires_explicit_choice(lab):

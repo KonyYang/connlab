@@ -450,13 +450,24 @@ export default function App(): ReactElement {
           }}
           onBackToWorkbench={() => {
             const fromReport = window.history.state?.reportOrigin === route.projectId && window.history.state?.connlabRuntimeScope === storageNamespace("history");
-            navigate(`/projects/${encodeURIComponent(route.projectId)}${fromReport ? "/report-workspace" : ""}`);
+            navigate(`/projects/${encodeURIComponent(route.projectId)}${fromReport ? "/report-workspace" : ""}`,
+              fromReport ? {reportHeaderReturn:route.projectId} : {});
           }}
         />
       )}
       {route.name === "projectReportWorkspace" && (
         <ProjectReportWorkspacePage
-          onOpenBasicInformation={() => navigate(`/projects/${encodeURIComponent(route.projectId)}/basic-information`, {reportOrigin: route.projectId})}
+          onOpenBasicInformation={() => {
+            window.history.replaceState({
+              ...window.history.state,reportHeaderReturn:route.projectId,connlabRuntimeScope:storageNamespace("history"),
+            },"",window.location.href);
+            navigate(`/projects/${encodeURIComponent(route.projectId)}/basic-information`, {reportOrigin: route.projectId});
+          }}
+          returnToHeader={window.history.state?.reportHeaderReturn === route.projectId && window.history.state?.connlabRuntimeScope === storageNamespace("history")}
+          onHeaderReturned={() => {
+            const {reportHeaderReturn: _, ...historyState} = window.history.state || {};
+            window.history.replaceState(historyState,"",window.location.href);
+          }}
           projectId={route.projectId}
           onBackToWorkbench={() => navigate(`/projects/${encodeURIComponent(route.projectId)}`)}
         />

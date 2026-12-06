@@ -73,9 +73,11 @@ class ReportAuthoringService:
             self.live.ensure_current(state)
         return state, context
 
-    def _commit_internal(self, state, expected_revision):
+    def _commit_internal(self, state, expected_revision, *, before_commit=None):
         if self.live and state.live is not None:
-            return self.live.commit(state, expected_revision)
+            return self.live.commit(state, expected_revision, before_commit=before_commit)
+        if before_commit:
+            return self.repository.save_with_file(state, expected_revision, before_commit)
         return self.repository.save(state, expected_revision)
 
     def coverage(self, project_id):
@@ -839,7 +841,8 @@ class ReportAuthoringService:
         return {**self.sections.llcr_review_context(state.project_id, evidence['dataset_id'], context['matrix_id']),
                 'recorded_sha256': evidence['sha256']}
 
-    def _updated_copy(self, state, context, output, operation, expected_revision, generate, revalidate, evidence, *, issues=None):
+    def _updated_copy(self, state, context, output, operation, expected_revision, generate, revalidate, evidence, *,
+                      issues=None, before_commit=None):
         artifact = ReportSource(**output["artifact"])
         self.assets.read(state.project_id, artifact)
         changed = [None]
@@ -899,7 +902,8 @@ class ReportAuthoringService:
             record['issues'] = [*output['issues'], 'Pagination protection keeps identified Group headings, result-table headers and first rows together; their pagination properties may change, not their text, font or images.']
         from backend.application.report_authoring.word_verdicts import record_written
         record_written(self, state, record, self.assets.path(state.project_id, updated))
-        return self._commit_internal(replace(state, outputs=(*state.outputs, record)), expected_revision)
+        return self._commit_internal(replace(state, outputs=(*state.outputs, record)), expected_revision,
+                                     before_commit=before_commit)
 
     @staticmethod
     def _current_output(state, output_id):

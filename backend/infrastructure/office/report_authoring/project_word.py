@@ -89,10 +89,12 @@ def _read_document(path):
 
 
 def prepare_word(source: Path, template: Path | None, target: Path | None, report, mode: str,
-                 selected: set[str] | None, baseline: dict, *, reference: Path | None = None) -> dict:
+                 selected: set[str] | None, baseline: dict, *, reference: Path | None = None,
+                 approver: tuple[str, str] | None = None, header_basic_confirmed: bool = True) -> dict:
     """Preview field choices or apply reviewed IDs to a caller-owned staging destination."""
     try:
-        return _prepare(source, template, target, report, mode, selected, baseline, reference)
+        return _prepare(source, template, target, report, mode, selected, baseline, reference,
+                        approver, header_basic_confirmed)
     except OfficeProtectedDocumentError as exc:
         raise ValueError('Check Word protection on the report and template, then retry with a readable copy. '
                          + str(exc)) from exc
@@ -100,7 +102,7 @@ def prepare_word(source: Path, template: Path | None, target: Path | None, repor
         raise ValueError('Repair the report or template in Word and select a valid Word .docx copy.') from exc
 
 
-def _prepare(source, template, target, report, mode, selected, baseline, reference):
+def _prepare(source, template, target, report, mode, selected, baseline, reference, approver, header_basic_confirmed):
     if mode not in {'standard', 'similar', 'update', 'import'} or (target is None) != (selected is None):
         raise ValueError('Choose a report source and review changes before applying them.')
     if mode == 'similar' and template is None:
@@ -111,7 +113,8 @@ def _prepare(source, template, target, report, mode, selected, baseline, referen
                                or (target.exists() and target.stat().st_size)):
         raise ValueError('Choose a separate empty working copy destination.')
     gateway = ProtectedWordPackageGateway()
-    plan = FieldPlan('update' if mode == 'import' else mode, selected, baseline)
+    plan = FieldPlan('update' if mode == 'import' else mode, selected, baseline,
+                     header_basic_confirmed=header_basic_confirmed)
     with TemporaryDirectory(prefix='report-setup-') as folder:
         retained = Path(folder) / 'source.docx'
         protection = gateway.stage_editable_copy(source, retained)
@@ -155,9 +158,9 @@ def _prepare(source, template, target, report, mode, selected, baseline, referen
         with ZipFile(base) as archive:
             if approved is not None:
                 with ZipFile(approved) as reference:
-                    replacements = update_headers(archive, reference, report, plan)
+                    replacements = update_headers(archive, reference, report, plan, approver=approver)
             else:
-                replacements = update_headers(archive, None, report, plan)
+                replacements = update_headers(archive, None, report, plan, approver=approver)
         update_purpose(document, report, plan, wording, automatic=automatic)
         update_narrative(document, report, plan)
         update_samples(document, report, plan)

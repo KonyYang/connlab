@@ -63,7 +63,7 @@ def check_template_import(live, inputs):
         live.ensure_current(state)
 
 
-def remember(live, previous, updated, *, replacing=False):
+def remember(live, previous, updated, *, replacing=False, before_commit=None):
     """The initial activation is distinct from migration of historical retained reports."""
     live.require_write(previous)
     location = live._location(previous)
@@ -91,7 +91,11 @@ def remember(live, previous, updated, *, replacing=False):
             live.filename(live.service.read_information(previous.project_id, context).report))
     output = updated.outputs[-1]
     named = {**output, 'artifact': {**output['artifact'], 'file_name': name}}
-    return live.repo.save(replace(updated, live=marker, outputs=(*updated.outputs[:-1], named)), previous.revision)
+    prepared = replace(updated, live=marker, outputs=(*updated.outputs[:-1], named))
+    if before_commit:
+        # Use the same revision reservation as Word publication; the draft has no project file yet.
+        return live.repo.save_with_file(prepared, previous.revision, before_commit)
+    return live.repo.save(prepared, previous.revision)
 
 
 def check_folder(state, location):

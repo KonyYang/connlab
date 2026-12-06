@@ -9,11 +9,13 @@ type ProjectReportWorkspacePageProps = {
   projectId: string;
   onBackToWorkbench: () => void;
   onOpenBasicInformation?: () => void;
+  returnToHeader?: boolean;
+  onHeaderReturned?: () => void;
 };
 
 export function ProjectReportWorkspacePage({
   projectId,
-  onBackToWorkbench, onOpenBasicInformation,
+  onBackToWorkbench, onOpenBasicInformation, returnToHeader, onHeaderReturned,
 }: ProjectReportWorkspacePageProps): ReactElement {
   const [identity, setIdentity] = useState<{ projectId: string; label: string } | null>(null);
 
@@ -48,6 +50,7 @@ export function ProjectReportWorkspacePage({
   }, [projectId]);
 
   return <ReportWorkspace key={projectId} onOpenBasicInformation={onOpenBasicInformation}
+    returnToHeader={returnToHeader} onHeaderReturned={onHeaderReturned}
     evidenceStep={readStepLink(projectId, window.location.search)}
     identityLabel={identity?.projectId === projectId ? identity.label : "Connector Project"}
     onBack={onBackToWorkbench}

@@ -14,7 +14,7 @@ from backend.infrastructure.storage.repositories.official_workspace import Proje
 
 
 def read_information(session, project_id, context, *, basic_reader, basic_information,
-                     schedule_reader, registered_number):
+                     schedule_reader, registered_number, header_defaults):
     basic = basic_information.get(project_id)
     confirmed = basic.latest_confirmed
     warnings = []
@@ -51,8 +51,10 @@ def read_information(session, project_id, context, *, basic_reader, basic_inform
     purpose = ReportPurposeRepository(session).get(project_id)
     report = project_report_data(project_id, context['dl_number'], values, samples, schedule,
                                  context['matrix_id'], groups, purpose)
+    template_error = None
     try:
         template = resolve_test_report_template_path(ExternalResourceRepository(session))
     except (ValueError, OSError) as exc:
-        return ProjectInformation(report, bool(confirmed), None, str(exc), tuple(warnings))
-    return ProjectInformation(report, bool(confirmed), template, None, tuple(warnings))
+        template, template_error = None, str(exc)
+    return ProjectInformation(report, bool(confirmed), template, template_error, tuple(warnings),
+                              schedule=schedule, **header_defaults)

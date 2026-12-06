@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as api from '../../api/reportChapters';
+import '../../api/runtime.testHelpers';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { WordChapterEditor } from './WordChapterEditor';
 import * as coverageApi from '../../api/reportAuthoringBatch';
@@ -64,6 +65,186 @@ it('edits individual header fields and previews the shared number in its Word st
   ], undefined);
   expect(changed).toHaveBeenCalledWith(state);
   expect(api.getChapterPatterns).not.toHaveBeenCalled();
+});
+
+function sourcedHeader(values:Record<string,string>={}):api.ReportChapter {
+  const entries={
+    report_number:'DL-old',title:'Old project',requestor:'Old requestor',
+    dates_tested:'03/Dec/2026 to 05/Dec/2026',report_date:'06/Dec/2026',tested_by:'Alex;  Pat',
+    prepared_by:'Original author',prepared_title:'Engineer',approved_by:'Earlier reviewer',approved_title:'Director',
+    ...values,
+  };
+  return {...header,header:{source_sha256:'project-token',basic_confirmed:false,pending:true,
+    project:{report_number:'DL-new',title:'Current project',requestor:'New requestor'},
+    word_values:{report_number:'DL-new Rev.B',repeated:'Report No. DL-new Rev.B',title:'Current project',requestor:'New requestor'},
+    schedule:{start:'2026-11-20',end:'2026-11-22',report_date:'2026-11-23'},
+    leader:'Current leader',approver:{name:'Default reviewer',title:'Manager'}},
+    blocks:[...Object.entries(entries).map(([key,text]):api.ReportHeaderField=>({
+      id:key,kind:'paragraph',editable:true,field_key:key,label:key,header_area:'first',header_variant:'First page',text,
+    })),{...header.blocks[4] as api.ReportHeaderField,linked_field_id:'report_number'},header.blocks[5]]};
+}
+
+function renderHeader(chapter:api.ReportChapter) {
+  const changed=vi.fn(),dirty=vi.fn();
+  vi.mocked(api.saveWordChapter).mockResolvedValue(state);
+  render(<WordChapterEditor state={state} chapter={chapter} projectId="p" disabled={false}
+    projectInformationAction={<button>Basic Information</button>} onChanged={changed} onDirtyChange={dirty}/>);
+  return {changed,dirty};
+}
+
+it('shows authoritative project values read-only and saves a pending projection without fabricating edits',async()=>{
+  const {dirty,changed}=renderHeader(sourcedHeader());
+  for (const text of ['DL-new','Current project','New requestor']) expect(screen.getByText(text)).toBeTruthy();
+  expect(screen.getByText('Old project')).toBeTruthy();
+  expect(screen.getByText('Old requestor')).toBeTruthy();
+  expect(screen.queryByDisplayValue('DL-old')).toBeNull();
+  expect(screen.getByRole('button',{name:'Basic Information'})).toBeTruthy();
+  expect(screen.getByText('Report No. DL-new Rev.B').closest('details')?.open).toBe(false);
+  expect(screen.getByLabelText('Test start')).toHaveProperty('value','2026-12-03');
+  expect(screen.getByLabelText('Test end')).toHaveProperty('value','2026-12-05');
+  expect(screen.getByLabelText('Date of report')).toHaveProperty('value','2026-12-06');
+  expect(screen.getByDisplayValue('Original author')).toBeTruthy();
+  expect(screen.getByDisplayValue('Earlier reviewer')).toBeTruthy();
+  expect(dirty).toHaveBeenLastCalledWith(false);
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledExactlyOnceWith('p','copy',7,'header',[],undefined,undefined,'project-token');
+});
+
+it('checks actual test date order and restores the schedule only when requested',async()=>{
+  const {changed}=renderHeader(sourcedHeader());
+  fireEvent.change(screen.getByLabelText('Test start'),{target:{value:'2026-12-08'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  expect(screen.getByText(/Test end cannot be before test start/)).toBeTruthy();
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Use Schedule dates'}));
+  expect(screen.getByLabelText('Test end')).toHaveProperty('value','2026-11-22');
+  fireEvent.change(screen.getByLabelText('Date of report'),{target:{value:'2026-11-25'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',expect.arrayContaining([
+    {id:'dates_tested',text:'20/Nov/2026 to 22/Nov/2026'},{id:'report_date',text:'25/Nov/2026'},
+  ]),undefined,undefined,'project-token');
+});
+
+it('preserves a multi-period Word date and unedited tester spelling when changing another header field',async()=>{
+  const legacy='01/Dec/2026 to 02/Dec/2026, 04/Dec/2026 to 05/Dec/2026';
+  const chapter=sourcedHeader({dates_tested:legacy});
+  chapter.header!.schedule=null;
+  const {changed}=renderHeader(chapter);
+  expect(screen.getByDisplayValue(legacy)).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('Header text').closest('details')!.querySelector('summary')!);
+  fireEvent.change(screen.getByLabelText('Header text'),{target:{value:'New note'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'note',text:'New note'}],undefined,undefined,'project-token');
+});
+
+it('adds and removes individual testers, de-duplicates names and resets the list on discard',async()=>{
+  const {changed}=renderHeader(sourcedHeader());
+  expect(screen.getByLabelText('Tester 1')).toHaveProperty('value','Alex');
+  fireEvent.click(screen.getByRole('button',{name:'Remove tester 1'}));
+  expect(screen.getByLabelText('Tester 1')).toHaveProperty('value','Pat');
+  fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));
+  expect(screen.getByLabelText('Tester 1')).toHaveProperty('value','Alex');
+  fireEvent.click(screen.getByRole('button',{name:'Add tester'}));
+  fireEvent.change(screen.getByLabelText('Tester 3'),{target:{value:'Robin, ALEX'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'tested_by',text:'Alex; Pat; Robin'}],undefined,undefined,'project-token');
+});
+
+it('uses slashes for a new team and keeps a custom prepared title editable',async()=>{
+  const {changed}=renderHeader(sourcedHeader({tested_by:'',prepared_title:'Senior specialist'}));
+  expect(screen.getByLabelText('Prepared by title')).toHaveProperty('value','Other');
+  expect(screen.getByDisplayValue('Senior specialist')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Prepared by title'),{target:{value:'Technician'}});
+  fireEvent.change(screen.getByLabelText('Tester 1'),{target:{value:'A'}});
+  fireEvent.click(screen.getByRole('button',{name:'Add tester'}));
+  fireEvent.change(screen.getByLabelText('Tester 2'),{target:{value:'B'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',expect.arrayContaining([
+    {id:'tested_by',text:'A / B'},{id:'prepared_title',text:'Technician'},
+  ]),undefined,undefined,'project-token');
+});
+
+it('treats a prepared title placeholder as unselected without editing Word',()=>{
+  renderHeader(sourcedHeader({prepared_title:'[To be confirmed]'}));
+  expect(screen.getByLabelText('Prepared by title')).toHaveProperty('value','');
+  expect(screen.queryByLabelText('Other prepared title')).toBeNull();
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('keeps the original revision and flags a protected Word value without inventing a linked replacement',async()=>{
+  const chapter=sourcedHeader();
+  chapter.header!.needs_word_review=['requestor'];
+  delete chapter.header!.word_values!.repeated;
+  delete chapter.header!.word_values!.requestor;
+  renderHeader(chapter);
+  expect(screen.getByText('Report No. DL-004')).toBeTruthy();
+  expect(screen.getByText('DL-new Rev.B')).toBeTruthy();
+  expect(screen.getByText('Old requestor')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('Requestor');
+});
+
+it('warns about an early report date without blocking an interim report',async()=>{
+  const {changed}=renderHeader(sourcedHeader());
+  fireEvent.change(screen.getByLabelText('Date of report'),{target:{value:'2026-12-04'}});
+  expect(screen.getByText(/before the test end/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'report_date',text:'04/Dec/2026'}],undefined,undefined,'project-token');
+});
+
+it('retains manual input when a header source changes during save',async()=>{
+  renderHeader(sourcedHeader());
+  vi.mocked(api.saveWordChapter).mockRejectedValueOnce(new Error('Reload the current project header.'));
+  fireEvent.change(screen.getByLabelText('Approved by'),{target:{value:'Revised reviewer'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await screen.findByText('Reload the current project header.');
+  expect(screen.getByDisplayValue('Revised reviewer')).toBeTruthy();
+  expect(api.saveWordChapter).toHaveBeenCalledTimes(1);
+});
+
+it('lets a retained legacy project edit be reviewed and removed separately from other manual edits',async()=>{
+  const chapter=sourcedHeader();
+  const draft={...state,live:{status:'preparing'}} as ReportAuthoringState;
+  const props={state:draft,projectId:'retained-header',disabled:false,onChanged:vi.fn()};
+  const previous=render(<WordChapterEditor {...props} chapter={{...chapter,header:undefined}}/>);
+  fireEvent.change(screen.getByLabelText('title'),{target:{value:'Earlier typed title'}});
+  fireEvent.change(screen.getByLabelText('approved_by'),{target:{value:'My reviewer'}});
+  previous.unmount();
+  vi.mocked(api.saveWordChapter).mockResolvedValue(draft);
+  render(<WordChapterEditor {...props} chapter={chapter}/>);
+  expect(screen.getByText('Earlier typed title')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Use project values'}));
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(props.onChanged).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('retained-header','copy',7,'header',[{id:'approved_by',text:'My reviewer'}],undefined,undefined,'project-token');
+});
+
+it('uses Schedule only for a unique simple field and preserves a multi-period Word range',async()=>{
+  const text='27–30 Nov, 04–05 Dec';
+  const {changed}=renderHeader(sourcedHeader({dates_tested:text}));
+  fireEvent.click(screen.getByRole('button',{name:'Use Schedule dates'}));
+  expect(screen.getByDisplayValue(text)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'report_date',text:'23/Nov/2026'}],undefined,undefined,'project-token');
+});
+
+it('never applies one Schedule across ambiguous first-page variants',()=>{
+  const chapter=sourcedHeader();
+  for (const key of ['dates_tested','report_date']) {
+    const field=chapter.blocks.find(item=>item.id===key) as api.ReportHeaderField;
+    chapter.blocks.push({...field,id:key+'-other',header_variant:'Second cover'});
+  }
+  renderHeader(chapter);
+  expect(screen.queryByRole('button',{name:'Use Schedule dates'})).toBeNull();
+  expect(screen.getAllByLabelText('Test start')).toHaveLength(2);
+  expect(screen.getAllByLabelText('Date of report')).toHaveLength(2);
 });
 
 it('shows when a previous customer copy needs updating after a header edit', () => {

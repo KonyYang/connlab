@@ -1,7 +1,8 @@
 import { isMethodTable, MethodTable, methodSources, type MethodCell } from './MethodTable';
 import {clearPending,exportChanges,keepPending,readPending} from './pendingChapter';
-import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref, type ReactNode } from 'react';
 import { saveSampleChapter, type ReportAuthoringState, type SampleChapter, type SamplePhotoDraft } from '../../api/reportAuthoring';
+import { ApiRequestError } from '../../api/client';
 import { SampleChapterFields } from './SampleChapterFields';
 import { saveWordChapter, type ChapterEdit, type ChapterPattern, type ScopeStep } from '../../api/reportChapters';
 import { PurposeWordingLibrary } from './PurposeWordingLibrary';
@@ -9,12 +10,13 @@ import { ChapterPatterns } from './ChapterPatterns';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import { StepEvidenceDetail } from './StepReportEvidence';
 import { WordHeaderFields } from './WordHeaderFields';
+import {headerDateFeedback,isHeaderField,isProjectField} from './wordHeaderValues';
 import { UiIcon } from '../../components/common/UiIcon';
 
 export type ChapterHandle = {discardPending:()=>void;save:()=>Promise<ReportAuthoringState|undefined>};
-type Props = { saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
+type Props = { projectInformationAction?:ReactNode; saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean,retained?:boolean) => void;
-  beginOperation?: () => (() => void) | null };
+  beginOperation?: () => (() => void) | null; refreshHeaderSources?: () => Promise<boolean> };
 const key = (step: ScopeStep) => JSON.stringify([step.group_id, step.row_id, step.step_token]);
 
 function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boolean[][];
@@ -25,7 +27,7 @@ function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boole
         line.map((value,j) => j === c ? e.target.value : value) : line))} />}</td>)}</tr>)}</tbody></table></div>;
 }
 
-function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef }: Props) {
+function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, projectInformationAction, refreshHeaderSources }: Props) {
   const output = state.outputs.at(-1);
   const preparing = state.live?.status === 'preparing';
   const [restored] = useState(() => {
@@ -80,6 +82,11 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   },[preparing,output,projectId,state.revision,chapter.id,chapter.title,targetId,dirty,edits,methodCells,photos,missingPhotos,review,scope,sourceIds,note]);
   useLayoutEffect(() => { active.current = true; return () => { active.current = false; dirtyCallback.current?.(false); }; }, []);
   const isHeader = chapter.number === 0;
+  const header=isHeader?chapter.header:undefined;
+  const [headerReset,setHeaderReset]=useState(0);
+  const dateFeedback=header && headerDateFeedback(choices,edits);
+  const retainedProject=header ? choices.filter(isHeaderField).filter(field=>isProjectField(field.field_key) && edits[field.id]) : [];
+  const headerBlocked=!!dateFeedback?.error || retainedProject.length>0;
   const isSample = chapter.number === 3;
   const earlierCustomerCopy = isHeader && !!state.customer_outputs?.length &&
     !state.customer_outputs.some(copy => copy.parent_output_id === output?.output_id);
@@ -114,7 +121,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   }
   useImperativeHandle(saveRef,()=>({save,discardPending}));
   async function save() {
-    if (!output || disabled || busy) return;
+    if (!output || disabled || busy || headerBlocked) return;
     if (missingPhotos.length) {setError('Check the missing photos before continuing.');return;}
     if (review && (!scope.length || pendingFields.length)) {
       setError('Select the evidence scope and complete the remaining fields before saving.');return;
@@ -126,6 +133,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       const sources = methodSources(methodCells,edits);
       const updated = photos.length
         ? await saveSampleChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits), photos)
+        : header ? await saveWordChapter(projectId,output.output_id,state.revision,chapter.id,Object.values(edits),undefined,undefined,header.source_sha256)
         : await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
             review ? {scope, source_ids:eligible(sourceIds), note} : undefined, ...(sources.length ? [sources] : []));
       if (active.current) {
@@ -133,7 +141,14 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
         setEdits({}); setMethodCells([]); setPhotos([]); setReview(false); dirtyCallback.current?.(false); setNotice(isHeader ? '' : 'Chapter saved.'); onChanged(updated);
         return updated;
       }
-    } catch (reason) { if (active.current) setError(reason instanceof Error ? reason.message : 'Unable to save this chapter.'); }
+    } catch (reason) {
+      if (!active.current) return;
+      const refreshed = header && refreshHeaderSources && reason instanceof ApiRequestError && reason.status === 409
+        ? await refreshHeaderSources().catch(() => false) : false;
+      if (active.current) setError(refreshed
+        ? 'The header sources changed. Your edits are still here. Review the refreshed values and save again.'
+        : reason instanceof Error ? reason.message : 'Unable to save this chapter.');
+    }
     finally { release(); if (active.current) setBusy(false); }
   }
   const steps = state.context.steps;
@@ -167,7 +182,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     {chapter.review?.status === 'current' && <p>Conclusion reviewed against {chapter.review.scope.length} Matrix steps.</p>}
     {earlierCustomerCopy && <p role="status">The existing customer copy uses an earlier internal report. Generate a new customer copy to include the current header.</p>}
     <fieldset disabled={disabled || busy}>
-      {isHeader ? <WordHeaderFields blocks={choices} edits={edits} onEdit={edit} /> : isSample ?
+      {isHeader ? <WordHeaderFields key={headerReset} blocks={choices} edits={edits} onEdit={edit} header={header}
+        feedback={dateFeedback} retainedProject={retainedProject} projectInformationAction={projectInformationAction}/> : isSample ?
         <SampleChapterFields projectId={projectId} outputId={output?.output_id ?? ''} chapter={chapter}
           sources={state.sources} edits={edits} edit={edit} photos={photos}
           changePhotos={next => { setPhotos(next); setNotice(''); setError(''); }}
@@ -240,13 +256,14 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
         </div>}
       </details>}
       </>}
-      {(choices.some(b => b.editable) || chapter.number === 2 || chapter.sample_photos?.some(item => item.editable)) && <div className="report-chapter-actions">
+      {(header?.pending || choices.some(b => b.editable) || chapter.number === 2 || chapter.sample_photos?.some(item => item.editable)) && <div className="report-chapter-actions">
         {dirty && <button type="button" className="report-editor-link" onClick={() => {
           setEdits({}); setMethodCells([]); setPhotos([]); setMissingPhotos([]); setReview(false); setScope(chapter.review?.scope ?? []);
           setSourceIds(eligible(chapter.review?.source_ids ?? [])); setNote(chapter.review?.note ?? '');
+          if (isHeader) setHeaderReset(value=>value+1);
           setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
         }}>Discard edits</button>}
-        {!saveRef && <button type="button" className="ui-primary-action" disabled={!dirty || (review && (scope.length === 0 || pendingFields.length > 0))}
+        {!saveRef && <button type="button" className="ui-primary-action" disabled={(!dirty && !header?.pending) || headerBlocked || (review && (scope.length === 0 || pendingFields.length > 0))}
           onClick={() => void save()}>{isHeader ? 'Save header' : 'Save chapter'}</button>}
       </div>}
     </fieldset>

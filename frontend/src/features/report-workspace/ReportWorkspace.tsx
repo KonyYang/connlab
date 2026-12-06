@@ -36,6 +36,8 @@ type ReportWorkspaceProps = {
   projectId: string;
   onBack: () => void;
   onOpenBasicInformation?: () => void;
+  returnToHeader?: boolean;
+  onHeaderReturned?: () => void;
   identityLabel?: string;
 };
 
@@ -45,7 +47,7 @@ export function ReportWorkspace(props:ReportWorkspaceProps) {
   return <ProjectReport key={props.projectId} {...props} />;
 }
 
-function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="Connector Project",evidenceStep}:ReportWorkspaceProps):ReactElement {
+function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,onHeaderReturned,identityLabel="Connector Project",evidenceStep}:ReportWorkspaceProps):ReactElement {
   const topBarRoot = useTopBarActionsRoot();
   const [state,setState] = useState<ReportWorkspaceState|null>(null);
   const [dirty,setDirty] = useState(false);
@@ -53,6 +55,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
   const onDraftChanged=useCallback((value:boolean,kept=false)=>{setDirty(value);setRetained(kept);},[]);
   const [toolEdited,setToolEdited] = useState(false);
   const [handledLink,setHandledLink] = useState("");
+  const [headerReturn,setHeaderReturn] = useState(returnToHeader);
   useEffect(()=>{ if (!evidenceStep) setHandledLink(""); },[evidenceStep]);
   const [importing,setImporting]=useState<{trigger:HTMLElement|null}>();
   function closeImport() {setImporting(undefined);setError(null);}
@@ -441,10 +444,22 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
         importActions={hasStaleEdits=><button type="button" className="ui-secondary-action" disabled={!canChange || hasStaleEdits || !!collision}
           onClick={event=>void preparation.importTemplate(event.currentTarget)}>Import template…</button>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
-        information={preparation.information} showHeader={preparation.headerOutput===workingCopy.output_id}
-        onHeaderShown={preparation.clearHeader}
+        information={preparation.information} showHeader={headerReturn || preparation.headerOutput===workingCopy.output_id}
+        showImportNotice={preparation.headerOutput===workingCopy.output_id}
+        onHeaderShown={() => {
+          if (headerReturn) {
+            setHeaderReturn(false);
+            onHeaderReturned?.();
+          }
+          preparation.clearHeader();
+        }}
         onCompareMatrix={compareProject}
         templateInformation={<ReportTemplateInformation info={preparation.information} disabled={!canChange}/>}
+        headerProjectAction={<>
+          <ReportInformationError preparation={preparation}/>
+          <ProjectDetails number={authoringState.context.dl_number} compact
+            disabled={!canChange} open={onOpenBasicInformation} update={()=>compareProject()} changed={preparation.suggestUpdate}/>
+        </>}
         projectInformationAction={<>
           <ReportInformationError preparation={preparation}/>
           <ProjectDetails info={preparation.information} number={authoringState.context.dl_number}

@@ -1,8 +1,10 @@
 """Preview and apply project information at recognized Word locations."""
+from collections import Counter
 import json
 import re
 
 from docx.text.paragraph import Paragraph
+from backend.application.report_authoring.header import project_header_fields, report_number_matches, structured_value
 from backend.application.report_authoring.purpose_wording import PENDING, generated_purpose
 
 from backend.infrastructure.office.report_purpose import _chapter_body, write_purpose
@@ -21,11 +23,12 @@ SPEC = re.compile(r'\[GS-XX-XXXX \(Rev.X, DATE\)\]|\bGS[- ]\d[\w.-]*\d'
 
 
 class FieldPlan:
-    def __init__(self, mode, selected, baseline):
+    def __init__(self, mode, selected, baseline, *, header_basic_confirmed=True):
         self.initial = mode != 'update'
         self.similar = mode == 'similar'
         self.selected = selected
         self.baseline = dict(baseline)
+        self.header_basic_confirmed = header_basic_confirmed
         self.changes = []
         self.warnings = []
         self.advisories = []
@@ -56,13 +59,11 @@ class FieldPlan:
 
 def header_values(report):
     return {
-        'report_number': report.report_number,
+        **project_header_fields(report),
         'report_date': report.generated_on.strftime('%d/%b/%Y') if report.generated_on else '',
         'dates_tested': _display_test_date_range(report.start_test_date, report.finish_test_date)
         if report.start_test_date and report.finish_test_date else '',
         'tested_by': report.tested_by or report.project_leader,
-        'requestor': report.requestor,
-        'title': f'{report.product_name} {report.test_description}'.strip(),
         'prepared_by': report.prepared_by,
         'approved_by': report.approved_by,
     }
@@ -74,12 +75,18 @@ _PLACEHOLDERS = {'WW-XXXX-YY-ZZZ': 'report_number', 'XX-YY-ZZZ': 'report_number'
                  'Name': 'prepared_by', '(s)': 'approved_by'}
 
 
-def update_headers(archive, template_archive, report, plan):
+def update_headers(archive, template_archive, report, plan, *, approver=None):
     headers = _Headers(archive)
     reference = _Headers(template_archive) if template_archive else None
     values = header_values(report)
     if plan.initial:
         values.update(prepared_title='', approved_title='')
+        if approver and (not values['approved_by'] or values['approved_by'] == approver[0]):
+            values['approved_by'], values['approved_title'] = approver
+    else:
+        # Reconciliation uses project facts. Actual dates and personnel are edited in section 0.
+        values = project_header_fields(report) if plan.header_basic_confirmed else {'report_number': report.report_number}
+    first_page_keys = Counter(b.view['field_key'] for b in headers.blocks if b.view['header_area'] == 'first')
     edits = []
     identified = set()
     for index, block in enumerate(headers.blocks):
@@ -107,11 +114,16 @@ def update_headers(archive, template_archive, report, plan):
             continue
         identified.add(key)
         label = key.replace('_', ' ').capitalize() if block.key == 'header_text' else info['label']
+        if not plan.initial and (first_page_keys[key] > 1 or structured_value(old)):
+            plan.warnings.append(f'Header · {label} has several Word values. Check it in Word.')
+            continue
         if not info['editable']:
             plan.warnings.append(f'Header · {label} is controlled by Word. Check it in the preview.')
             continue
         value = values[key]
         inferred_tester = key == 'tested_by' and not report.tested_by and bool(value)
+        if not plan.initial and key == 'report_number' and report_number_matches(old[len(prefix):], value):
+            continue
         if plan.initial and (not value or inferred_tester) and old.strip() not in _PLACEHOLDERS:
             # Named rows in approved forms sometimes contain a previous example
             # or a blank title. Keep manual defaults but clear unverified values at startup.
@@ -120,16 +132,10 @@ def update_headers(archive, template_archive, report, plan):
             if updated != old:
                 edits.append({'id': info['id'], 'text': updated})
             continue
-        if key == 'tested_by' and not report.tested_by and old.strip() not in (*_PLACEHOLDERS, PENDING, '[To be assigned]', ''):
-            continue
         if not value:
             if not plan.initial or old.strip() not in _PLACEHOLDERS:
                 continue
             value = PENDING
-        if key in ('prepared_by', 'approved_by', 'tested_by'):
-            suffix = re.search(r'(?:\s+[|/]\s+|\n).+', old, re.S)
-            if suffix:
-                value += suffix.group()
         ident = f'header.{index}.{key}'
         if plan.initial and key == 'report_number':
             updated = prefix + value
@@ -138,7 +144,7 @@ def update_headers(archive, template_archive, report, plan):
             updated = plan.choose(ident, 'Header · ' + label, old, prefix + value,
                                   fallback=PENDING if plan.initial else None,
                                   automatic=False if inferred_tester else None)
-            if plan.initial and inferred_tester:
+            if inferred_tester:
                 plan.advise('Header · Confirm who performed the tests. The project leader is only a suggestion.')
         if updated != old:
             edits.append({'id': info['id'], 'text': updated})

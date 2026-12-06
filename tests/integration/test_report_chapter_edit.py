@@ -1,3 +1,4 @@
+from dataclasses import replace
 from io import BytesIO
 
 from docx import Document
@@ -7,6 +8,105 @@ import pytest
 from backend.api.dependencies import get_report_authoring_service
 from backend.api.routes_report_chapters import ChapterWrite, read_chapters, write_chapter
 from tests.integration.test_internal_report_generation_api import lab
+
+
+def test_header_uses_fresh_basic_information_and_preserves_existing_word_values(lab, monkeypatch):
+    from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
+    from backend.infrastructure.storage.repositories import ProjectBasicInformationRepository
+    from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
+    from tests.integration.test_internal_report_generation_api import official_report
+    from tests.integration.test_live_report import BASE, ok, sync
+    from tests.unit.report_authoring.test_word_headers import form
+
+    path, _ = official_report(lab)
+    original = Document()
+    section = original.sections[0]
+    section.different_first_page_header_footer = True
+    section.footer.paragraphs[0].text = 'E-3707'
+    section.header.paragraphs[0].text = 'DL-2026-05-001 Rev.B'
+    table = form(section.first_page_header, 'DL-2026-05-001 Rev.B')
+    table.cell(3, 0).add_paragraph('Additional historical contact')
+    original.add_paragraph('1. PURPOSE')
+    original.add_paragraph('Retain this body.')
+    original.save(path)
+    original_bytes = path.read_bytes()
+    client = lab['client']
+    state = sync(client)
+    assert state['live']['status'] == 'current'
+
+    def current(state):
+        url = BASE + f"/outputs/{state['outputs'][-1]['output_id']}/chapters"
+        chapter = ok(client.get(url, params={'expected_revision': state['revision']}))['chapters'][0]
+        return url, chapter, chapter['header']
+
+    def confirm(version, name, email):
+        old = lab['basic']
+        with lab['factory']() as session:
+            ProjectBasicInformationRepository(session).create_confirmed(replace(
+                old, record_id=f'basic-{version}', version=version, values={
+                    **old.values, 'product_description': name, 'requestor_email': email,
+                    'project_leader': 'Project Leader',
+                }))
+            session.commit()
+
+    url, chapter, before = current(state)
+    assert before['basic_confirmed']
+    assert before['schedule'] == {'start': '2026-06-01', 'end': '2026-06-10', 'report_date': '2026-06-12'}
+    assert before['project']['report_number'] == 'DL-2026-05-001'
+    assert 'requestor' in before['needs_word_review']
+    first = {'chapter_id': chapter['id'], 'expected_revision': state['revision'],
+             'header_source_sha256': before['source_sha256']}
+    confirm(2, 'Corrected Connector', 'confirmed@example.test')
+    assert client.post(url, json=first).status_code == 409
+    _, _, after = current(state)
+    assert after['project'] == {'report_number': 'DL-2026-05-001',
+                                'title': 'Corrected Connector Qualification Testing',
+                                'requestor': 'confirmed@example.test'}
+    assert after['pending'] and path.read_bytes() == original_bytes
+    update = dict(first, header_source_sha256=after['source_sha256'])
+    title = next(b for b in chapter['blocks'] if b['field_key'] == 'title')
+    forged = {'id': title['id'], 'text': 'Faked title'}
+    assert client.post(url, json={'chapter_id': chapter['id'], 'expected_revision': state['revision'],
+                                  'edits': [forged]}).status_code == 409
+    assert client.post(url, json=dict(update, edits=[forged])).status_code == 422
+
+    apply = WordHeaders.apply
+
+    def change_authority_during_edit(*args, **kwargs):
+        result = apply(*args, **kwargs)
+        confirm(3, 'Final Connector', 'confirmed@example.test')
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(WordHeaders, 'apply', change_authority_during_edit)
+        assert client.post(url, json=update).status_code == 409
+    assert path.read_bytes() == original_bytes
+
+    _, _, after_render = current(state)
+    persist = ReportAuthoringRepository.save_with_file
+
+    def confirm_just_before_commit(*args, **kwargs):
+        confirm(4, 'Latest Confirmed Connector', 'confirmed@example.test')
+        return persist(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ReportAuthoringRepository, 'save_with_file', confirm_just_before_commit)
+        assert client.post(url, json=dict(update, header_source_sha256=after_render['source_sha256'])).status_code == 409
+    assert path.read_bytes() == original_bytes
+
+    _, _, final = current(state)
+    written = ok(client.post(url, json=dict(update, header_source_sha256=final['source_sha256'])))
+    _, saved_header, saved = current(written)
+    assert not saved['pending']
+    assert 'requestor' in saved['needs_word_review']
+    word = Document(path)
+    values = word.sections[0].first_page_header.tables[0]
+    assert [values.cell(1, i).text for i in range(4)] == ['DL-2026-05-001 Rev.B', '01/Dec/2026', '27–30 Nov', 'Engineer']
+    assert [values.cell(3, i).text for i in range(4)] == [
+        'Requester\nAdditional historical contact', 'Latest Confirmed Connector Qualification Testing', 'Engineer', 'Manager']
+    assert word.paragraphs[1].text == 'Retain this body.'
+    assert word.sections[0].header.paragraphs[0].text == 'DL-2026-05-001 Rev.B'
+    assert saved_header['number'] == 0
 
 
 def test_header_update_keeps_reviewed_steps_and_requires_a_matching_customer_copy(lab, monkeypatch):
