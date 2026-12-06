@@ -1151,11 +1151,11 @@
   "tasks": {
     "TASK_REPORT_RELEASE_ENTRY_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-release-entry\\connlab",
       "branch": "codex/report-release-entry-20261206",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "0fbf95e1bfef1c5f3229458351b52c2f500e546f",
       "task": {
         "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
         "summary": "Separate customer report generation, release review and internal chapter checks",
@@ -1180,9 +1180,67 @@
         "risk_reasons": [],
         "activation_head": "daf0b9b30d63cdfe182a00501b18345204869086",
         "started_at": "2026-12-06T00:55:35.616609Z",
-        "updated_at": "2026-12-06T01:06:32.952854Z",
+        "updated_at": "2026-12-06T01:07:05.611743Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
+          "subject": "7d926072a0380912234a911276edce1021231fc0",
+          "summary": "报告工作台显示客户稿生成和发行前审核两个直接按钮，按当前内外稿关联突出下一步。进度旁可核对已保存内稿。",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/api/reportAuthoringDelivery.ts",
+            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+            "frontend/src/features/report-workspace/DeliveryScope.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportCustomerCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
+            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
+            "frontend/src/features/report-workspace/ReportDelivery.tsx",
+            "frontend/src/features/report-workspace/ReportProgress.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/report-workspace/reportWorkspaceModel.ts"
+          ],
+          "validation": [
+            {
+              "name": "报告工作台和 API、生产构建",
+              "status": "passed",
+              "evidence": "Vitest 33 files / 236 tests passed; TypeScript and Vite build passed. Exact final test-only whitespace edit rechecked with all 6 tests in ReportCustomerCopy.test.tsx. Evidence primary tmp/release-entry-final-{vitest,build}.log and tmp/release-entry-exact.log."
+            },
+            {
+              "name": "Chrome isolated workflow",
+              "status": "passed",
+              "evidence": "915 / 654 / 390 CSS px exercised on a synthetic saved internal file with no, previous and matching customer associations. Used fixture customer metadata without converting or releasing a customer's Word. Real preview POST inspected the current internal output only, no project Word writes, and no page or API errors. Primary tmp/uv26-release/tmp0jpbsw0m/release.log."
+            },
+            {
+              "name": "Focused review",
+              "status": "passed",
+              "evidence": "Same-agent, distinct review of the exact 13-path diff. Checked correspondence by parent output ID, single preview request in StrictMode, and existing generation/check/recovery gates. git diff --check passed."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "7d926072a0380912234a911276edce1021231fc0",
+            "primary_before": "e5a2493503c8ac3f5ac68d2216b36d3cc4f9d269",
+            "integrated_head": "0fbf95e1bfef1c5f3229458351b52c2f500e546f",
+            "recovered": false
+          }
+        }
       }
     }
   }
