@@ -1160,11 +1160,11 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
-      "integrated_head": "7de13012d6a105be0b2f6737a00148f32a29375d",
+      "integrated_head": "b1c2e0fa64e08aa3101e768ecaaa05d5c6c1b1be",
       "task": {
         "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
         "summary": "Edit report header by authority, actual dates and laboratory roles",
@@ -1195,7 +1195,7 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T05:53:20.781125Z",
+        "updated_at": "2026-12-06T06:02:49.145988Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1205,7 +1205,70 @@
           "summary": "用户反馈第 0 节布局，减少重复信息和表单占用，改善窄屏操作",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
+          "subject": "b947fd1ee553021bf41f8431b048812a88c5e9a8",
+          "summary": "Simplify the report header layout and keep protected details accessible while preserving existing Word values.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ReportStart.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+            "frontend/src/features/report-workspace/WordHeaderControls.tsx",
+            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Final frontend 323 tests in 29 suites and Vite production build passed. No backend changes in this revision."
+            },
+            {
+              "status": "passed",
+              "evidence": "Chrome at widths 721 and 390 showed no overflow. Round-trip and Add/Remove focus checks passed. Existing Word dates and people were preserved. See tmp/uv26-header/tmpxa4u7_73/acceptance.json and layout.log."
+            },
+            {
+              "status": "passed",
+              "evidence": "Independent Chrome QA used Enter and Space on protected read-only header details in a sync_locked fixture. File hashes stayed unchanged. See tmp/uv26-compact/tmpolwi0an4/check.log."
+            },
+            {
+              "status": "passed",
+              "evidence": "git diff --check passed for the six changed paths."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent init_plan assessed the header layout revision."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Parent implemented the compact layout and frontend regression tests."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent live_review passed the final six-file patch."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent browser QA checked protected details in a locked fixture. Parent verified responsive layout, keyboard focus, Word persistence and automated frontend results."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent preflight verified clean registered and primary trees, all six paths in scope, board-only primary changes since 037a16cc and matching board digest. Writer verifies the local merge."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b947fd1ee553021bf41f8431b048812a88c5e9a8",
+            "primary_before": "fba5fb3153bc5cb13f0d7062c12cbcd60fb11733",
+            "integrated_head": "b1c2e0fa64e08aa3101e768ecaaa05d5c6c1b1be",
+            "recovered": false
+          }
+        }
       }
     }
   }
