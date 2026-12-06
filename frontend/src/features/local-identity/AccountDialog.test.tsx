@@ -66,3 +66,14 @@ it('loads the saved name without replacing a job title already selected in the d
   expect(screen.getByRole('textbox', { name: 'Project Leader' })).toHaveProperty('value', 'Even Yang');
   expect(title).toHaveProperty('value', 'Lab Test Technician');
 });
+
+it('saves a name change without writing the unreviewed title when the profile could not load', async () => {
+  profile.error = 'Could not load the project leader name. Please retry.';
+  const onClose = vi.fn();
+  render(<AccountDialog onClose={onClose} />);
+  expect(screen.getByRole('combobox', { name: 'Default job title' })).toHaveProperty('value', 'Lab Test Engineer');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Project Leader' }), { target: { value: 'Even Yang' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(saveCurrentProfile).toHaveBeenCalledWith('Even Yang', undefined);
+});

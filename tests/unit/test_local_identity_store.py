@@ -56,12 +56,21 @@ def test_owned_version_with_missing_unique_constraint_is_rejected_unchanged(tmp_
     assert path.read_bytes() == original
 
 
-@pytest.mark.parametrize('sql', ['CREATE TABLE unrelated (value TEXT)', 'CREATE TABLE profile (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL)'])
-def test_profile_store_rejects_incompatible_owned_or_foreign_schema_without_mutation(tmp_path, sql):
+@pytest.mark.parametrize(('version', 'sql'), [
+    (0, 'CREATE TABLE sqliteNotes (value TEXT)'),
+    (1, 'CREATE TABLE unrelated (value TEXT)'),
+    (1, 'CREATE TABLE profile (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL)'),
+    (1, '''CREATE TABLE profile (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        display_name TEXT NOT NULL CHECK(length(trim(display_name)) BETWEEN 1 AND 80),
+        extra TEXT GENERATED ALWAYS AS (display_name) VIRTUAL
+    )'''),
+])
+def test_profile_store_rejects_incompatible_owned_or_foreign_schema_without_mutation(tmp_path, version, sql):
     path = tmp_path / 'profile.sqlite3'
     with sqlite3.connect(path) as connection:
         connection.execute(sql)
-        connection.execute('PRAGMA user_version=1')
+        connection.execute(f'PRAGMA user_version={version}')
     original = path.read_bytes()
     with pytest.raises(RuntimeError):
         LocalProfileStore(path)

@@ -122,10 +122,12 @@ class LocalProfileStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as connection:
             connection.execute('BEGIN IMMEDIATE')
-            objects = connection.execute("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
+            objects = connection.execute(
+                "SELECT type, name, sql FROM sqlite_master WHERE lower(name) NOT GLOB 'sqlite_*'"
+            ).fetchall()
             version = connection.execute('PRAGMA user_version').fetchone()[0]
             if objects:
-                columns = connection.execute('PRAGMA table_info(profile)').fetchall()
+                columns = connection.execute('PRAGMA table_xinfo(profile)').fetchall()
                 definition = objects[0][2] or ''
                 sql = ''.join(definition.lower().split())
                 expected = [('id', 'INTEGER', 0, 1), ('display_name', 'TEXT', 1, 0)]
@@ -133,6 +135,7 @@ class LocalProfileStore:
                     expected.append(('prepared_title', 'TEXT', 1, 0))
                 if (version not in (1, 2) or len(objects) != 1 or objects[0][:2] != ('table', 'profile')
                         or [(row[1], row[2], row[3], row[5]) for row in columns] != expected
+                        or any(row[6] for row in columns)
                         or 'check(id=1)' not in sql or 'check(length(trim(display_name))between1and80)' not in sql
                         or (version == 2 and _TITLE_COLUMN not in definition)):
                     raise RuntimeError('本机姓名设置数据库格式不兼容，请保留原文件并联系支持人员。')

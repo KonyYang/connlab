@@ -40,7 +40,7 @@ export function AccountDialog({ onClose, locked = false, returnFocus }: {
     const issue = nameIssue(name);
     setFieldError(issue); setSaveError(null);
     if (issue) { input.current?.focus(); return; }
-    try { await saveCurrentProfile(name.trim(), title); onClose(); }
+    try { await saveCurrentProfile(name.trim(), touched.current.title ? title : undefined); onClose(); }
     catch (error) {
       const failure = profileSaveError(error);
       if (failure.nameField) { setFieldError(failure.message); input.current?.focus(); }
