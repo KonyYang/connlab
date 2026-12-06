@@ -379,6 +379,29 @@ it.each([true,false])('keeps a cached title editable only for a safe Word target
   ],undefined,undefined,'project-token');
 });
 
+it('recovers an earlier continuation edit without writing it or discarding the editable cover changes',async()=>{
+  const chapter=sourcedHeader();
+  const draft={...state,live:{status:'preparing'}} as ReportAuthoringState;
+  const props={state:draft,projectId:'retained-continuation',disabled:false,onChanged:vi.fn()};
+  const previous=render(<WordChapterEditor {...props} chapter={{...chapter,header:undefined}}/>);
+  fireEvent.change(screen.getByLabelText('Header text'),{target:{value:'Earlier continuation note'}});
+  fireEvent.change(screen.getByLabelText('title'),{target:{value:'Earlier cover title'}});
+  previous.unmount();
+  vi.mocked(api.saveWordChapter).mockResolvedValue(draft);
+
+  render(<WordChapterEditor {...props} chapter={chapter}/>);
+  expect(screen.getByRole('alert').textContent).toContain('Earlier continuation note');
+  expect(screen.getByRole('button',{name:'Save header'})).toHaveProperty('disabled',true);
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Discard unavailable edits'}));
+  expect(screen.getByLabelText('Title')).toHaveProperty('value','Earlier cover title');
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(props.onChanged).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledExactlyOnceWith('retained-continuation','copy',7,'header',[
+    {id:'title',text:'Earlier cover title'},
+  ],undefined,undefined,'project-token');
+});
+
 it('allows editing the report date while preserving unstructured test dates',async()=>{
   const text='27–30 Nov, 04–05 Dec';
   const {changed}=renderHeader(sourcedHeader({dates_tested:text}));
