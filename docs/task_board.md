@@ -1151,11 +1151,11 @@
   "tasks": {
     "TASK_REPORT_RELEASE_ENTRY_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-release-entry\\connlab",
       "branch": "codex/report-release-entry-20261206",
       "resources": [],
-      "integrated_head": "0fbf95e1bfef1c5f3229458351b52c2f500e546f",
+      "integrated_head": "8dee68bb5955fd8ea3b9c1f3e4caf74367c8b3a2",
       "task": {
         "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
         "summary": "Separate customer report generation, release review and internal chapter checks",
@@ -1180,7 +1180,7 @@
         "risk_reasons": [],
         "activation_head": "daf0b9b30d63cdfe182a00501b18345204869086",
         "started_at": "2026-12-06T00:55:35.616609Z",
-        "updated_at": "2026-12-06T01:13:52.207474Z",
+        "updated_at": "2026-12-06T01:16:12.200448Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1190,7 +1190,55 @@
           "summary": "用户明确纠正 Import template… 的位置为文件信息区最左侧。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
+          "subject": "33c649d3f32faeb2870c4ae4d52e8b74218474b1",
+          "summary": "Import template… 移到内稿文件信息区最左端，在 Word 图标之前。窄屏向上换行，两项交付操作单独显示。",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "validation": [
+            {
+              "name": "Report-workspace Vitest and production build",
+              "status": "passed",
+              "evidence": "Both draft and current regression assertions reproduced the old position first. All 236 tests across 33 files and TypeScript/Vite production build passed on the final code. Primary tmp/release-import-position-{red,vitest,build}.log."
+            },
+            {
+              "name": "Responsive Chrome validation",
+              "status": "passed",
+              "evidence": "Isolated reports at 915 / 654 / 390 CSS px. The import button starts at the left edge of the file block. It precedes the Word icon in the row on wider screens and begins above it on a separate left-aligned line at 390. Existing release workflow passed and no page/API errors were logged. Primary tmp/uv26-release/tmpr3gwteqa/release.log."
+            },
+            {
+              "name": "Focused review",
+              "status": "passed",
+              "evidence": "Same-agent review of exact three-path diff, responsive DOM order and existing actions. Git diff --check passed; clean registered worktree."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "33c649d3f32faeb2870c4ae4d52e8b74218474b1",
+            "primary_before": "c27454824fcdf824cc2161cb52d3da6e2ab77d26",
+            "integrated_head": "8dee68bb5955fd8ea3b9c1f3e4caf74367c8b3a2",
+            "recovered": false
+          }
+        }
       }
     }
   }
