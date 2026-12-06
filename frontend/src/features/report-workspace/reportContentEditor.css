@@ -272,6 +272,23 @@
     }
   }
 }
+@container report-header (min-width: 38rem) {
+  .report-word-chapter .report-header-people-single-row {
+    grid-template-columns:
+      max-content minmax(0, 1fr) max-content minmax(0, 1.2fr)
+      minmax(0, 1.1fr)
+      [approval] max-content minmax(0, 1fr) max-content minmax(0, 1.2fr);
+    column-gap: 5px;
+
+    & > .report-header-field {
+      grid-column: span 2;
+      grid-template-columns: subgrid;
+    }
+    & > .report-header-field,
+    & > .report-header-field > label { column-gap: normal; }
+    & > .report-header-field:nth-child(3) { grid-column: approval / span 2; }
+  }
+}
 .report-header-grid.report-header-testing-grid:has(.report-header-periods) {
   grid-template-columns:repeat(2,minmax(0,1fr));
   align-items:start;
