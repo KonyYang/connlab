@@ -1,6 +1,6 @@
 import type {ChapterBlock,ChapterEdit,HeaderSources,ReportHeaderField} from '../../api/reportChapters';
-import {HeaderDate,PreparedTitle,Testers} from './WordHeaderControls';
-import {isHeaderField,isProjectField,projectLabels,type headerTextPlan,readDate,readRange,wordDate,wordRange,type headerDateFeedback} from './wordHeaderValues';
+import {HeaderDate,PreparedTitle} from './WordHeaderControls';
+import {isHeaderField,isProjectField,projectLabels,type headerTextPlan,readDate,readPeriods,wordDate,wordRange,type headerDateFeedback} from './wordHeaderValues';
 
 type Props = {
   blocks:ChapterBlock[];
@@ -14,7 +14,7 @@ type Props = {
 
 const people=['prepared_by','prepared_title','approved_by','approved_title'];
 const dates=['dates_tested','report_date'];
-const labels:Record<string,string>={prepared_by:'Prepared by',approved_by:'Approved by',approved_title:'Approved by title',...projectLabels};
+const labels:Record<string,string>={tested_by:'Tested by',prepared_by:'Prepared by',approved_by:'Approved by',approved_title:'Approved by title',...projectLabels};
 
 export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,discardUnavailable}:Props) {
   const fields=blocks.filter(isHeaderField);
@@ -35,8 +35,7 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
     }
     const input={value:value(field),change:(text:string)=>set(field,text)};
     if (header && field.header_area==='first') {
-      if (dates.includes(key)) return <HeaderDate key={field.id} {...input} range={key==='dates_tested'}/>;
-      if (key==='tested_by') return <Testers key={field.id} {...input} original={field.text}/>;
+      if (dates.includes(key)) return <HeaderDate key={field.id} {...input} original={field.text} range={key==='dates_tested'}/>;
       if (key==='prepared_title') return <PreparedTitle key={field.id} {...input}/>;
     }
     return <label key={field.id} className="report-header-field">
@@ -73,8 +72,8 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
   // A shared schedule cannot decide between covers or replace annotated Word periods.
   const scheduleFields=dateFields.filter(field=>{
     if (!field.editable || dateFields.filter(item=>item.field_key===field.field_key).length!==1) return false;
-    const parse=field.field_key==='report_date'?readDate:readRange;
-    return parse(field.text)!==null && parse(value(field))!==null;
+    return [field.text,value(field)].every(text=>field.field_key==='report_date'
+      ? readDate(text)!==null : readPeriods(text)?.length===1);
   });
   const canUseSchedule=schedule && new Set(scheduleFields.map(field=>field.header_variant)).size===1;
   function useSchedule() {
