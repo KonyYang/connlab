@@ -345,9 +345,10 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         </aside>
         <section className={`report-editor-detail${detailStyle}`}
           aria-label={chapterTitle ?? (section === "progress" || section === "consistency" ? undefined : sections[section])}>
-          {chapterTitle && <div className="report-chapter-heading"><h2 ref={heading} tabIndex={-1} className="report-editor-chapter-title">{chapterTitle}</h2>
-            {(chapter?.number === 4 || chapter?.number === 5) && <button type="button" className="ui-secondary-action"
-              disabled={disabled || dirty || interruptedSave} onClick={() => onCompareMatrix(chapter.number!)}>Compare with Matrix</button>}
+          {chapterTitle && <h2 ref={heading} tabIndex={-1} className="report-editor-chapter-title">{chapterTitle}</h2>}
+          {(chapter?.number === 4 || chapter?.number === 5) && <div className="report-chapter-heading">
+            <button type="button" className="ui-secondary-action"
+              disabled={disabled || dirty || interruptedSave} onClick={() => onCompareMatrix(chapter.number!)}>Compare with Matrix</button>
           </div>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</button></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word report. Its report tools are available below.</p>}

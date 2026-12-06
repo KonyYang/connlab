@@ -81,10 +81,14 @@
 .report-editor-results { padding: clamp(14px, 1.7vw, 26px); }
 .report-editor-purpose { max-inline-size: 60rem; }
 .report-editor-chapter-title {
-  margin: 0 0 18px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--color-border);
-  font: 700 clamp(1.45rem, 2.05vw, 1.9rem)/1.2 Cambria, Georgia, serif;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .report-editor-detail > :first-child { margin-top: 0; }
 .report-editor-detail details { margin-block: 10px; }
