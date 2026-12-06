@@ -71,7 +71,7 @@ function sourcedHeader(values:Record<string,string>={}):api.ReportChapter {
   const entries={
     report_number:'DL-old',title:'Old project',requestor:'Old requestor',
     dates_tested:'03/Dec/2026 to 05/Dec/2026',report_date:'06/Dec/2026',tested_by:'Alex;  Pat',
-    prepared_by:'Original author',prepared_title:'Engineer',approved_by:'Earlier reviewer',approved_title:'Director',
+    prepared_by:'Original author',prepared_title:'Lab Test Engineer',approved_by:'Earlier reviewer',approved_title:'Director',
     ...values,
   };
   return {...header,header:{source_sha256:'project-token',basic_confirmed:false,pending:true,
@@ -299,27 +299,27 @@ it('leaves annotated periods untouched until the user elects to replace the Word
   expect(screen.getByLabelText('Dates tested')).toHaveProperty('value',original);
 });
 
-it('shows the historic title and offers only Engineer and Technician as replacements',async()=>{
-  const {changed}=renderHeader(sourcedHeader({tested_by:'',prepared_title:'Senior specialist'}));
+it.each(['Senior specialist','Engineer'])('preserves the historic title %s and offers only the two lab titles',async legacy=>{
+  const {changed}=renderHeader(sourcedHeader({tested_by:'',prepared_title:legacy}));
   const title=screen.getByRole('combobox',{name:'Prepared by title'});
-  expect(title).toHaveProperty('value','Senior specialist');
-  expect(title.getAttribute('title')).toBe('Senior specialist');
-  expect(within(title).getAllByRole('option').map(option=>option.textContent)).toEqual(['Engineer','Technician']);
-  fireEvent.change(screen.getByLabelText('Prepared by title'),{target:{value:'Technician'}});
+  expect(title).toHaveProperty('value',legacy);
+  expect(title.getAttribute('title')).toBe(legacy);
+  expect(within(title).getAllByRole('option').map(option=>option.textContent)).toEqual(['Lab Test Engineer','Lab Test Technician']);
+  fireEvent.change(screen.getByLabelText('Prepared by title'),{target:{value:'Lab Test Technician'}});
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(changed).toHaveBeenCalled());
   expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',expect.arrayContaining([
-    {id:'prepared_title',text:'Technician'},
+    {id:'prepared_title',text:'Lab Test Technician'},
   ]),undefined,undefined,'project-token');
 });
 
-it('shows the suggested Engineer title and saves it only on the header save action',async()=>{
+it('shows the configured report title and saves it only on the header save action',async()=>{
   const chapter=sourcedHeader({prepared_title:'[To be confirmed]'});
-  chapter.header!.word_values!.prepared_title='Engineer';
+  chapter.header!.word_values!.prepared_title='Lab Test Technician';
   const {changed}=renderHeader(chapter);
   const title=screen.getByRole('combobox',{name:'Prepared by title'});
-  expect(title).toHaveProperty('value','Engineer');
-  expect(within(title).getAllByRole('option').map(option=>option.textContent)).toEqual(['Engineer','Technician']);
+  expect(title).toHaveProperty('value','Lab Test Technician');
+  expect(within(title).getAllByRole('option').map(option=>option.textContent)).toEqual(['Lab Test Engineer','Lab Test Technician']);
   expect(api.saveWordChapter).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(changed).toHaveBeenCalled());

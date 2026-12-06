@@ -424,11 +424,15 @@ def test_first_entry_edits_survive_reentry_and_publish_exactly_once(lab):
 
 
 def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(lab, monkeypatch):
+    from backend.application.local_identity_service import LocalProfileService
+    from backend.infrastructure.storage.local_identity_store import LocalProfileStore
     from backend.infrastructure.storage.repositories import ProjectBasicInformationRepository
     from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
     from tests.unit.report_authoring.test_word_headers import form
 
     folder, _ = empty(lab)
+    LocalProfileService(LocalProfileStore(lab['settings'].data_dir / 'local_profile.sqlite3')).save(
+        'Local Engineer', 'Lab Test Technician')
     template = Document(lab['template'])
     first_page = template.sections[0].first_page_header
     for table in first_page.tables:
@@ -464,7 +468,7 @@ def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(l
     assert fields['tested_by']['text'] == fields['prepared_by']['text'] == 'Project Leader'
     assert fields['approved_by']['text'] == 'Gentle Zeng'
     assert fields['approved_title']['text'] == 'Lab Manager'
-    assert fields['prepared_title']['text'] == 'Engineer'
+    assert fields['prepared_title']['text'] == 'Lab Test Technician'
     assert fields['dates_tested']['text'] == '01/Jun/2026 to 10/Jun/2026'
     assert fields['report_date']['text'] == '12/Jun/2026'
     assert fields['title']['text'] == 'Latest Connector Qualification Testing'
@@ -503,7 +507,7 @@ def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(l
         '13/Jun/2026', '02/Jun/2026 to 11/Jun/2026', 'Project Leader, Second Engineer']
     assert published.cell(3, 0).text == ''
     assert published.cell(3, 1).text == 'Title for current Word only'
-    assert published.cell(3, 2)._tc.xpath('./w:sdt/w:sdtContent/w:p/w:r/w:t')[0].text == 'Engineer'
+    assert published.cell(3, 2)._tc.xpath('./w:sdt/w:sdtContent/w:p/w:r/w:t')[0].text == 'Lab Test Technician'
 
 
 def test_new_project_file_during_preparation_requires_explicit_choice(lab):

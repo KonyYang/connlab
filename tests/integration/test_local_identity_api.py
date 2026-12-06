@@ -33,18 +33,24 @@ def test_login_free_profile_read_save_restart_has_no_cookie_expiry_or_old_databa
         assert client.get('/api/local-identity/profile').json() == {'profile': None}
         response = client.put('/api/local-identity/profile', json={'display_name': ' 张 三 '}, headers=HEADERS)
         assert response.status_code == 200
-        assert response.json() == {'profile': {'display_name': '张 三'}}
+        assert response.json() == {'profile': {'display_name': '张 三', 'prepared_title': 'Lab Test Engineer'}}
         assert 'set-cookie' not in response.headers
         assert response.headers['cache-control'] == 'no-store'
         assert client.put('/api/local-identity/profile', json={'display_name': ''}, headers=HEADERS).json() == {
             'detail': {'field': 'display_name', 'message': '请填写项目负责人姓名。'}}
         assert client.put('/api/local-identity/profile', json={'display_name': 'Other'}, headers={}).status_code == 403
         assert client.put('/api/local-identity/profile', json={'display_name': 'Other'}, headers=HEADERS | {'Origin': 'https://evil.test'}).status_code == 403
+        response = client.put('/api/local-identity/profile', json={
+            'display_name': '张 三', 'prepared_title': 'Lab Test Technician'}, headers=HEADERS)
+        assert response.json() == {'profile': {'display_name': '张 三', 'prepared_title': 'Lab Test Technician'}}
+        response = client.put('/api/local-identity/profile', json={'display_name': '张 三丰'}, headers=HEADERS)
+        assert response.json() == {'profile': {'display_name': '张 三丰', 'prepared_title': 'Lab Test Technician'}}
         response = client.get('/api/local-identity/profile')
-        assert response.json() == {'profile': {'display_name': '张 三'}}
+        assert response.json() == {'profile': {'display_name': '张 三丰', 'prepared_title': 'Lab Test Technician'}}
         assert 'set-cookie' not in response.headers
     with TestClient(app, base_url='http://localhost:5173', client=('127.0.0.1', 12345)) as restarted:
-        assert restarted.get('/api/local-identity/profile').json() == {'profile': {'display_name': '张 三'}}
+        assert restarted.get('/api/local-identity/profile').json() == {
+            'profile': {'display_name': '张 三丰', 'prepared_title': 'Lab Test Technician'}}
     assert identity_path.read_bytes() == old
 
 
@@ -59,6 +65,22 @@ def test_profile_name_validation_explains_the_field_without_echoing_invalid_inpu
         assert response.json()['detail']['field'] == 'display_name'
         assert response.headers['cache-control'] == 'no-store'
         assert client.get('/api/local-identity/profile').json() == {'profile': None}
+
+
+@pytest.mark.parametrize('title', ['Engineer', 'Other', ' Lab Test Technician', None, ['Lab Test Engineer']])
+def test_profile_title_rejects_invalid_choices_without_editing_the_saved_profile(tmp_path, title):
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_profile_service] = lambda: LocalProfileService(LocalProfileStore(tmp_path / 'profile.sqlite3'))
+    with TestClient(app, base_url='http://localhost:5173', client=('127.0.0.1', 12345)) as client:
+        saved = {'display_name': 'Alice', 'prepared_title': 'Lab Test Technician'}
+        assert client.put('/api/local-identity/profile', json=saved, headers=HEADERS).status_code == 200
+        response = client.put('/api/local-identity/profile',
+                              json={'display_name': 'Other', 'prepared_title': title}, headers=HEADERS)
+        assert response.status_code == 400
+        assert response.json()['detail']['field'] == 'prepared_title'
+        assert response.headers['cache-control'] == 'no-store'
+        assert client.get('/api/local-identity/profile').json() == {'profile': saved}
 
 
 @pytest.mark.parametrize('patch', [

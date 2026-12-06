@@ -1,4 +1,5 @@
 import {useRef,useState} from 'react';
+import {LAB_TEST_TITLES} from '../../api/localIdentity';
 import {UiIcon} from '../../components/common/UiIcon';
 import {readDate,readPeriods,wordDate,wordRange,type TestPeriod} from './wordHeaderValues';
 
@@ -80,14 +81,17 @@ export function RoleTitleLabel({role}:{role:'Prepared by'|'Approved by'}) {
 }
 
 export function PreparedTitle({value,change}:TextInput) {
-  const titles=['Engineer','Technician'];
-  const existingTitle=titles.includes(value) ? undefined : value;
+  const existingTitle=LAB_TEST_TITLES.some(title=>title===value) ? undefined : value;
   return <div className="report-header-field">
     <label><RoleTitleLabel role="Prepared by"/>
-      <select value={value} title={existingTitle || undefined} onChange={e=>change(e.target.value)}>
-        {existingTitle!==undefined && <option hidden value={existingTitle}>{existingTitle}</option>}
-        {titles.map(title=><option key={title}>{title}</option>)}
-      </select>
+      <span className="report-header-prepared-title">
+        <span aria-hidden="true">{value}</span>
+        <UiIcon name="chevron-down"/>
+        <select aria-label="Prepared by title" value={value} title={existingTitle || undefined} onChange={e=>change(e.target.value)}>
+          {existingTitle!==undefined && <option hidden value={existingTitle}>{existingTitle}</option>}
+          {LAB_TEST_TITLES.map(title=><option key={title}>{title}</option>)}
+        </select>
+      </span>
     </label>
   </div>;
 }

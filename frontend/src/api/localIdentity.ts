@@ -26,12 +26,15 @@ export function profileSaveError(error: unknown): LocalProfileSaveError {
   return new LocalProfileSaveError('Could not connect. Please retry.');
 }
 
-export type LocalProfile = { display_name: string };
+export const LAB_TEST_TITLES = ['Lab Test Engineer', 'Lab Test Technician'] as const;
+export const DEFAULT_LAB_TEST_TITLE = LAB_TEST_TITLES[0];
+export type LabTestTitle = typeof LAB_TEST_TITLES[number];
+export type LocalProfile = { display_name: string; prepared_title?: LabTestTitle };
 export type ProfileResponse = { profile: LocalProfile | null };
 const path = '/api/local-identity/profile';
 export const getLocalProfile = () => requestJson<ProfileResponse>(path, { cache: 'no-store', credentials: 'same-origin' });
-export const saveLocalProfile = (displayName: string) => requestJson<ProfileResponse>(path, {
+export const saveLocalProfile = (displayName: string, preparedTitle?: LabTestTitle) => requestJson<ProfileResponse>(path, {
   method: 'PUT', credentials: 'same-origin',
   headers: { 'Content-Type': 'application/json', 'X-ConnLab-Identity': '1' },
-  body: JSON.stringify({ display_name: displayName }),
+  body: JSON.stringify({ display_name: displayName, prepared_title: preparedTitle }),
 });

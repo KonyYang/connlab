@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { getLocalProfile, saveLocalProfile, profileSaveError, type LocalProfile } from './api/localIdentity';
+import { getLocalProfile, saveLocalProfile, profileSaveError, type LabTestTitle, type LocalProfile } from './api/localIdentity';
 
 // A display/default setting, not authentication or proof of who performed a test.
 export const CURRENT_USER_DISPLAY_NAME = "Lab User";
@@ -25,12 +25,12 @@ export function refreshCurrentProfile(): Promise<void> {
   return refreshing;
 }
 export function bootstrapCurrentProfile() { return state.loaded ? Promise.resolve() : refreshCurrentProfile(); }
-export async function saveCurrentProfile(displayName: string) {
+export async function saveCurrentProfile(displayName: string, preparedTitle?: LabTestTitle) {
   if (state.busy) throw new Error('Saving the name. Please wait.');
   const version = ++generation;
   publish({ busy: true, error: null });
   try {
-    const result = await saveLocalProfile(displayName);
+    const result = await saveLocalProfile(displayName, preparedTitle);
     if (version === generation) publish({ profile: result.profile, loaded: true });
   } catch (error) {
     // Save feedback belongs to the active form; reopening must not replay a completed attempt.

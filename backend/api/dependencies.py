@@ -1539,6 +1539,9 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
 
     def information(project_id, context):
         from backend.api.report_information_dependencies import read_information
+        from backend.infrastructure.storage.local_identity_store import LocalProfileStore
+        profile_path = settings.data_dir / 'local_profile.sqlite3'
+        profile = LocalProfileStore(profile_path).profile() if profile_path.is_file() else None
         with Session(bind=session.get_bind()) as fresh:
             return read_information(fresh, project_id, context,
                 basic_reader=get_download_basic_information_reader(fresh),
@@ -1548,6 +1551,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
                 header_defaults={key: value for key, value in (
                     ('approver_name', settings.report_approver_name),
                     ('approver_title', settings.report_approver_title),
+                    ('prepared_title', profile.prepared_title if profile else None),
                 ) if value})
 
     service = ReportAuthoringService(repository=ReportAuthoringRepository(session), read_information=information,

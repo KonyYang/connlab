@@ -5,6 +5,7 @@
 .local-identity-dialog p { font-size: .875rem; }
 .local-identity-dialog label { display: flex; flex-direction: column; gap: 5px; margin: 12px 0; }
 .local-identity-dialog input:not([type=checkbox]) { width: 100%; min-width: 0; margin-top: 12px; box-sizing: border-box; }
+.local-identity-dialog select { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--color-border, #d3dfef); border-radius: 8px; background: var(--color-surface, #fff); color: inherit; font: inherit; }
 .local-identity-dialog input[aria-invalid=true] { border-color: var(--color-danger); }
 .local-identity-dialog button:not(.primary-action) { border: 1px solid var(--color-action-secondary-border); border-radius: 10px; background: var(--color-action-secondary-bg); color: var(--color-action-secondary-text); padding: 8px 12px; font: inherit; cursor: pointer; }
 .local-identity-dialog button:not(.primary-action):hover:not(:disabled) { background: var(--color-action-secondary-hover); }

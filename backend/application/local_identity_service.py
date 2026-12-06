@@ -7,11 +7,14 @@ import secrets
 import time
 from typing import Callable
 
-from backend.domain.local_identity import Credential, IdentityStore, LocalUser, LocalProfile, ProfileStore
+from backend.domain.local_identity import (
+    LAB_TEST_TITLES, Credential, IdentityStore, LocalUser, LocalProfile, ProfileStore,
+)
 
 ITERATIONS = 600_000
 REMEMBER_SECONDS = 30 * 24 * 60 * 60
 SESSION_SECONDS = 8 * 60 * 60
+_UNSET_TITLE = object()
 
 
 class LocalProfileService:
@@ -22,7 +25,7 @@ class LocalProfileService:
     def profile(self) -> LocalProfile | None:
         return self.store.profile()
 
-    def save(self, display_name: str) -> LocalProfile:
+    def save(self, display_name: str, prepared_title=_UNSET_TITLE) -> LocalProfile:
         if not isinstance(display_name, str) or not display_name.strip():
             raise IdentityError('请填写项目负责人姓名。')
         if re.search(r'[\x00-\x1f\x7f\ud800-\udfff]', display_name):
@@ -30,15 +33,18 @@ class LocalProfileService:
         name = display_name.strip()
         if len(name) > 80:
             raise IdentityError('姓名最多为 80 个字符。')
-        profile = LocalProfile(name)
-        self.store.save_profile(profile)
-        return profile
+        if prepared_title is _UNSET_TITLE:
+            return self.store.save_profile(name, None)
+        if not isinstance(prepared_title, str) or prepared_title not in LAB_TEST_TITLES:
+            raise IdentityError('Choose Lab Test Engineer or Lab Test Technician.', field='prepared_title')
+        return self.store.save_profile(name, prepared_title)
 
 
 class IdentityError(Exception):
-    def __init__(self, message: str, status: int = 400):
+    def __init__(self, message: str, status: int = 400, *, field: str | None = None):
         super().__init__(message)
         self.status = status
+        self.field = field
 
 
 @dataclass(frozen=True)

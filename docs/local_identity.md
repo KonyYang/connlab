@@ -1,6 +1,6 @@
-# Local project leader display name
+# Local project leader defaults
 
-The sidebar avatar is labelled **Project Leader** and directly opens a compact, single-field editor.
+The sidebar avatar is labelled **Project Leader** and opens the local name and default report title settings.
 Registration, usernames, passwords, remembered-login expiry and sign-out are no longer part of the
 UI. This is a local default/name setting, not authentication, permissions or proof of the operator.
 The existing Settings navigation item remains in the normal sidebar navigation.
@@ -18,12 +18,13 @@ form attempt and does not reappear after cancelling/reopening; shared errors des
 
 ## Persistent setting, not a login
 
-- GET/PUT `/api/local-identity/profile` return only `{profile: {display_name} | null}`.
+- GET/PUT `/api/local-identity/profile` return `{profile: {display_name, prepared_title} | null}`. The title can
+  be Lab Test Engineer or Lab Test Technician. Name-only requests keep the current title.
 - `Settings.data_dir/local_profile.sqlite3` is a separate singleton store. Transactions are atomic;
-  owned schema version/table/columns/constraints are validated before mutation. Unsupported data is
-  preserved and rejected, never migrated or silently reset.
+  owned schema version/table/columns/constraints are validated before mutation. The supported name-only
+  schema is upgraded while preserving the saved name. Unsupported data is preserved and rejected.
 - The profile has no cookie, token, password, session lifetime or expiry. Restarting the application
-  reads the same saved name. Only a public profile is held in frontend memory.
+  reads the same saved name and title. Only a public profile is held in frontend memory.
 - Requests retain loopback host/peer checks, no-store responses, bounded 4 KiB JSON bodies and exact
   same-origin/custom-header protection for PUT. This does not gate existing project APIs.
 - The Vite development proxy preserves the original Host header while forwarding `/api` to the
@@ -39,6 +40,10 @@ contact support rather than deleting them. A local OS process/user with access t
 outside this display-setting boundary; keep the workbench loopback-only.
 
 ## Defaults and existing information
+
+New report drafts and blank or unassigned **Prepared by** titles use the saved local title, with
+Lab Test Engineer as the initial choice. Changing the profile keeps titles already filled in Word or
+edited in the current report. Saving the report is required to update an existing Word file.
 
 The shared profile store bootstraps once and refreshes on window focus. Generation guards prevent
 late reads from overwriting newer saved names; synchronous adapter errors cannot crash page mounting.

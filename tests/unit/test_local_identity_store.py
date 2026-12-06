@@ -2,6 +2,7 @@ import sqlite3
 import pytest
 from concurrent.futures import ThreadPoolExecutor
 from backend.application.local_identity_service import LocalIdentityService
+from backend.domain.local_identity import LocalProfile
 from backend.infrastructure.storage.local_identity_store import LocalIdentityStore, LocalProfileStore
 
 
@@ -55,12 +56,50 @@ def test_owned_version_with_missing_unique_constraint_is_rejected_unchanged(tmp_
     assert path.read_bytes() == original
 
 
-@pytest.mark.parametrize('sql', ['CREATE TABLE unrelated (value TEXT)', 'CREATE TABLE profile (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL)'])
-def test_profile_store_rejects_incompatible_owned_or_foreign_schema_without_mutation(tmp_path, sql):
+@pytest.mark.parametrize(('version', 'sql'), [
+    (0, 'CREATE TABLE sqliteNotes (value TEXT)'),
+    (1, 'CREATE TABLE unrelated (value TEXT)'),
+    (1, 'CREATE TABLE profile (id INTEGER PRIMARY KEY, display_name TEXT NOT NULL)'),
+    (1, '''CREATE TABLE profile (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        display_name TEXT NOT NULL CHECK(length(trim(display_name)) BETWEEN 1 AND 80),
+        extra TEXT GENERATED ALWAYS AS (display_name) VIRTUAL
+    )'''),
+])
+def test_profile_store_rejects_incompatible_owned_or_foreign_schema_without_mutation(tmp_path, version, sql):
     path = tmp_path / 'profile.sqlite3'
     with sqlite3.connect(path) as connection:
         connection.execute(sql)
+        connection.execute(f'PRAGMA user_version={version}')
+    original = path.read_bytes()
+    with pytest.raises(RuntimeError):
+        LocalProfileStore(path)
+    assert path.read_bytes() == original
+
+
+def test_profile_store_upgrades_an_existing_name_and_reopens_the_saved_title(tmp_path):
+    path = tmp_path / 'profile.sqlite3'
+    with sqlite3.connect(path) as connection:
+        connection.execute('CREATE TABLE profile (id INTEGER PRIMARY KEY CHECK(id=1), display_name TEXT NOT NULL CHECK(length(trim(display_name)) BETWEEN 1 AND 80))')
+        connection.execute('INSERT INTO profile VALUES (1, ?)', ('现有姓名',))
         connection.execute('PRAGMA user_version=1')
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        profiles = list(workers.map(lambda _: LocalProfileStore(path).profile(), range(2)))
+    assert profiles == [LocalProfile('现有姓名', 'Lab Test Engineer')] * 2
+    store = LocalProfileStore(path)
+    assert store.save_profile('现有姓名', 'Lab Test Technician') == LocalProfile('现有姓名', 'Lab Test Technician')
+    assert LocalProfileStore(path).profile() == LocalProfile('现有姓名', 'Lab Test Technician')
+
+
+def test_profile_store_rejects_version_two_without_the_title_constraint(tmp_path):
+    path = tmp_path / 'profile.sqlite3'
+    with sqlite3.connect(path) as connection:
+        connection.execute("""CREATE TABLE profile (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            display_name TEXT NOT NULL CHECK(length(trim(display_name)) BETWEEN 1 AND 80),
+            prepared_title TEXT NOT NULL DEFAULT 'Lab Test Engineer'
+        )""")
+        connection.execute('PRAGMA user_version=2')
     original = path.read_bytes()
     with pytest.raises(RuntimeError):
         LocalProfileStore(path)

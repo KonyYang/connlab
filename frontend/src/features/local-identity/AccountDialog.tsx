@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { saveCurrentProfile, useCurrentProfile } from '../../currentUser';
-import { profileSaveError } from '../../api/localIdentity';
+import { DEFAULT_LAB_TEST_TITLE, LAB_TEST_TITLES, profileSaveError, type LabTestTitle } from '../../api/localIdentity';
 import './localIdentity.css';
 
 function nameIssue(value: string): string | null {
@@ -16,15 +16,17 @@ export function AccountDialog({ onClose, locked = false, returnFocus }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const profile = useCurrentProfile();
-  const touched = useRef(false);
+  const touched = useRef({ name: false, title: false });
   const [name, setName] = useState(profile.profile?.display_name ?? '');
+  const [title, setTitle] = useState<LabTestTitle>(profile.profile?.prepared_title ?? DEFAULT_LAB_TEST_TITLE);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [dismissedProfileError, setDismissedProfileError] = useState<string | null>(null);
   const busy = profile.busy || locked;
   const errorMessage = fieldError || saveError || (profile.error !== dismissedProfileError ? profile.error : null);
   useEffect(() => {
-    if (!touched.current) setName(profile.profile?.display_name ?? '');
+    if (!touched.current.name) setName(profile.profile?.display_name ?? '');
+    if (!touched.current.title) setTitle(profile.profile?.prepared_title ?? DEFAULT_LAB_TEST_TITLE);
   }, [profile.profile]);
   useEffect(() => {
     const node = dialog.current;
@@ -38,7 +40,7 @@ export function AccountDialog({ onClose, locked = false, returnFocus }: {
     const issue = nameIssue(name);
     setFieldError(issue); setSaveError(null);
     if (issue) { input.current?.focus(); return; }
-    try { await saveCurrentProfile(name.trim()); onClose(); }
+    try { await saveCurrentProfile(name.trim(), touched.current.title ? title : undefined); onClose(); }
     catch (error) {
       const failure = profileSaveError(error);
       if (failure.nameField) { setFieldError(failure.message); input.current?.focus(); }
@@ -53,11 +55,21 @@ export function AccountDialog({ onClose, locked = false, returnFocus }: {
       <input ref={input} autoFocus autoComplete="name" value={name} disabled={busy} aria-labelledby="local-profile-title"
         aria-invalid={Boolean(fieldError)} aria-describedby={fieldError ? 'local-profile-name-error local-profile-help' : 'local-profile-help'}
         onChange={event => {
-          touched.current = true; setName(event.target.value); setSaveError(null); setDismissedProfileError(profile.error);
+          touched.current.name = true; setName(event.target.value); setSaveError(null); setDismissedProfileError(profile.error);
           if (fieldError) setFieldError(nameIssue(event.target.value));
         }} />
       {errorMessage && <p id="local-profile-name-error" role="alert">{errorMessage}</p>}
       <p id="local-profile-help">Default name for new projects and reports.</p>
+      <label>Default job title
+        <select value={title} disabled={busy} onChange={event => {
+          const selected = LAB_TEST_TITLES.find(option => option === event.target.value);
+          if (selected) {
+            touched.current.title = true; setTitle(selected); setSaveError(null); setDismissedProfileError(profile.error);
+          }
+        }}>
+          {LAB_TEST_TITLES.map(option => <option key={option}>{option}</option>)}
+        </select>
+      </label>
       <footer><button type="button" disabled={busy} onClick={onClose}>Cancel</button>
         <button type="submit" className="primary-action" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></footer>
     </form>
