@@ -76,6 +76,21 @@ def part_bytes(path):
         return {name:archive.read(name) for name in archive.namelist()}
 
 
+def test_unlinked_report_number_uses_supported_registration_suffix(tmp_path):
+    path = tmp_path / 'legacy-suffix.docx'
+    word = Document()
+    header = word.sections[0].header
+    number = 'DL-2026-09-002A Rev.B'
+    header.paragraphs[0].text = 'Report No. ' + number
+    header.add_paragraph(f'{number} | Page 2')
+    header.add_paragraph(f'Review notes for {number}')
+    word.save(path)
+
+    fields = WordHeaders().inspect(path)['blocks']
+    assert [field['text'] for field in fields if field.get('report_number_alias')] == [
+        'Report No. ' + number, f'{number} | Page 2']
+
+
 def test_native_first_and_linked_continuation_headers_preserve_fields_formatting_and_body(tmp_path):
     src, out = tmp_path/'base.docx', tmp_path/'updated.docx'
     sample(src)

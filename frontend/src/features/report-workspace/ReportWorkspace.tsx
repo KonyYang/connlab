@@ -455,11 +455,6 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
         }}
         onCompareMatrix={compareProject}
         templateInformation={<ReportTemplateInformation info={preparation.information} disabled={!canChange}/>}
-        headerProjectAction={<>
-          <ReportInformationError preparation={preparation}/>
-          <ProjectDetails number={authoringState.context.dl_number} compact
-            disabled={!canChange} open={onOpenBasicInformation} update={()=>compareProject()} changed={preparation.suggestUpdate}/>
-        </>}
         projectInformationAction={<>
           <ReportInformationError preparation={preparation}/>
           <ProjectDetails info={preparation.information} number={authoringState.context.dl_number}

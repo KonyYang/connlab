@@ -87,14 +87,13 @@ type Props = {
   deliveryHistory?: ReactNode;
   onReuseReport?: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
-  headerProjectAction?: ReactNode;
   templateInformation?: ReactNode;
   information?: ReportProjectInformation; showHeader:boolean; showImportNotice?:boolean; onHeaderShown:()=>void;
   handledLink: string; setHandledLink: (key:string)=>void;
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, headerProjectAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, handledLink, setHandledLink }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, handledLink, setHandledLink }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -250,11 +249,11 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       case "review": return <ReportDocumentReview {...props} />;
       case "progress": return <ReportProgress state={state} info={information} chapters={chapters}
         disabled={disabled || !canNavigate || interruptedSave} choose={choose} />;
-      case "consistency": return <ReportDelivery {...toolProps} chapterLinks={chapterLinks} onOpenSection={choose} consistencyOnly />;
+      case "consistency": return <ReportDelivery {...toolProps} chapterLinks={chapterLinks} onOpenSection={openReviewSection} consistencyOnly />;
       case "template": {
         const reference = origin?.mode === "similar" && state.sources.find(source => source.source_id === output.base_source_id);
         return <>{reference && <p>Imported report · {reference.file_name}</p>}
-          {templateInformation}{!chapters.some(item => item.number === 0) && projectInformationAction}</>;
+          {templateInformation}{projectInformationAction}</>;
       }
       case "notes": return <><h3>Report notes</h3><ul>{[...new Set(output.issues)].map(issue => <li key={issue}>{issue}</li>)}</ul></>;
       case "results": return <>
@@ -286,7 +285,6 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   }
   function chapterContent(item: ReportChapter) {
     const editor = <WordChapterEditor key={item.id} {...props} disabled={disabled || !!stale} saveRef={saveRef} chapter={item} onDirtyChange={updateDirty}
-      projectInformationAction={item.number === 0 && item.header ? headerProjectAction ?? projectInformationAction : undefined}
       refreshHeaderSources={item.header ? () => refreshHeaderSources(item) : undefined}
       onChanged={updated => {
         setPending(undefined);
@@ -295,7 +293,6 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       }} />;
     const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"], 7: ["equipment"] };
     return <>
-      {item.number === 0 && !item.header && projectInformationAction}
       {item.number === 6 && <div ref={evidenceTools} className="report-step-tools">
         <ReportGroupSteps key={linkKey} {...toolProps} step={fromStep ? step : undefined} onLocate={locateEvidence} />
         <details data-tool="force" className="report-measurements"><summary>Mating and unmating force workbook</summary><StepForceImport {...toolProps} /></details>
@@ -320,7 +317,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     }
   }
   function openReviewSection(target: ReportIssueSection) {
-    return choose(target === "project" ? (chapters.find(item => item.number === 0)?.id ?? "template") : target);
+    return choose(target === "project" ? "template" : target);
   }
   const chapterTitle = chapter && chapterLabel(chapter.title).label;
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as api from '../../api/reportChapters';
 import '../../api/runtime.testHelpers';
@@ -76,7 +76,8 @@ function sourcedHeader(values:Record<string,string>={}):api.ReportChapter {
   };
   return {...header,header:{source_sha256:'project-token',basic_confirmed:false,pending:true,
     project:{report_number:'DL-new',title:'Current project',requestor:'New requestor'},
-    word_values:{report_number:'DL-new Rev.B',repeated:'Report No. DL-new Rev.B',title:'Current project',requestor:'New requestor'},
+    word_values:{report_number:'DL-new Rev.B',repeated:'Report No. DL-new Rev.B'},
+    editable_word_fields:{title:'title',requestor:'requestor'},
     schedule:{start:'2026-11-20',end:'2026-11-22',report_date:'2026-11-23'},
     leader:'Current leader',approver:{name:'Default reviewer',title:'Manager'}},
     blocks:[...Object.entries(entries).map(([key,text]):api.ReportHeaderField=>({
@@ -88,34 +89,76 @@ function renderHeader(chapter:api.ReportChapter,disabled=false) {
   const changed=vi.fn(),dirty=vi.fn();
   vi.mocked(api.saveWordChapter).mockResolvedValue(state);
   render(<WordChapterEditor state={state} chapter={chapter} projectId="p" disabled={disabled}
-    projectInformationAction={<button>Basic Information</button>} onChanged={changed} onDirtyChange={dirty}/>);
+    onChanged={changed} onDirtyChange={dirty}/>);
   return {changed,dirty};
 }
 
-it('keeps ordinary project details folded and leaves editing shortcuts visible',async()=>{
-  const chapter = sourcedHeader();
-  chapter.header = {...chapter.header!,pending:false};
+it('displays a continuation report number read-only even when the legacy outline marks it editable',()=>{
+  const chapter=sourcedHeader();
+  chapter.blocks.push({id:'alias',kind:'paragraph',editable:true,field_key:'header_text',label:'Report no.',
+    header_area:'continuation',header_variant:'Legacy page',text:'DL-2026-09-002A Rev.B | Page 2',report_number_alias:true});
   renderHeader(chapter);
-  const details = screen.getByText('Project details');
-  expect(details.getAttribute('aria-expanded')).toBe('false');
-  expect(screen.queryByText('Current project')).toBeNull();
-  expect(screen.getByRole('button',{name:'Basic Information'})).toBeTruthy();
-  expect(screen.getByText('Unconfirmed')).toBeTruthy();
-  expect(screen.getByRole('button',{name:'Add tester'})).toBeTruthy();
-  fireEvent.click(details);
-  expect(await screen.findByText('Current project')).toBeTruthy();
-  expect(details.getAttribute('aria-expanded')).toBe('true');
-  expect(screen.getByText('New requestor')).toBeTruthy();
+  fireEvent.click(screen.getByText('Continuation headers'));
+  expect(screen.getByText('DL-2026-09-002A Rev.B | Page 2')).toBeTruthy();
+  expect(screen.queryByDisplayValue('DL-2026-09-002A Rev.B | Page 2')).toBeNull();
 });
 
-it('lets a protected report show its project details with editing disabled',async()=>{
-  const chapter = sourcedHeader();
-  chapter.header = {...chapter.header!,pending:false};
-  renderHeader(chapter,true);
-  expect(screen.getByRole('button',{name:'Basic Information'}).matches(':disabled')).toBe(true);
-  expect(screen.getByLabelText('Test start').matches(':disabled')).toBe(true);
-  fireEvent.click(screen.getByText('Project details'));
-  expect(await screen.findByText('Current project')).toBeTruthy();
+it('edits Title and Requestor from Word independently of Basic Information and preserves long text on return',async()=>{
+  const chapter=sourcedHeader();
+  chapter.header!.pending=false;
+  const {changed}=renderHeader(chapter);
+  const identity=within(screen.getByRole('region',{name:'Report title and requestor'}));
+  expect(identity.queryByText('Report no.')).toBeNull();
+  for (const text of ['Project details','Basic Information','Unconfirmed','Current project','New requestor']) {
+    expect(screen.queryByText(text)).toBeNull();
+  }
+  const title=screen.getByRole('textbox',{name:'Title'});
+  const requestor=screen.getByRole('textbox',{name:'Requestor'});
+  expect(title).toHaveProperty('value','Old project');
+  expect(requestor).toHaveProperty('value','Old requestor');
+  const longTitle='Qualification of a stacked connector assembly '.repeat(6).trim();
+  fireEvent.change(title,{target:{value:longTitle}});
+  fireEvent.change(requestor,{target:{value:'Lab contact'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledExactlyOnceWith('p','copy',7,'header',[
+    {id:'title',text:longTitle},{id:'requestor',text:'Lab contact'},
+  ],undefined,undefined,'project-token');
+  cleanup();
+  renderHeader(sourcedHeader({title:longTitle,requestor:'Lab contact'}));
+  expect(screen.getByLabelText('Title')).toHaveProperty('value',longTitle);
+  expect(screen.getByLabelText('Requestor')).toHaveProperty('value','Lab contact');
+});
+
+it('leaves the Word fields readable but disabled on a protected report',()=>{
+  renderHeader(sourcedHeader(),true);
+  for (const label of ['Title','Requestor','Test start']) expect(screen.getByLabelText(label).matches(':disabled')).toBe(true);
+});
+
+it('keeps invalid pasted text visible until corrected without writing an extra Word paragraph',async()=>{
+  const {changed}=renderHeader(sourcedHeader());
+  const title=screen.getByLabelText('Title');
+  fireEvent.change(title,{target:{value:'Two\nlines'}});
+  expect(screen.getByRole('alert').textContent).toMatch(/line breaks/);
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
+  expect(title).toHaveProperty('value','Two\nlines');
+  fireEvent.change(title,{target:{value:'Two lines'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+});
+
+it('does not guess a Word target when the mapping is absent or a second cover repeats the title',()=>{
+  const chapter=sourcedHeader();
+  delete chapter.header!.editable_word_fields!.requestor;
+  const field=chapter.blocks.find(block=>block.id==='title') as api.ReportHeaderField;
+  chapter.blocks.push({...field,id:'second-title',header_variant:'Second cover',text:'Second title'});
+  renderHeader(chapter);
+  expect(screen.queryByRole('textbox',{name:'Title'})).toBeNull();
+  expect(screen.queryByRole('textbox',{name:'Requestor'})).toBeNull();
+  expect(screen.getByText('Old project')).toBeTruthy();
+  expect(screen.getByText('Second title')).toBeTruthy();
+  expect(screen.getByText('Old requestor')).toBeTruthy();
 });
 
 it('reuses an empty tester row and offers removal once a name is entered',async()=>{
@@ -131,13 +174,11 @@ it('reuses an empty tester row and offers removal once a name is entered',async(
   expect(screen.queryByRole('button',{name:'Remove tester 1'})).toBeNull();
 });
 
-it('shows authoritative project values read-only and saves a pending projection without fabricating edits',async()=>{
+it('saves a pending report number without fabricating title or requestor edits',async()=>{
   const {dirty,changed}=renderHeader(sourcedHeader());
-  for (const text of ['DL-new','Current project','New requestor']) expect(screen.getByText(text)).toBeTruthy();
-  expect(screen.getByText('Old project')).toBeTruthy();
-  expect(screen.getByText('Old requestor')).toBeTruthy();
+  expect(screen.getByLabelText('Title')).toHaveProperty('value','Old project');
+  expect(screen.getByLabelText('Requestor')).toHaveProperty('value','Old requestor');
   expect(screen.queryByDisplayValue('DL-old')).toBeNull();
-  expect(screen.getByRole('button',{name:'Basic Information'})).toBeTruthy();
   expect(screen.getByText('Report No. DL-new Rev.B').closest('details')?.open).toBe(false);
   expect(screen.getByLabelText('Test start')).toHaveProperty('value','2026-12-03');
   expect(screen.getByLabelText('Test end')).toHaveProperty('value','2026-12-05');
@@ -220,7 +261,7 @@ it('keeps the original revision and flags a protected Word value without inventi
   const chapter=sourcedHeader();
   chapter.header!.needs_word_review=['requestor'];
   delete chapter.header!.word_values!.repeated;
-  delete chapter.header!.word_values!.requestor;
+  delete chapter.header!.editable_word_fields!.requestor;
   renderHeader(chapter);
   expect(screen.getByText('Report No. DL-004')).toBeTruthy();
   expect(screen.getByText('DL-new Rev.B')).toBeTruthy();
@@ -247,9 +288,10 @@ it('retains manual input when a header source changes during save',async()=>{
   expect(api.saveWordChapter).toHaveBeenCalledTimes(1);
 });
 
-it('lets a retained legacy project edit be reviewed and removed separately from other manual edits',async()=>{
+it.each([true,false])('keeps a cached title editable only for a safe Word target (mapped=$0)',async mapped=>{
   const chapter=sourcedHeader();
   const draft={...state,live:{status:'preparing'}} as ReportAuthoringState;
+  if (!mapped) delete chapter.header!.editable_word_fields!.title;
   const props={state:draft,projectId:'retained-header',disabled:false,onChanged:vi.fn()};
   const previous=render(<WordChapterEditor {...props} chapter={{...chapter,header:undefined}}/>);
   fireEvent.change(screen.getByLabelText('title'),{target:{value:'Earlier typed title'}});
@@ -257,11 +299,17 @@ it('lets a retained legacy project edit be reviewed and removed separately from 
   previous.unmount();
   vi.mocked(api.saveWordChapter).mockResolvedValue(draft);
   render(<WordChapterEditor {...props} chapter={chapter}/>);
-  expect(screen.getByText('Earlier typed title')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'Use project values'}));
+  if (mapped) expect(screen.getByLabelText('Title')).toHaveProperty('value','Earlier typed title');
+  else {
+    expect(screen.getByText('Earlier typed title')).toBeTruthy();
+    expect(screen.getByRole('button',{name:'Save header'})).toHaveProperty('disabled',true);
+    fireEvent.click(screen.getByRole('button',{name:'Discard unavailable edits'}));
+  }
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(props.onChanged).toHaveBeenCalled());
-  expect(api.saveWordChapter).toHaveBeenCalledWith('retained-header','copy',7,'header',[{id:'approved_by',text:'My reviewer'}],undefined,undefined,'project-token');
+  expect(api.saveWordChapter).toHaveBeenCalledWith('retained-header','copy',7,'header',[
+    ...(mapped?[{id:'title',text:'Earlier typed title'}]:[]),{id:'approved_by',text:'My reviewer'},
+  ],undefined,undefined,'project-token');
 });
 
 it('uses Schedule only for a unique simple field and preserves a multi-period Word range',async()=>{

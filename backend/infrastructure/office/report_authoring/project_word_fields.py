@@ -23,12 +23,11 @@ SPEC = re.compile(r'\[GS-XX-XXXX \(Rev.X, DATE\)\]|\bGS[- ]\d[\w.-]*\d'
 
 
 class FieldPlan:
-    def __init__(self, mode, selected, baseline, *, header_basic_confirmed=True):
+    def __init__(self, mode, selected, baseline):
         self.initial = mode != 'update'
         self.similar = mode == 'similar'
         self.selected = selected
         self.baseline = dict(baseline)
-        self.header_basic_confirmed = header_basic_confirmed
         self.changes = []
         self.warnings = []
         self.advisories = []
@@ -84,8 +83,8 @@ def update_headers(archive, template_archive, report, plan, *, approver=None):
         if approver and (not values['approved_by'] or values['approved_by'] == approver[0]):
             values['approved_by'], values['approved_title'] = approver
     else:
-        # Reconciliation uses project facts. Actual dates and personnel are edited in section 0.
-        values = project_header_fields(report) if plan.header_basic_confirmed else {'report_number': report.report_number}
+        # Once a report exists, its title, requestor, dates and people belong to section 0.
+        values = {'report_number': report.report_number}
     first_page_keys = Counter(b.view['field_key'] for b in headers.blocks if b.view['header_area'] == 'first')
     edits = []
     identified = set()

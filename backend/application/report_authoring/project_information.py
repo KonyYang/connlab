@@ -176,7 +176,7 @@ class WorkingReportPreparation:
         path = self.authoring.assets.path(inputs.state.project_id, source) if source else info.template
         extra = {'reference': self._import_source(inputs)} if mode == 'import' else {}
         plan = self.prepare_word(path, info.template, None, info.report_for_preparation(mode), mode, None, inputs.baseline,
-                                 approver=info.approver, header_basic_confirmed=info.basic_confirmed, **extra)
+                                 approver=info.approver, **extra)
         identifiers = [entry['id'] for item in plan['changes'] for entry in (item, *item.get('fields', []))]
         if len(set(identifiers)) != len(identifiers):
             raise ValueError('Several Word locations match the same change. Check the report layout before updating.')
@@ -357,7 +357,7 @@ class WorkingReportPreparation:
         def generate(path, target):
             result = self.prepare_word(path, template, target, info.report_for_preparation(request.mode),
                                        request.mode, selected, inputs.baseline,
-                                       approver=info.approver, header_basic_confirmed=info.basic_confirmed)
+                                       approver=info.approver)
             sync['baseline'] = result['baseline']
             evidence['matrix_invalidated_steps'] = result['matrix_invalidated_steps']
             sync['warnings'] = list(dict.fromkeys([*info.warnings, *result['warnings']]))
@@ -420,8 +420,7 @@ class WorkingReportPreparation:
 
         def generate(path, target):
             self.prepare_word(path, template, target, inputs.information.report, 'import', selected,
-                              inputs.baseline, reference=self._import_source(inputs),
-                              header_basic_confirmed=inputs.information.basic_confirmed)
+                              inputs.baseline, reference=self._import_source(inputs))
             evidence.update(service.live.compare(path, target, inputs.context['steps']))
 
         return service._updated_copy(state, inputs.context, state.outputs[-1], 'section_import',
