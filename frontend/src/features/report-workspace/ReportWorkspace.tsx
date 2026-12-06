@@ -446,26 +446,24 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
         onCompareMatrix={compareProject}
         projectInformationAction={<>
           <ReportInformationError preparation={preparation}/>
-          {preparing && preparation.information && <ProjectDetails info={preparation.information}
-            number={authoringState.context.dl_number} disabled={!canChange} open={onOpenBasicInformation}/>}
-          {preparing && live?.legacy_source && <p>Earlier project file · {live.legacy_source.file_name}. Select … → Advanced import → Project folder.</p>}
+          <ProjectDetails info={preparation.information} number={authoringState.context.dl_number}
+            disabled={!canChange} open={onOpenBasicInformation} update={()=>compareProject()}/>
+          {preparing && live?.legacy_source && <p>Earlier project file · {live.legacy_source.file_name}. Select More tools → Advanced import → Project folder.</p>}
           {preparation.suggestUpdate && <p>Project information may have changed. <button className="report-editor-link"
             disabled={preparationLocked} onClick={() => compareProject()}>Compare with Word</button></p>}
         </>}
         onOpenWorkingCopy={() => void runAction('open-word',async () => {await openReportOutput(projectId,workingCopy.output_id);return null;})}
-        fileActions={<div className="report-workspace-action-row">
+        fileActions={<>
+          <button disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</button>
           <button type="button" disabled={!canChange} onClick={event=>openImport(event.currentTarget)}>Advanced import…</button>
           {!preparing && <button disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</button>}
-          <button disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</button>
-          {!blocked && <button disabled={!!busyAction || session.loading || modal} onClick={session.reload}>Reload report…</button>}
           {!preparing && <button disabled={!canChange} onClick={() => void fileAction('backup')}>Back up report</button>}
-          <button disabled={preparationLocked} onClick={() => compareProject()}>Update project information…</button>
           {!preparing && <button disabled={locked || dirty} onClick={() => void runAction('download',async () => {
             const response=await downloadReportArtifact(workingCopy.download_url);
             if(mounted.current) downloadBlob(response.blob,live?.file_name || workingCopy.file_name);
             return null;
           })}>Export a copy</button>}
-        </div>} />
+        </>} />
     </div>}
     {authoringState && canStart && <section className="report-entry report-landing" aria-label="Internal Report">
       {authoringState.beginError && <p role="alert">{authoringState.beginError} <button type="button" onClick={session.reload}>Retry standard template</button></p>}

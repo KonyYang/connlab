@@ -135,7 +135,7 @@ export function useReportPreparation(
       });
       if (owner.current===token) acceptPreparation(next,picked.mode);
     } catch (cause) {
-      if (owner.current===token) reportError(cause instanceof Error ? cause.message : 'Unable to import this template. Retry or choose Advanced import from the file actions menu.');
+      if (owner.current===token) reportError(cause instanceof Error ? cause.message : 'Unable to import this template. Retry or choose More tools → Advanced import.');
     } finally {release();}
   }
 
