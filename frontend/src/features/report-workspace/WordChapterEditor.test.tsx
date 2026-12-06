@@ -303,6 +303,7 @@ it('shows the historic title and offers only Engineer and Technician as replacem
   const {changed}=renderHeader(sourcedHeader({tested_by:'',prepared_title:'Senior specialist'}));
   const title=screen.getByRole('combobox',{name:'Prepared by title'});
   expect(title).toHaveProperty('value','Senior specialist');
+  expect(title.getAttribute('title')).toBe('Senior specialist');
   expect(within(title).getAllByRole('option').map(option=>option.textContent)).toEqual(['Engineer','Technician']);
   fireEvent.change(screen.getByLabelText('Prepared by title'),{target:{value:'Technician'}});
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));

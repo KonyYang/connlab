@@ -81,10 +81,11 @@ export function RoleTitleLabel({role}:{role:'Prepared by'|'Approved by'}) {
 
 export function PreparedTitle({value,change}:TextInput) {
   const titles=['Engineer','Technician'];
+  const existingTitle=titles.includes(value) ? undefined : value;
   return <div className="report-header-field">
     <label><RoleTitleLabel role="Prepared by"/>
-      <select value={value} onChange={e=>change(e.target.value)}>
-        {!titles.includes(value) && <option hidden value={value}>{value}</option>}
+      <select value={value} title={existingTitle || undefined} onChange={e=>change(e.target.value)}>
+        {existingTitle!==undefined && <option hidden value={existingTitle}>{existingTitle}</option>}
         {titles.map(title=><option key={title}>{title}</option>)}
       </select>
     </label>
