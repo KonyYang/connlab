@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_STARTUP_20261203",
+    "task_id": "TASK_REPORT_CONSISTENCY_20261203",
     "tier": "high_risk",
-    "subject": "c25fa31df5dd1cab29349360eae67fc310059a99",
-    "summary": "Start, reuse and update reviewed Word working reports throughout the project",
+    "subject": "fe7d46d079da20a7eac8d9ac045244816b6c11ae",
+    "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
     "disposition": "completed",
-    "decision_ref": "用户同意按顺序全部执行，包括第3章验收通过后关闭并推送。已核对真实 Word、浏览器、回归与独立复审记录。",
-    "closed_at": "2026-12-03T11:07:20.970625Z"
+    "decision_ref": "用户在本对话明确要求关闭任务",
+    "closed_at": "2026-12-06T00:51:07.369686Z"
   },
   "retained_history": [
     {
@@ -1137,119 +1137,18 @@
       "disposition": "completed",
       "decision_ref": "用户已确认关闭 TASK_REPORT_WORKSPACE_REFACTOR_20261203；保留报告工作台重构与 0. Header 的 104 个产品改动，提交并推送到 GitHub master。",
       "closed_at": "2026-12-03T00:43:29.944681Z"
+    },
+    {
+      "task_id": "TASK_REPORT_STARTUP_20261203",
+      "tier": "high_risk",
+      "subject": "c25fa31df5dd1cab29349360eae67fc310059a99",
+      "summary": "Start, reuse and update reviewed Word working reports throughout the project",
+      "disposition": "completed",
+      "decision_ref": "用户同意按顺序全部执行，包括第3章验收通过后关闭并推送。已核对真实 Word、浏览器、回归与独立复审记录。",
+      "closed_at": "2026-12-03T11:07:20.970625Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_CONSISTENCY_20261203": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-consistency-20261203",
-      "branch": "codex/report-consistency-20261203",
-      "resources": [],
-      "integrated_head": "026eed7574da6b05a583e0a4f7a063496f875dd3",
-      "task": {
-        "task_id": "TASK_REPORT_CONSISTENCY_20261203",
-        "summary": "Review Matrix chapters 4 and 5, reconcile Group and Step evidence in chapter 6 and check report consistency before delivery",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Reviewed Word method and sequence editing, Matrix result evidence, delivery consistency, tests and guidance",
-        "scope_paths": [
-          "backend/api/routes_live_report.py",
-          "backend/application/report_authoring/first_report.py",
-          "docs/architecture/ConnLab_Live_Report.md",
-          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-          "frontend/src/features/report-workspace/ReportDialog.tsx",
-          "frontend/src/features/report-workspace/ReportStart.tsx",
-          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-          "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-          "frontend/src/features/report-workspace/reportContentEditor.css",
-          "frontend/src/features/report-workspace/useReportPreparation.ts"
-        ],
-        "risk_reasons": [
-          "Protect reviewed Word edits and result provenance across Matrix changes and delivery."
-        ],
-        "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
-        "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-06T00:49:14.722369Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户要求执行已讨论的报告文件工具入口整理。",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CONSISTENCY_20261203",
-          "subject": "fe7d46d079da20a7eac8d9ac045244816b6c11ae",
-          "summary": "移除报告顶部的文件操作菜单。Version history 等入口迁至章节区 More tools，资料更新归入项目资料，保留交付菜单及冲突恢复。修复弹窗键盘焦点。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_live_report.py",
-            "backend/application/report_authoring/first_report.py",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportDialog.tsx",
-            "frontend/src/features/report-workspace/ReportStart.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/reportContentEditor.css",
-            "frontend/src/features/report-workspace/useReportPreparation.ts"
-          ],
-          "validation": [
-            {
-              "name": "Frontend report-workspace, API, and build",
-              "status": "passed",
-              "evidence": "Independent QA on fe7d46d0. 234 Vitest cases across 33 files, followed by successful Vite production build. Focus tests fail on 4e81660f under StrictMode and pass with the fix. Worktree tmp/unified-qa-fe7d46d0-1796518091472-{commands.txt,vitest.log,build.log}, tmp/tools-focus-{red,green}.log."
-            },
-            {
-              "name": "Report start and Windows picker",
-              "status": "passed",
-              "evidence": "43 pytest cases across three targeted files passed on 4e81660f. Backend path diffs between 4e81660f and fe7d46d0 are empty. Worktree tmp/unified-qa-4e81660f-1796517891266-backend.log."
-            },
-            {
-              "name": "Isolated responsive and keyboard acceptance",
-              "status": "passed",
-              "evidence": "Chrome on fe7d46d0 covered drafts and saved Word at 915, 654 and 390 CSS px, file and delivery menus, keyboard closing and focus return, project update, and simulated missing-file recovery with unchanged bytes. No delivery executed. Primary tmp/uv26-tools/tmpoy3s4yl4/layout.log."
-            },
-            {
-              "name": "Independent review and integration preflight",
-              "status": "passed",
-              "evidence": "Read-only review passed for the menu relocation and focus fix. Ten paths checked against the explicitly approved scope, git diff --check and clean worktree."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "fe7d46d079da20a7eac8d9ac045244816b6c11ae",
-            "primary_before": "b667c8d3980f3c038b12fbd4bbccc6b330ed74d1",
-            "integrated_head": "026eed7574da6b05a583e0a4f7a063496f875dd3",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
