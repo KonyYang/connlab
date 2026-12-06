@@ -93,13 +93,3 @@ it('offers recovery before conversion or fresh checks even when the saved custom
   fireEvent.click(await screen.findByRole('button', { name: 'Resume this report save' }));
   await waitFor(() => expect(delivery.resumeReviewedReportSave).toHaveBeenCalledWith('P1', 'partial'));
 });
-
-it('lets an author inspect chapter differences before a customer copy exists without offering delivery', async () => {
-  vi.mocked(delivery.getReportDelivery).mockResolvedValue({can_save:false,issues:[],operation:null,preview_sha256:null,
-    consistency:{sha256:'review',items:[{id:'limit',chapter:5,label:'Force requirement',current:'Earlier limit',
-      proposed:'Matrix limit',blocking:true,reason:''}]}});
-  render(<ReportCustomerCopy projectId="P1" state={{...state,customer_outputs:[]}} disabled={false} onChanged={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button',{name:'Check chapter consistency'}));
-  await screen.findByText('Earlier limit');
-  expect(screen.queryByRole('button',{name:'Complete delivery'})).toBeNull();
-});

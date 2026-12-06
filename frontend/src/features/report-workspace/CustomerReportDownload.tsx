@@ -17,6 +17,7 @@ type Props = {
   source?: Exclude<Source, {kind:'upload'}>; disabled?: boolean; tools?: boolean;
   begin?: () => (() => void) | null; changed?: (state: ReportAuthoringState) => void;
   renderActions?: (generate: ReactNode, chooseFinishedWord: () => void) => ReactNode;
+  primary?: boolean;
   onReviewInProject?: () => void;
 };
 
@@ -24,7 +25,7 @@ function hasExpired(error: unknown) {
   return typeof error === 'object' && error !== null && 'status' in error && [404,410].includes(Number(error.status));
 }
 
-export function CustomerReportDownload({live,source, disabled, tools, begin, changed, renderActions, onReviewInProject, entryPicker}: Props) {
+export function CustomerReportDownload({live,source, disabled, tools, begin, changed, renderActions, onReviewInProject, entryPicker, primary}: Props) {
   const ownPicker = useRef<HTMLInputElement>(null);
   const picker = entryPicker ?? ownPicker;
   const chooseFinishedFile = Boolean(entryPicker && !source);
@@ -180,14 +181,15 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     {notices.length > 0 && <details className="customer-review-notices"><summary>{notices.length} item{notices.length === 1 ? '' : 's'} to review in Word</summary><ul>{notices.map((note,i) => <li key={i}>{note}</li>)}</ul></details>}
     {fileName && <p role="status" aria-label="Downloaded File">{fileName}</p>}
     {!busy && last?.projectCopy && onReviewInProject && <button type="button" className="report-editor-link"
-      disabled={disabled} onClick={onReviewInProject}>Prepare delivery…</button>}
+      disabled={disabled} onClick={onReviewInProject}>Review for release…</button>}
     {!busy && last && <button type="button" className="report-editor-link" onClick={() => void retry(() => download(last))}>{fileName ? 'Download again' : 'Retry download'}</button>}
     {!busy && retryStart && <button type="button" className="report-editor-link"
       onClick={() => { if (beginAction()) void generate(retryStart.input,retryStart.decisions); }}>Retry generation request</button>}
     {!busy && retryOperation && <button type="button" className="report-editor-link" onClick={() => void retry(() => completeJob(retryOperation))}>Retry status check</button>}
     {!busy && !retryStart && !retryOperation && reviewedSource && <button type="button" className="report-editor-link" onClick={() => void inspect(reviewedSource.kind === 'working' && source?.kind === 'working' ? source : reviewedSource,true)}>Review customer content…</button>}
   </div>;
-  const generateAction = <button type="button" className={tools ? 'primary-action tools-picker-action' : chooseFinishedFile ? 'report-editor-link' : 'ui-secondary-action'}
+  const actionClass = primary ? 'ui-primary-action' : 'ui-secondary-action';
+  const generateAction = <button type="button" className={tools ? 'primary-action tools-picker-action' : chooseFinishedFile ? 'report-editor-link' : actionClass}
     disabled={Boolean(disabled || busy || retryStart || retryOperation)} onClick={() => source ? void inspect(source) : pick()}>
     {tools ? 'Generate Customer Report' : chooseFinishedFile ? 'Create customer copy from a finished Word…' : 'Generate customer report'}</button>;
   return <>
