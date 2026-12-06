@@ -1160,11 +1160,11 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "7de13012d6a105be0b2f6737a00148f32a29375d",
       "task": {
         "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
         "summary": "Edit report header by authority, actual dates and laboratory roles",
@@ -1195,9 +1195,96 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T03:19:58.471640Z",
+        "updated_at": "2026-12-06T03:55:58.451061Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
+          "subject": "037a16cc6f184368eb4357efac4f607644ef5afa",
+          "summary": "Refresh report headers from confirmed project information while preserving actual dates and laboratory personnel. Return from Basic Information and retry conflicts without discarding edits.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/api/report_information_dependencies.py",
+            "backend/api/routes_report_chapters.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/consistency.py",
+            "backend/application/report_authoring/first_report.py",
+            "backend/application/report_authoring/header.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/service.py",
+            "backend/infrastructure/office/report_authoring/project_word.py",
+            "backend/infrastructure/office/report_authoring/project_word_fields.py",
+            "backend/shared/config.py",
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/App.tsx",
+            "frontend/src/api/reportChapters.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportStart.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/WordHeaderControls.tsx",
+            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/report-workspace/wordHeaderValues.ts",
+            "frontend/src/pages/ProjectReportWorkspacePage.tsx",
+            "tests/integration/test_report_chapter_edit.py",
+            "tests/integration/test_report_first_entry.py",
+            "tests/unit/report_authoring/test_project_word.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Final Python report suites passed 320, skipped two optional local workbook fixtures, zero failures. Registered checkout tmp/header-final-pytest.log."
+            },
+            {
+              "status": "passed",
+              "evidence": "Frontend 320 tests in 29 files passed. TypeScript and Vite build passed. Frontend tree unchanged on final subject."
+            },
+            {
+              "status": "passed",
+              "evidence": "Isolated Chrome and DOCX checks for fresh and existing projects, narrow layout, preserved actual values, Basic Information return and explicit retry after 409. Independent evidence tmp/uv26-header/tmpb03j8j1i/acceptance.json and final exact rerun tmp/uv26-header/tmpzdd1soks/acceptance.json."
+            },
+            {
+              "status": "passed",
+              "evidence": "git diff --check passed for the 30 changed paths."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent init_plan completed the authority, compatibility and verification plan."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Backend and frontend developers and parent integrated header projection, editor controls, save guards and regression coverage. Focused tests passed."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent live_review passed the reviewed range and final compatibility increment on 037a16cc6f184368eb4357efac4f607644ef5afa."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent browserqa produced isolated Chrome and DOCX evidence before usage limit. Parent verified the final browser run and automated results recorded below."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent preflight verified clean registered and primary trees, all 30 paths in scope, board-only primary changes since a763bebd, and the final adapter compatibility diff. Writer verifies the local merge."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "037a16cc6f184368eb4357efac4f607644ef5afa",
+            "primary_before": "f6c70a296de7c78956aae916fe1ffa4d65b55e11",
+            "integrated_head": "7de13012d6a105be0b2f6737a00148f32a29375d",
+            "recovered": false
+          }
+        }
       }
     }
   }
