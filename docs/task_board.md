@@ -1160,7 +1160,7 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
@@ -1195,72 +1195,17 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T10:18:26.160041Z",
+        "updated_at": "2026-12-06T10:27:55.852352Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
           "stage": "revision",
           "status": "running",
-          "summary": "Remove the redundant visible Dates heading",
+          "summary": "Use verbatim tester text and allow multiple test date periods in the report header",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
-          "subject": "01b1a48693c4eb96e5ba13ced6c327b33495f46a",
-          "summary": "Remove the redundant Dates heading from the report header while keeping the date controls aligned.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
-            "frontend/src/features/report-workspace/reportContentEditor.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "All 27 WordChapterEditor tests and the production build passed on the final subject."
-            },
-            {
-              "status": "passed",
-              "evidence": "Chrome at 721 px passed with and without Use Schedule dates. Both screenshots were independently checked. See tmp/uv26-editable/tmpa2_sgy5l/no-dates-heading.json."
-            },
-            {
-              "status": "passed",
-              "evidence": "git diff --check passed for both changed paths."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "The independent date row plan remains applicable to this small presentation revision."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Parent removed the redundant visible Dates heading and adjusted spacing."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent live_review passed the final two-file patch."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Parent ran automated tests and Chrome on the final subject. Independent browserqa checked both screenshots."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified clean primary and registered trees, two in-scope paths, matching candidate and board-only primary changes since e51b3127. Writer verifies the actual merge."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "01b1a48693c4eb96e5ba13ced6c327b33495f46a",
-            "primary_before": "7735eca3c663de7e6f16fc342f6c5b90b112ab14",
-            "integrated_head": "3467b5c35b48502d3e48202e9b699cc3e8e3b3f7",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
