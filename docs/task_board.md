@@ -1160,7 +1160,7 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
@@ -1195,73 +1195,17 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T12:32:56.682820Z",
+        "updated_at": "2026-12-06T13:04:16.004071Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
           "stage": "revision",
           "status": "running",
-          "summary": "用户明确要求四个标签和四个编辑框全部同一行",
+          "summary": "用户要求职务下拉只保留两个选项并预选一项",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
-          "subject": "460c38999b49c5a832e0308875c73939eb9a3c16",
-          "summary": "Place all four personnel labels and editors on one row in complete editable headers when space permits. Keep read-only and narrow layouts legible.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/WordHeaderControls.tsx",
-            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
-            "frontend/src/features/report-workspace/reportContentEditor.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "All 34 WordChapterEditor tests and the production build passed on the final subject."
-            },
-            {
-              "status": "passed",
-              "evidence": "Chrome showed four label and editor pairs on one row at 721 px for new and existing reports, two rows at 650 px and stacked fields at 390 px. Read-only titles retained their wider layout. Accessible names, custom title alignment and lack of horizontal overflow were checked. See tmp/uv26-editable/tmpg25w1h1p/people-single-row.json and screenshots."
-            },
-            {
-              "status": "passed",
-              "evidence": "git diff --check passed for all three changed paths."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "The independent header layout plan applies with the user clarification to place all four labels and four editors on one row where space permits."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Parent implemented responsive single-row personnel controls and limited the compact layout to complete editable headers after review."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent static review passed the final exact revision."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent browserqa checked all five final screenshots, including the title prompt at five times magnification. Parent completed automated tests and Chrome assertions."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified clean primary and registered trees, three in-scope frontend paths, final candidate and board-only primary changes since d90a7f85. Writer verifies the actual merge."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "460c38999b49c5a832e0308875c73939eb9a3c16",
-            "primary_before": "0b0774a99a10da3da80c3031cc97e72f067f34f5",
-            "integrated_head": "186c11e308a4fb00241cc8673314a07e70936b97",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
