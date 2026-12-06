@@ -1160,11 +1160,11 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
-      "integrated_head": "056b6064234a8eb7264b58455516dc1bf477dc9f",
+      "integrated_head": "b0fd3b624821eb7c7690a0f47dbc09d85326da04",
       "task": {
         "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
         "summary": "Edit report header by authority, actual dates and laboratory roles",
@@ -1195,7 +1195,7 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T07:15:00.673985Z",
+        "updated_at": "2026-12-06T07:19:53.258348Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1205,7 +1205,62 @@
           "summary": "Fit the three dates and Tested by on one row at the reported width",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
+          "subject": "e51b3127efb1070cdb80181ea857854f858d3bcb",
+          "summary": "Align the report dates and first tester on one row when space permits and reflow controls on narrow screens.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Final frontend 328 tests in 29 files and production build passed. No backend changes."
+            },
+            {
+              "status": "passed",
+              "evidence": "Exact Chrome daterow passed. First controls aligned at 721 px and reflowed at 390 px. Multiple testers, complete dates and calendar controls were visible. Isolated Word fixtures covered creation, edits and conflict handling. See tmp/uv26-editable/tmp2dx4woqe/acceptance.json, existing-721.png and existing-390.png."
+            },
+            {
+              "status": "passed",
+              "evidence": "git diff --check passed for both changed paths."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent init_plan assessed the date row layout."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Parent implemented responsive alignment of report dates and testers."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent live_review passed the final two-file patch."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent browserqa checked date visibility, calendar controls and multiple testers. Parent completed automated and isolated Chrome validation."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent preflight verified clean primary and registered trees, two in-scope paths, matching candidate and board-only primary changes since 7f2df627. Writer verifies the actual merge."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "e51b3127efb1070cdb80181ea857854f858d3bcb",
+            "primary_before": "349c49db2f8aad628d0a37866846be894f739518",
+            "integrated_head": "b0fd3b624821eb7c7690a0f47dbc09d85326da04",
+            "recovered": false
+          }
+        }
       }
     }
   }
