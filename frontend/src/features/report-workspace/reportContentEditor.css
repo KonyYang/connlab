@@ -197,7 +197,7 @@
 .report-header-identity textarea { min-height:4.2em; overflow-wrap:anywhere; }
 .report-header-grid:has(input[type=date]) { grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); }
 .report-header-people-grid {
-  --role-label-width: min(7.5rem, 48%);
+  --role-label-width: min(7.5rem, 55%);
   --role-editor-width: 6.25rem;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
@@ -219,6 +219,10 @@
 .report-word-chapter .report-header-people-grid :is(input, textarea, select) {
   padding-inline: 5px;
   font-size: .9rem;
+}
+.report-word-chapter .report-header-people-grid select {
+  padding-inline: 4px;
+  font-size: .85rem;
 }
 .report-header-people-grid .report-header-field > span,
 .report-header-people-grid .report-header-field > label > span {
