@@ -1,4 +1,5 @@
-import {useState} from 'react';
+import {useRef,useState} from 'react';
+import {UiIcon} from '../../components/common/UiIcon';
 import {readDate,readRange,testerNames,testerSeparator,wordDate,wordRange} from './wordHeaderValues';
 
 type TextInput={value:string;change:(text:string)=>void};
@@ -28,6 +29,7 @@ export function HeaderDate({value,change,range}:TextInput & {range:boolean}) {
 }
 
 export function Testers({value,change,original}:TextInput & {original:string}) {
+  const group=useRef<HTMLDivElement>(null);
   const rows=(text:string)=>{
     const names=testerNames(text);
     return names.length?names:[''];
@@ -38,20 +40,28 @@ export function Testers({value,change,original}:TextInput & {original:string}) {
     const clean=testerNames(next.join('\n'));
     change(JSON.stringify(clean)===JSON.stringify(testerNames(original)) ? original : clean.join(testerSeparator(original)));
   }
-  return <div className="report-header-testers" role="group" aria-label="Tested by"
+  function focusTester(index:number) {
+    window.requestAnimationFrame(()=>group.current?.querySelectorAll('input')[index]?.focus());
+  }
+  return <div ref={group} className="report-header-testers" role="group" aria-label="Tested by"
     onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget)) setNames(rows(value));}}>
-    <strong>Tested by</strong>
-    {names.map((name,i)=><div key={i}>
-      <input aria-label={'Tester '+(i+1)} value={name}
+    <div className="report-header-heading">
+      <strong>Tested by</strong>
+      <button type="button" className="report-editor-link" onClick={()=>{
+        const blank=names.findIndex(name=>!name.trim());
+        if (blank===-1) setNames([...names,'']);
+        focusTester(blank===-1?names.length:blank);
+      }}>Add tester</button>
+    </div>
+    {names.map((name,i)=><div className="report-header-tester-row" key={i}>
+      <input aria-label={'Tester '+(i+1)} value={name} placeholder="Tester name"
         onChange={e=>update(names.map((old,index)=>index===i?e.target.value:old))}/>
-      <button type="button" className="report-editor-link" aria-label={'Remove tester '+(i+1)}
-        onClick={()=>update(names.filter((_,index)=>index!==i))}>Remove</button>
+      {(names.length>1 || !!name.trim()) && <button type="button" className="report-editor-link report-header-remove"
+        aria-label={'Remove tester '+(i+1)} title="Remove tester" onClick={()=>{
+          update(names.filter((_,index)=>index!==i));
+          focusTester(Math.max(0,Math.min(i,names.length-2)));
+        }}><UiIcon name="trash" /></button>}
     </div>)}
-    <button type="button" className="report-editor-link" onClick={e=>{
-      const group=e.currentTarget.parentElement;
-      setNames([...names,'']);
-      window.requestAnimationFrame(()=>group?.querySelectorAll('input')[names.length]?.focus());
-    }}>Add tester</button>
   </div>;
 }
 

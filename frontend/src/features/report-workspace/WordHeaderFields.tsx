@@ -1,5 +1,6 @@
-import type {ReactNode} from 'react';
+import {useId,useState,type ReactNode} from 'react';
 import type {ChapterBlock,ChapterEdit,HeaderSources,ReportHeaderField} from '../../api/reportChapters';
+import {UiIcon} from '../../components/common/UiIcon';
 import {HeaderDate,PreparedTitle,Testers} from './WordHeaderControls';
 import {isHeaderField,isProjectField,projectKeys,projectLabels,readDate,readRange,wordDate,wordRange,type headerDateFeedback} from './wordHeaderValues';
 
@@ -18,6 +19,8 @@ const dates=['dates_tested','report_date'];
 const labels:Record<string,string>={prepared_by:'Prepared by',approved_by:'Approved by',approved_title:'Approved by title',...projectLabels};
 
 export function WordHeaderFields({blocks,edits,onEdit,header,projectInformationAction,feedback,retainedProject}:Props) {
+  const projectDetailsId=useId();
+  const [projectDetails,setProjectDetails]=useState<{source:string;open:boolean}>();
   const fields=blocks.filter(isHeaderField);
   if (!fields.length && !header) return <p>This Word copy has no header text to display.</p>;
   const value=(field:ReportHeaderField)=>edits[field.id]?.text ?? field.text;
@@ -84,26 +87,41 @@ export function WordHeaderFields({blocks,edits,onEdit,header,projectInformationA
     }
   }
   const {project,word_values:projected}=header;
+  const detailsOpen=projectDetails?.source===header.source_sha256
+    ? projectDetails.open : header.pending || !!header.needs_word_review?.length;
   function wordDifferences(key:keyof typeof projectLabels) {
     const values=first.filter(field=>field.field_key===key)
       .map(field=>key==='report_number' ? projected?.[field.id] ?? field.text : field.text);
     return [...new Set(values)].filter(text=>text!==project[key]);
   }
-  return <div className="report-header-areas">
+  return <div className="report-header-areas report-header-compact">
     <section aria-label="Project">
-      <h3>Project</h3>
-      <div className="report-header-grid">{projectKeys.map(key=><div key={key} className={'report-header-field report-header-'+key}>
-        <span>{projectLabels[key]}</span><p>{header.project[key] || '—'}</p>
-        {wordDifferences(key).map(text=><small key={text}>Word · <span>{text || '—'}</span></small>)}
-      </div>)}</div>
-      {!header.basic_confirmed && <p>Basic Information is pending confirmation.</p>}
+      <div className="report-header-heading">
+        <details className="report-header-disclosure" open={detailsOpen} onToggle={event=>{
+          const open=event.currentTarget.open;
+          if (open!==detailsOpen) setProjectDetails({source:header.source_sha256,open});
+        }}>
+          <summary className="report-editor-link" aria-expanded={detailsOpen} aria-controls={projectDetailsId}>
+            <UiIcon name="chevron-down" />Project details
+          </summary>
+        </details>
+        <div className="report-header-project-actions">
+          {projectInformationAction}
+          {!header.basic_confirmed && <span className="report-header-unconfirmed" title="Basic Information is pending confirmation">Unconfirmed</span>}
+        </div>
+      </div>
+      <div id={projectDetailsId} hidden={!detailsOpen}>
+        {detailsOpen && <dl className="report-header-grid report-header-project-values">{projectKeys.map(key=><div key={key} className={'report-header-field report-header-'+key}>
+          <dt>{projectLabels[key]}</dt><dd>{project[key] || '—'}</dd>
+          {wordDifferences(key).map(text=><dd key={text} className="report-header-word-value">Word · <span>{text || '—'}</span></dd>)}
+        </div>)}</dl>}
+      </div>
       {!!header.needs_word_review?.length && <p role="alert">Check these fields in Word · {header.needs_word_review.map(key=>labels[key] ?? key).join(', ')}</p>}
       {!!retainedProject.length && <div role="alert">
         Earlier unsaved project fields are now read-only. Copy these edits to Basic Information if needed, then use the project values.
         {retainedProject.map(field=><p key={field.id}>{field.label} · <span>{value(field)}</span></p>)}
         <button type="button" className="ui-secondary-action" onClick={()=>retainedProject.forEach(field=>set(field,field.text))}>Use project values</button>
       </div>}
-      {projectInformationAction}
     </section>
     {!!dateFields.length && <section aria-label="Dates">
       <div className="report-header-heading"><h3>Dates</h3>
@@ -116,7 +134,7 @@ export function WordHeaderFields({blocks,edits,onEdit,header,projectInformationA
       {feedback?.error && <p role="alert">{feedback.error}</p>}
       {feedback?.warning && <p role="status">{feedback.warning}</p>}
     </section>}
-    {!!team.length && <section aria-label="People"><h3>People</h3>{variants(team)}</section>}
+    {!!team.length && <section aria-label="People">{variants(team)}</section>}
     {!!extra.length && <details><summary>Other header fields</summary>{variants(extra,true)}</details>}
     {!!continuation.length && <details><summary>Continuation headers</summary>{variants(continuation,true)}</details>}
   </div>;

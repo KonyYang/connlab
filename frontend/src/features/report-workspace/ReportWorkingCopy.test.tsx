@@ -977,7 +977,8 @@ it('returns from Basic Information to the refreshed header and only writes on Sa
     outputs:[{...retained.outputs[0],output_id:'W2'}]});
   const workspace = render(<ReportWorkspace projectId="P1" onBack={vi.fn()} onOpenBasicInformation={openBasic}/>);
   const header = within(await screen.findByRole('region',{name:'0. Header'}));
-  expect(header.getByText('Previous project title')).toBeTruthy();
+  fireEvent.click(header.getByText('Project details'));
+  expect(await header.findByText('Previous project title')).toBeTruthy();
   fireEvent.click(header.getByRole('button',{name:'Basic Information'}));
   expect(openBasic).toHaveBeenCalledOnce();
   workspace.unmount();
