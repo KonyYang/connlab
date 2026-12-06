@@ -1157,7 +1157,50 @@
       "closed_at": "2026-12-06T00:51:07.369686Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_HEADER_SOURCES_20261206": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
+      "branch": "codex/report-header-sources-20261206",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
+        "summary": "Edit report header by authority, actual dates and laboratory roles",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Header projection and drafts, save guards and Word compatibility, Basic Information return, schedule and personnel UI, regression and isolated verification",
+        "scope_paths": [
+          "backend/api/dependencies.py",
+          "backend/api/report_information_dependencies.py",
+          "backend/api/routes_report_chapters.py",
+          "backend/application/report_authoring",
+          "backend/application/test_report_draft_service.py",
+          "backend/infrastructure/office/report_authoring",
+          "backend/shared/config.py",
+          "docs/architecture/ConnLab_Live_Report.md",
+          "frontend/src/App.tsx",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/api/reportChapters.ts",
+          "frontend/src/features/report-workspace",
+          "frontend/src/pages/ProjectReportWorkspacePage.tsx",
+          "tests/integration/test_report_chapter_edit.py",
+          "tests/integration/test_report_first_entry.py",
+          "tests/integration/test_report_project_information.py",
+          "tests/unit/report_authoring"
+        ],
+        "risk_reasons": [
+          "Protect actual dates and personnel in existing Word reports while applying newly confirmed project data to saved report versions."
+        ],
+        "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
+        "started_at": "2026-12-06T03:19:58.471640Z",
+        "updated_at": "2026-12-06T03:19:58.471640Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
