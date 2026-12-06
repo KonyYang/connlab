@@ -1160,11 +1160,11 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
-      "integrated_head": "285e0ae2cfed36edebd2fad914e3733e9e513b5d",
+      "integrated_head": "ea57e7532ca2776453b349e5a354e4d808ee451e",
       "task": {
         "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
         "summary": "Edit report header by authority, actual dates and laboratory roles",
@@ -1195,7 +1195,7 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T12:20:25.464155Z",
+        "updated_at": "2026-12-06T12:26:13.059489Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1205,7 +1205,61 @@
           "summary": "用户要求人员编辑框缩窄并分别保持同行",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
+          "subject": "d90a7f856052eddacdc8157d7e43415da76fd967",
+          "summary": "Narrow the report header personnel editors, align paired rows and preserve readable title prompts on narrow screens.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "All 34 WordChapterEditor tests and the production build passed on the final subject."
+            },
+            {
+              "status": "passed",
+              "evidence": "Chrome at 650 and 721 px showed paired rows and single-line labels. At 390 px the fields stacked. Controls measured 100 px across all samples. No page errors. See tmp/uv26-editable/tmp3nmzbcs7/people-compact.json and people-compact-650.png."
+            },
+            {
+              "status": "passed",
+              "evidence": "git diff --check passed for the single CSS file."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "The existing independent report header layout plan applies to this CSS revision."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Parent narrowed the personnel editors, aligned fields with subgrid and adjusted selector padding to keep the title prompt visible."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent live_review passed the exact final CSS revision."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent browserqa magnified the exact 650 px screenshot and verified the full Choose title text with clearance before the arrow. Parent completed automated tests and Chrome assertions."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent preflight verified clean primary and registered trees, the single approved CSS path, final candidate and board-only primary changes since 07233080. Writer verifies the actual merge."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "d90a7f856052eddacdc8157d7e43415da76fd967",
+            "primary_before": "c69e49feacff455b14e37d59cf062556b95829a2",
+            "integrated_head": "ea57e7532ca2776453b349e5a354e4d808ee451e",
+            "recovered": false
+          }
+        }
       }
     }
   }
