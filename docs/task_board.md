@@ -1172,16 +1172,14 @@
         "route": "full_chain",
         "scope": "Header projection and drafts, save guards and Word compatibility, Basic Information return, schedule and personnel UI, regression and isolated verification",
         "scope_paths": [
-          "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-          "frontend/src/features/report-workspace/WordHeaderFields.tsx",
-          "frontend/src/features/report-workspace/wordHeaderValues.ts"
+          "frontend/src/features/report-workspace/reportContentEditor.css"
         ],
         "risk_reasons": [
           "Protect actual dates and personnel in existing Word reports while applying newly confirmed project data to saved report versions."
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T14:07:28.208399Z",
+        "updated_at": "2026-12-06T14:16:20.312475Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
