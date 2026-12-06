@@ -1174,13 +1174,14 @@
           "frontend/src/features/report-workspace/ReportDelivery.tsx",
           "frontend/src/features/report-workspace/ReportProgress.tsx",
           "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+          "frontend/src/features/report-workspace/ReportWorkspace.tsx",
           "frontend/src/features/report-workspace/reportContentEditor.css",
           "frontend/src/features/report-workspace/reportWorkspaceModel.ts"
         ],
         "risk_reasons": [],
         "activation_head": "daf0b9b30d63cdfe182a00501b18345204869086",
         "started_at": "2026-12-06T00:55:35.616609Z",
-        "updated_at": "2026-12-06T01:20:30.718940Z",
+        "updated_at": "2026-12-06T01:29:00.756007Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
