@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { ReportProgress } from "./ReportProgress";
 import type { ReportAuthoringState, ReportProjectInformation } from "../../api/reportAuthoring";
 import { runtimeLocalStorage } from "../../runtimeEnvironment";
+import { DEFAULT_LAB_TEST_TITLE } from "../../api/localIdentity";
+import { useCurrentProfile } from "../../currentUser";
 import { UiIcon } from "../../components/common/UiIcon";
 import { ReportAuthoringPanel } from "./ReportAuthoringPanel";
 import { ReportBatchPreparation } from "./ReportBatchPreparation";
@@ -118,15 +120,22 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const unavailableSelection = (selected === "consistency" && !canCheckChapters) || (selected === "notes" && !hasNotes);
   const selection = unavailableSelection ? "" : selected;
   const [attempt, setAttempt] = useState(0);
-  const [outline, setOutline] = useState<{ output: string; chapters: ReportChapter[]; error?: string }>();
+  const preferredTitle = useCurrentProfile().profile?.prepared_title ?? DEFAULT_LAB_TEST_TITLE;
+  const [outline, setOutline] = useState<{ output: string; preferredTitle: string; chapters: ReportChapter[]; error?: string }>();
   useEffect(() => {
     let active = true;
     getReportChapters(projectId, output.output_id, state.revision).then(
-      result => { if (active) setOutline({ output: output.output_id, chapters: result.chapters }); },
-      error => { if (active) setOutline({ output: output.output_id, chapters: [], error: error instanceof Error ? error.message : "Unable to read the Word outline." }); }
+      result => { if (active) setOutline({ output: output.output_id, preferredTitle, chapters: result.chapters }); },
+      error => {
+        if (active) setOutline(current => ({
+          output: output.output_id, preferredTitle,
+          chapters: current?.output === output.output_id ? current.chapters : [],
+          error: error instanceof Error ? error.message : "Unable to read the Word outline.",
+        }));
+      }
     );
     return () => { active = false; };
-  }, [projectId, output.output_id, state.revision, attempt]);
+  }, [projectId, output.output_id, state.revision, preferredTitle, attempt]);
   const chapters = outline?.output === output.output_id ? outline.chapters : [];
   const header = chapters.find(item => item.number === 0);
   const firstBodyChapter = chapters.find(item => item.number !== 0);
@@ -329,7 +338,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     setImportNotice(false);
     setCustomer(true);
   };
-  const chapterReady=outline?.output===output.output_id && !outline.error;
+  const chapterReady=outline?.output===output.output_id && outline.preferredTitle===preferredTitle && !outline.error;
   const importButton=importActions(!!stale);
   return <section className="report-editor" aria-label="Internal report editor">
     <header className="report-editor-file">
@@ -419,7 +428,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady}
           onClick={event=>void prepare('preview',event.currentTarget)}>Preview</button>}
         <button type="button" className={preparing || canSaveChapter ? 'ui-primary-action' : 'ui-secondary-action'}
-          disabled={disabled || !!stale || (preparing ? !!toolEdited || !chapterReady || !canWriteDraft : !canSaveChapter)}
+          disabled={disabled || !!stale || !chapterReady || (preparing ? !!toolEdited || !canWriteDraft : !canSaveChapter)}
           aria-label={creating ? 'Create report' : 'Save report'}
           onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</button>
       </div>}

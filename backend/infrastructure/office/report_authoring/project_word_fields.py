@@ -4,10 +4,9 @@ import json
 import re
 
 from docx.text.paragraph import Paragraph
-from backend.application.report_authoring.header import (
-    DEFAULT_PREPARED_TITLE, project_header_fields, report_number_matches, structured_value,
-)
+from backend.application.report_authoring.header import project_header_fields, report_number_matches, structured_value
 from backend.application.report_authoring.purpose_wording import PENDING, generated_purpose
+from backend.domain.local_identity import DEFAULT_LAB_TEST_TITLE
 
 from backend.infrastructure.office.report_purpose import _chapter_body, write_purpose
 from backend.infrastructure.office.test_report_document_gateway import (
@@ -76,12 +75,12 @@ _PLACEHOLDERS = {'WW-XXXX-YY-ZZZ': 'report_number', 'XX-YY-ZZZ': 'report_number'
                  'Name': 'prepared_by', '(s)': 'approved_by'}
 
 
-def update_headers(archive, template_archive, report, plan, *, approver=None):
+def update_headers(archive, template_archive, report, plan, *, approver=None, prepared_title=None):
     headers = _Headers(archive)
     reference = _Headers(template_archive) if template_archive else None
     values = header_values(report)
     if plan.initial:
-        values.update(prepared_title=DEFAULT_PREPARED_TITLE, approved_title='')
+        values.update(prepared_title=prepared_title or DEFAULT_LAB_TEST_TITLE, approved_title='')
         if approver and (not values['approved_by'] or values['approved_by'] == approver[0]):
             values['approved_by'], values['approved_title'] = approver
     else:

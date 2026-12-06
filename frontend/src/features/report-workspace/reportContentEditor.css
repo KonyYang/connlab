@@ -215,16 +215,32 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
 }
-.report-word-chapter .report-header-people-grid :is(textarea, select) {
+.report-word-chapter .report-header-people-grid textarea {
   padding-inline: 5px;
   font-size: .9rem;
 }
-.report-word-chapter .report-header-people-grid select {
-  padding-inline: 2px;
+.report-header-prepared-title {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 7px 5px;
+  border: 1px solid var(--color-border, #cbd5e1);
+  border-radius: 5px;
+  background: var(--color-surface, white);
   font-size: .85rem;
+  overflow-wrap: anywhere;
 }
+.report-header-prepared-title > svg { width: 12px; height: 12px; }
+.report-header-prepared-title > select { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+.report-header-prepared-title:has(> select:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.report-header-prepared-title:has(> select:disabled) { opacity: .7; }
 .report-header-people-grid .report-header-field > span,
-.report-header-people-grid .report-header-field > label > span {
+.report-header-people-grid .report-header-field > label > .report-header-role-title {
   padding-block-start: 7px;
   font-size: .9rem;
   font-weight: 600;
@@ -243,8 +259,8 @@
     }
     & > .report-header-field > label { column-gap: 4px; }
     & .report-header-field > span,
-    & .report-header-field > label > span,
-    & :is(textarea, select) { font-size: .8rem; }
+    & .report-header-role-title,
+    & :is(textarea, .report-header-prepared-title) { font-size: .8rem; }
     & .report-header-role-title { text-transform: capitalize; }
     & .report-header-role-prefix {
       position: absolute;

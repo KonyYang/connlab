@@ -8,7 +8,6 @@ from .project_information import digest
 _REPORT_TEXT_FIELDS = ('title', 'requestor')
 _NUMBER_PLACEHOLDERS = {'', 'ww-xxxx-yy-zzz', 'xx-yy-zzz', '[to be confirmed]', '[to be assigned]', 'tbd'}
 _UNASSIGNED_TITLES = {'', '[to be confirmed]', '[to be assigned]', 'tbd'}
-DEFAULT_PREPARED_TITLE = 'Engineer'
 
 
 def project_header_fields(report):
@@ -38,7 +37,8 @@ def project_header_source(information):
     }
     # Title and requestor describe the defaults used at initialization. After
     # that, saving either to the current Word does not depend on those defaults.
-    authority = [source['project']['report_number'], source['schedule'], source['leader'], source['approver']]
+    authority = [source['project']['report_number'], source['schedule'], source['leader'],
+                 source['approver'], information.prepared_title]
     return {**source, 'source_sha256': digest(authority)}
 
 
@@ -72,14 +72,14 @@ def _editable_report_fields(chapter):
     return targets
 
 
-def _prepared_title_edit(chapter):
+def _prepared_title_edit(chapter, prepared_title):
     fields = _first_page_fields(chapter, 'prepared_title')
     if len(fields) != 1:
         return None
     field = fields[0]
     text = field['text']
     if field['editable'] and not structured_value(text) and text.strip().casefold() in _UNASSIGNED_TITLES:
-        return {'id': field['id'], 'text': DEFAULT_PREPARED_TITLE}
+        return {'id': field['id'], 'text': prepared_title}
     return None
 
 
@@ -90,7 +90,7 @@ def header_view(information, chapter):
     needs_word_review = [key for key in _REPORT_TEXT_FIELDS if key not in editable_fields]
     if review_number:
         needs_word_review.insert(0, 'report_number')
-    title_edit = _prepared_title_edit(chapter)
+    title_edit = _prepared_title_edit(chapter, information.prepared_title)
     values = {edit['id']: edit['text'] for edit in (number_edit, title_edit) if edit}
     for block in chapter['blocks']:
         if (value := values.get(block.get('linked_field_id'))) is not None:
@@ -116,7 +116,7 @@ def apply_header_source(information, chapter, token, submitted):
             if structured_value(edit.get('text') or ''):
                 raise ValueError(f'Enter {field["label"]} without line breaks or tabs.')
     number_edit, _ = _report_number_edit(source, chapter)
-    title_edit = _prepared_title_edit(chapter)
+    title_edit = _prepared_title_edit(chapter, information.prepared_title)
     edits = list(submitted)
     if number_edit:
         edits.append(number_edit)
@@ -128,5 +128,5 @@ def apply_header_source(information, chapter, token, submitted):
 def check_header_source(information, token):
     source = project_header_source(information)
     if source['source_sha256'] != token:
-        raise ReportAuthoringConflict('Basic Information or Schedule changed. Reload the header before saving.')
+        raise ReportAuthoringConflict('Project information, Schedule or Project Leader settings changed. Reload the header before saving.')
     return source

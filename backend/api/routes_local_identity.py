@@ -39,11 +39,12 @@ def profile(request: Request, service: LocalProfileService = Depends(get_profile
 
 @router.put('/profile')
 async def update_profile(request: Request, service: LocalProfileService = Depends(get_profile_service)):
-    body = await _mutation_body(request, {'display_name'})
+    body = await _mutation_body(request, {'display_name', 'prepared_title'})
+    body.setdefault('display_name', None)
     try:
-        value = await run_in_threadpool(service.save, body.get('display_name'))
+        value = await run_in_threadpool(service.save, **body)
     except IdentityError as error:
-        return JSONResponse({'detail': {'field': 'display_name', 'message': str(error)}}, status_code=error.status,
+        return JSONResponse({'detail': {'field': error.field or 'display_name', 'message': str(error)}}, status_code=error.status,
                             headers={'Cache-Control': 'no-store'})
     return JSONResponse({'profile': asdict(value)}, headers={'Cache-Control': 'no-store'})
 

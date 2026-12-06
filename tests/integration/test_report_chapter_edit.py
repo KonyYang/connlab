@@ -174,8 +174,10 @@ def test_header_round_trips_three_test_periods_and_verbatim_tester_text(lab):
     assert persisted.paragraphs[1].text == 'Retain this body.'
 
 
-@pytest.mark.parametrize('selected_title', [None, 'Technician'])
+@pytest.mark.parametrize('selected_title', [None, 'Lab Test Engineer'])
 def test_header_saves_suggested_or_selected_prepared_title(lab, selected_title):
+    from backend.application.local_identity_service import LocalProfileService
+    from backend.infrastructure.storage.local_identity_store import LocalProfileStore
     from tests.integration.test_internal_report_generation_api import official_report
     from tests.integration.test_live_report import BASE, ok, sync
     from tests.unit.report_authoring.test_word_headers import form
@@ -197,15 +199,23 @@ def test_header_saves_suggested_or_selected_prepared_title(lab, selected_title):
     original = path.read_bytes()
     chapter = ok(client.get(url, params={'expected_revision': state['revision']}))['chapters'][0]
     title = next(block for block in chapter['blocks'] if block['field_key'] == 'prepared_title')
-    assert chapter['header']['word_values'][title['id']] == 'Engineer'
+    assert chapter['header']['word_values'][title['id']] == 'Lab Test Engineer'
     assert chapter['header']['pending']
     assert path.read_bytes() == original
 
+    LocalProfileService(LocalProfileStore(lab['settings'].data_dir / 'local_profile.sqlite3')).save(
+        'Local Engineer', 'Lab Test Technician')
     edits = [{'id': title['id'], 'text': selected_title}] if selected_title else []
-    ok(client.post(url, json={'chapter_id': chapter['id'], 'expected_revision': state['revision'],
-        'header_source_sha256': chapter['header']['source_sha256'], 'edits': edits}))
+    payload = {'chapter_id': chapter['id'], 'expected_revision': state['revision'],
+               'header_source_sha256': chapter['header']['source_sha256'], 'edits': edits}
+    assert client.post(url, json=payload).status_code == 409
+    assert path.read_bytes() == original
+    fresh = ok(client.get(url, params={'expected_revision': state['revision']}))['chapters'][0]
+    assert fresh['header']['word_values'][title['id']] == 'Lab Test Technician'
+    payload['header_source_sha256'] = fresh['header']['source_sha256']
+    ok(client.post(url, json=payload))
     saved = Document(path).sections[0].first_page_header.tables[0]
-    assert saved.cell(3, 2)._tc.xpath('./w:sdt/w:sdtContent/w:p/w:r/w:t')[0].text == (selected_title or 'Engineer')
+    assert saved.cell(3, 2)._tc.xpath('./w:sdt/w:sdtContent/w:p/w:r/w:t')[0].text == (selected_title or 'Lab Test Technician')
 
 
 def test_header_blocks_unlinked_report_number_aliases_without_locking_prose(lab):

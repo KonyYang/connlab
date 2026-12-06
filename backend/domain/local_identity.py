@@ -3,6 +3,10 @@ from dataclasses import dataclass
 from typing import Protocol
 
 
+LAB_TEST_TITLES = ('Lab Test Engineer', 'Lab Test Technician')
+DEFAULT_LAB_TEST_TITLE = LAB_TEST_TITLES[0]
+
+
 @dataclass(frozen=True)
 class LocalUser:
     user_id: str
@@ -30,8 +34,9 @@ class IdentityStore(Protocol):
 @dataclass(frozen=True)
 class LocalProfile:
     display_name: str
+    prepared_title: str = DEFAULT_LAB_TEST_TITLE
 
 
 class ProfileStore(Protocol):
     def profile(self) -> LocalProfile | None: ...
-    def save_profile(self, profile: LocalProfile) -> None: ...
+    def save_profile(self, display_name: str, prepared_title: str | None) -> LocalProfile: ...

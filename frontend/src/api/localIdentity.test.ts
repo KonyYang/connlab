@@ -8,6 +8,10 @@ it('reads and saves only the local display profile without authentication or coo
   expect(fetchMock).toHaveBeenLastCalledWith('/api/local-identity/profile', expect.objectContaining({ credentials: 'same-origin',
     method: 'PUT', body: '{"display_name":"张三"}' }));
   expect(new Headers(fetchMock.mock.calls.at(-1)?.[1]?.headers).get('X-ConnLab-Identity')).toBe('1');
+  await saveLocalProfile('张三', 'Lab Test Technician');
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/local-identity/profile', expect.objectContaining({
+    method: 'PUT', body: '{"display_name":"张三","prepared_title":"Lab Test Technician"}',
+  }));
   await getLocalProfile();
   expect(fetchMock).toHaveBeenLastCalledWith('/api/local-identity/profile', expect.objectContaining({ cache: 'no-store' }));
   fetchMock.mockRestore();

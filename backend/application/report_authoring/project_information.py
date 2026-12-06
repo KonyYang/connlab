@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from backend.application.test_report_draft_service import TestReportDraftData
 from backend.application.project_schedule_output import ConfirmedProjectScheduleSnapshot
+from backend.domain.local_identity import DEFAULT_LAB_TEST_TITLE
 from .purpose_wording import SUGGESTED_PURPOSE, generated_purpose
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportAuthoringState, ReportSource
 
@@ -26,6 +27,7 @@ class ProjectInformation:
     schedule: ConfirmedProjectScheduleSnapshot | None = None
     approver_name: str = 'Gentle Zeng'
     approver_title: str = 'Lab Manager'
+    prepared_title: str = DEFAULT_LAB_TEST_TITLE
 
     @property
     def approver(self):
@@ -163,7 +165,7 @@ class WorkingReportPreparation:
             service.assets.read(project_id, source)
         identity = digest([project_id, state.revision, request.mode, source and asdict(source), reference,
                            info.signature, info.template, template_hash, baseline, context, info.warnings,
-                           info.approver if request.mode in {'standard', 'similar'} else None])
+                           (info.approver, info.prepared_title) if request.mode in {'standard', 'similar'} else None])
         return PreparationInputs(state, context, info, template_bytes, source, baseline, identity, reference)
 
     def _import_source(self, inputs):
@@ -176,7 +178,7 @@ class WorkingReportPreparation:
         path = self.authoring.assets.path(inputs.state.project_id, source) if source else info.template
         extra = {'reference': self._import_source(inputs)} if mode == 'import' else {}
         plan = self.prepare_word(path, info.template, None, info.report_for_preparation(mode), mode, None, inputs.baseline,
-                                 approver=info.approver, **extra)
+                                 approver=info.approver, prepared_title=info.prepared_title, **extra)
         identifiers = [entry['id'] for item in plan['changes'] for entry in (item, *item.get('fields', []))]
         if len(set(identifiers)) != len(identifiers):
             raise ValueError('Several Word locations match the same change. Check the report layout before updating.')
@@ -291,7 +293,8 @@ class WorkingReportPreparation:
                 source.write_bytes(service.assets.read(project_id, inputs.source))
             target = stage / 'preview.docx'
             self.prepare_word(source, template, target, inputs.information.report_for_preparation(request.mode),
-                              request.mode, selected, inputs.baseline, approver=inputs.information.approver)
+                              request.mode, selected, inputs.baseline, approver=inputs.information.approver,
+                              prepared_title=inputs.information.prepared_title)
             content = target.read_bytes()
         current = self._inputs(project_id, request)
         if current.identity != inputs.identity:
@@ -357,7 +360,7 @@ class WorkingReportPreparation:
         def generate(path, target):
             result = self.prepare_word(path, template, target, info.report_for_preparation(request.mode),
                                        request.mode, selected, inputs.baseline,
-                                       approver=info.approver)
+                                       approver=info.approver, prepared_title=info.prepared_title)
             sync['baseline'] = result['baseline']
             evidence['matrix_invalidated_steps'] = result['matrix_invalidated_steps']
             sync['warnings'] = list(dict.fromkeys([*info.warnings, *result['warnings']]))
