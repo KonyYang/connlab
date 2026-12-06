@@ -196,9 +196,28 @@
 .report-header-identity label > span { font-size:.9rem; font-weight:600; }
 .report-header-identity textarea { min-height:4.2em; overflow-wrap:anywhere; }
 .report-header-grid:has(input[type=date]) { grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); }
-.report-header-people-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-@media (max-width:540px) {
-  .report-header-people-grid { grid-template-columns:minmax(0,1fr); }
+.report-header-people-grid {
+  --role-label-width: min(7.5rem, 48%);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.report-word-chapter .report-header-people-grid > .report-header-field,
+.report-word-chapter .report-header-people-grid > .report-header-field > label {
+  display: grid;
+  grid-template-columns: var(--role-label-width) minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: start;
+}
+.report-header-people-grid > .report-header-field > label { grid-column: 1 / -1; }
+.report-header-people-grid > .report-header-field > input { grid-column: 2; }
+.report-header-people-grid .report-header-field > span,
+.report-header-people-grid .report-header-field > label > span {
+  padding-block-start: 7px;
+  font-size: .9rem;
+  font-weight: 600;
+}
+@container report-header (min-width: 32rem) {
+  .report-header-people-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .report-header-grid.report-header-testing-grid:has(.report-header-periods) {
   grid-template-columns:repeat(2,minmax(0,1fr));
