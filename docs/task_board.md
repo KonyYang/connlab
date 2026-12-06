@@ -1160,11 +1160,11 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
-      "integrated_head": "b1c2e0fa64e08aa3101e768ecaaa05d5c6c1b1be",
+      "integrated_head": "056b6064234a8eb7264b58455516dc1bf477dc9f",
       "task": {
         "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
         "summary": "Edit report header by authority, actual dates and laboratory roles",
@@ -1195,7 +1195,7 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T06:30:28.495784Z",
+        "updated_at": "2026-12-06T06:53:16.087984Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1205,7 +1205,86 @@
           "summary": "User requested direct and report-only edits for Title and Requestor and a compact header",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
+          "subject": "7f2df6277d9e07594ed9f6b226955ef50a658290",
+          "summary": "Edit Title and Requestor in the Word report header, preserve saved Word values after Basic Information changes, and keep continuation report numbers read-only in the workbench.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/consistency.py",
+            "backend/application/report_authoring/header.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/infrastructure/office/report_authoring/project_word.py",
+            "backend/infrastructure/office/report_authoring/project_word_fields.py",
+            "backend/infrastructure/office/report_authoring/word_headers.py",
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/api/reportChapters.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportStart.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/report-workspace/wordHeaderValues.ts",
+            "tests/integration/test_report_chapter_edit.py",
+            "tests/integration/test_report_first_entry.py",
+            "tests/unit/report_authoring/test_project_word.py",
+            "tests/unit/report_authoring/test_word_headers.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Final frontend 328 tests in 29 files passed. TypeScript and Vite build passed."
+            },
+            {
+              "status": "passed",
+              "evidence": "Final affected Python rerun passed 28 with no skips, including chapter and consistency APIs, Word headers and focused first entry. The earlier broad run on 12a9fe3a passed 328, skipped two optional fixtures and found one legacy alias failure. The final fix and rerun cover that failure. Unaffected suites were not repeated."
+            },
+            {
+              "status": "passed",
+              "evidence": "Chrome and DOCX checks covered widths 721 and 390, editable Title and Requestor, preservation of report body, personnel, dates and filename, Basic Information reconfirmation, new draft from Purpose and external changes blocking writes. Independent evidence tmp/uv26-editable/tmphs10sxcz/acceptance.json. Final rerun tmp/uv26-editable/tmprya1tb64/acceptance.json."
+            },
+            {
+              "status": "passed",
+              "evidence": "git diff --check passed for all 22 changed paths."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent init_plan completed the revision plan."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "header_backend, init_ui and parent implemented editable report header fields, corrected retained non-live API compatibility and added regressions."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent live_review passed the final exact subject including the compatibility increment."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent browserqa passed Chrome and DOCX checks on 12a9fe3a. Parent reran Chrome and affected automated tests on the final subject."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent preflight verified clean primary and registered trees, 22 in-scope paths, matching candidate and board-only primary changes since b947fd1e. Writer verifies the actual merge."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "7f2df6277d9e07594ed9f6b226955ef50a658290",
+            "primary_before": "00d2fd484d27ac640b5f62f1353e95aa2524e692",
+            "integrated_head": "056b6064234a8eb7264b58455516dc1bf477dc9f",
+            "recovered": false
+          }
+        }
       }
     }
   }
