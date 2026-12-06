@@ -1158,6 +1158,7 @@
           "backend/application/report_authoring/first_report.py",
           "docs/architecture/ConnLab_Live_Report.md",
           "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+          "frontend/src/features/report-workspace/ReportDialog.tsx",
           "frontend/src/features/report-workspace/ReportStart.tsx",
           "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
           "frontend/src/features/report-workspace/ReportWorkspace.tsx",
@@ -1169,7 +1170,7 @@
         ],
         "activation_head": "0986e7900a0e0d81d6e4ee2d19b6fc1939cfde06",
         "started_at": "2026-12-03T11:07:55.945147Z",
-        "updated_at": "2026-12-06T00:44:56.106970Z",
+        "updated_at": "2026-12-06T00:48:30.986700Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
