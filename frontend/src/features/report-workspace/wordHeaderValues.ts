@@ -15,7 +15,7 @@ export function headerTextPlan(header:HeaderSources,blocks:ChapterBlock[],edits:
   });
   const unavailable=Object.values(edits).filter(edit=>{
     const field=fields.find(item=>item.id===edit.id);
-    if (!field?.editable || field.linked_field_id) return true;
+    if (!field?.editable || field.linked_field_id || field.report_number_alias) return true;
     return isProjectField(field.field_key) && !inputs.some(input=>input.target===field);
   });
   return {inputs,unavailable,blocked:unavailable.length>0 || inputs.some(input=>input.invalid)};

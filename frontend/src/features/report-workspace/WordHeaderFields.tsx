@@ -26,7 +26,7 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
     const key=field.field_key;
     const projectField=header && isProjectField(key);
     const label=header && Object.hasOwn(labels,key)?labels[key]:field.label;
-    if (!field.editable || projectField) {
+    if (!field.editable || field.report_number_alias || projectField) {
       const linked=field.linked_field_id && edits[field.linked_field_id]?.text;
       const displayed=header ? header.word_values?.[field.id] ?? field.text :
         linked!==undefined && field.linked_prefix!==undefined && field.linked_suffix!==undefined

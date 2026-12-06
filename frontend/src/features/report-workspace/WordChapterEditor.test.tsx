@@ -93,6 +93,16 @@ function renderHeader(chapter:api.ReportChapter,disabled=false) {
   return {changed,dirty};
 }
 
+it('displays a continuation report number read-only even when the legacy outline marks it editable',()=>{
+  const chapter=sourcedHeader();
+  chapter.blocks.push({id:'alias',kind:'paragraph',editable:true,field_key:'header_text',label:'Report no.',
+    header_area:'continuation',header_variant:'Legacy page',text:'DL-2026-09-002A Rev.B | Page 2',report_number_alias:true});
+  renderHeader(chapter);
+  fireEvent.click(screen.getByText('Continuation headers'));
+  expect(screen.getByText('DL-2026-09-002A Rev.B | Page 2')).toBeTruthy();
+  expect(screen.queryByDisplayValue('DL-2026-09-002A Rev.B | Page 2')).toBeNull();
+});
+
 it('edits Title and Requestor from Word independently of Basic Information and preserves long text on return',async()=>{
   const chapter=sourcedHeader();
   chapter.header!.pending=false;

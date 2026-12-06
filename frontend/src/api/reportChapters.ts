@@ -8,6 +8,7 @@ type ParagraphBlock = { id: string; kind: 'paragraph'; text: string; editable: b
 export type ReportHeaderField = ParagraphBlock & {
   label: string; header_area: 'first' | 'continuation'; header_variant: string; field_key: string;
   linked_field_id?: string; linked_prefix?: string; linked_suffix?: string;
+  report_number_alias?:boolean;
 };
 export type ChapterBlock = ParagraphBlock | ReportHeaderField |
   { id: string; editable: boolean; kind: 'table'; rows: string[][]; layout: CellLayout[][]; editable_cells: boolean[][] };
