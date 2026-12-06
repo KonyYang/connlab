@@ -1160,11 +1160,11 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
-      "integrated_head": "ee4f76ad02b0aa6f14cdd269b7157a857ff0383b",
+      "integrated_head": "190e50c8ffde687d584a3253dfa80123cd7f0efa",
       "task": {
         "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
         "summary": "Edit report header by authority, actual dates and laboratory roles",
@@ -1181,7 +1181,7 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T13:59:44.219213Z",
+        "updated_at": "2026-12-06T14:00:26.430423Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1191,7 +1191,67 @@
           "summary": "用户明确要求直接删除续页页眉旧行，并沿用首页编号同步处理",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
+          "subject": "14328af5c723667ad56ea4bd9d6edea238b300bc",
+          "summary": "Remove the continuation header row from the report form, protect cached edits from hidden saves and preserve linked Word numbering.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
+            "frontend/src/features/report-workspace/wordHeaderValues.ts"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Final frontend 36 tests including cached continuation edit recovery and the production build passed."
+            },
+            {
+              "status": "passed",
+              "evidence": "15 relevant Python tests passed on unchanged backend and Word code, including linked continuation numbers, formatting, body preservation and unrelated numbering safeguards."
+            },
+            {
+              "status": "passed",
+              "evidence": "Chrome at 721 px for new and existing reports verified that the continuation entry and text were removed without overflow or browser errors. Evidence in tmp/uv26-editable/tmp6lwmgg38."
+            },
+            {
+              "status": "passed",
+              "evidence": "git diff --check passed for the three registered paths."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "The existing independent header plan applies with the user request to remove the continuation row from the form while preserving Word behavior."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Parent removed the continuation row and routed cached edits for hidden continuation text through unavailable-edit recovery."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent static review passed the exact final revision after the hidden cached edit risk was addressed."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent browserqa confirmed the row is absent in screenshots and accessibility trees for new and existing reports. Source hashes remained unchanged. Parent completed automated tests and Chrome checks."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent preflight verified clean primary and registered trees, all three amended paths matching the exact candidate, and board-only primary changes since 4a41e110. Writer verifies the actual merge."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "14328af5c723667ad56ea4bd9d6edea238b300bc",
+            "primary_before": "901c5de6155fc1040f3810eccca3e0fdab226fa0",
+            "integrated_head": "190e50c8ffde687d584a3253dfa80123cd7f0efa",
+            "recovered": false
+          }
+        }
       }
     }
   }
