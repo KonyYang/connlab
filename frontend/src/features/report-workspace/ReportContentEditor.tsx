@@ -131,6 +131,10 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const interruptedSave = !!state.delivery && state.delivery.status !== 'completed';
   const [customer, setCustomer] = useState(interruptedSave);
   const [checkingChapters, setCheckingChapters] = useState(false);
+  const releaseReviewStart = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (customer) releaseReviewStart.current?.focus();
+  }, [customer]);
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (showHeader && customer) { setCustomer(false); return; }
@@ -256,6 +260,8 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const chapterTitle = chapter && chapterLabel(chapter.title).label;
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
   const hasCustomerCopy = !!currentCustomerCopy(state);
+  const releaseBlocked = disabled || dirty || !!stale || !!toolEdited;
+  const emphasizeRelease = !releaseBlocked && !interruptedSave;
   const reviewDelivery = () => {
     if (!leaveTool()) return;
     setCheckingChapters(false);
@@ -277,17 +283,6 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           <span style={{fontSize:'14px'}}>{reportFileName}</span>
         </div>
       </div>
-      {!preparing && <CustomerReportDownload key={output.output_id} live={state.live} primary={!hasCustomerCopy}
-        disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
-        onReviewInProject={customer ? undefined : reviewDelivery}
-        source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,
-          output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
-            r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
-        renderActions={(generate) => <div className="report-editor-file-actions">
-          {generate}
-          <button type="button" className={hasCustomerCopy ? 'ui-primary-action' : 'ui-secondary-action'}
-            disabled={disabled || dirty} onClick={reviewDelivery}>Review for release…</button>
-        </div>}/> }
     </header>
     {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Export them before continuing. Local photo files must be reselected.
       <button onClick={()=>exportChanges(stale)}>Export earlier edits</button>
@@ -307,7 +302,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     </div>
     {checkingChapters && !customer && !preparing && !interruptedSave && <ReportDelivery {...toolProps}
       chapterLinks={chapterLinks} onOpenSection={choose} consistencyOnly />}
-    {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => {if (leaveTool()) setCustomer(false);}}>Back to report content</button>
+    {customer ? <div className="report-editor-detail"><button ref={releaseReviewStart} type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => {if (leaveTool()) setCustomer(false);}}>Back to report content</button>
       <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={choose} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
       : <div className="report-editor-columns">
@@ -342,14 +337,30 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           </>}
         </section>
       </div>}
-    {!customer && (preparing || chapter) && <footer className="report-save-bar">
-      <span className={preparing || !dirty?'report-wide-only':undefined}>{dirty ? 'Unsaved changes' : creating ? 'Create the Word file in the project folder.' : ''}</span>
-      {preparing && dirty && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}
-      {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady}
-        onClick={event=>void prepare('preview',event.currentTarget)}>Preview</button>}
-      <button type="button" className="ui-primary-action" disabled={disabled || !!stale || (preparing ? !!toolEdited || !chapterReady || !canWriteDraft : !dirty)}
-        aria-label={creating ? 'Create report' : 'Save report'}
-        onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</button>
-    </footer>}
+    <footer className="report-save-bar" hidden={customer}>
+      {!preparing && <CustomerReportDownload key={output.output_id} live={state.live} primary={emphasizeRelease && !hasCustomerCopy}
+        disabled={releaseBlocked || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
+        onReviewInProject={reviewDelivery}
+        source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,
+          output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
+            r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
+        renderActions={generate => <div className="report-release-actions">
+          {generate}
+          <button type="button" className={emphasizeRelease && hasCustomerCopy ? 'ui-primary-action' : 'ui-secondary-action'}
+            disabled={releaseBlocked} onClick={reviewDelivery}>Review for release…</button>
+        </div>}/>}
+      {dirty && <span role="status">{preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
+      {!dirty && creating && <span className="report-wide-only">Create the Word file in the project folder.</span>}
+      {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
+      {(preparing || chapter) && <div className="report-save-controls">
+        {preparing && dirty && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}
+        {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady}
+          onClick={event=>void prepare('preview',event.currentTarget)}>Preview</button>}
+        <button type="button" className={preparing || dirty ? 'ui-primary-action' : 'ui-secondary-action'}
+          disabled={disabled || !!stale || (preparing ? !!toolEdited || !chapterReady || !canWriteDraft : !dirty)}
+          aria-label={creating ? 'Create report' : 'Save report'}
+          onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</button>
+      </div>}
+    </footer>
   </section>;
 }
