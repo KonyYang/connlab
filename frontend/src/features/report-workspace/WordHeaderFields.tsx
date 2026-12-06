@@ -12,7 +12,7 @@ type Props = {
   discardUnavailable:()=>void;
 };
 
-const people=['tested_by','prepared_by','prepared_title','approved_by','approved_title'];
+const people=['prepared_by','prepared_title','approved_by','approved_title'];
 const dates=['dates_tested','report_date'];
 const labels:Record<string,string>={prepared_by:'Prepared by',approved_by:'Approved by',approved_title:'Approved by title',...projectLabels};
 
@@ -46,7 +46,7 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
     </label>;
   }
 
-  function variants(rows:ReportHeaderField[],alwaysLabel=false) {
+  function variants(rows:ReportHeaderField[],alwaysLabel=false,gridClass='') {
     const groups=new Map<string,ReportHeaderField[]>();
     for (const field of rows) {
       if (!groups.has(field.header_variant)) groups.set(field.header_variant,[]);
@@ -54,7 +54,7 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
     }
     return Array.from(groups,([variant,items])=><div key={variant} className="report-header-variant">
       {variant && (alwaysLabel || groups.size>1) && <h4>{variant}</h4>}
-      <div className="report-header-grid">{items.map(fieldControl)}</div>
+      <div className={`report-header-grid ${gridClass}`}>{items.map(fieldControl)}</div>
     </div>);
   }
 
@@ -66,8 +66,9 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
   </div>;
 
   const dateFields=first.filter(field=>dates.includes(field.field_key)).sort((a,b)=>dates.indexOf(a.field_key)-dates.indexOf(b.field_key));
+  const testFields=[...dateFields,...first.filter(field=>field.field_key==='tested_by')];
   const team=first.filter(field=>people.includes(field.field_key)).sort((a,b)=>people.indexOf(a.field_key)-people.indexOf(b.field_key));
-  const extra=first.filter(field=>!isProjectField(field.field_key) && !dateFields.includes(field) && !team.includes(field));
+  const extra=first.filter(field=>!isProjectField(field.field_key) && !testFields.includes(field) && !team.includes(field));
   const schedule=header.schedule;
   // A shared schedule cannot decide between covers or replace annotated Word periods.
   const scheduleFields=dateFields.filter(field=>{
@@ -112,18 +113,18 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
         <button type="button" className="ui-secondary-action" onClick={discardUnavailable}>Discard unavailable edits</button>
       </div>}
     </section>
-    {!!dateFields.length && <section aria-label="Dates">
-      <div className="report-header-heading"><h3>Dates</h3>
+    {!!testFields.length && <section aria-label={dateFields.length?'Dates':'Testers'}>
+      {!!dateFields.length && <div className="report-header-heading"><h3>Dates</h3>
         {canUseSchedule && <button type="button" className="report-editor-link" onClick={useSchedule}
           title={scheduleFields.map(field=>field.field_key==='report_date'?wordDate(schedule.report_date):wordRange(schedule.start,schedule.end)).join(' · ')}>Use Schedule dates</button>}
-      </div>
+      </div>}
       {canUseSchedule && scheduleFields.length<dateFields.length &&
         <small>Schedule applies only to {scheduleFields[0].field_key==='report_date'?'the report date':'the test period'}.</small>}
-      {variants(dateFields)}
+      {variants(testFields,false,'report-header-testing-grid')}
       {feedback?.error && <p role="alert">{feedback.error}</p>}
       {feedback?.warning && <p role="status">{feedback.warning}</p>}
     </section>}
-    {!!team.length && <section aria-label="People">{variants(team)}</section>}
+    {!!team.length && <section aria-label="People">{variants(team,false,'report-header-people-grid')}</section>}
     {!!extra.length && <details><summary>Other header fields</summary>{variants(extra,true)}</details>}
     {!!continuation.length && <details><summary>Continuation headers</summary>{variants(continuation,true)}</details>}
   </div>;

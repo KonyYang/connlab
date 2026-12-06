@@ -189,7 +189,7 @@
 .report-header-field textarea { field-sizing: content; min-height: 36px; }
 .report-header-field p { margin: 5px 0 0; white-space: pre-wrap; }
 .report-header-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; }
-.report-header-compact { gap: 12px; }
+.report-header-compact { gap: 12px; container: report-header / inline-size; }
 .report-header-compact section + section { padding-top: 12px; }
 .report-header-compact .report-header-heading { align-items:center; }
 .report-header-compact .report-header-heading h3 { margin:0; }
@@ -199,12 +199,25 @@
 .report-header-identity > :last-child { flex:1 1 13rem; }
 .report-header-identity label > span { font-size:.9rem; font-weight:600; }
 .report-header-identity textarea { min-height:4.2em; overflow-wrap:anywhere; }
-.report-header-grid:has(.report-header-testers) { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .report-header-grid:has(input[type=date]) { grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); }
+.report-header-people-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 @media (max-width:540px) {
-  .report-header-grid:has(.report-header-testers) { grid-template-columns:minmax(0,1fr); }
+  .report-header-people-grid { grid-template-columns:minmax(0,1fr); }
 }
-.report-header-testers { display:grid; grid-column:1/-1; gap:6px; font-size:.9rem; }
+.report-header-testers { display:grid; grid-column:1/-1; gap:5px; font-size:.9rem; }
+.report-header-testing-grid .report-header-heading { column-gap:6px; }
+@container report-header (min-width: 34rem) {
+  .report-header-testing-grid:has(> label:first-child + label + label + .report-header-testers:last-child) {
+    grid-template-columns:repeat(3,minmax(0,8.25rem)) minmax(0,1fr);
+    align-items:start;
+    column-gap:8px;
+  }
+  .report-header-testing-grid > label:first-child + label + label + .report-header-testers:last-child { grid-column:auto; }
+  .report-header-testing-grid > label > input[type=date] { padding-inline:7px; }
+  .report-header-testing-grid > label > span,
+  .report-header-testing-grid .report-header-testers > .report-header-heading { line-height:24px; }
+  .report-header-testing-grid .report-header-testers > .report-header-heading > button { padding:0; min-height:24px; }
+}
 .report-header-tester-row { display:flex; align-items:center; gap:6px; }
 .report-header-testers input { flex:1; }
 .report-header-testers .report-header-remove { display:grid; place-items:center; flex:0 0 30px; min-height:30px; padding:0; }
