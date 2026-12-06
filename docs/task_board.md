@@ -1160,7 +1160,7 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
@@ -1203,99 +1203,17 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T13:36:50.684828Z",
+        "updated_at": "2026-12-06T13:56:47.563211Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
           "stage": "revision",
           "status": "running",
-          "summary": "用户指定附图中的两个完整职务，并要求在 Project Leader 设置中保存报告默认值",
+          "summary": "用户明确要求直接删除续页页眉旧行，并沿用首页编号同步处理",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
-          "subject": "4a41e11071d8086f19c8ea085d72a7812712744b",
-          "summary": "Configure the Project Leader job title and suggest it for an empty report preparer title while preserving existing Word values and untouched profile settings.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/routes_local_identity.py",
-            "backend/application/local_identity_service.py",
-            "backend/application/report_authoring/header.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/domain/local_identity.py",
-            "backend/infrastructure/office/report_authoring/project_word.py",
-            "backend/infrastructure/office/report_authoring/project_word_fields.py",
-            "backend/infrastructure/storage/local_identity_store.py",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "docs/local_identity.md",
-            "frontend/src/api/localIdentity.test.ts",
-            "frontend/src/api/localIdentity.ts",
-            "frontend/src/currentUser.ts",
-            "frontend/src/features/local-identity/AccountDialog.test.tsx",
-            "frontend/src/features/local-identity/AccountDialog.tsx",
-            "frontend/src/features/local-identity/localIdentity.css",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/WordHeaderControls.tsx",
-            "frontend/src/features/report-workspace/reportContentEditor.css",
-            "tests/integration/test_local_identity_api.py",
-            "tests/integration/test_report_chapter_edit.py",
-            "tests/integration/test_report_first_entry.py",
-            "tests/unit/test_local_identity_store.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Final Python validation passed 121 tests with one Starlette dependency deprecation warning. Registered checkout tmp/project-leader-report-title-pytest.log."
-            },
-            {
-              "status": "passed",
-              "evidence": "Final frontend 57 tests and production build passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Isolated Chrome and independent visual checks verified Lab Test Engineer and Lab Test Technician, profile setting changes, blank report defaults, explicit save, new draft initialization and preservation of filled Word titles. Labels wrapped at 721 px without clipping. Evidence in tmp/uv26-editable/tmpd88yf9gj."
-            },
-            {
-              "status": "passed",
-              "evidence": "git diff --check passed for the 25 registered paths."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "The existing header plan applies with the user-requested expansion to the Project Leader job title setting and report integration."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Parent implemented profile title settings, store compatibility, report defaults and regression coverage. The final revision protects database ownership and preserves an unseen setting on name-only edits."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent live_review passed the exact final revision after both ownership and untouched-title issues were addressed."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent browserqa confirmed the two title choices, profile saves, blank-title suggestions, persistence of filled Word values and readable wrapping. Parent completed automated tests and isolated Chrome checks."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified clean primary and registered trees, all 25 amended paths matching the exact candidate, and board-only primary changes since 628c22d5. Writer verifies the actual merge."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "4a41e11071d8086f19c8ea085d72a7812712744b",
-            "primary_before": "ea7b2be59c6eacc961b543586ff6537260bc7d38",
-            "integrated_head": "ee4f76ad02b0aa6f14cdd269b7157a857ff0383b",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
