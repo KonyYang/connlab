@@ -16,6 +16,7 @@ export type HeaderSources = {
   project:{report_number:string;title:string;requestor:string};
   schedule:{start:string;end:string;report_date:string}|null;
   word_values?:Record<string,string>;
+  editable_word_fields?:Partial<Record<'title'|'requestor',string>>;
   leader:string; approver:{name:string;title:string}; needs_word_review?:string[];
 };
 export type ReportChapter = { header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;

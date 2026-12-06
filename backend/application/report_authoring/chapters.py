@@ -192,6 +192,9 @@ def directory(service, project_id, output_id, revision):
     for chapter in chapters:
         if chapter['number'] == 0 and service.read_information:
             chapter['header'] = header_view(service.read_information(project_id, context), chapter)
+            for field in chapter['blocks']:
+                if field.get('report_number_alias'):
+                    field['editable'] = False
         if chapter['number'] == 2:
             chapter['review'] = conclusion_status(service, state, context, output, chapter)
         if chapter['number'] == 1:

@@ -194,22 +194,15 @@
 .report-header-compact .report-header-heading { align-items:center; }
 .report-header-compact .report-header-heading h3 { margin:0; }
 .report-header-compact section[aria-label="Dates"] > .report-header-heading { margin-bottom:6px; }
-.report-header-project-actions { display:flex; align-items:center; flex-wrap:wrap; gap:2px 12px; }
-.report-editor-detail .report-header-disclosure { margin:0; }
-.report-header-project-actions .report-editor-link, .report-header-disclosure > summary { display:inline-flex; align-items:center; gap:4px; min-height:28px; }
-.report-header-disclosure > summary { list-style:none; }
-.report-header-disclosure > summary::-webkit-details-marker { display:none; }
-.report-header-disclosure:not([open]) svg { rotate:-90deg; }
-.report-header-unconfirmed { color:var(--color-text-muted, #57687d); font-size:.85rem; }
-.report-header-project-values { margin:8px 0 0; }
-.report-header-project-values dt { font-size:.9rem; font-weight:600; }
-.report-header-project-values dd { margin:2px 0 0; white-space:pre-wrap; }
-.report-header-word-value { color:var(--color-text-muted, #57687d); font-size:.85rem; }
-.report-header-title { grid-row:2; grid-column:1/-1; }
-.report-header-grid:has(.report-header-testers,.report-header-title) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.report-header-identity { display:flex; flex-wrap:wrap; gap:10px 16px; }
+.report-header-identity > :first-child { flex:2 1 20rem; }
+.report-header-identity > :last-child { flex:1 1 13rem; }
+.report-header-identity label > span { font-size:.9rem; font-weight:600; }
+.report-header-identity textarea { min-height:4.2em; overflow-wrap:anywhere; }
+.report-header-grid:has(.report-header-testers) { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .report-header-grid:has(input[type=date]) { grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); }
 @media (max-width:540px) {
-  .report-header-grid:has(.report-header-testers,.report-header-title) { grid-template-columns:minmax(0,1fr); }
+  .report-header-grid:has(.report-header-testers) { grid-template-columns:minmax(0,1fr); }
 }
 .report-header-testers { display:grid; grid-column:1/-1; gap:6px; font-size:.9rem; }
 .report-header-tester-row { display:flex; align-items:center; gap:6px; }

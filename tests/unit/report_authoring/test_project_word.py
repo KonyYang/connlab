@@ -118,7 +118,7 @@ def test_method_change_retires_only_affected_force_links_in_saved_package(tmp_pa
     assert json.loads(saved.get(qn('w:val'))) == {retained: 'keep'}
 
 
-def test_early_copy_picks_up_new_authority_but_leaves_manual_fields_for_review(tmp_path):
+def test_early_copy_updates_project_chapters_and_keeps_word_owned_header_text(tmp_path):
     template = _build_template(tmp_path / 'template.docx', split_first_page_header_placeholders=True)
     original = template.read_bytes()
     early = replace(_report(), groups=(), sample_rows=(), product_name='', applicable_specification='',
@@ -134,12 +134,13 @@ def test_early_copy_picks_up_new_authority_but_leaves_manual_fields_for_review(t
     assert header.cell(0, 0).text == early.report_number
     assert first.exists()
     header.cell(1, 0).text = 'My manual requestor'
+    header.cell(1, 1).text = 'My manual title'
     doc.add_paragraph('Manual appendix preserved')
     doc.save(first)
     updated = replace(_report(), groups=(), purpose_text=early.purpose_text)
     preview = prepare_word(first, template, None, updated, 'update', None, created['baseline'])
-    manual = next(item for item in preview['changes'] if item['current'] == 'My manual requestor')
-    assert not manual['default'] and manual['proposed'] == updated.requestor
+    assert not any(change['current'] in ('My manual requestor', 'My manual title')
+                   for change in preview['changes'])
     out = tmp_path / 'updated.docx'
     apply(first, template, out, updated, 'update', created['baseline'])
     doc = Document(out)
@@ -147,7 +148,9 @@ def test_early_copy_picks_up_new_authority_but_leaves_manual_fields_for_review(t
     assert 'Evaluate Coolpower HDF to GS-12-2113 Rev.7.' in text
     assert 'May 20, 2026' in text and 'Manual appendix preserved' in text
     assert doc.tables[0].cell(2, 1).text == 'PN-SOCKET'
-    assert doc.sections[0].first_page_header.tables[0].cell(1, 0).text == 'My manual requestor'
+    header = doc.sections[0].first_page_header.tables[0]
+    assert header.cell(1, 0).text == 'My manual requestor'
+    assert header.cell(1, 1).text == 'My manual title'
 
 
 def test_multiline_revision_header_does_not_copy_a_template_release(tmp_path):
@@ -226,7 +229,7 @@ def test_historical_layout_and_reviewed_wording_never_copy_old_evidence_parts(tm
         assert b'OLD-' not in b''.join(archive.read(name) for name in archive.namelist() if name.endswith('.xml'))
 
 
-def test_existing_form_updates_only_chosen_project_fields_without_replacing_actuals(tmp_path):
+def test_existing_form_updates_registration_without_replacing_word_owned_header_fields(tmp_path):
     from tests.unit.report_authoring.test_word_headers import sample
     from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
 
@@ -242,8 +245,7 @@ def test_existing_form_updates_only_chosen_project_fields_without_replacing_actu
     report = replace(_report(), groups=(), prepared_by='New engineer')
     preview = prepare_word(source, None, None, report, 'update', None, {})
     assert not any(c['proposed'] == 'New engineer' for c in preview['changes'])
-    unconfirmed = prepare_word(source, None, None, report, 'update', None, {}, header_basic_confirmed=False)
-    assert all(c['id'].endswith('.report_number') for c in unconfirmed['changes'] if c['id'].startswith('header.'))
+    assert all(c['id'].endswith('.report_number') for c in preview['changes'] if c['id'].startswith('header.'))
     wanted = [c for c in preview['changes'] if c['proposed'] in (report.report_number, 'May 20, 2026')]
     assert len(wanted) == 2
     assert all(not c['default'] for c in wanted)
@@ -253,6 +255,8 @@ def test_existing_form_updates_only_chosen_project_fields_without_replacing_actu
     headers = WordHeaders().inspect(target)['blocks']
     assert any(c['field_key'] == 'prepared_by' and c['text'] == 'Engineer' for c in headers)
     assert any(c['field_key'] == 'report_date' and c['text'] == '01/Dec/2026' for c in headers)
+    assert any(c['field_key'] == 'title' and c['text'] == 'Qualification' for c in headers)
+    assert any(c['field_key'] == 'requestor' and c['text'] == 'Requester' for c in headers)
     assert sum(report.report_number in c['text'] for c in headers) == 3
     assert any(c['text'] == 'Manager' for c in headers)
     assert 'May 20, 2026' in Document(target).paragraphs[-1].text

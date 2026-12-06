@@ -1,8 +1,25 @@
-import type {ChapterBlock,ChapterEdit,ReportHeaderField} from '../../api/reportChapters';
+import type {ChapterBlock,ChapterEdit,HeaderSources,ReportHeaderField} from '../../api/reportChapters';
 
 export const projectLabels={report_number:'Report no.',title:'Title',requestor:'Requestor'};
-export const projectKeys=Object.keys(projectLabels) as (keyof typeof projectLabels)[];
 export const isProjectField=(key:string):key is keyof typeof projectLabels=>Object.hasOwn(projectLabels,key);
+
+// Only the server can identify a safe Word paragraph. Never guess from a label or Basic Information.
+export function headerTextPlan(header:HeaderSources,blocks:ChapterBlock[],edits:Record<string,ChapterEdit>) {
+  const fields=blocks.filter(isHeaderField);
+  const inputs=(['title','requestor'] as const).map(key=>{
+    const rows=fields.filter(field=>field.header_area==='first' && field.field_key===key);
+    const field=rows.length===1 ? rows[0] : undefined;
+    const target=field?.editable && !field.linked_field_id && header.editable_word_fields?.[key]===field.id ? field : undefined;
+    const invalid=!!target && /[\r\n\t]/.test(edits[target.id]?.text ?? '');
+    return {key,rows,target,invalid};
+  });
+  const unavailable=Object.values(edits).filter(edit=>{
+    const field=fields.find(item=>item.id===edit.id);
+    if (!field?.editable || field.linked_field_id) return true;
+    return isProjectField(field.field_key) && !inputs.some(input=>input.target===field);
+  });
+  return {inputs,unavailable,blocked:unavailable.length>0 || inputs.some(input=>input.invalid)};
+}
 
 const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 const pending='[To be confirmed]';

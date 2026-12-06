@@ -34,6 +34,8 @@ _LABELS = {
 _KINDS = {'first': 'First page', 'default': 'Default header', 'even': 'Even pages'}
 _NUMBER_PREFIX = re.compile(r'\breport\s*(?:no\.?|number|#)\s*[:：]?\s*$', re.I)
 _TEMPLATE_NUMBERS = ('WW-XXXX-YY-ZZZ', 'XX-YY-ZZZ')
+_NUMBER_ALIAS = re.compile(r'DL-\d{4}-\d{2}-\d{3}[A-Za-z0-9]*(?:\s+Rev(?:ision)?\.?\s*[\w.-]+)?|'
+                           + '|'.join(map(re.escape, _TEMPLATE_NUMBERS)), re.I)
 # A following revision or customer suffix is part of another identifier. Only
 # known page labels or separators may share the report-number text fragment.
 _PAGE_SUFFIX = re.compile(r'(?:\s*|\s*[|,;·]\s*(?:page\b.*)?|\s+(?:[-/]\s+)?page\b.*)', re.I | re.S)
@@ -200,6 +202,14 @@ def _number_occurrence(p, number):
     return matches[0] if len(matches) == 1 else None
 
 
+def _is_number_alias(text):
+    for match in _NUMBER_ALIAS.finditer(text):
+        before = text[:match.start()].strip()
+        if (not before or _NUMBER_PREFIX.fullmatch(before)) and _PAGE_SUFFIX.fullmatch(text[match.end():]):
+            return True
+    return False
+
+
 def replace_header_literal(match, value):
     """Replace one range of literal text across runs, leaving adjacent fields intact."""
     nodes, start, original = match
@@ -255,8 +265,13 @@ class _Headers:
 
     def add(self, part, p, key, label, area, variant):
         ident = 'h-'+sha256(f'{part}:{variant}:{key}:{len(self.blocks)}'.encode() + etree.tostring(p, method='c14n')).hexdigest()[:32]
-        self.blocks.append(_Block(part, p, key, dict(id=ident, kind='paragraph', text=_value(p),
-            editable=_editable(p), field_key=key, label=label, header_area=area, header_variant=variant)))
+        text = _value(p)
+        view = dict(id=ident, kind='paragraph', text=text, editable=_editable(p), field_key=key,
+                    label=label, header_area=area, header_variant=variant)
+        if key == 'header_text' and _is_number_alias(text):
+            # Template reconciliation can still fill the literal; the live editor locks it.
+            view.update(report_number_alias=True, label='Report no.')
+        self.blocks.append(_Block(part, p, key, view))
 
     def _link_numbers(self, usages):
         owners = {}

@@ -441,11 +441,11 @@ def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(l
     template.save(lab['template'])
     basic = lab['basic']
 
-    def confirm(version, requestor):
+    def confirm(version, requestor, leader='Project Leader'):
         with lab['factory']() as session:
             ProjectBasicInformationRepository(session).create_confirmed(replace(
                 basic, record_id=f'basic-{version}', version=version,
-                values={**basic.values, 'project_leader': 'Project Leader', 'requestor_email': requestor}))
+                values={**basic.values, 'project_leader': leader, 'requestor_email': requestor}))
             session.commit()
 
     confirm(2, 'owner@example.test')
@@ -467,16 +467,20 @@ def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(l
     assert fields['prepared_title']['text'] == '[To be confirmed]'
     assert fields['dates_tested']['text'] == '01/Jun/2026 to 10/Jun/2026'
     assert fields['report_date']['text'] == '12/Jun/2026'
+    assert fields['title']['text'] == 'Latest Connector Qualification Testing'
+    assert fields['requestor']['text'] == 'owner@example.test'
     request = {'expected_revision': state['revision'], 'chapter_id': chapter['id'],
         'header_source_sha256': chapter['header']['source_sha256'], 'edits': [
             {'id': fields['tested_by']['id'], 'text': 'Project Leader, Second Engineer'},
             {'id': fields['dates_tested']['id'], 'text': '02/Jun/2026 to 11/Jun/2026'},
             {'id': fields['report_date']['id'], 'text': '13/Jun/2026'},
+            {'id': fields['title']['id'], 'text': 'Title for current Word only'},
+            {'id': fields['requestor']['id'], 'text': ''},
         ]}
     persist = ReportAuthoringRepository.save_with_file
 
     def confirm_before_draft_commit(*args, **kwargs):
-        confirm(3, 'confirmed-owner@example.test')
+        confirm(3, 'confirmed-owner@example.test', leader='Updated Project Leader')
         return persist(*args, **kwargs)
 
     with monkeypatch.context() as patch:
@@ -490,12 +494,15 @@ def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(l
     state = sync(client)
     _, resumed = header(state)
     assert resumed['header']['schedule'] == chapter['header']['schedule']
+    assert resumed['header']['project']['requestor'] == 'confirmed-owner@example.test'
+    assert state['live']['file_name'] == 'DL-2026-05-001 Latest Connector Qualification Testing Report_Rev_A.docx'
     assert not list(folder.iterdir())
     state = ok(action(client, state, 'create', creation_review=state['live']['creation_review']))
     published = Document(folder / state['live']['file_name']).sections[0].first_page_header.tables[0]
     assert [published.cell(1, i).text for i in range(1, 4)] == [
         '13/Jun/2026', '02/Jun/2026 to 11/Jun/2026', 'Project Leader, Second Engineer']
-    assert published.cell(3, 0).text == 'confirmed-owner@example.test'
+    assert published.cell(3, 0).text == ''
+    assert published.cell(3, 1).text == 'Title for current Word only'
 
 
 def test_new_project_file_during_preparation_requires_explicit_choice(lab):

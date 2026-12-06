@@ -1,6 +1,6 @@
 import { isMethodTable, MethodTable, methodSources, type MethodCell } from './MethodTable';
 import {clearPending,exportChanges,keepPending,readPending} from './pendingChapter';
-import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { saveSampleChapter, type ReportAuthoringState, type SampleChapter, type SamplePhotoDraft } from '../../api/reportAuthoring';
 import { ApiRequestError } from '../../api/client';
 import { SampleChapterFields } from './SampleChapterFields';
@@ -10,11 +10,11 @@ import { ChapterPatterns } from './ChapterPatterns';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import { StepEvidenceDetail } from './StepReportEvidence';
 import { WordHeaderFields } from './WordHeaderFields';
-import {headerDateFeedback,isHeaderField,isProjectField} from './wordHeaderValues';
+import {headerDateFeedback,headerTextPlan} from './wordHeaderValues';
 import { UiIcon } from '../../components/common/UiIcon';
 
 export type ChapterHandle = {discardPending:()=>void;save:()=>Promise<ReportAuthoringState|undefined>};
-type Props = { projectInformationAction?:ReactNode; saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
+type Props = { saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean,retained?:boolean) => void;
   beginOperation?: () => (() => void) | null; refreshHeaderSources?: () => Promise<boolean> };
 const key = (step: ScopeStep) => JSON.stringify([step.group_id, step.row_id, step.step_token]);
@@ -27,7 +27,7 @@ function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boole
         line.map((value,j) => j === c ? e.target.value : value) : line))} />}</td>)}</tr>)}</tbody></table></div>;
 }
 
-function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, projectInformationAction, refreshHeaderSources }: Props) {
+function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, refreshHeaderSources }: Props) {
   const output = state.outputs.at(-1);
   const preparing = state.live?.status === 'preparing';
   const [restored] = useState(() => {
@@ -85,8 +85,17 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const header=isHeader?chapter.header:undefined;
   const [headerReset,setHeaderReset]=useState(0);
   const dateFeedback=header && headerDateFeedback(choices,edits);
-  const retainedProject=header ? choices.filter(isHeaderField).filter(field=>isProjectField(field.field_key) && edits[field.id]) : [];
-  const headerBlocked=!!dateFeedback?.error || retainedProject.length>0;
+  const textPlan=header && headerTextPlan(header,choices,edits);
+  const headerBlocked=!!dateFeedback?.error || !!textPlan?.blocked;
+  function discardUnavailable() {
+    if (!textPlan) return;
+    setEdits(previous=>{
+      const next={...previous};
+      for (const edit of textPlan.unavailable) delete next[edit.id];
+      return next;
+    });
+    setError('');
+  }
   const isSample = chapter.number === 3;
   const earlierCustomerCopy = isHeader && !!state.customer_outputs?.length &&
     !state.customer_outputs.some(copy => copy.parent_output_id === output?.output_id);
@@ -183,7 +192,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     {earlierCustomerCopy && <p role="status">The existing customer copy uses an earlier internal report. Generate a new customer copy to include the current header.</p>}
     <fieldset disabled={disabled || busy}>
       {isHeader ? <WordHeaderFields key={headerReset} blocks={choices} edits={edits} onEdit={edit} header={header}
-        feedback={dateFeedback} retainedProject={retainedProject} projectInformationAction={projectInformationAction}/> : isSample ?
+        feedback={dateFeedback} textPlan={textPlan} discardUnavailable={discardUnavailable}/> : isSample ?
         <SampleChapterFields projectId={projectId} outputId={output?.output_id ?? ''} chapter={chapter}
           sources={state.sources} edits={edits} edit={edit} photos={photos}
           changePhotos={next => { setPhotos(next); setNotice(''); setError(''); }}

@@ -19,7 +19,6 @@ import * as batch from '../../api/reportAuthoringBatch';
 import * as authoring from '../../api/reportAuthoring';
 import { ReportWorkspace } from './ReportWorkspace';
 import { officialCustomerForHeaderReview } from './reportWorkspaceModel';
-import { runtimeLocalStorage } from '../../runtimeEnvironment';
 import '../../api/runtime.testHelpers';
 
 vi.mock('../../api/client', async () => ({
@@ -177,6 +176,8 @@ it('confirms review when the project changed but Word values still match, then r
   vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,
     chapters:[{id:'header',number:0,title:'0. Header',blocks:[]}]});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  await screen.findByRole('region',{name:'0. Header'});
+  await openReportTool('Template information');
   await screen.findByText(/Project information may have changed/);
   fireEvent.click(screen.getByRole('button', {name:'Update project information…'}));
   const confirm = await screen.findByRole('button', {name:'Confirm review and keep Word values'});
@@ -952,9 +953,10 @@ it('keeps project comparison available when the project summary fails to load',a
   vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,
     chapters:[{id:'header',number:0,title:'0. Header',blocks:[]}]});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  const header=await screen.findByRole('region',{name:'0. Header'});
-  await within(header).findByRole('button',{name:'Retry project information'});
-  fireEvent.click(within(header).getByRole('button',{name:'Update project information…'}));
+  await screen.findByRole('region',{name:'0. Header'});
+  await openReportTool('Template information');
+  await screen.findByRole('button',{name:'Retry project information'});
+  fireEvent.click(screen.getByRole('button',{name:'Update project information…'}));
   expect(await screen.findByRole('dialog',{name:'Update project information'})).toBeTruthy();
 });
 
@@ -965,35 +967,35 @@ const changedHeader = {
     schedule:null,leader:'Lead',approver:{name:'Gentle Zeng',title:'Lab Manager'}},
 };
 
-it('returns from Basic Information to the refreshed header and only writes on Save report',async()=>{
-  const openBasic = vi.fn();
-  const headerReturned = vi.fn();
-  const outline = {output_id:'W1',revision:4,chapters:[changedHeader,
-    {id:'purpose',number:1,title:'1. Purpose',blocks:[]}]};
-  const previousHeader = {...changedHeader,header:{...changedHeader.header,pending:false,
-    project:{...changedHeader.header.project,title:'Previous project title'}}};
-  vi.mocked(getReportChapters).mockResolvedValueOnce({...outline,chapters:[previousHeader]}).mockResolvedValue(outline);
+it('edits the saved Word title and requestor together from the report save bar',async()=>{
+  const chapter: ReportChapter = {...changedHeader,
+    header:{...changedHeader.header,pending:false,editable_word_fields:{title:'title',requestor:'requestor'}},
+    blocks:[
+      {id:'title',kind:'paragraph',editable:true,field_key:'title',label:'Title',
+        header_area:'first',header_variant:'First page',text:'Title already saved in Word'},
+      {id:'requestor',kind:'paragraph',editable:true,field_key:'requestor',label:'Requestor',
+        header_area:'first',header_variant:'First page',text:'Original Word requestor'},
+    ]};
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters:[chapter]});
   vi.mocked(saveWordChapter).mockResolvedValue({...retained,revision:5,
     outputs:[{...retained.outputs[0],output_id:'W2'}]});
-  const workspace = render(<ReportWorkspace projectId="P1" onBack={vi.fn()} onOpenBasicInformation={openBasic}/>);
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} onOpenBasicInformation={vi.fn()}/>);
   const header = within(await screen.findByRole('region',{name:'0. Header'}));
-  fireEvent.click(header.getByText('Project details'));
-  expect(await header.findByText('Previous project title')).toBeTruthy();
-  fireEvent.click(header.getByRole('button',{name:'Basic Information'}));
-  expect(openBasic).toHaveBeenCalledOnce();
-  workspace.unmount();
-  // Start from a different remembered chapter and read the newly confirmed project source on return.
-  runtimeLocalStorage.setItem('report-section:P1:base','purpose');
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} returnToHeader onHeaderReturned={headerReturned}/>);
-  expect(await screen.findByText('Confirmed project title')).toBeTruthy();
-  expect(headerReturned).toHaveBeenCalledOnce();
+  const title = header.getByLabelText('Title');
+  const requestor = header.getByLabelText('Requestor');
+  expect(title).toHaveProperty('value','Title already saved in Word');
+  expect(requestor).toHaveProperty('value','Original Word requestor');
+  expect(header.queryByRole('button',{name:'Basic Information'})).toBeNull();
+  fireEvent.change(title,{target:{value:'Report-only title'}});
+  fireEvent.change(requestor,{target:{value:'Report-only requestor'}});
   expect(saveWordChapter).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
   await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith(
-    'P1','W1',4,'header',[],undefined,undefined,changedHeader.header.source_sha256));
+    'P1','W1',4,'header',[{id:'title',text:'Report-only title'},{id:'requestor',text:'Report-only requestor'}],
+    undefined,undefined,changedHeader.header.source_sha256));
 });
 
-it('includes refreshed header information in a draft preview from another chapter',async()=>{
+it('includes a pending report-number fill in a draft preview from another chapter',async()=>{
   const draft = preparingReport();
   const updated = {...draft,revision:5,outputs:[{...draft.outputs[0],output_id:'W2'}]};
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(draft);
@@ -1010,13 +1012,13 @@ it('includes refreshed header information in a draft preview from another chapte
   expect(saveWordChapter).toHaveBeenCalledWith('P1','W1',4,'header',[],undefined,undefined,changedHeader.header.source_sha256);
 });
 
-it('keeps typed testers when a newer Basic Information confirmation makes Save stale',async()=>{
+it('keeps typed testers when a Schedule change makes Save stale',async()=>{
   const initial: ReportChapter = {...changedHeader,blocks:[{
     id:'tested_by',kind:'paragraph',editable:true,field_key:'tested_by',label:'Tested by',
     header_area:'first',header_variant:'First page',text:'Original tester',
   }]};
   const header = {...changedHeader.header,source_sha256:'b'.repeat(64),
-    project:{...changedHeader.header.project,title:'New title from Basic Information'}};
+    schedule:{start:'2026-12-10',end:'2026-12-11',report_date:'2026-12-12'}};
   vi.mocked(getReportChapters).mockResolvedValueOnce({output_id:'W1',revision:4,chapters:[initial]})
     .mockResolvedValue({output_id:'W1',revision:4,chapters:[{...initial,header}]});
   vi.mocked(saveWordChapter).mockRejectedValueOnce(new api.ApiRequestError('Reload the header.',409,null))
@@ -1024,9 +1026,8 @@ it('keeps typed testers when a newer Basic Information confirmation makes Save s
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   fireEvent.change(await screen.findByLabelText('Tester 1'),{target:{value:'Added tester'}});
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
-  expect(await screen.findByText('New title from Basic Information')).toBeTruthy();
+  expect(await screen.findByText(/Your edits are still here/)).toBeTruthy();
   expect(screen.getByLabelText('Tester 1')).toHaveProperty('value','Added tester');
-  expect(screen.getByText(/Your edits are still here/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
   await waitFor(()=>expect(saveWordChapter).toHaveBeenLastCalledWith(
     'P1','W1',4,'header',[{id:'tested_by',text:'Added tester'}],undefined,undefined,header.source_sha256));
@@ -1114,6 +1115,25 @@ it.each([false,true])('emphasizes release review only with a matching customer c
   expect(document.activeElement).toBe(screen.getByRole('button',{name:'Back to report content'}));
   expect(screen.queryByRole('button',{name:'Review for release…'})).toBeNull();
   expect(screen.queryByRole('button',{name:'Save report'})).toBeNull();
+});
+
+it('opens the project information tool from a delivery blocker when the header is editable',async()=>{
+  const customer={...retained.outputs[0],output_id:'customer-1',file_name:'Customer.docx',
+    parent_output_id:'W1',status:'package_checked' as const,
+    audit:{passed:true,issues:[],sensitive_terms:[],forbidden_project_ids:[],reviewed_parts:{},disclosure_scope_confirmed:true}};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,customer_outputs:[customer]});
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,
+    chapters:[{...changedHeader,header:{...changedHeader.header,pending:false}}]});
+  const read=vi.spyOn(deliveryApi,'getReportDelivery').mockResolvedValue({can_save:false,preview_sha256:null,operation:null,
+    issues:[{code:'basic_information_pending',message:'Confirm Basic Information before delivery.'}]});
+  try {
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()} onOpenBasicInformation={vi.fn()}/>);
+    await screen.findByRole('region',{name:'0. Header'});
+    fireEvent.click(screen.getByRole('button',{name:'Review for release…'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Review project information'}));
+    expect(await screen.findByRole('button',{name:'Update project information…'})).toBeTruthy();
+    expect(screen.getByRole('button',{name:'Basic Information'})).toBeTruthy();
+  } finally { read.mockRestore(); }
 });
 
 it('opens chapter checks from More tools using only the current internal report',async ()=>{
