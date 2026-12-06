@@ -953,7 +953,7 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   const current=status==='current';
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(current?retained:preparingReport());
   purposeChapter('Current wording');
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  render(<StrictMode><ReportWorkspace projectId="P1" onBack={vi.fn()}/></StrictMode>);
   await screen.findByDisplayValue('Current wording');
   expect(screen.queryByLabelText('Report file actions')).toBeNull();
   expect(screen.getByLabelText('Project information and template').closest('details')?.open).toBe(false);
@@ -979,11 +979,17 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
     'Sources and decisions','Batch updates','Document review',
   ]);
   fireEvent.click(menu.getByRole('button',{name:'Version history'}));
-  fireEvent.click(await screen.findByRole('button',{name:'Close'}));
+  const history=await screen.findByRole('dialog',{name:'Version history'});
+  await new Promise(resolve=>window.setTimeout(resolve,0));
+  expect(history.contains(document.activeElement)).toBe(true);
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
   await waitFor(()=>expect(document.activeElement).toBe(tools));
   fireEvent.click(tools);
   fireEvent.click(menu.getByRole('button',{name:'Advanced import…'}));
-  fireEvent.click(await screen.findByRole('button',{name:'Cancel'}));
+  const advanced=await screen.findByRole('dialog',{name:'Advanced import'});
+  await new Promise(resolve=>window.setTimeout(resolve,0));
+  expect(advanced.contains(document.activeElement)).toBe(true);
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
   await waitFor(()=>expect(document.activeElement).toBe(tools));
   const picker=screen.getByLabelText('Report section') as HTMLSelectElement;
   const previous=picker.value;
