@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ConsistencyReview, type ChapterLinks } from './ConsistencyReview';
 import { getReportDelivery, reviewReportConsistency, confirmReportRetainedContent, saveReviewedReports, resumeReviewedReportSave,
-  type ReportDeliveryPreview, type InterimDeliveryScope, previewInterimDelivery } from '../../api/reportAuthoringDelivery';
+  type ReportDeliveryPreview, type InterimDeliveryScope, previewInterimDelivery, previewReportConsistency } from '../../api/reportAuthoringDelivery';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { DeliveryScope } from './DeliveryScope';
 import { ReportVisualPreview } from './ReportVisualPreview';
@@ -47,14 +47,21 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     const internal = state.outputs.at(-1);
     if (state.project_id === projectId && (!state.delivery || state.delivery.status === 'completed') && (!scope || scope.steps.length)) {
       const customerId = state.customer_outputs?.filter(item => item.parent_output_id === internal?.output_id).at(-1)?.output_id;
-      const request = scope && internal?.artifact ? previewInterimDelivery(projectId, { expected_revision: state.revision,
-        output_id: internal.output_id, output_sha256: internal.artifact.sha256, customer_output_id: customerId,
-        delivery_scope: scope }) : getReportDelivery(projectId);
-      void request.then(value => { if (token === sequence.current) setPreview(value); })
-        .catch(cause => { if (token === sequence.current) setError(cause instanceof Error ? cause.message : 'Delivery checks unavailable.'); });
+      const identity = internal?.artifact && { expected_revision: state.revision,
+        output_id: internal.output_id, output_sha256: internal.artifact.sha256 };
+      // StrictMode replays the effect; only its active run should acquire the preview request's project lock.
+      queueMicrotask(() => {
+        if (token !== sequence.current || (consistencyOnly && !identity)) return;
+        const request = consistencyOnly && identity
+          ? previewReportConsistency(projectId, { ...identity, ...(scope ? { delivery_scope: scope } : {}) })
+          : scope && identity ? previewInterimDelivery(projectId, { ...identity, customer_output_id: customerId, delivery_scope: scope })
+          : getReportDelivery(projectId);
+        void request.then(value => { if (token === sequence.current) setPreview(value); })
+          .catch(cause => { if (token === sequence.current) setError(cause instanceof Error ? cause.message : 'Delivery checks unavailable.'); });
+      });
     }
     return () => { sequence.current++; };
-  }, [projectId, state.revision, refresh, scope]);
+  }, [projectId, state.revision, refresh, scope, consistencyOnly]);
   async function run(work: () => Promise<ReportAuthoringState>, preserveReview = false) {
     if (disabled || busy || state.project_id !== projectId) return;
     const release = beginOperation ? beginOperation() : () => undefined; if (!release) return;
@@ -78,14 +85,14 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   const customer = state.customer_outputs?.find(item => item.output_id === preview?.customer_output_id);
   const pending = state.delivery && state.delivery.status !== 'completed' ? state.delivery : null;
   const operation = pending || preview?.operation || state.delivery;
-  if (operation && operation.status !== 'completed') return <section className="report-delivery" aria-label="Resume report save">
+  if (!consistencyOnly && operation && operation.status !== 'completed') return <section className="report-delivery" aria-label="Resume report save">
     <h3>Finish the previous save</h3>
     <ul>{operation.items.map(item => <li key={item.role}>{item.file_name} · {item.status}</li>)}</ul>
     <button type="button" className="primary-action" disabled={disabled || busy}
       onClick={() => void run(() => resumeReviewedReportSave(projectId, operation.operation_id))}>Resume this report save</button>
     {busy && <p role="status">Resuming report save…</p>}{error && <p role="alert">{error}</p>}
   </section>;
-  const picker = <DeliveryScope steps={state.context.steps} matrixId={state.context.matrix_id} value={scope}
+  const picker = <DeliveryScope steps={state.context.steps} matrixId={state.context.matrix_id} value={scope} internalOnly={consistencyOnly}
     disabled={disabled || busy || editingReasons} onChange={value => { ++sequence.current; setConfirming(false); setPreview(null); setScope(value); }} />;
   if (!internal?.artifact) return null;
   const identity = { expected_revision: state.revision, output_id: internal.output_id, output_sha256: internal.artifact.sha256 };
@@ -94,7 +101,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     {review && <ConsistencyReview key={review.sha256} review={review} chapterLinks={chapterLinks}
       disabled={disabled || busy} onEditing={setEditingReasons}
       onSubmit={decisions => void run(() => reviewReportConsistency(projectId,{
-        ...identity, ...(preview?.customer_output_id ? {customer_output_id:preview.customer_output_id} : {}),
+        ...identity, ...(!consistencyOnly && preview?.customer_output_id ? {customer_output_id:preview.customer_output_id} : {}),
         ...(scope ? {delivery_scope:scope} : {}), consistency_sha256:review.sha256,decisions,
       }),true)} />}
     {preview?.issues.some(issue => issue.code === 'conclusion_scope_changed') && chapterLinks?.has(2)
@@ -103,7 +110,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   </>;
   const retry = <button type="button" className="report-editor-link" disabled={disabled || busy}
     onClick={() => { if (!editingReasons || window.confirm('Refresh checks and discard unrecorded reasons?')) setRefresh(value => value+1); }}>
-    Refresh delivery checks</button>;
+    {consistencyOnly ? 'Refresh chapter checks' : 'Refresh delivery checks'}</button>;
   if (consistencyOnly) return <section className="report-delivery" aria-label="Check chapter consistency">
     {picker}
     {preview?.issues.filter(issue => issue.code === 'conclusion_scope_changed').map(issue =>

@@ -5,9 +5,10 @@ import type { ReportMatrixStep } from '../../api/reportAuthoring';
 
 const keyOf = (step: InterimDeliveryScope['steps'][number]) => JSON.stringify([step.group_id, step.row_id, step.step_token]);
 
-export function DeliveryScope({ steps, matrixId, value, disabled, onChange }: {
+export function DeliveryScope({ steps, matrixId, value, disabled, onChange, internalOnly }: {
   steps: ReportMatrixStep[]; matrixId: string; value: InterimDeliveryScope | null; disabled: boolean;
   onChange: (value: InterimDeliveryScope | null) => void;
+  internalOnly?: boolean;
 }) {
   const selected = new Set(value?.steps.map(keyOf));
   const groups = new Map<string, ReportMatrixStep[]>();
@@ -20,7 +21,7 @@ export function DeliveryScope({ steps, matrixId, value, disabled, onChange }: {
     onChange({ matrix_id: matrixId, steps: steps.filter(step => selected.has(keyOf(step))).map(
       ({ group_id, row_id, step_token }) => ({ group_id, row_id, step_token })), conclusions_checked: false });
   }
-  return <fieldset disabled={disabled}><legend>Delivery scope</legend>
+  return <fieldset disabled={disabled}><legend>{internalOnly ? 'Chapter check scope' : 'Delivery scope'}</legend>
     <label>Report type <select value={value ? 'interim' : 'final'} onChange={event =>
       onChange(event.target.value === 'final' ? null : { matrix_id: matrixId, steps: [], conclusions_checked: false })}>
       <option value="final">Final — full Matrix</option><option value="interim" disabled={!steps.length}>Interim — selected steps</option>
@@ -33,7 +34,7 @@ export function DeliveryScope({ steps, matrixId, value, disabled, onChange }: {
           <label key={keyOf(row)}><input type="checkbox" checked={selected.has(keyOf(row))}
             onChange={event => toggle([row], event.target.checked)} />Step {row.step_token} · {row.test_item}</label>)}</details>
       </div>)}
-      {selected.size > 0 && <label><input type="checkbox" checked={value.conclusions_checked} onChange={event =>
+      {!internalOnly && selected.size > 0 && <label><input type="checkbox" checked={value.conclusions_checked} onChange={event =>
         onChange({ ...value, conclusions_checked: event.target.checked })} />I checked both Word files and their conclusions cover these selected steps.</label>}
     </>}
   </fieldset>;

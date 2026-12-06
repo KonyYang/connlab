@@ -367,10 +367,7 @@ it('generates the project customer report and opens review without a second down
   vi.stubGlobal('URL',{createObjectURL:vi.fn(() => 'blob:customer'),revokeObjectURL:vi.fn()});
   vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(() => undefined);
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  const delivery = await screen.findByText('Report delivery');
-  fireEvent.click(delivery);
-  fireEvent.click(within(delivery.closest('details')!).getByRole('button', { name: 'Generate customer report' }));
-  expect(delivery.closest('details')?.open).toBe(false);
+  fireEvent.click(await screen.findByRole('button', { name: 'Generate customer report' }));
   await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1', {
     expected_revision: 4, output_id: 'W1', output_sha256: 'w'.repeat(64), temperature_result_ids: [],customer_decisions:{}
   }));
@@ -689,8 +686,7 @@ it('confirms replacement against the exact customer file and leaves it intact on
   try {
     render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
     const generate=async () => {
-      fireEvent.click(await screen.findByText('Report delivery'));
-      fireEvent.click(screen.getByRole('button',{name:'Generate customer report'}));
+      fireEvent.click(await screen.findByRole('button',{name:'Generate customer report'}));
     };
     await generate();
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining(customer_target.file_name)));
@@ -965,12 +961,12 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   fireEvent.click(review.getByRole('button',{name:'Cancel'}));
   await waitFor(()=>expect(document.activeElement).toBe(update));
   if (current) {
-    const delivery=screen.getByLabelText('Report delivery');
-    fireEvent.click(delivery);
-    expect(within(delivery.closest('details')!).getAllByRole('button').map(item=>item.textContent))
-      .toEqual(['Generate customer report','Prepare delivery…']);
-    fireEvent.click(delivery);
-  } else expect(screen.queryByLabelText('Report delivery')).toBeNull();
+    expect(screen.getByRole('button',{name:'Generate customer report'}).classList.contains('ui-primary-action')).toBe(true);
+    expect(screen.getByRole('button',{name:'Review for release…'}).classList.contains('ui-secondary-action')).toBe(true);
+  } else {
+    expect(screen.queryByRole('button',{name:'Generate customer report'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Review for release…'})).toBeNull();
+  }
   const tools=screen.getByLabelText('More tools');
   const menu=within(tools.closest('details')!);
   fireEvent.click(tools);
@@ -999,6 +995,42 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   fireEvent.change(picker,{target:{value:previous}});
   fireEvent.change(await screen.findByDisplayValue('Current wording'),{target:{value:'Unsaved wording'}});
   expect(update).toHaveProperty('disabled',true);
+});
+
+it.each([false,true])('emphasizes release review only with a matching customer copy (%s)',async matches=>{
+  const customer={...retained.outputs[0],output_id:'customer-1',file_name:'Customer.docx',
+    parent_output_id:matches?'W1':'previous'};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,customer_outputs:[customer]});
+  purposeChapter('Current wording');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const generate=await screen.findByRole('button',{name:'Generate customer report'});
+  const release=screen.getByRole('button',{name:'Review for release…'});
+  expect(generate.classList.contains('ui-primary-action')).toBe(!matches);
+  expect(release.classList.contains('ui-primary-action')).toBe(matches);
+  fireEvent.click(release);
+  if (matches) expect(await screen.findByText('Customer.docx')).toBeTruthy();
+  else expect(screen.getByRole('button',{name:'Download previous customer copy'})).toBeTruthy();
+});
+
+it('opens chapter checks next to report progress using only the current internal report',async ()=>{
+  const customer={...retained.outputs[0],output_id:'customer-1',parent_output_id:'W1'};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,customer_outputs:[customer]});
+  purposeChapter('Current wording');
+  render(<StrictMode><ReportWorkspace projectId="P1" onBack={vi.fn()}/></StrictMode>);
+  const progress=await screen.findByLabelText('Report progress');
+  const button=within(progress.closest('.report-overview') as HTMLElement).getByRole('button',{name:'Check chapter consistency'});
+  const preview=vi.spyOn(deliveryApi,'previewReportConsistency').mockResolvedValue({can_save:false,issues:[],operation:null,
+    preview_sha256:null,consistency:{sha256:'review',items:[{id:'limit',chapter:5,label:'Force requirement',
+      current:'Earlier limit',proposed:'Matrix limit',blocking:true,reason:''}]}});
+  try {
+    fireEvent.click(button);
+    const review=await screen.findByRole('region',{name:'Check chapter consistency'});
+    await within(review).findByText('Earlier limit');
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview).toHaveBeenCalledWith('P1',{expected_revision:4,output_id:'W1',output_sha256:'w'.repeat(64)});
+    expect(within(review).queryByRole('button',{name:'Complete delivery'})).toBeNull();
+    expect(screen.getByDisplayValue('Current wording')).toBeTruthy();
+  } finally {preview.mockRestore();}
 });
 
 it.each(['preparing','current'])('opens advanced sources for a %s report and clears stale selections',async status=>{

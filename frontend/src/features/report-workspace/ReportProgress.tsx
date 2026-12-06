@@ -30,9 +30,9 @@ function StepProgress({state}: {state:ReportAuthoringState}) {
   return <>{written.length} of {rows.length} applicable steps have all linked evidence in Word. Check each Group and Step.</>;
 }
 
-export function ReportProgress({state,info,chapters,disabled,choose,delivery}: {
+export function ReportProgress({state,info,chapters,disabled,choose}: {
   state:ReportAuthoringState;info?:ReportProjectInformation;chapters:ReportChapter[];disabled:boolean;
-  choose:(id:string) => void;delivery?:() => void;
+  choose:(id:string) => void;
 }) {
   const [open,setOpen] = useState(false);
   const matrix = info?.matrix_ready ?? !!state.context.matrix_id;
@@ -66,9 +66,6 @@ export function ReportProgress({state,info,chapters,disabled,choose,delivery}: {
           <span>{pending > 0 && <strong>{pending} pending {pending === 1 ? 'field' : 'fields'} · </strong>}{description}</span>
         </div>;
       })}
-      {delivery && <div><button type="button" className="report-editor-link" disabled={disabled} onClick={delivery}>Delivery checks</button>
-        <span>Review chapter differences and select the scope before completing delivery.</span>
-      </div>}
     </>}
   </details>;
 }

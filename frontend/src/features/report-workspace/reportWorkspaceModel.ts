@@ -8,6 +8,12 @@ import type {
 
 import type { ReportAuthoringState } from "../../api/reportAuthoring";
 
+export function currentCustomerCopy(state:ReportAuthoringState) {
+  const internal = state.outputs.at(-1);
+  if (!internal) return undefined;
+  return state.customer_outputs?.filter(copy => copy.parent_output_id === internal.output_id).at(-1);
+}
+
 export function officialCustomerForHeaderReview(customer: Pick<CustomerReportState,'project_id'|'mode'|'file_name'|'file_sha256'|'generated_from_internal_sha256'> | null, state: ReportAuthoringState) {
   if (customer?.project_id !== state.project_id || customer.mode !== 'official' ||
       !customer.file_name || !customer.file_sha256 || state.customer_outputs?.length) return null;

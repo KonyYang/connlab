@@ -21,9 +21,15 @@ export type ReportDeliveryPreview = { consistency?:ReportConsistency | null; can
 const base = (id: string) => `/api/projects/${encodeURIComponent(id)}/report-workspace/authoring/delivery`;
 export const getReportDelivery = (id: string) => requestJson<ReportDeliveryPreview>(base(id));
 export const getReportDeliveryHistory = (id: string) => requestJson<ReportDeliveryOperation[]>(base(id) + '/history');
+const postPreview = (id: string, request: DocumentReviewIdentity & {
+  customer_output_id?: string; delivery_scope?: InterimDeliveryScope;
+}) => requestJson<ReportDeliveryPreview>(base(id) + '/preview', { method: 'POST', body: JSON.stringify(request) });
 export const previewInterimDelivery = (id: string, request: DocumentReviewIdentity & {
   customer_output_id?: string; delivery_scope: InterimDeliveryScope;
-}) => requestJson<ReportDeliveryPreview>(base(id) + '/preview', { method: 'POST', body: JSON.stringify(request) });
+}) => postPreview(id, request);
+export const previewReportConsistency = (id: string, request: DocumentReviewIdentity & {
+  delivery_scope?: InterimDeliveryScope;
+}) => postPreview(id, request);
 export const reviewReportConsistency = (id:string,request:DocumentReviewIdentity & {
   customer_output_id?:string; delivery_scope?:InterimDeliveryScope; consistency_sha256:string;
   decisions:{id:string;reason:string}[];

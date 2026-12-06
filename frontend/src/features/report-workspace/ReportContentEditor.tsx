@@ -13,6 +13,8 @@ import { ReportFactUpdates } from "./ReportFactUpdates";
 import { ReportResultUpdate } from "./ReportResultUpdate";
 import { ReportPhotoSlots } from "./ReportPhotoSlots";
 import { ReportCustomerCopy } from "./ReportCustomerCopy";
+import { ReportDelivery } from "./ReportDelivery";
+import { currentCustomerCopy } from "./reportWorkspaceModel";
 import { CustomerReportDownload } from "./CustomerReportDownload";
 import { getReportChapters, type ReportChapter } from "../../api/reportChapters";
 import {readPending,clearPending,exportChanges} from "./pendingChapter";
@@ -128,6 +130,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     || (!isSection(selection) && firstBodyChapter) || undefined;
   const interruptedSave = !!state.delivery && state.delivery.status !== 'completed';
   const [customer, setCustomer] = useState(interruptedSave);
+  const [checkingChapters, setCheckingChapters] = useState(false);
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (showHeader && customer) { setCustomer(false); return; }
@@ -252,9 +255,12 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   }
   const chapterTitle = chapter && chapterLabel(chapter.title).label;
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
-  const reviewDelivery = () => {if (leaveTool()) setCustomer(true);};
-  const reviewAction = <button type="button" disabled={disabled || dirty}
-    onClick={reviewDelivery}>Prepare delivery…</button>;
+  const hasCustomerCopy = !!currentCustomerCopy(state);
+  const reviewDelivery = () => {
+    if (!leaveTool()) return;
+    setCheckingChapters(false);
+    setCustomer(true);
+  };
   const chapterReady=outline?.output===output.output_id && !outline.error;
   const importButton=importActions(!!stale);
   return <section className="report-editor" aria-label="Internal report editor">
@@ -272,16 +278,17 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       </div>
       {preparing ? <div className="report-editor-file-actions">
         {importButton}
-      </div> : <CustomerReportDownload key={output.output_id} live={state.live} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
-        onReviewInProject={customer ? undefined : () => setCustomer(true)}
+      </div> : <CustomerReportDownload key={output.output_id} live={state.live} primary={!hasCustomerCopy}
+        disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
+        onReviewInProject={customer ? undefined : reviewDelivery}
         source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,
           output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
         renderActions={(generate) => <div className="report-editor-file-actions">
           {importButton}
-          <ReportActionMenu label="Report delivery" trigger={<>Report delivery <UiIcon name="chevron-down" /></>}>
-            {generate}{reviewAction}
-          </ReportActionMenu>
+          {generate}
+          <button type="button" className={hasCustomerCopy ? 'ui-primary-action' : 'ui-secondary-action'}
+            disabled={disabled || dirty} onClick={reviewDelivery}>Review for release…</button>
         </div>}/> }
     </header>
     {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Export them before continuing. Local photo files must be reselected.
@@ -291,12 +298,17 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     <div className="report-overview">
     {projectInformationAction}
     {!customer && chapters.length > 0 && <ReportProgress state={state} info={information} chapters={chapters}
-      disabled={disabled || !canNavigate || interruptedSave} choose={choose} delivery={preparing?undefined:reviewDelivery} />}
+      disabled={disabled || !canNavigate || interruptedSave} choose={choose} />}
+    {!customer && !preparing && output.artifact && <button type="button" className="report-editor-link"
+      disabled={disabled || dirty || !!stale || interruptedSave} aria-expanded={checkingChapters}
+      onClick={() => {if (leaveTool()) setCheckingChapters(open => !open);}}>Check chapter consistency</button>}
     {output.issues.length > 0 && <details className="report-editor-notes"><summary aria-label={origin?.mode==='similar' ? undefined : `Review notes (${output.issues.length})`}>
       {origin?.mode==='similar' ? 'Review imported content and test methods' : <><span className="report-wide-only">Review </span>notes</>} ({output.issues.length})
     </summary>
       <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
     </div>
+    {checkingChapters && !customer && !preparing && !interruptedSave && <ReportDelivery {...toolProps}
+      chapterLinks={chapterLinks} onOpenSection={choose} consistencyOnly />}
     {customer ? <div className="report-editor-detail"><button type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => {if (leaveTool()) setCustomer(false);}}>Back to report content</button>
       <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={choose} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>

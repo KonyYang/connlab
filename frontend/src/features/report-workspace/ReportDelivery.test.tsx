@@ -7,7 +7,8 @@ import { DeliveryHistory } from './DeliveryScope';
 import { ReportDelivery } from './ReportDelivery';
 
 vi.mock('../../api/reportAuthoringDelivery', () => ({ getReportDelivery: vi.fn(), reviewReportConsistency: vi.fn(), confirmReportRetainedContent: vi.fn(),
-  saveReviewedReports: vi.fn(), resumeReviewedReportSave: vi.fn(), previewInterimDelivery: vi.fn(), getReportDeliveryHistory: vi.fn() }));
+  saveReviewedReports: vi.fn(), resumeReviewedReportSave: vi.fn(), previewInterimDelivery: vi.fn(),
+  previewReportConsistency: vi.fn(), getReportDeliveryHistory: vi.fn() }));
 const state = { project_id: 'P1', revision: 7, sources: [], mappings: [], context: { steps: [] },
   outputs: [{ output_id: 'internal', file_name: 'Internal.docx', artifact: { sha256: 'a'.repeat(64) } }],
   customer_outputs: [{ output_id: 'customer', parent_output_id: 'internal', file_name: 'Customer.docx', artifact: { sha256: 'b'.repeat(64) } }],
@@ -135,8 +136,7 @@ it('records the exact interim scope before customer generation and directs concl
     issues:[{code:'conclusion_scope_changed',message:'Recheck conclusions for this scope.'}],
     consistency:{sha256:'interim',items:[{id:'condition',chapter:5,label:'Condition',current:'Room',
       proposed:'Ambient',reason:'',blocking:false}]}};
-  vi.mocked(api.getReportDelivery).mockResolvedValue({...preview,consistency:null});
-  vi.mocked(api.previewInterimDelivery).mockResolvedValue(preview);
+  vi.mocked(api.previewReportConsistency).mockResolvedValue(preview);
   vi.mocked(api.reviewReportConsistency).mockResolvedValue({...state,revision:8});
   const open = vi.fn();
   render(<ReportDelivery consistencyOnly state={{...state,customer_outputs:[],context:{matrix_id:'M',dl_number:'DL',steps:[step]}}}
@@ -144,6 +144,11 @@ it('records the exact interim scope before customer generation and directs concl
   fireEvent.change(screen.getByLabelText('Report type'),{target:{value:'interim'}});
   fireEvent.click(screen.getByLabelText('Group A'));
   await screen.findByText('Recheck conclusions for this scope.');
+  expect(api.previewReportConsistency).toHaveBeenLastCalledWith('P1',{
+    expected_revision:7,output_id:'internal',output_sha256:'a'.repeat(64),
+    delivery_scope:{matrix_id:'M',steps:[{group_id:'g',row_id:'r',step_token:'2'}],conclusions_checked:false},
+  });
+  expect(screen.queryByText(/I checked both Word files/)).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Review Chapter 2 conclusions'}));
   expect(open).toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Reason for keeping Condition'),{target:{value:'Same controlled room'}});
