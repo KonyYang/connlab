@@ -266,6 +266,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   return <section className="report-editor" aria-label="Internal report editor">
     <header className="report-editor-file">
       <div className="report-editor-filename">
+        <div className="report-editor-import">{importButton}</div>
         <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
           aria-label="Open report in Word" title={replacing?'Use Preview to view your draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
           onClick={preparing?undefined:onOpenWorkingCopy}>
@@ -276,16 +277,13 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           <span style={{fontSize:'14px'}}>{reportFileName}</span>
         </div>
       </div>
-      {preparing ? <div className="report-editor-file-actions">
-        {importButton}
-      </div> : <CustomerReportDownload key={output.output_id} live={state.live} primary={!hasCustomerCopy}
+      {!preparing && <CustomerReportDownload key={output.output_id} live={state.live} primary={!hasCustomerCopy}
         disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
         onReviewInProject={customer ? undefined : reviewDelivery}
         source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,
           output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
         renderActions={(generate) => <div className="report-editor-file-actions">
-          {importButton}
           {generate}
           <button type="button" className={hasCustomerCopy ? 'ui-primary-action' : 'ui-secondary-action'}
             disabled={disabled || dirty} onClick={reviewDelivery}>Review for release…</button>
