@@ -114,9 +114,9 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
       </div>}
     </section>
     {!!testFields.length && <section aria-label={dateFields.length?'Dates':'Testers'}>
-      {!!dateFields.length && <div className="report-header-heading"><h3>Dates</h3>
-        {canUseSchedule && <button type="button" className="report-editor-link" onClick={useSchedule}
-          title={scheduleFields.map(field=>field.field_key==='report_date'?wordDate(schedule.report_date):wordRange(schedule.start,schedule.end)).join(' · ')}>Use Schedule dates</button>}
+      {canUseSchedule && <div className="report-header-schedule">
+        <button type="button" className="report-editor-link" onClick={useSchedule}
+          title={scheduleFields.map(field=>field.field_key==='report_date'?wordDate(schedule.report_date):wordRange(schedule.start,schedule.end)).join(' · ')}>Use Schedule dates</button>
       </div>}
       {canUseSchedule && scheduleFields.length<dateFields.length &&
         <small>Schedule applies only to {scheduleFields[0].field_key==='report_date'?'the report date':'the test period'}.</small>}

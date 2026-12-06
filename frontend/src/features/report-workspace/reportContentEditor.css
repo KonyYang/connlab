@@ -192,8 +192,7 @@
 .report-header-compact { gap: 12px; container: report-header / inline-size; }
 .report-header-compact section + section { padding-top: 12px; }
 .report-header-compact .report-header-heading { align-items:center; }
-.report-header-compact .report-header-heading h3 { margin:0; }
-.report-header-compact section[aria-label="Dates"] > .report-header-heading { margin-bottom:6px; }
+.report-header-schedule { display:flex; justify-content:flex-end; margin-bottom:6px; }
 .report-header-identity { display:flex; flex-wrap:wrap; gap:10px 16px; }
 .report-header-identity > :first-child { flex:2 1 20rem; }
 .report-header-identity > :last-child { flex:1 1 13rem; }
