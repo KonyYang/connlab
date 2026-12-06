@@ -93,14 +93,15 @@ function renderHeader(chapter:api.ReportChapter,disabled=false) {
   return {changed,dirty};
 }
 
-it('displays a continuation report number read-only even when the legacy outline marks it editable',()=>{
+it('keeps continuation numbers and notes off the live header form',()=>{
   const chapter=sourcedHeader();
   chapter.blocks.push({id:'alias',kind:'paragraph',editable:true,field_key:'header_text',label:'Report no.',
     header_area:'continuation',header_variant:'Legacy page',text:'DL-2026-09-002A Rev.B | Page 2',report_number_alias:true});
   renderHeader(chapter);
-  fireEvent.click(screen.getByText('Continuation headers'));
-  expect(screen.getByText('DL-2026-09-002A Rev.B | Page 2')).toBeTruthy();
+  expect(screen.queryByText('Continuation headers')).toBeNull();
+  expect(screen.queryByText('DL-2026-09-002A Rev.B | Page 2')).toBeNull();
   expect(screen.queryByDisplayValue('DL-2026-09-002A Rev.B | Page 2')).toBeNull();
+  expect(screen.queryByLabelText('Header text')).toBeNull();
 });
 
 it('edits Title and Requestor from Word independently of Basic Information and preserves long text on return',async()=>{
@@ -180,7 +181,6 @@ it('saves a pending report number without fabricating title or requestor edits',
   expect(screen.getByLabelText('Title')).toHaveProperty('value','Old project');
   expect(screen.getByLabelText('Requestor')).toHaveProperty('value','Old requestor');
   expect(screen.queryByDisplayValue('DL-old')).toBeNull();
-  expect(screen.getByText('Report No. DL-new Rev.B').closest('details')?.open).toBe(false);
   expect(screen.getByLabelText('Test start')).toHaveProperty('value','2026-12-03');
   expect(screen.getByLabelText('Test end')).toHaveProperty('value','2026-12-05');
   expect(screen.getByLabelText('Date of report')).toHaveProperty('value','2026-12-06');
@@ -216,11 +216,10 @@ it('preserves a multi-period Word date and unedited tester spelling when changin
   chapter.header!.schedule=null;
   const {changed}=renderHeader(chapter);
   expect(screen.getByDisplayValue(legacy)).toBeTruthy();
-  fireEvent.click(screen.getByLabelText('Header text').closest('details')!.querySelector('summary')!);
-  fireEvent.change(screen.getByLabelText('Header text'),{target:{value:'New note'}});
+  fireEvent.change(screen.getByLabelText('Prepared by'),{target:{value:'Another author'}});
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(changed).toHaveBeenCalled());
-  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'note',text:'New note'}],undefined,undefined,'project-token');
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'prepared_by',text:'Another author'}],undefined,undefined,'project-token');
 });
 
 it('adds and validates each period, removes a middle period and writes one Word line per remaining pair',async()=>{
@@ -326,13 +325,12 @@ it('shows the configured report title and saves it only on the header save actio
   expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[],undefined,undefined,'project-token');
 });
 
-it('keeps the original revision and flags a protected Word value without inventing a linked replacement',async()=>{
+it('keeps the original revision and flags a protected Word value',()=>{
   const chapter=sourcedHeader();
   chapter.header!.needs_word_review=['requestor'];
   delete chapter.header!.word_values!.repeated;
   delete chapter.header!.editable_word_fields!.requestor;
   renderHeader(chapter);
-  expect(screen.getByText('Report No. DL-004')).toBeTruthy();
   expect(screen.getByText('DL-new Rev.B')).toBeTruthy();
   expect(screen.getByText('Old requestor')).toBeTruthy();
   expect(screen.getByRole('alert').textContent).toContain('Requestor');
