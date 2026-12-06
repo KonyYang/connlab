@@ -79,7 +79,7 @@ def compare(state, output, path, information, scope, chapters):
             if template:
                 template_hash = sha256(template.read_bytes()).hexdigest()
             plan = prepare_word(path, template, None, information.report, 'update', None,
-                                previous.get('baseline', {}))
+                                previous.get('baseline', {}), header_basic_confirmed=information.basic_confirmed)
             if template and sha256(template.read_bytes()).hexdigest() != template_hash:
                 raise ReportAuthoringConflict('The approved template changed during comparison. Check again.')
             if structured:

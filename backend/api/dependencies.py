@@ -1544,7 +1544,11 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
                 basic_reader=get_download_basic_information_reader(fresh),
                 basic_information=get_project_basic_information_service(fresh),
                 schedule_reader=get_project_schedule_output_reader(fresh),
-                registered_number=_registered_report_number(fresh, project_id))
+                registered_number=_registered_report_number(fresh, project_id),
+                header_defaults={key: value for key, value in (
+                    ('approver_name', settings.report_approver_name),
+                    ('approver_title', settings.report_approver_title),
+                ) if value})
 
     service = ReportAuthoringService(repository=ReportAuthoringRepository(session), read_information=information,
         assets=ReportAuthoringAssets(settings.data_dir / "report_authoring_assets"),

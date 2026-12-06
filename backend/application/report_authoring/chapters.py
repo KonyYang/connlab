@@ -7,6 +7,7 @@ import re
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
 from backend.application.report_authoring.sample_photos import prepare_photos
+from .header import apply_header_source, check_header_source, header_view
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID, WordHeaders
 
@@ -189,6 +190,8 @@ def directory(service, project_id, output_id, revision):
     state, context, output, path = _read(service, project_id, output_id, revision)
     chapters = WordChapters().inspect(path, header_reader=WordHeaders())
     for chapter in chapters:
+        if chapter['number'] == 0 and service.read_information:
+            chapter['header'] = header_view(service.read_information(project_id, context), chapter)
         if chapter['number'] == 2:
             chapter['review'] = conclusion_status(service, state, context, output, chapter)
         if chapter['number'] == 1:
@@ -212,6 +215,13 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     if not chapter:
         raise ReportAuthoringConflict('The Word chapter changed. Reload its current contents.')
     edits = request.get('edits', [])
+    header_token = request.get('header_source_sha256')
+    if chapter['number'] == 0 and state.live is not None and service.read_information and not header_token:
+        raise ReportAuthoringConflict('Reload the report to review the current project header before saving.')
+    if header_token:
+        if chapter['number'] != 0 or not service.read_information:
+            raise ValueError('Choose the current project header.')
+        edits = apply_header_source(service.read_information(project_id, context), chapter, header_token, edits)
     record = None
     input_review = request.get('review')
     if input_review is not None:
@@ -234,7 +244,7 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     photos = request.get('photos', [])
     if photos and chapter['number'] != 3:
         raise ValueError('Choose a photo location in Sample description.')
-    if not edits and not photos and record is None:
+    if not edits and not photos and record is None and not header_token:
         raise ValueError('Choose a chapter edit or confirm the conclusion scope.')
     evidence = {'chapter': chapter['number'], 'chapter_title': chapter['title'],
                 'target_blocks': [e['id'] for e in edits],
@@ -253,7 +263,12 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
 
     information = service.read_information(project_id, context) if chapter['number'] == 5 and service.read_information else None
 
+    def validate_header():
+        check_header_source(service.read_information(project_id, context), header_token)
+
     def revalidate():
+        if header_token:
+            validate_header()
         if information and service.read_information(project_id, context).signature != information.signature:
             raise ReportAuthoringConflict('The project methods changed. Review the current Matrix before saving.')
         for ancestor in service.document_review._ancestors(state, output):
@@ -291,7 +306,7 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
             return changed
 
         updated = service._updated_copy(state, context, output, 'chapter_update', rev,
-            write, revalidate, evidence)
+            write, revalidate, evidence, before_commit=validate_header if header_token else None)
         if updated.revision != rev:
             return updated
     prior = _review_record(state, output) if record else None

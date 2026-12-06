@@ -249,7 +249,8 @@ class LiveReports:
         info = self.service.read_information(state.project_id, context)
         return location.path(self.filename(info.report))
 
-    def _publish(self, previous, updated, path, location, *, missing=False, importing=None, review='', replace_sha256=''):
+    def _publish(self, previous, updated, path, location, *, missing=False, importing=None, review='',
+                 replace_sha256='', before_commit=None):
         self.require_write(previous)
         previous_sha256 = latest(previous).sha256 if bound(previous) and not missing else None
         artifact = replace(latest(updated), file_name=path.name)
@@ -271,12 +272,14 @@ class LiveReports:
                     raise Conflict('The report name changed. Refresh before creating.')
             elif not bound(previous) and self._new_path(previous, current, importing) != path:
                 raise Conflict('Project information changed. Review the report name again.')
+            if before_commit:
+                before_commit()
             self.files.publish(path, data, expected, location.history)
 
         return self.repo.save_with_file(updated, previous.revision, write)
 
-    def prepare(self, previous, updated, *, replacing=False):
-        return first_report.remember(self, previous, updated, replacing=replacing)
+    def prepare(self, previous, updated, *, replacing=False, before_commit=None):
+        return first_report.remember(self, previous, updated, replacing=replacing, before_commit=before_commit)
 
     def create(self, project_id, revision, review, replace_sha256=''):
         state = self.repo.get(project_id)
@@ -300,7 +303,7 @@ class LiveReports:
                               outputs=(*state.outputs[:-1], record, state.outputs[-1]))
         return self._publish(state, updated, path, location, review=review, replace_sha256=replace_sha256)
 
-    def commit(self, updated, expected_revision):
+    def commit(self, updated, expected_revision, *, before_commit=None):
         previous = self.repo.get(updated.project_id)
         if previous.revision != expected_revision:
             raise Conflict(_CHANGED)
@@ -309,13 +312,13 @@ class LiveReports:
             if updated.outputs[-1].get('parent_output_id') != previous.outputs[-1]['output_id']:
                 raise Conflict('Use Replace report and confirm the replacement before changing this report.')
             if first_report.preparing(previous):
-                return self.prepare(previous, updated)
+                return self.prepare(previous, updated, before_commit=before_commit)
             path = self.ensure_current(previous)
         else:
             if previous.outputs:
                 raise Conflict('Choose how to continue the retained report first.')
             path = self._new_path(previous, location)
-        return self._publish(previous, updated, path, location)
+        return self._publish(previous, updated, path, location, before_commit=before_commit)
 
     def select(self, state, context, source, confirm_replace):
         if source.role != 'original':

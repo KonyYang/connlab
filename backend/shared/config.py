@@ -90,6 +90,8 @@ class Settings:
     environment: str = "development"
     output_root: Path | None = None
     projects_directory_explicit: bool = False
+    report_approver_name: str = ""
+    report_approver_title: str = ""
 
     def output_path(self, purpose: str) -> Path:
         from backend.shared.runtime_environment import output_path
@@ -134,6 +136,7 @@ class Settings:
         workbook_config = local_config.get("ltr_workbook", {})
         admin_workbook_config = admin_config.get("ltr_workbook", {})
         test_record_config = local_config.get("test_record", {})
+        report_header_config = local_config.get("report_header", {})
         workbook_settings = _load_ltr_workbook_settings(root_dir, workbook_config, admin_workbook_config)
         if environment == "release" and not workbook_settings.modify_password:
             workbook_settings = replace(workbook_settings, write_enabled=False)
@@ -159,6 +162,8 @@ class Settings:
             ),
             ltr_workbook=workbook_settings,
             test_record=_load_test_record_settings(root_dir, test_record_config),
+            report_approver_name=str(report_header_config.get("approver_name") or "").strip(),
+            report_approver_title=str(report_header_config.get("approver_title") or "").strip(),
         )
         settings.ensure_directories()
         return settings

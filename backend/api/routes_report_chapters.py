@@ -86,6 +86,7 @@ class ChapterWrite(BaseModel):
     chapter_id: str = Field(max_length=100)
     edits: list[BlockEdit] = Field(default_factory=list, max_length=250)
     review: ConclusionReview | None = None
+    header_source_sha256: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
 class SamplePhoto(BaseModel):

@@ -11,7 +11,14 @@ export type ReportHeaderField = ParagraphBlock & {
 };
 export type ChapterBlock = ParagraphBlock | ReportHeaderField |
   { id: string; editable: boolean; kind: 'table'; rows: string[][]; layout: CellLayout[][]; editable_cells: boolean[][] };
-export type ReportChapter = { id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
+export type HeaderSources = {
+  source_sha256:string; basic_confirmed:boolean; pending:boolean;
+  project:{report_number:string;title:string;requestor:string};
+  schedule:{start:string;end:string;report_date:string}|null;
+  word_values?:Record<string,string>;
+  leader:string; approver:{name:string;title:string}; needs_word_review?:string[];
+};
+export type ReportChapter = { header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
   review?: ConclusionReview & {status: 'current' | 'stale' | 'unreviewed'} };
 export type ChapterEdit = { id: string; pattern_id?: string; text?: string; rows?: string[][];
   table_after?: string[][]; layout?: CellLayout[][] };
@@ -29,9 +36,10 @@ export function getReportChapters(projectId: string, outputId: string, revision:
 }
 
 export function saveWordChapter(projectId: string, outputId: string, expected_revision: number, chapter_id: string,
-                                edits: ChapterEdit[], review?: ConclusionReview, method_sources?: MethodSource[]) {
+                                edits: ChapterEdit[], review?: ConclusionReview, method_sources?: MethodSource[],
+                                header_source_sha256?: string) {
   return requestJson<ReportAuthoringState>(path(projectId, outputId), {
-    method: 'POST', body: JSON.stringify({ expected_revision, chapter_id, edits, review, method_sources }),
+    method: 'POST', body: JSON.stringify({ expected_revision, chapter_id, edits, review, method_sources, header_source_sha256 }),
   });
 }
 

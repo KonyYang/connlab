@@ -16,7 +16,7 @@ import { ReportCustomerCopy } from "./ReportCustomerCopy";
 import { ReportDelivery } from "./ReportDelivery";
 import { currentCustomerCopy } from "./reportWorkspaceModel";
 import { CustomerReportDownload } from "./CustomerReportDownload";
-import { getReportChapters, type ReportChapter } from "../../api/reportChapters";
+import { getReportChapters, saveWordChapter, type ReportChapter } from "../../api/reportChapters";
 import {readPending,clearPending,exportChanges} from "./pendingChapter";
 import { WordChapterEditor, type ChapterHandle } from "./WordChapterEditor";
 import { ReportGroupSteps } from "./ReportGroupSteps";
@@ -87,13 +87,14 @@ type Props = {
   deliveryHistory?: ReactNode;
   onReuseReport?: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
+  headerProjectAction?: ReactNode;
   templateInformation?: ReactNode;
-  information?: ReportProjectInformation; showHeader:boolean; onHeaderShown:()=>void;
+  information?: ReportProjectInformation; showHeader:boolean; showImportNotice?:boolean; onHeaderShown:()=>void;
   handledLink: string; setHandledLink: (key:string)=>void;
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, onHeaderShown, handledLink, setHandledLink }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, headerProjectAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, handledLink, setHandledLink }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -128,10 +129,11 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     return () => { active = false; };
   }, [projectId, output.output_id, state.revision, attempt]);
   const chapters = outline?.output === output.output_id ? outline.chapters : [];
+  const header = chapters.find(item => item.number === 0);
   const firstBodyChapter = chapters.find(item => item.number !== 0);
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
   const fromStep = !showHeader && linkKey && linkKey !== handledLink && (!pending || !!stale);
-  const chapter = (showHeader && chapters.find(item => item.number === 0))
+  const chapter = (showHeader && header)
     || (fromStep && chapters.find(item => item.number === 6))
     || chapters.find(item => item.id === selection)
     || (isSection(selection) && chapters.find(item => item.number === chapterForTool[selection]))
@@ -140,8 +142,8 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const [customer, setCustomer] = useState(interruptedSave);
   const [importNotice, setImportNotice] = useState(false);
   useEffect(() => {
-    if (showHeader && origin?.mode === "similar" && hasNotes) setImportNotice(true);
-  }, [showHeader, origin?.mode, hasNotes]);
+    if (showImportNotice && origin?.mode === "similar" && hasNotes) setImportNotice(true);
+  }, [showImportNotice, origin?.mode, hasNotes]);
   const releaseReviewStart = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (customer) releaseReviewStart.current?.focus();
@@ -163,6 +165,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const activeId = chapter?.id ?? section;
   const [dirty, setDirty] = useState(false);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
+  const [prepareError, setPrepareError] = useState('');
+  const headerPending = !!header?.header?.pending;
+  const canSaveChapter = dirty || (chapter?.number === 0 && headerPending);
   const updateDirty = useCallback((value: boolean,retained?:boolean) => {
     setDirty(value);
     if (value) setSavedHeaderOutput(undefined);
@@ -170,14 +175,35 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   }, [onDirtyChange]);
   const canNavigate = !navigationBusy && (!dirty || (preparing && !disabled));
   async function flush() {
-    if (!dirty) return state;
+    if (!canSaveChapter) return state;
     const saved=await saveRef.current?.save();
     if (saved) setPending(undefined);
     return saved;
   }
   async function prepare(action:'preview'|'create',trigger:HTMLButtonElement) {
-    const current=await flush();
-    if (current) onPrepareAction?.(action,current,trigger);
+    setPrepareError('');
+    let current = await flush();
+    if (!current) return;
+    if (preparing && headerPending && chapter?.number !== 0) {
+      const release = beginOperation();
+      if (!release) return;
+      try {
+        const currentOutput = current.outputs.at(-1)!;
+        const outline = await getReportChapters(projectId, currentOutput.output_id, current.revision);
+        const nextHeader = outline.chapters.find(item => item.number === 0);
+        if (nextHeader?.header?.pending) {
+          current = await saveWordChapter(projectId, currentOutput.output_id, current.revision, nextHeader.id,
+            [], undefined, undefined, nextHeader.header.source_sha256);
+          onChanged(current);
+        }
+      } catch (error) {
+        setPrepareError(error instanceof Error ? error.message : 'Unable to update the report header.');
+        return;
+      } finally {
+        release();
+      }
+    }
+    onPrepareAction?.(action,current,trigger);
   }
   async function choose(value: string) {
     if (!canNavigate || !leaveTool() || (dirty && !await flush())) return;
@@ -247,8 +273,21 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     details?.querySelector('summary')?.focus();
     if (resultId) setLocateResult({id:resultId});
   }
+  async function refreshHeaderSources(item: ReportChapter) {
+    const current = await getReportChapters(projectId, output.output_id, state.revision);
+    const fresh = current.chapters.find(candidate => candidate.id === item.id);
+    if (current.output_id !== output.output_id || current.revision !== state.revision || !fresh?.header ||
+        fresh.header.source_sha256 === item.header?.source_sha256 ||
+        fresh.blocks.length !== item.blocks.length || fresh.blocks.some((block, i) => block.id !== item.blocks[i].id)) return false;
+    setOutline(previous => previous?.output === current.output_id
+      ? {...previous, chapters:previous.chapters.map(chapter => chapter.id === item.id ? fresh : chapter)}
+      : previous);
+    return true;
+  }
   function chapterContent(item: ReportChapter) {
     const editor = <WordChapterEditor key={item.id} {...props} disabled={disabled || !!stale} saveRef={saveRef} chapter={item} onDirtyChange={updateDirty}
+      projectInformationAction={item.number === 0 && item.header ? headerProjectAction ?? projectInformationAction : undefined}
+      refreshHeaderSources={item.header ? () => refreshHeaderSources(item) : undefined}
       onChanged={updated => {
         setPending(undefined);
         if (!preparing && item.number === 0) setSavedHeaderOutput(updated.outputs.at(-1)?.output_id);
@@ -256,7 +295,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       }} />;
     const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"], 7: ["equipment"] };
     return <>
-      {item.number === 0 && projectInformationAction}
+      {item.number === 0 && !item.header && projectInformationAction}
       {item.number === 6 && <div ref={evidenceTools} className="report-step-tools">
         <ReportGroupSteps key={linkKey} {...toolProps} step={fromStep ? step : undefined} onLocate={locateEvidence} />
         <details data-tool="force" className="report-measurements"><summary>Mating and unmating force workbook</summary><StepForceImport {...toolProps} /></details>
@@ -286,7 +325,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const chapterTitle = chapter && chapterLabel(chapter.title).label;
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
   const hasCustomerCopy = !!currentCustomerCopy(state);
-  const releaseBlocked = disabled || dirty || !!stale || !!toolEdited;
+  const releaseBlocked = disabled || dirty || headerPending || !!stale || !!toolEdited;
   const emphasizeRelease = !releaseBlocked && !interruptedSave;
   const reviewDelivery = () => {
     if (!leaveTool()) return;
@@ -372,14 +411,18 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
             disabled={releaseBlocked} onClick={reviewDelivery}>Review for release…</button>
         </div>}/>}
       {dirty && <span role="status">{preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
-      {!dirty && creating && <span className="report-wide-only">Create the Word file in the project folder.</span>}
+      {prepareError && <span role="alert">{prepareError}</span>}
+      {!dirty && !preparing && headerPending && (chapter?.number === 0
+        ? <span role="status">Save report to update the Word header.</span>
+        : <button type="button" className="report-editor-link" disabled={!canNavigate} onClick={() => choose(header!.id)}>Review updated header</button>)}
+      {!dirty && !prepareError && creating && <span className="report-wide-only">Create the Word file in the project folder.</span>}
       {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
       {(preparing || chapter) && <div className="report-save-controls">
         {preparing && dirty && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}
         {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady}
           onClick={event=>void prepare('preview',event.currentTarget)}>Preview</button>}
-        <button type="button" className={preparing || dirty ? 'ui-primary-action' : 'ui-secondary-action'}
-          disabled={disabled || !!stale || (preparing ? !!toolEdited || !chapterReady || !canWriteDraft : !dirty)}
+        <button type="button" className={preparing || canSaveChapter ? 'ui-primary-action' : 'ui-secondary-action'}
+          disabled={disabled || !!stale || (preparing ? !!toolEdited || !chapterReady || !canWriteDraft : !canSaveChapter)}
           aria-label={creating ? 'Create report' : 'Save report'}
           onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</button>
       </div>}

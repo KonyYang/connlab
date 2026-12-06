@@ -226,7 +226,7 @@ def test_historical_layout_and_reviewed_wording_never_copy_old_evidence_parts(tm
         assert b'OLD-' not in b''.join(archive.read(name) for name in archive.namelist() if name.endswith('.xml'))
 
 
-def test_existing_form_updates_only_chosen_fields_and_mirrored_numbers(tmp_path):
+def test_existing_form_updates_only_chosen_project_fields_without_replacing_actuals(tmp_path):
     from tests.unit.report_authoring.test_word_headers import sample
     from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
 
@@ -241,14 +241,18 @@ def test_existing_form_updates_only_chosen_fields_and_mirrored_numbers(tmp_path)
     original = source.read_bytes()
     report = replace(_report(), groups=(), prepared_by='New engineer')
     preview = prepare_word(source, None, None, report, 'update', None, {})
-    wanted = [c for c in preview['changes'] if c['proposed'] in (report.report_number, 'New engineer', 'May 20, 2026')]
-    assert len(wanted) == 3
+    assert not any(c['proposed'] == 'New engineer' for c in preview['changes'])
+    unconfirmed = prepare_word(source, None, None, report, 'update', None, {}, header_basic_confirmed=False)
+    assert all(c['id'].endswith('.report_number') for c in unconfirmed['changes'] if c['id'].startswith('header.'))
+    wanted = [c for c in preview['changes'] if c['proposed'] in (report.report_number, 'May 20, 2026')]
+    assert len(wanted) == 2
     assert all(not c['default'] for c in wanted)
     target = tmp_path / 'updated.docx'
     prepare_word(source, None, target, report, 'update', {c['id'] for c in wanted}, {})
     assert source.read_bytes() == original
     headers = WordHeaders().inspect(target)['blocks']
-    assert any(c['text'] == 'New engineer' for c in headers)
+    assert any(c['field_key'] == 'prepared_by' and c['text'] == 'Engineer' for c in headers)
+    assert any(c['field_key'] == 'report_date' and c['text'] == '01/Dec/2026' for c in headers)
     assert sum(report.report_number in c['text'] for c in headers) == 3
     assert any(c['text'] == 'Manager' for c in headers)
     assert 'May 20, 2026' in Document(target).paragraphs[-1].text
