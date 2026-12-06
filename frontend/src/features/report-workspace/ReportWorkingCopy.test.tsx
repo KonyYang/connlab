@@ -102,12 +102,19 @@ async function startWithoutReport() {
   return state;
 }
 
+async function openReportTool(name:string) {
+  const tools=await screen.findByLabelText('More tools');
+  fireEvent.click(tools);
+  fireEvent.click(within(tools.closest('details')!).getByRole('button',{name}));
+}
+
 it('starts without Basic Information or Matrix confirmation and previews the retained output without creating', async () => {
   const state=await startWithoutReport();
   vi.mocked(authoring.liveReportAction).mockResolvedValue(state);
   expect(screen.queryByLabelText('Project Purpose')).toBeNull();
   expect(screen.queryByText('Create internal report')).toBeNull();
-  fireEvent.click(screen.getByLabelText('Project information and template'));
+  expect(screen.queryByLabelText('Project information and template')).toBeNull();
+  await openReportTool('Template information');
   fireEvent.click(await screen.findByRole('button',{name:'View template'}));
   await waitFor(()=>expect(authoring.openReportTemplate).toHaveBeenCalledWith('/approved'));
   fireEvent.click(screen.getByRole('button',{name:'Preview'}));
@@ -142,7 +149,7 @@ it('retains a local similar report and previews its exact source before applying
 it('reviews project changes against the selected output and retains the working copy on a stale preview', async () => {
   vi.mocked(authoring.applyReportPreparation).mockRejectedValueOnce(new Error('The Matrix changed. Preview again.'));
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByLabelText('Project information and template'));
+  await openReportTool('Template information');
   fireEvent.click(screen.getByRole('button', {name:'Update project information…'}));
   const review = within(await screen.findByRole('dialog'));
   expect(review.getByText('Manual name')).toBeTruthy();
@@ -166,8 +173,11 @@ it('confirms review when the project changed but Word values still match, then r
   vi.mocked(authoring.previewReportPreparation).mockResolvedValueOnce({
     source_name:'Working.docx', preview_sha256:'unchanged', changes:[], warnings:[],
   });
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,
+    chapters:[{id:'header',number:0,title:'0. Header',blocks:[]}]});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', {name:'Compare with Word'}));
+  await screen.findByText(/Project information may have changed/);
+  fireEvent.click(screen.getByRole('button', {name:'Update project information…'}));
   const confirm = await screen.findByRole('button', {name:'Confirm review and keep Word values'});
   vi.mocked(authoring.getReportProjectInformation).mockResolvedValue(info);
   fireEvent.click(confirm);
@@ -175,7 +185,7 @@ it('confirms review when the project changed but Word values still match, then r
   expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1', {
     mode:'update', expected_revision:4, output_id:'W1', preview_sha256:'unchanged', selected:[],
   });
-  await waitFor(() => expect(screen.queryByText('Compare with Word')).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/Project information may have changed/)).toBeNull());
 });
 
 it('allows existing files and retries when template preparation fails',async()=>{
@@ -550,12 +560,12 @@ it.each(['standard','similar'] as const)('starts a new %s copy at Header and fol
   ]});
   const view = render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   expect(await screen.findByLabelText('Report section')).toHaveProperty('value','header');
-  fireEvent.click(screen.getByLabelText('Report progress'));
+  await openReportTool('Report progress');
   expect(await screen.findByText(/Confirm the Matrix/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Open Purpose'}));
   expect(screen.getByLabelText('Report section')).toHaveProperty('value','goal');
   fireEvent.change(screen.getByLabelText('Paragraph 1'),{target:{value:'Unsaved wording'}});
-  expect(screen.getByRole('button',{name:'Open Sample description'})).toHaveProperty('disabled',true);
+  expect(screen.getByRole('button',{name:/^3.*Sample description$/})).toHaveProperty('disabled',true);
   view.unmount();
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   expect(await screen.findByLabelText('Report section')).toHaveProperty('value','goal');
@@ -938,10 +948,12 @@ it('can leave a retained preparation without a discard prompt and keeps a second
 
 it('keeps project comparison available when the project summary fails to load',async()=>{
   vi.mocked(authoring.getReportProjectInformation).mockRejectedValue(new Error('Summary unavailable.'));
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,
+    chapters:[{id:'header',number:0,title:'0. Header',blocks:[]}]});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  await screen.findByRole('button',{name:'Retry project information'});
-  fireEvent.click(screen.getByLabelText('Project information and template'));
-  fireEvent.click(screen.getByRole('button',{name:'Update project information…'}));
+  const header=await screen.findByRole('region',{name:'0. Header'});
+  await within(header).findByRole('button',{name:'Retry project information'});
+  fireEvent.click(within(header).getByRole('button',{name:'Update project information…'}));
   expect(await screen.findByRole('dialog',{name:'Update project information'})).toBeTruthy();
 });
 
@@ -955,14 +967,18 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   const openWord=screen.getByRole('button',{name:'Open report in Word'});
   const fileControls=within(openWord.closest('.report-editor-filename') as HTMLElement).getAllByRole('button');
   expect(fileControls).toEqual([screen.getByRole('button',{name:'Import template…'}),openWord]);
-  expect(screen.getByLabelText('Project information and template').closest('details')?.open).toBe(false);
-  fireEvent.click(screen.getByLabelText('Project information and template'));
+  expect(screen.queryByLabelText('Project information and template')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Check chapter consistency'})?.closest('.report-file-options') ?? null)
+    .toBe(current ? screen.getByLabelText('More tools').closest('details') : null);
+  await openReportTool('Template information');
   const update=screen.getByRole('button',{name:'Update project information…'});
   update.focus();
   fireEvent.click(update);
   const review=within(await screen.findByRole('dialog',{name:'Update project information'}));
   fireEvent.click(review.getByRole('button',{name:'Cancel'}));
   await waitFor(()=>expect(document.activeElement).toBe(update));
+  fireEvent.change(screen.getByLabelText('Report section'),{target:{value:'purpose'}});
+  await screen.findByDisplayValue('Current wording');
   if (current) {
     const bar=screen.getByRole('button',{name:'Save report'}).closest('footer') as HTMLElement;
     expect(within(bar).getByRole('button',{name:'Generate customer report'}).classList.contains('ui-primary-action')).toBe(true);
@@ -976,6 +992,7 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   fireEvent.click(tools);
   expect(menu.getAllByRole('button').map(item=>item.textContent)).toEqual([
     'Version history','Advanced import…',...(current?['Show in folder','Back up report','Export a copy']:[]),
+    'Report progress',...(current?['Check chapter consistency']:[]),'Template information',
     'Sources and decisions','Batch updates','Document review',
   ]);
   fireEvent.click(menu.getByRole('button',{name:'Version history'}));
@@ -998,7 +1015,6 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   await waitFor(()=>expect(picker.selectedOptions[0]?.textContent).toBe('Document review'));
   fireEvent.change(picker,{target:{value:previous}});
   fireEvent.change(await screen.findByDisplayValue('Current wording'),{target:{value:'Unsaved wording'}});
-  expect(update).toHaveProperty('disabled',true);
   if (current) {
     expect(screen.getByRole('button',{name:'Save report'}).classList.contains('ui-primary-action')).toBe(true);
     expect(screen.getByRole('button',{name:'Generate customer report'})).toHaveProperty('disabled',true);
@@ -1025,24 +1041,23 @@ it.each([false,true])('emphasizes release review only with a matching customer c
   expect(screen.queryByRole('button',{name:'Save report'})).toBeNull();
 });
 
-it('opens chapter checks next to report progress using only the current internal report',async ()=>{
+it('opens chapter checks from More tools using only the current internal report',async ()=>{
   const customer={...retained.outputs[0],output_id:'customer-1',parent_output_id:'W1'};
   vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,customer_outputs:[customer]});
   purposeChapter('Current wording');
   render(<StrictMode><ReportWorkspace projectId="P1" onBack={vi.fn()}/></StrictMode>);
-  const progress=await screen.findByLabelText('Report progress');
-  const button=within(progress.closest('.report-overview') as HTMLElement).getByRole('button',{name:'Check chapter consistency'});
   const preview=vi.spyOn(deliveryApi,'previewReportConsistency').mockResolvedValue({can_save:false,issues:[],operation:null,
     preview_sha256:null,consistency:{sha256:'review',items:[{id:'limit',chapter:5,label:'Force requirement',
       current:'Earlier limit',proposed:'Matrix limit',blocking:true,reason:''}]}});
   try {
-    fireEvent.click(button);
+    await openReportTool('Check chapter consistency');
     const review=await screen.findByRole('region',{name:'Check chapter consistency'});
     await within(review).findByText('Earlier limit');
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview).toHaveBeenCalledWith('P1',{expected_revision:4,output_id:'W1',output_sha256:'w'.repeat(64)});
     expect(within(review).queryByRole('button',{name:'Complete delivery'})).toBeNull();
-    expect(screen.getByDisplayValue('Current wording')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Report section'),{target:{value:'purpose'}});
+    expect(await screen.findByDisplayValue('Current wording')).toBeTruthy();
   } finally {preview.mockRestore();}
 });
 
@@ -1102,6 +1117,27 @@ function pickedReport(state:authoring.ReportAuthoringState,requires_confirmation
 function stagedReport():authoring.ReportAuthoringState {
   return {...retained,live:{...live,status:'preparing',can_create:true,replacement_pending:true,creation_replace_sha256:'a'.repeat(64)}};
 }
+
+it('prompts for import notes after a historical template and keeps the details in More tools',async()=>{
+  const draft=preparingReport();
+  const imported={...draft,revision:6,outputs:[{...draft.outputs[0],output_id:'imported',operation:'prepare_base',
+    issues:['Review imported test methods.'],evidence:{project_information:{mode:'similar'}}}]};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(draft);
+  vi.mocked(authoring.pickReportSource).mockResolvedValue(pickedReport(draft,false));
+  vi.mocked(authoring.applyReportPreparation).mockResolvedValue(imported);
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,
+    chapters:[{id:'header',number:0,title:'0. Header',blocks:[]}]});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByRole('region',{name:'0. Header'});
+  expect(screen.queryByRole('button',{name:'Review imported content'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Import template…'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Review imported content'}));
+  expect(within(await screen.findByRole('region',{name:'Report notes'})).getByText('Review imported test methods.')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Review imported content'})).toBeNull();
+  await openReportTool('Report progress');
+  await openReportTool('Report notes');
+  expect(screen.getByText('Review imported test methods.')).toBeTruthy();
+});
 
 it('keeps a staged draft after cancel, previews the latest edits and asks only on the first Word save',async()=>{
   const draft=stagedReport();

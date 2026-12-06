@@ -34,7 +34,6 @@ export function ReportProgress({state,info,chapters,disabled,choose}: {
   state:ReportAuthoringState;info?:ReportProjectInformation;chapters:ReportChapter[];disabled:boolean;
   choose:(id:string) => void;
 }) {
-  const [open,setOpen] = useState(false);
   const matrix = info?.matrix_ready ?? !!state.context.matrix_id;
   const conclusion = chapters.find(item => item.number === 2)?.review?.status;
   const wording = conclusion === 'current' ? 'Conclusion review recorded for its selected scope.'
@@ -46,13 +45,12 @@ export function ReportProgress({state,info,chapters,disabled,choose}: {
     [3,'Sample description','Check receipt date, samples and photos.'],
     [4,'Test description',matrix ? 'Compare the test description with the Matrix.' : 'Review the test plan after Matrix confirmation.'],
     [5,'Test methods',matrix ? 'Check methods, conditions and requirements.' : 'Review methods after Matrix confirmation.'],
-    [6,'Group and Step results',matrix && open ? <StepProgress key={state.revision} state={state} /> : 'Add results as tests finish.'],
+    [6,'Group and Step results',matrix ? <StepProgress key={state.revision} state={state} /> : 'Add results as tests finish.'],
     [2,'Conclusions',wording],
     [7,'Equipment','Check the equipment used.'],
   ] as const;
-  return <details className="report-progress" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary aria-label="Report progress"><span className="report-wide-only">Report </span>progress</summary>
-    {open && <>
+  return <section className="report-progress" aria-label="Report progress">
+      <h3>Report progress</h3>
       {!matrix && <p>Confirm the Matrix before filling Chapters 4–6 from the test plan.</p>}
       {info && !info.basic_confirmed && <p>Confirm Basic Information before delivery.</p>}
       {steps.map(([number,label,description]) => {
@@ -66,6 +64,5 @@ export function ReportProgress({state,info,chapters,disabled,choose}: {
           <span>{pending > 0 && <strong>{pending} pending {pending === 1 ? 'field' : 'fields'} · </strong>}{description}</span>
         </div>;
       })}
-    </>}
-  </details>;
+  </section>;
 }

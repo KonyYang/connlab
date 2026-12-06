@@ -1,5 +1,4 @@
 .report-progress { padding-block: 8px; overflow-wrap: anywhere; }
-.report-progress summary { cursor: pointer; color: var(--color-primary-strong,#0047bc); }
 .report-progress > div { display: grid; grid-template-columns: minmax(0,15rem) minmax(0,1fr); align-items: baseline; gap: 10px; }
 .report-progress > div button { white-space: normal; justify-self: start; }
 .report-progress > div strong { color: #805100; }

@@ -88,7 +88,9 @@
 }
 .report-editor-detail > :first-child { margin-top: 0; }
 .report-editor-detail details { margin-block: 10px; }
-.report-editor-notes { margin: 8px 0 0; }
+.report-start.report-header-project { border: 0; padding: 0 0 12px; }
+.report-start.report-header-project > header { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 8px 16px; }
+.report-start.report-header-project > header > .report-editor-link { margin: 0; }
 .report-editor-picker { display: none; }
 .report-entry { padding: 14px 18px; }
 .report-entry-row { display: flex; gap: 6px 12px; flex-wrap: wrap; align-items: center; padding: 12px 0; }
@@ -254,22 +256,12 @@
 .report-import input[type=file] { display:block; max-width:100%; margin-top:6px; }
 .report-import details button { display: block; text-align: start; overflow-wrap: anywhere; }
 .report-import p { margin: 0; }
-.report-project-details { margin-block: 10px; }
-.report-project-details > summary { color: var(--color-primary-strong); cursor:pointer; }
 .report-import select { max-width:100%; }
 .report-import-sample { display: grid; gap: 8px; min-width: 0; }
 .report-import-sample select { max-width: 100%; }
 .report-import-sample h4,.report-import-sample small { overflow-wrap: anywhere; }
-.report-overview { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 22px; }
-.report-overview > details { min-width:0; margin:0; padding:8px 0 0; }
-.report-overview > details > summary { color:var(--color-primary-strong); cursor:pointer; }
-.report-overview > details[open], .report-overview > p { flex-basis:100%; }
-.report-overview > details[open] > summary { margin-bottom:8px; }
-.report-overview > .report-editor-notes > summary { color:var(--color-ink); }
 @media (max-width: 650px) {
   .report-editor .report-wide-only { display:none; }
-  .report-overview { gap:2px 12px; font-size:.94rem; }
-  .report-overview > details > summary { text-transform:capitalize; }
   .report-editor-file { padding-block:5px 10px; gap:8px; }
   .report-editor-filename strong { font-size:1rem; }
   .report-save-bar { padding-block:6px; }
