@@ -190,7 +190,6 @@
 .report-header-field p { margin: 5px 0 0; white-space: pre-wrap; }
 .report-header-compact { gap: 12px; container: report-header / inline-size; }
 .report-header-compact section + section { padding-top: 12px; }
-.report-header-schedule { display:flex; justify-content:flex-end; margin-bottom:6px; }
 .report-header-identity { display:flex; flex-wrap:wrap; gap:10px 16px; }
 .report-header-identity > :first-child { flex:2 1 20rem; }
 .report-header-identity > :last-child { flex:1 1 13rem; }

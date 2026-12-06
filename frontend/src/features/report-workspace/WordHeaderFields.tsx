@@ -1,6 +1,6 @@
 import type {ChapterBlock,ChapterEdit,HeaderSources,ReportHeaderField} from '../../api/reportChapters';
 import {HeaderDate,PreparedTitle} from './WordHeaderControls';
-import {isHeaderField,isProjectField,projectLabels,type headerTextPlan,readDate,readPeriods,wordDate,wordRange,type headerDateFeedback} from './wordHeaderValues';
+import {isHeaderField,isProjectField,projectLabels,type headerTextPlan,type headerDateFeedback} from './wordHeaderValues';
 
 type Props = {
   blocks:ChapterBlock[];
@@ -68,20 +68,6 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
   const testFields=[...dateFields,...first.filter(field=>field.field_key==='tested_by')];
   const team=first.filter(field=>people.includes(field.field_key)).sort((a,b)=>people.indexOf(a.field_key)-people.indexOf(b.field_key));
   const extra=first.filter(field=>!isProjectField(field.field_key) && !testFields.includes(field) && !team.includes(field));
-  const schedule=header.schedule;
-  // A shared schedule cannot decide between covers or replace annotated Word periods.
-  const scheduleFields=dateFields.filter(field=>{
-    if (!field.editable || dateFields.filter(item=>item.field_key===field.field_key).length!==1) return false;
-    return [field.text,value(field)].every(text=>field.field_key==='report_date'
-      ? readDate(text)!==null : readPeriods(text)?.length===1);
-  });
-  const canUseSchedule=schedule && new Set(scheduleFields.map(field=>field.header_variant)).size===1;
-  function useSchedule() {
-    if (!schedule || !canUseSchedule) return;
-    for (const field of scheduleFields) {
-      set(field,field.field_key==='report_date'?wordDate(schedule.report_date):wordRange(schedule.start,schedule.end));
-    }
-  }
   const reviewKeys=new Set(header.needs_word_review);
   for (const input of textPlan.inputs) if (!input.target) reviewKeys.add(input.key);
   const numbers=first.filter(field=>field.field_key==='report_number');
@@ -113,12 +99,6 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
       </div>}
     </section>
     {!!testFields.length && <section aria-label={dateFields.length?'Dates':'Testers'}>
-      {canUseSchedule && <div className="report-header-schedule">
-        <button type="button" className="report-editor-link" onClick={useSchedule}
-          title={scheduleFields.map(field=>field.field_key==='report_date'?wordDate(schedule.report_date):wordRange(schedule.start,schedule.end)).join(' · ')}>Use Schedule dates</button>
-      </div>}
-      {canUseSchedule && scheduleFields.length<dateFields.length &&
-        <small>Schedule applies only to {scheduleFields[0].field_key==='report_date'?'the report date':'the test period'}.</small>}
       {variants(testFields,false,'report-header-testing-grid')}
       {feedback?.error && <p role="alert">{feedback.error}</p>}
       {feedback?.warning && <p role="status">{feedback.warning}</p>}
