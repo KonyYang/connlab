@@ -1151,11 +1151,11 @@
   "tasks": {
     "TASK_REPORT_RELEASE_ENTRY_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-release-entry\\connlab",
       "branch": "codex/report-release-entry-20261206",
       "resources": [],
-      "integrated_head": "8dee68bb5955fd8ea3b9c1f3e4caf74367c8b3a2",
+      "integrated_head": "d2989ce933aa14a912b89607bebda7a2b841b090",
       "task": {
         "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
         "summary": "Separate customer report generation, release review and internal chapter checks",
@@ -1181,7 +1181,7 @@
         "risk_reasons": [],
         "activation_head": "daf0b9b30d63cdfe182a00501b18345204869086",
         "started_at": "2026-12-06T00:55:35.616609Z",
-        "updated_at": "2026-12-06T01:29:00.756007Z",
+        "updated_at": "2026-12-06T01:29:15.038664Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1191,7 +1191,58 @@
           "summary": "用户要求执行已讨论的底部保存和发行按钮布局。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
+          "subject": "d5a79a9d9177bd989f603bd8710a4887afd107ab",
+          "summary": "底部保存栏同时提供客户稿生成和发行前审核。未保存编辑时优先保存。窄屏分行并保留完整按钮名称。",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "validation": [
+            {
+              "name": "Frontend and production build",
+              "status": "passed",
+              "evidence": "33 Vitest files and 236 tests, then TypeScript and Vite build, passed on the final state. Primary tmp/release-footer-verified-{vitest,build}.log."
+            },
+            {
+              "name": "Isolated Chrome workflow",
+              "status": "passed",
+              "evidence": "915/654/390 viewport widths with no horizontal overflow, draft/current/dirty and old/matching/no customer states. Checked primary/secondary computed fills, button locations, single isolated modal and focus on review, disabled unsaved generation and feedback, no changes to the saved fixture during editing or inspection. Primary tmp/uv26-release/tmp7m8khatx/release.log."
+            },
+            {
+              "name": "Focused review",
+              "status": "passed",
+              "evidence": "Same-agent focused review of saved-object workflow, sticky footer and customer dialog placement with retained retry state. Six exact paths, clean worktree and git diff --check passed."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "d5a79a9d9177bd989f603bd8710a4887afd107ab",
+            "primary_before": "7f662a3a2c2bc8e77f87aa864637455414b21fd7",
+            "integrated_head": "d2989ce933aa14a912b89607bebda7a2b841b090",
+            "recovered": false
+          }
+        }
       }
     }
   }
