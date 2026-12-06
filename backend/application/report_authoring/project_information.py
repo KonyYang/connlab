@@ -31,6 +31,12 @@ class ProjectInformation:
     def approver(self):
         return self.approver_name, self.approver_title
 
+    def report_for_preparation(self, mode):
+        if mode not in {'standard', 'similar'}:
+            return self.report
+        return replace(self.report, tested_by=self.report.tested_by or self.report.project_leader,
+                       prepared_by=self.report.prepared_by or self.report.project_leader)
+
     @property
     def signature(self):
         return digest([asdict(self.report), self.basic_confirmed])
@@ -169,7 +175,7 @@ class WorkingReportPreparation:
         info, source = inputs.information, inputs.source
         path = self.authoring.assets.path(inputs.state.project_id, source) if source else info.template
         extra = {'reference': self._import_source(inputs)} if mode == 'import' else {}
-        plan = self.prepare_word(path, info.template, None, info.report, mode, None, inputs.baseline,
+        plan = self.prepare_word(path, info.template, None, info.report_for_preparation(mode), mode, None, inputs.baseline,
                                  approver=info.approver, header_basic_confirmed=info.basic_confirmed, **extra)
         identifiers = [entry['id'] for item in plan['changes'] for entry in (item, *item.get('fields', []))]
         if len(set(identifiers)) != len(identifiers):
@@ -284,7 +290,7 @@ class WorkingReportPreparation:
                 source = stage / 'reference.docx'
                 source.write_bytes(service.assets.read(project_id, inputs.source))
             target = stage / 'preview.docx'
-            self.prepare_word(source, template, target, inputs.information.report,
+            self.prepare_word(source, template, target, inputs.information.report_for_preparation(request.mode),
                               request.mode, selected, inputs.baseline, approver=inputs.information.approver)
             content = target.read_bytes()
         current = self._inputs(project_id, request)
@@ -349,7 +355,8 @@ class WorkingReportPreparation:
                   if request.mode == 'update' else [])
 
         def generate(path, target):
-            result = self.prepare_word(path, template, target, info.report, request.mode, selected, inputs.baseline,
+            result = self.prepare_word(path, template, target, info.report_for_preparation(request.mode),
+                                       request.mode, selected, inputs.baseline,
                                        approver=info.approver, header_basic_confirmed=info.basic_confirmed)
             sync['baseline'] = result['baseline']
             evidence['matrix_invalidated_steps'] = result['matrix_invalidated_steps']

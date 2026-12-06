@@ -81,7 +81,6 @@ def update_headers(archive, template_archive, report, plan, *, approver=None):
     values = header_values(report)
     if plan.initial:
         values.update(prepared_title='', approved_title='')
-        values['prepared_by'] = values['prepared_by'] or report.project_leader
         if approver and (not values['approved_by'] or values['approved_by'] == approver[0]):
             values['approved_by'], values['approved_title'] = approver
     else:
@@ -122,9 +121,10 @@ def update_headers(archive, template_archive, report, plan, *, approver=None):
             plan.warnings.append(f'Header · {label} is controlled by Word. Check it in the preview.')
             continue
         value = values[key]
+        inferred_tester = key == 'tested_by' and not report.tested_by and bool(value)
         if not plan.initial and key == 'report_number' and report_number_matches(old[len(prefix):], value):
             continue
-        if plan.initial and not value and old.strip() not in _PLACEHOLDERS:
+        if plan.initial and (not value or inferred_tester) and old.strip() not in _PLACEHOLDERS:
             # Named rows in approved forms sometimes contain a previous example
             # or a blank title. Keep manual defaults but clear unverified values at startup.
             updated = plan.choose(f'reuse.header.{index}', 'Header · Confirm ' + label, old, PENDING,
@@ -142,7 +142,10 @@ def update_headers(archive, template_archive, report, plan, *, approver=None):
             plan.baseline[ident] = updated
         else:
             updated = plan.choose(ident, 'Header · ' + label, old, prefix + value,
-                                  fallback=PENDING if plan.initial else None)
+                                  fallback=PENDING if plan.initial else None,
+                                  automatic=False if inferred_tester else None)
+            if inferred_tester:
+                plan.advise('Header · Confirm who performed the tests. The project leader is only a suggestion.')
         if updated != old:
             edits.append({'id': info['id'], 'text': updated})
     if 'report_number' not in identified:
