@@ -1166,6 +1166,7 @@
           "docs/architecture/ConnLab_Live_Report.md",
           "frontend/src/api/reportAuthoringDelivery.ts",
           "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+          "frontend/src/features/report-workspace/DeliveryScope.tsx",
           "frontend/src/features/report-workspace/ReportContentEditor.tsx",
           "frontend/src/features/report-workspace/ReportCustomerCopy.test.tsx",
           "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
@@ -1179,7 +1180,7 @@
         "risk_reasons": [],
         "activation_head": "daf0b9b30d63cdfe182a00501b18345204869086",
         "started_at": "2026-12-06T00:55:35.616609Z",
-        "updated_at": "2026-12-06T00:55:35.616609Z",
+        "updated_at": "2026-12-06T01:06:32.952854Z",
         "checkpoint": null,
         "report": null
       }
