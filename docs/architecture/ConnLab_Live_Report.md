@@ -29,8 +29,8 @@
 3. Import template 将章节写入受管草稿，保留上一份工作台内容，重新进入可以继续编辑。可通过 Preview 打开当前草稿的只读 Word 副本。已有正式 Word 时，底部 Save report 先保留章节编辑，再提供 Keep previous version and replace 或 Cancel。取消后草稿和原件均保留。确认时复核实际文件，先归档原件，再写入同一路径。原件变化后须按新文件重新确认。替换成功后日常章节保存直接更新当前 Word。相似报告按安全复用规则重新准备，经 Advanced import 明确接入本项目原件仍走接入流程。
 4. 项目暂无正式 Word 时，文件图标禁用，右侧显示 Not created yet 和预计文件名。底部 Preview 用于只读预览，Create report 将已核对的版本写入正式目录。创建成功后显示实际文件名，可用图标打开 Word。创建前复核版本、目录、编号、候选、目标名和资料变化。准备时出现唯一、同名且能核实归属的内部报告，确认保存旧版后才可替换。未知归属或多个候选先核对。目标内容或资料变化时旧确认失效。
 5. 准备中的内容不计为已写入正式报告的 Matrix 结果。已有正式 Word 的项目在替换前仍按已写入的版本核对 Matrix。草稿须保存到项目 Word 后才能生成对应客户稿或完成交付。仅浏览空项目不会改变原来无报告项目的送审规则。旧版留存记录没有准备标记，继续按迁移流程处理。
-6. 章节区的 More tools 提供版本历史、文件工具和章节辅助工具，窄屏入口位于章节选择区。Project information and template 提供项目资料更新。遇到外部文件变更或同步失败时，可按对应提示重载。
-7. 当前内部 Word 保存后，底部保存栏显示 Generate customer report 和 Review for release…。有未保存编辑时先保存内稿。尚无匹配客户稿时突出生成操作，已有匹配版本时突出发行前审核。发行前审核复核内稿、客户稿及披露。Report progress 旁的 Check chapter consistency 单独核对已保存的内稿。
+6. 第 0 节提供 Basic Information 快捷入口和项目资料比对。More tools 提供进度、独立章节核对、模板信息、报告说明、版本历史及其他辅助工具。没有可识别第 0 节的报告可从 Template information 打开资料比对。导入历史报告后如有核对提示，编辑区显示简短提醒，详细内容可在 Report notes 查阅。遇到外部文件变更或同步失败时，可按对应提示重载。
+7. 当前内部 Word 保存后，底部保存栏显示 Generate customer report 和 Review for release…。有未保存编辑时先保存内稿。尚无匹配客户稿时突出生成操作，已有匹配版本时突出发行前审核。发行前审核复核内稿、客户稿及披露。
 
 ## 保存、同步与恢复
 

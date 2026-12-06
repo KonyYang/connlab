@@ -14,6 +14,15 @@ const state = { project_id: 'P1', revision: 7, sources: [], mappings: [], contex
   customer_outputs: [{ output_id: 'customer', parent_output_id: 'internal', file_name: 'Customer.docx', artifact: { sha256: 'b'.repeat(64) } }],
 } as unknown as ReportAuthoringState;
 
+it('links changed project information to its editing location from release review', async () => {
+  vi.mocked(api.getReportDelivery).mockResolvedValue({can_save:false,preview_sha256:null,operation:null,
+    issues:[{code:'project_information_changed',message:'Project information changed.'}]});
+  const open=vi.fn();
+  render(<ReportDelivery projectId="P1" state={state} disabled={false} onChanged={vi.fn()} onOpenSection={open}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Review project information'}));
+  expect(open).toHaveBeenCalledWith('project');
+});
+
 it('does not save on inspection, cancellation or download; exact pair requires explicit save', async () => {
   vi.mocked(api.getReportDelivery).mockResolvedValue({ can_save: true, issues: [], preview_sha256: 'c'.repeat(64),
     output_id: 'internal', output_sha256: 'a'.repeat(64), customer_output_id: 'customer', operation: null,

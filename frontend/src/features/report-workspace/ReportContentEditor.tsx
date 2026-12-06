@@ -20,6 +20,7 @@ import { getReportChapters, type ReportChapter } from "../../api/reportChapters"
 import {readPending,clearPending,exportChanges} from "./pendingChapter";
 import { WordChapterEditor, type ChapterHandle } from "./WordChapterEditor";
 import { ReportGroupSteps } from "./ReportGroupSteps";
+import type { ReportIssueSection } from "./ReportIssueActions";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
 import { StepForceImport } from "./StepForceImport";
 import type { StepLink } from "./StepReportEvidence";
@@ -28,10 +29,10 @@ import "./reportContentEditor.css";
 const sections = {
   llcr: "LLCR results", equipment: "Equipment list", photos: "Photos", results: "Test results",
   facts: "Project information", sources: "Sources and decisions", batch: "Batch updates", review: "Document review",
+  progress: "Report progress", consistency: "Check chapter consistency", template: "Template information", notes: "Report notes",
 };
 type Section = keyof typeof sections;
 const dailySections: Section[] = ["llcr", "equipment", "photos", "results", "facts"];
-const moreTools: Section[] = ["sources", "batch", "review"];
 const chapterForTool: Partial<Record<Section, number>> = {llcr:6, results:6, equipment:7, photos:3, facts:4};
 function isSection(value: string | null): value is Section {
   return value !== null && Object.prototype.hasOwnProperty.call(sections, value);
@@ -86,17 +87,23 @@ type Props = {
   deliveryHistory?: ReactNode;
   onReuseReport?: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
+  templateInformation?: ReactNode;
   information?: ReportProjectInformation; showHeader:boolean; onHeaderShown:()=>void;
   handledLink: string; setHandledLink: (key:string)=>void;
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, onCompareMatrix, information, showHeader, onHeaderShown, handledLink, setHandledLink }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, onHeaderShown, handledLink, setHandledLink }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
   const replacing = preparing && !!state.live?.replacement_pending;
   const creating = preparing && !replacing;
+  const interruptedSave = !!state.delivery && state.delivery.status !== 'completed';
+  const canCheckChapters = !preparing && !interruptedSave && !!output.artifact;
+  const hasNotes = output.issues.length > 0;
+  const moreTools: Section[] = ["progress", ...(canCheckChapters ? ["consistency" as const] : []),
+    "template", ...(hasNotes ? ["notes" as const] : []), "sources", "batch", "review"];
   const canWriteDraft = replacing ? !!state.live?.can_create && !!state.live.creation_replace_sha256 : state.live?.can_create!==false;
   const [pending,setPending]=useState(()=>readPending(projectId,output.output_id,state.revision));
   useEffect(()=>setPending(readPending(projectId,output.output_id,state.revision)),[projectId,output.output_id,state.revision,preparing]);
@@ -104,10 +111,12 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const origin = [...state.outputs].reverse().find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
-  const [selection, setSelection] = useState<string>(() => {
+  const [selected, setSelection] = useState<string>(() => {
     if (pending && !stale) return pending.chapter;
     try { return runtimeLocalStorage.getItem(storageKey) || ""; } catch { return ""; }
   });
+  const unavailableSelection = (selected === "consistency" && !canCheckChapters) || (selected === "notes" && !hasNotes);
+  const selection = unavailableSelection ? "" : selected;
   const [attempt, setAttempt] = useState(0);
   const [outline, setOutline] = useState<{ output: string; chapters: ReportChapter[]; error?: string }>();
   useEffect(() => {
@@ -128,9 +137,11 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     || (isSection(selection) && chapters.find(item => item.number === chapterForTool[selection]))
     || (!isSection(selection) && (origin || state.live) && chapters.find(item => item.number === 0))
     || (!isSection(selection) && firstBodyChapter) || undefined;
-  const interruptedSave = !!state.delivery && state.delivery.status !== 'completed';
   const [customer, setCustomer] = useState(interruptedSave);
-  const [checkingChapters, setCheckingChapters] = useState(false);
+  const [importNotice, setImportNotice] = useState(false);
+  useEffect(() => {
+    if (showHeader && origin?.mode === "similar" && hasNotes) setImportNotice(true);
+  }, [showHeader, origin?.mode, hasNotes]);
   const releaseReviewStart = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (customer) releaseReviewStart.current?.focus();
@@ -171,6 +182,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   async function choose(value: string) {
     if (!canNavigate || !leaveTool() || (dirty && !await flush())) return;
     setCustomer(false);
+    setImportNotice(false);
     setSavedHeaderOutput(undefined);
     setLocateResult(undefined);
     setHandledLink(linkKey);
@@ -182,7 +194,8 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const [locateResult,setLocateResult] = useState<{id:string}>();
   const toolProps = { ...props, disabled: disabled || dirty };
   function sectionButton(id: string, name: string, number?: string) {
-    return <button key={id} type="button" disabled={!canNavigate} className={number ? "report-numbered-chapter" : undefined}
+    const blocked = id === "consistency" && (disabled || dirty || !!stale);
+    return <button key={id} type="button" disabled={!canNavigate || blocked} className={number ? "report-numbered-chapter" : undefined}
       aria-current={activeId === id ? "true" : undefined} onClick={() => choose(id)}>
       {number && <span className="report-chapter-number">{number}</span>}<span>{name}</span>
     </button>;
@@ -209,6 +222,15 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       case "sources": return <ReportAuthoringPanel projectId={projectId} sharedState={state} onReuseReport={onReuseReport} disabled={disabled || dirty || interruptedSave} onOperationStart={beginOperation} onChanged={onChanged} />;
       case "batch": return <ReportBatchPreparation {...props} />;
       case "review": return <ReportDocumentReview {...props} />;
+      case "progress": return <ReportProgress state={state} info={information} chapters={chapters}
+        disabled={disabled || !canNavigate || interruptedSave} choose={choose} />;
+      case "consistency": return <ReportDelivery {...toolProps} chapterLinks={chapterLinks} onOpenSection={choose} consistencyOnly />;
+      case "template": {
+        const reference = origin?.mode === "similar" && state.sources.find(source => source.source_id === output.base_source_id);
+        return <>{reference && <p>Imported report · {reference.file_name}</p>}
+          {templateInformation}{!chapters.some(item => item.number === 0) && projectInformationAction}</>;
+      }
+      case "notes": return <><h3>Report notes</h3><ul>{[...new Set(output.issues)].map(issue => <li key={issue}>{issue}</li>)}</ul></>;
       case "results": return <>
         <ReportEvidenceResults {...props} />
         <details><summary>Import measurements</summary><ReportResultsImport {...props} /></details>
@@ -234,6 +256,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       }} />;
     const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"], 7: ["equipment"] };
     return <>
+      {item.number === 0 && projectInformationAction}
       {item.number === 6 && <div ref={evidenceTools} className="report-step-tools">
         <ReportGroupSteps key={linkKey} {...toolProps} step={fromStep ? step : undefined} onLocate={locateEvidence} />
         <details data-tool="force" className="report-measurements"><summary>Mating and unmating force workbook</summary><StepForceImport {...toolProps} /></details>
@@ -257,6 +280,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       chapterLinks.set(item.number,() => choose(item.id));
     }
   }
+  function openReviewSection(target: ReportIssueSection) {
+    return choose(target === "project" ? (chapters.find(item => item.number === 0)?.id ?? "template") : target);
+  }
   const chapterTitle = chapter && chapterLabel(chapter.title).label;
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
   const hasCustomerCopy = !!currentCustomerCopy(state);
@@ -264,7 +290,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const emphasizeRelease = !releaseBlocked && !interruptedSave;
   const reviewDelivery = () => {
     if (!leaveTool()) return;
-    setCheckingChapters(false);
+    setImportNotice(false);
     setCustomer(true);
   };
   const chapterReady=outline?.output===output.output_id && !outline.error;
@@ -288,22 +314,16 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       <button onClick={()=>exportChanges(stale)}>Export earlier edits</button>
       <button onClick={()=>{if(window.confirm('Discard these earlier edits?')){clearPending(projectId,stale.token);setPending(readPending(projectId,output.output_id,state.revision));}}}>Discard earlier edits…</button>
     </div>}
-    <div className="report-overview">
-    {projectInformationAction}
-    {!customer && chapters.length > 0 && <ReportProgress state={state} info={information} chapters={chapters}
-      disabled={disabled || !canNavigate || interruptedSave} choose={choose} />}
-    {!customer && !preparing && output.artifact && <button type="button" className="report-editor-link"
-      disabled={disabled || dirty || !!stale || interruptedSave} aria-expanded={checkingChapters}
-      onClick={() => {if (leaveTool()) setCheckingChapters(open => !open);}}>Check chapter consistency</button>}
-    {output.issues.length > 0 && <details className="report-editor-notes"><summary aria-label={origin?.mode==='similar' ? undefined : `Review notes (${output.issues.length})`}>
-      {origin?.mode==='similar' ? 'Review imported content and test methods' : <><span className="report-wide-only">Review </span>notes</>} ({output.issues.length})
-    </summary>
-      <ul>{output.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
-    </div>
-    {checkingChapters && !customer && !preparing && !interruptedSave && <ReportDelivery {...toolProps}
-      chapterLinks={chapterLinks} onOpenSection={choose} consistencyOnly />}
+    {!customer && preparing && state.live?.legacy_source && <p className="report-live-notice">
+      Earlier project file · {state.live.legacy_source.file_name}. Select More tools → Advanced import → Project folder.
+    </p>}
+    {!customer && importNotice && hasNotes && <div className="report-live-notice" role="status">
+      <span>Check the wording and test methods brought in from the historical report.</span>
+      <button type="button" className="report-editor-link" disabled={!canNavigate}
+        onClick={() => choose("notes")}>Review imported content</button>
+    </div>}
     {customer ? <div className="report-editor-detail"><button ref={releaseReviewStart} type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => {if (leaveTool()) setCustomer(false);}}>Back to report content</button>
-      <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={choose} />{deliveryHistory}</div>
+      <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={openReviewSection} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
       : <div className="report-editor-columns">
         <aside className="report-editor-sidebar">
@@ -323,7 +343,8 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           </div>
           {deliveryHistory}
         </aside>
-        <section className={`report-editor-detail${detailStyle}`} aria-label={chapterTitle ?? sections[section]}>
+        <section className={`report-editor-detail${detailStyle}`}
+          aria-label={chapterTitle ?? (section === "progress" || section === "consistency" ? undefined : sections[section])}>
           {chapterTitle && <div className="report-chapter-heading"><h2 ref={heading} tabIndex={-1} className="report-editor-chapter-title">{chapterTitle}</h2>
             {(chapter?.number === 4 || chapter?.number === 5) && <button type="button" className="ui-secondary-action"
               disabled={disabled || dirty || interruptedSave} onClick={() => onCompareMatrix(chapter.number!)}>Compare with Matrix</button>}

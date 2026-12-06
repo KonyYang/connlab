@@ -18,7 +18,7 @@ import type {ChapterHandle} from "./WordChapterEditor";
 import {ReportContentEditor} from "./ReportContentEditor";
 import {ReportDialog} from "./ReportDialog";
 import {ReportImport} from "./ReportImport";
-import {ProjectDetails,ReportStart} from "./ReportStart";
+import {ProjectDetails,ReportStart,ReportTemplateInformation} from "./ReportStart";
 import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
 import {retainWordSource,useReportPreparation} from "./useReportPreparation";
 import {StepReportEvidence,type StepLink} from './StepReportEvidence';
@@ -444,13 +444,11 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,identityLabel="C
         information={preparation.information} showHeader={preparation.headerOutput===workingCopy.output_id}
         onHeaderShown={preparation.clearHeader}
         onCompareMatrix={compareProject}
+        templateInformation={<ReportTemplateInformation info={preparation.information} disabled={!canChange}/>}
         projectInformationAction={<>
           <ReportInformationError preparation={preparation}/>
           <ProjectDetails info={preparation.information} number={authoringState.context.dl_number}
-            disabled={!canChange} open={onOpenBasicInformation} update={()=>compareProject()}/>
-          {preparing && live?.legacy_source && <p>Earlier project file · {live.legacy_source.file_name}. Select More tools → Advanced import → Project folder.</p>}
-          {preparation.suggestUpdate && <p>Project information may have changed. <button className="report-editor-link"
-            disabled={preparationLocked} onClick={() => compareProject()}>Compare with Word</button></p>}
+            disabled={!canChange} open={onOpenBasicInformation} update={()=>compareProject()} changed={preparation.suggestUpdate}/>
         </>}
         onOpenWorkingCopy={() => void runAction('open-word',async () => {await openReportOutput(projectId,workingCopy.output_id);return null;})}
         fileActions={<>
