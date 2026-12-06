@@ -1151,11 +1151,11 @@
   "tasks": {
     "TASK_REPORT_RELEASE_ENTRY_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-release-entry\\connlab",
       "branch": "codex/report-release-entry-20261206",
       "resources": [],
-      "integrated_head": "d2989ce933aa14a912b89607bebda7a2b841b090",
+      "integrated_head": "04d44f3fa1406b8e01b74a1f38e925c17efc7dad",
       "task": {
         "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
         "summary": "Separate customer report generation, release review and internal chapter checks",
@@ -1184,7 +1184,7 @@
         "risk_reasons": [],
         "activation_head": "daf0b9b30d63cdfe182a00501b18345204869086",
         "started_at": "2026-12-06T00:55:35.616609Z",
-        "updated_at": "2026-12-06T01:47:03.076284Z",
+        "updated_at": "2026-12-06T01:47:17.789118Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1194,7 +1194,62 @@
           "summary": "用户要求执行已讨论的报告辅助栏精简方案。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
+          "subject": "16e93fd68244fd80b837189a562e3dafaa08ad74",
+          "summary": "移除报告页常驻辅助栏。项目资料比对就地放入第 0 节，进度、模板、检查及报告说明收进 More tools，历史导入显示简短提示。",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
+            "frontend/src/features/report-workspace/ReportIssueActions.tsx",
+            "frontend/src/features/report-workspace/ReportProgress.tsx",
+            "frontend/src/features/report-workspace/ReportStart.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/report-workspace/reportProgress.css"
+          ],
+          "validation": [
+            {
+              "name": "Report workspace and API regression",
+              "status": "passed",
+              "evidence": "33 Vitest files and 238 tests passed on final state. TypeScript and Vite production build passed. Covered historical import notes, Header or Template fallback, independently scoped chapter inspection, and release project-information link. Primary tmp/report-overview-final-{vitest,build}.log."
+            },
+            {
+              "name": "Responsive Chrome acceptance",
+              "status": "passed",
+              "evidence": "Isolated draft/official fixtures at 915, 654 and 390 CSS px. Confirmed there is no standing overview; opened Header project compare, progress, template, standalone check with real internal-only preview, and existing release review. No horizontal overflow, page or API errors. Primary tmp/uv26-release/tmpqlc3zkg0/release.log."
+            },
+            {
+              "name": "Focused exact review",
+              "status": "passed",
+              "evidence": "Same-agent focused review of the exact 10-path patch, including navigation fallback, temporary import warnings and existing save and release boundaries. git diff --check passed and task worktree clean."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "16e93fd68244fd80b837189a562e3dafaa08ad74",
+            "primary_before": "4c4eafa108d006d7d432c3695fabf78dc895b9f8",
+            "integrated_head": "04d44f3fa1406b8e01b74a1f38e925c17efc7dad",
+            "recovered": false
+          }
+        }
       }
     }
   }
