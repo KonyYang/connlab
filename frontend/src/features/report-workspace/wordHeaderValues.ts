@@ -31,7 +31,7 @@ export function wordDate(iso:string) {
   return day+'/'+months[Number(month)-1]+'/'+year;
 }
 
-// Only round-trip complete, unambiguous dates. Preserve notes and multiple periods as Word text.
+// Parse only complete, unambiguous dates. Leave annotations in their original Word text.
 export function readDate(text:string):string|null {
   const value=text.trim();
   if (empty.test(value)) return '';
@@ -46,7 +46,8 @@ export function readDate(text:string):string|null {
   return Number.isFinite(date.valueOf()) && date.toISOString().startsWith(iso) ? iso : null;
 }
 
-export function readRange(text:string):[string,string]|null {
+export type TestPeriod=[string,string];
+function readRange(text:string):TestPeriod|null {
   const single=readDate(text);
   if (single!==null) return [single,single];
   for (const separator of text.matchAll(/\bto\b|[-–—~]/gi)) {
@@ -58,6 +59,18 @@ export function readRange(text:string):[string,string]|null {
   return null;
 }
 
+export function readPeriods(text:string):TestPeriod[]|null {
+  if (!text.trim()) return [['','']];
+  const periods:TestPeriod[]=[];
+  for (const part of text.split(/[\r\n;；]/)) {
+    if (!part.trim()) continue;
+    const period=readRange(part);
+    if (!period) return null;
+    periods.push(period);
+  }
+  return periods.length ? periods : null;
+}
+
 export const wordRange=(start:string,end:string)=>wordDate(start)+' to '+wordDate(end);
 export const isHeaderField=(block:ChapterBlock):block is ReportHeaderField=>'header_area' in block;
 
@@ -67,30 +80,17 @@ export function headerDateFeedback(blocks:ChapterBlock[],edits:Record<string,Cha
   for (const field of fields.filter(item=>item.field_key==='dates_tested')) {
     const reported=fields.find(item=>item.header_variant===field.header_variant && item.field_key==='report_date');
     if (!edits[field.id] && !(reported && edits[reported.id])) continue;
-    const range=readRange(edits[field.id]?.text ?? field.text);
-    if (!range) continue;
-    const [start,end]=range;
-    if (edits[field.id] && !!start!==!!end) return {error:'Enter both test dates or clear both.'};
-    if (edits[field.id] && start && end && end<start) return {error:'Test end cannot be before test start.'};
+    const periods=readPeriods(edits[field.id]?.text ?? field.text);
+    if (!periods) continue;
     const report=reported && readDate(edits[reported.id]?.text ?? reported.text);
-    if (report && end && report<end) warning='The report date is before the test end. Check the dates if this is a final report.';
+    for (const [index,[start,end]] of periods.entries()) {
+      const prefix=periods.length>1?'Period '+(index+1)+' · ':'';
+      if (edits[field.id] && (!start || !end) && (periods.length>1 || start || end)) {
+        return {error:prefix+(periods.length>1?'Enter both test dates or remove this period.':'Enter both test dates or clear both.')};
+      }
+      if (edits[field.id] && start && end && end<start) return {error:prefix+'Test end cannot be before test start.'};
+      if (report && end && report<end) warning='The report date is before the test end. Check the dates if this is a final report.';
+    }
   }
   return {warning};
-}
-
-export function testerNames(text:string) {
-  if (/^(?:Name\(s\)|\[To be (?:assigned|confirmed)\])$/i.test(text.trim())) return [];
-  const names=text.split(/[,;，；/\r\n]+/).map(item=>item.trim()).filter(Boolean);
-  const seen=new Set<string>();
-  return names.filter(name=>{
-    const key=name.replace(/\s+/g,' ').toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-export function testerSeparator(original:string) {
-  const first=original.match(/[,;，；/\n]/)?.[0];
-  return !first || first==='/' ? ' / ' : first==='\n' ? first : first+' ';
 }

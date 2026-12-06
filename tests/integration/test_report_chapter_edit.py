@@ -125,6 +125,54 @@ def test_header_titles_and_requestors_belong_to_current_word(lab, monkeypatch, s
     assert saved_header['number'] == 0
 
 
+def test_header_round_trips_three_test_periods_and_verbatim_tester_text(lab):
+    from tests.integration.test_internal_report_generation_api import official_report
+    from tests.integration.test_live_report import BASE, ok, sync
+    from tests.unit.report_authoring.test_word_headers import form
+
+    path, _ = official_report(lab)
+    word = Document()
+    section = word.sections[0]
+    section.different_first_page_header_footer = True
+    section.footer.paragraphs[0].text = 'E-3707'
+    form(section.first_page_header, 'DL-2026-05-001 Rev.B')
+    word.add_paragraph('1. PURPOSE')
+    word.add_paragraph('Retain this body.')
+    word.save(path)
+
+    periods = ('04/Nov/2026 to 06/Nov/2026\n'
+               '11/Nov/2026 to 14/Nov/2026\n'
+               '23/Nov/2026 to 23/Nov/2026')
+    testers = '  Alex;  Pat / Alex\n张 三\tQA  '
+    client = lab['client']
+    state = sync(client)
+    assert state['live']['status'] == 'current'
+
+    def header(state):
+        url = BASE + f"/outputs/{state['outputs'][-1]['output_id']}/chapters"
+        chapter = ok(client.get(url, params={'expected_revision': state['revision']}))['chapters'][0]
+        fields = {block['field_key']: block for block in chapter['blocks']}
+        return url, chapter, fields
+
+    url, chapter, fields = header(state)
+    ok(client.post(url, json={'chapter_id': chapter['id'], 'expected_revision': state['revision'],
+        'header_source_sha256': chapter['header']['source_sha256'], 'edits': [
+            {'id': fields['dates_tested']['id'], 'text': periods},
+            {'id': fields['tested_by']['id'], 'text': testers},
+        ]}))
+
+    _, _, reopened = header(sync(client))
+    assert reopened['dates_tested']['text'] == periods
+    assert reopened['tested_by']['text'] == testers
+    persisted = Document(path)
+    values = persisted.sections[0].first_page_header.tables[0]
+    assert [values.cell(1, i).text for i in range(4)] == [
+        'DL-2026-05-001 Rev.B', '01/Dec/2026', periods, testers]
+    assert [values.cell(3, i).text for i in range(4)] == [
+        'Requester', 'Qualification', 'Engineer', 'Manager']
+    assert persisted.paragraphs[1].text == 'Retain this body.'
+
+
 def test_header_blocks_unlinked_report_number_aliases_without_locking_prose(lab):
     from tests.integration.test_internal_report_generation_api import official_report
     from tests.integration.test_live_report import BASE, ok, sync

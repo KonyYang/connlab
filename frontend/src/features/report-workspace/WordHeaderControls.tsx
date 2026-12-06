@@ -1,67 +1,75 @@
 import {useRef,useState} from 'react';
 import {UiIcon} from '../../components/common/UiIcon';
-import {readDate,readRange,testerNames,testerSeparator,wordDate,wordRange} from './wordHeaderValues';
+import {readDate,readPeriods,wordDate,wordRange,type TestPeriod} from './wordHeaderValues';
 
 type TextInput={value:string;change:(text:string)=>void};
 
-export function HeaderDate({value,change,range}:TextInput & {range:boolean}) {
+export function HeaderDate({value,change,range,original}:TextInput & {range:boolean;original:string}) {
   const [adjust,setAdjust]=useState(false);
-  const dates=range?readRange(value):null;
+  const periods=range?readPeriods(value):null;
   const date=range?null:readDate(value);
-  const legacy=dates===null && date===null;
+  const legacy=periods===null && date===null;
   const [wordText]=useState(legacy);
-  if (wordText && !adjust) return <div className="report-header-field">
-    <label>{range?'Dates tested':'Date of report'}<textarea value={value} onChange={event=>change(event.target.value)}/></label>
-    <button type="button" className="report-editor-link" onClick={()=>setAdjust(true)}>Use {range?'a single test period':'a date picker'}</button>
+  return <div className={range?'report-header-periods':'report-header-field'}>
+    {wordText && !adjust ? <>
+      <label>{range?'Dates tested':'Date of report'}<textarea value={value} onChange={event=>change(event.target.value)}/></label>
+      <button type="button" className="report-editor-link" onClick={()=>setAdjust(true)}>Use {range?'date pickers':'a date picker'}</button>
+    </> : <>
+      {legacy && <p>Choosing a date will replace the Word text “{value}”.{' '}
+        <button type="button" className="report-editor-link" onClick={()=>setAdjust(false)}>Keep original text</button></p>}
+      {range ? <PeriodRows periods={periods ?? [['','']]} original={original} change={change}/> :
+        <label className="report-header-field"><span>Date of report</span>
+          <input type="date" value={date ?? ''} onChange={e=>change(wordDate(e.target.value))}/></label>}
+    </>}
   </div>;
-  const [start,end]=dates ?? ['',''];
-  return <>
-    {legacy && <p>Choosing a date will replace the Word text “{value}”.{' '}
-      <button type="button" className="report-editor-link" onClick={()=>setAdjust(false)}>Keep original text</button></p>}
-    {range ? <>
-      <label className="report-header-field"><span>Test start</span>
-        <input type="date" value={start} max={end || undefined} onChange={e=>change(wordRange(e.target.value,end))}/></label>
-      <label className="report-header-field"><span>Test end</span>
-        <input type="date" value={end} min={start || undefined} onChange={e=>change(wordRange(start,e.target.value))}/></label>
-    </> : <label className="report-header-field"><span>Date of report</span>
-      <input type="date" value={date ?? ''} onChange={e=>change(wordDate(e.target.value))}/></label>}
-  </>;
 }
 
-export function Testers({value,change,original}:TextInput & {original:string}) {
+function PeriodRows({periods,original,change}:{periods:TestPeriod[];original:string;change:(text:string)=>void}) {
   const group=useRef<HTMLDivElement>(null);
-  const rows=(text:string)=>{
-    const names=testerNames(text);
-    return names.length?names:[''];
-  };
-  const [names,setNames]=useState(()=>rows(value));
-  function update(next:string[]) {
-    setNames(next.length?next:['']);
-    const clean=testerNames(next.join('\n'));
-    change(JSON.stringify(clean)===JSON.stringify(testerNames(original)) ? original : clean.join(testerSeparator(original)));
+  // An unused extra row is only a UI affordance. As soon as either date is entered,
+  // persist the partial pair through the same draft path as every other Word edit.
+  const [adding,setAdding]=useState(false);
+  const rows:TestPeriod[]=adding?[...periods,['','']]:periods;
+  function focusDate(index:number,side=0) {
+    window.requestAnimationFrame(()=>group.current?.querySelectorAll('input')[index*2+side]?.focus());
   }
-  function focusTester(index:number) {
-    window.requestAnimationFrame(()=>group.current?.querySelectorAll('input')[index]?.focus());
+  function add() {
+    const incomplete=rows.findIndex(([start,end])=>!start || !end);
+    if (incomplete!==-1) {
+      focusDate(incomplete,rows[incomplete][0]?1:0);
+      return;
+    }
+    setAdding(true);
+    focusDate(rows.length);
   }
-  return <div ref={group} className="report-header-testers" role="group" aria-label="Tested by"
-    onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget)) setNames(rows(value));}}>
-    <div className="report-header-heading">
-      <strong>Tested by</strong>
-      <button type="button" className="report-editor-link" onClick={()=>{
-        const blank=names.findIndex(name=>!name.trim());
-        if (blank===-1) setNames([...names,'']);
-        focusTester(blank===-1?names.length:blank);
-      }}>Add tester</button>
-    </div>
-    {names.map((name,i)=><div className="report-header-tester-row" key={i}>
-      <input aria-label={'Tester '+(i+1)} value={name} placeholder="Tester name"
-        onChange={e=>update(names.map((old,index)=>index===i?e.target.value:old))}/>
-      {(names.length>1 || !!name.trim()) && <button type="button" className="report-editor-link report-header-remove"
-        aria-label={'Remove tester '+(i+1)} title="Remove tester" onClick={()=>{
-          update(names.filter((_,index)=>index!==i));
-          focusTester(Math.max(0,Math.min(i,names.length-2)));
-        }}><UiIcon name="trash" /></button>}
+  function write(next:TestPeriod[]) {
+    const unchanged=JSON.stringify(next)===JSON.stringify(readPeriods(original));
+    change(unchanged?original:next.map(([start,end])=>wordRange(start,end)).join('\n'));
+  }
+  function edit(index:number,period:TestPeriod) {
+    const next=periods.slice();
+    next[index]=period;
+    if (index===periods.length) setAdding(false);
+    write(next);
+  }
+  function remove(index:number) {
+    setAdding(false);
+    const next=periods.filter((_,i)=>i!==index);
+    if (index<periods.length) write(next.length?next:[['','']]);
+    focusDate(Math.max(0,Math.min(index,next.length-1)));
+  }
+  return <div ref={group} className="report-header-period-list">
+    {rows.map(([start,end],index)=><div className="report-header-period" key={index}>
+      <label className="report-header-field"><span>Test start{index?' '+(index+1):''}</span>
+        <input type="date" value={start} max={end || undefined} onChange={e=>edit(index,[e.target.value,end])}/></label>
+      <label className="report-header-field"><span>Test end{index?' '+(index+1):''}</span>
+        <input type="date" value={end} min={start || undefined} onChange={e=>edit(index,[start,e.target.value])}/></label>
+      {rows.length>1 && <button type="button" className="report-editor-link report-header-remove"
+        aria-label={'Remove test period '+(index+1)} title="Remove test period" onClick={()=>remove(index)}>
+        <UiIcon name="trash"/>
+      </button>}
     </div>)}
+    <button type="button" className="report-editor-link" onClick={add}>Add test period</button>
   </div>;
 }
 

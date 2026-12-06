@@ -161,17 +161,18 @@ it('does not guess a Word target when the mapping is absent or a second cover re
   expect(screen.getByText('Old requestor')).toBeTruthy();
 });
 
-it('reuses an empty tester row and offers removal once a name is entered',async()=>{
-  renderHeader(sourcedHeader({tested_by:''}));
-  const first = screen.getByLabelText('Tester 1');
-  expect(screen.queryByRole('button',{name:'Remove tester 1'})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Add tester'}));
-  expect(screen.queryByLabelText('Tester 2')).toBeNull();
-  await waitFor(()=>expect(document.activeElement).toBe(first));
-  fireEvent.change(first,{target:{value:'New tester'}});
-  fireEvent.click(screen.getByRole('button',{name:'Remove tester 1'}));
-  expect(first).toHaveProperty('value','');
-  expect(screen.queryByRole('button',{name:'Remove tester 1'})).toBeNull();
+it('writes the exact Tested by text including punctuation, repeated names, spaces and line breaks',async()=>{
+  const {changed}=renderHeader(sourcedHeader());
+  const tester=screen.getByRole('textbox',{name:'Tested by'});
+  expect(tester).toHaveProperty('value','Alex;  Pat');
+  expect(screen.queryByRole('button',{name:'Add tester'})).toBeNull();
+  const text='  Alex;  Pat / Alex, ALEX\nPat，Robin  ';
+  fireEvent.change(tester,{target:{value:text}});
+  fireEvent.blur(tester);
+  expect(tester).toHaveProperty('value',text);
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'tested_by',text}],undefined,undefined,'project-token');
 });
 
 it('saves a pending report number without fabricating title or requestor edits',async()=>{
@@ -221,32 +222,91 @@ it('preserves a multi-period Word date and unedited tester spelling when changin
   expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'note',text:'New note'}],undefined,undefined,'project-token');
 });
 
-it('adds and removes individual testers, de-duplicates names and resets the list on discard',async()=>{
+it('adds and validates each period, removes a middle period and writes one Word line per remaining pair',async()=>{
   const {changed}=renderHeader(sourcedHeader());
-  expect(screen.getByLabelText('Tester 1')).toHaveProperty('value','Alex');
-  fireEvent.click(screen.getByRole('button',{name:'Remove tester 1'}));
-  expect(screen.getByLabelText('Tester 1')).toHaveProperty('value','Pat');
-  fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));
-  expect(screen.getByLabelText('Tester 1')).toHaveProperty('value','Alex');
-  fireEvent.click(screen.getByRole('button',{name:'Add tester'}));
-  fireEvent.change(screen.getByLabelText('Tester 3'),{target:{value:'Robin, ALEX'}});
+  const add=screen.getByRole('button',{name:'Add test period'});
+  fireEvent.click(add);
+  fireEvent.click(add);
+  await waitFor(()=>expect(document.activeElement).toBe(screen.getByLabelText('Test start 2')));
+  expect(screen.queryByLabelText('Test start 3')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Test start 2'),{target:{value:'2026-12-09'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Test end 2'),{target:{value:'2026-12-07'}});
+  expect(screen.getByRole('alert').textContent).toMatch(/Test end cannot be before test start/);
+  fireEvent.change(screen.getByLabelText('Test end 2'),{target:{value:'2026-12-11'}});
+  fireEvent.click(add);
+  fireEvent.change(screen.getByLabelText('Test start 3'),{target:{value:'2026-12-15'}});
+  fireEvent.change(screen.getByLabelText('Test end 3'),{target:{value:'2026-12-15'}});
+  fireEvent.click(screen.getByRole('button',{name:'Remove test period 2'}));
+  await waitFor(()=>expect(document.activeElement).toBe(screen.getByLabelText('Test start 2')));
+  expect(screen.getByLabelText('Test start 2')).toHaveProperty('value','2026-12-15');
+  expect(screen.getByText(/before the test end/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(changed).toHaveBeenCalled());
-  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'tested_by',text:'Alex; Pat; Robin'}],undefined,undefined,'project-token');
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[
+    {id:'dates_tested',text:'03/Dec/2026 to 05/Dec/2026\n15/Dec/2026 to 15/Dec/2026'},
+  ],undefined,undefined,'project-token');
 });
 
-it('uses slashes for a new team and keeps a custom prepared title editable',async()=>{
+it.each([';  ','\n','；',';\n\n'])('reads simple periods separated by %j and preserves their untouched Word text on Schedule restore',async separator=>{
+  const original='01/Dec/2026 to 02/Dec/2026'+separator+'2026-12-05 to 2026-12-06';
+  const {changed}=renderHeader(sourcedHeader({dates_tested:original}));
+  expect(screen.getByLabelText('Test end 2')).toHaveProperty('value','2026-12-06');
+  expect(screen.queryByLabelText('Test start 3')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Use Schedule dates'}));
+  expect(screen.getByLabelText('Test start 2')).toHaveProperty('value','2026-12-05');
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'report_date',text:'23/Nov/2026'}],undefined,undefined,'project-token');
+});
+
+it('protects a newly entered extra period from Schedule and restores exact original formatting when removed',async()=>{
+  const {changed}=renderHeader(sourcedHeader({dates_tested:'2026-12-03 – 2026-12-05'}));
+  fireEvent.click(screen.getByRole('button',{name:'Add test period'}));
+  fireEvent.change(screen.getByLabelText('Test start 2'),{target:{value:'2026-12-10'}});
+  fireEvent.click(screen.getByRole('button',{name:'Use Schedule dates'}));
+  expect(screen.getByLabelText('Test start 2')).toHaveProperty('value','2026-12-10');
+  fireEvent.click(screen.getByRole('button',{name:'Remove test period 2'}));
+  fireEvent.click(screen.getByRole('button',{name:'Save header'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'report_date',text:'23/Nov/2026'}],undefined,undefined,'project-token');
+});
+
+it('recovers an unfinished extra period from the draft and discards it without changing the original Word entry',async()=>{
+  const props={state:{...state,live:{status:'preparing'}} as ReportAuthoringState,projectId:'period-recovery',
+    chapter:sourcedHeader(),disabled:false,onChanged:vi.fn()};
+  const page=render(<WordChapterEditor {...props}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Add test period'}));
+  fireEvent.change(screen.getByLabelText('Test start 2'),{target:{value:'2026-12-10'}});
+  page.unmount();
+  render(<WordChapterEditor {...props}/>);
+  expect(screen.getByLabelText('Test start 2')).toHaveProperty('value','2026-12-10');
+  expect(screen.getByLabelText('Test end 2')).toHaveProperty('value','');
+  fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));
+  expect(screen.queryByLabelText('Test start 2')).toBeNull();
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('leaves annotated periods untouched until the user elects to replace the Word text',()=>{
+  const original='27–30 Nov (lot A); retest pending';
+  const {dirty}=renderHeader(sourcedHeader({dates_tested:original}));
+  expect(screen.getByLabelText('Dates tested')).toHaveProperty('value',original);
+  fireEvent.click(screen.getByRole('button',{name:'Use date pickers'}));
+  expect(dirty).toHaveBeenLastCalledWith(false);
+  fireEvent.click(screen.getByRole('button',{name:'Keep original text'}));
+  expect(screen.getByLabelText('Dates tested')).toHaveProperty('value',original);
+});
+
+it('keeps a custom prepared title editable',async()=>{
   const {changed}=renderHeader(sourcedHeader({tested_by:'',prepared_title:'Senior specialist'}));
   expect(screen.getByLabelText('Prepared by title')).toHaveProperty('value','Other');
   expect(screen.getByDisplayValue('Senior specialist')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Prepared by title'),{target:{value:'Technician'}});
-  fireEvent.change(screen.getByLabelText('Tester 1'),{target:{value:'A'}});
-  fireEvent.click(screen.getByRole('button',{name:'Add tester'}));
-  fireEvent.change(screen.getByLabelText('Tester 2'),{target:{value:'B'}});
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(changed).toHaveBeenCalled());
   expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',expect.arrayContaining([
-    {id:'tested_by',text:'A / B'},{id:'prepared_title',text:'Technician'},
+    {id:'prepared_title',text:'Technician'},
   ]),undefined,undefined,'project-token');
 });
 

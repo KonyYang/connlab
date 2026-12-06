@@ -1012,7 +1012,7 @@ it('includes a pending report-number fill in a draft preview from another chapte
   expect(saveWordChapter).toHaveBeenCalledWith('P1','W1',4,'header',[],undefined,undefined,changedHeader.header.source_sha256);
 });
 
-it('keeps typed testers when a Schedule change makes Save stale',async()=>{
+it('keeps typed tester text when a Schedule change makes Save stale',async()=>{
   const initial: ReportChapter = {...changedHeader,blocks:[{
     id:'tested_by',kind:'paragraph',editable:true,field_key:'tested_by',label:'Tested by',
     header_area:'first',header_variant:'First page',text:'Original tester',
@@ -1024,10 +1024,10 @@ it('keeps typed testers when a Schedule change makes Save stale',async()=>{
   vi.mocked(saveWordChapter).mockRejectedValueOnce(new api.ApiRequestError('Reload the header.',409,null))
     .mockResolvedValueOnce({...retained,revision:5,outputs:[{...retained.outputs[0],output_id:'W2'}]});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  fireEvent.change(await screen.findByLabelText('Tester 1'),{target:{value:'Added tester'}});
+  fireEvent.change(await screen.findByLabelText('Tested by'),{target:{value:'Added tester'}});
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
   expect(await screen.findByText(/Your edits are still here/)).toBeTruthy();
-  expect(screen.getByLabelText('Tester 1')).toHaveProperty('value','Added tester');
+  expect(screen.getByLabelText('Tested by')).toHaveProperty('value','Added tester');
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
   await waitFor(()=>expect(saveWordChapter).toHaveBeenLastCalledWith(
     'P1','W1',4,'header',[{id:'tested_by',text:'Added tester'}],undefined,undefined,header.source_sha256));
