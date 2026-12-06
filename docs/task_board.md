@@ -1160,7 +1160,7 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
@@ -1195,79 +1195,17 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T13:11:28.763218Z",
+        "updated_at": "2026-12-06T13:21:00.291626Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
           "stage": "revision",
           "status": "running",
-          "summary": "用户要求职务下拉只保留两个选项并预选一项",
+          "summary": "用户指定附图中的两个完整职务，并要求在 Project Leader 设置中保存报告默认值",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
-          "subject": "628c22d5f5dae3970b56a1cc0202bb36d9313b21",
-          "summary": "Offer Engineer and Technician as preparer titles. Default new reports to Engineer and preserve historical titles until explicitly changed. Long historical values may require hovering to read in full.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/header.py",
-            "backend/infrastructure/office/report_authoring/project_word_fields.py",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/WordHeaderControls.tsx",
-            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
-            "frontend/src/features/report-workspace/reportContentEditor.css",
-            "tests/integration/test_report_chapter_edit.py",
-            "tests/integration/test_report_first_entry.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "All 34 WordChapterEditor tests and the production build passed on the final subject. All 60 affected Python tests passed on identical backend and backend-test bytes."
-            },
-            {
-              "status": "passed",
-              "evidence": "Chrome verified new default Engineer, two choices, discard reset, preserved historical title with full native tooltip, and Technician saved and reloaded. Both standard choices are readable. The final letter of the historical Senior editor example was partly clipped in the closed selector. See tmp/uv26-editable/tmp98m6hltq/prepared-title.log and screenshots."
-            },
-            {
-              "status": "passed",
-              "evidence": "git diff --check passed for all nine changed paths."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "The existing independent header plan applies with the requested two preparer title choices and default."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Parent implemented the preparer title default, restricted choices, preservation of historical values and a full-value tooltip."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent static review passed the final exact revision."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent browserqa confirmed the two choices, default, preservation and saved Technician. Visual limitation retained after review: a longer historical title can be clipped inside the compact closed selector. The full value remains available by hover and in the accessibility tree."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified clean primary and registered trees, nine in-scope paths, final candidate and board-only primary changes since 460c3899. Writer verifies the actual merge."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "628c22d5f5dae3970b56a1cc0202bb36d9313b21",
-            "primary_before": "4284bf60cc83c9a112e8df38a7faf52ae6b48037",
-            "integrated_head": "eb772d78588f6389d63e7a887cb11b4da6fa42e8",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
