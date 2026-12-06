@@ -1160,11 +1160,11 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
-      "integrated_head": "4a42063dbdd2df8524647e36f283979ee1744f6a",
+      "integrated_head": "7890db8478dbe962c7a1045de0dbc85d9f43194d",
       "task": {
         "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
         "summary": "Edit report header by authority, actual dates and laboratory roles",
@@ -1195,7 +1195,7 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T11:35:38.700668Z",
+        "updated_at": "2026-12-06T11:39:03.675354Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1205,7 +1205,64 @@
           "summary": "Remove the manual Use Schedule dates action in the report header",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
+          "subject": "ad4a18d65d00e7881bddc94b53a936d3e62f1ea8",
+          "summary": "Remove the manual Use Schedule dates action while preserving initial date suggestions and editable test periods.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "All 34 WordChapterEditor tests and the production build passed on the final subject."
+            },
+            {
+              "status": "passed",
+              "evidence": "Exact Chrome smoke passed. New reports still receive initial dates automatically, the manual Schedule action is absent and Add test period works. See tmp/uv26-editable/tmpmz7s20ri/no-schedule-action.json."
+            },
+            {
+              "status": "passed",
+              "evidence": "git diff --check passed for all four changed paths."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "The earlier independent init_plan remains applicable to the unchanged date initialization and Word writing behavior."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Parent removed the manual schedule action and updated tests and documentation."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent live_review passed the exact four-file patch."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent browserqa checked the exact 721 px screenshot. Parent completed automated tests and Chrome validation."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent preflight verified clean primary and registered trees, four in-scope paths, matching candidate and board-only primary changes since dc02ce65. Writer verifies the actual merge."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "ad4a18d65d00e7881bddc94b53a936d3e62f1ea8",
+            "primary_before": "aec81f5dc664833eba1350f6bef17da2f67b9f3a",
+            "integrated_head": "7890db8478dbe962c7a1045de0dbc85d9f43194d",
+            "recovered": false
+          }
+        }
       }
     }
   }
