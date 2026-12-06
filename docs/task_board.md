@@ -1160,7 +1160,7 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
@@ -1195,71 +1195,17 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T11:54:58.820602Z",
+        "updated_at": "2026-12-06T12:20:25.464155Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
           "stage": "revision",
           "status": "running",
-          "summary": "Place report preparer and approver labels beside their editors",
+          "summary": "用户要求人员编辑框缩窄并分别保持同行",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
-          "subject": "07233080d1057a86d90cd0b7664478749fc8a022",
-          "summary": "Align preparer and approver labels with their editors and keep custom titles aligned when the layout wraps.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/reportContentEditor.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "All 34 WordChapterEditor tests and the production build passed on the final subject."
-            },
-            {
-              "status": "passed",
-              "evidence": "Chrome at 721 px showed both label and editor pairs inline with custom title aligned below the selector at equal width. At 390 px the fields reflowed without clipping. No page errors or overflow. See tmp/uv26-editable/tmpqmtr_6k1/people-layout.json."
-            },
-            {
-              "status": "passed",
-              "evidence": "git diff --check passed for the single CSS file."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "The existing independent report header plan remains applicable to this CSS revision."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Parent implemented responsive preparer and approver alignment and corrected custom title alignment after review."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent live_review passed the final exact revision with no findings."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent browserqa verified the final screenshots at both widths. Parent completed automated tests and Chrome assertions."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified clean primary and registered trees, the one approved CSS path, matching candidate and board-only primary changes since ad4a18d6. Writer verifies the actual merge."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "07233080d1057a86d90cd0b7664478749fc8a022",
-            "primary_before": "554fb0a923a5b5e2aed86dd1bbd4382a386fa1dd",
-            "integrated_head": "285e0ae2cfed36edebd2fad914e3733e9e513b5d",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
