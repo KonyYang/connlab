@@ -113,6 +113,5 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
     </section>}
     {!!team.length && <section aria-label="People">{variants(team,false,'report-header-people-grid')}</section>}
     {!!extra.length && <details><summary>Other header fields</summary>{variants(extra,true)}</details>}
-    {!!continuation.length && <details><summary>Continuation headers</summary>{variants(continuation,true)}</details>}
   </div>;
 }
