@@ -7,8 +7,14 @@ export function ReportDialog({ title, busy, compact = false, focusHeading = fals
 }): ReactElement {
   const dialog = useRef<HTMLElement>(null);
   useEffect(() => {
-    dialog.current?.querySelector<HTMLElement>(focusHeading ? "h2" : "button, input, textarea")?.focus();
-    return () => { window.setTimeout(() => { if (returnFocusTarget?.isConnected) returnFocusTarget.focus(); }, 0); };
+    const panel = dialog.current;
+    panel?.querySelector<HTMLElement>(focusHeading ? "h2" : "button, input, textarea")?.focus();
+    return () => {
+      window.setTimeout(() => {
+        // React may replay this effect while the dialog is still mounted.
+        if (!panel?.isConnected && returnFocusTarget?.isConnected) returnFocusTarget.focus();
+      }, 0);
+    };
   }, [returnFocusTarget, focusHeading]);
   return <div className="report-workspace-dialog-backdrop">
     <section ref={dialog} className={`report-workspace-dialog${compact ? " report-workspace-equipment-review" : ""}`} role="dialog" aria-modal="true" aria-label={title}

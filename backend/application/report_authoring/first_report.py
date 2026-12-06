@@ -134,7 +134,7 @@ def readiness(live, state, location, *, include_file_digest=False):
             replacement = sha256(found[0][1]).hexdigest()
         elif found or uncertain or target.exists():
             return dict(result, message='A report appeared in the project folder. Your edits are retained. '
-                        'Select … → Advanced import → Project folder, or check the folder and retry.')
+                        'Select More tools → Advanced import → Project folder, or check the folder and retry.')
     previous = last_sync(state)
     review = ''
     if previous or replacement:

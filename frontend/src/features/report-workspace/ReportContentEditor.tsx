@@ -272,7 +272,6 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       </div>
       {preparing ? <div className="report-editor-file-actions">
         {importButton}
-        <ReportActionMenu label="Report file actions" trigger="•••">{fileActions}</ReportActionMenu>
       </div> : <CustomerReportDownload key={output.output_id} live={state.live} disabled={disabled || dirty || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
         onReviewInProject={customer ? undefined : () => setCustomer(true)}
         source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,
@@ -282,9 +281,6 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           {importButton}
           <ReportActionMenu label="Report delivery" trigger={<>Report delivery <UiIcon name="chevron-down" /></>}>
             {generate}{reviewAction}
-          </ReportActionMenu>
-          <ReportActionMenu label="Report file actions" trigger="•••">
-            {fileActions}
           </ReportActionMenu>
         </div>}/> }
     </header>
@@ -309,16 +305,19 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           <nav className="report-editor-list" aria-label="Report sections">
             <strong>{chapters.length ? "Word chapters" : "Report content"}</strong>
             {options.map(item => sectionButton(item.id, item.name, item.number))}
-            <details open={moreTools.includes(section) && !chapter || undefined}>
-              <summary>More tools</summary>{moreTools.map(id => sectionButton(id, sections[id]))}
-            </details>
           </nav>
+          <div className="report-editor-controls">
+            <label className="report-editor-picker">Report section<select aria-label="Report section" value={activeId} disabled={!canNavigate} onChange={e => choose(e.target.value)}>
+              <optgroup label="Report content">{options.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
+              {!chapter && moreTools.includes(section) && <option hidden value={section}>{sections[section]}</option>}
+            </select></label>
+            <ReportActionMenu label="More tools" trigger={<>More tools <UiIcon name="chevron-down" /></>}>
+              {fileActions}
+              <div className="report-section-tools">{moreTools.map(id => sectionButton(id, sections[id]))}</div>
+            </ReportActionMenu>
+          </div>
           {deliveryHistory}
         </aside>
-        <label className="report-editor-picker">Report section<select aria-label="Report section" value={activeId} disabled={!canNavigate} onChange={e => choose(e.target.value)}>
-          <optgroup label="Report content">{options.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
-          <optgroup label="More tools">{moreTools.map(id => <option key={id} value={id}>{sections[id]}</option>)}</optgroup>
-        </select></label>
         <section className={`report-editor-detail${detailStyle}`} aria-label={chapterTitle ?? sections[section]}>
           {chapterTitle && <div className="report-chapter-heading"><h2 ref={heading} tabIndex={-1} className="report-editor-chapter-title">{chapterTitle}</h2>
             {(chapter?.number === 4 || chapter?.number === 5) && <button type="button" className="ui-secondary-action"

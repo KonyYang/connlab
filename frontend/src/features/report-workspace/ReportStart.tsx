@@ -26,18 +26,11 @@ function TemplateLine({info,disabled}: {info:ReportProjectInformation;disabled:b
   </div>;
 }
 
-function ProjectSummary({info,number,disabled,open}: {
-  info:ReportProjectInformation;number:string;disabled:boolean;open?:()=>void;
-}) {
+function ProjectSummary({info,number}: {info:ReportProjectInformation;number:string}) {
   const remaining = info.fields.filter(item => item.label !== 'Report no.');
   const missing = remaining.filter(item => !item.value?.trim() || item.value === '[To be confirmed]').map(item => item.label);
   const status = (ready:boolean) => <span className={'report-start-tag' + (ready ? '' : ' pending')}>{ready ? 'Confirmed' : 'Pending'}</span>;
-  return <section className="report-start-info" aria-label="Project information">
-    <header><h3>Project information</h3>
-      {open && <button type="button" className="report-editor-link" aria-label="Edit project information" disabled={disabled} onClick={open}>
-        <UiIcon name="edit" />Edit
-      </button>}
-    </header>
+  return <>
     <dl className="report-start-status">
       <div><dt>Report no.</dt><dd>{info.fields.find(item => item.label === 'Report no.')?.value || number || '—'}</dd></div>
       <div><dt>Basic Information</dt><dd>{status(info.basic_confirmed)}</dd></div>
@@ -48,13 +41,24 @@ function ProjectSummary({info,number,disabled,open}: {
       <dl>{remaining.map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value || 'Pending'}</dd></div>)}</dl>
       {info.warnings.map(warning => <p key={warning}>{warning}</p>)}
     </details>
-  </section>;
+  </>;
 }
 
-export function ProjectDetails({info,number,disabled,open}:Parameters<typeof ProjectSummary>[0]) {
+export function ProjectDetails({info,number,disabled,open,update}:{
+  info?:ReportProjectInformation;number:string;disabled:boolean;open?:()=>void;update:()=>void;
+}) {
   return <details className="report-project-details report-start"><summary aria-label="Project information and template">Project<span className="report-wide-only"> information and template</span></summary>
-    <ProjectSummary info={info} number={number} disabled={disabled} open={open}/>
-    <TemplateLine info={info} disabled={disabled}/>
+    <section className="report-start-info" aria-label="Project information">
+      <header><h3>Project information</h3>
+        {open && <button type="button" className="report-editor-link" aria-label="Edit project information" disabled={disabled} onClick={open}>
+          <UiIcon name="edit" />Edit
+        </button>}
+        <button type="button" className="ui-secondary-action" disabled={disabled} onClick={update}
+          title="Compare project information with the report" aria-label="Update project information…">Update…</button>
+      </header>
+      {info && <ProjectSummary info={info} number={number}/>}
+    </section>
+    {info && <TemplateLine info={info} disabled={disabled}/>}
   </details>;
 }
 

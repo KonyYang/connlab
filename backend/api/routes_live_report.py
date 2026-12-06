@@ -76,7 +76,7 @@ def _pick_document(request: PickSource, session=Depends(get_session), settings=D
         raise HTTPException(422, str(exc)) from exc
     except OSError as exc:
         logging.getLogger(__name__).exception('Report template selection failed')
-        raise HTTPException(503, 'Cannot select or read the report. Check access or use … → Advanced import.') from exc
+        raise HTTPException(503, 'Cannot select or read the report. Check access or use More tools → Advanced import.') from exc
 
 
 @router.post('/pick-source')
