@@ -197,27 +197,41 @@
 .report-header-identity textarea { min-height:4.2em; overflow-wrap:anywhere; }
 .report-header-grid:has(input[type=date]) { grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); }
 .report-header-people-grid {
-  --role-label-width: min(7.5rem, 48%);
+  --role-label-width: min(7.5rem, 55%);
+  --role-editor-width: 6.25rem;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
 .report-word-chapter .report-header-people-grid > .report-header-field,
 .report-word-chapter .report-header-people-grid > .report-header-field > label {
   display: grid;
-  grid-template-columns: var(--role-label-width) minmax(0, 1fr);
   gap: 4px 8px;
   align-items: start;
 }
-.report-header-people-grid > .report-header-field > label { grid-column: 1 / -1; }
+.report-header-people-grid > .report-header-field {
+  grid-template-columns: var(--role-label-width) minmax(0, var(--role-editor-width));
+}
+.report-header-people-grid > .report-header-field > label {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
 .report-header-people-grid > .report-header-field > input { grid-column: 2; }
+.report-word-chapter .report-header-people-grid :is(input, textarea, select) {
+  padding-inline: 5px;
+  font-size: .9rem;
+}
+.report-word-chapter .report-header-people-grid select {
+  padding-inline: 2px;
+  font-size: .85rem;
+}
 .report-header-people-grid .report-header-field > span,
 .report-header-people-grid .report-header-field > label > span {
   padding-block-start: 7px;
   font-size: .9rem;
   font-weight: 600;
 }
-@container report-header (min-width: 32rem) {
-  .report-header-people-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container report-header (min-width: 29.5rem) {
+  .report-header-people-grid { grid-template-columns: repeat(2, minmax(0, 14.25rem)); }
 }
 .report-header-grid.report-header-testing-grid:has(.report-header-periods) {
   grid-template-columns:repeat(2,minmax(0,1fr));
