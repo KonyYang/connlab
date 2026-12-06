@@ -1160,11 +1160,11 @@
   "tasks": {
     "TASK_REPORT_HEADER_SOURCES_20261206": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
       "branch": "codex/report-header-sources-20261206",
       "resources": [],
-      "integrated_head": "3467b5c35b48502d3e48202e9b699cc3e8e3b3f7",
+      "integrated_head": "4a42063dbdd2df8524647e36f283979ee1744f6a",
       "task": {
         "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
         "summary": "Edit report header by authority, actual dates and laboratory roles",
@@ -1195,7 +1195,7 @@
         ],
         "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
         "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T10:27:55.852352Z",
+        "updated_at": "2026-12-06T10:36:12.518193Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1205,7 +1205,72 @@
           "summary": "Use verbatim tester text and allow multiple test date periods in the report header",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
+          "subject": "dc02ce65cb0382e6533ac75302f360eb2efd25a9",
+          "summary": "Edit multiple test periods in the Word report header and preserve tester text including spaces, repeated names and line breaks.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+            "frontend/src/features/report-workspace/WordHeaderControls.tsx",
+            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/report-workspace/wordHeaderValues.ts",
+            "tests/integration/test_report_chapter_edit.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Final frontend 335 tests in 29 files, TypeScript and Vite production build passed."
+            },
+            {
+              "status": "passed",
+              "evidence": "Final chapter API and Word header Python suites passed 22 tests."
+            },
+            {
+              "status": "passed",
+              "evidence": "Independent Chrome, native Word and pdfplumber checks passed at tmp/uv26-periods/tmpodqsq61k/acceptance.json with periods.log and word-page.png. Verified 721 px alignment, 390 px reflow, three saved periods, middle removal, incomplete-period protection, schedule behavior, tester whitespace and duplicates, annotated legacy text, file identity and first-page rendering."
+            },
+            {
+              "status": "passed",
+              "evidence": "git diff --check passed for all eight changed paths."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent init_plan planned multi-period header editing and preservation."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "init_ui and parent implemented the editor and regression coverage using the existing Word writer."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent live_review passed the exact eight-file patch."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent browserqa checked Chrome and the native Word rendering. Automated frontend and focused Python checks passed on the same subject."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent preflight verified clean primary and registered trees, eight in-scope paths, matching candidate and board-only primary changes since 01b1a486. Writer verifies the actual merge."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "dc02ce65cb0382e6533ac75302f360eb2efd25a9",
+            "primary_before": "3876927488a5e0975da40c66eea7afcd6597b29c",
+            "integrated_head": "4a42063dbdd2df8524647e36f283979ee1744f6a",
+            "recovered": false
+          }
+        }
       }
     }
   }
