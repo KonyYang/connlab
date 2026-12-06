@@ -193,19 +193,20 @@ it('saves a pending report number without fabricating title or requestor edits',
   expect(api.saveWordChapter).toHaveBeenCalledExactlyOnceWith('p','copy',7,'header',[],undefined,undefined,'project-token');
 });
 
-it('checks actual test date order and restores the schedule only when requested',async()=>{
+it('edits actual dates without a manual Schedule action and validates their order',async()=>{
   const {changed}=renderHeader(sourcedHeader());
+  expect(screen.queryByRole('button',{name:'Use Schedule dates'})).toBeNull();
   fireEvent.change(screen.getByLabelText('Test start'),{target:{value:'2026-12-08'}});
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   expect(screen.getByText(/Test end cannot be before test start/)).toBeTruthy();
   expect(api.saveWordChapter).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button',{name:'Use Schedule dates'}));
-  expect(screen.getByLabelText('Test end')).toHaveProperty('value','2026-11-22');
-  fireEvent.change(screen.getByLabelText('Date of report'),{target:{value:'2026-11-25'}});
+  fireEvent.change(screen.getByLabelText('Test start'),{target:{value:'2026-12-04'}});
+  expect(screen.getByLabelText('Test end')).toHaveProperty('value','2026-12-05');
+  fireEvent.change(screen.getByLabelText('Date of report'),{target:{value:'2026-12-07'}});
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(changed).toHaveBeenCalled());
   expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',expect.arrayContaining([
-    {id:'dates_tested',text:'20/Nov/2026 to 22/Nov/2026'},{id:'report_date',text:'25/Nov/2026'},
+    {id:'dates_tested',text:'04/Dec/2026 to 05/Dec/2026'},{id:'report_date',text:'07/Dec/2026'},
   ]),undefined,undefined,'project-token');
 });
 
@@ -249,28 +250,28 @@ it('adds and validates each period, removes a middle period and writes one Word 
   ],undefined,undefined,'project-token');
 });
 
-it.each([';  ','\n','；',';\n\n'])('reads simple periods separated by %j and preserves their untouched Word text on Schedule restore',async separator=>{
+it.each([';  ','\n','；',';\n\n'])('reads simple periods separated by %j and preserves their Word text when the report date changes',async separator=>{
   const original='01/Dec/2026 to 02/Dec/2026'+separator+'2026-12-05 to 2026-12-06';
   const {changed}=renderHeader(sourcedHeader({dates_tested:original}));
   expect(screen.getByLabelText('Test end 2')).toHaveProperty('value','2026-12-06');
   expect(screen.queryByLabelText('Test start 3')).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Use Schedule dates'}));
+  fireEvent.change(screen.getByLabelText('Date of report'),{target:{value:'2026-12-08'}});
   expect(screen.getByLabelText('Test start 2')).toHaveProperty('value','2026-12-05');
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(changed).toHaveBeenCalled());
-  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'report_date',text:'23/Nov/2026'}],undefined,undefined,'project-token');
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'report_date',text:'08/Dec/2026'}],undefined,undefined,'project-token');
 });
 
-it('protects a newly entered extra period from Schedule and restores exact original formatting when removed',async()=>{
+it('restores the original formatting when a newly entered extra period is removed',async()=>{
   const {changed}=renderHeader(sourcedHeader({dates_tested:'2026-12-03 – 2026-12-05'}));
   fireEvent.click(screen.getByRole('button',{name:'Add test period'}));
   fireEvent.change(screen.getByLabelText('Test start 2'),{target:{value:'2026-12-10'}});
-  fireEvent.click(screen.getByRole('button',{name:'Use Schedule dates'}));
+  fireEvent.change(screen.getByLabelText('Date of report'),{target:{value:'2026-12-08'}});
   expect(screen.getByLabelText('Test start 2')).toHaveProperty('value','2026-12-10');
   fireEvent.click(screen.getByRole('button',{name:'Remove test period 2'}));
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(changed).toHaveBeenCalled());
-  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'report_date',text:'23/Nov/2026'}],undefined,undefined,'project-token');
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'report_date',text:'08/Dec/2026'}],undefined,undefined,'project-token');
 });
 
 it('recovers an unfinished extra period from the draft and discards it without changing the original Word entry',async()=>{
@@ -372,24 +373,23 @@ it.each([true,false])('keeps a cached title editable only for a safe Word target
   ],undefined,undefined,'project-token');
 });
 
-it('uses Schedule only for a unique simple field and preserves a multi-period Word range',async()=>{
+it('allows editing the report date while preserving unstructured test dates',async()=>{
   const text='27–30 Nov, 04–05 Dec';
   const {changed}=renderHeader(sourcedHeader({dates_tested:text}));
-  fireEvent.click(screen.getByRole('button',{name:'Use Schedule dates'}));
+  fireEvent.change(screen.getByLabelText('Date of report'),{target:{value:'2026-12-08'}});
   expect(screen.getByDisplayValue(text)).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Save header'}));
   await waitFor(()=>expect(changed).toHaveBeenCalled());
-  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'report_date',text:'23/Nov/2026'}],undefined,undefined,'project-token');
+  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'header',[{id:'report_date',text:'08/Dec/2026'}],undefined,undefined,'project-token');
 });
 
-it('never applies one Schedule across ambiguous first-page variants',()=>{
+it('keeps separate date controls for each first-page variant',()=>{
   const chapter=sourcedHeader();
   for (const key of ['dates_tested','report_date']) {
     const field=chapter.blocks.find(item=>item.id===key) as api.ReportHeaderField;
     chapter.blocks.push({...field,id:key+'-other',header_variant:'Second cover'});
   }
   renderHeader(chapter);
-  expect(screen.queryByRole('button',{name:'Use Schedule dates'})).toBeNull();
   expect(screen.getAllByLabelText('Test start')).toHaveLength(2);
   expect(screen.getAllByLabelText('Date of report')).toHaveLength(2);
 });
