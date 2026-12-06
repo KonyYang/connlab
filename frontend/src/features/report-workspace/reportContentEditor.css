@@ -205,11 +205,16 @@
 .report-word-chapter .report-header-people-grid > .report-header-field,
 .report-word-chapter .report-header-people-grid > .report-header-field > label {
   display: grid;
-  grid-template-columns: var(--role-label-width) minmax(0, var(--role-editor-width));
   gap: 4px 8px;
   align-items: start;
 }
-.report-header-people-grid > .report-header-field > label { grid-column: 1 / -1; }
+.report-header-people-grid > .report-header-field {
+  grid-template-columns: var(--role-label-width) minmax(0, var(--role-editor-width));
+}
+.report-header-people-grid > .report-header-field > label {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
 .report-header-people-grid > .report-header-field > input { grid-column: 2; }
 .report-word-chapter .report-header-people-grid :is(input, textarea, select) {
   padding-inline: 5px;
