@@ -325,7 +325,7 @@ export function ReportEquipmentEditor({
         {busy === 'update' ? 'Updating equipment info…' : 'Update equipment info'}
       </button>
     </div>
-    <div className="report-equipment-source"><small>Calibration source</small><span>Shared calibration workbook</span></div>
+    {error && <p role="alert">{error}</p>}
     {!chapter && <p role="status">Loading equipment list…</p>}
     {chapter && !table && <p role="alert">The current Word report has no compatible Chapter 7 equipment table.</p>}
     {needsSeed && !availableSeed && !draft && <p role="status">Looking for project equipment IDs…</p>}
@@ -392,7 +392,6 @@ export function ReportEquipmentEditor({
       {retained ? <small>Equipment draft retained on this computer.</small> : <small role="alert">Unable to retain the equipment draft on this computer.</small>}
       <button className="report-editor-link" type="button" onClick={discard} disabled={disabled || !!busy}>Discard changes</button>
     </div>}
-    {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
   </section>;
 }
