@@ -369,14 +369,17 @@ def resolve_equipment_rows(
     external_overrides: tuple[EquipmentListExternalOverride, ...] = (),
     *,
     today: date,
+    preserve_partial_dates: bool = False,
+    catalog_ids_only: bool = False,
 ) -> tuple[list[EquipmentListReportRow], list[str]]:
     """Resolve ordered references using the same calibration rules for projects and Tools."""
+    lookup_key = normalize_equipment_id if catalog_ids_only else equipment_reference_key
     indexed: dict[str, list[object]] = {}
     for catalog_row in catalog_rows:
-        keys = {equipment_reference_key(catalog_row.equipment_id)}
-        if (catalog_row.equipment_name or "").strip():
+        keys = {lookup_key(catalog_row.equipment_id or "")}
+        if not catalog_ids_only and (catalog_row.equipment_name or "").strip():
             keys.add(equipment_reference_key(catalog_row.equipment_name))
-        for key in keys:
+        for key in keys - {None}:
             indexed.setdefault(key, []).append(catalog_row)
     overrides = {
         equipment_reference_key(item.source_reference): item
@@ -386,7 +389,7 @@ def resolve_equipment_rows(
     warnings: list[str] = []
     seen: set[str] = set()
     for reference in references:
-        key = equipment_reference_key(reference)
+        key = lookup_key(reference)
         if key in seen:
             continue
         seen.add(key)
@@ -409,11 +412,13 @@ def resolve_equipment_rows(
                 label="Last Cal.",
                 issues=issues,
                 allow_not_calibrated=bool(re.fullmatch(r"L-\d{4}", equipment_reference_key(id_number))),
+                preserve_partial=preserve_partial_dates,
             )
             calibration_due = _safe_report_date(
                 catalog_row.calibration_due_date,
                 label="Cal. Due",
                 issues=issues,
+                preserve_partial=preserve_partial_dates,
             )
             expired = bool(calibration_due) and _is_expired(
                 calibration_due,
@@ -479,6 +484,20 @@ def resolve_equipment_rows(
 
 
 _EQUIPMENT_TOKEN = re.compile(r"(?:DG-)?[QL]-\d{4}", flags=re.IGNORECASE)
+
+
+def normalize_equipment_id(value: str) -> str | None:
+    """Recognize an entire ID, including the legacy Q/L alias."""
+    cleaned = value.strip()
+    if not cleaned.isascii() or not _EQUIPMENT_TOKEN.fullmatch(cleaned):
+        return None
+    canonical = cleaned.upper()
+    return canonical if canonical.startswith("DG-") else "DG-" + canonical
+
+
+def equipment_ids(references) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(identifier for value in references
+                               if (identifier := normalize_equipment_id(value)) is not None))
 
 
 def equipment_reference_key(value: str) -> str:
@@ -577,6 +596,7 @@ def _safe_report_date(
     label: str,
     issues: list[str],
     allow_not_calibrated: bool = False,
+    preserve_partial: bool = False,
 ) -> str:
     cleaned = (value or "").strip()
     if not cleaned:
@@ -589,8 +609,14 @@ def _safe_report_date(
     parsed = _parse_date(cleaned)
     if parsed is None:
         issues.append(f"invalid {label}")
-        return ""
+        return cleaned if preserve_partial and equipment_date_has_month_precision(cleaned) else ""
     return parsed.strftime("%d-%b-%Y")
+
+
+def equipment_date_has_month_precision(value: str) -> bool:
+    month = r"(?:0?[1-9]|1[0-2])"
+    year = r"[0-9]{4}"
+    return bool(re.fullmatch(rf"(?:{year}[-/]{month}|{month}/{year}|{year}年\s*{month}月)", value.strip()))
 
 
 def _fingerprint(path: Path) -> str:

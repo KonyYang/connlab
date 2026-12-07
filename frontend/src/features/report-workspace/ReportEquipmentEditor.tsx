@@ -1,0 +1,398 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { getReportEquipmentSeed, inspectReportEquipmentIds, updateWorkingCopyEquipment, type ReportAuthoringState } from '../../api/reportAuthoring';
+import type { ReportChapter } from '../../api/reportChapters';
+import { UiIcon } from '../../components/common/UiIcon';
+import { runtimeLocalStorage as storage } from '../../runtimeEnvironment';
+import './reportEquipmentEditor.css';
+
+type Props = {
+  projectId: string;
+  state: ReportAuthoringState;
+  chapter?: ReportChapter;
+  readOnly?: boolean;
+  disabled: boolean;
+  onChanged: (state: ReportAuthoringState) => void;
+  beginOperation: () => (() => void) | null;
+  onDirtyChange: (dirty: boolean, retained?: boolean) => void;
+};
+
+const columns = ['Item', 'Manufacturer', 'ID Number', 'Last Cal.', 'Cal. Due'] as const;
+const fieldNames = ['item', 'manufacturer', null, 'last_calibration', 'calibration_due'] as const;
+type Row = { key: string; id: string };
+type Draft = { target: string; rows: Row[]; edited: boolean };
+type Seed = { target: string; ids: string[]; error?: string };
+
+function newRow(id: string): Row {
+  return { key: 'added-' + (crypto.randomUUID?.() ?? Math.random()), id };
+}
+
+function canonicalId(value: string): string | null {
+  const match = /^(?:DG-)?([QL]-[0-9]{4})$/i.exec(value.normalize('NFKC').trim());
+  return match ? 'DG-' + match[1].toUpperCase() : null;
+}
+
+function equipmentTable(chapter?: ReportChapter) {
+  const tables = chapter?.blocks.filter(block => block.kind === 'table' && block.rows[0]?.length === columns.length &&
+    columns.every((heading, index) => block.rows[0][index].normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase() === heading.toLowerCase()));
+  return tables?.length === 1 && tables[0].kind === 'table' ? tables[0] : undefined;
+}
+
+function equipmentStatistics(state: ReportAuthoringState) {
+  const outputs = new Map(state.outputs.map(item => [item.output_id, item]));
+  let output = state.outputs.at(-1);
+  while (output) {
+    const evidence = output.evidence;
+    const restored = evidence && 'restored_output_id' in evidence ? evidence.restored_output_id : undefined;
+    if (typeof restored !== 'string') {
+      if (output.operation === 'equipment_update') return evidence?.statistics;
+      if (output.operation === 'prepare_base' || output.operation === 'chapter_update' && evidence?.chapter === 7) break;
+    }
+    const parent = typeof restored === 'string' ? restored : output.parent_output_id;
+    if (!parent) break;
+    outputs.delete(output.output_id);
+    output = outputs.get(parent);
+  }
+  return undefined;
+}
+
+function readDraft(key: string): { value: Draft | null; raw: string | null } {
+  try {
+    const raw = storage.getItem(key);
+    const value: Draft | null = raw ? JSON.parse(raw) : null;
+    if (value && typeof value.target === 'string' && Array.isArray(value.rows) &&
+        value.rows.every(row => typeof row?.key === 'string' && typeof row.id === 'string') &&
+        new Set(value.rows.map(row => row.key)).size === value.rows.length) return { value: { ...value, edited: true }, raw };
+  } catch { /* A saved draft may be unavailable in this browser. */ }
+  return { value: null, raw: null };
+}
+
+function issueForId(row: Row, repeated: Set<string>, existing: boolean) {
+  if (!row.id.trim()) return existing ? 'Enter an equipment ID or remove this row.' : '';
+  const id = canonicalId(row.id);
+  if (!id) return 'Use an equipment ID such as DG-Q-0913 or DG-L-0002.';
+  return repeated.has(id) ? 'This equipment ID is already on the list.' : '';
+}
+
+function errorText(error: unknown, fallback: string) {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function CellIssue({ message, children }: { message: string; children: ReactNode }) {
+  const tip = useId();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [position, setPosition] = useState<{ left: number; top: number; above: boolean }>();
+  function show() {
+    const rect = anchor.current?.getBoundingClientRect();
+    if (!message || !rect) return;
+    const above = rect.bottom > window.innerHeight - 104;
+    const width = Math.min(256, window.innerWidth - 16);
+    setPosition({
+      left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+      top: above ? rect.top - 6 : rect.bottom + 6,
+      above,
+    });
+  }
+  useEffect(() => {
+    if (!position) return;
+    const hide = () => setPosition(undefined);
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !anchor.current?.parentElement?.contains(event.target)) hide();
+    };
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    window.addEventListener('pointerdown', outside);
+    return () => {
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('resize', hide);
+      window.removeEventListener('pointerdown', outside);
+    };
+  }, [position]);
+  return <span className={message ? 'report-equipment-flagged' : undefined} onMouseEnter={show}
+    onMouseLeave={() => { if (document.activeElement !== anchor.current) setPosition(undefined); }}>
+    {children}
+    {message && <button type="button" ref={anchor} className="report-equipment-issue"
+      aria-label={message} aria-describedby={position ? tip : undefined} onFocus={show} onClick={show}
+      onBlur={() => setPosition(undefined)} onKeyDown={event => {
+        if (event.key === 'Escape') setPosition(undefined);
+      }}>!</button>}
+    {message && position && createPortal(<span id={tip} role="tooltip" className="report-equipment-tooltip"
+      style={{ left: position.left, top: position.top, transform: position.above ? 'translateY(-100%)' : undefined }}>
+      {message}
+    </span>, document.body)}
+  </span>;
+}
+
+export function ReportEquipmentEditor({
+  projectId, state, chapter, readOnly = false, disabled, onChanged, beginOperation, onDirtyChange,
+}: Props) {
+  const output = state.outputs.at(-1);
+  const sha256 = output?.artifact?.sha256;
+  const target = output && sha256 ? JSON.stringify([output.output_id, sha256]) : '';
+  const key = 'report-equipment:' + encodeURIComponent(projectId);
+  const table = equipmentTable(chapter);
+  const original = (table?.rows.slice(1) ?? []).filter(cells => cells.some(text => text.trim()));
+  const sourceRows = original.map((cells, index) => ({ key: 'word-' + index, id: cells[2] ?? '' }));
+  const [saved] = useState(() => readDraft(key));
+  const [draft, setDraft] = useState(saved.value);
+  const lastWritten = useRef(saved.raw);
+  const [retained, setRetained] = useState(!!saved.raw);
+  const [seed, setSeed] = useState<Seed>();
+  const [retry, setRetry] = useState(0);
+  const [busy, setBusy] = useState<'import' | 'update'>();
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const request = useRef(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const inputRefs = useRef(new Map<string, HTMLInputElement>());
+  const pendingFocus = useRef<string | undefined>(undefined);
+  const active = useRef(false);
+  const currentTarget = useRef(target);
+  currentTarget.current = target;
+  const dirtyCallback = useRef(onDirtyChange);
+  dirtyCallback.current = onDirtyChange;
+  const needsSeed = !!table && !original.length && !!target && !readOnly;
+  const availableSeed = seed?.target === target ? seed : undefined;
+  const baseline = original.length ? sourceRows : (availableSeed?.ids ?? []).map((id, index) => ({ key: 'seed-' + index, id }));
+  const stale = !!draft?.edited && draft.target !== target;
+  const rows = draft && (stale || draft.target === target) ? draft.rows : baseline;
+  const ids = rows.map(row => canonicalId(row.id));
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const id of ids) {
+    if (!id) continue;
+    if (seen.has(id)) repeated.add(id);
+    seen.add(id);
+  }
+  const existingKeys = new Set(sourceRows.map(row => row.key));
+  const errors = rows.map(row => issueForId(row, repeated, existingKeys.has(row.key)));
+  const selection = (items: Row[]) => items.filter(row => row.id.trim() || existingKeys.has(row.key)).map(row => row.id.trim());
+  const changed = (items: Row[]) => JSON.stringify(selection(items)) !== JSON.stringify(selection(baseline));
+  const dirty = stale || !!draft && changed(rows);
+  const locked = disabled || readOnly || !!busy || !table || !target || (needsSeed && !availableSeed && !draft);
+  const statistics = equipmentStatistics(state);
+  const asId = (value: string) => canonicalId(value) ?? value.trim();
+  const wordRows = sourceRows.map((row, index) => ({ ...row, cells: original[index] }));
+  const byKey = new Map(wordRows.map(row => [row.key, row]));
+  const byId = new Map(wordRows.filter(row => !!row.id.trim()).map(row => [asId(row.id), row.cells]));
+  const unmatched = new Set(statistics?.unmatched.map(asId));
+  const incomplete = new Set(statistics?.incomplete.map(asId));
+  const expired = new Set(statistics?.expired.map(asId));
+  const canUpdate = !locked && !stale && !errors.some(Boolean) && (ids.some(Boolean) || !!baseline.length);
+
+  useEffect(() => {
+    if (!needsSeed) return;
+    let alive = true;
+    getReportEquipmentSeed(projectId, state.revision).then(
+      result => { if (alive) setSeed({ target, ids: result.ids }); },
+      reason => {
+        if (alive) setSeed({ target, ids: [], error: errorText(reason, 'Unable to read equipment IDs for this report.') });
+      },
+    );
+    return () => { alive = false; };
+  }, [needsSeed, projectId, state.revision, target, retry]);
+
+  useLayoutEffect(() => { dirtyCallback.current(dirty, retained); }, [dirty, retained]);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; dirtyCallback.current(false); };
+  }, []);
+  useLayoutEffect(() => {
+    if (!pendingFocus.current) return;
+    inputRefs.current.get(pendingFocus.current)?.focus();
+    pendingFocus.current = undefined;
+  }, [rows]);
+
+  function clearStored() {
+    try {
+      if (lastWritten.current !== null && storage.getItem(key) === lastWritten.current) storage.removeItem(key);
+    } catch { /* The on-screen draft remains usable if browser storage is unavailable. */ }
+    lastWritten.current = null;
+    setRetained(false);
+  }
+
+  function edit(next: Row[]) {
+    const snapshot = { target, rows: next, edited: changed(next) };
+    setDraft(snapshot);
+    setError('');
+    setNotice('');
+    if (!snapshot.edited) {
+      clearStored();
+      return;
+    }
+    try {
+      const raw = JSON.stringify(snapshot);
+      storage.setItem(key, raw);
+      if (storage.getItem(key) !== raw) throw new Error('Storage unavailable');
+      lastWritten.current = raw;
+      setRetained(true);
+    } catch { setRetained(false); }
+  }
+
+  function append(values: string[], removeEmptyKey?: string) {
+    const next = rows.filter(row => row.key !== removeEmptyKey);
+    const present = new Set(next.map(row => asId(row.id)));
+    for (const value of values) {
+      const id = asId(value);
+      if (!id || present.has(id)) continue;
+      present.add(id);
+      next.push(newRow(id));
+    }
+    edit(next);
+  }
+
+  function add() {
+    const last = rows.at(-1);
+    if (last && !last.id.trim() && !existingKeys.has(last.key)) {
+      inputRefs.current.get(last.key)?.focus();
+      return;
+    }
+    const added = newRow('');
+    pendingFocus.current = added.key;
+    edit([...rows, added]);
+  }
+
+  function discard() {
+    clearStored();
+    setDraft(null);
+    setError('');
+    setNotice('');
+  }
+
+  async function importIds(file: File) {
+    if (locked || stale || request.current) return;
+    request.current = true;
+    setBusy('import');
+    setError('');
+    setNotice('');
+    try {
+      const result = await inspectReportEquipmentIds(projectId, file);
+      if (active.current && currentTarget.current === target) {
+        append(result.ids);
+        setNotice('Equipment IDs imported. Update equipment info to apply them.');
+      }
+    } catch (reason) {
+      if (active.current && currentTarget.current === target) setError(errorText(reason, 'Unable to import EquipmentID.docx.'));
+    } finally {
+      request.current = false;
+      if (active.current) setBusy(undefined);
+    }
+  }
+
+  async function update() {
+    if (!canUpdate || request.current || !sha256) return;
+    const release = beginOperation();
+    if (!release) return;
+    request.current = true;
+    setBusy('update');
+    setError('');
+    setNotice('');
+    try {
+      const result = await updateWorkingCopyEquipment(projectId, {
+        expected_revision: state.revision, expected_sha256: sha256,
+      }, { reportIds: ids.filter((id): id is string => !!id) });
+      if (!active.current || currentTarget.current !== target) return;
+      if (!('outputs' in result)) throw new Error('Add equipment IDs, then try the update again.');
+      discard();
+      setNotice('Equipment information updated.');
+      onChanged(result);
+    } catch (reason) {
+      if (active.current && currentTarget.current === target) setError(errorText(reason, 'Unable to update equipment information.'));
+    } finally {
+      request.current = false;
+      release();
+      if (active.current) setBusy(undefined);
+    }
+  }
+
+  return <section className="report-equipment-editor" aria-label="Equipment list" aria-busy={!!busy}>
+    <div className="report-equipment-toolbar">
+      <button className="ui-secondary-action" type="button" disabled={locked || stale} onClick={add}>
+        <span aria-hidden="true">＋</span> Add equipment
+      </button>
+      <button className="ui-secondary-action" type="button" disabled={locked || stale} onClick={() => picker.current?.click()}>
+        <UiIcon name="file"/> Import EquipmentID.docx…
+      </button>
+      <input type="file" ref={picker} accept=".docx" hidden aria-label="EquipmentID document"
+        onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void importIds(file);
+        }}/>
+      <button className="ui-primary-action report-equipment-update" type="button"
+        disabled={!canUpdate}
+        onClick={() => void update()}>
+        {busy === 'update' ? 'Updating equipment info…' : 'Update equipment info'}
+      </button>
+    </div>
+    <div className="report-equipment-source"><small>Calibration source</small><span>Shared calibration workbook</span></div>
+    {!chapter && <p role="status">Loading equipment list…</p>}
+    {chapter && !table && <p role="alert">The current Word report has no compatible Chapter 7 equipment table.</p>}
+    {needsSeed && !availableSeed && !draft && <p role="status">Looking for project equipment IDs…</p>}
+    {availableSeed?.error && <p role="alert">{availableSeed.error}{' '}
+      <button className="report-editor-link" type="button" disabled={disabled || !!busy}
+        onClick={() => { setSeed(undefined); setRetry(value => value + 1); }}>Retry</button></p>}
+    {stale && <p role="alert">The report changed. Review these draft IDs before applying them to this report.{' '}
+      <button className="report-editor-link" type="button" disabled={locked} onClick={() => edit(rows)}>Use earlier IDs</button>
+    </p>}
+    {table && <div className="report-equipment-scroll" role="region" aria-label="Equipment table">
+      <table className="report-equipment-table">
+        <thead><tr>{columns.map(heading => <th scope="col" key={heading}>{heading}</th>)}
+          <th scope="col"><span className="report-equipment-sr-only">Actions</span></th></tr></thead>
+        <tbody>{rows.map((row, index) => {
+          const id = asId(row.id);
+          const source = byKey.get(row.key);
+          const value = source && asId(source.id) === id ? source.cells : byId.get(id);
+          const idIssue = errors[index] || (value && unmatched.has(id) ? 'Equipment ID not found in the calibration workbook.' : '');
+          const input = <input aria-label={'Equipment ID, row ' + (index + 1)} aria-invalid={!!idIssue}
+            className="report-equipment-id" autoComplete="off" spellCheck={false} value={row.id} disabled={locked || stale}
+            ref={element => {
+              if (element) inputRefs.current.set(row.key, element);
+              else inputRefs.current.delete(row.key);
+            }}
+            onChange={event => edit(rows.map(item => item.key === row.key ? { ...item, id: event.target.value } : item))}
+            onKeyDown={event => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              const next = rows[index + 1];
+              if (next) inputRefs.current.get(next.key)?.focus();
+              else if (row.id.trim()) add();
+            }}
+            onPaste={event => {
+              const values = event.clipboardData.getData('text').split(/[\s,;，；]+/).filter(Boolean);
+              if (values.length < 2) return;
+              event.preventDefault();
+              append(values, !row.id.trim() && !existingKeys.has(row.key) ? row.key : undefined);
+            }}/>;
+          return <tr key={row.key}>
+            {fieldNames.map((field, column) => {
+              const content = field === null ? input : value?.[column]?.trim() || '—';
+              const dateField = field === 'last_calibration' || field === 'calibration_due';
+              const partialDate = dateField && /^(?:\d{4}[-/.年]\d{1,2}月?|\d{1,2}[-/.]\d{4})$/.test(value?.[column]?.trim() ?? '');
+              const warning = field === null ? idIssue : value && (
+                statistics?.cell_issues?.[id]?.[field] ||
+                (field === 'calibration_due' && expired.has(id) ? 'Calibration expired. Due date: ' + content : '') ||
+                (partialDate ? 'The day is missing. Confirm the calibration date.' : '') ||
+                (!value[column]?.trim() && incomplete.has(id) ? columns[column] + ' is missing from the calibration workbook.' : '')
+              );
+              return <td key={columns[column]}>
+                <CellIssue message={warning || ''}>{content}</CellIssue>
+              </td>;
+            })}
+            <td className="report-equipment-row-actions">
+              <button className="report-equipment-remove" type="button" aria-label={'Remove equipment, row ' + (index + 1)}
+                disabled={locked || stale} onClick={() => edit(rows.filter(item => item.key !== row.key))}><UiIcon name="trash"/></button>
+            </td>
+          </tr>;
+        })}
+        {!rows.length && <tr><td colSpan={6}>No equipment IDs listed.</td></tr>}</tbody>
+      </table>
+    </div>}
+    {dirty && <div className="report-equipment-feedback">
+      {retained ? <small>Equipment draft retained on this computer.</small> : <small role="alert">Unable to retain the equipment draft on this computer.</small>}
+      <button className="report-editor-link" type="button" onClick={discard} disabled={disabled || !!busy}>Discard changes</button>
+    </div>}
+    {error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+  </section>;
+}

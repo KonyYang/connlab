@@ -1,5 +1,6 @@
 """Edit chapters before the first exclusive publication, then continue on the same file."""
 from dataclasses import replace
+from io import BytesIO
 
 from docx import Document
 import pytest
@@ -254,6 +255,37 @@ def test_picker_can_reset_to_approved_template_after_historical_import(lab, monk
     assert result['live']['status'] == 'preparing' and not list(folder.iterdir())
     assert ok(action(client, result, 'pick-source'))['unchanged']
     assert approved.read_bytes() == original
+
+
+def test_historical_equipment_seeds_only_ids_when_current_project_has_no_selection(lab, monkeypatch):
+    folder, local = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    choose, _ = historical_picker(lab, monkeypatch, state)
+    historical = Document(BytesIO(docx_bytes('DL-2026-01-601')))
+    historical.add_paragraph('Unrelated equipment DG-Q-0777')
+    historical.add_paragraph('7. EQUIPMENTS')
+    table = historical.add_table(rows=2, cols=5)
+    for cell, title in zip(table.rows[0].cells, ('Item', 'Manufacturer', 'ID Number', 'Last Cal.', 'Cal. Due')):
+        cell.text = title
+    for cell, value in zip(table.rows[1].cells, ('Old instrument', 'Old brand', 'q-0042', '2024', '2025-07')):
+        cell.text = value
+    historical.save(choose.file)
+    historical_before = choose.file.read_bytes()
+    state = ok(initialize(client, ok(action(client, state, 'pick-source'))))
+    url = BASE + '/working-copy/equipment'
+    params = {'expected_revision': state['revision']}
+    assert ok(client.get(url, params=params)) == {'ids': ['DG-Q-0042']}
+    output = state['outputs'][-1]
+    prepared = Document(BytesIO(client.get(output['download_url']).content))
+    assert 'Old instrument' not in prepared.element.body.xml
+    assert not list(folder.iterdir())
+    assert choose.file.read_bytes() == historical_before
+
+    selection = Document()
+    selection.add_paragraph('DG-L-0001')
+    selection.save(local / 'EquipmentID.docx')
+    assert ok(client.get(url, params=params)) == {'ids': ['DG-L-0001']}
 
 
 def test_create_replaces_verified_same_name_only_with_exact_confirmation(lab, monkeypatch):

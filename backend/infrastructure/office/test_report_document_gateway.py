@@ -255,6 +255,7 @@ class TestReportDocumentGateway:
         source_path: Path,
         output_path: Path,
         rows: tuple[object, ...],
+        allow_empty: bool = False,
     ) -> Path:
         """Copy one report revision and replace only the Equipment table body."""
         source = Path(source_path)
@@ -267,7 +268,7 @@ class TestReportDocumentGateway:
             raise FileExistsError("Report synchronization requires a new output file.")
         if not target.parent.is_dir():
             raise FileNotFoundError(f"Output directory does not exist: {target.parent}")
-        if not rows:
+        if not rows and not allow_empty:
             raise ValueError("Equipment List requires at least one row.")
 
         expected = tuple(
@@ -300,13 +301,15 @@ class TestReportDocumentGateway:
             _replace_equipment_table_rows(equipment, expected)
             expired = tuple(bool(row.expired) for row in rows)
             _set_equipment_due_colors(equipment, expired)
-            if document.element.body.xml != body_before:
+            changed = document.element.body.xml != body_before
+            if changed:
                 _save_updated_report_body(document, temporary)
             _audit_equipment_sync(temporary, expected, expired)
-            self._protected_package_gateway.restore_password_protection(
-                temporary,
-                protection_state,
-            )
+            if changed:
+                self._protected_package_gateway.restore_password_protection(temporary, protection_state)
+            elif protection_state.was_password_protected:
+                # Encryption uses a new salt each time. Preserve the audited original package.
+                shutil.copy2(source, temporary)
             os.replace(temporary, target)
         finally:
             temporary.unlink(missing_ok=True)

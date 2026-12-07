@@ -83,6 +83,28 @@ def test_historical_summary_reuses_merged_structure_without_project_values(tmp_p
     assert new[1]['blocks'][2]['rows'] == original['blocks'][1]['rows']
 
 
+def test_equipment_outline_excludes_deleted_word_rows_without_touching_source(tmp_path):
+    source = tmp_path / 'equipment.docx'
+    document = Document()
+    document.add_paragraph('7. EQUIPMENTS')
+    table = document.add_table(rows=3, cols=5)
+    for row, values in zip(table.rows, (
+        ('Item', 'Manufacturer', 'ID Number', 'Last Cal.', 'Cal. Due'),
+        ('Retained', 'Maker', 'DG-Q-0148', '', ''),
+        ('Deleted', 'Maker', 'DG-Q-0286', '', ''),
+    )):
+        for cell, value in zip(row.cells, values):
+            cell.text = value
+    table.rows[2]._tr.get_or_add_trPr().append(OxmlElement('w:del'))
+    document.save(source)
+    original = source.read_bytes()
+
+    chapter, = WordChapters().inspect(source)
+
+    assert [row[2] for row in chapter['blocks'][0]['rows']] == ['ID Number', 'DG-Q-0148']
+    assert source.read_bytes() == original
+
+
 def test_review_follows_selected_measurements_and_current_word_only():
     step = dict(group_id='g', row_id='r', step_token='5')
     other = {**step, 'step_token':'8'}

@@ -5,13 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 from hashlib import file_digest
 from pathlib import Path
 
 from backend.application.current_report_update_service import EquipmentReportWriter
 from backend.application.equipment_report_update_service import (
     EQUIPMENT_IDS_HELP, EquipmentCatalogReader, EquipmentSelectionError, EquipmentSourceReader,
-    resolve_equipment_rows,
+    equipment_date_has_month_precision, resolve_equipment_rows,
 )
 from backend.application.external_excel_read_service import ExternalExcelReadError, ExternalExcelReadNotFoundError
 from backend.application.tools_service import ToolsError
@@ -21,6 +22,7 @@ from backend.application.tools_service import ToolsError
 class ToolsEquipmentReportResult:
     output_path: Path
     statistics: dict[str, object]
+    revalidate_catalog: Callable[[], None] | None = None
 
 
 class ToolsEquipmentReportService:
@@ -39,6 +41,7 @@ class ToolsEquipmentReportService:
         self, *, source_path: Path, output_path: Path,
         equipment_path: Path | None = None,
         references_text: str | None = None,
+        report_ids: tuple[str, ...] | None = None,
     ) -> ToolsEquipmentReportResult:
         source, output = Path(source_path), Path(output_path)
         if source.suffix.lower() != ".docx" or not source.is_file():
@@ -46,20 +49,65 @@ class ToolsEquipmentReportService:
         if output.suffix.lower() != ".docx" or output.resolve() == source.resolve() or output.exists():
             raise ToolsError("The updated report must be a new .docx copy.")
         has_text = bool(references_text and references_text.strip())
-        if equipment_path and has_text:
+        if (equipment_path and has_text) or (report_ids is not None and (equipment_path or has_text)):
             raise ToolsError("Choose EquipmentID.docx or enter equipment IDs, not both.")
-        if not equipment_path and not has_text:
+        if not equipment_path and not has_text and report_ids is None:
             raise ToolsError(f"Choose EquipmentID.docx or enter equipment IDs. {EQUIPMENT_IDS_HELP}")
         output.parent.mkdir(parents=True, exist_ok=True)
+        tracked = {source: _sha256(source)}
+        references = report_ids if report_ids is not None else self._selection(output, equipment_path, references_text, tracked)
+        catalog_path, rows = None, []
+        if references:
+            catalog_path, catalog = self._read_catalog(tracked)
+            rows, _warnings = resolve_equipment_rows(references, catalog.rows, today=self._today(),
+                                                    preserve_partial_dates=report_ids is not None,
+                                                    catalog_ids_only=report_ids is not None)
+        _require_unchanged(tracked)
+        try:
+            write_options = {"allow_empty": True} if report_ids == () else {}
+            result = self._writer.synchronize_equipment_list(
+                source_path=source, output_path=output, rows=tuple(rows), **write_options,
+            )
+            if Path(result).resolve() != output.resolve() or not output.is_file() or not output.stat().st_size:
+                raise ToolsError("The updated report could not be prepared. Retry the update.")
+            if catalog_path is not None and Path(self._catalog_reader.read_equipment_calibrations().resource_path) != catalog_path:
+                raise ToolsError("The configured equipment workbook changed. Retry the update.")
+            _require_unchanged(tracked)
+        except Exception:
+            output.unlink(missing_ok=True)
+            raise
+        statistics = {
+            "filled": len(rows),
+            "unmatched": [row.source_reference for row in rows if row.status == "unmatched"],
+            "incomplete": [row.source_reference for row in rows if row.status == "incomplete"],
+            "expired": [row.source_reference for row in rows if row.expired],
+        }
+        revalidate_catalog = None
+        if report_ids is not None:
+            statistics["cell_issues"] = _report_cell_issues(rows)
+            if catalog_path is not None:
+                revalidate_catalog = partial(self._require_current_catalog, catalog_path, tracked[catalog_path])
+        return ToolsEquipmentReportResult(output, statistics, revalidate_catalog)
+
+    def _require_current_catalog(self, path, checksum):
+        try:
+            current = Path(self._catalog_reader.read_equipment_calibrations().resource_path)
+            if current == path and _sha256(current) == checksum:
+                return
+        except (LookupError, OSError, RuntimeError, ValueError) as exc:
+            raise ToolsError("The calibration workbook became unavailable during the update. Retry.") from exc
+        raise ToolsError("The calibration workbook changed during the update. Retry.")
+
+    def _selection(self, output, equipment_path, references_text, tracked):
         if equipment_path is None:
             # The API supplies a per-request output directory, never a project folder.
             equipment_path = output.parent / "EquipmentID.docx"
             self._source_reader.save_missing(equipment_path, references_text=references_text)
-        if output.resolve() == Path(equipment_path).resolve():
+        equipment_path = Path(equipment_path)
+        if output.resolve() == equipment_path.resolve():
             raise ToolsError("The updated report must not replace the equipment selection.")
-        tracked = {source: _sha256(source)}
         try:
-            tracked[Path(equipment_path)] = _sha256(Path(equipment_path))
+            tracked[equipment_path] = _sha256(equipment_path)
             selection = self._source_reader.read(equipment_path)
         except EquipmentSelectionError as exc:
             raise ToolsError(f"{exc} Choose the corrected document and retry the update.") from exc
@@ -69,6 +117,9 @@ class ToolsEquipmentReportService:
             ) from exc
         if not selection.references:
             raise ToolsError(f"EquipmentID.docx contains no equipment IDs. Open it in Word. {EQUIPMENT_IDS_HELP}")
+        return selection.references
+
+    def _read_catalog(self, tracked):
         try:
             catalog = self._catalog_reader.read_equipment_calibrations()
             catalog_path = Path(catalog.resource_path)
@@ -83,26 +134,25 @@ class ToolsEquipmentReportService:
                 "ConnLab could not read the calibration workbook during the update. Open the file shown in "
                 "Settings > Equipment calibration Excel in Excel on this computer, then retry."
             ) from exc
-        rows, _warnings = resolve_equipment_rows(selection.references, catalog.rows, today=self._today())
-        _require_unchanged(tracked)
-        try:
-            result = self._writer.synchronize_equipment_list(
-                source_path=source, output_path=output, rows=tuple(rows),
-            )
-            if Path(result).resolve() != output.resolve() or not output.is_file() or not output.stat().st_size:
-                raise ToolsError("The updated report could not be prepared. Retry the update.")
-            if Path(self._catalog_reader.read_equipment_calibrations().resource_path) != catalog_path:
-                raise ToolsError("The configured equipment workbook changed. Retry the update.")
-            _require_unchanged(tracked)
-        except Exception:
-            output.unlink(missing_ok=True)
-            raise
-        return ToolsEquipmentReportResult(output, {
-            "filled": len(rows),
-            "unmatched": [row.source_reference for row in rows if row.status == "unmatched"],
-            "incomplete": [row.source_reference for row in rows if row.status == "incomplete"],
-            "expired": [row.source_reference for row in rows if row.expired],
-        })
+        return catalog_path, catalog
+
+
+def _report_cell_issues(rows):
+    fields = ("item", "manufacturer", "last_calibration", "calibration_due")
+    result = {}
+    for row in rows:
+        if row.status != "incomplete":
+            continue
+        issues = {}
+        for field in fields:
+            value = getattr(row, field)
+            if not value:
+                issues[field] = "Missing or unreadable in the calibration workbook."
+            elif field in ("last_calibration", "calibration_due") and equipment_date_has_month_precision(value):
+                issues[field] = "Only the year and month are recorded. Confirm the exact date."
+        if issues:
+            result[row.id_number] = issues
+    return result
 
 
 def _sha256(path: Path) -> str:
