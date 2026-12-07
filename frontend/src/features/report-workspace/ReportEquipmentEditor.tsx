@@ -335,10 +335,10 @@ export function ReportEquipmentEditor({
     {stale && <p role="alert">The report changed. Review these draft IDs before applying them to this report.{' '}
       <button className="report-editor-link" type="button" disabled={locked} onClick={() => edit(rows)}>Use earlier IDs</button>
     </p>}
-    {table && <div className="report-equipment-scroll" role="region" aria-label="Equipment table">
+    {table && <div className="report-equipment-scroll" role="region" aria-label="Equipment table" tabIndex={0}>
       <table className="report-equipment-table">
         <thead><tr>{columns.map(heading => <th scope="col" key={heading}>{heading}</th>)}
-          <th scope="col"><span className="report-equipment-sr-only">Actions</span></th></tr></thead>
+          <th scope="col" aria-label="Actions" /></tr></thead>
         <tbody>{rows.map((row, index) => {
           const id = asId(row.id);
           const source = byKey.get(row.key);

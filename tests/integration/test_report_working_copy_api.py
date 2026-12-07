@@ -157,7 +157,7 @@ def test_report_equipment_ids_override_project_seed_and_clear_the_word_table(sec
 
     catalog = section_lab['root'] / 'catalog.xls'
     catalog.write_bytes(b'calibration boundary')
-    calibration = SimpleNamespace(equipment_id='DG-Q-0033', equipment_name='Meter', manufacturer='Maker',
+    calibration = SimpleNamespace(equipment_id='q-0033', equipment_name='Meter', manufacturer='Maker',
         last_calibration_date='2025-03', calibration_due_date='2025-04-01', source_sheet='All')
     misleading = SimpleNamespace(equipment_id='DG-Q-0100', equipment_name='Reference to DG-Q-0033',
         manufacturer='Other brand', last_calibration_date='2025-01-01', calibration_due_date='2099-01-01', source_sheet='All')
@@ -187,7 +187,7 @@ def test_report_equipment_ids_override_project_seed_and_clear_the_word_table(sec
     output = current['outputs'][-1]
     actual = Document(BytesIO(client.get(output['download_url']).content)).tables[-1]
     assert [tuple(cell.text for cell in row.cells[:4]) for row in actual.rows[1:]] == [
-        ('Meter', 'Maker', 'DG-Q-0033', '2025-03'), ('', '', 'DG-L-0002', '')]
+        ('Meter', 'Maker', 'q-0033', '2025-03'), ('', '', 'DG-L-0002', '')]
     assert output['evidence']['statistics']['expired'] == ['DG-Q-0033']
     assert output['evidence']['statistics']['unmatched'] == ['DG-L-0002']
     assert 'last_calibration' in output['evidence']['statistics']['cell_issues']['DG-Q-0033']

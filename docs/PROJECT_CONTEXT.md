@@ -357,8 +357,7 @@ Do not use a dated snapshot as a substitute for the code.
     N/A dates are not expired. For DG-L/L-series equipment, the catalog's `Not calibrated` marker
     is preserved in Last Cal. and does not count as missing calibration information; it is not a valid
     date/marker for Q-series equipment or Cal. Due. Actual missing names/manufacturers/dates and
-    invalid due dates still need attention. Healthy completion opens no dialog; a concise green status by
-    the update action distinguishes a completed update from an already up-to-date report. Problem
+    invalid due dates still need attention. The update action reports completion inline. Problem
     cells expose review guidance on hover, focus, and click.
     Equipment catalog reads prefer the existing offline `.xls` reader, falling back to read-only Excel
     only when it cannot open the workbook; date normalization, row order, limits, and stable hash checks

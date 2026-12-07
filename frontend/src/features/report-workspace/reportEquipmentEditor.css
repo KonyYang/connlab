@@ -1,5 +1,6 @@
 .report-equipment-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -78,6 +79,7 @@
 }
 
 .report-equipment-table td { border-top: 1px solid var(--color-border); }
+.report-equipment-table td:first-child { min-width: 8rem; }
 .report-equipment-table td:nth-child(3) { width: 10rem; }
 .report-equipment-table td:nth-child(4),
 .report-equipment-table td:nth-child(5) { white-space: nowrap; }
@@ -137,14 +139,6 @@
   font-size: .8rem;
   line-height: 1.35;
   pointer-events: none;
-}
-
-.report-equipment-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 
 .report-equipment-editor p { margin: 0; }

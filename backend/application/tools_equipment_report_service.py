@@ -151,7 +151,7 @@ def _report_cell_issues(rows):
             elif field in ("last_calibration", "calibration_due") and equipment_date_has_month_precision(value):
                 issues[field] = "Only the year and month are recorded. Confirm the exact date."
         if issues:
-            result[row.id_number] = issues
+            result[row.source_reference] = issues
     return result
 
 
