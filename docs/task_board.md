@@ -1279,11 +1279,11 @@
     },
     "TASK_CUSTOMER_REPORT_HEADERS_20261208": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-headers-20261208\\connlab",
       "branch": "codex/customer-report-headers-20261208",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "0f1c1452bfdbdb5becba456647ea3202c46e95f0",
       "task": {
         "task_id": "TASK_CUSTOMER_REPORT_HEADERS_20261208",
         "summary": "Fill independent customer-report first-page headers",
@@ -1297,9 +1297,48 @@
         "risk_reasons": [],
         "activation_head": "747af2d0fc529a4f0727d1f7b61d1519e46662a1",
         "started_at": "2026-12-07T16:40:47.978323Z",
-        "updated_at": "2026-12-07T16:40:47.978323Z",
+        "updated_at": "2026-12-07T16:44:28.521823Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_CUSTOMER_REPORT_HEADERS_20261208",
+          "subject": "a7b53d3406b4767671d14ab370a8baf62a9081ab",
+          "summary": "Populate the customer information table in independently defined first-page headers before auditing the generated Word report.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/infrastructure/office/customer_report_document_gateway.py",
+            "tests/unit/test_customer_report_document_gateway.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "84 targeted pytest checks passed, including the real Word regression for an independently defined second-section first-page header. This regression failed on the prior code with the diagnostic bundle's exact placeholder message."
+            },
+            {
+              "status": "passed",
+              "evidence": "The supplied encrypted report was prepared through the Tools content-review path and generated in real Word using both the local E-4515 template and its unlinked-header variant. Both passed the report audit after the fix, and the original source/template hashes were unchanged. The failing machine's exact template was not included in the diagnostic bundle."
+            },
+            {
+              "status": "passed",
+              "evidence": "Sequential standards and requirement review of the two-file patch and git diff --check passed. Existing rejection of unresolved placeholders still passes."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "evidence": "Reproduced on the same supplied report, added a real-Word RED/GREEN regression, implemented and self-reviewed the scoped gateway change."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "a7b53d3406b4767671d14ab370a8baf62a9081ab",
+            "primary_before": "3203b3bd4ffb6539ee43419ccc6c9b4bfbf75f1e",
+            "integrated_head": "0f1c1452bfdbdb5becba456647ea3202c46e95f0",
+            "recovered": false
+          }
+        }
       }
     }
   }
