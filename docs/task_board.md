@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
-    "tier": "standard",
-    "subject": "a1f60491b1a46ec25700e94e5a4dd01309207716",
-    "summary": "Separate customer report generation, release review and internal chapter checks",
+    "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
+    "tier": "high_risk",
+    "subject": "e368f42c5344fed2864ed5a9b2a1a0864aba967d",
+    "summary": "Edit report header by authority, actual dates and laboratory roles",
     "disposition": "completed",
-    "decision_ref": "用户在本对话明确要求关闭任务",
-    "closed_at": "2026-12-06T02:00:01.337340Z"
+    "decision_ref": "用户明确回复本机关闭页眉任务，不推送",
+    "closed_at": "2026-12-07T10:31:02.667976Z"
   },
   "retained_history": [
     {
@@ -1155,98 +1155,18 @@
       "disposition": "completed",
       "decision_ref": "用户在本对话明确要求关闭任务",
       "closed_at": "2026-12-06T00:51:07.369686Z"
+    },
+    {
+      "task_id": "TASK_REPORT_RELEASE_ENTRY_20261206",
+      "tier": "standard",
+      "subject": "a1f60491b1a46ec25700e94e5a4dd01309207716",
+      "summary": "Separate customer report generation, release review and internal chapter checks",
+      "disposition": "completed",
+      "decision_ref": "用户在本对话明确要求关闭任务",
+      "closed_at": "2026-12-06T02:00:01.337340Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_HEADER_SOURCES_20261206": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-header-sources\\connlab",
-      "branch": "codex/report-header-sources-20261206",
-      "resources": [],
-      "integrated_head": "d310fdc4563a40bff7ee5f3bca51a991cf95e4c4",
-      "task": {
-        "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
-        "summary": "Edit report header by authority, actual dates and laboratory roles",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Header projection and drafts, save guards and Word compatibility, Basic Information return, schedule and personnel UI, regression and isolated verification",
-        "scope_paths": [
-          "frontend/src/features/report-workspace/reportContentEditor.css"
-        ],
-        "risk_reasons": [
-          "Protect actual dates and personnel in existing Word reports while applying newly confirmed project data to saved report versions."
-        ],
-        "activation_head": "a763bebddb0955bc22bebf79fa88abb671b06966",
-        "started_at": "2026-12-06T03:19:58.471640Z",
-        "updated_at": "2026-12-06T14:16:51.228782Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户要求人员编辑框再缩窄约 20%，审批人姓名和职务靠右",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_HEADER_SOURCES_20261206",
-          "subject": "e368f42c5344fed2864ed5a9b2a1a0864aba967d",
-          "summary": "Narrow report personnel controls on wide screens and separate preparer and approver groups while retaining the existing narrow layouts.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/reportContentEditor.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "All 36 targeted tests and the production build passed on the final subject."
-            },
-            {
-              "status": "passed",
-              "evidence": "At 1054 px Chrome showed four controls on one row, about 18 to 22 percent narrower, with group spacing increased from 8 to 97 px and the approval group aligned to the content edge. Lab Test Technician remained legible. Layout at 721 and 390 px stayed unchanged without overflow or browser errors. Evidence in tmp/uv26-editable/tmpkqc3e10l/people-paired-spacing.json and screenshot."
-            },
-            {
-              "status": "passed",
-              "evidence": "git diff --check passed for the registered stylesheet."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "The existing independent header plan applies with the user instruction to narrow the personnel controls and separate the two groups."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Parent adjusted wide-screen personnel editor sizing and group placement in one stylesheet."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent static review passed the exact revision."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent browserqa verified the four width reductions, group spacing, readable Technician title and unchanged narrower layouts. Parent completed automated tests and Chrome checks."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified clean primary and registered trees, the single amended path, exact candidate and board-only primary changes since 14328af5. Writer verifies the actual merge."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "e368f42c5344fed2864ed5a9b2a1a0864aba967d",
-            "primary_before": "1228bd7f2499a32ff11889b65060d18e1be20017",
-            "integrated_head": "d310fdc4563a40bff7ee5f3bca51a991cf95e4c4",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
