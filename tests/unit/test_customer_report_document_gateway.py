@@ -396,6 +396,47 @@ def test_customer_report_gateway_rejects_template_report_number_placeholder(
         )
 
 
+@pytest.mark.office_integration
+def test_customer_report_fills_an_independent_second_section_first_page_header(tmp_path):
+    source = tmp_path / "internal.docx"
+    _minimal_document(source, customer=False)
+    internal = Document(source)
+    header = internal.sections[0].first_page_header
+    header.tables[0].add_column(Pt(60))
+    header.tables[0].cell(4, 1).text = "Sample qualification"
+    internal.save(source)
+
+    template = tmp_path / "E-4515.docx"
+    customer = Document()
+    customer.sections[0].different_first_page_header_footer = True
+    customer.add_section()
+    for index, section in enumerate(customer.sections):
+        first = section.first_page_header
+        first.is_linked_to_previous = False
+        table = first.add_table(rows=5, cols=3, width=Pt(360))
+        table.cell(0, 1).text = "CUSTOMER TEST REPORT"
+        table.cell(2, 0).text = "WW-XXXX-YY-ZZZ"
+        table.cell(0, 2).text = f"Section {index + 1}"
+        section.header.is_linked_to_previous = False
+        section.header.add_table(rows=1, cols=1, width=Pt(360)).cell(0, 0).text = "Report No. XX-YY-ZZZ"
+    customer.save(template)
+    source_before, template_before = source.read_bytes(), template.read_bytes()
+
+    output = CustomerReportDocumentGateway().generate_customer_report(
+        source_path=source, template_path=template, output_path=tmp_path / "customer.docx",
+    )
+    sections = Document(output).sections
+    assert not sections[1].first_page_header.is_linked_to_previous
+    for index, section in enumerate(sections):
+        table = section.first_page_header.tables[0]
+        assert table.cell(2, 0).text == "DL-001-CR"
+        assert table.cell(4, 0).text == "Sample qualification"
+        assert table.cell(0, 2).text == f"Section {index + 1}"
+        assert section.header.tables[0].cell(0, 0).text == "Report No. DL-001-CR"
+    assert source.read_bytes() == source_before
+    assert template.read_bytes() == template_before
+
+
 @pytest.mark.parametrize("headers,values,expected", [
     (
         ["Description", "Part #", "Lot", "Base Material", "Contact Plating",

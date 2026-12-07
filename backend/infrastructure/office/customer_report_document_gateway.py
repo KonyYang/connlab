@@ -641,23 +641,37 @@ def _validate_document_types(source, target) -> None:
 
 def _copy_customer_header(source, target) -> None:
     values = _extract_internal_header(source)
-    target_table = _first_page_header_table(target, "E-4515 template")
     report_number = _customer_report_number(values.report_number)
-    _set_cell_text(target_table, 3, 1, report_number)
-    _set_cell_text(target_table, 3, 2, values.report_date)
-    _set_cell_text(target_table, 3, 3, values.dates_tested)
-    _set_cell_text(target_table, 5, 1, values.title)
-    _set_cell_text(target_table, 5, 2, values.prepared_by)
-    _set_cell_text(target_table, 5, 3, values.approved_by)
+    first_table = _first_page_header_table(target, "E-4515 template")
+    _fill_customer_first_page_header(first_table, values, report_number)
 
     for index in range(1, int(target.Sections.Count) + 1):
-        continuation_header = target.Sections(index).Headers(1).Range
+        section = target.Sections(index)
+        if index > 1:
+            first_page = section.Headers(2)
+            # Linked headers already use the preceding section's populated table.
+            if not first_page.LinkToPrevious:
+                table = _find_first_page_header_table(
+                    first_page.Range.Tables, required_text=_CUSTOMER_REPORT_LABEL,
+                )
+                if table is not None:
+                    _fill_customer_first_page_header(table, values, report_number)
+        continuation_header = section.Headers(1).Range
         if int(continuation_header.Tables.Count) < 1:
             raise ValueError("E-4515 continuation header table is missing.")
         _set_continuation_report_number(
             continuation_header.Tables(1),
             report_number,
         )
+
+
+def _fill_customer_first_page_header(table, values: _InternalHeaderValues, report_number: str) -> None:
+    _set_cell_text(table, 3, 1, report_number)
+    _set_cell_text(table, 3, 2, values.report_date)
+    _set_cell_text(table, 3, 3, values.dates_tested)
+    _set_cell_text(table, 5, 1, values.title)
+    _set_cell_text(table, 5, 2, values.prepared_by)
+    _set_cell_text(table, 5, 3, values.approved_by)
 
 
 def _copy_customer_body(
@@ -1345,7 +1359,13 @@ def _lookup_heading(document, number: int, heading: str, *, within=None):
 def _first_page_header_table(document, label: str):
     if int(document.Sections.Count) < 1:
         raise ValueError(f"{label} has no document sections.")
-    tables = document.Sections(1).Headers(2).Range.Tables
+    table = _find_first_page_header_table(document.Sections(1).Headers(2).Range.Tables)
+    if table is None:
+        raise ValueError(f"{label} first-page header table is missing or incompatible.")
+    return table
+
+
+def _find_first_page_header_table(tables, *, required_text: str | None = None):
     for index in range(1, int(tables.Count) + 1):
         table = tables(index)
         if int(table.Rows.Count) >= 5:
@@ -1353,8 +1373,9 @@ def _first_page_header_table(document, label: str):
                 table.Cell(5, 3)
             except Exception:
                 continue
-            return table
-    raise ValueError(f"{label} first-page header table is missing or incompatible.")
+            if required_text is None or required_text in _clean_text(table.Range.Text):
+                return table
+    return None
 
 
 def _cell_text(table, row: int, column: int, *, preserve_paragraphs: bool = False) -> str:
