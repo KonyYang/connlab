@@ -1276,6 +1276,31 @@
           }
         }
       }
+    },
+    "TASK_CUSTOMER_REPORT_HEADERS_20261208": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-headers-20261208\\connlab",
+      "branch": "codex/customer-report-headers-20261208",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_CUSTOMER_REPORT_HEADERS_20261208",
+        "summary": "Fill independent customer-report first-page headers",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Fix the Word customer-report conversion leaving template report numbers in independently defined first-page headers",
+        "scope_paths": [
+          "backend/infrastructure/office/customer_report_document_gateway.py",
+          "tests/unit/test_customer_report_document_gateway.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "747af2d0fc529a4f0727d1f7b61d1519e46662a1",
+        "started_at": "2026-12-07T16:40:47.978323Z",
+        "updated_at": "2026-12-07T16:40:47.978323Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
