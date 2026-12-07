@@ -5,6 +5,7 @@ from pathlib import Path
 
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.application.report_authoring.llcr_projection import dataset_sha256
+from backend.application.tools_service import ToolsError
 
 
 class WorkingReportSections:
@@ -94,7 +95,33 @@ class WorkingReportSections:
                 continue
         return None
 
-    def equipment(self, project_id, *, content=None, references_text=None, retained=False):
+    def equipment_seed(self, project_id):
+        selected = self.equipment_path(project_id)
+        if selected is None:
+            return None
+        return self.equipment_reader.read_editor_ids(selected)
+
+    def equipment(self, project_id, *, content=None, references_text=None, retained=False, report_ids=None):
+        if report_ids is not None:
+            if content is not None or references_text is not None:
+                raise ValueError('Choose the report equipment IDs or a legacy equipment selection.')
+            evidence = {'report_ids': list(report_ids), 'statistics': {}}
+            validate_calibration = None
+
+            def generate(source, output):
+                nonlocal validate_calibration
+                result = self.equipment_copies.update(source_path=source, output_path=output, report_ids=report_ids)
+                evidence['statistics'] = result.statistics
+                validate_calibration = result.revalidate_catalog
+
+            def revalidate():
+                if validate_calibration:
+                    try:
+                        validate_calibration()
+                    except ToolsError as exc:
+                        raise ReportAuthoringConflict(str(exc)) from exc
+
+            return generate, revalidate, evidence
         selected = self.equipment_path(project_id)
         if content is not None and references_text:
             raise ValueError('Choose an equipment document or equipment IDs, not both.')

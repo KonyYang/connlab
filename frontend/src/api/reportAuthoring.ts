@@ -32,7 +32,9 @@ export type ReportAuthoringOutput = {
     project_information?: { mode: 'standard' | 'similar' | 'update'; template: { file_name: string } | null };
     chapter?: number;
     result_id?: string; equipment_source_id?: string | null; references_text?: string | null; selection_sha256?: string | null;
-    statistics?: Extract<EquipmentListOneClickResult, { status: "completed" }>["statistics"];
+    statistics?: Extract<EquipmentListOneClickResult, { status: "completed" }>["statistics"] & {
+      cell_issues?: Record<string, Partial<Record<'item' | 'manufacturer' | 'last_calibration' | 'calibration_due', string>>>;
+    };
   };
 };
 export type ReportMatrixStep = { group_id: string; row_id: string; group_label: string; test_item: string; step_token: string };
@@ -211,12 +213,20 @@ export const updateWorkingCopyLlcr = (projectId: string, request: {
   expected_revision: number; expected_sha256: string; dataset_revision_id: string;
 }) => requestJson<ReportAuthoringState>(base(projectId) + '/working-copy/llcr', { method: 'POST', body: JSON.stringify(request) });
 export function updateWorkingCopyEquipment(projectId: string, request: { expected_revision: number; expected_sha256: string },
-  input?: { file?: File; referencesText?: string }) {
+  input?: { file?: File; referencesText?: string; reportIds?: string[] }) {
   const body = new FormData();
   body.set('expected_revision', String(request.expected_revision)); body.set('expected_sha256', request.expected_sha256);
   if (input?.file) body.set('file', input.file);
   if (input?.referencesText) body.set('references_text', input.referencesText);
+  if (input?.reportIds) body.set('report_ids', JSON.stringify(input.reportIds));
   return requestJson<ReportAuthoringState | { status: 'source_required'; project_id: string }>(base(projectId) + '/working-copy/equipment', { method: 'POST', body });
+}
+export const getReportEquipmentSeed = (projectId: string, revision: number) =>
+  requestJson<{ids: string[]}>(base(projectId) + '/working-copy/equipment?expected_revision=' + revision);
+export function inspectReportEquipmentIds(projectId: string, file: File) {
+  const body = new FormData();
+  body.set('file', file);
+  return requestJson<{ids: string[]}>(base(projectId) + '/working-copy/equipment/inspect', { method: 'POST', body });
 }
 
 export type FactPreview = { output_sha256: string; preview_sha256: string; mapping_ids: string[];

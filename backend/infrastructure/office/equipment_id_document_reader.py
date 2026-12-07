@@ -20,8 +20,10 @@ from lxml.etree import XMLSyntaxError
 from backend.application.equipment_report_update_service import (
     EQUIPMENT_IDS_HELP,
     EquipmentSelectionError,
+    equipment_ids,
     equipment_reference_key,
 )
+from backend.infrastructure.office.equipment_report_table import equipment_row_cells, prepare_equipment_table
 from backend.infrastructure.office.office_protected_document_gateway import (
     OfficeProtectedDocumentError,
     ProtectedWordPackageGateway,
@@ -44,6 +46,15 @@ class EquipmentIdDocumentReader:
 
     def read(self, source_path: Path) -> EquipmentIdDocumentReadResult:
         path = Path(source_path)
+        references = _unique_references(self._read_candidates(path))
+        if not references:
+            raise EquipmentSelectionError(f"EquipmentID.docx contains no equipment IDs. Open it in Word. {EQUIPMENT_IDS_HELP}")
+        return EquipmentIdDocumentReadResult(path, references)
+
+    def read_editor_ids(self, source_path: Path) -> tuple[str, ...]:
+        return equipment_ids(_reference_values(self._read_candidates(Path(source_path))))
+
+    def _read_candidates(self, path: Path) -> list[str]:
         self.validate_path(path)
         if path.suffix.casefold() != ".docx" or not path.is_file():
             raise FileNotFoundError(f"EquipmentID.docx does not exist: {path}")
@@ -65,10 +76,29 @@ class EquipmentIdDocumentReader:
             raise EquipmentSelectionError(
                 "ConnLab could not open the protected EquipmentID.docx. Ask the file owner for a Word copy you can open."
             ) from exc
-        references = _unique_references(candidates)
-        if not references:
-            raise EquipmentSelectionError(f"EquipmentID.docx contains no equipment IDs. Open it in Word. {EQUIPMENT_IDS_HELP}")
-        return EquipmentIdDocumentReadResult(path, references)
+        return candidates
+
+    def inspect_ids(self, content: bytes) -> tuple[str, ...]:
+        """Read a caller-supplied selection without publishing or retaining it."""
+        with tempfile.TemporaryDirectory(prefix="connlab-equipment-") as folder:
+            path = Path(folder) / "EquipmentID.docx"
+            path.write_bytes(content)
+            ids = self.read_editor_ids(path)
+        if not ids:
+            raise EquipmentSelectionError(f"EquipmentID.docx contains no valid equipment IDs. {EQUIPMENT_IDS_HELP}")
+        return ids
+
+    def report_ids(self, source_path: Path) -> tuple[str, ...]:
+        """Read recognized IDs from only the ID Number column of a report."""
+        try:
+            with self._protected_package_gateway.readable_copy(source_path) as readable:
+                table = prepare_equipment_table(Document(readable))
+                fields = [equipment_row_cells(row) for row in table.rows[1:]]
+                return equipment_ids(row[2].text for row in fields
+                                     if len(row) == 5 and all(cell._tc.vMerge is None for cell in row))
+        except (BadZipFile, PackageNotFoundError, KeyError, ValueError, XMLSyntaxError,
+                OfficeProtectedDocumentError):
+            return ()
 
     def validate_path(self, path: Path) -> None:
         _checked_parent_identity(path.parent)
@@ -127,17 +157,21 @@ class EquipmentIdDocumentReader:
 def _unique_references(candidates) -> tuple[str, ...]:
     references: list[str] = []
     seen: set[str] = set()
+    for value in _reference_values(candidates):
+        key = equipment_reference_key(value)
+        if key in seen:
+            continue
+        seen.add(key)
+        references.append(value)
+    return tuple(references)
+
+
+def _reference_values(candidates):
     for candidate in candidates:
         for part in re.split(r"[\r\n,;，；]+", candidate):
             value = _clean_reference(part)
-            if not value:
-                continue
-            key = equipment_reference_key(value)
-            if key in seen:
-                continue
-            seen.add(key)
-            references.append(value)
-    return tuple(references)
+            if value:
+                yield value
 
 
 def _checked_parent_identity(parent: Path) -> tuple[int, int]:

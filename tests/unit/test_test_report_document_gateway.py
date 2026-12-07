@@ -650,6 +650,28 @@ def test_report_update_restores_password_protection_after_edit(
     assert output.is_file()
 
 
+def test_equipment_unchanged_protected_report_keeps_original_package_bytes(tmp_path: Path) -> None:
+    from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
+
+    protection = ProtectedWordPackageGateway(password="isolated-equipment-test")
+    gateway = TestReportDocumentGateway(protected_package_gateway=protection)
+    initial = tmp_path / "report.docx"
+    gateway.generate(template_path=_build_template(tmp_path / "template.docx"), output_path=initial, report=_report())
+    row = EquipmentListReportRow(source_reference="DG-Q-0033", status="matched", item="Meter",
+        manufacturer="Maker", id_number="DG-Q-0033", last_calibration="01-Jan-2025",
+        calibration_due="01-Jan-2026", source_sheet="All", expired=False)
+    source = tmp_path / "protected.docx"
+    gateway.synchronize_equipment_list(source_path=initial, output_path=source, rows=(row,))
+    protection.restore_password_protection(source, WordPackageProtectionState(was_password_protected=True))
+    original = source.read_bytes()
+
+    output = tmp_path / "unchanged.docx"
+    gateway.synchronize_equipment_list(source_path=source, output_path=output, rows=(row,))
+
+    assert source.read_bytes() == original
+    assert output.read_bytes() == original
+
+
 def test_equipment_same_dates_change_only_color_then_repeat_is_byte_identical(tmp_path: Path) -> None:
     from dataclasses import replace
     gateway = TestReportDocumentGateway()

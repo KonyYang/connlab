@@ -11,6 +11,7 @@ from lxml import etree
 from .sample_photos import SamplePhotos
 from .sample_photo_layout import is_photo_table
 
+from backend.infrastructure.office.equipment_report_table import current_equipment_table_xml
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 
@@ -109,7 +110,7 @@ def _block(node, index, number):
     if node.tag == W + 'tbl':
         if number == 3 and is_photo_table(node):
             return None
-        rows = _cells(node)
+        rows = _cells(current_equipment_table_xml(node) if number == 7 else node)
         flags = [[number in EDITABLE and all(x.tag in {W+'tcPr', W+'p'} for x in c)
                   and len(c.findall('w:p', NS)) == 1 and _plain(c.find('w:p', NS))
                   and not c.xpath('./w:tcPr/w:vMerge[not(@w:val) or @w:val="continue"]', namespaces=NS)

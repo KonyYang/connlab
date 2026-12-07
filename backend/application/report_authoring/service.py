@@ -305,22 +305,79 @@ class ReportAuthoringService:
         return self._updated_copy(state, context, output, 'llcr_update', request['expected_revision'],
             generate, revalidate, evidence)
 
-    def update_equipment_copy(self, project_id, request, *, content=None, references_text=None):
+    @staticmethod
+    def _equipment_ancestors(state, output):
+        by_id = {item['output_id']: item for item in state.outputs}
+        seen = set()
+        while output and output['output_id'] not in seen:
+            seen.add(output['output_id'])
+            evidence = output.get('evidence', {})
+            if restored := evidence.get('restored_output_id'):
+                output = by_id.get(restored)
+                continue
+            yield output
+            if output['operation'] == 'prepare_base':
+                break
+            output = by_id.get(output.get('parent_output_id'))
+
+    def equipment_seed(self, project_id, expected_revision):
+        state, _ = self._editable(project_id, expected_revision)
+        if not state.outputs:
+            raise ValueError('Select a report working copy first.')
+        base = None
+        for item in self._equipment_ancestors(state, state.outputs[-1]):
+            if 'report_ids' in item.get('evidence', {}):
+                return ()
+            base = item
+        project_ids = self.sections.equipment_seed(project_id)
+        if project_ids is not None:
+            return project_ids
+        if not base or base.get('evidence', {}).get('project_information', {}).get('mode') != 'similar':
+            return ()
+        source = self._source(state, base['base_source_id'])
+        if source.role != 'layout_reference':
+            return ()
+        self.assets.read(project_id, source)
+        return self.sections.equipment_reader.report_ids(self.assets.path(project_id, source))
+
+    def inspect_equipment_ids(self, project_id, content):
+        self.project_context(project_id)
+        return self.sections.equipment_reader.inspect_ids(content)
+
+    def update_equipment_copy(self, project_id, request, *, content=None, references_text=None, report_ids=None):
+        from backend.application.equipment_report_update_service import EQUIPMENT_IDS_HELP, normalize_equipment_id
+
+        if report_ids is not None:
+            try:
+                values = json.loads(report_ids)
+            except ValueError as exc:
+                raise ValueError('Provide a list of equipment IDs.') from exc
+            if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
+                raise ValueError('Provide a list of equipment IDs.')
+            normalized = tuple(normalize_equipment_id(value) for value in values)
+            if None in normalized:
+                raise ValueError(EQUIPMENT_IDS_HELP)
+            report_ids = tuple(dict.fromkeys(normalized))
+            if content is not None or references_text is not None:
+                raise ValueError('Choose the report equipment IDs or a legacy equipment selection.')
+
         state, context, output = self._section_copy(project_id, request)
         retained, source = False, None
-        if content is None and not references_text:
-            for previous in reversed(state.outputs):
-                if previous['operation'] == 'prepare_base':
-                    break
+        if report_ids is None and content is None and not references_text:
+            for previous in self._equipment_ancestors(state, output):
                 evidence = previous.get('evidence', {})
                 if previous['operation'] == 'equipment_update':
+                    if 'report_ids' in evidence:
+                        report_ids = tuple(evidence['report_ids'])
+                        break
                     if evidence.get('equipment_source_id'):
                         source = self._source(state, evidence['equipment_source_id'])
                         content = self.assets.read(project_id, source)
                     references_text = evidence.get('references_text')
                     retained = True
                     break
-        plan = self.sections.equipment(project_id, content=content, references_text=references_text, retained=retained)
+        plan = self.sections.equipment(project_id, content=content, references_text=references_text,
+                                       retained=retained, report_ids=report_ids)
         if plan is None:
             return None
         generate, revalidate, evidence = plan
@@ -331,7 +388,7 @@ class ReportAuthoringService:
             state = replace(state, sources=(*state.sources, source))
         evidence.update(equipment_source_id=source.source_id if source else None, references_text=references_text)
         return self._updated_copy(state, context, output, 'equipment_update', request['expected_revision'],
-            generate, revalidate, evidence)
+            generate, revalidate, evidence, before_commit=revalidate if report_ids is not None else None)
 
     def source_table(self, project_id, source_id, sheet_name=None):
         source, content = self.source_content(project_id, source_id)
@@ -871,8 +928,13 @@ class ReportAuthoringService:
                 raise ValueError('The saved Word photo positions changed. Reload the chapter and review the images.')
         # Selecting equipment or a new LLCR authority is durable even if its
         # rendered rows are identical. Repeated identical decisions add no version.
-        new_selection = operation == 'equipment_update' and (
-            output['operation'] != operation or output.get('evidence') != evidence)
+        new_selection = False
+        if operation == 'equipment_update':
+            previous = output
+            if 'report_ids' in evidence:
+                previous = next((item for item in self._equipment_ancestors(state, output)
+                                 if item['operation'] == operation), None)
+            new_selection = previous is None or previous['operation'] != operation or previous.get('evidence') != evidence
         if operation == 'llcr_update':
             from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
             previous = applied_dataset_evidence(state.outputs)

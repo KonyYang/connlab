@@ -382,17 +382,40 @@ def update_working_llcr(project_id: str, request: WorkingLlcrRequest, service=De
         raise _error(exc) from exc
 
 
+def _equipment_docx_content(file: UploadFile) -> bytes:
+    content = file.file.read(20 * 1024 * 1024 + 1)
+    if not file.filename or not file.filename.lower().endswith('.docx') or len(content) > 20 * 1024 * 1024:
+        raise HTTPException(422, 'Choose an EquipmentID DOCX smaller than 20 MB.')
+    return content
+
+
+@router.get('/working-copy/equipment')
+def working_equipment_seed(project_id: str, expected_revision: int, service=Depends(get_report_authoring_service)):
+    try:
+        return {'ids': service.equipment_seed(project_id, expected_revision)}
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
 @router.post('/working-copy/equipment', dependencies=[Depends(require_project_folder_write_slot)])
 def update_working_equipment(project_id: str, expected_revision: int = Form(ge=0),
     expected_sha256: str = Form(pattern=r'^[0-9a-f]{64}$'), references_text: str | None = Form(default=None, max_length=20000),
+    report_ids: str | None = Form(default=None, max_length=20000),
     file: UploadFile | None = File(default=None), service=Depends(get_report_authoring_service)):
-    content = file.file.read(20 * 1024 * 1024 + 1) if file else None
-    if content is not None and (not file.filename or not file.filename.lower().endswith('.docx') or len(content) > 20 * 1024 * 1024):
-        raise HTTPException(422, 'Choose an EquipmentID DOCX smaller than 20 MB.')
+    content = _equipment_docx_content(file) if file else None
     try:
         state = service.update_equipment_copy(project_id, {'expected_revision': expected_revision, 'expected_sha256': expected_sha256},
-            content=content, references_text=references_text)
+            content=content, references_text=references_text, report_ids=report_ids)
         return _state(service, project_id) if state is not None else {'status': 'source_required', 'project_id': project_id}
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/working-copy/equipment/inspect')
+def inspect_working_equipment(project_id: str, file: UploadFile = File(), service=Depends(get_report_authoring_service)):
+    content = _equipment_docx_content(file)
+    try:
+        return {'ids': service.inspect_equipment_ids(project_id, content)}
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc
 

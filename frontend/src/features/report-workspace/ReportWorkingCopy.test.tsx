@@ -343,6 +343,33 @@ it('uses the same report identity across LLCR and equipment updates', async () =
   expect(api.startProjectCustomerReportJob).not.toHaveBeenCalled();
 });
 
+it('uses the dedicated equipment editor in chapter 7 and saves its IDs only through its update action', async () => {
+  const rows = [['Item','Manufacturer','ID Number','Last Cal.','Cal. Due'],
+    ['Force gauge','Mark-10','DG-Q-0148','18/Sep/2026','18/Sep/2027']];
+  vi.mocked(getReportChapters).mockResolvedValue({
+    output_id:'W1',revision:4,chapters:[
+      {id:'header',number:0,title:'0. Header',blocks:[]},
+      {id:'equipment-chapter',number:7,title:'7. EQUIPMENTS',blocks:[
+        {id:'equipment-table',kind:'table',editable:true,rows,
+          layout:rows.map(row=>row.map(()=>({span:1}))),editable_cells:rows.map(row=>row.map(()=>true))},
+      ]},
+    ],
+  });
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button',{name:'7. Equipment'}));
+  expect(screen.queryByRole('button',{name:'Update Equipment List'})).toBeNull();
+  fireEvent.click(await screen.findByRole('button',{name:/Add equipment/i}));
+  fireEvent.change(document.activeElement!,{target:{value:'DG-Q-0286'}});
+  expect(screen.getByRole('button',{name:'Save report'})).toHaveProperty('disabled',true);
+  expect(screen.getByRole('button',{name:'Generate customer report'})).toHaveProperty('disabled',true);
+  expect(authoring.updateWorkingCopyEquipment).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Update equipment info'}));
+  await waitFor(()=>expect(authoring.updateWorkingCopyEquipment).toHaveBeenCalledWith('P1',{
+    expected_revision:4,expected_sha256:'w'.repeat(64),
+  },{reportIds:['DG-Q-0148','DG-Q-0286']}));
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
 it('resumes confirmed sample readings across groups, sheets and stages without inventing a baseline', async () => {
   const workspace = await api.fetchReportWorkspace('P1');
   const final = {

@@ -348,22 +348,22 @@ Do not use a dated snapshot as a substitute for the code.
 - Report Workspace opens the connected Word on the selected section. Daily navigation uses
   a sidebar on wide screens and a selector on narrow screens. Confirming LLCR readings and
   writing them to Word remain separate. File actions include history, backup and export.
-  - Equipment List uses one `Update Equipment List` action with no normal preview or calibration
-    acknowledgement. It reads `EquipmentID.docx` in the registered pure-LTR folder, deduplicates IDs
-    in source order, joins the Settings calibration workbook in read order (first match wins), and
-    updates only the current report's Section 7 table. Unregistered IDs retain ID-only rows, incomplete
+  - Section 7 exposes a report-local equipment list. Add, edit, remove, paste or import IDs above
+    the table. An empty list can start from the project `EquipmentID.docx` or the historical template's
+    identifiers. `Update equipment info` joins the current IDs to the Settings calibration workbook
+    in read order (first match wins) and updates only the current report's Section 7 table.
+    Unregistered IDs retain ID-only rows, incomplete
     fields stay blank, and calibration due dates earlier than the operation day are red; today and
     N/A dates are not expired. For DG-L/L-series equipment, the catalog's `Not calibrated` marker
     is preserved in Last Cal. and does not count as missing calibration information; it is not a valid
     date/marker for Q-series equipment or Cal. Due. Actual missing names/manufacturers/dates and
-    invalid due dates still need attention. Healthy completion opens no dialog; a concise green status by
-    `Update Equipment List` distinguishes a completed update from an already up-to-date report, and clears
-    on the next equipment request or project change. Only unmatched, incomplete, or expired IDs appear
-    with review guidance in a compact, scrollable dialog, without zero-count statistics or duplicate details.
+    invalid due dates still need attention. The update action reports completion inline. Problem
+    cells expose review guidance on hover, focus, and click.
     Equipment catalog reads prefer the existing offline `.xls` reader, falling back to read-only Excel
     only when it cannot open the workbook; date normalization, row order, limits, and stable hash checks
     remain unchanged. No duplicate-source warning or extra equipment authority revision is introduced.
-    Only a genuinely missing selection opens DOCX upload or pasted-ID entry. A validated complete
+    The compatibility equipment action for reports without a recognized chapter retains the missing
+    selection dialog and its project file rules. A validated complete
     `EquipmentID.docx` is published without replacing an existing path, under the same project writer
     slot; redirected/missing parents and competing file creation fail closed. The saved selection is
     retained if the report update later fails, so the next one-click retry reads it directly. Existing

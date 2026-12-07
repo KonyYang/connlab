@@ -16,6 +16,7 @@ import { ReportResultUpdate } from "./ReportResultUpdate";
 import { ReportPhotoSlots } from "./ReportPhotoSlots";
 import { ReportCustomerCopy } from "./ReportCustomerCopy";
 import { ReportDelivery } from "./ReportDelivery";
+import { ReportEquipmentEditor } from "./ReportEquipmentEditor";
 import { currentCustomerCopy } from "./reportWorkspaceModel";
 import { CustomerReportDownload } from "./CustomerReportDownload";
 import { getReportChapters, saveWordChapter, type ReportChapter } from "../../api/reportChapters";
@@ -174,14 +175,15 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const [dirty, setDirty] = useState(false);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const [prepareError, setPrepareError] = useState('');
+  const equipmentChapter = chapter?.number === 7;
   const headerPending = !!header?.header?.pending;
-  const canSaveChapter = dirty || (chapter?.number === 0 && headerPending);
+  const canSaveChapter = (dirty && !equipmentChapter) || (chapter?.number === 0 && headerPending);
   const updateDirty = useCallback((value: boolean,retained?:boolean) => {
     setDirty(value);
     if (value) setSavedHeaderOutput(undefined);
     onDirtyChange(value,retained);
   }, [onDirtyChange]);
-  const canNavigate = !navigationBusy && (!dirty || (preparing && !disabled));
+  const canNavigate = !navigationBusy && (!dirty || (preparing && !disabled && !equipmentChapter));
   async function flush() {
     if (!canSaveChapter) return state;
     const saved=await saveRef.current?.save();
@@ -189,6 +191,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     return saved;
   }
   async function prepare(action:'preview'|'create',trigger:HTMLButtonElement) {
+    if (equipmentChapter && dirty) return;
     setPrepareError('');
     let current = await flush();
     if (!current) return;
@@ -293,6 +296,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     return true;
   }
   function chapterContent(item: ReportChapter) {
+    if (item.number === 7) return <ReportEquipmentEditor key={item.id} {...props} chapter={item}
+      readOnly={chapters.filter(candidate=>candidate.number===7).length!==1}
+      disabled={disabled || interruptedSave || !!stale} onDirtyChange={updateDirty} />;
     const editor = <WordChapterEditor key={item.id} {...props} disabled={disabled || !!stale} saveRef={saveRef} chapter={item} onDirtyChange={updateDirty}
       refreshHeaderSources={item.header ? () => refreshHeaderSources(item) : undefined}
       onChanged={updated => {
@@ -300,7 +306,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         if (!preparing && item.number === 0) setSavedHeaderOutput(updated.outputs.at(-1)?.output_id);
         onChanged(updated);
       }} />;
-    const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"], 7: ["equipment"] };
+    const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"] };
     return <>
       {item.number === 6 && <div ref={evidenceTools} className="report-step-tools">
         <ReportGroupSteps key={linkKey} {...toolProps} step={fromStep ? step : undefined} onLocate={locateEvidence} />
@@ -416,7 +422,8 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           <button type="button" className={emphasizeRelease && hasCustomerCopy ? 'ui-primary-action' : 'ui-secondary-action'}
             disabled={releaseBlocked} onClick={reviewDelivery}>Review for release…</button>
         </div>}/>}
-      {dirty && <span role="status">{preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
+      {dirty && <span role="status">{equipmentChapter ? 'Update equipment info before continuing.' :
+        preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
       {prepareError && <span role="alert">{prepareError}</span>}
       {!dirty && !preparing && headerPending && (chapter?.number === 0
         ? <span role="status">Save report to update the Word header.</span>
@@ -424,11 +431,11 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       {!dirty && !prepareError && creating && <span className="report-wide-only">Create the Word file in the project folder.</span>}
       {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
       {(preparing || chapter) && <div className="report-save-controls">
-        {preparing && dirty && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}
-        {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady}
+        {preparing && dirty && !equipmentChapter && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}
+        {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady || (equipmentChapter && dirty)}
           onClick={event=>void prepare('preview',event.currentTarget)}>Preview</button>}
         <button type="button" className={preparing || canSaveChapter ? 'ui-primary-action' : 'ui-secondary-action'}
-          disabled={disabled || !!stale || !chapterReady || (preparing ? !!toolEdited || !canWriteDraft : !canSaveChapter)}
+          disabled={disabled || !!stale || !chapterReady || (preparing ? !!toolEdited || !canWriteDraft || (equipmentChapter && dirty) : !canSaveChapter)}
           aria-label={creating ? 'Create report' : 'Save report'}
           onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</button>
       </div>}

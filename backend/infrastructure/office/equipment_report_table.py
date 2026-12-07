@@ -71,6 +71,13 @@ def _resolve_table_revisions(table) -> None:
             parent.remove(element)
 
 
+def current_equipment_table_xml(table):
+    """Return a detached table containing the current tracked text and rows."""
+    current = deepcopy(table)
+    _resolve_table_revisions(current)
+    return current
+
+
 def equipment_row_cells(row) -> tuple[_Cell, ...]:
     """Return visible fields once, instead of repeating horizontally merged cells."""
     return tuple(_Cell(cell, row._parent) for cell in row._tr.tc_lst)
@@ -103,9 +110,7 @@ def prepare_equipment_table(document) -> Table:
                 break
         if block.tag != qn("w:tbl"):
             continue
-        clean = deepcopy(block)
-        _resolve_table_revisions(clean)
-        table = Table(clean, document._body)
+        table = Table(current_equipment_table_xml(block), document._body)
         if not table.rows:
             continue
         header = tuple(_canonical(cell.text).casefold() for cell in equipment_row_cells(table.rows[0]))
