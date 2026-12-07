@@ -1166,7 +1166,52 @@
       "closed_at": "2026-12-06T02:00:01.337340Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_EQUIPMENT_EDITOR_20261207": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-equipment-20261207\\connlab",
+      "branch": "codex/report-equipment-20261207",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_EQUIPMENT_EDITOR_20261207",
+        "summary": "Edit Chapter 7 equipment IDs and refresh the Word equipment list",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Report workspace equipment table ID editing, Word selection import, historical ID seeds, calibration lookup and Section 7 write, and focused validation",
+        "scope_paths": [
+          "frontend/src/features/report-workspace",
+          "frontend/src/api/reportAuthoring.ts",
+          "backend/api/routes_report_authoring.py",
+          "backend/api/routes_live_report.py",
+          "backend/api/dependencies.py",
+          "backend/application/report_authoring",
+          "backend/application/equipment_report_update_service.py",
+          "backend/application/tools_equipment_report_service.py",
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/office/equipment_id_document_reader.py",
+          "backend/infrastructure/office/equipment_report_table.py",
+          "tests/integration/test_report_authoring_api.py",
+          "tests/integration/test_report_first_entry.py",
+          "tests/integration/test_report_chapter_edit.py",
+          "tests/unit/report_authoring",
+          "tests/unit/test_equipment_report_update_service.py",
+          "tests/unit/test_tools_equipment_report_service.py",
+          "docs/architecture/ConnLab_Live_Report.md",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [
+          "Equipment updates modify the Section 7 table in the current internal Word report. Preserve existing output, selection files, and source authority during failures or concurrent changes."
+        ],
+        "activation_head": "1c64e5caaff6603113a4dd946d4e847bb3d2959f",
+        "started_at": "2026-12-07T10:31:43.106581Z",
+        "updated_at": "2026-12-07T10:31:43.106581Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
