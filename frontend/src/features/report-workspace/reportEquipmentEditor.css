@@ -44,12 +44,6 @@
   background: var(--color-primary);
 }
 
-.report-equipment-source {
-  display: grid;
-  gap: 2px;
-}
-
-.report-equipment-source > small,
 .report-equipment-feedback > small {
   color: var(--color-text-muted);
 }
