@@ -1169,7 +1169,7 @@
   "tasks": {
     "TASK_REPORT_EQUIPMENT_EDITOR_20261207": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-equipment-20261207\\connlab",
       "branch": "codex/report-equipment-20261207",
       "resources": [],
@@ -1209,88 +1209,17 @@
         ],
         "activation_head": "1c64e5caaff6603113a4dd946d4e847bb3d2959f",
         "started_at": "2026-12-07T10:31:43.106581Z",
-        "updated_at": "2026-12-07T11:28:51.578152Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-07T16:21:26.781316Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_EQUIPMENT_EDITOR_20261207",
-          "subject": "a3655c77dd1510e8da2cb55901366ebed8186fb1",
-          "summary": "Streamline Chapter 7 equipment editing, including draft recovery, equipment validation, protected Word updates and narrow layouts.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_report_authoring.py",
-            "backend/application/equipment_report_update_service.py",
-            "backend/application/report_authoring/sections.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/tools_equipment_report_service.py",
-            "backend/infrastructure/office/equipment_id_document_reader.py",
-            "backend/infrastructure/office/equipment_report_table.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/test_report_document_gateway.py",
-            "docs/PROJECT_CONTEXT.md",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/reportEquipmentEditor.css",
-            "tests/integration/test_report_first_entry.py",
-            "tests/integration/test_report_working_copy_api.py",
-            "tests/unit/report_authoring/test_word_chapters.py",
-            "tests/unit/test_test_report_document_gateway.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Exact backend QA passed 138 tests across six files. Native Office integration was not exercised."
-            },
-            {
-              "status": "passed",
-              "evidence": "Exact frontend passed 138 Vitest tests across four suites, then production build passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Isolated Chromium with FastAPI, XLSX and DOCX passed invalid ID, draft reload, import, actual POST, expired and missing equipment, and 390px layout. Source hashes unchanged. See tmp/equipment-editor-qa/tmpj9c6ugdk/verified-server.log and equipment.log."
-            },
-            {
-              "status": "passed",
-              "evidence": "git diff --check passed from the activation commit to the exact subject."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent init_plan reviewed boundaries, ordered seed priorities, explicit empty lists, protected files and revalidation."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "equipment_panel, equipment_backend and root implemented the editor, API and protected Word updates with RED/GREEN coverage."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent live_review passed the exact candidate."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent backend QA passed 138 tests on the exact candidate. Root verified 138 frontend tests, production build and isolated Chromium workflow."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified clean primary and registered trees, exact subject, 22 changed paths, clean diff check and board-only primary changes from activation. Actual merge is pending writer verification."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a3655c77dd1510e8da2cb55901366ebed8186fb1",
-            "primary_before": "b0cc01e2cb00af2e07b7add0aac2eba475728813",
-            "integrated_head": "db635ebfc12b850d3649c388ded7b80a475936f1",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User requested removal of the static calibration source label from Chapter 7.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
