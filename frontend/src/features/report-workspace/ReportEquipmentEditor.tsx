@@ -14,13 +14,14 @@ type Props = {
   disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void;
   beginOperation: () => (() => void) | null;
-  onDirtyChange: (dirty: boolean, retained?: boolean) => void;
+  onDirtyChange: (dirty: boolean, retained?: boolean, rawDraft?: string | null) => void;
 };
 
 const columns = ['Item', 'Manufacturer', 'ID Number', 'Last Cal.', 'Cal. Due'] as const;
 const fieldNames = ['item', 'manufacturer', null, 'last_calibration', 'calibration_due'] as const;
 type Row = { key: string; id: string };
 type Draft = { target: string; rows: Row[]; edited: boolean };
+export type EquipmentDraftCapture = { target: string; rows: Row[]; key: string; raw: string };
 type Seed = { target: string; ids: string[]; error?: string };
 
 function newRow(id: string): Row {
@@ -32,21 +33,49 @@ function canonicalId(value: string): string | null {
   return match ? 'DG-' + match[1].toUpperCase() : null;
 }
 
+function normalizedSelection(values: string[]) {
+  return values.map(value => canonicalId(value) ?? value.normalize('NFKC').trim().toUpperCase()).filter(Boolean);
+}
+
+function uniqueImportedIds(values: string[]) {
+  return [...new Set(values.map(canonicalId).filter((id): id is string => id !== null))];
+}
+
+function sameIds(left: string[], right: string[]) {
+  return left.length === right.length && left.every((id, index) => id === right[index]);
+}
+
+export function confirmEquipmentReplacement(existingIds: string[], incomingIds: string[]): boolean {
+  const existing = normalizedSelection(existingIds);
+  const incoming = uniqueImportedIds(incomingIds);
+  return !!incoming.length && (!existing.length || sameIds(existing, incoming) ||
+    window.confirm(`Replace the ${existing.length} current equipment IDs with ${incoming.length} imported equipment IDs?`));
+}
+
+function draftKey(projectId: string) {
+  return 'report-equipment:' + encodeURIComponent(projectId);
+}
+
+function draftTarget(state: ReportAuthoringState) {
+  const output = state.outputs.at(-1);
+  return output?.artifact?.sha256 ? JSON.stringify([output.output_id, output.artifact.sha256]) : '';
+}
+
 function equipmentTable(chapter?: ReportChapter) {
   const tables = chapter?.blocks.filter(block => block.kind === 'table' && block.rows[0]?.length === columns.length &&
     columns.every((heading, index) => block.rows[0][index].normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase() === heading.toLowerCase()));
   return tables?.length === 1 && tables[0].kind === 'table' ? tables[0] : undefined;
 }
 
-function equipmentStatistics(state: ReportAuthoringState) {
+function latestEquipmentRevision(state: ReportAuthoringState) {
   const outputs = new Map(state.outputs.map(item => [item.output_id, item]));
   let output = state.outputs.at(-1);
   while (output) {
     const evidence = output.evidence;
     const restored = evidence && 'restored_output_id' in evidence ? evidence.restored_output_id : undefined;
     if (typeof restored !== 'string') {
-      if (output.operation === 'equipment_update') return evidence?.statistics;
-      if (output.operation === 'prepare_base' || output.operation === 'chapter_update' && evidence?.chapter === 7) break;
+      if (output.operation === 'equipment_update' || output.operation === 'prepare_base'
+          || output.operation === 'chapter_update' && evidence?.chapter === 7) return output;
     }
     const parent = typeof restored === 'string' ? restored : output.parent_output_id;
     if (!parent) break;
@@ -54,6 +83,11 @@ function equipmentStatistics(state: ReportAuthoringState) {
     output = outputs.get(parent);
   }
   return undefined;
+}
+
+export function hasImportedEquipmentToUpdate(state: ReportAuthoringState) {
+  const output = latestEquipmentRevision(state);
+  return output?.operation === 'prepare_base' && !!output.evidence?.equipment_seed_ids?.length;
 }
 
 function readDraft(key: string): { value: Draft | null; raw: string | null } {
@@ -65,6 +99,26 @@ function readDraft(key: string): { value: Draft | null; raw: string | null } {
         new Set(value.rows.map(row => row.key)).size === value.rows.length) return { value: { ...value, edited: true }, raw };
   } catch { /* A saved draft may be unavailable in this browser. */ }
   return { value: null, raw: null };
+}
+
+export function readEquipmentDraftForTemplate(projectId: string, state: ReportAuthoringState): EquipmentDraftCapture | null {
+  const key = draftKey(projectId);
+  const target = draftTarget(state);
+  const { value, raw } = readDraft(key);
+  return target && value?.target === target && raw ? { target, rows: value.rows, key, raw } : null;
+}
+
+export function finishEquipmentDraftImport(
+  projectId: string, capture: EquipmentDraftCapture | null, next: ReportAuthoringState, replace: boolean,
+): void {
+  const key = draftKey(projectId);
+  const target = draftTarget(next);
+  if (!capture || capture.key !== key || !target) return;
+  try {
+    if (storage.getItem(key) !== capture.raw) return;
+    if (replace) storage.removeItem(key);
+    else if (target !== capture.target) storage.setItem(key, JSON.stringify({ target, rows: capture.rows, edited: true }));
+  } catch { /* Keep using the prior equipment draft if browser storage is unavailable. */ }
 }
 
 function issueForId(row: Row, repeated: Set<string>, existing: boolean) {
@@ -128,8 +182,8 @@ export function ReportEquipmentEditor({
 }: Props) {
   const output = state.outputs.at(-1);
   const sha256 = output?.artifact?.sha256;
-  const target = output && sha256 ? JSON.stringify([output.output_id, sha256]) : '';
-  const key = 'report-equipment:' + encodeURIComponent(projectId);
+  const target = draftTarget(state);
+  const key = draftKey(projectId);
   const table = equipmentTable(chapter);
   const original = (table?.rows.slice(1) ?? []).filter(cells => cells.some(text => text.trim()));
   const sourceRows = original.map((cells, index) => ({ key: 'word-' + index, id: cells[2] ?? '' }));
@@ -170,7 +224,8 @@ export function ReportEquipmentEditor({
   const changed = (items: Row[]) => JSON.stringify(selection(items)) !== JSON.stringify(selection(baseline));
   const dirty = stale || !!draft && changed(rows);
   const locked = disabled || readOnly || !!busy || !table || !target || (needsSeed && !availableSeed && !draft);
-  const statistics = equipmentStatistics(state);
+  const equipmentRevision = latestEquipmentRevision(state);
+  const statistics = equipmentRevision?.operation === 'equipment_update' ? equipmentRevision.evidence?.statistics : undefined;
   const asId = (value: string) => canonicalId(value) ?? value.trim();
   const wordRows = sourceRows.map((row, index) => ({ ...row, cells: original[index] }));
   const byKey = new Map(wordRows.map(row => [row.key, row]));
@@ -192,7 +247,7 @@ export function ReportEquipmentEditor({
     return () => { alive = false; };
   }, [needsSeed, projectId, state.revision, target, retry]);
 
-  useLayoutEffect(() => { dirtyCallback.current(dirty, retained); }, [dirty, retained]);
+  useLayoutEffect(() => { dirtyCallback.current(dirty, retained, lastWritten.current); }, [dirty, retained, draft]);
   useLayoutEffect(() => {
     active.current = true;
     return () => { active.current = false; dirtyCallback.current(false); };
@@ -261,20 +316,29 @@ export function ReportEquipmentEditor({
 
   async function importIds(file: File) {
     if (locked || stale || request.current) return;
+    const release = beginOperation();
+    if (!release) return;
     request.current = true;
     setBusy('import');
     setError('');
     setNotice('');
     try {
       const result = await inspectReportEquipmentIds(projectId, file);
-      if (active.current && currentTarget.current === target) {
-        append(result.ids);
-        setNotice('Equipment IDs imported. Update equipment info to apply them.');
+      if (!active.current || currentTarget.current !== target) return;
+      const incoming = uniqueImportedIds(result.ids);
+      if (!incoming.length) throw new Error('EquipmentID.docx contains no valid equipment IDs.');
+      const existing = rows.map(row => row.id);
+      if (sameIds(normalizedSelection(existing), incoming) || !confirmEquipmentReplacement(existing, incoming)) return;
+      if (readDraft(key).raw !== lastWritten.current) {
+        throw new Error('The equipment draft changed in another window. Reopen Chapter 7 before importing.');
       }
+      edit(incoming.map(newRow));
+      setNotice('Equipment IDs imported. Update equipment info to apply them.');
     } catch (reason) {
       if (active.current && currentTarget.current === target) setError(errorText(reason, 'Unable to import EquipmentID.docx.'));
     } finally {
       request.current = false;
+      release();
       if (active.current) setBusy(undefined);
     }
   }

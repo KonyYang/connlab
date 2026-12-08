@@ -52,7 +52,12 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
   const [state,setState] = useState<ReportWorkspaceState|null>(null);
   const [dirty,setDirty] = useState(false);
   const [retained,setRetained] = useState(false);
-  const onDraftChanged=useCallback((value:boolean,kept=false)=>{setDirty(value);setRetained(kept);},[]);
+  const [equipmentEdited,setEquipmentEdited] = useState(false);
+  const equipmentDraftRaw = useRef<string|null|undefined>(undefined);
+  const onDraftChanged=useCallback((value:boolean,kept=false,raw?:string|null)=>{
+    equipmentDraftRaw.current=raw;
+    setDirty(value);setRetained(kept);setEquipmentEdited(value && raw!==undefined);
+  },[]);
   const [toolEdited,setToolEdited] = useState(false);
   const [handledLink,setHandledLink] = useState("");
   const [headerReturn,setHeaderReturn] = useState(returnToHeader);
@@ -120,8 +125,10 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
     };
   }
 
-  const preparationLocked = dirty || locked || Boolean(authoringState?.delivery && authoringState.delivery.status !== 'completed');
-  const preparation = useReportPreparation(projectId,authoringState,preparationLocked,beginAuthoringOperation,acceptAuthoringState,setError,closeImport);
+  const interruptedSave = !!authoringState?.delivery && authoringState.delivery.status !== 'completed';
+  const preparationLocked = dirty || locked || interruptedSave;
+  const templateImportLocked = locked || interruptedSave || toolEdited || (dirty && !(equipmentEdited && retained));
+  const preparation = useReportPreparation(projectId,authoringState,preparationLocked,beginAuthoringOperation,acceptAuthoringState,setError,closeImport,templateImportLocked);
   const reviewing = !!preparation.review;
   useEffect(() => setPollPaused(reviewing),[reviewing]);
   const compareProject = (chapter?:number) => {
@@ -441,10 +448,11 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
         navigationBusy={!!busyAction || session.loading || !!collision} disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
-        importActions={hasStaleEdits=><button type="button" className="ui-secondary-action" disabled={!canChange || hasStaleEdits || !!collision}
-          onClick={event=>void preparation.importTemplate(event.currentTarget)}>Import template…</button>}
+        importActions={hasStaleEdits=><button type="button" className="ui-secondary-action" disabled={templateImportLocked || hasStaleEdits || !!collision}
+          onClick={event=>void preparation.importTemplate(event.currentTarget,equipmentDraftRaw.current)}>Import template…</button>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
         information={preparation.information} showHeader={headerReturn || preparation.headerOutput===workingCopy.output_id}
+        showEquipment={preparation.equipmentOutput===workingCopy.output_id} onEquipmentShown={preparation.clearEquipment}
         showImportNotice={preparation.headerOutput===workingCopy.output_id}
         onHeaderShown={() => {
           if (headerReturn) {

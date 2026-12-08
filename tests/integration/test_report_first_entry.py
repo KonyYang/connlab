@@ -257,7 +257,11 @@ def test_picker_can_reset_to_approved_template_after_historical_import(lab, monk
     assert approved.read_bytes() == original
 
 
-def test_historical_equipment_seeds_only_ids_when_current_project_has_no_selection(lab, monkeypatch):
+def test_template_equipment_replacement_is_reviewed_and_retained_without_writing_word(lab, monkeypatch):
+    from backend.infrastructure.office.test_report_document_gateway import TestReportDocumentGateway
+
+    monkeypatch.setattr(lab['writer'], 'synchronize_equipment_list',
+                        TestReportDocumentGateway().synchronize_equipment_list, raising=False)
     folder, local = empty(lab)
     client = lab['client']
     state = begin(client)
@@ -265,27 +269,83 @@ def test_historical_equipment_seeds_only_ids_when_current_project_has_no_selecti
     historical = Document(BytesIO(docx_bytes('DL-2026-01-601')))
     historical.add_paragraph('Unrelated equipment DG-Q-0777')
     historical.add_paragraph('7. EQUIPMENTS')
-    table = historical.add_table(rows=2, cols=5)
+    table = historical.add_table(rows=1, cols=5)
     for cell, title in zip(table.rows[0].cells, ('Item', 'Manufacturer', 'ID Number', 'Last Cal.', 'Cal. Due')):
         cell.text = title
-    for cell, value in zip(table.rows[1].cells, ('Old instrument', 'Old brand', 'q-0042', '2024', '2025-07')):
-        cell.text = value
-    historical.save(choose.file)
+
+    def write_history(*ids):
+        for row in list(table.rows[1:]):
+            table._tbl.remove(row._tr)
+        for identifier in ids:
+            for cell, value in zip(table.add_row().cells, ('Old instrument', 'Old brand', identifier, '2024', '2025-07')):
+                cell.text = value
+        historical.save(choose.file)
+
+    def write_selection(identifier):
+        selection = Document()
+        selection.add_paragraph(identifier)
+        selection.save(local / 'EquipmentID.docx')
+
+    def seed(current):
+        return ok(client.get(BASE + '/working-copy/equipment', params={'expected_revision': current['revision']}))
+
+    write_selection('DG-L-0001')
+    write_history('q-0042', 'DG-Q-0042', 'DG-L-0003', 'invalid')
     historical_before = choose.file.read_bytes()
-    state = ok(initialize(client, ok(action(client, state, 'pick-source'))))
-    url = BASE + '/working-copy/equipment'
-    params = {'expected_revision': state['revision']}
-    assert ok(client.get(url, params=params)) == {'ids': ['DG-Q-0042']}
+    picked = ok(action(client, state, 'pick-source'))
+    assert picked['preview']['equipment'] == {
+        'current_ids': ['DG-L-0001'], 'imported_ids': ['DG-Q-0042', 'DG-L-0003']}
+    assert initialize(client, picked).status_code == 409
+    assert sync(client)['outputs'] == picked['state']['outputs']
+    assert seed(sync(client)) == {'ids': ['DG-L-0001']}
+
+    write_selection('DG-L-0004')
+    assert initialize(client, picked, confirm_equipment_replace=True).status_code == 409
+    picked = ok(action(client, sync(client), 'pick-source'))
+    assert picked['preview']['equipment']['current_ids'] == ['DG-L-0004']
+    state = ok(initialize(client, picked, confirm_equipment_replace=True))
+    assert seed(sync(client)) == {'ids': ['DG-Q-0042', 'DG-L-0003']}
     output = state['outputs'][-1]
     prepared = Document(BytesIO(client.get(output['download_url']).content))
     assert 'Old instrument' not in prepared.element.body.xml
+    assert 'DG-Q-0042' not in prepared.element.body.xml
     assert not list(folder.iterdir())
     assert choose.file.read_bytes() == historical_before
 
-    selection = Document()
-    selection.add_paragraph('DG-L-0001')
-    selection.save(local / 'EquipmentID.docx')
-    assert ok(client.get(url, params=params)) == {'ids': ['DG-L-0001']}
+    picked = ok(action(client, state, 'pick-source'))
+    assert picked['preview']['equipment']['current_ids'] == picked['preview']['equipment']['imported_ids']
+    state = ok(initialize(client, picked))
+    assert seed(state) == {'ids': ['DG-Q-0042', 'DG-L-0003']}
+
+    write_history('missing id', 'DG-Q-XXXX')
+    picked = ok(action(client, state, 'pick-source'))
+    assert picked['preview']['equipment']['imported_ids'] == []
+    state = ok(initialize(client, picked))
+    assert seed(state) == {'ids': ['DG-Q-0042', 'DG-L-0003']}
+    choose.file = lab['template']
+    picked = ok(action(client, state, 'pick-source'))
+    assert picked['preview']['equipment']['imported_ids'] == []
+    state = ok(initialize(client, picked))
+    assert seed(state) == {'ids': ['DG-Q-0042', 'DG-L-0003']}
+    assert not list(folder.iterdir())
+
+    saved = ok(action(client, state, 'create'))
+    path = folder / saved['live']['file_name']
+    assert 'DG-Q-0042' not in Document(path).element.body.xml
+    assert seed(sync(client)) == {'ids': ['DG-Q-0042', 'DG-L-0003']}
+    cleared = ok(client.post(BASE + '/working-copy/equipment', data={
+        'expected_revision': saved['revision'], 'expected_sha256': saved['outputs'][-1]['artifact']['sha256'],
+        'report_ids': '[]',
+    }))
+    assert seed(cleared) == {'ids': []}
+    document = Document(path)
+    table = next(table for table in document.tables if [cell.text for cell in table.rows[0].cells]
+                 == ['Item', 'Manufacturer', 'ID Number', 'Last Cal.', 'Cal. Due'])
+    table.add_row().cells[2].text = 'q-0048'
+    document.save(path)
+    reopened = sync(client)
+    picked = ok(action(client, reopened, 'pick-source'))
+    assert picked['preview']['equipment'] == {'current_ids': ['DG-Q-0048'], 'imported_ids': []}
 
 
 def test_create_replaces_verified_same_name_only_with_exact_confirmation(lab, monkeypatch):

@@ -16,7 +16,7 @@ import { ReportResultUpdate } from "./ReportResultUpdate";
 import { ReportPhotoSlots } from "./ReportPhotoSlots";
 import { ReportCustomerCopy } from "./ReportCustomerCopy";
 import { ReportDelivery } from "./ReportDelivery";
-import { ReportEquipmentEditor } from "./ReportEquipmentEditor";
+import { hasImportedEquipmentToUpdate, ReportEquipmentEditor } from "./ReportEquipmentEditor";
 import { currentCustomerCopy } from "./reportWorkspaceModel";
 import { CustomerReportDownload } from "./CustomerReportDownload";
 import { getReportChapters, saveWordChapter, type ReportChapter } from "../../api/reportChapters";
@@ -85,18 +85,19 @@ type Props = {
   onPrepareAction?:(action:'preview'|'create',current:ReportAuthoringState,trigger:HTMLButtonElement)=>void;
   fileActions: ReactNode; onOpenWorkingCopy: () => void; leaveTool:()=>boolean; step?: StepLink | null;
   navigationBusy?:boolean;
-  onDirtyChange: (dirty: boolean,retained?:boolean) => void;
+  onDirtyChange: (dirty: boolean,retained?:boolean,rawEquipmentDraft?:string|null) => void;
   officialCustomerToCheck?: string | null;
   deliveryHistory?: ReactNode;
   onReuseReport?: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
   templateInformation?: ReactNode;
   information?: ReportProjectInformation; showHeader:boolean; showImportNotice?:boolean; onHeaderShown:()=>void;
+  showEquipment?:boolean; onEquipmentShown?:()=>void;
   handledLink: string; setHandledLink: (key:string)=>void;
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, handledLink, setHandledLink }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -141,8 +142,10 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const header = chapters.find(item => item.number === 0);
   const firstBodyChapter = chapters.find(item => item.number !== 0);
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
-  const fromStep = !showHeader && linkKey && linkKey !== handledLink && (!pending || !!stale);
+  const equipmentJump = showEquipment && chapters.find(item => item.number === 7);
+  const fromStep = !showHeader && !showEquipment && linkKey && linkKey !== handledLink && (!pending || !!stale);
   const chapter = (showHeader && header)
+    || equipmentJump
     || (fromStep && chapters.find(item => item.number === 6))
     || chapters.find(item => item.id === selection)
     || (isSection(selection) && chapters.find(item => item.number === chapterForTool[selection]))
@@ -160,7 +163,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (showHeader && customer) { setCustomer(false); return; }
-    if (chapter && (showHeader || (fromStep && chapter.number===6))) {
+    if (chapter && (showHeader || equipmentJump || (fromStep && chapter.number===6))) {
       setSelection(chapter.id);
       setHandledLink(linkKey);
       try {runtimeLocalStorage.setItem(storageKey,chapter.id);} catch { /* Storage is optional. */ }
@@ -168,20 +171,22 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         heading.current?.focus({preventScroll:true});
         onHeaderShown();
       }
+      if (equipmentJump) onEquipmentShown?.();
     }
-  },[showHeader,onHeaderShown,customer,fromStep,chapter,storageKey,linkKey,setHandledLink]);
+  },[showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,storageKey,linkKey,setHandledLink]);
   const section: Section = isSection(selection) ? selection : "llcr";
   const activeId = chapter?.id ?? section;
   const [dirty, setDirty] = useState(false);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const [prepareError, setPrepareError] = useState('');
   const equipmentChapter = chapter?.number === 7;
+  const equipmentPending = hasImportedEquipmentToUpdate(state);
   const headerPending = !!header?.header?.pending;
   const canSaveChapter = (dirty && !equipmentChapter) || (chapter?.number === 0 && headerPending);
-  const updateDirty = useCallback((value: boolean,retained?:boolean) => {
+  const updateDirty = useCallback((value: boolean,retained?:boolean,rawEquipmentDraft?:string|null) => {
     setDirty(value);
     if (value) setSavedHeaderOutput(undefined);
-    onDirtyChange(value,retained);
+    onDirtyChange(value,retained,rawEquipmentDraft);
   }, [onDirtyChange]);
   const canNavigate = !navigationBusy && (!dirty || (preparing && !disabled && !equipmentChapter));
   async function flush() {
@@ -424,11 +429,12 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         </div>}/>}
       {dirty && <span role="status">{equipmentChapter ? 'Update equipment info before continuing.' :
         preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
+      {!dirty && equipmentPending && <span role="status">Use Update equipment info in Chapter 7 to fill the Word table.</span>}
       {prepareError && <span role="alert">{prepareError}</span>}
       {!dirty && !preparing && headerPending && (chapter?.number === 0
         ? <span role="status">Save report to update the Word header.</span>
         : <button type="button" className="report-editor-link" disabled={!canNavigate} onClick={() => choose(header!.id)}>Review updated header</button>)}
-      {!dirty && !prepareError && creating && <span className="report-wide-only">Create the Word file in the project folder.</span>}
+      {!dirty && !prepareError && creating && !equipmentPending && <span className="report-wide-only">Create the Word file in the project folder.</span>}
       {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
       {(preparing || chapter) && <div className="report-save-controls">
         {preparing && dirty && !equipmentChapter && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}

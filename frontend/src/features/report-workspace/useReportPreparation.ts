@@ -1,4 +1,5 @@
 import type {ImportSource,ImportMode} from './ReportImport';
+import { confirmEquipmentReplacement, finishEquipmentDraftImport, readEquipmentDraftForTemplate } from './ReportEquipmentEditor';
 import { useEffect, useRef, useState } from 'react';
 import {
   applyReportPreparation, getReportAuthoring, pickReportSource, retainReportCandidate, selectReportBase, getReportProjectInformation, previewReportPreparation, uploadReportSource,
@@ -31,12 +32,13 @@ type Selection = {mode:'update';output_id:string} | {mode:'import';source:Import
 export function useReportPreparation(
   projectId: string, state: ReportAuthoringState | null, disabled: boolean,
   begin: () => (() => void) | null, changed: (state: ReportAuthoringState) => void,
-  reportError: (message: string | null) => void, closeImport:()=>void,
+  reportError: (message: string | null) => void, closeImport:()=>void, templateImportLocked = disabled,
 ) {
   const [information, setInformation] = useState<ReportProjectInformation>();
   const [readError, setReadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [headerOutput,setHeaderOutput] = useState<string>();
+  const [equipmentOutput,setEquipmentOutput] = useState<string>();
   const [review, setReview] = useState<Review>();
   const [previewing, setPreviewing] = useState(false);
   const [applyError, setApplyError] = useState('');
@@ -46,6 +48,7 @@ export function useReportPreparation(
   useEffect(() => {
     owner.current = {};
     setHeaderOutput(undefined);
+    setEquipmentOutput(undefined);
     setPreviewing(false);
     setReview(undefined);
     return () => { owner.current = null; };
@@ -93,16 +96,25 @@ export function useReportPreparation(
     } finally {release();}
   }
 
-  function acceptPreparation(next:ReportAuthoringState,mode:ReportPreparationRequest['mode']) {
-    if (mode==='standard' || mode==='similar') setHeaderOutput(next.outputs.at(-1)?.output_id);
+  function acceptPreparation(next:ReportAuthoringState,mode:ReportPreparationRequest['mode'], showEquipment = false) {
+    if (mode==='standard' || mode==='similar') {
+      const id = next.outputs.at(-1)?.output_id;
+      setHeaderOutput(showEquipment ? undefined : id);
+      setEquipmentOutput(showEquipment ? id : undefined);
+    }
     changed(next);
     setAttempt(n=>n+1);
     setReview(undefined);
     closeImport();
   }
 
-  async function importTemplate(trigger:HTMLElement) {
-    if (disabled || !available || !state || !outputId) return;
+  async function importTemplate(trigger:HTMLElement, currentEquipmentDraft?:string|null) {
+    if (templateImportLocked || !available || !state || !outputId) return;
+    const draft = readEquipmentDraftForTemplate(projectId, state);
+    if (currentEquipmentDraft !== undefined && currentEquipmentDraft !== (draft?.raw ?? null)) {
+      reportError('The equipment draft changed in another window. Reopen Chapter 7 before importing.');
+      return;
+    }
     const release=begin();
     if (!release) return;
     const token=owner.current;
@@ -125,15 +137,28 @@ export function useReportPreparation(
       // Picking a source can advance the revision even if staging later fails.
       changed(picked.state);
       if (picked.unchanged) {
-        setHeaderOutput(outputId);
+        if (!draft) setHeaderOutput(outputId);
         return;
+      }
+      const equipment = picked.preview.equipment;
+      const replacingEquipment = !!equipment?.imported_ids.length;
+      if (replacingEquipment && !confirmEquipmentReplacement(draft?.rows.map(row => row.id) ?? equipment.current_ids, equipment.imported_ids)) {
+        window.setTimeout(()=>{if (trigger.isConnected) trigger.focus();},0);
+        return;
+      }
+      if (readEquipmentDraftForTemplate(projectId, state)?.raw !== draft?.raw) {
+        throw new Error('The equipment draft changed during selection. Review Chapter 7 and choose the template again.');
       }
       const next=await applyReportPreparation(projectId,{
         ...(picked.mode==='similar'?{mode:'similar',source_id:picked.source_id}:{mode:'standard'}),
         output_id:outputId,expected_revision:picked.state.revision,preview_sha256:picked.preview.preview_sha256,
         selected:picked.selected,initialize:true,confirm_replace:false,
+        ...(replacingEquipment ? { confirm_equipment_replace: true } : {}),
       });
-      if (owner.current===token) acceptPreparation(next,picked.mode);
+      if (owner.current===token) {
+        finishEquipmentDraftImport(projectId, draft, next, replacingEquipment);
+        acceptPreparation(next,picked.mode,!!draft);
+      }
     } catch (cause) {
       if (owner.current===token) reportError(cause instanceof Error ? cause.message : 'Unable to import this template. Retry or choose More tools → Advanced import.');
     } finally {release();}
@@ -213,6 +238,7 @@ export function useReportPreparation(
     information, readError, retry: () => setAttempt(n => n + 1),
     suggestUpdate: information?.update_available,
     headerOutput,clearHeader:()=>setHeaderOutput(undefined),
+    equipmentOutput,clearEquipment:()=>setEquipmentOutput(undefined),
     continueCandidate, importTemplate,
     previewing, preview, review, apply, applyError, cancel: () => setReview(undefined),
   };

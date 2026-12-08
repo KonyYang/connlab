@@ -32,6 +32,7 @@ export type ReportAuthoringOutput = {
     project_information?: { mode: 'standard' | 'similar' | 'update'; template: { file_name: string } | null };
     chapter?: number;
     result_id?: string; equipment_source_id?: string | null; references_text?: string | null; selection_sha256?: string | null;
+    equipment_seed_ids?: string[];
     statistics?: Extract<EquipmentListOneClickResult, { status: "completed" }>["statistics"] & {
       cell_issues?: Record<string, Partial<Record<'item' | 'manufacturer' | 'last_calibration' | 'calibration_due', string>>>;
     };
@@ -114,6 +115,7 @@ export type ReportPreparationPreview = {
   preview_sha256: string;
   changes: ReportChange[];
   warnings: string[];
+  equipment?: { current_ids: string[]; imported_ids: string[] };
 };
 
 export const openReportTemplate = (url:string) => requestJson<unknown>(url,{method:'POST'});
@@ -128,7 +130,7 @@ export function previewReportPreparation(projectId:string,request:ReportPreparat
 }
 
 export const applyReportPreparation = (projectId: string, request: ReportPreparationRequest & {
-  preview_sha256: string; selected: string[]; confirm_replace?:boolean; initialize?:boolean;
+  preview_sha256: string; selected: string[]; confirm_replace?:boolean; initialize?:boolean; confirm_equipment_replace?:boolean;
 }) => requestJson<ReportAuthoringState>(base(projectId) + '/project-information/apply', {
   method: 'POST', body: JSON.stringify(request),
 });
