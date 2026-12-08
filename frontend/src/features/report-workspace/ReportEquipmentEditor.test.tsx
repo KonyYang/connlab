@@ -71,7 +71,7 @@ describe('Chapter 7 equipment editor', () => {
     expect(document.activeElement).toBe(next);
     fireEvent.change(next, { target: { value: 'q-0148' } });
     expect(updateWorkingCopyEquipment).not.toHaveBeenCalled();
-    expect(props.onDirtyChange).toHaveBeenLastCalledWith(true, true);
+    expect(props.onDirtyChange).toHaveBeenLastCalledWith(true, true, expect.any(String));
     fireEvent.click(screen.getByRole('button', { name: 'Update equipment info' }));
     await waitFor(() => expect(props.onChanged).toHaveBeenCalledWith(state));
     expect(updateWorkingCopyEquipment).toHaveBeenCalledWith('test-project', {
