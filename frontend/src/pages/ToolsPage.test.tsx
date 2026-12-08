@@ -96,6 +96,7 @@ describe("ToolsPage", () => {
         stage: "completed",
         elapsed_seconds: 7.4,
         message: null,
+        file_name: "sample-CR.docx",
       });
     downloadCustomerReportMock.mockResolvedValue({
       blob: new Blob(["report"]),
@@ -132,19 +133,35 @@ describe("ToolsPage", () => {
     expect(saveStandaloneReportHeader).toHaveBeenCalledExactlyOnceWith(file,"original",[{id:"n",text:"DL-NEW"}]);
   });
 
-  it("generates and downloads a customer report immediately after choosing its source", async () => {
+  it("generates without review and offers the completed filename and download action", async () => {
     const user = userEvent.setup();
     render(<ToolsPage />);
     const file = new File(["internal"], "sample.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
 
     await user.upload(screen.getByLabelText("Select Internal Report"), file);
 
-    expect((await screen.findByRole("status", { name: "Downloaded File" })).textContent).toBe("sample-CR.docx");
+    expect((await screen.findByRole("status", { name: "Customer report ready" })).textContent).toBe("sample-CR.docx");
+    expect(downloadCustomerReportMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Download Word report" }));
+    await screen.findByRole("status", { name: "Downloaded File" });
     expect(screen.queryByText(/seconds elapsed/)).toBeNull();
     expect(inspectUploadedCustomerSource).toHaveBeenCalledWith(file);
     expect(startCustomerReportMock).toHaveBeenCalledWith('input',{});
     expect(readCustomerReportMock).toHaveBeenCalledWith("operation-1");
     expect(downloadCustomerReportMock).toHaveBeenCalledWith("operation-1");
+  });
+
+  it("offers to choose another report when upload inspection rejects the source", async () => {
+    vi.mocked(inspectUploadedCustomerSource).mockRejectedValueOnce(new Error("Choose an internal Laboratory Test Report."));
+    const user = userEvent.setup();
+    render(<ToolsPage />);
+    const picker = screen.getByLabelText("Select Internal Report");
+    await user.upload(picker, new File(["wrong"], "Customer.docx"));
+    expect((await screen.findByRole("alert")).textContent).toContain("Choose an internal Laboratory Test Report");
+    expect(startCustomerReportMock).not.toHaveBeenCalled();
+    const choose = vi.spyOn(picker, "click");
+    await user.click(screen.getByRole("button", { name: "Choose another report…" }));
+    expect(choose).toHaveBeenCalledTimes(1);
   });
 
   it("shows the backend generation stage and elapsed time while the report is running", async () => {
@@ -269,7 +286,7 @@ describe("ToolsPage", () => {
     expect(screen.getByRole("alert").textContent).toContain("compatible Internal Report");
     expect(startCustomerReportMock).toHaveBeenCalledTimes(1);
     await user.upload(picker, file);
-    expect((await screen.findByRole("status", { name: "Downloaded File" })).textContent).toBe("sample-CR.docx");
+    expect((await screen.findByRole("status", { name: "Customer report ready" })).textContent).toBe("sample-CR.docx");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(startCustomerReportMock).toHaveBeenCalledTimes(2);
     expect(inspectUploadedCustomerSource).toHaveBeenLastCalledWith(file);
@@ -301,6 +318,7 @@ describe("ToolsPage", () => {
     const user = userEvent.setup();
     const rendered = render(<ToolsPage />);
     await user.upload(screen.getByLabelText("Select Internal Report"), new File(["internal"], "sample.docx"));
+    await user.click(await screen.findByRole("button", { name: "Download Word report" }));
     expect(downloadCustomerReportMock).toHaveBeenCalledWith("operation-1");
     rendered.unmount();
     await act(async () => complete({ blob: new Blob(["report"]), fileName: "late-CR.docx" }));

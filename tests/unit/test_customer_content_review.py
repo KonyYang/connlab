@@ -29,7 +29,7 @@ def test_one_review_controls_only_the_ambiguous_sample_and_public_material_label
     values = [
         ["Description", "Part #", "Contact Base Material", "Housing Material"],
         ["Board connector", "P1", "C11000", "PA66"],
-        ["Soft busbar", "P2", "C18150", "PA46HFX61S"],
+        ["Soft busbar\nRed terminal", "P2", "C18150", "PA46HFX61S"],
         ["Fixture PCB", "P3", "Unclassified 123", "N/A"],
     ]
     add_table(doc, values)
@@ -43,18 +43,21 @@ def test_one_review_controls_only_the_ambiguous_sample_and_public_material_label
     assert inspect_document(handle) == view
     assert view["source_sha256"] == sha256(original).hexdigest()
     samples = {item["label"]: item["id"] for item in view["fields"] if item["kind"] == "sample"}
-    assert set(samples) == {"Soft busbar", "Fixture PCB"}
+    assert list(samples) == ["Soft busbar Red terminal", "Fixture PCB"]
+    assert [(row["description"], row["part_number"]) for row in view["samples"]] == [
+        ("Board connector", "P1"), ("Soft busbar\nRed terminal", "P2"), ("Fixture PCB", "P3"),
+    ]
     material = next(item for item in view["fields"] if item["kind"] == "material")
     assert material["depends_on"] == samples["Fixture PCB"]
     with pytest.raises(ValueError, match="choice|confirm|Choose"):
         prepare_document(source, output, {})
     assert not output.exists()
-    prepare_document(handle, output, {samples["Soft busbar"]: "keep", samples["Fixture PCB"]: "omit"},
+    prepare_document(handle, output, {samples["Soft busbar Red terminal"]: "keep", samples["Fixture PCB"]: "omit"},
                      expected_source_sha256=view["source_sha256"])
     prepared = Document(output)
     assert [[cell.text for cell in row.cells] for row in prepared.tables[0].rows[1:]] == [
         ["Board connector", "P1", "Copper Alloy", "High Temperature Resin"],
-        ["Soft busbar", "P2", "Copper Alloy", "High Temperature Resin"],
+        ["Soft busbar\nRed terminal", "P2", "Copper Alloy", "High Temperature Resin"],
     ]
     assert [[cell.text for cell in row.cells] for row in prepared.tables[1].rows] == values
     assert source.read_bytes() == original

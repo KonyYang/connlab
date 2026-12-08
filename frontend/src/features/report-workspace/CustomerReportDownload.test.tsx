@@ -11,7 +11,7 @@ const selection: CustomerInspection = {input_id:'inputA',source_sha256:'s',field
   {id:'housing',kind:'material',label:'Customer-facing material',depends_on:'pcb',value:'Unclassified'}],
   samples:[{description:'Test PCB',part_number:'P1',decision_id:'pcb',base_material:'Copper Alloy',housing_material:'',housing_decision_id:'housing'}],
   temperatures:[],decisions:{}};
-const completed: StandaloneCustomerReportJob = {operation_id:'j1',status:'completed',stage:'done',elapsed_seconds:1,message:null};
+const completed: StandaloneCustomerReportJob = {operation_id:'j1',status:'completed',stage:'done',elapsed_seconds:1,message:null,file_name:'Customer.docx'};
 const choose = () => fireEvent.change(screen.getByLabelText('Select Internal Report'),{target:{files:[new File(['bytes'],'Report.docx')]}});
 beforeEach(() => {
   vi.resetAllMocks();
@@ -28,18 +28,18 @@ it('uses one decision window, requires customer wording for a kept sample, and r
   choose();
   await screen.findByRole('dialog');
   expect(startInspectedCustomerReport).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('radio',{name:'Keep'}));
+  fireEvent.click(screen.getByRole('checkbox',{name:/Include Test PCB/}));
   const generate = screen.getByRole('button',{name:'Generate Word copy'});
   expect(generate.matches(':disabled')).toBe(true);
   fireEvent.change(screen.getByRole('textbox'),{target:{value:'Ceramic'}});
   fireEvent.click(generate);
-  await screen.findByRole('status',{name:'Downloaded File'});
+  await screen.findByRole('status',{name:'Customer report ready'});
   expect(startInspectedCustomerReport).toHaveBeenCalledWith('inputA',{pcb:'keep',housing:'Ceramic'});
   const remembered = {...selection, input_id:'inputB',decisions:{pcb:'keep',housing:'Ceramic'}};
   vi.mocked(inspectUploadedCustomerSource).mockResolvedValue(remembered);
   choose();
   await waitFor(() => expect(startInspectedCustomerReport).toHaveBeenCalledWith('inputB',remembered.decisions));
-  await screen.findByRole('status',{name:'Downloaded File'});
+  await screen.findByRole('status',{name:'Customer report ready'});
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Review customer content…'}));
   expect((await screen.findByRole('textbox') as HTMLInputElement).value).toBe('Ceramic');
@@ -56,7 +56,7 @@ it('cancels the inspection without generating and starts normally with the next 
   expect(discardCustomerInput).toHaveBeenCalledWith('inputA');
   vi.mocked(inspectUploadedCustomerSource).mockResolvedValue({...selection,fields:[],samples:[]});
   choose();
-  expect((await screen.findByRole('status',{name:'Downloaded File'})).textContent).toBe('Customer.docx');
+  expect((await screen.findByRole('status',{name:'Customer report ready'})).textContent).toBe('Customer.docx');
 });
 
 it('retries status and download independently without starting a second Word conversion', async () => {
@@ -67,6 +67,7 @@ it('retries status and download independently without starting a second Word con
   render(<CustomerReportDownload tools />);
   choose();
   fireEvent.click(await screen.findByRole('button',{name:'Retry status check'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Download Word report'}));
   fireEvent.click(await screen.findByRole('button',{name:'Retry download'}));
   await screen.findByRole('status',{name:'Downloaded File'});
   expect(startInspectedCustomerReport).toHaveBeenCalledTimes(1);
@@ -91,7 +92,7 @@ it('retries an unacknowledged generation with the same checked input and decisio
   expect(discardCustomerInput).not.toHaveBeenCalled();
   expect(screen.getByRole('button',{name:'Generate Customer Report'}).matches(':disabled')).toBe(true);
   fireEvent.click(retry);
-  await screen.findByRole('status',{name:'Downloaded File'});
+  await screen.findByRole('status',{name:'Customer report ready'});
   expect(inspectUploadedCustomerSource).toHaveBeenCalledTimes(1);
   expect(startInspectedCustomerReport).toHaveBeenNthCalledWith(1,'inputA',{pcb:'omit'});
   expect(startInspectedCustomerReport).toHaveBeenNthCalledWith(2,'inputA',{pcb:'omit'});

@@ -95,7 +95,7 @@ def _on(node):
     return node is not None and node.get(W+'val', 'true').lower() not in {'0', 'false', 'off'}
 
 
-def _header_parts(archive):
+def _header_parts(archive, *, include_inactive=False):
     doc = _xml(archive, 'word/document.xml')
     if 'word/_rels/document.xml.rels' not in archive.namelist():
         return {}, None
@@ -119,7 +119,8 @@ def _header_parts(archive):
         if number == 1:
             cover = inherited.get('first' if _on(section.find('w:titlePg', NS)) else 'default')
         for kind in _KINDS:
-            if kind == 'first' and not _on(section.find('w:titlePg', NS)) or kind == 'even' and not even:
+            if not include_inactive and (kind == 'first' and not _on(section.find('w:titlePg', NS))
+                                         or kind == 'even' and not even):
                 continue
             if inherited.get(kind):
                 usages[inherited[kind]].append((number, kind))

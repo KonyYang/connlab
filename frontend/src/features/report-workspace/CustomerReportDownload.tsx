@@ -37,6 +37,8 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
   const release = useRef<(() => void) | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [chooseAgain, setChooseAgain] = useState(false);
+  const [downloadFailed, setDownloadFailed] = useState(false);
   const [dialog, setDialog] = useState<InspectedSource | null>(null);
   const [progress, setProgress] = useState<StandaloneCustomerReportJob | null>(null);
   const [last, setLast] = useState<Download | null>(null);
@@ -68,6 +70,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     if (alive.current) setError(reason instanceof Error ? reason.message : 'Unable to generate the customer report. Try again.');
   }
   async function download(item: Download) {
+    setDownloadFailed(false);
     setLast(item);
     let response: BlobDownloadResponse;
     try { response = await item.read(); }
@@ -76,6 +79,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
         if (alive.current) setLast(null);
         throw new Error('This download expired. Generate the customer report again.');
       }
+      if (alive.current) setDownloadFailed(true);
       throw reason;
     }
     if (!alive.current) return;
@@ -103,9 +107,13 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     }
     if (!alive.current) return;
     setProgress(null); setRetryOperation(null);
-    if (job.status !== 'completed') throw new Error(job.message || 'Customer report generation failed.');
+    if (job.status !== 'completed') throw new Error(tools
+      ? `No customer report was created.${job.message ? ' ' + job.message : ''}`
+      : job.message || 'Customer report generation failed.');
     setNotices(job.notices || []);
-    await download({name:job.file_name || 'Customer Report.docx', read:() => downloadStandaloneCustomerReport(job.operation_id)});
+    const result = {name:job.file_name || 'Customer Report.docx', read:() => downloadStandaloneCustomerReport(job.operation_id)};
+    if (tools) setLast(result);
+    else await download(result);
   }
   async function generate(input: InspectedSource, decisions: CustomerDecisions) {
     if (submitting.current) return;
@@ -155,6 +163,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
   }
   async function inspect(item: Source, review = false) {
     if (!beginAction()) return;
+    setChooseAgain(false); setDownloadFailed(false);
     setLast(null); setFileName(''); setNotices([]); setProgress(null); setRetryOperation(null); setReviewedSource(null);
     try {
       if (item.kind === 'upload' && !/\.docx$/i.test(item.file.name)) throw new Error('Select an internal Word report in .docx format.');
@@ -168,7 +177,10 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
       if (inspection.fields.length) setReviewedSource(item);
       if (choices && (!review || !inspection.fields.length)) await generate({source:item,inspection},choices);
       else setDialog({source:item,inspection});
-    } catch (reason) { failed(reason); finish(); }
+    } catch (reason) {
+      if (alive.current && item.kind === 'upload' && tools) setChooseAgain(true);
+      failed(reason); finish();
+    }
   }
   async function retry(action: () => Promise<void>) {
     if (!beginAction()) return;
@@ -179,11 +191,20 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     {busy && !dialog && (progress ? <CustomerReportProgress stage={progress.stage} elapsedSeconds={progress.elapsed_seconds} /> :
       <span role="status">Preparing customer report…</span>)}
     {error && <p role="alert">{error}</p>}
+    {!busy && chooseAgain && <div>
+      <button type="button" className="ui-secondary-action" disabled={disabled} onClick={pick}>Choose another report…</button>
+    </div>}
     {notices.length > 0 && <details className="customer-review-notices"><summary>{notices.length} item{notices.length === 1 ? '' : 's'} to review in Word</summary><ul>{notices.map((note,i) => <li key={i}>{note}</li>)}</ul></details>}
-    {fileName && <p role="status" aria-label="Downloaded File">{fileName}</p>}
+    {tools && last ? <div className="customer-download-result">
+      <p role="status" aria-label={fileName ? 'Downloaded File' : 'Customer report ready'}>{fileName || last.name}</p>
+      <button type="button" className="ui-primary-action" disabled={busy || disabled}
+        onClick={() => void retry(() => download(last))}>
+        {downloadFailed ? 'Retry download' : fileName ? 'Download again' : 'Download Word report'}
+      </button>
+    </div> : fileName && <p role="status" aria-label="Downloaded File">{fileName}</p>}
     {!busy && !renderActions && last?.projectCopy && onReviewInProject && <button type="button" className="report-editor-link"
       disabled={disabled} onClick={onReviewInProject}>Review for release…</button>}
-    {!busy && last && <button type="button" className="report-editor-link" disabled={disabled} onClick={() => void retry(() => download(last))}>{fileName ? 'Download again' : 'Retry download'}</button>}
+    {!tools && !busy && last && <button type="button" className="report-editor-link" disabled={disabled} onClick={() => void retry(() => download(last))}>{fileName ? 'Download again' : 'Retry download'}</button>}
     {!busy && retryStart && <button type="button" className="report-editor-link" disabled={disabled}
       onClick={() => { if (beginAction()) void generate(retryStart.input,retryStart.decisions); }}>Retry generation request</button>}
     {!busy && retryOperation && <button type="button" className="report-editor-link" disabled={disabled}

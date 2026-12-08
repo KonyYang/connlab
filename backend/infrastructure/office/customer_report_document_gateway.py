@@ -24,6 +24,7 @@ from docx.text.run import Run
 from docx.opc.exceptions import PackageNotFoundError
 from docx.oxml.ns import qn
 from docx.table import Table
+from lxml import etree
 from backend.application.test_report_template_resource import discover_test_report_template, TestReportTemplateResourceError
 from backend.application.customer_report_projection_service import CustomerReportReadError
 from backend.infrastructure.files.project_folder_required_forms_gateway import _move_without_replace
@@ -33,6 +34,10 @@ from backend.infrastructure.office.office_protected_document_gateway import (
     OfficeProtectedDocumentError,
     ProtectedWordPackageGateway,
 )
+from backend.infrastructure.office.report_authoring.word_headers import (
+    _header_parts, _xml, header_literal_groups, replace_header_literal,
+)
+from backend.infrastructure.office.report_authoring.word_copy import NS
 from backend.shared.office_document_password import OFFICE_DOCUMENT_PASSWORD
 
 
@@ -40,6 +45,8 @@ _INTERNAL_REPORT_LABEL = "LABORATORY TEST REPORT"
 _CUSTOMER_REPORT_LABEL = "CUSTOMER TEST REPORT"
 _REVISION_NOTE = "Note: Each new revision replaces/supersedes all previous revisions."
 _CONTINUATION_REPORT_PREFIX = "Report No. "
+_REPORT_NUMBER_PLACEHOLDER = re.compile(r"(?<![\w-])(?:WW-XXXX-YY-ZZZ|XX-YY-ZZZ)(?:-CR)?(?![\w-])", re.I)
+_UNFILLED_REPORT_NUMBER = re.compile(r"(?:WW-XXXX-YY-ZZZ|XX-YY-ZZZ)", re.I)
 _END_MARKER = "*** End of Report ***"
 _ACCEPTANCE_TEXT = (
     "Unless otherwise specified, assessment of conformity to requirements is based on "
@@ -302,7 +309,7 @@ class CustomerReportDocumentGateway:
         if lineage_sha256 is not None:
             options["reviewed_samples"] = True
         generated = _generate_with_word(source, working, **options)
-        notices, observed = generated or ([], {})
+        notices, observed, report_number = generated or ([], {}, None)
         internal_titles = {}
         if observed and any(n not in customer_titles or n == 7 for n in observed):
             try:
@@ -314,6 +321,11 @@ class CustomerReportDocumentGateway:
                 _LOGGER.info("Internal heading reference unavailable: %s", type(exc).__name__)
         differences = _heading_differences(observed, customer_titles, internal_titles)
         _emit_progress(progress, "verifying_output")
+        if report_number:
+            self._after_word_file_operation(
+                lambda: _fill_remaining_header_numbers(working, report_number),
+                operation="fill remaining report header numbers", path=working,
+            )
         self._after_word_file_operation(
             lambda: _write_source_report_sha256(working, lineage_sha256 or source_hash),
             operation="record source fingerprint", path=working,
@@ -453,7 +465,7 @@ def _generate_with_word(
     *,
     progress: Callable[[str], None] | None = None,
     reviewed_samples: bool = False,
-) -> tuple[list[str], dict[int, str]]:
+) -> tuple[list[str], dict[int, str], str]:
     try:
         import pythoncom  # type: ignore[import-not-found]
         import win32com.client  # type: ignore[import-not-found]
@@ -549,7 +561,7 @@ def _generate_with_word(
             )
             if authored:
                 _insert_into_authored_template(working_body, target, target_headings)
-            _copy_customer_header(source, target)
+            report_number = _copy_customer_header(source, target)
             _refresh_customer_fields(target)
         except Exception as exc:
             raise ValueError(
@@ -557,7 +569,7 @@ def _generate_with_word(
             ) from exc
         _emit_progress(progress, "saving_document")
         target.Save()
-        return notices, observed
+        return notices, observed, report_number
     except Exception as exc:
         summary = _error_summary(exc)
         raise ValueError(f"Unable to generate customer report: {summary[:320]}") from None
@@ -639,7 +651,7 @@ def _validate_document_types(source, target) -> None:
         raise ValueError("Configured E-4515 template is not a Customer Test Report.")
 
 
-def _copy_customer_header(source, target) -> None:
+def _copy_customer_header(source, target) -> str:
     values = _extract_internal_header(source)
     report_number = _customer_report_number(values.report_number)
     first_table = _first_page_header_table(target, "E-4515 template")
@@ -663,6 +675,7 @@ def _copy_customer_header(source, target) -> None:
             continuation_header.Tables(1),
             report_number,
         )
+    return report_number
 
 
 def _fill_customer_first_page_header(table, values: _InternalHeaderValues, report_number: str) -> None:
@@ -1477,7 +1490,11 @@ def _audit_customer_report(path: Path, notices: Iterable[str] = (),
         raise ValueError("Generated customer report header is invalid.")
     if "-CR" not in header_text:
         raise ValueError("Generated customer report number is missing -CR.")
-    if re.search(r"(?:WW-XXXX-YY-ZZZ|XX-YY-ZZZ)", header_text, flags=re.IGNORECASE):
+    with ZipFile(path) as archive:
+        remaining = any(_UNFILLED_REPORT_NUMBER.search("".join(p.xpath(
+            ".//w:t[not(ancestor::w:del or ancestor::w:moveFrom)]/text()", namespaces=NS,
+        ))) for _, root in _customer_header_parts(archive) for p in root.iter(qn("w:p")))
+    if remaining or _UNFILLED_REPORT_NUMBER.search(header_text):
         raise ValueError("Generated customer report retained a template report-number placeholder.")
 
     for difference in heading_differences:
@@ -1497,18 +1514,44 @@ def _audit_customer_report(path: Path, notices: Iterable[str] = (),
             paragraph.add_run(item).font.highlight_color = WD_COLOR_INDEX.YELLOW
             anchor.addnext(paragraph._p)
             anchor = paragraph._p
-        _save_review_body(path, document.part.blob)
+        _save_customer_word_parts(path, {"word/document.xml": document.part.blob})
         _LOGGER.warning("Customer draft requires manual review: %s", " ".join(review))
 
 
-def _save_review_body(path: Path, body_xml: bytes) -> None:
+def _customer_header_parts(archive):
+    parts, _ = _header_parts(archive, include_inactive=True)
+    for name in parts:
+        yield name, _xml(archive, name)
+
+
+def _fill_remaining_header_numbers(path: Path, number: str) -> None:
+    # Independent or decorative headers can carry literal number placeholders
+    # outside the standard cover table. Leave fields and surrounding runs intact.
+    changes = {}
+    with ZipFile(path) as package:
+        for name, root in _customer_header_parts(package):
+            changed = False
+            for paragraph in root.xpath(".//w:p[not(ancestor::w:del or ancestor::w:moveFrom)]", namespaces=NS):
+                for nodes in header_literal_groups(paragraph):
+                    text = "".join(node.text or "" for node in nodes)
+                    for match in reversed(list(_REPORT_NUMBER_PLACEHOLDER.finditer(text))):
+                        replace_header_literal((nodes, match.start(), match.group()), number)
+                        changed = True
+            if changed:
+                changes[name] = etree.tostring(root, encoding="UTF-8", xml_declaration=True, standalone=True)
+    if changes:
+        _save_customer_word_parts(path, changes)
+
+
+def _save_customer_word_parts(path: Path, changes: dict[str, bytes]) -> None:
     # Preserve all other Word parts, including opaque Office parts, and leave a
     # valid package for the existing retry loop if a transient lock occurs.
     staged = path.with_name(f".customer-review.{uuid4().hex}.docx")
     try:
         with ZipFile(path) as source, ZipFile(staged, "w") as target:
+            target.comment = source.comment
             for item in source.infolist():
-                data = body_xml if item.filename == "word/document.xml" else source.read(item)
+                data = changes[item.filename] if item.filename in changes else source.read(item)
                 target.writestr(item, data)
         os.replace(staged, path)
     finally:

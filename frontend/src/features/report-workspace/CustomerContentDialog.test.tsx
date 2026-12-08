@@ -15,7 +15,11 @@ it('requires an explicit sample choice and previews only included rows and the s
   }} />);
   const generate = screen.getByRole('button', {name:'Generate Word copy'});
   expect(generate).toHaveProperty('disabled', true);
-  fireEvent.click(screen.getByRole('radio', {name:'Omit'}));
+  const samples = screen.getByRole('table', {name:'Samples in the customer report'});
+  expect(within(samples).getByRole('columnheader', {name:'Description'})).toBeTruthy();
+  expect(within(samples).getByRole('columnheader', {name:'Part No.'})).toBeTruthy();
+  expect(within(samples).getByRole('checkbox', {name:/Fixture PCB/})).toHaveProperty('checked',false);
+  fireEvent.click(screen.getByRole('button', {name:'Omit all'}));
   expect(screen.queryByRole('textbox')).toBeNull();
   fireEvent.change(screen.getByRole('combobox'), {target:{value:'r3'}});
   fireEvent.click(screen.getByText('Preview customer content'));

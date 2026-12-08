@@ -417,6 +417,11 @@ def test_customer_report_fills_an_independent_second_section_first_page_header(t
         table.cell(0, 1).text = "CUSTOMER TEST REPORT"
         table.cell(2, 0).text = "WW-XXXX-YY-ZZZ"
         table.cell(0, 2).text = f"Section {index + 1}"
+        if index == 1:
+            extra = first.add_table(rows=1, cols=1, width=Pt(360)).cell(0, 0).paragraphs[0]
+            extra.add_run("Report No. ")
+            extra.add_run("WW-XXXX-").bold = True
+            extra.add_run("YY-ZZZ-CR")
         section.header.is_linked_to_previous = False
         section.header.add_table(rows=1, cols=1, width=Pt(360)).cell(0, 0).text = "Report No. XX-YY-ZZZ"
     customer.save(template)
@@ -433,6 +438,10 @@ def test_customer_report_fills_an_independent_second_section_first_page_header(t
         assert table.cell(4, 0).text == "Sample qualification"
         assert table.cell(0, 2).text == f"Section {index + 1}"
         assert section.header.tables[0].cell(0, 0).text == "Report No. DL-001-CR"
+    extra = next(p for table in sections[1].first_page_header.tables
+                 for row in table.rows for cell in row.cells for p in cell.paragraphs
+                 if p.text == "Report No. DL-001-CR")
+    assert extra.runs[1].text.startswith("DL-001") and extra.runs[1].bold
     assert source.read_bytes() == source_before
     assert template.read_bytes() == template_before
 
@@ -1370,7 +1379,7 @@ def test_unreadable_optional_reference_marks_fallback_without_claiming_template_
     _minimal_document(template, customer=True)
     with ZipFile(tmp_path / "E-3707_H.docx", "w") as broken:
         broken.writestr("word/document.xml", "<broken/>")
-    monkeypatch.setattr(gateway_module, "_generate_with_word", lambda *_args: ([], {7: "EQUIPMENT"}))
+    monkeypatch.setattr(gateway_module, "_generate_with_word", lambda *_args: ([], {7: "EQUIPMENT"}, "DL-001-CR"))
     CustomerReportDocumentGateway().generate_customer_report(source_path=source, template_path=template, output_path=output)
     highlighted = [r.text for p in Document(output).paragraphs for r in p.runs if r.font.highlight_color]
     assert any("template wording unavailable" in t and '"EQUIPMENT"' in t for t in highlighted)
