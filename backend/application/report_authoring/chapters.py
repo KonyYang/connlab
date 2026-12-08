@@ -268,7 +268,7 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     information = service.read_information(project_id, context) if chapter['number'] == 5 and service.read_information else None
 
     def validate_header():
-        check_header_source(service.read_information(project_id, context), header_token)
+        check_header_source(service.read_information(project_id, context), chapter, header_token)
 
     def revalidate():
         if header_token:

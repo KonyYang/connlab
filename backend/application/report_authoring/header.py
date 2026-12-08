@@ -25,9 +25,9 @@ def structured_value(value):
     return any(separator in value for separator in ('\r', '\n', '\t'))
 
 
-def project_header_source(information):
+def _project_header_defaults(information):
     schedule = information.schedule
-    source = {
+    return {
         'project': project_header_fields(information.report),
         'basic_confirmed': information.basic_confirmed,
         'schedule': {'start': schedule.test_start_date, 'end': schedule.test_complete_date,
@@ -35,11 +35,12 @@ def project_header_source(information):
         'leader': information.report.project_leader,
         'approver': {'name': information.approver_name, 'title': information.approver_title},
     }
-    # Title and requestor describe the defaults used at initialization. After
-    # that, saving either to the current Word does not depend on those defaults.
-    authority = [source['project']['report_number'], source['schedule'], source['leader'],
-                 source['approver'], information.prepared_title]
-    return {**source, 'source_sha256': digest(authority)}
+
+
+def _header_source_sha256(registered, prepared_title_edit):
+    # Protect the registered number and any automatic title write the operator
+    # actually saw. Other project values only seed the initial Word document.
+    return digest([registered, prepared_title_edit])
 
 
 def _first_page_fields(chapter, key):
@@ -47,8 +48,7 @@ def _first_page_fields(chapter, key):
             if block['field_key'] == key and block['header_area'] == 'first']
 
 
-def _report_number_edit(source, chapter):
-    registered = source['project']['report_number']
+def _report_number_edit(registered, chapter):
     if not registered:
         return None, False
     fields = _first_page_fields(chapter, 'report_number')
@@ -84,8 +84,9 @@ def _prepared_title_edit(chapter, prepared_title):
 
 
 def header_view(information, chapter):
-    source = project_header_source(information)
-    number_edit, review_number = _report_number_edit(source, chapter)
+    defaults = _project_header_defaults(information)
+    registered = defaults['project']['report_number']
+    number_edit, review_number = _report_number_edit(registered, chapter)
     editable_fields = _editable_report_fields(chapter)
     needs_word_review = [key for key in _REPORT_TEXT_FIELDS if key not in editable_fields]
     if review_number:
@@ -95,12 +96,13 @@ def header_view(information, chapter):
     for block in chapter['blocks']:
         if (value := values.get(block.get('linked_field_id'))) is not None:
             values[block['id']] = block['linked_prefix'] + value + block['linked_suffix']
-    return {**source, 'pending': bool(number_edit or title_edit), 'needs_word_review': needs_word_review,
+    return {**defaults, 'source_sha256': _header_source_sha256(registered, title_edit),
+            'pending': bool(number_edit or title_edit), 'needs_word_review': needs_word_review,
             'editable_word_fields': editable_fields, 'word_values': values}
 
 
 def apply_header_source(information, chapter, token, submitted):
-    source = check_header_source(information, token)
+    registered, title_edit = check_header_source(information, chapter, token)
     by_id = {block['id']: block for block in chapter['blocks']}
     editable_fields = _editable_report_fields(chapter)
     for edit in submitted:
@@ -115,8 +117,7 @@ def apply_header_source(information, chapter, token, submitted):
                 raise ValueError(f'Check the structured {field["label"]} in Word.')
             if structured_value(edit.get('text') or ''):
                 raise ValueError(f'Enter {field["label"]} without line breaks or tabs.')
-    number_edit, _ = _report_number_edit(source, chapter)
-    title_edit = _prepared_title_edit(chapter, information.prepared_title)
+    number_edit, _ = _report_number_edit(registered, chapter)
     edits = list(submitted)
     if number_edit:
         edits.append(number_edit)
@@ -125,8 +126,9 @@ def apply_header_source(information, chapter, token, submitted):
     return edits
 
 
-def check_header_source(information, token):
-    source = project_header_source(information)
-    if source['source_sha256'] != token:
-        raise ReportAuthoringConflict('Project information, Schedule or Project Leader settings changed. Reload the header before saving.')
-    return source
+def check_header_source(information, chapter, token):
+    registered = information.report.report_number
+    title_edit = _prepared_title_edit(chapter, information.prepared_title)
+    if _header_source_sha256(registered, title_edit) != token:
+        raise ReportAuthoringConflict('The registered report number or suggested prepared-by title changed. Reload the header before saving.')
+    return registered, title_edit

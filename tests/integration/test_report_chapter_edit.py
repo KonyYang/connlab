@@ -74,6 +74,7 @@ def test_header_titles_and_requestors_belong_to_current_word(lab, monkeypatch, s
     update = dict(first, header_source_sha256=before['source_sha256'])
     edits = [{'id': title['id'], 'text': 'Customer qualification · recorded title'}]
     assert client.post(url, json=dict(first, edits=edits)).status_code == 409
+    assert client.post(url, json=dict(update, header_source_sha256='0' * 64, edits=edits)).status_code == 409
     number = next(b for b in chapter['blocks'] if b['field_key'] == 'report_number')
     assert client.post(url, json=dict(update, edits=[{'id': number['id'], 'text': 'DL-2026-05-001 Rev.C'}])).status_code == 422
     assert client.post(url, json=dict(update, edits=[{'id': title['id'], 'text': 'Title\nsecond line'}])).status_code == 422
@@ -85,34 +86,25 @@ def test_header_titles_and_requestors_belong_to_current_word(lab, monkeypatch, s
 
     apply = WordHeaders.apply
 
-    def change_authority_during_edit(*args, **kwargs):
+    def update_defaults_during_edit(*args, **kwargs):
         result = apply(*args, **kwargs)
         confirm(3, 'Corrected Connector', 'confirmed@example.test', leader='Project Leader')
         return result
-
-    with monkeypatch.context() as patch:
-        patch.setattr(WordHeaders, 'apply', change_authority_during_edit)
-        assert client.post(url, json=dict(update, edits=edits)).status_code == 409
-    assert path.read_bytes() == original_bytes
-
-    _, _, after_render = current(state)
     persist = ReportAuthoringRepository.save_with_file
 
-    def confirm_just_before_commit(*args, **kwargs):
-        confirm(4, 'Corrected Connector', 'confirmed@example.test', leader='New Project Leader')
+    def update_defaults_just_before_commit(*args, **kwargs):
+        confirm(4, 'New product description', 'new@example.test', leader='New Project Leader')
         return persist(*args, **kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr(ReportAuthoringRepository, 'save_with_file', confirm_just_before_commit)
-        assert client.post(url, json=dict(update, header_source_sha256=after_render['source_sha256'], edits=edits)).status_code == 409
-    assert path.read_bytes() == original_bytes
-
-    _, _, final = current(state)
-    written = ok(client.post(url, json=dict(update, header_source_sha256=final['source_sha256'], edits=edits)))
+        patch.setattr(WordHeaders, 'apply', update_defaults_during_edit)
+        patch.setattr(ReportAuthoringRepository, 'save_with_file', update_defaults_just_before_commit)
+        written = ok(client.post(url, json=dict(update, edits=edits)))
     _, saved_header, saved = current(written)
     assert not saved['pending']
-    assert saved['project']['requestor'] == 'confirmed@example.test'
-    assert saved['project']['title'] == 'Corrected Connector Qualification Testing'
+    assert saved['source_sha256'] == before['source_sha256']
+    assert saved['project']['requestor'] == 'new@example.test'
+    assert saved['project']['title'] == 'New product description Qualification Testing'
     assert ('requestor' in saved['needs_word_review']) == segmented_requestor
     word = Document(path)
     values = word.sections[0].first_page_header.tables[0]

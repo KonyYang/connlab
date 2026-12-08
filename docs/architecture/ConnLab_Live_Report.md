@@ -43,7 +43,7 @@
 
 ### 第 0 节页眉
 
-- 顶栏显示已登记的报告编号。第 0 节可并排编辑 Title 和 Requestor，Save report 将它们写入当前 Word。Basic Information 为新稿提供初始值，其后以当前 Word 为准。项目资料比对更新其他可选内容。报告编号及其修订后缀仍由原有规则校验和保留，页眉编辑不改变项目名称或正式文件名。历史页眉若包含受控字段或多段文字，按提示在 Word 中核对。
+- 顶栏显示已登记的报告编号。第 0 节可并排编辑 Title 和 Requestor，Save report 将它们写入当前 Word。Basic Information、Schedule 和人员资料为新稿提供初始值，其后以当前 Word 或报告草稿为准。重新确认这些资料不影响页眉中已填写的内容，也无需重新打开页眉才能保存人工编辑。项目资料比对更新其他可选内容。报告编号及其修订后缀仍由原有规则校验和保留，页眉编辑不改变项目名称或正式文件名。历史页眉若包含受控字段或多段文字，按提示在 Word 中核对。
 - 新草稿可带入已确认 Matrix Schedule 的预计测试起止日和预计报告完成日。可在日期选择器中调整日期，也可通过 Add test period 为分段测试添加多组起止日。每段在 Word 的 Dates tested 中占一行。无法解析成日期的历史说明仍可查看和按原文编辑。
 - 新草稿的测试人员和编制人默认取项目负责人。Tested by 使用单个文本框，所填姓名、空格、标点和换行按输入写进 Word。编制人职务可选 Lab Test Engineer 或 Lab Test Technician。新稿和待确认的空白职务使用侧栏 Project Leader 里保存的默认职务，首次使用取 Lab Test Engineer。已有报告保留已填写的职务，保存页眉时才会把默认选择写入空白或待确认的职务。批准人默认是 Gentle Zeng / Lab Manager，可通过本机 `connlab.local.toml` 的 `report_header.approver_name` 和 `report_header.approver_title` 调整。接入或打开已有项目报告时，显示并保留 Word 中的实际日期和人员。
 
