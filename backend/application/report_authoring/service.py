@@ -110,11 +110,13 @@ class ReportAuthoringService:
         return {**result, 'llcr_dataset': describe_dataset(dataset) if dataset else None,
                 'llcr_unavailable_reason': reason}
 
-    def add_source(self, project_id, *, role, file_name, content, expected_revision, source_locator=""):
+    def add_source(self, project_id, *, role, file_name, content, expected_revision, source_locator="", original_path=""):
         state, context = self._editable(project_id, expected_revision)
         source = self._source_candidate(state, context, role, file_name, content, source_locator)
         if source is None:
             return state
+        if original_path:
+            source = replace(source, original_path=original_path)
         self.assets.retain(project_id, source, content)
         return self.repository.save(self._with_source(state, source), expected_revision)
 

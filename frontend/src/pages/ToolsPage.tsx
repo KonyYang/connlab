@@ -1,6 +1,7 @@
 import {useState, type ReactElement} from "react";
 import {CustomerReportDownload} from "../features/report-workspace/CustomerReportDownload";
 import { EquipmentListTool } from "../features/tools/EquipmentListTool";
+import { ToolsReportHeader } from "../features/tools/ToolsReportHeader";
 import { MechanicalSummaryTool } from "../features/tools/MechanicalSummaryTool";
 import { EncryptionTool } from "../features/tools/EncryptionTool";
 import { ToolsFeedbackTarget } from "../features/tools/ToolsFeedback";
@@ -33,6 +34,7 @@ export function ToolsPage({
         <article className="tools-action-group" aria-label="Internal Report → Customer Report">
           <CustomerReportDownload tools />
         </article>
+        <ToolsReportHeader />
         <EncryptionTool />
       </div>
       <div className="tools-feedback-stack" ref={setFeedbackTarget} />

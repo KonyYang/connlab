@@ -1196,6 +1196,25 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   }
 });
 
+it('shows the recorded template source alongside import after a later report edit',async()=>{
+  const saved=retained.outputs[0];
+  const directory='D:\\Report Library\\Earlier models';
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,outputs:[
+    {...saved,output_id:'base-revision',operation:'prepare_base',evidence:{project_information:{
+      mode:'similar',template:{file_name:'Configured but unused.docx'},
+      template_origin:{file_name:'Earlier model.docx',directory},
+    }}},
+    saved,
+  ]});
+  purposeChapter('Current wording');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Current wording');
+  const source=within(screen.getByLabelText('Template source'));
+  expect(source.getByText('Earlier model.docx')).toBeTruthy();
+  expect(source.getByText(directory)).toHaveProperty('title',directory);
+  expect(source.queryByText('Configured but unused.docx')).toBeNull();
+});
+
 it.each([false,true])('emphasizes release review only with a matching customer copy (%s)',async matches=>{
   const customer={...retained.outputs[0],output_id:'customer-1',file_name:'Customer.docx',
     parent_output_id:matches?'W1':'previous'};

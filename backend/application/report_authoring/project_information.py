@@ -215,11 +215,12 @@ class WorkingReportPreparation:
             raise ValueError('This is the current project report. Choose a different historical report.')
         standard = ReportStart(revision, output_id=state.outputs[-1]['output_id'], initialize=True)
         inputs = self._inputs(project_id, standard)
-        if content == inputs.template_bytes:
+        same_template = path.samefile(inputs.information.template)
+        if same_template and content == inputs.template_bytes:
             preview = self._preview(inputs, 'standard')
             return dict(mode='standard', source_id=None, preview=preview,
                         **self._initialization_options(inputs, preview, 'standard'))
-        if path.samefile(inputs.information.template):
+        if same_template:
             raise ReportAuthoringConflict('The approved template changed during selection. Choose it again.')
         if current is None:
             from .first_report import preparing
@@ -232,9 +233,9 @@ class WorkingReportPreparation:
                     raise ValueError('This is the Word report in the project folder. Use Advanced import to continue it.')
         name = path.name
         # Keep picks independent from mapped evidence, including similarly named files.
-        locator = 'Historical report/' + sha256(content).hexdigest()
+        locator = 'Historical report/' + sha256(str(path).encode('utf-8')).hexdigest()
         state = service.add_source(project_id, role='layout_reference', file_name=name, content=content,
-                                   expected_revision=revision, source_locator=locator)
+                                   expected_revision=revision, source_locator=locator, original_path=str(path))
         source = next(item for item in reversed(state.sources) if item.role == 'layout_reference'
                       and item.source_locator == locator and item.file_name.casefold() == name.casefold())
         request = ReportStart(state.revision, mode='similar', output_id=state.outputs[-1]['output_id'],
@@ -363,6 +364,11 @@ class WorkingReportPreparation:
         sync = {'signature': info.signature, 'selected': sorted(selected), 'mode': request.mode,
                 'template': asdict(template_source) if template_source else None,
                 'matrix_id': context['matrix_id'], 'preview_sha256': request.preview_sha256}
+        if request.mode == 'standard':
+            sync['template_origin'] = {'file_name': info.template.name, 'directory': str(info.template.parent)}
+        elif request.mode == 'similar':
+            sync['template_origin'] = {'file_name': source.file_name,
+                                       'directory': str(Path(source.original_path).parent) if source.original_path else None}
         if (initialize or defer_creation) and request.mode == 'standard':
             sync['standard_initialization'] = self._standard_initialization_key(inputs, preview, selected)
         evidence = {'project_information': sync}

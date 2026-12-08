@@ -29,7 +29,11 @@ export type ReportAuthoringOutput = {
   photo_plan?: { plan_id: string; output_sha256: string; matrix_id: string; confirmed_by: string; assignments: ConfirmedPhotoAssignment[] };
   visual_preview?: ReportVisualPreviewRecord;
   evidence?: {
-    project_information?: { mode: 'standard' | 'similar' | 'update'; template: { file_name: string } | null };
+    project_information?: {
+      mode: 'standard' | 'similar' | 'update';
+      template: { file_name: string } | null;
+      template_origin?: { file_name: string; directory: string | null };
+    };
     chapter?: number;
     result_id?: string; equipment_source_id?: string | null; references_text?: string | null; selection_sha256?: string | null;
     equipment_seed_ids?: string[];

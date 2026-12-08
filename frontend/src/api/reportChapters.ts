@@ -1,4 +1,4 @@
-import { requestJson } from './client';
+import { requestBlobResponse, requestJson } from './client';
 import type { ReportAuthoringState, ReportMatrixStep } from './reportAuthoring';
 
 export type ScopeStep = Pick<ReportMatrixStep, 'group_id' | 'row_id' | 'step_token'>;
@@ -58,4 +58,20 @@ export function inspectChapterPatterns(projectId: string, number: number, files:
 
 export function saveChapterPattern(projectId: string, pattern: ChapterPattern) {
   return requestJson<ChapterPattern>(base(projectId) + '/chapter-patterns', { method: 'POST', body: JSON.stringify(pattern) });
+}
+
+export type StandaloneReportHeader = { source_sha256: string; chapter: ReportChapter };
+
+export function inspectStandaloneReportHeader(file: File) {
+  const body = new FormData();
+  body.set('file', file);
+  return requestJson<StandaloneReportHeader>('/api/tools/report-header/inspect', { method: 'POST', body });
+}
+
+export function saveStandaloneReportHeader(file: File, checksum: string, edits: ChapterEdit[]) {
+  const body = new FormData();
+  body.set('file', file);
+  body.set('source_sha256', checksum);
+  body.set('edits', JSON.stringify(edits));
+  return requestBlobResponse('/api/tools/report-header/copy', { method: 'POST', body });
 }

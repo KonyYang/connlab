@@ -21,7 +21,9 @@ export function ReportDialog({ title, busy, compact = false, focusHeading = fals
       onKeyDown={(event) => {
         if (event.key === "Escape" && !busy) onClose();
         if (event.key !== "Tab") return;
-        const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), textarea:not(:disabled)"));
+        const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary"))
+          .filter(control=>!control.closest('details:not([open])') || control.matches('summary'));
         const first = controls[0], last = controls.at(-1);
         if (!first) { event.preventDefault(); return; }
         if (event.shiftKey && (document.activeElement === first || document.activeElement?.tagName === "H2") && last) { event.preventDefault(); last.focus(); }

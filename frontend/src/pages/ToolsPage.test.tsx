@@ -8,6 +8,11 @@ import {
   updateStandaloneEquipmentList,
 } from "../api/client";
 import { inspectUploadedCustomerSource, startInspectedCustomerReport } from "../api/customerContent";
+import { inspectStandaloneReportHeader, saveStandaloneReportHeader } from "../api/reportChapters";
+vi.mock("../api/reportChapters", () => ({
+  inspectStandaloneReportHeader: vi.fn(),
+  saveStandaloneReportHeader: vi.fn(),
+}));
 vi.mock("../api/customerContent", () => ({inspectUploadedCustomerSource: vi.fn(),startInspectedCustomerReport:vi.fn(),discardCustomerInput:vi.fn().mockResolvedValue(undefined)}));
 import { ToolsPage } from "./ToolsPage";
 
@@ -39,7 +44,7 @@ describe("ToolsPage", () => {
     render(<ToolsPage />);
     expect(screen.getAllByRole("button").map(button => button.getAttribute("aria-label") ?? button.textContent?.trim())).toEqual([
       "Matrix and Fee planning", "Updated Report Equipments", "Mechanical Summary", "Drawing T-rise",
-      "Generate Customer Report", "Encrypt one file…", "Encryption options",
+      "Generate Customer Report", "Edit Report…", "Encrypt one file…", "Encryption options",
     ]);
     fireEvent.change(screen.getByLabelText("Select mechanical test folder"), {
       target: { files: [new File(["source"], "review.pdf", { type: "application/pdf" })] },
@@ -97,6 +102,34 @@ describe("ToolsPage", () => {
       fileName: "sample-CR.docx",
     });
     encryptCopyMock.mockResolvedValue(savedEncryption);
+  });
+
+  it("edits the report number of a standalone Word copy from Tools", async () => {
+    const field = {kind:"paragraph",editable:true,header_area:"first",header_variant:"First page"} as const;
+    vi.mocked(inspectStandaloneReportHeader).mockResolvedValue({
+      source_sha256:"original",chapter:{id:"header",number:0,title:"0. Header",blocks:[
+        {...field,id:"n",field_key:"report_number",label:"Report no.",text:"DL-OLD"},
+        {...field,id:"t",field_key:"title",label:"Title",text:"Original title"},
+        {...field,id:"r",field_key:"requestor",label:"Requestor",text:"Original requestor"},
+      ]},
+    });
+    vi.mocked(saveStandaloneReportHeader).mockResolvedValue({
+      fileName:"Original_HeaderUpdated.docx",blob:new Blob(["new copy"]),
+    });
+    const user=userEvent.setup();
+    render(<ToolsPage />);
+    const file=new File(["source"],"Original.docx");
+    await user.upload(screen.getByLabelText("Word report to edit"),file);
+    const dialog=within(await screen.findByRole("dialog",{name:"Edit report header"}));
+    const number=await dialog.findByRole("textbox",{name:"Report no."});
+    expect(number).toMatchObject({value:"DL-OLD",readOnly:false});
+    expect(dialog.getByRole("textbox",{name:"Title"})).toHaveProperty("value","Original title");
+    const save=dialog.getByRole("button",{name:"Save a copy"});
+    expect(save).toHaveProperty("disabled",true);
+    fireEvent.change(number,{target:{value:"DL-NEW"}});
+    await user.click(save);
+    expect(await screen.findByText("Downloaded Original_HeaderUpdated.docx")).toBeTruthy();
+    expect(saveStandaloneReportHeader).toHaveBeenCalledExactlyOnceWith(file,"original",[{id:"n",text:"DL-NEW"}]);
   });
 
   it("generates and downloads a customer report immediately after choosing its source", async () => {
