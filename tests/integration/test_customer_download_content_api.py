@@ -4,6 +4,7 @@ from io import BytesIO
 
 from docx import Document
 from docx.enum.text import WD_COLOR_INDEX
+from fastapi.testclient import TestClient
 import pytest
 
 from backend.api import dependencies as deps
@@ -49,6 +50,79 @@ def internal_report():
     stream = BytesIO()
     document.save(stream)
     return stream.getvalue()
+
+
+def test_local_save_selects_every_chapter_3_row_and_requires_reviewed_replacement(lab, monkeypatch):
+    from backend.api import routes_customer_download as route
+    from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+
+    folder = lab["root"] / "Downloads"
+    folder.mkdir()
+    monkeypatch.setattr(route, "user_downloads_directory", lambda: folder)
+    (lab["settings"].templates_dir / "E-4515 Customer Report.docx").write_bytes(b"Word boundary")
+    pending = []
+    jobs = ToolsCustomerReportJobService(
+        generator=ToolsService(customer_report_writer=WordBoundary(), office_protector=None),
+        dispatch=pending.append,
+    )
+    app.dependency_overrides[deps.get_tools_customer_report_job_service] = lambda: jobs
+    original = Document(BytesIO(internal_report()))
+    cells = original.tables[0].add_row().cells
+    for cell, value in zip(cells, ("Board connector", "DUT-01", "C11000")):
+        cell.text = value
+    buffer = BytesIO()
+    original.save(buffer)
+    opened = []
+    monkeypatch.setattr(LiveReportFiles, "open_editable", lambda _, path: opened.append(("report", path)))
+    monkeypatch.setattr(LiveReportFiles, "show_in_folder", lambda _, path: opened.append(("folder", path)))
+    headers = {"Origin": "http://127.0.0.1", "X-ConnLab-Customer-Save": "1"}
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 49000)) as client:
+        files = {"file": ("DL-2026-05-001 Report.docx", buffer.getvalue())}
+        assert client.post(TOOLS + "/inspect-local", files=files).status_code == 403
+        inspected = client.post(TOOLS + "/inspect-local", files=files, headers=headers)
+        assert inspected.status_code == 200, inspected.text
+        view = inspected.json()
+        assert [s["description"] for s in view["samples"]] == ["Fixture PCB", "Board connector"]
+        fixture, connector = [s["decision_id"] for s in view["samples"]]
+        assert view["decisions"] == {fixture: "keep", connector: "keep"}
+        base = TOOLS + "/inputs/" + view["input_id"]
+        target = folder / "DL-2026-05-001-CR Report.docx"
+        old = b"previous customer copy"
+        target.write_bytes(old)
+        destination = client.post(base + "/destination", headers=headers, json={"choose_folder": False}).json()
+        assert destination["exists"] and destination["path"] == str(target)
+        payload = {"decisions": {fixture: "keep", connector: "omit"}, "destination_id": destination["id"]}
+        assert client.post(base + "/generate", headers=headers, json=payload).status_code == 409
+        assert client.post(base + "/generate", json={**payload, "replace": True}).status_code == 403
+        assert not pending and target.read_bytes() == old
+        target.write_bytes(b"an edit after preview")
+        assert client.post(base + "/generate", headers=headers, json={**payload, "replace": True}).status_code == 409
+        assert not pending and target.read_bytes() == b"an edit after preview"
+        target.write_bytes(old)
+        accepted = client.post(base + "/generate", headers=headers, json={**payload, "replace": True})
+        assert accepted.status_code == 202, accepted.text
+        pending.pop()()
+        job_url = TOOLS + "/jobs/" + accepted.json()["operation_id"]
+        saved = client.get(job_url).json()
+        assert saved["saved_path"] == str(target)
+        assert saved["backup_path"] and list((folder / "History").rglob("*.docx"))[0].read_bytes() == old
+        rows = Document(target).tables[0].rows
+        assert [[c.text for c in row.cells] for row in rows[1:]] == [["Fixture PCB", "PCB-19", "Copper Alloy"]]
+        for action in ("report", "folder"):
+            assert client.post(job_url + "/open/" + action, headers=headers).status_code == 204
+        assert [(action, path.name) for action, path in opened] == [(action, target.name) for action in ("report", "folder")]
+        next_view = client.post(TOOLS + "/inspect-local", files=files, headers=headers).json()
+        next_base = TOOLS + "/inputs/" + next_view["input_id"]
+        dest = client.post(next_base + "/destination", headers=headers, json={}).json()
+        accepted = client.post(next_base + "/generate", headers=headers,
+                               json={**payload, "destination_id": dest["id"], "replace": True})
+        assert accepted.status_code == 202
+        target.write_bytes(b"edit made while Word was running")
+        pending.pop()()
+        failure = client.get(TOOLS + "/jobs/" + accepted.json()["operation_id"]).json()
+        assert failure["status"] == "failed" and not failure["saved_path"]
+        assert target.read_bytes() == b"edit made while Word was running"
+        assert len(list((folder / "History").rglob("*.docx"))) == 1
 
 
 class WordBoundary:

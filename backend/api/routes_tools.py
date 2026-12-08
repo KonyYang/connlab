@@ -55,6 +55,8 @@ class CustomerReportJobResponse(BaseModel):
     elapsed_seconds: float
     message: str | None
     file_name: str | None = None
+    saved_path: str | None = None
+    backup_path: str | None = None
     notices: list[str] = Field(default_factory=list)
 
 

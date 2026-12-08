@@ -1,11 +1,16 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {beforeEach, expect, it, vi} from 'vitest';
 import {downloadStandaloneCustomerReport, readStandaloneCustomerReportJob, type StandaloneCustomerReportJob} from '../../api/client';
-import {discardCustomerInput, inspectUploadedCustomerSource, startInspectedCustomerReport, type CustomerInspection} from '../../api/customerContent';
+import {discardCustomerInput, inspectUploadedCustomerSource, openSavedCustomerReport, previewCustomerDestination,
+  startInspectedCustomerReport, type CustomerInspection} from '../../api/customerContent';
 import {CustomerReportDownload} from './CustomerReportDownload';
 
 vi.mock('../../api/client', () => ({downloadStandaloneCustomerReport:vi.fn(),readStandaloneCustomerReportJob:vi.fn()}));
-vi.mock('../../api/customerContent', () => ({discardCustomerInput:vi.fn(),inspectUploadedCustomerSource:vi.fn(),startInspectedCustomerReport:vi.fn()}));
+vi.mock('../../api/customerContent', () => {
+  const inspect = vi.fn();
+  return {discardCustomerInput:vi.fn(), inspectUploadedCustomerSource:inspect, inspectToolsCustomerSource:inspect,
+    startInspectedCustomerReport:vi.fn(), openSavedCustomerReport:vi.fn(), previewCustomerDestination:vi.fn()};
+});
 vi.mock('../../api/reportAuthoring', () => ({downloadReportArtifact:vi.fn(),generateCustomerReviewCopy:vi.fn()}));
 const selection: CustomerInspection = {input_id:'inputA',source_sha256:'s',fields:[{id:'pcb',kind:'sample',label:'Test PCB'},
   {id:'housing',kind:'material',label:'Customer-facing material',depends_on:'pcb',value:'Unclassified'}],
@@ -96,4 +101,26 @@ it('retries an unacknowledged generation with the same checked input and decisio
   expect(inspectUploadedCustomerSource).toHaveBeenCalledTimes(1);
   expect(startInspectedCustomerReport).toHaveBeenNthCalledWith(1,'inputA',{pcb:'omit'});
   expect(startInspectedCustomerReport).toHaveBeenNthCalledWith(2,'inputA',{pcb:'omit'});
+});
+
+it('reviews preselected samples and collision before saving, then opens the published copy', async () => {
+  vi.mocked(inspectUploadedCustomerSource).mockResolvedValue({...selection, local_save:true,
+    decisions:{pcb:'keep',housing:'Ceramic'}});
+  const destination={id:'d1',path:'D:/Output/Customer.docx',exists:true};
+  vi.mocked(previewCustomerDestination).mockResolvedValue(destination);
+  vi.mocked(startInspectedCustomerReport).mockResolvedValue({...completed,saved_path:destination.path});
+  render(<CustomerReportDownload tools />);
+  choose();
+  const replace=await screen.findByRole('button',{name:'Keep old copy and replace'});
+  const include=screen.getByRole('checkbox',{name:/Include Test PCB/});
+  expect(include).toHaveProperty('checked',true);
+  expect(startInspectedCustomerReport).not.toHaveBeenCalled();
+  fireEvent.click(include);
+  fireEvent.click(replace);
+  expect((await screen.findByRole('status',{name:'Saved customer report'})).textContent).toBe(destination.path);
+  expect(startInspectedCustomerReport).toHaveBeenCalledExactlyOnceWith('inputA',{pcb:'omit'},destination);
+  fireEvent.click(screen.getByRole('button',{name:'Open folder'}));
+  await waitFor(()=>expect(openSavedCustomerReport).toHaveBeenCalledWith('j1','folder'));
+  expect(downloadStandaloneCustomerReport).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button',{name:'Review customer content…'})).toBeNull();
 });

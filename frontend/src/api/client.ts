@@ -5742,6 +5742,7 @@ export function generateStandaloneCustomerReport(file: File): Promise<BlobDownlo
 
 export type StandaloneCustomerReportJob = {
   file_name?: string; notices?: string[];
+  saved_path?: string | null; backup_path?: string | null;
   operation_id: string;
   status: "queued" | "running" | "completed" | "failed";
   stage: string;

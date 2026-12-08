@@ -1,5 +1,5 @@
 import {useEffect, useId, useRef, useState} from 'react';
-import type {CustomerDecisionField, CustomerDecisions, CustomerInspection} from '../../api/customerContent';
+import type {CustomerDecisionField, CustomerDecisions, CustomerDestination, CustomerInspection} from '../../api/customerContent';
 import './customerContentDialog.css';
 
 function applies(field: CustomerDecisionField, choices: CustomerDecisions) {
@@ -16,8 +16,9 @@ export function confirmedChoices(inspection: CustomerInspection, choices: Custom
   return result;
 }
 
-export function CustomerContentDialog({inspection, name, onGenerate, onCancel}: {
+export function CustomerContentDialog({inspection, name, onGenerate, onCancel, destination, choosing, destinationError, onChooseFolder}: {
   inspection: CustomerInspection; name: string; onGenerate: (decisions: CustomerDecisions) => void; onCancel: () => void;
+  destination?: CustomerDestination; choosing?: boolean; destinationError?: string; onChooseFolder?: () => void;
 }) {
   const [choices, setChoices] = useState<CustomerDecisions>({...inspection.decisions});
   const update = (id: string, value: string) => setChoices(previous => ({...previous, [id]: value}));
@@ -42,7 +43,7 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel}: 
   }, []);
   return <div className="customer-content-backdrop"><div className="customer-content-dialog" role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} ref={dialog}
     onKeyDown={e => {
-      if (e.key === 'Escape') onCancel();
+      if (e.key === 'Escape' && !choosing) onCancel();
       if (e.key !== 'Tab') return;
       const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled), select, button:not(:disabled), summary'))
         .filter(item => item.matches('summary') || !item.closest('details:not([open])'));
@@ -89,7 +90,19 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel}: 
         return <table key={i}><caption>{t.label}</caption><thead><tr>{t.headers.map((h,j) => <th key={j}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((row,k) => <tr key={k}>{row.map((v,j) => <td key={j}>{v}</td>)}</tr>)}</tbody></table>;
       })}</section></details>
-    <footer><button type="button" className="ui-secondary-action" onClick={onCancel}>Cancel</button>
-      <button type="button" className="ui-primary-action" disabled={!valid} onClick={() => valid && onGenerate(valid)}>Generate Word copy</button></footer>
+    {inspection.local_save && <section className="customer-save-destination" aria-label="Save location">
+      {destination && <p>{destination.path}</p>}
+      <button type="button" className="ui-secondary-action" disabled={choosing} onClick={onChooseFolder}>
+        {destination ? 'Change folder…' : 'Choose save folder…'}
+      </button>
+      {choosing && <p role="status">Checking save location…</p>}
+      {destinationError && <p role="alert">{destinationError}</p>}
+      {destination?.exists && <p role="status">A customer report already exists at this location. The existing file will be kept in History before replacement.</p>}
+    </section>}
+    <footer><button type="button" className="ui-secondary-action" disabled={choosing} onClick={onCancel}>Cancel</button>
+      <button type="button" className="ui-primary-action" disabled={!valid || !!choosing || !!(inspection.local_save && !destination)}
+        onClick={() => valid && onGenerate(valid)}>
+        {destination?.exists ? 'Keep old copy and replace' : 'Generate Word copy'}
+      </button></footer>
   </div></div>;
 }

@@ -13,7 +13,11 @@ vi.mock("../api/reportChapters", () => ({
   inspectStandaloneReportHeader: vi.fn(),
   saveStandaloneReportHeader: vi.fn(),
 }));
-vi.mock("../api/customerContent", () => ({inspectUploadedCustomerSource: vi.fn(),startInspectedCustomerReport:vi.fn(),discardCustomerInput:vi.fn().mockResolvedValue(undefined)}));
+vi.mock("../api/customerContent", () => {
+  const inspect = vi.fn();
+  return {inspectUploadedCustomerSource:inspect, inspectToolsCustomerSource:inspect,
+    startInspectedCustomerReport:vi.fn(), discardCustomerInput:vi.fn().mockResolvedValue(undefined)};
+});
 import { ToolsPage } from "./ToolsPage";
 
 vi.mock("../api/client", () => ({
