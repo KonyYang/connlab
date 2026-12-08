@@ -1169,7 +1169,7 @@
   "tasks": {
     "TASK_REPORT_EQUIPMENT_EDITOR_20261207": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-equipment-20261207\\connlab",
       "branch": "codex/report-equipment-20261207",
       "resources": [],
@@ -1209,72 +1209,17 @@
         ],
         "activation_head": "1c64e5caaff6603113a4dd946d4e847bb3d2959f",
         "started_at": "2026-12-07T10:31:43.106581Z",
-        "updated_at": "2026-12-07T16:24:30.968638Z",
+        "updated_at": "2026-12-08T01:27:14.173825Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_EQUIPMENT_EDITOR_20261207",
           "stage": "revision",
           "status": "running",
-          "summary": "User requested removal of the static calibration source label from Chapter 7.",
+          "summary": "User approved replacing current Chapter 7 equipment IDs with the last successful import, with deduplication and confirmation.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_EQUIPMENT_EDITOR_20261207",
-          "subject": "3a7f18c0e2ca445012f1d05cf8de69552128c0a7",
-          "summary": "Remove the static Chapter 7 calibration source label and its CSS. Display the single actionable error below the update control.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
-            "frontend/src/features/report-workspace/reportEquipmentEditor.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Baseline a3655c77 only: 138 backend tests, 138 frontend tests, production build and isolated browser checks passed. No native Office integration run. Revision changes only UI markup and CSS."
-            },
-            {
-              "status": "passed",
-              "evidence": "Exact 3a7f18c0 revision passed 84 targeted frontend Vitest tests and git diff --check."
-            },
-            {
-              "status": "passed",
-              "evidence": "Exact 3a7f18c0 isolated Chromium at 853px passed. Both labels absent, table directly follows toolbar, and simulated workbook failure shows recovery alert immediately below toolbar with table visible. Source hashes unchanged. Evidence tmp/equipment-editor-qa/tmp92l9ivec/equipment-source-label.log and verified-server.log."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent init_plan reviewed boundaries, ordered seed priorities, explicit empty lists, protected files and revalidation."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Original equipment team implemented baseline. Root revised the editor and CSS."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent live_review passed the exact two-file change."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent QA covered baseline backend. Root verified 84 targeted frontend tests and isolated Chromium on the exact revision."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified both clean trees, exact revision, two registered paths, and only board changes on master."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "3a7f18c0e2ca445012f1d05cf8de69552128c0a7",
-            "primary_before": "e1ca7d4d95fac9c0ad3fa024918058d9c24ff189",
-            "integrated_head": "51cf02007b7ac98c42eace0e10890c0426257e2c",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     },
     "TASK_CUSTOMER_REPORT_HEADERS_20261208": {
