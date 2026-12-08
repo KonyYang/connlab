@@ -1187,11 +1187,11 @@
   "tasks": {
     "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\header-project-defaults-20261208\\connlab",
       "branch": "codex/report-header-project-defaults-20261208",
       "resources": [],
-      "integrated_head": "2acc6a1ca88a10e624ca50985135a540d3fc5f90",
+      "integrated_head": "7160b7b37e6699cad97efb0b1329c56743371abd",
       "task": {
         "task_id": "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208",
         "summary": "Save project report header edits independently from initial defaults",
@@ -1223,7 +1223,7 @@
         "risk_reasons": [],
         "activation_head": "a7e0ed64aa1739da40f17710db113d68af0a9678",
         "started_at": "2026-12-08T05:02:28.132790Z",
-        "updated_at": "2026-12-08T12:50:20.173618Z",
+        "updated_at": "2026-12-08T12:51:47.540667Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1233,7 +1233,72 @@
           "summary": "User requested implementation of shared project and standalone Word header editing and template provenance display.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208",
+          "subject": "1ff7d5647d3adf71254022eab5397684ea4683c2",
+          "summary": "Share the Chapter 0 editor between project reports and standalone Word copies. Display the registered project LTR and recorded template origin.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/api/routes_tools.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/service.py",
+            "backend/application/report_authoring/standalone_header.py",
+            "backend/domain/report_authoring.py",
+            "docs/PROJECT_CONTEXT.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/api/reportChapters.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportDialog.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/tools/ToolsReportHeader.tsx",
+            "frontend/src/pages/ToolsPage.test.tsx",
+            "frontend/src/pages/ToolsPage.tsx",
+            "tests/integration/test_report_first_entry.py",
+            "tests/integration/test_tools_report_header.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "78 relevant Python tests across the project and standalone runs, including rerun of the corrected standalone case."
+            },
+            {
+              "status": "passed",
+              "evidence": "284 frontend tests across report workspace and Tools, followed by a successful TypeScript/Vite build."
+            },
+            {
+              "status": "passed",
+              "evidence": "Chrome with isolated data at 721 and 420 px, project template source and readonly LTR, Tools native chooser and downloaded Word. Confirmed source SHA-256 unchanged, both header numbers updated, historical body unchanged."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "evidence": "Implemented and exercised red/green checks for standalone Word copies and template provenance."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Focused sequential self-review of requirements, integration boundaries, Word copy safety and exact Git diff."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Final targeted backend, frontend, production build and isolated browser/Word package verification."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "1ff7d5647d3adf71254022eab5397684ea4683c2",
+            "primary_before": "5e30fdad9ad91b728d06c768c751ddfce531ccb0",
+            "integrated_head": "7160b7b37e6699cad97efb0b1329c56743371abd",
+            "recovered": false
+          }
+        }
       }
     }
   }
