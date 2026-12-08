@@ -1169,11 +1169,11 @@
   "tasks": {
     "TASK_REPORT_EQUIPMENT_EDITOR_20261207": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-equipment-20261207\\connlab",
       "branch": "codex/report-equipment-20261207",
       "resources": [],
-      "integrated_head": "51cf02007b7ac98c42eace0e10890c0426257e2c",
+      "integrated_head": "e04c88d4bf14b4f080162e6c518fb7f9568a7918",
       "task": {
         "task_id": "TASK_REPORT_EQUIPMENT_EDITOR_20261207",
         "summary": "Edit Chapter 7 equipment IDs and refresh the Word equipment list",
@@ -1200,7 +1200,7 @@
         ],
         "activation_head": "1c64e5caaff6603113a4dd946d4e847bb3d2959f",
         "started_at": "2026-12-07T10:31:43.106581Z",
-        "updated_at": "2026-12-08T03:08:44.137990Z",
+        "updated_at": "2026-12-08T03:08:57.885168Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1210,7 +1210,77 @@
           "summary": "User approved replacing current Chapter 7 equipment IDs with the last successful import, with deduplication and confirmation.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_EQUIPMENT_EDITOR_20261207",
+          "subject": "28f7f2671386783c6981180846d38273b7a94f2b",
+          "summary": "Allow deliberate replacement of Chapter 7 equipment IDs in either import direction, with confirmation and explicit report update.",
+          "scope_ok": true,
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "150 final Vitest tests and Vite production build passed."
+            },
+            {
+              "status": "passed",
+              "evidence": "Independent QA passed 44 API tests on c1a5202a. Only a frontend test changed through 28f7f267. See worktree tmp/chapter7-import-qa-c1a5202a.log."
+            },
+            {
+              "status": "passed",
+              "evidence": "Isolated Chromium verified both import directions, cancellation, preservation and explicit update using synthetic files, actual EquipmentID browser picker and a substitute historical report picker. Both Word reports passed verification. Source hashes unchanged. See tmp/eq-replace-check/tmpq7jhj8h4/acceptance.json and verify.log."
+            },
+            {
+              "status": "passed",
+              "evidence": "git diff --check passed for the 13 paths from f1cff394."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent init_plan checked ancestry and concurrent browser operations."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "equipment_backend, equipment_panel and root implemented and tested the changes with RED/GREEN coverage."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent live_review passed the exact 28f7f267 candidate including the final frontend test change."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent API and Chromium QA passed. Root verified final frontend tests and production build."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent preflight confirmed clean trees, merge base, and all 13 paths matching the amendment manifest."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "28f7f2671386783c6981180846d38273b7a94f2b",
+            "primary_before": "31f68258538c506b53ccb5f67586482611783257",
+            "integrated_head": "e04c88d4bf14b4f080162e6c518fb7f9568a7918",
+            "recovered": false
+          },
+          "changed_paths": [
+            "backend/api/report_authoring_schemas.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/service.py",
+            "docs/PROJECT_CONTEXT.md",
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/useReportPreparation.ts",
+            "tests/integration/test_report_first_entry.py"
+          ]
+        }
       }
     },
     "TASK_CUSTOMER_REPORT_HEADERS_20261208": {
