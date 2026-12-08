@@ -1196,11 +1196,11 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-conversion-20261208\\connlab",
       "branch": "codex/customer-report-conversion-20261208",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "723dafc40e631c8c1d166ceff18406c8f03548d0",
       "task": {
         "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
         "summary": "Verify Internal Reports before Tools conversion, simplify sample review, and deliver checked customer copies",
@@ -1226,9 +1226,68 @@
         "risk_reasons": [],
         "activation_head": "a376d222c8353f8f813972a1aa0f6b528f14eac2",
         "started_at": "2026-12-08T15:30:59.482820Z",
-        "updated_at": "2026-12-08T15:40:46.334051Z",
+        "updated_at": "2026-12-08T15:43:51.089398Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
+          "subject": "45079b10c12eccc6b1752c429d16999771dbbed2",
+          "summary": "Reject wrong documents before Word, show only actionable sample decisions, fill literal customer number placeholders, and make the checked Word report directly downloadable.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/infrastructure/office/customer_content_review.py",
+            "backend/infrastructure/office/customer_report_document_gateway.py",
+            "backend/infrastructure/office/report_authoring/word_headers.py",
+            "docs/PROJECT_CONTEXT.md",
+            "frontend/src/features/report-workspace/CustomerContentDialog.test.tsx",
+            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
+            "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx",
+            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+            "frontend/src/features/report-workspace/customerContentDialog.css",
+            "frontend/src/pages/ToolsPage.test.tsx",
+            "tests/integration/test_customer_download_content_api.py",
+            "tests/unit/test_customer_content_review.py",
+            "tests/unit/test_customer_report_document_gateway.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "88 Python regression checks including installed-Word generation with split-run placeholders in an independent first-page header, upload validation, sampled content and retained downloads."
+            },
+            {
+              "status": "passed",
+              "evidence": "285 frontend tests in 28 files and subsequent TypeScript/Vite production build."
+            },
+            {
+              "status": "passed",
+              "evidence": "Chrome at 721px with the real subprocess on an isolated protected Interim report and variant E-4515 copy. Verified invalid upload 422 and reselect, Word-ordered sample choices, filename and explicit download, four corrected header parts, selected/omitted sample rows, and source SHA-256 unchanged."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "evidence": "Implemented with observed red tests for the upload, selection, download and Word placeholder paths."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Focused sequential self-review of the exact diff, including report identity, choice handling, Word field preservation and unchanged rollout boundaries."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Targeted Python and frontend checks, real Word/browser smoke and saved DOCX inspection."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "45079b10c12eccc6b1752c429d16999771dbbed2",
+            "primary_before": "1564c2cab14b888e1b5b0d7ae8413c2d18c7bd93",
+            "integrated_head": "723dafc40e631c8c1d166ceff18406c8f03548d0",
+            "recovered": false
+          }
+        }
       }
     }
   }
