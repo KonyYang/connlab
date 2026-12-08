@@ -1193,7 +1193,44 @@
       "closed_at": "2026-12-08T03:21:00.148411Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-conversion-20261208\\connlab",
+      "branch": "codex/customer-report-conversion-20261208",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
+        "summary": "Verify Internal Reports before Tools conversion, simplify sample review, and deliver checked customer copies",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Early report-type inspection, ordered sample selection and explicit Tools download, with a document-local E-4515 header placeholder correction.",
+        "scope_paths": [
+          "backend/api/dependencies.py",
+          "backend/infrastructure/office/customer_content_review.py",
+          "backend/infrastructure/office/customer_report_document_gateway.py",
+          "backend/infrastructure/office/report_authoring/word_headers.py",
+          "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
+          "frontend/src/features/report-workspace/CustomerContentDialog.test.tsx",
+          "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+          "frontend/src/features/report-workspace/customerContentDialog.css",
+          "frontend/src/pages/ToolsPage.test.tsx",
+          "tests/integration/test_customer_download_content_api.py",
+          "tests/unit/test_customer_report_document_gateway.py",
+          "tests/unit/test_customer_content_review.py",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "a376d222c8353f8f813972a1aa0f6b528f14eac2",
+        "started_at": "2026-12-08T15:30:59.482820Z",
+        "updated_at": "2026-12-08T15:30:59.482820Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
