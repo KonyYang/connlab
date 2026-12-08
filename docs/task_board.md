@@ -1181,15 +1181,9 @@
         "route": "full_chain",
         "scope": "Report workspace equipment table ID editing, Word selection import, historical ID seeds, calibration lookup and Section 7 write, and focused validation",
         "scope_paths": [
-          "backend/api/routes_report_authoring.py",
-          "backend/application/equipment_report_update_service.py",
-          "backend/application/report_authoring/sections.py",
+          "backend/api/report_authoring_schemas.py",
+          "backend/application/report_authoring/project_information.py",
           "backend/application/report_authoring/service.py",
-          "backend/application/tools_equipment_report_service.py",
-          "backend/infrastructure/office/equipment_id_document_reader.py",
-          "backend/infrastructure/office/equipment_report_table.py",
-          "backend/infrastructure/office/report_authoring/chapters.py",
-          "backend/infrastructure/office/test_report_document_gateway.py",
           "docs/PROJECT_CONTEXT.md",
           "docs/architecture/ConnLab_Live_Report.md",
           "frontend/src/api/reportAuthoring.ts",
@@ -1198,18 +1192,15 @@
           "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
           "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
           "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-          "frontend/src/features/report-workspace/reportEquipmentEditor.css",
-          "tests/integration/test_report_first_entry.py",
-          "tests/integration/test_report_working_copy_api.py",
-          "tests/unit/report_authoring/test_word_chapters.py",
-          "tests/unit/test_test_report_document_gateway.py"
+          "frontend/src/features/report-workspace/useReportPreparation.ts",
+          "tests/integration/test_report_first_entry.py"
         ],
         "risk_reasons": [
           "Equipment updates modify the Section 7 table in the current internal Word report. Preserve existing output, selection files, and source authority during failures or concurrent changes."
         ],
         "activation_head": "1c64e5caaff6603113a4dd946d4e847bb3d2959f",
         "started_at": "2026-12-07T10:31:43.106581Z",
-        "updated_at": "2026-12-08T01:27:14.173825Z",
+        "updated_at": "2026-12-08T03:08:44.137990Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
