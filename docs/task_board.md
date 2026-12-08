@@ -1184,7 +1184,36 @@
       "closed_at": "2026-12-08T03:09:28.280855Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\header-project-defaults-20261208\\connlab",
+      "branch": "codex/report-header-project-defaults-20261208",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208",
+        "summary": "Save project report header edits independently from initial defaults",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Keep report-number registration binding while making project information and schedule initialization defaults for editable Chapter 0 Word values; cover existing reports and first drafts.",
+        "scope_paths": [
+          "backend/application/report_authoring/chapters.py",
+          "backend/application/report_authoring/header.py",
+          "docs/architecture/ConnLab_Live_Report.md",
+          "tests/integration/test_report_chapter_edit.py",
+          "tests/integration/test_report_first_entry.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "a7e0ed64aa1739da40f17710db113d68af0a9678",
+        "started_at": "2026-12-08T05:02:28.132790Z",
+        "updated_at": "2026-12-08T05:02:28.132790Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
