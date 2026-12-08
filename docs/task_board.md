@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_CUSTOMER_REPORT_HEADERS_20261208",
-    "tier": "micro",
-    "subject": "a7b53d3406b4767671d14ab370a8baf62a9081ab",
-    "summary": "Fill independent customer-report first-page headers",
+    "task_id": "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208",
+    "tier": "standard",
+    "subject": "1ff7d5647d3adf71254022eab5397684ea4683c2",
+    "summary": "Save project report header edits independently from initial defaults",
     "disposition": "completed",
-    "decision_ref": "用户明确要求一起关闭客户报告页眉修复",
-    "closed_at": "2026-12-08T03:21:00.148411Z"
+    "decision_ref": "User confirmed closure of the completed shared report header task.",
+    "closed_at": "2026-12-08T14:03:43.596434Z"
   },
   "retained_history": [
     {
@@ -1182,126 +1182,18 @@
       "disposition": "completed",
       "decision_ref": "用户明确批准补登记 13 个路径、合入并关闭第 7 章",
       "closed_at": "2026-12-08T03:09:28.280855Z"
+    },
+    {
+      "task_id": "TASK_CUSTOMER_REPORT_HEADERS_20261208",
+      "tier": "micro",
+      "subject": "a7b53d3406b4767671d14ab370a8baf62a9081ab",
+      "summary": "Fill independent customer-report first-page headers",
+      "disposition": "completed",
+      "decision_ref": "用户明确要求一起关闭客户报告页眉修复",
+      "closed_at": "2026-12-08T03:21:00.148411Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\header-project-defaults-20261208\\connlab",
-      "branch": "codex/report-header-project-defaults-20261208",
-      "resources": [],
-      "integrated_head": "7160b7b37e6699cad97efb0b1329c56743371abd",
-      "task": {
-        "task_id": "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208",
-        "summary": "Save project report header edits independently from initial defaults",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Keep report-number registration binding while making project information and schedule initialization defaults for editable Chapter 0 Word values; cover existing reports and first drafts.",
-        "scope_paths": [
-          "backend/api/dependencies.py",
-          "backend/api/routes_tools.py",
-          "backend/application/report_authoring/project_information.py",
-          "backend/application/report_authoring/service.py",
-          "backend/application/report_authoring/standalone_header.py",
-          "backend/domain/report_authoring.py",
-          "docs/PROJECT_CONTEXT.md",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/api/reportChapters.ts",
-          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-          "frontend/src/features/report-workspace/ReportDialog.tsx",
-          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-          "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-          "frontend/src/features/report-workspace/WordHeaderFields.tsx",
-          "frontend/src/features/report-workspace/reportContentEditor.css",
-          "frontend/src/features/tools/ToolsReportHeader.tsx",
-          "frontend/src/pages/ToolsPage.test.tsx",
-          "frontend/src/pages/ToolsPage.tsx",
-          "tests/integration/test_report_first_entry.py",
-          "tests/integration/test_tools_report_header.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "a7e0ed64aa1739da40f17710db113d68af0a9678",
-        "started_at": "2026-12-08T05:02:28.132790Z",
-        "updated_at": "2026-12-08T12:51:47.540667Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requested implementation of shared project and standalone Word header editing and template provenance display.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208",
-          "subject": "1ff7d5647d3adf71254022eab5397684ea4683c2",
-          "summary": "Share the Chapter 0 editor between project reports and standalone Word copies. Display the registered project LTR and recorded template origin.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/routes_tools.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/standalone_header.py",
-            "backend/domain/report_authoring.py",
-            "docs/PROJECT_CONTEXT.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportDialog.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
-            "frontend/src/features/report-workspace/reportContentEditor.css",
-            "frontend/src/features/tools/ToolsReportHeader.tsx",
-            "frontend/src/pages/ToolsPage.test.tsx",
-            "frontend/src/pages/ToolsPage.tsx",
-            "tests/integration/test_report_first_entry.py",
-            "tests/integration/test_tools_report_header.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "78 relevant Python tests across the project and standalone runs, including rerun of the corrected standalone case."
-            },
-            {
-              "status": "passed",
-              "evidence": "284 frontend tests across report workspace and Tools, followed by a successful TypeScript/Vite build."
-            },
-            {
-              "status": "passed",
-              "evidence": "Chrome with isolated data at 721 and 420 px, project template source and readonly LTR, Tools native chooser and downloaded Word. Confirmed source SHA-256 unchanged, both header numbers updated, historical body unchanged."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "evidence": "Implemented and exercised red/green checks for standalone Word copies and template provenance."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Focused sequential self-review of requirements, integration boundaries, Word copy safety and exact Git diff."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Final targeted backend, frontend, production build and isolated browser/Word package verification."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "1ff7d5647d3adf71254022eab5397684ea4683c2",
-            "primary_before": "5e30fdad9ad91b728d06c768c751ddfce531ccb0",
-            "integrated_head": "7160b7b37e6699cad97efb0b1329c56743371abd",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
