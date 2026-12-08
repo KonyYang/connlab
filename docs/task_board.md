@@ -1187,11 +1187,11 @@
   "tasks": {
     "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\header-project-defaults-20261208\\connlab",
       "branch": "codex/report-header-project-defaults-20261208",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "2acc6a1ca88a10e624ca50985135a540d3fc5f90",
       "task": {
         "task_id": "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208",
         "summary": "Save project report header edits independently from initial defaults",
@@ -1208,9 +1208,63 @@
         "risk_reasons": [],
         "activation_head": "a7e0ed64aa1739da40f17710db113d68af0a9678",
         "started_at": "2026-12-08T05:02:28.132790Z",
-        "updated_at": "2026-12-08T05:02:28.132790Z",
+        "updated_at": "2026-12-08T05:07:28.144860Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_HEADER_PROJECT_DEFAULTS_20261208",
+          "subject": "a74015084f92f690d3dd5ae58f4c661e80c44a49",
+          "summary": "Keep the registered report number bound to the project while letting Section 0 save the report's own editable values after project defaults change.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/header.py",
+            "docs/architecture/ConnLab_Live_Report.md",
+            "tests/integration/test_report_chapter_edit.py",
+            "tests/integration/test_report_first_entry.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "TDD: three project-default race cases returned the previous 409 before implementation; five targeted cases passed afterward, including rejection of a changed pending prepared-title suggestion."
+            },
+            {
+              "status": "passed",
+              "evidence": "93 related backend tests passed on the frozen commit, covering opening existing Word, draft prefill, edits and report creation, rejecting arbitrary report-number edits, and project-information save behavior. Uses isolated files and databases."
+            },
+            {
+              "status": "passed",
+              "evidence": "116 frontend editor/workbench tests passed. The frontend path was confirmed byte-identical to the candidate."
+            },
+            {
+              "status": "passed",
+              "evidence": "Sequential scope and standards review and git diff --check passed; both header write checkpoints retain the registered number and shown pending prepared-title fingerprint."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "evidence": "Changed the Section 0 save fingerprint and tested current and first-entry reports using actual isolated DOCX."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Focused sequential review, same context; checked exact diff, scope and optimistic-concurrency boundaries."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Final related backend and frontend matrices passed once each on the frozen production content."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "a74015084f92f690d3dd5ae58f4c661e80c44a49",
+            "primary_before": "a70015da8067b614dff1c54e5e4bc517ac7ee8a3",
+            "integrated_head": "2acc6a1ca88a10e624ca50985135a540d3fc5f90",
+            "recovered": false
+          }
+        }
       }
     }
   }
