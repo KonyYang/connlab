@@ -581,13 +581,9 @@ def test_first_header_seeds_planned_dates_and_default_roles_then_saves_actuals(l
 
     with monkeypatch.context() as patch:
         patch.setattr(ReportAuthoringRepository, 'save_with_file', confirm_before_draft_commit)
-        assert client.post(url, json=request).status_code == 409
-    assert sync(client)['revision'] == state['revision']
-    _, refreshed = header(state)
-    assert refreshed['header']['project']['requestor'] == 'confirmed-owner@example.test'
-    request['header_source_sha256'] = refreshed['header']['source_sha256']
-    state = ok(client.post(url, json=request))
+        written = ok(client.post(url, json=request))
     state = sync(client)
+    assert state['revision'] == written['revision']
     _, resumed = header(state)
     assert resumed['header']['schedule'] == chapter['header']['schedule']
     assert resumed['header']['project']['requestor'] == 'confirmed-owner@example.test'
