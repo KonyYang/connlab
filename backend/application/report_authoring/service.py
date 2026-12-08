@@ -324,12 +324,18 @@ class ReportAuthoringService:
         state, _ = self._editable(project_id, expected_revision)
         if not state.outputs:
             raise ValueError('Select a report working copy first.')
+        return self._equipment_seed(state)
+
+    def _equipment_seed(self, state):
         base = None
         for item in self._equipment_ancestors(state, state.outputs[-1]):
-            if 'report_ids' in item.get('evidence', {}):
+            evidence = item.get('evidence', {})
+            if 'report_ids' in evidence:
                 return ()
+            if 'equipment_seed_ids' in evidence:
+                return tuple(evidence['equipment_seed_ids'])
             base = item
-        project_ids = self.sections.equipment_seed(project_id)
+        project_ids = self.sections.equipment_seed(state.project_id)
         if project_ids is not None:
             return project_ids
         if not base or base.get('evidence', {}).get('project_information', {}).get('mode') != 'similar':
@@ -337,8 +343,17 @@ class ReportAuthoringService:
         source = self._source(state, base['base_source_id'])
         if source.role != 'layout_reference':
             return ()
+        return self._retained_equipment_ids(state.project_id, source)
+
+    def _retained_equipment_ids(self, project_id, source):
         self.assets.read(project_id, source)
         return self.sections.equipment_reader.report_ids(self.assets.path(project_id, source))
+
+    def template_equipment(self, state, reference):
+        artifact = ReportSource(**state.outputs[-1]['artifact'])
+        current = self._retained_equipment_ids(state.project_id, artifact) or self._equipment_seed(state)
+        imported = self._retained_equipment_ids(state.project_id, reference) if reference else ()
+        return {'current_ids': list(current), 'imported_ids': list(imported)}
 
     def inspect_equipment_ids(self, project_id, content):
         self.project_context(project_id)

@@ -348,9 +348,11 @@ Do not use a dated snapshot as a substitute for the code.
 - Report Workspace opens the connected Word on the selected section. Daily navigation uses
   a sidebar on wide screens and a selector on narrow screens. Confirming LLCR readings and
   writing them to Word remain separate. File actions include history, backup and export.
-  - Section 7 exposes a report-local equipment list. Add, edit, remove, paste or import IDs above
-    the table. An empty list can start from the project `EquipmentID.docx` or the historical template's
-    identifiers. `Update equipment info` joins the current IDs to the Settings calibration workbook
+  - Section 7 exposes a report-local equipment list. A new empty report may start with IDs from the
+    project's `EquipmentID.docx`. Importing an equipment file or initializing from a historical
+    report uses the valid IDs in source order, skipping duplicates. A changed nonempty list is
+    replaced only after confirmation. Cancellation, failed reads and sources without valid IDs
+    preserve the current selection. Pasting still appends. `Update equipment info` joins the current IDs to the Settings calibration workbook
     in read order (first match wins) and updates only the current report's Section 7 table.
     Unregistered IDs retain ID-only rows, incomplete
     fields stay blank, and calibration due dates earlier than the operation day are red; today and

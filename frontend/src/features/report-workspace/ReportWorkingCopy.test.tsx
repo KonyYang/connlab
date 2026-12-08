@@ -19,6 +19,8 @@ import * as batch from '../../api/reportAuthoringBatch';
 import * as authoring from '../../api/reportAuthoring';
 import { ReportWorkspace } from './ReportWorkspace';
 import { officialCustomerForHeaderReview } from './reportWorkspaceModel';
+import { readEquipmentDraftForTemplate } from './ReportEquipmentEditor';
+import { runtimeLocalStorage } from '../../runtimeEnvironment';
 import '../../api/runtime.testHelpers';
 
 vi.mock('../../api/client', async () => ({
@@ -34,6 +36,7 @@ vi.mock('../../api/reportAuthoring', async () => ({
   syncLiveReport:vi.fn(),getLiveStatus:vi.fn(),liveReportAction:vi.fn(),findReportCandidates:vi.fn(),retainReportCandidate:vi.fn(),openReportTemplate:vi.fn(), downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
   openReportOutput: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
+  getReportEquipmentSeed: vi.fn(), inspectReportEquipmentIds: vi.fn(),
 }));
 
 const live:authoring.LiveReport = {status:'current',message:'',file_name:'Reviewed Working.docx',protected:false,versions:[],legacy_purpose:''};
@@ -368,6 +371,73 @@ it('uses the dedicated equipment editor in chapter 7 and saves its IDs only thro
     expected_revision:4,expected_sha256:'w'.repeat(64),
   },{reportIds:['DG-Q-0148','DG-Q-0286']}));
   expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it.each([
+  { importedIds: ['DG-Q-0020'], anotherWindow: false },
+  { importedIds: [], anotherWindow: false },
+  { importedIds: ['DG-Q-0020'], anotherWindow: true },
+])('keeps the equipment draft until a valid historical list is approved ($importedIds, another window: $anotherWindow)', async ({ importedIds, anotherWindow }) => {
+  const picked = pickedReport(retained, false);
+  picked.preview.equipment = { current_ids: ['DG-Q-0001'], imported_ids: importedIds };
+  vi.mocked(authoring.pickReportSource).mockResolvedValue(picked);
+  vi.mocked(authoring.applyReportPreparation).mockResolvedValue({
+    ...picked.state, revision: 6, live: stagedReport().live,
+    outputs: [...retained.outputs, { ...retained.outputs[0], output_id: 'W2', base_source_id: 'chosen', operation: 'prepare_base',
+      evidence: { equipment_seed_ids: importedIds.length ? importedIds : ['DG-Q-0001'] } }],
+  });
+  vi.mocked(authoring.getReportEquipmentSeed).mockResolvedValue({ ids: importedIds.length ? importedIds : ['DG-Q-0001'] });
+  vi.mocked(getReportChapters).mockImplementation(async (_, output_id, revision) => {
+    const rows = [['Item', 'Manufacturer', 'ID Number', 'Last Cal.', 'Cal. Due']];
+    if (output_id === 'W1') rows.push(['Original instrument', 'Vendor', 'DG-Q-0001', '', '']);
+    return { output_id, revision, chapters: [{ id: 'header', number: 0, title: '0. Header', blocks: [] },
+      { id: 'equipment-chapter', number: 7, title: '7. EQUIPMENTS', blocks: [
+        { id: 'equipment-table', kind: 'table', editable: true, rows,
+          layout: rows.map(row => row.map(() => ({ span: 1 }))), editable_cells: rows.map(row => row.map(() => true)) },
+      ] }] };
+  });
+  vi.mocked(authoring.inspectReportEquipmentIds).mockResolvedValue({ ids: ['DG-L-0002'] });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(true).mockReturnValueOnce(false).mockReturnValue(true);
+  try {
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: '7. Equipment' }));
+    fireEvent.change(await screen.findByLabelText('EquipmentID document'), { target: { files: [new File(['word'], 'EquipmentID.docx')] } });
+    await screen.findByDisplayValue('DG-L-0002');
+    if (anotherWindow) {
+      const draft = readEquipmentDraftForTemplate('P1', retained)!;
+      runtimeLocalStorage.setItem(draft.key, JSON.stringify({
+        target: draft.target, rows: [{ ...draft.rows[0], id: 'DG-Q-0020' }], edited: true,
+      }));
+      importTemplate();
+      await screen.findByText(/draft changed in another window/i);
+      expect(authoring.pickReportSource).not.toHaveBeenCalled();
+      expect(screen.getByDisplayValue('DG-L-0002')).toBeTruthy();
+      return;
+    }
+    if (importedIds.length) {
+      importTemplate();
+      await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
+      expect(screen.getByDisplayValue('DG-L-0002')).toBeTruthy();
+      expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+    }
+    importTemplate();
+    await waitFor(() => expect(authoring.applyReportPreparation).toHaveBeenCalledTimes(1));
+    if (importedIds.length) {
+      expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1', expect.objectContaining({ confirm_equipment_replace: true }));
+      await screen.findByDisplayValue('DG-Q-0020');
+      expect(screen.queryByDisplayValue('DG-L-0002')).toBeNull();
+      expect(screen.getByText('Use Update equipment info in Chapter 7 to fill the Word table.')).toBeTruthy();
+      vi.mocked(authoring.inspectReportEquipmentIds).mockResolvedValue({ ids: ['DG-Q-0030'] });
+      fireEvent.change(screen.getByLabelText('EquipmentID document'), { target: { files: [new File(['word'], 'EquipmentID.docx')] } });
+      await screen.findByDisplayValue('DG-Q-0030');
+      expect(screen.queryByDisplayValue('DG-Q-0020')).toBeNull();
+    } else {
+      await screen.findByText('Draft not saved to Word');
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(await screen.findByDisplayValue('DG-L-0002')).toBeTruthy();
+    }
+    expect(authoring.updateWorkingCopyEquipment).not.toHaveBeenCalled();
+  } finally { confirm.mockRestore(); }
 });
 
 it('resumes confirmed sample readings across groups, sheets and stages without inventing a baseline', async () => {

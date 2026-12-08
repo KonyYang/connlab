@@ -103,6 +103,7 @@ class PreparationInputs:
     baseline: dict
     identity: str
     reference: ReportSource | None = None
+    equipment: dict | None = None
 
 
 class WorkingReportPreparation:
@@ -163,10 +164,15 @@ class WorkingReportPreparation:
                 service.assets.read(project_id, reference)
         if source:
             service.assets.read(project_id, source)
-        identity = digest([project_id, state.revision, request.mode, source and asdict(source), reference,
-                           info.signature, info.template, template_hash, baseline, context, info.warnings,
-                           (info.approver, info.prepared_title) if request.mode in {'standard', 'similar'} else None])
-        return PreparationInputs(state, context, info, template_bytes, source, baseline, identity, reference)
+        equipment = (service.template_equipment(state, reference)
+                     if initialize and state.outputs and request.mode in {'standard', 'similar'} else None)
+        identity = [project_id, state.revision, request.mode, source and asdict(source), reference,
+                    info.signature, info.template, template_hash, baseline, context, info.warnings,
+                    (info.approver, info.prepared_title) if request.mode in {'standard', 'similar'} else None]
+        if equipment is not None:
+            identity.append(equipment)
+        return PreparationInputs(state, context, info, template_bytes, source, baseline, digest(identity),
+                                 reference, equipment)
 
     def _import_source(self, inputs):
         if inputs.reference:
@@ -191,6 +197,8 @@ class WorkingReportPreparation:
                   'changes': plan['changes'], 'warnings': [*info.warnings, *plan['warnings']]}
         if mode == 'import':
             result['source_name'] = inputs.reference.file_name if inputs.reference else info.template.name
+        if inputs.equipment is not None:
+            result['equipment'] = inputs.equipment
         return {**result, 'preview_sha256': digest([inputs.identity, result])}
 
     def picked_template_preview(self, project_id, revision, path, content):
@@ -230,7 +238,7 @@ class WorkingReportPreparation:
         source = next(item for item in reversed(state.sources) if item.role == 'layout_reference'
                       and item.source_locator == locator and item.file_name.casefold() == name.casefold())
         request = ReportStart(state.revision, mode='similar', output_id=state.outputs[-1]['output_id'],
-                             source_id=source.source_id)
+                             source_id=source.source_id, initialize=True)
         inputs = self._inputs(project_id, request)
         preview = self._preview(inputs, request.mode)
         return dict(mode='similar', source_id=source.source_id, preview=preview,
@@ -327,6 +335,7 @@ class WorkingReportPreparation:
             raise ReportAuthoringConflict('Resume the unfinished report save before changing the working copy.')
         replacing = state.live is not None and bool(state.outputs) and request.mode in ('standard', 'similar')
         initialize = getattr(request, 'initialize', False)
+        equipment = inputs.equipment
         if initialize:
             from .first_report import check_template_import
             options = self._initialization_options(inputs, preview, request.mode)
@@ -334,6 +343,11 @@ class WorkingReportPreparation:
                 raise ReportAuthoringConflict('The initialization choices changed. Start initialization again.')
             if options['unchanged']:
                 return state
+            if equipment:
+                current_ids, imported_ids = equipment['current_ids'], equipment['imported_ids']
+                if (current_ids and imported_ids and current_ids != imported_ids
+                        and not getattr(request, 'confirm_equipment_replace', False)):
+                    raise ReportAuthoringConflict('Confirm replacing the current equipment IDs with those from the selected report.')
         elif replacing and (defer_creation or not request.confirm_replace):
             raise ReportAuthoringConflict('Confirm replacement of the entire report. The previous version will be retained.')
         if request.mode == 'import' and not selected:
@@ -352,6 +366,8 @@ class WorkingReportPreparation:
         if (initialize or defer_creation) and request.mode == 'standard':
             sync['standard_initialization'] = self._standard_initialization_key(inputs, preview, selected)
         evidence = {'project_information': sync}
+        if equipment is not None:
+            evidence['equipment_seed_ids'] = equipment['imported_ids'] or equipment['current_ids']
         old_warnings = last_sync(state).get('warnings', [])
         issues = ([item for item in state.outputs[-1]['issues']
                    if item not in old_warnings or item.startswith('Historical report ·')]
@@ -401,7 +417,11 @@ class WorkingReportPreparation:
         if defer_creation or initialize or replacing:
             if replacing:
                 output['live_reason'] = 'Imported similar report' if request.mode == 'similar' else 'Imported standard template'
-            return service.live.prepare(state, updated, replacing=replacing)
+            def check_equipment():
+                if service.template_equipment(state, inputs.reference) != equipment:
+                    raise ReportAuthoringConflict('The equipment list changed during the import. Choose the template again.')
+            return service.live.prepare(state, updated, replacing=replacing,
+                                        before_commit=check_equipment if equipment is not None else None)
         return service._commit_internal(updated, state.revision)
 
     def _apply_import(self, inputs, selected, template, template_source, preview, revalidate):
