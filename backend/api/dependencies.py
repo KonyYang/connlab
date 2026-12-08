@@ -2652,6 +2652,13 @@ def get_tools_service() -> ToolsService:
     )
 
 
+def get_standalone_report_header():
+    from backend.application.report_authoring.standalone_header import StandaloneReportHeader
+    from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
+
+    return StandaloneReportHeader(WordHeaders())
+
+
 def get_tools_equipment_report_service(
     session: Session = Depends(get_session),
 ) -> ToolsEquipmentReportService:

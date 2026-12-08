@@ -42,6 +42,13 @@ or business database records are created. Matrix changes keep the prior fee esti
 and edits until explicit recalculation. Project-specific record/report publication
 and lifecycle actions are not exposed by this independent workspace.
 
+Tools > Edit Report opens an existing Word report in the shared Chapter 0 editor and
+downloads an edited copy. The standalone editor reads the document's header, including
+its report number, and applies only supported first-page edits. Matching continuation
+numbers follow the edit. The project editor displays the registered LTR read-only and
+keeps its existing project save workflow. The original Word file and project registration
+are never written by the standalone tool.
+
 Legacy no-LTR projects remain stored, but are excluded from normal Projects catalogs.
 Their former workspace URLs display a read-only recovery screen. Users can download
 all retained Matrix/Fee edit data, or explicitly replace the Tools session with the

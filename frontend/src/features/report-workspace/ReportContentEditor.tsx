@@ -351,19 +351,34 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   };
   const chapterReady=outline?.output===output.output_id && outline.preferredTitle===preferredTitle && !outline.error;
   const importButton=importActions(!!stale);
+  const templateName=origin?.template_origin?.file_name ?? (origin?.mode==='similar'
+    ? state.sources.find(source=>source.source_id===output.base_source_id)?.file_name
+    : origin?.template?.file_name);
+  const templateDirectory=origin?.template_origin?.directory;
   return <section className="report-editor" aria-label="Internal report editor">
     <header className="report-editor-file">
       <div className="report-editor-filename">
-        <div className="report-editor-import">{importButton}</div>
+        <div className="report-editor-template">
+          <div className="report-editor-import">{importButton}</div>
+          {templateName && <div className="report-editor-template-source" aria-label="Template source">
+            <small>Template</small>
+            <span title={templateName}>{templateName}</span>
+            {templateDirectory
+              ? <details className="report-editor-template-path">
+                <summary title={templateDirectory}>{templateDirectory}</summary>
+              </details>
+              : <small>Original path not recorded</small>}
+          </div>}
+        </div>
+        <div className="report-editor-internal-name">
+          <small>Internal report{preparing && <> · <b>{replacing?'Draft not saved to Word':'Not created yet'}</b></>}</small>
+          <span>{reportFileName}</span>
+        </div>
         <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
           aria-label="Open report in Word" title={replacing?'Use Preview to view your draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
           onClick={preparing?undefined:onOpenWorkingCopy}>
           <UiIcon name="file" />
         </button>
-        <div>
-          <small>Internal report{preparing && <> · <b>{replacing?'Draft not saved to Word':'Not created yet'}</b></>}</small>
-          <span style={{fontSize:'14px'}}>{reportFileName}</span>
-        </div>
       </div>
     </header>
     {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Export them before continuing. Local photo files must be reselected.

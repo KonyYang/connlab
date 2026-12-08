@@ -241,6 +241,8 @@ def test_picker_can_reset_to_approved_template_after_historical_import(lab, monk
     choose, _ = historical_picker(lab, monkeypatch, state)
     approved = lab['template']
     original = approved.read_bytes()
+    initial = state['outputs'][-1]['evidence']['project_information']['template_origin']
+    assert initial == {'file_name': approved.name, 'directory': str(approved.parent)}
     choose.file = approved
     standard = ok(action(client, state, 'pick-source'))
     assert standard['mode'] == 'standard' and standard['source_id'] is None and standard['unchanged']
@@ -248,10 +250,13 @@ def test_picker_can_reset_to_approved_template_after_historical_import(lab, monk
     historical.write_bytes(docx_bytes())
     choose.file = historical
     state = ok(initialize(client, ok(action(client, state, 'pick-source'))))
+    imported = sync(client)['outputs'][-1]['evidence']['project_information']['template_origin']
+    assert imported == {'file_name': historical.name, 'directory': str(historical.parent)}
     choose.file = approved
     reset = ok(action(client, state, 'pick-source'))
     assert reset['mode'] == 'standard' and not reset['unchanged'] and not reset['requires_confirmation']
     result = ok(initialize(client, reset))
+    assert result['outputs'][-1]['evidence']['project_information']['template_origin'] == initial
     assert result['live']['status'] == 'preparing' and not list(folder.iterdir())
     assert ok(action(client, result, 'pick-source'))['unchanged']
     assert approved.read_bytes() == original

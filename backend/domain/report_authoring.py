@@ -20,6 +20,7 @@ class ReportSource:
     created_at: str
     report_dl: str = ""
     source_locator: str = ""
+    original_path: str = ""
 
 
 @dataclass(frozen=True)

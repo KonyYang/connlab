@@ -7,16 +7,21 @@ import logging
 import re
 import shutil
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
+from zipfile import BadZipFile
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from lxml.etree import XMLSyntaxError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from backend.api.dependencies import (
     get_settings,
+    get_standalone_report_header,
     get_test_report_template_resource_store,
     get_tools_customer_report_job_service,
     get_tools_service,
@@ -31,6 +36,9 @@ from backend.application.test_report_template_resource import (
 )
 from backend.application.tools_service import ToolsError, ToolsService
 from backend.application.tools_equipment_report_service import ToolsEquipmentReportService
+from backend.application.report_authoring.standalone_header import StandaloneReportHeader
+from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.infrastructure.office.office_protected_document_gateway import OfficeProtectedDocumentError
 from backend.shared.config import Settings
 from backend.api.routes_tools_folder_encryption import router as folder_encryption_router
 
@@ -245,6 +253,76 @@ def _equipment_review_header(statistics: dict[str, object]) -> str:
         key = max(review["omitted"], key=lambda category: len(json.dumps(review[category])))
         review[key].pop()
         review["omitted"][key] += 1
+
+
+class HeaderTextEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    text: str
+
+
+_HEADER_EDITS = TypeAdapter(list[HeaderTextEdit])
+
+
+@router.post("/report-header/inspect")
+def inspect_report_header(
+    file: UploadFile = File(...),
+    service: StandaloneReportHeader = Depends(get_standalone_report_header),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    with _header_upload(file, settings) as (_, source, _name):
+        return service.inspect(source)
+
+
+@router.post("/report-header/copy")
+def copy_report_header(
+    file: UploadFile = File(...),
+    source_sha256: str = Form(...),
+    edits: str = Form(...),
+    service: StandaloneReportHeader = Depends(get_standalone_report_header),
+    settings: Settings = Depends(get_settings),
+) -> FileResponse:
+    try:
+        changes = [edit.model_dump() for edit in _HEADER_EDITS.validate_json(edits)]
+    except ValidationError as exc:
+        raise HTTPException(422, "Choose valid header edits.") from exc
+    with _header_upload(file, settings, keep_until_download=True) as (root, source, name):
+        target = root / "updated.docx"
+        service.write_copy(source, target, source_sha256, changes)
+        return FileResponse(
+            target, filename=f"{name.stem}_HeaderUpdated.docx",
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Access-Control-Expose-Headers": "Content-Disposition"},
+            background=BackgroundTask(shutil.rmtree, root, ignore_errors=True),
+        )
+
+
+@contextmanager
+def _header_upload(file: UploadFile, settings: Settings, *,
+                   keep_until_download: bool = False) -> Iterator[tuple[Path, Path, Path]]:
+    name = Path((file.filename or "").replace("\\", "/")).name
+    if Path(name).suffix.casefold() != ".docx":
+        raise HTTPException(422, "Select a Word Document (.docx).")
+    root = None
+    retain = False
+    try:
+        root = Path(tempfile.mkdtemp(prefix="tools-report-header-", dir=settings.data_dir))
+        source = root / "report.docx"
+        _save_upload(file, source)
+        yield root, source, Path(name)
+        retain = keep_until_download
+    except ReportAuthoringConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (BadZipFile, KeyError, XMLSyntaxError) as exc:
+        raise HTTPException(422, "The selected file is not a readable Word document.") from exc
+    except (ValueError, OfficeProtectedDocumentError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except OSError as exc:
+        logger.warning("Standalone report header could not access the temporary copy", exc_info=True)
+        raise HTTPException(422, "ConnLab could not access the temporary Word copy. Check local disk space and permissions.") from exc
+    finally:
+        if root is not None and not retain:
+            shutil.rmtree(root, ignore_errors=True)
 
 
 def _save_upload(file: UploadFile, target: Path) -> None:

@@ -108,8 +108,9 @@ it('edits Title and Requestor from Word independently of Basic Information and p
   const chapter=sourcedHeader();
   chapter.header!.pending=false;
   const {changed}=renderHeader(chapter);
-  const identity=within(screen.getByRole('region',{name:'Report title and requestor'}));
+  const identity=within(screen.getByRole('region',{name:'Report identity'}));
   expect(identity.queryByText('Report no.')).toBeNull();
+  expect(identity.getByRole('textbox',{name:'LTR'})).toMatchObject({value:'DL-new',readOnly:true});
   for (const text of ['Project details','Basic Information','Unconfirmed','Current project','New requestor']) {
     expect(screen.queryByText(text)).toBeNull();
   }
