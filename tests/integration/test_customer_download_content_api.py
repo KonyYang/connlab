@@ -20,6 +20,22 @@ INSPECT_PROJECT = "/api/projects/P1/report-workspace/customer-download/inspect"
 NOTICE = "7. EQUIPMENT: check the source heading against the template."
 
 
+@pytest.mark.parametrize("title", ["Ordinary Word document", "CUSTOMER TEST REPORT"])
+def test_tools_rejects_non_internal_word_at_upload(lab, title):
+    word = Document()
+    word.sections[0].header.paragraphs[0].text = title
+    word.add_paragraph("3. SAMPLE DESCRIPTION")
+    # Even a document that quotes the internal report title is not an internal report.
+    if title == "CUSTOMER TEST REPORT":
+        word.add_paragraph("LABORATORY TEST REPORT")
+    buffer = BytesIO()
+    word.save(buffer)
+    response = lab["client"].post(TOOLS + "/inspect", files={"file": ("DL-2026-05-001 Report.docx", buffer.getvalue())})
+    assert response.status_code == 422
+    assert "Choose an internal" in response.json()["detail"]
+    assert not list(lab["settings"].data_dir.glob("cr-out-*"))
+
+
 def internal_report():
     document = Document()
     document.sections[0].header.paragraphs[0].text = "DL-2026-05-001"

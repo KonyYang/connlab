@@ -22,6 +22,16 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel}: 
   const [choices, setChoices] = useState<CustomerDecisions>({...inspection.decisions});
   const update = (id: string, value: string) => setChoices(previous => ({...previous, [id]: value}));
   const samples = inspection.fields.filter(f => f.kind === 'sample');
+  const sourceRows = new Map(inspection.samples.map(row => [row.decision_id, row]));
+  const selectSamples = (value: 'keep' | 'omit', id?: string) => {
+    setChoices(previous => {
+      const next = {...previous};
+      for (const row of samples) {
+        next[row.id] = id ? (row.id === id ? value : previous[row.id] ?? 'omit') : value;
+      }
+      return next;
+    });
+  };
   const valid = confirmedChoices(inspection, choices);
   const dialog = useRef<HTMLDivElement>(null);
   const title = useId();
@@ -34,16 +44,33 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel}: 
     onKeyDown={e => {
       if (e.key === 'Escape') onCancel();
       if (e.key !== 'Tab') return;
-      const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled), select, button:not(:disabled), summary'));
+      const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled), select, button:not(:disabled), summary'))
+        .filter(item => item.matches('summary') || !item.closest('details:not([open])'));
       if (e.shiftKey && (document.activeElement === items[0] || document.activeElement === dialog.current)) { e.preventDefault(); items.at(-1)?.focus(); }
       if (!e.shiftKey && document.activeElement === items.at(-1)) { e.preventDefault(); items[0]?.focus(); }
     }}>
     <h2 id={title}>Customer report content</h2><p className="customer-content-source">{name}</p>
-    {samples.length > 0 && <section><h3>Samples in the customer report</h3><p>Keep tested samples. Omit items used only for setup.</p>
-      {samples.map(row => <fieldset key={row.id} className="customer-sample-choice"><legend>{row.label}{row.part_number && <small> · {row.part_number}</small>}</legend>
-        {(['keep','omit'] as const).map(value => <label key={value}><input type="radio" name={title + row.id}
-          checked={choices[row.id] === value} onChange={() => update(row.id,value)} />{value === 'keep' ? 'Keep' : 'Omit'}</label>)}
-      </fieldset>)}</section>}
+    {samples.length > 0 && <section aria-labelledby={title + '-samples'}>
+      <h3 id={title + '-samples'}>Samples in the customer report</h3>
+      <p>Check the samples to include. Unchecked rows below will be omitted.</p>
+      <div className="customer-sample-actions">
+        <button type="button" className="report-editor-link" onClick={() => selectSamples('keep')}>Include all</button>
+        <button type="button" className="report-editor-link" onClick={() => selectSamples('omit')}>Omit all</button>
+      </div>
+      <table className="customer-sample-table" aria-labelledby={title + '-samples'}>
+        <thead><tr><th scope="col">Include</th><th scope="col">Description</th><th scope="col">Part No.</th></tr></thead>
+        <tbody>{samples.map(row => {
+          const original = sourceRows.get(row.id);
+          const description = original?.description ?? row.label;
+          const part = original?.part_number ?? row.part_number;
+          return <tr key={row.id}>
+            <td><input type="checkbox" aria-label={`Include ${description}${part ? ` · ${part}` : ''}`}
+              checked={choices[row.id] === 'keep'} onChange={e => selectSamples(e.target.checked ? 'keep' : 'omit', row.id)} /></td>
+            <td>{description}</td><td>{part || '—'}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </section>}
     {inspection.fields.filter(f => f.kind !== 'sample' && applies(f,choices)).map(f => <label key={f.id} className="customer-detail-choice">
       <strong>{f.label}</strong>{f.part_number && <span>{f.part_number}</span>}
       {f.kind === 'material' ? <>{f.value && <span>Internal material: {f.value}</span>}

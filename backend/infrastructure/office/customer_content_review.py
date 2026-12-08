@@ -15,13 +15,14 @@ from docx.oxml.ns import qn
 from lxml import etree
 
 from backend.infrastructure.office.customer_report_document_gateway import (
-    _MATERIAL_PLACEHOLDERS, _NON_PRODUCT_SAMPLE_PATTERN, _SOURCE_HEADINGS,
+    _CUSTOMER_REPORT_LABEL, _INTERNAL_REPORT_LABEL, _MATERIAL_PLACEHOLDERS, _NON_PRODUCT_SAMPLE_PATTERN, _SOURCE_HEADINGS,
     _customer_sample_material, _matches_heading, _sample_table_columns,
 )
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.customer_content_temperature import _TEMPERATURE, review_temperature_table
 from backend.infrastructure.office.customer_content_charts import customer_chart_parts
 from backend.infrastructure.office.report_authoring.region_parts import R, remove_replaced_region_parts
+from backend.infrastructure.office.report_authoring.word_headers import _header_parts
 
 
 @contextmanager
@@ -58,12 +59,15 @@ def _read_source(source, expected_hash=None):
             raise ValueError("Cannot read the internal Word document. Choose a readable .docx file.") from exc
 
 
-def _text(element):
+def _text(element, *, preserve_lines=False):
     paragraphs = [element] if element.tag == qn("w:p") else element.xpath(".//w:p")
     lines = []
     for paragraph in paragraphs:
         nodes = paragraph.xpath(".//*[self::w:t or self::w:br or self::w:tab][not(ancestor::w:del or ancestor::w:moveFrom)]")
-        lines.append("".join((n.text or "") if n.tag == qn("w:t") else " " for n in nodes))
+        lines.append("".join((n.text or "") if n.tag == qn("w:t") else
+                             "\n" if preserve_lines and n.tag == qn("w:br") else " " for n in nodes))
+    if preserve_lines:
+        return "\n".join(lines).strip()
     return " ".join(" ".join(lines).split())
 
 
@@ -134,9 +138,13 @@ def _sample_table(table, index, review, *, sample_section):
         cells = _cells(row)
         if len(cells) < max(columns.values()):
             raise ValueError("The sample table contains a merged data row. Check the sample descriptions in Word.")
-        description = _text(cells[columns["description"] - 1])
+        description_cell = cells[columns["description"] - 1]
+        description = _text(description_cell)
         part = _text(cells[columns["part"] - 1])
-        sample = {"description": description, "part_number": part, "base_material": "", "housing_material": ""}
+        if not description and not part and not any(_text(cell) for cell in cells):
+            continue
+        sample = {"description": _text(description_cell, preserve_lines=True), "part_number": part,
+                  "base_material": "", "housing_material": ""}
         review.samples.append(sample)
         key = f"t{index}-r{row_index}"
         decision = None
@@ -253,10 +261,26 @@ def _scan(root, decisions):
     return review
 
 
-def inspect_document(path):
-    with _read_source(path) as (_, root, digest):
+def inspect_internal_report(path):
+    return inspect_document(path, require_internal=True)
+
+
+def inspect_document(path, *, require_internal=False):
+    with _read_source(path) as (package, root, digest):
+        if require_internal:
+            _check_internal_report(package, root)
         review = _scan(root, None)
         return dict(source_sha256=digest, fields=review.fields, samples=review.samples, temperatures=review.temperatures)
+
+
+def _check_internal_report(package, root):
+    headers, _ = _header_parts(package)
+    header_text = [_text(p).upper() for name in headers
+                   for p in parse_xml(package.read(name)).xpath(".//w:p[not(ancestor::w:del or ancestor::w:moveFrom)]")]
+    body_title = any(_text(p).upper() == _INTERNAL_REPORT_LABEL for p in root.xpath("w:body/w:p"))
+    if (any(_CUSTOMER_REPORT_LABEL in text for text in header_text)
+            or not (body_title or any(_INTERNAL_REPORT_LABEL in text for text in header_text))):
+        raise ValueError("This file is not an internal report. Choose an internal Laboratory Test Report (.docx).")
 
 
 def prepare_document(source, output, decisions, *, expected_source_sha256=None):
