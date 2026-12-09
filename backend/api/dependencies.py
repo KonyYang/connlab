@@ -1442,8 +1442,10 @@ def get_customer_report_source_reader(session, settings=None):
 @lru_cache(maxsize=1)
 def get_customer_download_inputs():
     from backend.application.customer_download_inputs import CustomerDownloadInputs
-    from backend.infrastructure.office.customer_content_review import inspect_internal_report, prepare_document
-    return CustomerDownloadInputs(inspect_internal_report, prepare_document)
+    from backend.infrastructure.office.customer_content_review import (
+        inspect_internal_report, inspect_internal_report_snapshot, prepare_document,
+    )
+    return CustomerDownloadInputs(inspect_internal_report, prepare_document, inspect_snapshot=inspect_internal_report_snapshot)
 
 
 def get_customer_report_choices(settings: Settings = Depends(get_settings)):
