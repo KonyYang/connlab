@@ -364,7 +364,7 @@ it('uses the dedicated equipment editor in chapter 7 and saves its IDs only thro
   fireEvent.click(await screen.findByRole('button',{name:/Add equipment/i}));
   fireEvent.change(document.activeElement!,{target:{value:'DG-Q-0286'}});
   expect(screen.getByRole('button',{name:'Save report'})).toHaveProperty('disabled',true);
-  expect(screen.getByRole('button',{name:'Generate customer report'})).toHaveProperty('disabled',true);
+  expect(screen.getByRole('button',{name:'Convert to customer report'})).toHaveProperty('disabled',true);
   expect(authoring.updateWorkingCopyEquipment).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Update equipment info'}));
   await waitFor(()=>expect(authoring.updateWorkingCopyEquipment).toHaveBeenCalledWith('P1',{
@@ -476,7 +476,7 @@ it('generates the project customer report and opens review without a second down
   vi.stubGlobal('URL',{createObjectURL:vi.fn(() => 'blob:customer'),revokeObjectURL:vi.fn()});
   vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(() => undefined);
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Generate customer report' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Convert to customer report' }));
   await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1', {
     expected_revision: 4, output_id: 'W1', output_sha256: 'w'.repeat(64), temperature_result_ids: [],customer_decisions:{}
   }));
@@ -795,7 +795,7 @@ it('confirms replacement against the exact customer file and leaves it intact on
   try {
     render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
     const generate=async () => {
-      fireEvent.click(await screen.findByRole('button',{name:'Generate customer report'}));
+      fireEvent.click(await screen.findByRole('button',{name:'Convert to customer report'}));
     };
     await generate();
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining(customer_target.file_name)));
@@ -1154,10 +1154,10 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   await screen.findByDisplayValue('Current wording');
   if (current) {
     const bar=screen.getByRole('button',{name:'Save report'}).closest('footer') as HTMLElement;
-    expect(within(bar).getByRole('button',{name:'Generate customer report'}).classList.contains('ui-primary-action')).toBe(true);
+    expect(within(bar).getByRole('button',{name:'Convert to customer report'}).classList.contains('ui-primary-action')).toBe(true);
     expect(within(bar).getByRole('button',{name:'Review for release…'}).classList.contains('ui-secondary-action')).toBe(true);
   } else {
-    expect(screen.queryByRole('button',{name:'Generate customer report'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Convert to customer report'})).toBeNull();
     expect(screen.queryByRole('button',{name:'Review for release…'})).toBeNull();
   }
   const tools=screen.getByLabelText('More tools');
@@ -1190,7 +1190,7 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   fireEvent.change(await screen.findByDisplayValue('Current wording'),{target:{value:'Unsaved wording'}});
   if (current) {
     expect(screen.getByRole('button',{name:'Save report'}).classList.contains('ui-primary-action')).toBe(true);
-    expect(screen.getByRole('button',{name:'Generate customer report'})).toHaveProperty('disabled',true);
+    expect(screen.getByRole('button',{name:'Convert to customer report'})).toHaveProperty('disabled',true);
     expect(screen.getByRole('button',{name:'Review for release…'})).toHaveProperty('disabled',true);
     expect(screen.getByText('Save the internal report before continuing.')).toBeTruthy();
   }
@@ -1221,7 +1221,7 @@ it.each([false,true])('emphasizes release review only with a matching customer c
   vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,customer_outputs:[customer]});
   purposeChapter('Current wording');
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  const generate=await screen.findByRole('button',{name:'Generate customer report'});
+  const generate=await screen.findByRole('button',{name:'Convert to customer report'});
   const release=screen.getByRole('button',{name:'Review for release…'});
   expect(generate.classList.contains('ui-primary-action')).toBe(!matches);
   expect(release.classList.contains('ui-primary-action')).toBe(matches);

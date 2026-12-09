@@ -25,7 +25,7 @@ it('keeps an older copy downloadable without offering to save it as the current 
   expect(screen.getByRole('button', { name: 'Download previous customer copy' })).toBeTruthy();
   expect(screen.queryByRole('checkbox')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Complete delivery' })).toBeNull();
-  expect(screen.getByText(/Choose Generate customer report/)).toBeTruthy();
+  expect(screen.getByText(/Choose Convert to customer report/)).toBeTruthy();
   expect(api.generateCustomerReviewCopy).not.toHaveBeenCalled();
 });
 
