@@ -1196,7 +1196,7 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-conversion-20261208\\connlab",
       "branch": "codex/customer-report-conversion-20261208",
       "resources": [],
@@ -1235,64 +1235,17 @@
         "risk_reasons": [],
         "activation_head": "a376d222c8353f8f813972a1aa0f6b528f14eac2",
         "started_at": "2026-12-08T15:30:59.482820Z",
-        "updated_at": "2026-12-09T04:01:02.607761Z",
+        "updated_at": "2026-12-09T04:04:06.599056Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
           "stage": "revision",
           "status": "running",
-          "summary": "Implement directed customer-report body cleanup, keep the existing header and footer field refresh, and verify Rev.A output and speed.",
+          "summary": "Implement targeted refresh of active Word header and footer fields after acceptance of the body cleanup optimization.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
-          "subject": "ce8e2dec1fe746453ae53ffc64fca52e7d3b941b",
-          "summary": "Screen customer-report tables for legacy markers before reading individual Word cells.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/infrastructure/office/customer_report_document_gateway.py",
-            "tests/unit/test_customer_report_document_gateway.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Red/green regression confirms tables with only leading sample labels are not enumerated and recognized legacy labels still change. 121 related tests passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Three unchanged-baseline and three optimized conversions used the exact Rev.A and E-4515 template. All body text, effective header/footer content, five temperature rows, and original chart data matched. Native PDF render was pixel-identical across 13 pages at 110 dpi, with actual page numbers 1–13 of 13."
-            },
-            {
-              "status": "passed",
-              "evidence": "Median body cleanup 1.271 to 0.789 seconds. Complete local document conversion from inspection through Word output 15.150 to 14.102 seconds."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "evidence": "Implemented tighter bulk text screening and reduced Word collection lookups, keeping the existing legacy-label transformations."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Sequential exact-diff review checked candidate coverage and dynamic Word range boundaries."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "121 tests and controlled performance and layout validation on real Word outputs."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "ce8e2dec1fe746453ae53ffc64fca52e7d3b941b",
-            "primary_before": "f4684693e378b8fc8cf5b595221b5a87f651fd13",
-            "integrated_head": "d629de3fceff045f95ba594a2a0ee70516635193",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
