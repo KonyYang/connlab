@@ -172,15 +172,16 @@ def _replace(path, stage, reviewed, content, root, *, recovering=False):
             actual = _read(displaced, stream)
             owner = os.fstat(stream.fileno())
         if actual != reviewed:
-            saved = _retain(root, actual)
+            recovery_copy = _retain(root, actual) if root is not None else display_path(displaced)
             if recovering:
-                raise ReportAuthoringConflict(f'Another edit arrived during recovery. Review {saved}.')
+                raise ReportAuthoringConflict(f'Another edit arrived during recovery. Review {recovery_copy}.')
             with _staged(path.parent, actual) as restore:
                 _replace(path, restore, content, actual, root, recovering=True)
             _remove_owned(displaced, owner)
             raise ReportAuthoringConflict(_CHANGED)
         # A disappearing history volume must never leave the replacement as the only version.
-        _retain(root, reviewed)
+        if root is not None:
+            _retain(root, reviewed)
         _remove_owned(displaced, owner)
     except (OSError, ReportAuthoringConflict) as exc:
         if displaced.exists() and not path.exists():
@@ -242,10 +243,10 @@ class LiveReportFiles:
         _expect(data, expected_sha256)
         return _retain(_history(source, history_root), data)
 
-    def publish(self, path: Path, content: bytes, expected_sha256: str | None, history_root: Path,
+    def publish(self, path: Path, content: bytes, expected_sha256: str | None, history_root: Path | None,
                 *, allow_nested_history=False) -> Path | None:
         target = _checked(path, document=True)
-        root = _history(target, history_root, allow_nested=allow_nested_history)
+        root = _history(target, history_root, allow_nested=allow_nested_history) if history_root is not None else None
         if not 0 < len(content) <= _LIMIT:
             raise ReportAuthoringConflict('The new report is empty or exceeds 50 MB.')
         try:
@@ -259,7 +260,7 @@ class LiveReportFiles:
             _expect(old, expected_sha256)
             if old == content:
                 return None
-            saved = _retain(root, old)
+            saved = _retain(root, old) if root is not None else None
             with _staged(target.parent, content) as stage:
                 _replace(target, stage, old, content, root)
             if self.read(target) != content:
@@ -268,7 +269,8 @@ class LiveReportFiles:
         except FileExistsError as exc:
             raise ReportAuthoringConflict('A report already exists. Refresh and choose the existing report.') from exc
         except PermissionError as exc:
-            raise ReportAuthoringConflict(_BUSY + ' Check write access to the project and history folders.') from exc
+            folders = 'the report folder' if root is None else 'the project and history folders'
+            raise ReportAuthoringConflict(_BUSY + f' Check write access to {folders}.') from exc
 
     def open_editable(self, path: Path) -> None:
         target = _checked(path, document=True)

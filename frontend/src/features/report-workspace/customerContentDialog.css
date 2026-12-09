@@ -20,12 +20,7 @@
 .customer-content-preview caption { text-align:left; font-weight:600; }
 .customer-content-preview td, .customer-content-preview th { border-bottom:1px solid #d8e0ea; padding:6px; text-align:left; }
 .customer-content-dialog footer { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:14px; }
-.customer-save-destination { display:grid; justify-items:start; gap:8px; padding-top:12px; }
-.customer-save-destination p { margin:0; }
-.customer-save-destination details { min-width:0; max-width:100%; }
-.customer-save-destination summary { cursor:pointer; color:var(--color-primary-strong); }
-.customer-save-destination details[open] > :not(summary) { margin-top:8px; }
-.customer-save-destination [role="status"] p + p { margin-top:4px; }
+.customer-content-dialog .customer-save-message { margin-top:12px; }
 
 .customer-download-feedback { display:grid; gap:6px; min-width:0; overflow-wrap:anywhere; }
 .customer-download-feedback:empty { display:none; }

@@ -1,5 +1,5 @@
 import {useEffect, useId, useRef, useState} from 'react';
-import type {CustomerDecisionField, CustomerDecisions, CustomerDestination, CustomerInspection} from '../../api/customerContent';
+import type {CustomerDecisionField, CustomerDecisions, CustomerDestination, CustomerInspection, CustomerSaveMode} from '../../api/customerContent';
 import './customerContentDialog.css';
 
 function applies(field: CustomerDecisionField, choices: CustomerDecisions) {
@@ -24,9 +24,10 @@ export function confirmedChoices(inspection: CustomerInspection, choices: Custom
   return result;
 }
 
-export function CustomerContentDialog({inspection, name, onGenerate, onCancel, destination, choosing, destinationError, onChooseFolder}: {
-  inspection: CustomerInspection; name: string; onGenerate: (decisions: CustomerDecisions) => void; onCancel: () => void;
-  destination?: CustomerDestination; choosing?: boolean; destinationError?: string; onChooseFolder?: () => void;
+export function CustomerContentDialog({inspection, name, onGenerate, onCancel, destination, checkingDestination, destinationError}: {
+  inspection: CustomerInspection; name: string;
+  onGenerate: (decisions: CustomerDecisions, mode?: CustomerSaveMode) => void; onCancel: () => void;
+  destination?: CustomerDestination; checkingDestination?: boolean; destinationError?: string;
 }) {
   const [choices, setChoices] = useState<CustomerDecisions>({...inspection.decisions});
   const update = (id: string, value: string) => setChoices(previous => ({...previous, [id]: value}));
@@ -48,9 +49,15 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
   const dialog = useRef<HTMLDivElement>(null);
   const title = useId();
   const samplesLabel = localTools ? title : title + '-samples';
-  const chooseFolderButton = <button type="button" className="ui-secondary-action" disabled={choosing} onClick={onChooseFolder}>
-    {destination ? 'Change folder…' : 'Choose save folder…'}
-  </button>;
+  const hasExistingReport = localTools && destination?.exists;
+  const unavailable = !valid || checkingDestination || (localTools && !destination);
+  const saveLabel = hasExistingReport ? 'Overwrite without backup' : 'Save';
+
+  function generateNewCopy() {
+    if (!valid) return;
+    if (localTools) onGenerate(valid, hasExistingReport ? 'overwrite' : 'save');
+    else onGenerate(valid);
+  }
   useEffect(() => {
     const previous = document.activeElement;
     dialog.current?.focus();
@@ -58,7 +65,7 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
   }, []);
   return <div className="customer-content-backdrop"><div className={localTools ? 'customer-content-dialog customer-content-dialog-tools' : 'customer-content-dialog'} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} ref={dialog}
     onKeyDown={e => {
-      if (e.key === 'Escape' && !choosing) onCancel();
+      if (e.key === 'Escape' && !checkingDestination) onCancel();
       if (e.key !== 'Tab') return;
       const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled), select, button:not(:disabled), summary'))
         .filter(item => item.matches('summary') || !item.closest('details:not([open])'));
@@ -107,23 +114,16 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
         return <table key={i}><caption>{t.label}</caption><thead><tr>{t.headers.map((h,j) => <th key={j}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((row,k) => <tr key={k}>{row.map((v,j) => <td key={j}>{v}</td>)}</tr>)}</tbody></table>;
       })}</section></details>}
-    {localTools && <section className="customer-save-destination" aria-label="Save location">
-      {destination?.exists && <div role="status">
-        <p><strong>A customer report already exists.</strong> The old copy will be kept in History.</p>
-        <p>{destination.path}</p>
-      </div>}
-      {destination ? <details>
-        <summary>Save location</summary>
-        {!destination.exists && <p>{destination.path}</p>}
-        {chooseFolderButton}
-      </details> : !choosing && chooseFolderButton}
-      {choosing && <p role="status">Checking save location…</p>}
-      {destinationError && <p role="alert">{destinationError}</p>}
-    </section>}
-    <footer><button type="button" className="ui-secondary-action" disabled={choosing} onClick={onCancel}>Cancel</button>
-      <button type="button" className="ui-primary-action" disabled={!valid || !!choosing || !!(inspection.local_save && !destination)}
-        onClick={() => valid && onGenerate(valid)}>
-        {destination?.exists ? 'Keep old copy and replace' : 'Generate Word copy'}
-      </button></footer>
+    {checkingDestination && <p className="customer-save-message" role="status">Checking customer report…</p>}
+    {destinationError && <p className="customer-save-message" role="alert">{destinationError}</p>}
+    <footer>
+      <button type="button" className="ui-secondary-action" disabled={checkingDestination} onClick={onCancel}>Cancel</button>
+      <button type="button" className={hasExistingReport ? 'ui-secondary-action' : 'ui-primary-action'}
+        disabled={unavailable} onClick={generateNewCopy}>
+        {localTools ? saveLabel : 'Generate Word copy'}
+      </button>
+      {hasExistingReport && <button type="button" className="ui-primary-action" disabled={unavailable}
+        onClick={() => valid && onGenerate(valid, 'archive')}>Keep old copy and replace</button>}
+    </footer>
   </div></div>;
 }

@@ -2,13 +2,14 @@ import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/
 import {beforeEach, expect, it, vi} from 'vitest';
 import {downloadStandaloneCustomerReport, readStandaloneCustomerReportJob, type StandaloneCustomerReportJob} from '../../api/client';
 import {discardCustomerInput, inspectUploadedCustomerSource, openSavedCustomerReport, previewCustomerDestination,
-  startInspectedCustomerReport, type CustomerInspection} from '../../api/customerContent';
+  selectLocalCustomerSource, startInspectedCustomerReport, supportsLocalCustomerSelection, type CustomerInspection} from '../../api/customerContent';
 import {CustomerReportDownload} from './CustomerReportDownload';
 
 vi.mock('../../api/client', () => ({downloadStandaloneCustomerReport:vi.fn(),readStandaloneCustomerReportJob:vi.fn()}));
 vi.mock('../../api/customerContent', () => {
   const inspect = vi.fn();
-  return {discardCustomerInput:vi.fn(), inspectUploadedCustomerSource:inspect, inspectToolsCustomerSource:inspect,
+  return {discardCustomerInput:vi.fn(), inspectUploadedCustomerSource:inspect,
+    selectLocalCustomerSource:vi.fn(), supportsLocalCustomerSelection:vi.fn(),
     startInspectedCustomerReport:vi.fn(), openSavedCustomerReport:vi.fn(), previewCustomerDestination:vi.fn()};
 });
 vi.mock('../../api/reportAuthoring', () => ({downloadReportArtifact:vi.fn(),generateCustomerReviewCopy:vi.fn()}));
@@ -17,9 +18,11 @@ const selection: CustomerInspection = {input_id:'inputA',source_sha256:'s',field
   samples:[{description:'Test PCB',part_number:'P1',decision_id:'pcb',base_material:'Copper Alloy',housing_material:'',housing_decision_id:'housing'}],
   temperatures:[],decisions:{}};
 const completed: StandaloneCustomerReportJob = {operation_id:'j1',status:'completed',stage:'done',elapsed_seconds:1,message:null,file_name:'Customer.docx'};
+const chooseLocal = () => fireEvent.click(screen.getByRole('button', {name:'Generate Customer Report'}));
 const choose = () => fireEvent.change(screen.getByLabelText('Select Internal Report'),{target:{files:[new File(['bytes'],'Report.docx')]}});
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(supportsLocalCustomerSelection).mockReturnValue(false);
   vi.mocked(inspectUploadedCustomerSource).mockResolvedValue(selection);
   vi.mocked(discardCustomerInput).mockResolvedValue(undefined);
   vi.mocked(startInspectedCustomerReport).mockResolvedValue(completed);
@@ -104,7 +107,8 @@ it('retries an unacknowledged generation with the same checked input and decisio
 });
 
 it('reviews a save collision, then opens the published copy from its path', async () => {
-  vi.mocked(inspectUploadedCustomerSource).mockResolvedValue({
+  vi.mocked(supportsLocalCustomerSelection).mockReturnValue(true);
+  vi.mocked(selectLocalCustomerSource).mockResolvedValue({
     ...selection, local_save:true,
     fields:[...selection.fields, {id:'pin',kind:'sample',label:'Pin connector'}],
     samples:[...selection.samples, {description:'Pin connector',part_number:'P2',decision_id:'pin',base_material:'Copper Alloy',housing_material:'Resin'}],
@@ -116,7 +120,7 @@ it('reviews a save collision, then opens the published copy from its path', asyn
     ...completed, saved_path: destination.path, backup_path: 'D:/Output/History/Older.docx',
   });
   render(<CustomerReportDownload tools />);
-  choose();
+  chooseLocal();
   const replace=await screen.findByRole('button',{name:'Keep old copy and replace'});
   const dialog = screen.getByRole('dialog', {name:'Sample description for customer report'});
   const rows = within(dialog).getAllByRole('checkbox');
@@ -129,7 +133,12 @@ it('reviews a save collision, then opens the published copy from its path', asyn
   expect(within(dialog).queryByText('Preview customer content')).toBeNull();
   expect(within(dialog).queryByRole('button', {name:'Omit all'})).toBeNull();
   expect(within(dialog).queryByRole('textbox')).toBeNull();
-  expect(within(dialog).getByText(/already exists/)).toBeTruthy();
+  expect(within(dialog).queryByText('Save location')).toBeNull();
+  expect(within(dialog).queryByText(destination.path)).toBeNull();
+  expect(within(dialog).getAllByRole('button').map(button => button.textContent)).toEqual([
+    'Cancel', 'Overwrite without backup', 'Keep old copy and replace',
+  ]);
+  expect(inspectUploadedCustomerSource).not.toHaveBeenCalled();
   expect(startInspectedCustomerReport).not.toHaveBeenCalled();
   fireEvent.click(rows[0]);
   fireEvent.click(replace);
@@ -137,7 +146,7 @@ it('reviews a save collision, then opens the published copy from its path', asyn
   expect(screen.getByRole('status', {name: 'Saved customer report'}).textContent).toBe(destination.path);
   expect(screen.queryByText(/Previous copy/)).toBeNull();
   expect(screen.queryByRole('button', {name: /^Open (report|folder)$/})).toBeNull();
-  expect(startInspectedCustomerReport).toHaveBeenCalledExactlyOnceWith('inputA',{pcb:'omit',pin:'keep'},destination);
+  expect(startInspectedCustomerReport).toHaveBeenCalledExactlyOnceWith('inputA',{pcb:'omit',pin:'keep'},destination,'archive');
   fireEvent.click(path);
   await waitFor(() => expect(openSavedCustomerReport).toHaveBeenCalledExactlyOnceWith('j1', 'report'));
   expect(downloadStandaloneCustomerReport).not.toHaveBeenCalled();
@@ -145,17 +154,84 @@ it('reviews a save collision, then opens the published copy from its path', asyn
 });
 
 it('still requires unresolved customer wording for an included local sample', async () => {
-  vi.mocked(inspectUploadedCustomerSource).mockResolvedValue({...selection, local_save:true, decisions:{pcb:'keep'}});
+  vi.mocked(supportsLocalCustomerSelection).mockReturnValue(true);
+  vi.mocked(selectLocalCustomerSource).mockResolvedValue({...selection, local_save:true, decisions:{pcb:'keep'}});
   const destination = {id:'d1',path:'D:/Output/Customer.docx',exists:false};
   vi.mocked(previewCustomerDestination).mockResolvedValue(destination);
   render(<CustomerReportDownload tools />);
-  choose();
-  const generate = await screen.findByRole('button', {name:'Generate Word copy'});
+  chooseLocal();
+  const generate = await screen.findByRole('button', {name:'Save'});
   expect(generate).toHaveProperty('disabled', true);
   fireEvent.change(screen.getByRole('textbox', {name:/Customer-facing material/}), {target:{value:'Ceramic'}});
   expect(generate).toHaveProperty('disabled', false);
   fireEvent.click(generate);
   await waitFor(() => expect(startInspectedCustomerReport).toHaveBeenCalledExactlyOnceWith(
-    'inputA', {pcb:'keep',housing:'Ceramic'}, destination,
+    'inputA', {pcb:'keep',housing:'Ceramic'}, destination, 'save',
   ));
+});
+
+
+it('requires a fresh choice after a direct overwrite conflict and preserves the checked rows', async () => {
+  vi.mocked(supportsLocalCustomerSelection).mockReturnValue(true);
+  vi.mocked(selectLocalCustomerSource).mockResolvedValue({...selection, local_save:true, decisions:{pcb:'keep'}});
+  const destination = {id:'d1',path:'D:/Output/Customer.docx',exists:true};
+  const refreshed = {...destination,id:'d2'};
+  vi.mocked(previewCustomerDestination).mockResolvedValueOnce(destination).mockResolvedValueOnce(refreshed);
+  vi.mocked(startInspectedCustomerReport)
+    .mockRejectedValueOnce(Object.assign(new Error('Target changed'),{status:409}))
+    .mockResolvedValueOnce({...completed,saved_path:refreshed.path});
+  render(<CustomerReportDownload tools />);
+  chooseLocal();
+  const direct = await screen.findByRole('button', {name:'Overwrite without backup'});
+  fireEvent.click(screen.getByRole('checkbox', {name:/Include Test PCB/}));
+  fireEvent.click(direct);
+  const refreshedDirect = await screen.findByRole('button', {name:'Overwrite without backup'});
+  expect((await screen.findByRole('alert')).textContent).toContain('Choose a save option again');
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  expect(startInspectedCustomerReport).toHaveBeenCalledTimes(1);
+  expect(startInspectedCustomerReport).toHaveBeenNthCalledWith(1, 'inputA', {pcb:'omit'}, destination, 'overwrite');
+  fireEvent.click(refreshedDirect);
+  await screen.findByRole('button', {name:refreshed.path});
+  expect(startInspectedCustomerReport).toHaveBeenNthCalledWith(2, 'inputA', {pcb:'omit'}, refreshed, 'overwrite');
+});
+
+it('drops the old overwrite retry when the refreshed review is cancelled', async () => {
+  vi.mocked(supportsLocalCustomerSelection).mockReturnValue(true);
+  vi.mocked(selectLocalCustomerSource).mockResolvedValue({...selection, local_save:true, decisions:{pcb:'omit'}});
+  const destination = {id:'d1',path:'D:/Output/Customer.docx',exists:true};
+  vi.mocked(previewCustomerDestination).mockResolvedValueOnce(destination)
+    .mockResolvedValueOnce({...destination,id:'d2'});
+  vi.mocked(startInspectedCustomerReport)
+    .mockRejectedValueOnce(new TypeError('Connection interrupted'))
+    .mockRejectedValueOnce(Object.assign(new Error('Target changed'),{status:409}));
+  render(<CustomerReportDownload tools />);
+  chooseLocal();
+  fireEvent.click(await screen.findByRole('button', {name:'Overwrite without backup'}));
+  fireEvent.click(await screen.findByRole('button', {name:'Retry generation request'}));
+  await screen.findByRole('button', {name:'Overwrite without backup'});
+  fireEvent.click(screen.getByRole('button', {name:'Cancel'}));
+  expect(startInspectedCustomerReport).toHaveBeenNthCalledWith(2, 'inputA', {pcb:'omit'}, destination, 'overwrite');
+  expect(screen.queryByRole('button', {name:'Retry generation request'})).toBeNull();
+  expect(screen.getByRole('button', {name:'Generate Customer Report'})).toHaveProperty('disabled', false);
+  expect(discardCustomerInput).toHaveBeenCalledExactlyOnceWith('inputA');
+});
+
+it('keeps the saved link when a repeat native selection is cancelled', async () => {
+  vi.mocked(supportsLocalCustomerSelection).mockReturnValue(true);
+  vi.mocked(selectLocalCustomerSource)
+    .mockResolvedValueOnce({...selection, local_save:true, decisions:{pcb:'omit'}})
+    .mockResolvedValueOnce(null);
+  const destination = {id:'d1',path:'D:/Output/Customer.docx',exists:false};
+  vi.mocked(previewCustomerDestination).mockResolvedValue(destination);
+  vi.mocked(startInspectedCustomerReport).mockResolvedValue({...completed,saved_path:destination.path});
+  render(<CustomerReportDownload tools />);
+  chooseLocal();
+  fireEvent.click(await screen.findByRole('button', {name:'Save'}));
+  const path = await screen.findByRole('button', {name:destination.path});
+  chooseLocal();
+  await waitFor(() => expect((path as HTMLButtonElement).disabled).toBe(false));
+  expect(path.isConnected).toBe(true);
+  expect(selectLocalCustomerSource).toHaveBeenCalledTimes(2);
+  expect(previewCustomerDestination).toHaveBeenCalledTimes(1);
+  expect(startInspectedCustomerReport).toHaveBeenCalledTimes(1);
 });
