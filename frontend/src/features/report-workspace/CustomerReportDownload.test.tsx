@@ -103,12 +103,14 @@ it('retries an unacknowledged generation with the same checked input and decisio
   expect(startInspectedCustomerReport).toHaveBeenNthCalledWith(2,'inputA',{pcb:'omit'});
 });
 
-it('reviews preselected samples and collision before saving, then opens the published copy', async () => {
+it('reviews a save collision, then opens the published copy from its path', async () => {
   vi.mocked(inspectUploadedCustomerSource).mockResolvedValue({...selection, local_save:true,
     decisions:{pcb:'keep',housing:'Ceramic'}});
   const destination={id:'d1',path:'D:/Output/Customer.docx',exists:true};
   vi.mocked(previewCustomerDestination).mockResolvedValue(destination);
-  vi.mocked(startInspectedCustomerReport).mockResolvedValue({...completed,saved_path:destination.path});
+  vi.mocked(startInspectedCustomerReport).mockResolvedValue({
+    ...completed, saved_path: destination.path, backup_path: 'D:/Output/History/Older.docx',
+  });
   render(<CustomerReportDownload tools />);
   choose();
   const replace=await screen.findByRole('button',{name:'Keep old copy and replace'});
@@ -117,10 +119,13 @@ it('reviews preselected samples and collision before saving, then opens the publ
   expect(startInspectedCustomerReport).not.toHaveBeenCalled();
   fireEvent.click(include);
   fireEvent.click(replace);
-  expect((await screen.findByRole('status',{name:'Saved customer report'})).textContent).toBe(destination.path);
+  const path = await screen.findByRole('button', {name: destination.path});
+  expect(screen.getByRole('status', {name: 'Saved customer report'}).textContent).toBe(destination.path);
+  expect(screen.queryByText(/Previous copy/)).toBeNull();
+  expect(screen.queryByRole('button', {name: /^Open (report|folder)$/})).toBeNull();
   expect(startInspectedCustomerReport).toHaveBeenCalledExactlyOnceWith('inputA',{pcb:'omit'},destination);
-  fireEvent.click(screen.getByRole('button',{name:'Open folder'}));
-  await waitFor(()=>expect(openSavedCustomerReport).toHaveBeenCalledWith('j1','folder'));
+  fireEvent.click(path);
+  await waitFor(() => expect(openSavedCustomerReport).toHaveBeenCalledExactlyOnceWith('j1', 'report'));
   expect(downloadStandaloneCustomerReport).not.toHaveBeenCalled();
   expect(screen.queryByRole('button',{name:'Review customer content…'})).toBeNull();
 });

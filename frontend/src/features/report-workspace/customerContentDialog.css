@@ -23,3 +23,18 @@
 .customer-download-feedback:empty { display:none; }
 .customer-download-result { display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap; }
 .customer-download-result p { margin:0; }
+.customer-download-path {
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary-strong);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.customer-download-path:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
