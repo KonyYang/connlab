@@ -1214,7 +1214,7 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
       "branch": "codex/customer-report-result-link-20261209",
       "resources": [],
@@ -1235,58 +1235,17 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T11:11:05.468235Z",
+        "updated_at": "2026-12-09T12:36:04.116064Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
           "stage": "revision",
           "status": "running",
-          "summary": "User requested simplifying the Tools customer report dialog to review Chapter 3 sample rows.",
+          "summary": "User requested moving the sample hint into the heading as for customer report.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
-          "subject": "91c14efb64656debb1e0fb5b01e825ac2af923e7",
-          "summary": "Keep local Tools customer-report review focused on Chapter 3 sample rows, with explicit same-name save confirmation.",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/PROJECT_CONTEXT.md",
-            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-            "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx",
-            "frontend/src/features/report-workspace/customerContentDialog.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "RED observed on the former dialog. All 28 affected frontend tests and production build passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Chrome fixture verified one visible sample table, no horizontal overflow and visible actions at 721 and 390 px. Keyboard selection, folder change, exact replacement payload and cancellation passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Exact diff compared against the user request and repo standards and passed git diff --check."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "evidence": "Implemented and self-reviewed standards and acceptance of the scoped micro revision, then ran the affected tests and browser smoke."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "91c14efb64656debb1e0fb5b01e825ac2af923e7",
-            "primary_before": "2bcaffdfa823c90717774d0902dc7e27abdeec0b",
-            "integrated_head": "41a180298a296ce74d80647ad7ab4311e7268e92",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
