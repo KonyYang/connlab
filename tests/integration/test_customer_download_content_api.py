@@ -1,6 +1,7 @@
 """Use retained test Word documents, temporary project registration and a substitute Word converter."""
 from hashlib import sha256
 from io import BytesIO
+from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_COLOR_INDEX
@@ -147,6 +148,153 @@ def test_local_save_selects_every_chapter_3_row_and_requires_reviewed_replacemen
         assert target.read_bytes() == b"edit made while Word was running"
         assert len(list((folder / "History").rglob("*.docx"))) == 1
         assert len(decryptions) == 2 * int(protected)
+
+
+@pytest.mark.parametrize("archive_previous", [None, False, True], ids=["new", "direct", "archive"])
+def test_native_customer_copy_saves_beside_selected_report_with_explicit_replacement(lab, monkeypatch, archive_previous):
+    from backend.api import routes_customer_download as route
+
+    folder = lab["root"] / "native-input"
+    folder.mkdir()
+    source = folder / "DL-2026-05-001 Report.docx"
+    original = internal_report()
+    source.write_bytes(original)
+    target = folder / "DL-2026-05-001-CR Report.docx"
+    prior = b"operator's previous customer report"
+    if archive_previous is not None:
+        target.write_bytes(prior)
+    picker_calls = []
+    monkeypatch.setattr(route, "pick_customer_report_source", lambda: picker_calls.append(True) or source, raising=False)
+    (lab["settings"].templates_dir / "E-4515 Customer Report.docx").write_bytes(b"Word boundary")
+    pending = []
+    jobs = ToolsCustomerReportJobService(
+        generator=ToolsService(customer_report_writer=WordBoundary(), office_protector=None),
+        dispatch=pending.append,
+    )
+    app.dependency_overrides[deps.get_tools_customer_report_job_service] = lambda: jobs
+    headers = {"Origin": "http://127.0.0.1", "X-ConnLab-Customer-Save": "1"}
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 49000)) as client:
+        select = TOOLS + "/select-local"
+        assert client.post(select).status_code == 403
+        assert not picker_calls
+        inspected = client.post(select, headers=headers)
+        assert inspected.status_code == 200, inspected.text
+        view = inspected.json()
+        assert view["source_sha256"] == sha256(original).hexdigest()
+        assert list(view["decisions"].values()) == ["keep"]
+        base = TOOLS + "/inputs/" + view["input_id"]
+        assert client.post(base + "/destination", headers=headers, json={"choose_folder": True}).status_code == 422
+        response = client.post(base + "/destination", headers=headers, json={})
+        assert response.status_code == 200, response.text
+        destination = response.json()
+        assert destination["exists"] == (archive_previous is not None)
+        assert destination["path"] == str(target)
+        payload = {"decisions": view["decisions"], "destination_id": destination["id"]}
+        if archive_previous is None:
+            assert client.post(base + "/generate", headers=headers, json={
+                **payload, "replace": True, "archive_previous": False,
+            }).status_code == 409
+            assert not target.exists() and not pending
+        else:
+            assert client.post(base + "/generate", headers=headers, json=payload).status_code == 409
+            payload.update(replace=True, archive_previous=archive_previous)
+            target.write_bytes(b"changed after review")
+            assert client.post(base + "/generate", headers=headers, json=payload).status_code == 409
+            assert target.read_bytes() == b"changed after review" and not pending
+            target.write_bytes(prior)
+
+        accepted = client.post(base + "/generate", headers=headers, json=payload)
+        assert accepted.status_code == 202, accepted.text
+        again = client.post(base + "/generate", headers=headers, json=payload)
+        assert again.json()["operation_id"] == accepted.json()["operation_id"]
+        assert len(pending) == 1
+        pending.pop()()
+        result = client.get(TOOLS + "/jobs/" + accepted.json()["operation_id"]).json()
+        assert result["saved_path"] == str(target)
+        assert source.read_bytes() == original
+        assert Document(target).core_properties.identifier == view["source_sha256"]
+        if archive_previous:
+            assert Path(result["backup_path"]).read_bytes() == prior
+        else:
+            assert result["backup_path"] is None
+            assert not (folder / "History").exists()
+        assert not list(folder.glob(".cl-*.tmp"))
+
+
+def test_native_selection_cancellation_and_same_source_target_are_safe(lab, monkeypatch):
+    from backend.api import routes_customer_download as route
+
+    original = internal_report()
+    source = lab["root"] / "DL-2026-05-001-CR Report.docx"
+    source.write_bytes(original)
+    selections = iter((None, source))
+    monkeypatch.setattr(route, "pick_customer_report_source", lambda: next(selections), raising=False)
+    headers = {"Origin": "http://127.0.0.1", "X-ConnLab-Customer-Save": "1"}
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 49000)) as client:
+        cancelled = client.post(TOOLS + "/select-local", headers=headers)
+        assert cancelled.status_code == 200 and cancelled.json() is None
+        refused = client.post(TOOLS + "/select-local", headers=headers)
+        assert refused.status_code == 422
+        assert source.read_bytes() == original
+    assert not list(lab["settings"].data_dir.glob("cr-out-*"))
+
+
+def test_native_destination_does_not_follow_a_replaced_source_folder(lab, monkeypatch):
+    from backend.api import routes_customer_download as route
+
+    folder = lab["root"] / "native-input"
+    folder.mkdir()
+    name = "DL-2026-05-001 Report.docx"
+    source = folder / name
+    original = internal_report()
+    source.write_bytes(original)
+    monkeypatch.setattr(route, "pick_customer_report_source", lambda: source)
+    headers = {"Origin": "http://127.0.0.1", "X-ConnLab-Customer-Save": "1"}
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 49000)) as client:
+        inspected = client.post(TOOLS + "/select-local", headers=headers)
+        assert inspected.status_code == 200, inspected.text
+        base = TOOLS + "/inputs/" + inspected.json()["input_id"]
+        moved = folder.rename(folder.with_name("renamed source folder"))
+        folder.mkdir()
+        target = folder / "DL-2026-05-001-CR Report.docx"
+        target.write_bytes(b"unrelated existing report")
+        assert client.post(base + "/destination", headers=headers, json={}).status_code == 422
+        assert target.read_bytes() == b"unrelated existing report"
+        assert (moved / name).read_bytes() == original
+
+
+def test_direct_overwrite_refuses_an_identified_internal_document_at_the_customer_name(lab, monkeypatch):
+    from backend.api import routes_customer_download as route
+
+    folder = lab["root"] / "native-input"
+    folder.mkdir()
+    source = folder / "DL-2026-05-001 Report.docx"
+    target = folder / "DL-2026-05-001-CR Report.docx"
+    original = internal_report()
+    source.write_bytes(original)
+    target.write_bytes(original)
+    monkeypatch.setattr(route, "pick_customer_report_source", lambda: source)
+    (lab["settings"].templates_dir / "E-4515 Customer Report.docx").write_bytes(b"Word boundary")
+    pending = []
+    jobs = ToolsCustomerReportJobService(
+        generator=ToolsService(customer_report_writer=WordBoundary(), office_protector=None),
+        dispatch=pending.append,
+    )
+    app.dependency_overrides[deps.get_tools_customer_report_job_service] = lambda: jobs
+    headers = {"Origin": "http://127.0.0.1", "X-ConnLab-Customer-Save": "1"}
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 49000)) as client:
+        view = client.post(TOOLS + "/select-local", headers=headers).json()
+        base = TOOLS + "/inputs/" + view["input_id"]
+        destination = client.post(base + "/destination", headers=headers, json={}).json()
+        assert destination["exists"]
+        refused = client.post(base + "/generate", headers=headers, json={
+            "decisions": view["decisions"], "destination_id": destination["id"],
+            "replace": True, "archive_previous": False,
+        })
+        assert refused.status_code == 422, refused.text
+        assert "internal report" in refused.json()["detail"].lower()
+        assert not pending
+        assert target.read_bytes() == original and source.read_bytes() == original
 
 
 class WordBoundary:

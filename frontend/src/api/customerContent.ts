@@ -23,20 +23,23 @@ export function inspectUploadedCustomerSource(file: File) {
 }
 const localHeaders = {'X-ConnLab-Customer-Save': '1'};
 
-export async function inspectToolsCustomerSource(file: File) {
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return inspectUploadedCustomerSource(file);
-  const body = new FormData();
-  body.set('file', file);
-  const reviewed = await requestJson<CustomerInspection>('/api/tools/customer-report/inspect-local', {
-    method: 'POST', body, headers: localHeaders,
+export function supportsLocalCustomerSelection() {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+}
+
+export async function selectLocalCustomerSource(): Promise<CustomerInspection | null> {
+  const reviewed = await requestJson<CustomerInspection | null>('/api/tools/customer-report/select-local', {
+    method: 'POST', headers: localHeaders,
   });
-  return {...reviewed, local_save: true};
+  return reviewed && {...reviewed, local_save: true};
 }
 
 export type CustomerDestination = {id: string; path: string; exists: boolean};
-export function previewCustomerDestination(input: string, chooseFolder: boolean) {
+export type CustomerSaveMode = 'save' | 'overwrite' | 'archive';
+
+export function previewCustomerDestination(input: string) {
   return requestJson<CustomerDestination | null>(`/api/tools/customer-report/inputs/${encodeURIComponent(input)}/destination`, {
-    method: 'POST', body: JSON.stringify({choose_folder: chooseFolder}), headers: localHeaders,
+    method: 'POST', body: JSON.stringify({choose_folder: false}), headers: localHeaders,
   });
 }
 
@@ -53,8 +56,15 @@ export function inspectProjectCustomerSource(project: string, source: WorkingCus
 export function discardCustomerInput(input: string) {
   return requestNoContent(`/api/tools/customer-report/inputs/${encodeURIComponent(input)}`, {method:'DELETE'});
 }
-export function startInspectedCustomerReport(input: string, decisions: CustomerDecisions, destination?: CustomerDestination) {
-  return requestJson<StandaloneCustomerReportJob>(`/api/tools/customer-report/inputs/${encodeURIComponent(input)}/generate`,
-    {method: 'POST', body: JSON.stringify(destination ? {decisions, destination_id: destination.id, replace: destination.exists} : {decisions}),
-      ...(destination ? {headers: localHeaders} : {})});
+export function startInspectedCustomerReport(input: string, decisions: CustomerDecisions,
+    destination?: CustomerDestination, mode?: CustomerSaveMode) {
+  const body = destination ? {
+    decisions,
+    destination_id: destination.id,
+    replace: mode === 'archive' || mode === 'overwrite',
+    ...(mode === 'overwrite' ? {archive_previous: false} : {}),
+  } : {decisions};
+  return requestJson<StandaloneCustomerReportJob>(`/api/tools/customer-report/inputs/${encodeURIComponent(input)}/generate`, {
+    method: 'POST', body: JSON.stringify(body), ...(destination ? {headers: localHeaders} : {}),
+  });
 }

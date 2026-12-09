@@ -57,6 +57,14 @@ def pick_customer_report_folder(initial_directory: Path | None) -> Path | None:
                                topmost=True, initial_directory=initial_directory)
 
 
+def pick_customer_report_source() -> Path | None:
+    try:
+        return _pick_existing_path("Select internal report", "Open", folder=False, topmost=True,
+                                   file_filter=("Word documents (*.docx)", "*.docx"))
+    except (ImportError, OSError) as exc:
+        raise OSError("Could not open the Windows internal report picker. Try again.") from exc
+
+
 def pick_encryption_source(*, folder: bool) -> Path | None:
     """Choose an Office source in front of the window that launched the picker."""
     import pywintypes

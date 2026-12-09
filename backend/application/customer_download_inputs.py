@@ -1,6 +1,7 @@
 """Issue short-lived, single-use input handles before starting a Word download job."""
 from contextlib import nullcontext
 from dataclasses import dataclass, field
+from functools import partial
 from hashlib import file_digest, sha256
 from io import BytesIO
 from pathlib import Path
@@ -36,6 +37,7 @@ class _Input:
     choices: object
     scope: str
     expires: float
+    selected_source: object | None = None
     operation: str | None = None
     destination: object | None = None
     destination_id: str | None = None
@@ -94,7 +96,7 @@ class CustomerDownloadInputs:
             finally:
                 item.lock.release()
 
-    def inspect(self, source, file_name, choices, scope, job_parent):
+    def inspect(self, source, file_name, choices, scope, job_parent, *, selected_source=None):
         self._prune()
         local = scope == LOCAL_CUSTOMER_SAVE
         options = _document_options(scope)
@@ -106,7 +108,7 @@ class CustomerDownloadInputs:
         else:
             review = self._inspect(source, **options)
         digest = review["source_sha256"]
-        item = _Input(source, job_parent, file_name, digest, choices, scope, self._clock() + 3600)
+        item = _Input(source, job_parent, file_name, digest, choices, scope, self._clock() + 3600, selected_source)
         key = uuid4().hex
         saved = choices.read(scope, digest)
         if local:
@@ -127,16 +129,21 @@ class CustomerDownloadInputs:
                 raise ValueError("This customer report is being prepared. Retry in a moment.")
         return item
 
-    def destination(self, key, directory, inspect_destination):
+    def destination(self, key, directory, inspect_destination, *, choose_folder=False):
         item = self._claim(key)
         try:
             if item.scope != LOCAL_CUSTOMER_SAVE or item.operation:
                 raise ValueError("Choose an internal report for local saving first.")
-            previous = item.destination.display_path.parent if item.destination else None
-            folder = directory(previous)
-            if folder is None:
-                return None
-            target = inspect_destination(folder, item.file_name)
+            if item.selected_source is not None:
+                if choose_folder:
+                    raise ValueError("The customer report is saved beside the selected internal report.")
+                target = item.selected_source.destination(item.file_name)
+            else:
+                previous = item.destination.display_path.parent if item.destination else None
+                folder = directory(previous)
+                if folder is None:
+                    return None
+                target = inspect_destination(folder, item.file_name)
             item.destination = target
             item.destination_id = uuid4().hex
             return {"id": item.destination_id, "path": str(target.display_path), "exists": target.fingerprint is not None}
@@ -157,7 +164,7 @@ class CustomerDownloadInputs:
             self._prepare(readable, output, decisions, expected_source_sha256=digest, **_document_options(item.scope))
 
     def generate(self, key, decisions, template, jobs, validate_source=None, *,
-                 allow_local=False, destination_id=None, replace=False):
+                 allow_local=False, destination_id=None, replace=False, archive_previous=True):
         item = self._claim(key)
         try:
             local = item.scope == LOCAL_CUSTOMER_SAVE
@@ -166,12 +173,15 @@ class CustomerDownloadInputs:
             if item.operation:
                 return jobs.read(item.operation)
             destination = item.destination if local else None
+            if not archive_previous and (item.selected_source is None or not replace
+                                         or destination is None or destination.fingerprint is None):
+                raise ReportAuthoringConflict("Confirm direct overwrite for an existing customer report.")
             if local:
                 if destination is None or item.destination_id != destination_id:
                     raise ReportAuthoringConflict("Review the customer report destination before generating.")
                 if destination.fingerprint is not None and not replace:
-                    raise ReportAuthoringConflict("Confirm keeping the existing customer report before replacing it.")
-                destination.validate()
+                    raise ReportAuthoringConflict("Confirm how to replace the existing customer report.")
+                destination.validate(archive_previous=archive_previous)
             if validate_source:
                 validate_source(item.scope, item.digest)
             root = None
@@ -186,7 +196,8 @@ class CustomerDownloadInputs:
                 job = jobs.start(root=root, source_path=prepared, template_path=template,
                                  output_path=root / "customer.docx", download_name=item.file_name,
                                  lineage_sha256=item.digest,
-                                 **({"publish": destination.publish} if destination else {}))
+                                 **({"publish": partial(destination.publish, archive_previous=archive_previous)}
+                                    if destination else {}))
             except Exception:
                 if root is not None:
                     shutil.rmtree(root, ignore_errors=True)

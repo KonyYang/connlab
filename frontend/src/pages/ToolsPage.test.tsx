@@ -15,7 +15,7 @@ vi.mock("../api/reportChapters", () => ({
 }));
 vi.mock("../api/customerContent", () => {
   const inspect = vi.fn();
-  return {inspectUploadedCustomerSource:inspect, inspectToolsCustomerSource:inspect,
+  return {inspectUploadedCustomerSource:inspect, supportsLocalCustomerSelection:() => false,
     startInspectedCustomerReport:vi.fn(), discardCustomerInput:vi.fn().mockResolvedValue(undefined)};
 });
 import { ToolsPage } from "./ToolsPage";

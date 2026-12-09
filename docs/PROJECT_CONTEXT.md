@@ -175,12 +175,14 @@ Do not use a dated snapshot as a substitute for the code.
 - Mechanical Summary opens a multiple-file picker; selecting files reveals the existing review and
   confirmation workflow below the actions. Cancelling selection preserves the current review.
   Input reset allows selecting the same sources again. Original files and output rules are unchanged.
-- Generate Customer Report verifies the selected Internal Report before starting Word. In the local
-  Tools flow the review shows Chapter 3 descriptions and part numbers in Word order, selected by
-  default. Unchecked rows are omitted from the customer copy. Save location starts in Windows
-  Downloads and can be changed through the native folder picker. A same-name report displays the
-  target path and requires explicit replacement confirmation for the reviewed version. The previous copy is recoverable under History/Customer Reports. After saving,
-  Tools shows the full path as an action that opens the new report in Word.
+- Generate Customer Report verifies the selected Internal Report before starting Word. On this
+  computer, Tools uses the Windows file picker and saves the customer copy beside the selected
+  internal document. The review shows Chapter 3 descriptions and part numbers in Word order,
+  selected by default. Unchecked rows are omitted from the customer copy. When the target already
+  exists, the operator can overwrite without a backup or keep the previous copy in
+  History/Customer Reports and replace it. Both actions require the destination to match the reviewed
+  version. After saving, Tools shows the full path as an action that opens the new report in Word.
+  Tools accessed from another computer uses the browser download.
   Standalone Tools conversion retains the authored per-sample maximum and average temperature-rise
   summary rows. It copies the original chart and its plotted values, detaching the source Excel
   workbook from that chart. For protected Tools uploads, the reviewed readable package can be

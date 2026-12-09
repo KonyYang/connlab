@@ -300,6 +300,21 @@ def _inspect_source(path, *, require_internal, select_samples, preserve_temperat
                     temperatures=review.temperatures), snapshot
 
 
+def is_internal_report(payload: bytes) -> bool:
+    """Recognize an internal report from its Word title, independently of its filename."""
+    with BytesIO(payload) as source:
+        # A protected DOCX is an OLE compound file. Other unreadable data
+        # has no recognizable report identity.
+        if not payload.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") and not is_zipfile(source):
+            return False
+        try:
+            with _read_source(source) as (package, root, _, _):
+                _check_internal_report(package, root)
+        except (OSError, RuntimeError, ValueError):
+            return False
+    return True
+
+
 def _check_internal_report(package, root):
     headers, _ = _header_parts(package)
     header_text = [_text(p).upper() for name in headers

@@ -1,3 +1,4 @@
+from pathlib import Path
 """Publish only to the reviewed project path. All files here are disposable fixtures."""
 from hashlib import sha256
 import os
@@ -84,7 +85,8 @@ def test_open_writer_allows_read_but_prevents_update_until_closed(files):
     assert path.read_bytes() == b'ConnLab'
 
 
-def test_racing_rename_preserves_unseen_word_edit(files, monkeypatch):
+@pytest.mark.parametrize("archive_previous", [False, True])
+def test_racing_rename_preserves_unseen_word_edit(files, monkeypatch, archive_previous):
     from backend.infrastructure.office.report_authoring import live_files
 
     adapter, path, history = files
@@ -102,10 +104,13 @@ def test_racing_rename_preserves_unseen_word_edit(files, monkeypatch):
 
     monkeypatch.setattr(live_files, '_swap', race)
     with pytest.raises(ReportAuthoringConflict):
-        adapter.publish(path, b'ConnLab', digest(b'old'), history)
+        adapter.publish(path, b'ConnLab', digest(b'old'), history if archive_previous else None)
     assert path.read_bytes() == b'last-second Word edit'
     assert list(path.parent.iterdir()) == [path]
-    assert {b'old', b'last-second Word edit'} <= {p.read_bytes() for p in history.glob('*.docx')}
+    if archive_previous:
+        assert {b'old', b'last-second Word edit'} <= {p.read_bytes() for p in history.glob('*.docx')}
+    else:
+        assert not history.exists()
 
 
 def test_failed_swap_after_displacing_report_restores_old_path_without_overwriting(files, monkeypatch):
@@ -178,6 +183,54 @@ def test_hardlinked_report_is_rejected(files):
     with pytest.raises(ReportAuthoringConflict):
         adapter.publish(path, b'ConnLab', digest(b'other'), history)
     assert other.read_bytes() == b'other'
+
+
+def test_customer_writer_refuses_directory_replacement_while_reading_staged_output(tmp_path, monkeypatch):
+    from backend.infrastructure.files.customer_report_destination import CustomerReportDestination
+
+    folder = tmp_path / "checked"
+    folder.mkdir()
+    destination = CustomerReportDestination.inspect(folder, "Customer.docx")
+    staged = tmp_path / "staged.docx"
+    staged.write_bytes(b"new report")
+    moved = tmp_path / "renamed"
+    read_bytes = Path.read_bytes
+
+    def read_with_folder_replacement(path):
+        if path == staged:
+            folder.rename(moved)
+            folder.mkdir()
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read_with_folder_replacement)
+    with pytest.raises(ReportAuthoringConflict, match="folder changed"):
+        destination.publish(staged)
+    assert not list(folder.iterdir()) and not list(moved.iterdir())
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory handles protect the destination against rename")
+def test_customer_writer_pins_destination_ancestors_until_publication(tmp_path, monkeypatch):
+    from backend.infrastructure.files.customer_report_destination import CustomerReportDestination
+
+    ancestor = tmp_path / "checked"
+    folder = ancestor / "nested"
+    folder.mkdir(parents=True)
+    destination = CustomerReportDestination.inspect(folder, "Customer.docx")
+    staged = tmp_path / "staged.docx"
+    staged.write_bytes(b"new report")
+    publish = LiveReportFiles.publish
+
+    def publish_after_rename_attempt(files, *args, **kwargs):
+        with pytest.raises(PermissionError):
+            folder.rename(ancestor / "renamed-child")
+        with pytest.raises(PermissionError):
+            ancestor.rename(tmp_path / "renamed-parent")
+        return publish(files, *args, **kwargs)
+
+    monkeypatch.setattr(LiveReportFiles, "publish", publish_after_rename_attempt)
+    saved, _ = destination.publish(staged)
+    assert Path(saved).read_bytes() == b"new report"
+    assert ancestor.rename(tmp_path / "movable-after-save").is_dir()
 
 
 def test_long_project_path_retains_full_business_name(files):
