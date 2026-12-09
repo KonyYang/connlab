@@ -7,6 +7,8 @@
 .customer-sample-table th, .customer-sample-table td { padding:8px; border-bottom:1px solid #d8e0ea; vertical-align:top; }
 .customer-sample-table :is(th, td):first-child { text-align:center; width:1%; }
 .customer-sample-table td:nth-child(2) { white-space:pre-wrap; }
+.customer-content-dialog-tools .customer-sample-table td:nth-child(2) { white-space:normal; }
+.customer-content-dialog-tools .customer-sample-table th:last-child { white-space:nowrap; }
 .customer-sample-table input { width:16px; height:16px; min-height:0; margin:2px; padding:0; accent-color:var(--color-primary); }
 .customer-detail-choice { display:grid; gap:5px; margin:12px 0; }
 .customer-detail-choice input, .customer-detail-choice select { box-sizing:border-box; width:100%; min-width:0; padding:8px; }
@@ -19,6 +21,11 @@
 .customer-content-dialog footer { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:14px; }
 .customer-save-destination { display:grid; justify-items:start; gap:8px; padding-top:12px; }
 .customer-save-destination p { margin:0; }
+.customer-save-destination details { min-width:0; max-width:100%; }
+.customer-save-destination summary { cursor:pointer; color:var(--color-primary-strong); }
+.customer-save-destination details[open] > :not(summary) { margin-top:8px; }
+.customer-save-destination [role="status"] p + p { margin-top:4px; }
+
 .customer-download-feedback { display:grid; gap:6px; min-width:0; overflow-wrap:anywhere; }
 .customer-download-feedback:empty { display:none; }
 .customer-download-result { display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap; }
