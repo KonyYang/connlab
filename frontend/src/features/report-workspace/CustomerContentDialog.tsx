@@ -65,11 +65,11 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
       if (e.shiftKey && (document.activeElement === items[0] || document.activeElement === dialog.current)) { e.preventDefault(); items.at(-1)?.focus(); }
       if (!e.shiftKey && document.activeElement === items.at(-1)) { e.preventDefault(); items[0]?.focus(); }
     }}>
-    <h2 id={title}>{localTools ? (samples.length ? '3. Sample description' : 'Generate customer report') : 'Customer report content'}</h2>
+    <h2 id={title}>{localTools ? (samples.length ? '3. Sample description for customer report' : 'Generate customer report') : 'Customer report content'}</h2>
     {!localTools && <p className="customer-content-source">{name}</p>}
     {samples.length > 0 && <section aria-labelledby={samplesLabel}>
       {!localTools && <h3 id={samplesLabel}>Samples in the customer report</h3>}
-      <p>{localTools ? 'Uncheck rows to omit from the customer report.' : 'Check the samples to include. Unchecked rows below will be omitted.'}</p>
+      {!localTools && <p>Check the samples to include. Unchecked rows below will be omitted.</p>}
       {!localTools && <div className="customer-sample-actions">
         <button type="button" className="report-editor-link" onClick={() => selectSamples('keep')}>Include all</button>
         <button type="button" className="report-editor-link" onClick={() => selectSamples('omit')}>Omit all</button>
