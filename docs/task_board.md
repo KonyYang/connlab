@@ -1214,11 +1214,11 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
       "branch": "codex/customer-report-result-link-20261209",
       "resources": [],
-      "integrated_head": "c7c8e44d19952fd29cdb1b1783048de6c7760763",
+      "integrated_head": "42090598967de289b0645dfffc1b37912a020b0d",
       "task": {
         "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
         "summary": "Open a newly saved customer report directly from its displayed path.",
@@ -1246,7 +1246,7 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T15:57:34.295025Z",
+        "updated_at": "2026-12-09T15:59:23.403876Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1256,7 +1256,46 @@
           "summary": "User asked to keep the right-hand archive and replace action visible.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
+          "subject": "fbf1c790f5bb1aca10b9b289c4ae21bbb186f994",
+          "summary": "Keep the right-hand local archive control visible, enabled only for a reviewed same-name customer report.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
+            "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "The new no-collision assertion failed on the previous UI. All 31 related frontend tests and production build passed on final bytes."
+            },
+            {
+              "status": "passed",
+              "evidence": "Chrome fixtures confirmed right-hand button renders disabled for a new report, enabled for a collision, and still sends archive-and-replace. Also exercised 721 and 390 px layouts."
+            },
+            {
+              "status": "passed",
+              "evidence": "Reviewed exact two-file UI/test diff and passed git diff --check."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "evidence": "Implemented, self-reviewed and validated this scoped UI visibility correction."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "fbf1c790f5bb1aca10b9b289c4ae21bbb186f994",
+            "primary_before": "2ec509d33831c4ed9bad63cd76a34e441cb1253f",
+            "integrated_head": "42090598967de289b0645dfffc1b37912a020b0d",
+            "recovered": false
+          }
+        }
       }
     }
   }
