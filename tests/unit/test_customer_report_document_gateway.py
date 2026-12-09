@@ -869,6 +869,36 @@ class _WordDocument:
         return _WordRange(self, start, end)
 
 
+def test_body_cleanup_only_reads_cells_in_tables_with_legacy_labels(monkeypatch):
+    document = Document()
+    document.add_paragraph("6. TEST RESULTS")
+    temperature = document.add_table(rows=3, cols=1)
+    temperature_rows = ["Temperature rise", "#1 Max T-Rise", "#2 Max T-Rise"]
+    for row, value in zip(temperature.rows, temperature_rows, strict=True):
+        row.cells[0].text = value
+    legacy = document.add_table(rows=5, cols=1)
+    legacy_rows = ["Legacy labels", "12#", "mfg* part", "#3 Max T-Rise", "P12# raw"]
+    for row, value in zip(legacy.rows, legacy_rows, strict=True):
+        row.cells[0].text = value
+    document.add_paragraph("8. REVISION RECORD")
+
+    checked_tables = set()
+    original_cells = _WordTable.Cells.fget
+
+    def observe_cells(table):
+        checked_tables.add(table.table.cell(0, 0).text)
+        return original_cells(table)
+
+    monkeypatch.setattr(_WordTable, "Cells", property(observe_cells))
+    gateway_module._sanitize_customer_body(_WordDocument(document))
+
+    assert [row.cells[0].text for row in temperature.rows] == temperature_rows
+    assert [row.cells[0].text for row in legacy.rows] == [
+        "Legacy labels", "12", "MFG part", "#3 Max T-Rise", "P12# raw",
+    ]
+    assert checked_tables == {"Legacy labels"}
+
+
 def test_heading_index_performs_one_lookup_per_heading_and_reuses_matches() -> None:
     class _ParagraphRange:
         def __init__(self, text: str, start: int, end: int) -> None:

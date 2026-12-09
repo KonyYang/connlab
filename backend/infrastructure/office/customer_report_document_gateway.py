@@ -70,6 +70,8 @@ _CUSTOMER_HEADINGS = (
 _SOURCE_HEADINGS = (*_CUSTOMER_HEADINGS[:-1], "EQUIPMENTS", "REVISION RECORD")
 _HEADING_ALIASES = {"EQUIPMENTS": ("EQUIPMENT",), "TEST DESCRIPTION": ("TEST SEQUENCES",)}
 _REVIEW_TITLE = "Draft review required before use"
+_LEGACY_SAMPLE_NUMBER = re.compile(r"\d+#")
+_LEGACY_MANUFACTURER_MARKER = re.compile(r"\bMFG\*", re.IGNORECASE)
 
 
 def _heading_label(text: str, number: int) -> str:
@@ -1038,22 +1040,24 @@ def _sanitize_customer_body(document, *, reviewed_samples=False) -> None:
         if _sanitize_sample_table(table, reviewed_samples=reviewed_samples):
             sanitized_ranges.append(table.Range.Duplicate)
 
-    for index in range(1, int(document.Tables.Count) + 1):
-        table = document.Tables(index)
-        table_text = _clean_text(table.Range.Text)
-        if any(int(span.Start) == int(table.Range.Start) for span in sanitized_ranges):
+    tables = document.Tables
+    for index in range(1, int(tables.Count) + 1):
+        table_range = tables(index).Range
+        table_text = str(table_range.Text)
+        # A leading # in a visible result label does not require a cell scan.
+        if not (_LEGACY_SAMPLE_NUMBER.search(table_text) or _LEGACY_MANUFACTURER_MARKER.search(table_text)):
             continue
-        if "#" not in table_text and "MFG*" not in table_text.upper():
+        table_start = int(table_range.Start)
+        if any(int(span.Start) == table_start for span in sanitized_ranges):
             continue
-        for cell_index in range(1, int(table.Range.Cells.Count) + 1):
-            cell = table.Range.Cells(cell_index)
-            value = _clean_text(cell.Range.Text)
-            updated = value
-            if re.fullmatch(r"\d+#", value):
-                updated = value[:-1]
-            updated = re.sub(r"\bMFG\*", "MFG", updated, flags=re.IGNORECASE)
+        cells = table_range.Cells
+        for cell_index in range(1, int(cells.Count) + 1):
+            cell_range = cells(cell_index).Range
+            value = _clean_text(cell_range.Text)
+            updated = value[:-1] if _LEGACY_SAMPLE_NUMBER.fullmatch(value) else value
+            updated = _LEGACY_MANUFACTURER_MARKER.sub("MFG", updated)
             if updated != value:
-                cell.Range.Text = updated
+                cell_range.Text = updated
 
 
 def _internal_disclosure_spans(text: str) -> list[tuple[int, int]]:
