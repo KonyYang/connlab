@@ -1202,7 +1202,37 @@
       "closed_at": "2026-12-08T14:03:43.596434Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_TOOLS_CUSTOMER_REPORT_SINGLE_DECRYPT_20261209": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-single-decrypt-20261209\\connlab",
+      "branch": "codex/customer-report-single-decrypt-20261209",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_TOOLS_CUSTOMER_REPORT_SINGLE_DECRYPT_20261209",
+        "summary": "Reuse a bounded, short-lived protected report snapshot during Tools customer conversion.",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Tools upload inspection and preparation reuse for one confirmed input, with original lineage, existing publishing controls and evidence of file and runtime equivalence.",
+        "scope_paths": [
+          "backend/api/dependencies.py",
+          "backend/application/customer_download_inputs.py",
+          "backend/infrastructure/office/customer_content_review.py",
+          "docs/PROJECT_CONTEXT.md",
+          "tests/integration/test_customer_download_content_api.py",
+          "tests/unit/test_customer_download_inputs.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "f4581a4cd433aef654ad38e905e6e6e759250aba",
+        "started_at": "2026-12-09T09:04:00.241350Z",
+        "updated_at": "2026-12-09T09:04:00.241350Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
