@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {beforeEach, expect, it, vi} from 'vitest';
 import {downloadStandaloneCustomerReport, readStandaloneCustomerReportJob, type StandaloneCustomerReportJob} from '../../api/client';
 import {discardCustomerInput, inspectUploadedCustomerSource, openSavedCustomerReport, previewCustomerDestination,
@@ -104,8 +104,12 @@ it('retries an unacknowledged generation with the same checked input and decisio
 });
 
 it('reviews a save collision, then opens the published copy from its path', async () => {
-  vi.mocked(inspectUploadedCustomerSource).mockResolvedValue({...selection, local_save:true,
-    decisions:{pcb:'keep',housing:'Ceramic'}});
+  vi.mocked(inspectUploadedCustomerSource).mockResolvedValue({
+    ...selection, local_save:true,
+    fields:[...selection.fields, {id:'pin',kind:'sample',label:'Pin connector'}],
+    samples:[...selection.samples, {description:'Pin connector',part_number:'P2',decision_id:'pin',base_material:'Copper Alloy',housing_material:'Resin'}],
+    decisions:{pcb:'keep',pin:'keep',housing:'Ceramic'},
+  });
   const destination={id:'d1',path:'D:/Output/Customer.docx',exists:true};
   vi.mocked(previewCustomerDestination).mockResolvedValue(destination);
   vi.mocked(startInspectedCustomerReport).mockResolvedValue({
@@ -114,18 +118,44 @@ it('reviews a save collision, then opens the published copy from its path', asyn
   render(<CustomerReportDownload tools />);
   choose();
   const replace=await screen.findByRole('button',{name:'Keep old copy and replace'});
-  const include=screen.getByRole('checkbox',{name:/Include Test PCB/});
-  expect(include).toHaveProperty('checked',true);
+  const dialog = screen.getByRole('dialog', {name:'3. Sample description'});
+  const rows = within(dialog).getAllByRole('checkbox');
+  expect(rows[0].getAttribute('aria-label')).toContain('Test PCB');
+  expect(rows[1].getAttribute('aria-label')).toContain('Pin connector');
+  expect(rows.every(row => (row as HTMLInputElement).checked)).toBe(true);
+  expect(within(dialog).getByRole('cell', {name:'P1'})).toBeTruthy();
+  expect(within(dialog).getByRole('cell', {name:'P2'})).toBeTruthy();
+  expect(within(dialog).queryByText('Report.docx')).toBeNull();
+  expect(within(dialog).queryByText('Preview customer content')).toBeNull();
+  expect(within(dialog).queryByRole('button', {name:'Omit all'})).toBeNull();
+  expect(within(dialog).queryByRole('textbox')).toBeNull();
+  expect(within(dialog).getByText(/already exists/)).toBeTruthy();
   expect(startInspectedCustomerReport).not.toHaveBeenCalled();
-  fireEvent.click(include);
+  fireEvent.click(rows[0]);
   fireEvent.click(replace);
   const path = await screen.findByRole('button', {name: destination.path});
   expect(screen.getByRole('status', {name: 'Saved customer report'}).textContent).toBe(destination.path);
   expect(screen.queryByText(/Previous copy/)).toBeNull();
   expect(screen.queryByRole('button', {name: /^Open (report|folder)$/})).toBeNull();
-  expect(startInspectedCustomerReport).toHaveBeenCalledExactlyOnceWith('inputA',{pcb:'omit'},destination);
+  expect(startInspectedCustomerReport).toHaveBeenCalledExactlyOnceWith('inputA',{pcb:'omit',pin:'keep'},destination);
   fireEvent.click(path);
   await waitFor(() => expect(openSavedCustomerReport).toHaveBeenCalledExactlyOnceWith('j1', 'report'));
   expect(downloadStandaloneCustomerReport).not.toHaveBeenCalled();
   expect(screen.queryByRole('button',{name:'Review customer content…'})).toBeNull();
+});
+
+it('still requires unresolved customer wording for an included local sample', async () => {
+  vi.mocked(inspectUploadedCustomerSource).mockResolvedValue({...selection, local_save:true, decisions:{pcb:'keep'}});
+  const destination = {id:'d1',path:'D:/Output/Customer.docx',exists:false};
+  vi.mocked(previewCustomerDestination).mockResolvedValue(destination);
+  render(<CustomerReportDownload tools />);
+  choose();
+  const generate = await screen.findByRole('button', {name:'Generate Word copy'});
+  expect(generate).toHaveProperty('disabled', true);
+  fireEvent.change(screen.getByRole('textbox', {name:/Customer-facing material/}), {target:{value:'Ceramic'}});
+  expect(generate).toHaveProperty('disabled', false);
+  fireEvent.click(generate);
+  await waitFor(() => expect(startInspectedCustomerReport).toHaveBeenCalledExactlyOnceWith(
+    'inputA', {pcb:'keep',housing:'Ceramic'}, destination,
+  ));
 });
