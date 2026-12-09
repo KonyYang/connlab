@@ -1196,11 +1196,11 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-conversion-20261208\\connlab",
       "branch": "codex/customer-report-conversion-20261208",
       "resources": [],
-      "integrated_head": "723dafc40e631c8c1d166ceff18406c8f03548d0",
+      "integrated_head": "384db1870fa9272f853e85e8f122fc619550fb06",
       "task": {
         "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
         "summary": "Verify Internal Reports before Tools conversion, simplify sample review, and deliver checked customer copies",
@@ -1229,7 +1229,7 @@
         "risk_reasons": [],
         "activation_head": "a376d222c8353f8f813972a1aa0f6b528f14eac2",
         "started_at": "2026-12-08T15:30:59.482820Z",
-        "updated_at": "2026-12-08T23:58:17.454482Z",
+        "updated_at": "2026-12-09T00:02:29.560799Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1239,7 +1239,69 @@
           "summary": "User approved full Chapter 3 selection and recoverable local customer-copy publication.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
+          "subject": "b5a7dbdefa6b20fb2609505f215b34d082d53ad3",
+          "summary": "Select Chapter 3 samples before generation and safely replace a local customer report with a recoverable old copy.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_customer_download.py",
+            "backend/api/routes_tools.py",
+            "backend/application/customer_download_inputs.py",
+            "backend/application/tools_customer_report_job_service.py",
+            "backend/infrastructure/files/customer_report_destination.py",
+            "backend/infrastructure/files/windows_project_folder_dialog.py",
+            "backend/infrastructure/office/customer_content_review.py",
+            "backend/infrastructure/office/report_authoring/live_files.py",
+            "docs/PROJECT_CONTEXT.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/api/customerContent.ts",
+            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
+            "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx",
+            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+            "frontend/src/features/report-workspace/customerContentDialog.css",
+            "frontend/src/pages/ToolsPage.test.tsx",
+            "tests/integration/test_customer_download_content_api.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "84 targeted Python tests including real installed Word and destination concurrency and backup"
+            },
+            {
+              "status": "passed",
+              "evidence": "286 frontend tests followed by the production build"
+            },
+            {
+              "status": "passed",
+              "evidence": "Chrome and installed Word on an isolated exact Rev.A input verified default selections, unchecked sample omission in output, cancel, byte-identical backup, saved path and both open requests using instrumented desktop adapters"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "evidence": "TDD for full Chapter 3 selection, native authorization, collision confirmation and open actions."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Focused sequential self-review of the exact diff and recoverable file publication."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Targeted regression tests and isolated Word and Chrome validation."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b5a7dbdefa6b20fb2609505f215b34d082d53ad3",
+            "primary_before": "3071ec1a4801aed280aa1a4af4c5a0efab83272a",
+            "integrated_head": "384db1870fa9272f853e85e8f122fc619550fb06",
+            "recovered": false
+          }
+        }
       }
     }
   }
