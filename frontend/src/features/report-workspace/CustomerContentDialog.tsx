@@ -65,7 +65,7 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
       if (e.shiftKey && (document.activeElement === items[0] || document.activeElement === dialog.current)) { e.preventDefault(); items.at(-1)?.focus(); }
       if (!e.shiftKey && document.activeElement === items.at(-1)) { e.preventDefault(); items[0]?.focus(); }
     }}>
-    <h2 id={title}>{localTools ? (samples.length ? '3. Sample description for customer report' : 'Generate customer report') : 'Customer report content'}</h2>
+    <h2 id={title}>{localTools ? (samples.length ? 'Sample description for customer report' : 'Generate customer report') : 'Customer report content'}</h2>
     {!localTools && <p className="customer-content-source">{name}</p>}
     {samples.length > 0 && <section aria-labelledby={samplesLabel}>
       {!localTools && <h3 id={samplesLabel}>Samples in the customer report</h3>}
