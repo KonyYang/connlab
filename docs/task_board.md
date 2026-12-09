@@ -1217,6 +1217,7 @@
           "backend/infrastructure/office/customer_content_charts.py",
           "backend/infrastructure/office/customer_content_review.py",
           "backend/infrastructure/office/customer_content_temperature.py",
+          "backend/infrastructure/office/customer_report_document_gateway.py",
           "backend/infrastructure/office/report_authoring/live_files.py",
           "docs/PROJECT_CONTEXT.md",
           "frontend/src/api/client.ts",
@@ -1228,12 +1229,13 @@
           "frontend/src/pages/ToolsPage.test.tsx",
           "tests/integration/test_customer_download_content_api.py",
           "tests/unit/test_customer_content_review.py",
-          "tests/unit/test_customer_download_inputs.py"
+          "tests/unit/test_customer_download_inputs.py",
+          "tests/unit/test_customer_report_document_gateway.py"
         ],
         "risk_reasons": [],
         "activation_head": "a376d222c8353f8f813972a1aa0f6b528f14eac2",
         "started_at": "2026-12-08T15:30:59.482820Z",
-        "updated_at": "2026-12-09T03:31:19.561792Z",
+        "updated_at": "2026-12-09T03:34:24.156042Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
