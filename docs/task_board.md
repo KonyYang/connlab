@@ -1214,7 +1214,7 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
       "branch": "codex/customer-report-result-link-20261209",
       "resources": [],
@@ -1250,59 +1250,17 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T23:13:24.187222Z",
+        "updated_at": "2026-12-09T23:47:44.745736Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
           "stage": "revision",
           "status": "running",
-          "summary": "User confirmed the distinct Convert to customer report label and local integration.",
+          "summary": "User explicitly approved combining sample review and save confirmation, and requested local integration and verification.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
-          "subject": "7cee7131d0bbd4034c4c9e3988b3755297925b8a",
-          "summary": "Use Convert to customer report in the project workbench and retain Generate Customer Report in Tools.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/infrastructure/office/customer_report_document_gateway.py",
-            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
-            "frontend/src/features/report-workspace/ReportCustomerCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "116 frontend regression tests passed, including both actual entry-point labels and the project review hint. TypeScript/Vite production build passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "21 relevant Word conversion tests passed after validating the final neutral guidance wording."
-            },
-            {
-              "status": "passed",
-              "evidence": "Exact patch confirmed to alter only the visible labels, guidance and their assertions. git diff --check passed."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "evidence": "Resumed the approved micro revision, self-reviewed the five-path subject and ran targeted regression checks."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "7cee7131d0bbd4034c4c9e3988b3755297925b8a",
-            "primary_before": "93606bbff8847f9e043855a34043ed30dd67b44d",
-            "integrated_head": "c487ae7a3d7d5c9141b6bd9e5dba39c86c9ca9b1",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
