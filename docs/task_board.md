@@ -1196,7 +1196,7 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-conversion-20261208\\connlab",
       "branch": "codex/customer-report-conversion-20261208",
       "resources": [],
@@ -1233,69 +1233,17 @@
         "risk_reasons": [],
         "activation_head": "a376d222c8353f8f813972a1aa0f6b528f14eac2",
         "started_at": "2026-12-08T15:30:59.482820Z",
-        "updated_at": "2026-12-09T00:22:03.220638Z",
+        "updated_at": "2026-12-09T03:31:19.561792Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
           "stage": "revision",
           "status": "running",
-          "summary": "Keep the visible sample temperature maxima and average and reuse the original curves in Tools conversion.",
+          "summary": "Update only changed Word page settings and benchmark body cleanup and field refresh separately.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
-          "subject": "8f385c46958422069e921eedab888c6ea9ed6696",
-          "summary": "Preserve the authored sample temperature maxima, average and original plotted curves in Tools customer copies.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/customer_download_inputs.py",
-            "backend/infrastructure/office/customer_content_charts.py",
-            "backend/infrastructure/office/customer_content_review.py",
-            "backend/infrastructure/office/customer_content_temperature.py",
-            "docs/PROJECT_CONTEXT.md",
-            "tests/unit/test_customer_content_review.py",
-            "tests/unit/test_customer_download_inputs.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "The new regression failed on the old table projection and passed with original rows and two chart series preserved. Final related suite 120 passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Exact Rev.A isolated source and existing E-4515 template produced a native Word customer copy with five source summary rows and both original series and X/Y values; chart workbook detached; all three charts retained. Single Word runs measured 35.86 and 24.86 seconds."
-            },
-            {
-              "status": "passed",
-              "evidence": "Exact diff whitespace and scope checked."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "evidence": "Implemented Tools policy with original curve cache and existing report disclosure boundaries."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Performed sequential standards and requested-behavior review of exact diff."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "120 targeted tests and real Word input/output comparison."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "8f385c46958422069e921eedab888c6ea9ed6696",
-            "primary_before": "e638679017315d494ea918814a969bdb35b3665b",
-            "integrated_head": "fbc125f5b578ccb9f05ab19c9b3fc1502f141aa2",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
