@@ -1214,11 +1214,11 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
       "branch": "codex/customer-report-result-link-20261209",
       "resources": [],
-      "integrated_head": "b1a1365fc08218ef6eea34aa88c4aa5526a735f0",
+      "integrated_head": "e088845e395f78d2b06ddfe8da80eb050dff3e4e",
       "task": {
         "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
         "summary": "Open a newly saved customer report directly from its displayed path.",
@@ -1235,7 +1235,7 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T14:30:06.593764Z",
+        "updated_at": "2026-12-09T14:31:52.031296Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1245,7 +1245,39 @@
           "summary": "User requested removing the chapter prefix and reducing the Tools sample heading font size.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
+          "subject": "8cc77b535cc698f2a083991eac950b521d885686",
+          "summary": "Remove the chapter prefix and reduce the Tools sample selection heading to 18 px.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
+            "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx",
+            "frontend/src/features/report-workspace/customerContentDialog.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "All 9 affected Vitest tests and production build passed. Chrome fixture showed the exact 18 px title on one line at 721 px and two at 390 px without clipping. git diff --check passed."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "evidence": "Implemented, reviewed and validated the scoped title and style revision."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "8cc77b535cc698f2a083991eac950b521d885686",
+            "primary_before": "6bd0086a1a7c9e305211dd86fad1b81d69994ff3",
+            "integrated_head": "e088845e395f78d2b06ddfe8da80eb050dff3e4e",
+            "recovered": false
+          }
+        }
       }
     }
   }
