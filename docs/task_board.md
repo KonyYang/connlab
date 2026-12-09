@@ -1211,7 +1211,35 @@
       "closed_at": "2026-12-09T05:02:49.418668Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
+      "branch": "codex/customer-report-result-link-20261209",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
+        "summary": "Open a newly saved customer report directly from its displayed path.",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Simplify Tools local customer-report success feedback and verify the existing Word open action.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+          "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx",
+          "frontend/src/features/report-workspace/customerContentDialog.css",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
+        "started_at": "2026-12-09T10:04:21.451951Z",
+        "updated_at": "2026-12-09T10:04:21.451951Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
