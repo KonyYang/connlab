@@ -13,6 +13,14 @@ from backend.domain.report_authoring import ReportAuthoringConflict
 LOCAL_CUSTOMER_SAVE = "tools-save"
 
 
+def _document_options(scope):
+    if scope == LOCAL_CUSTOMER_SAVE:
+        return {"preserve_temperature_results": True, "select_samples": True}
+    if scope == "tools":
+        return {"preserve_temperature_results": True}
+    return {}
+
+
 @dataclass
 class _Input:
     source: BinaryIO
@@ -52,7 +60,7 @@ class CustomerDownloadInputs:
     def inspect(self, source, file_name, choices, scope, job_parent):
         self._prune()
         local = scope == LOCAL_CUSTOMER_SAVE
-        review = self._inspect(source, **({"select_samples": True} if local else {}))
+        review = self._inspect(source, **_document_options(scope))
         digest = review["source_sha256"]
         item = _Input(source, job_parent, file_name, digest, choices, scope, self._clock() + 3600)
         key = uuid4().hex
@@ -112,7 +120,7 @@ class CustomerDownloadInputs:
             try:
                 prepared = root / "prepared.docx"
                 self._prepare(item.source, prepared, decisions, expected_source_sha256=item.digest,
-                              **({"select_samples": True} if local else {}))
+                              **_document_options(item.scope))
                 item.choices.remember(item.scope, item.digest, decisions)
                 job = jobs.start(root=root, source_path=prepared, template_path=template,
                                  output_path=root / "customer.docx", download_name=item.file_name,

@@ -143,6 +143,54 @@ def test_prepared_temperature_chart_contains_only_measured_maxima_and_preserves_
             book.close()
 
 
+def test_tools_copies_approved_temperature_summary_and_original_curves(tmp_path):
+    from backend.infrastructure.office.report_authoring.temperature_chart import C, R
+
+    source, target = tmp_path / "internal.docx", tmp_path / "public.docx"
+    doc = Document()
+    doc.add_paragraph("6. TEST RESULTS")
+    doc.add_paragraph("Table 1: Temperature rise (°C)")
+    header = ["Applied current / A", "350", "450"]
+    summary = [
+        ["#1 Max T-Rise", "12", "21"],
+        ["#2 Max T-Rise", "14", "23"],
+        ["#3Max T-Rise", "15", "25"],
+        ["Max T-Rise", "15", "25"],
+        ["Avg of Max T-Rise on each sample", "13.7", "23"],
+    ]
+    add_table(doc, [header, ["#1 - T1", "10", "18"], *summary])
+    chart = f'<c:chartSpace xmlns:c="{C}" xmlns:r="{R}"><c:chart><c:plotArea><c:scatterChart>'
+    for name, value in [("Maximum", 25), ("Average", 23)]:
+        chart += (
+            f'<c:ser><c:tx><c:v>{name}</c:v></c:tx><c:yVal><c:numRef>'
+            f'<c:f>Sheet1!B2</c:f><c:numCache><c:ptCount val="1"/>'
+            f'<c:pt idx="0"><c:v>{value}</c:v></c:pt></c:numCache></c:numRef></c:yVal></c:ser>'
+        )
+    chart += '</c:scatterChart></c:plotArea></c:chart><c:externalData r:id="rId1"/></c:chartSpace>'
+    chart_path = "word/charts/original.xml"
+    part = Part(PackURI("/" + chart_path), "application/vnd.openxmlformats-officedocument.drawingml.chart+xml",
+                chart.encode())
+    workbook = Part(PackURI("/word/embeddings/internal.xlsx"),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", b"raw-data")
+    part.relate_to(workbook, R + "/package")
+    drawing, element = OxmlElement("w:drawing"), OxmlElement("c:chart")
+    element.set(qn("r:id"), doc.part.relate_to(part, R + "/chart"))
+    drawing.append(element)
+    doc.add_paragraph().add_run()._r.append(drawing)
+    doc.save(source)
+
+    prepare_document(source, target, {}, preserve_temperature_results=True)
+    table = Document(target).tables[0]
+    assert [[cell.text for cell in row.cells] for row in table.rows] == [header, *summary]
+    with ZipFile(target) as package:
+        updated = etree.fromstring(package.read(chart_path))
+        assert updated.find(f".//{{{C}}}scatterChart") is not None
+        assert [node.text for node in updated.findall(f".//{{{C}}}tx/{{{C}}}v")] == ["Maximum", "Average"]
+        assert [node.text for node in updated.findall(f".//{{{C}}}yVal/{{{C}}}numLit/{{{C}}}pt/{{{C}}}v")] == ["25", "23"]
+        assert "word/embeddings/internal.xlsx" not in package.namelist()
+        assert not any("customer-max-" in name for name in package.namelist())
+
+
 def test_vertical_temperature_table_keeps_measured_maximum_and_its_condition(tmp_path):
     source = tmp_path / "measurements.docx"
     doc = Document()

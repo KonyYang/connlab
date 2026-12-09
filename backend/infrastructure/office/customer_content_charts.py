@@ -1,4 +1,4 @@
-"""Replace linked or embedded T-rise charts with the reviewed measured maxima only."""
+"""Reuse authored temperature curves or project internal measurements into customer charts."""
 import posixpath
 import re
 from io import BytesIO
@@ -10,6 +10,7 @@ from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference
 from openpyxl.chart.data_source import AxDataSource, NumData, NumVal, StrData, StrRef, StrVal
 
+from backend.infrastructure.office.report_authoring.linked_region import freeze_chart
 from backend.infrastructure.office.report_authoring.temperature_chart import C, CT, P, R, _bytes, _xml
 from backend.infrastructure.office.temperature_workbook_gateway import _chart, _series
 
@@ -101,7 +102,23 @@ def _measured_chart(summary):
     return _bytes(chart_xml), buffer.getvalue()
 
 
-def customer_chart_parts(package, charts):
+def _retain_original_curve(package, part, relations, data_links):
+    chart = _xml(package.read(part))
+    if not data_links and chart.find(f".//{{{C}}}externalData") is None:
+        return {}
+    try:
+        freeze_chart(chart)
+        if chart.find(f".//{{{C}}}f") is not None:
+            raise ValueError("The chart still references workbook data.")
+    except ValueError as exc:
+        raise ValueError("The original temperature curve has incomplete cached data. "
+                         "In Word, replace it with a picture of the original chart and retry.") from exc
+    for rel in data_links:
+        relations.remove(rel)
+    return {part: _bytes(chart), _relationships(part): _bytes(relations)}
+
+
+def customer_chart_parts(package, charts, *, original_curves=()):
     if not charts:
         return {}, set()
     main = "word/document.xml"
@@ -114,10 +131,14 @@ def customer_chart_parts(package, charts):
         if not part or part not in package.namelist() or rel.get("Type") != R + "/chart":
             raise ValueError("The temperature chart link is unavailable. Check its chart in the internal report.")
         chart_rels = _relationships(part)
-        if chart_rels in package.namelist():
-            for old in _xml(package.read(chart_rels)):
-                if old.get("Type") in {R + "/package", R + "/oleObject"} and (target := _target(part, old)):
-                    private_workbooks.add(target)
+        relationships = (_xml(package.read(chart_rels)) if chart_rels in package.namelist()
+                         else etree.Element(f"{{{P}}}Relationships", nsmap={None: P}))
+        data_links = [rel for rel in relationships
+                      if rel.get("Type") in {R + "/package", R + "/oleObject", R + "/externalLinkPath"}]
+        private_workbooks.update(target for rel in data_links if (target := _target(part, rel)))
+        if rid in original_curves:
+            updates.update(_retain_original_curve(package, part, relationships, data_links))
+            continue
         workbook = f"word/embeddings/customer-max-{len(updates)}.xlsx"
         while workbook in package.namelist() or workbook in updates:
             workbook = workbook.removesuffix(".xlsx") + "-1.xlsx"
@@ -128,6 +149,8 @@ def customer_chart_parts(package, charts):
         updates[chart_rels] = _bytes(relationships)
         etree.SubElement(types, f"{{{CT}}}Override", PartName="/" + workbook,
                          ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    if not updates:
+        return {}, set()
     reachable = _reachable(package, updates)
     if reachable & private_workbooks:
         raise ValueError("A temperature chart shares its internal workbook with another object. Separate it in the internal report.")
