@@ -122,8 +122,9 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
         disabled={unavailable} onClick={generateNewCopy}>
         {localTools ? saveLabel : 'Generate Word copy'}
       </button>
-      {hasExistingReport && <button type="button" className="ui-primary-action" disabled={unavailable}
-        onClick={() => valid && onGenerate(valid, 'archive')}>Keep old copy and replace</button>}
+      {localTools && <button type="button" className="ui-primary-action" disabled={unavailable || !hasExistingReport}
+        title={destination && !hasExistingReport ? 'No existing customer report in the source folder.' : undefined}
+        onClick={() => hasExistingReport && valid && onGenerate(valid, 'archive')}>Keep old copy and replace</button>}
     </footer>
   </div></div>;
 }
