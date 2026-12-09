@@ -1226,15 +1226,16 @@
         "route": "sol_direct",
         "scope": "Simplify Tools local customer-report success feedback and verify the existing Word open action.",
         "scope_paths": [
-          "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+          "docs/PROJECT_CONTEXT.md",
+          "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
           "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx",
-          "frontend/src/features/report-workspace/customerContentDialog.css",
-          "docs/PROJECT_CONTEXT.md"
+          "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+          "frontend/src/features/report-workspace/customerContentDialog.css"
         ],
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T11:06:57.754266Z",
+        "updated_at": "2026-12-09T11:07:11.436168Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
