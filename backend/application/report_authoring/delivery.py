@@ -46,16 +46,38 @@ class ReportDelivery:
             logger.info('Customer destination unavailable for %s', state.project_id, exc_info=True)
         return None
 
+    def _customer_snapshot(self, state):
+        relative_path = (state.live or {}).get('relative_path')
+        if not relative_path:
+            raise ReportAuthoringConflict('Connect the current project report before generating a customer report.')
+        return self.workspace.live_snapshot(state.project_id, relative_path)
+
+    @staticmethod
+    def _customer_destination(snapshot):
+        target = snapshot['items'][1]
+        return {
+            'file_name': Path(target['target']).name,
+            'existing_sha256': target['old_sha256'],
+            'token': digest({'authority': snapshot['authority_sha256'], 'target': target}),
+        }
+
+    def customer_destination(self, state):
+        return self._customer_destination(self._customer_snapshot(state))
+
+    def check_customer_destination(self, state, request):
+        self.authoring.live.require_write(state)
+        snapshot = self._customer_snapshot(state)
+        selected = self._customer_destination(snapshot)
+        if (request.get('replace_customer_sha256') != selected['existing_sha256']
+                or (request.get('select_samples') and request.get('customer_destination_token') != selected['token'])):
+            raise ReportAuthoringConflict('The customer file changed or already exists. Review the destination and confirm again.')
+        return snapshot
+
     def retain_customer(self, state, record, content, request):
         service = self.authoring
-        if not state.live.get('relative_path'):
-            raise ReportAuthoringConflict('Connect the current project report before generating a customer report.')
-        service.live.require_write(state)
-        snapshot = self.workspace.live_snapshot(state.project_id, state.live['relative_path'])
+        snapshot = self.check_customer_destination(state, request)
         target = snapshot['items'][1]
         path = Path(target['target'])
-        if request.get('replace_customer_sha256') != target['old_sha256']:
-            raise ReportAuthoringConflict('The customer file changed or already exists. Refresh and confirm replacement.')
         record = {**record, 'artifact': {**record['artifact'], 'file_name': path.name},
                   'issues': ['Review customer content and pages before delivery.']}
         updated = replace(state, customer_outputs=(*state.customer_outputs, record))
@@ -64,6 +86,8 @@ class ReportDelivery:
             service.live.require_write(state)
             self.workspace.revalidate(state.project_id, snapshot)
             service.live.ensure_current(state)
+            if request.get('select_samples'):
+                self.check_customer_destination(state, request)
             service.live.files.publish(path, content, target['old_sha256'], Path(target['history_root']))
             service.live.ensure_current(state)
 

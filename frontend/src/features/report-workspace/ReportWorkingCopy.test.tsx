@@ -467,18 +467,24 @@ it('resumes confirmed sample readings across groups, sheets and stages without i
   expect(within(groupB).getByRole('cell', {name:'0.01 mΩ'})).toBeTruthy();
 });
 
-it('generates the project customer report and opens review without a second download', async () => {
-  vi.mocked(inspectProjectCustomerSource).mockResolvedValue({source_sha256:'w'.repeat(64),decisions:{},fields:[],samples:[],temperatures:[]});
+it('asks for content and save confirmation before generating the first project customer report', async () => {
+  const token = 'd'.repeat(64);
+  vi.mocked(inspectProjectCustomerSource).mockResolvedValue({
+    source_sha256:'w'.repeat(64),decisions:{},fields:[],samples:[],temperatures:[],
+    customer_destination:{file_name:'Customer.docx',existing_sha256:null,token},
+  });
   vi.mocked(authoring.generateCustomerReviewCopy).mockResolvedValue({...retained,revision:5,customer_outputs:[
     {...retained.outputs[0],output_id:'C1',parent_output_id:'W1',file_name:'Customer.docx',download_url:'/customer'}
   ]});
   vi.mocked(authoring.downloadReportArtifact).mockResolvedValue({blob:new Blob(['customer']),fileName:'Customer.docx'});
-  vi.stubGlobal('URL',{createObjectURL:vi.fn(() => 'blob:customer'),revokeObjectURL:vi.fn()});
-  vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(() => undefined);
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Convert to customer report' }));
+  fireEvent.click(await screen.findByRole('button', {name:'Convert to customer report'}));
+  const review=within(await screen.findByRole('dialog'));
+  expect(authoring.generateCustomerReviewCopy).not.toHaveBeenCalled();
+  fireEvent.click(review.getByRole('button',{name:'Save'}));
   await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1', {
-    expected_revision: 4, output_id: 'W1', output_sha256: 'w'.repeat(64), temperature_result_ids: [],customer_decisions:{}
+    expected_revision: 4, output_id: 'W1', output_sha256: 'w'.repeat(64), temperature_result_ids: [],
+    customer_decisions:{},select_samples:true,customer_destination_token:token,
   }));
   expect(authoring.downloadReportArtifact).not.toHaveBeenCalled();
   expect(await screen.findByRole('region', {name:'Customer report review'})).toBeTruthy();
@@ -787,23 +793,50 @@ it('keeps Word Purpose until the user chooses older wording and saves the chapte
   } finally { confirm.mockRestore(); }
 });
 
-it('confirms replacement against the exact customer file and leaves it intact on cancel',async () => {
-  const customer_target={file_name:'Customer Rev A.docx',sha256:'c'.repeat(64)};
-  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,live:{...live,customer_target}});
-  vi.mocked(inspectProjectCustomerSource).mockResolvedValue({source_sha256:'w'.repeat(64),decisions:{},fields:[],samples:[],temperatures:[]});
-  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+it('reviews the samples and explicitly archives a changed project customer report',async () => {
+  const old={file_name:'Customer Rev A.docx',existing_sha256:'c'.repeat(64),token:'a'.repeat(64)};
+  const current={...old,existing_sha256:'f'.repeat(64),token:'b'.repeat(64)};
+  const fields=[
+    {id:'a',kind:'sample' as const,label:'Connector A',part_number:'P1'},
+    {id:'material',kind:'material' as const,label:'Connector A housing',part_number:'P1',depends_on:'a',value:'PA10T'},
+    {id:'b',kind:'sample' as const,label:'Connector B',part_number:'P2'},
+  ];
+  const inspection={source_sha256:'w'.repeat(64),fields,samples:[],temperatures:[],
+    decisions:{a:'keep',material:'High Temperature Resin',b:'omit'},customer_destination:old};
+  vi.mocked(inspectProjectCustomerSource).mockResolvedValueOnce(inspection).mockResolvedValueOnce(inspection)
+    .mockResolvedValueOnce({...inspection,customer_destination:current});
+  vi.mocked(authoring.generateCustomerReviewCopy).mockRejectedValueOnce(Object.assign(new Error('Customer file changed.'),{status:409}))
+    .mockResolvedValueOnce({...retained,revision:5,customer_outputs:[
+      {...retained.outputs[0],output_id:'C1',parent_output_id:'W1',file_name:current.file_name,download_url:'/customer'},
+    ]});
+  const nativeConfirm=vi.spyOn(window,'confirm').mockReturnValue(false);
   try {
     render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-    const generate=async () => {
-      fireEvent.click(await screen.findByRole('button',{name:'Convert to customer report'}));
-    };
-    await generate();
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining(customer_target.file_name)));
+    const convert=await screen.findByRole('button',{name:'Convert to customer report'});
+    fireEvent.click(convert);
+    let review=within(await screen.findByRole('dialog',{name:'Sample description for customer report'}));
+    expect(review.getByRole('checkbox',{name:/Connector A/})).toHaveProperty('checked',true);
+    expect(review.getByRole('checkbox',{name:/Connector B/})).toHaveProperty('checked',false);
+    expect(review.getByRole('textbox',{name:/Connector A housing.*P1/})).toHaveProperty('value','High Temperature Resin');
+    fireEvent.click(review.getByRole('button',{name:'Cancel'}));
     expect(authoring.generateCustomerReviewCopy).not.toHaveBeenCalled();
-    await generate();
-    await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1',
-      expect.objectContaining({replace_customer_sha256:customer_target.sha256})));
-  } finally { confirm.mockRestore(); }
+
+    fireEvent.click(convert);
+    review=within(await screen.findByRole('dialog',{name:'Sample description for customer report'}));
+    fireEvent.click(review.getByRole('checkbox',{name:/Connector B/}));
+    fireEvent.click(review.getByRole('button',{name:'Keep old copy and replace'}));
+    await screen.findByText(/customer report changed/i);
+    expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledExactlyOnceWith('P1',expect.objectContaining({
+      select_samples:true,customer_destination_token:old.token,replace_customer_sha256:old.existing_sha256,
+    }));
+    review=within(screen.getByRole('dialog',{name:'Sample description for customer report'}));
+    expect(review.getByRole('checkbox',{name:/Connector B/})).toHaveProperty('checked',true);
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    fireEvent.click(review.getByRole('button',{name:'Keep old copy and replace'}));
+    await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenNthCalledWith(2,'P1',expect.objectContaining({
+      customer_destination_token:current.token,replace_customer_sha256:current.existing_sha256,customer_decisions:{a:'keep',material:'High Temperature Resin',b:'keep'},
+    })));
+  } finally {nativeConfirm.mockRestore();}
 });
 
 it('does not install a late refresh over text entered during discovery',async () => {

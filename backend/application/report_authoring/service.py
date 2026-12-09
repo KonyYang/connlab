@@ -682,11 +682,16 @@ class ReportAuthoringService:
         state, context, _, artifact = self._customer_source(project_id, request)
         source = self.assets.path(project_id, artifact)
         temperatures = self._customer_results(state, context, source, request['temperature_result_ids'], reviewed=True)
-        review = self.customer.inspect_content(source, temperatures)
+        select_samples = request.get('select_samples', False)
+        review = self.customer.inspect_content(source, temperatures, select_samples=select_samples)
         if review['source_sha256'] != artifact.sha256:
             raise ReportAuthoringConflict('The internal report changed during inspection. Reload it before continuing.')
         choices = next((item['customer_decisions'] for item in reversed(state.customer_outputs)
                         if item.get('review_source_sha256') == artifact.sha256), {})
+        if select_samples:
+            defaults = {field['id']: 'keep' for field in review['fields'] if field['kind'] == 'sample'}
+            choices = {**defaults, **choices}
+            review['customer_destination'] = self.delivery.customer_destination(state) if state.live is not None else None
         return {**review, 'decisions': choices}
 
     def _customer_results(self, state, context, source, selected_ids, *, reviewed):
@@ -726,6 +731,12 @@ class ReportAuthoringService:
 
         check_chapter(state, context)
         decisions = request.get('customer_decisions')
+        select_samples = request.get('select_samples', False)
+        if select_samples:
+            if decisions is None:
+                raise ValueError('Confirm the customer report contents before saving.')
+            if state.live is not None:
+                self.delivery.check_customer_destination(state, request)
         source_path = self.assets.path(project_id, artifact)
         temperatures = self._customer_results(state, context, source_path, request['temperature_result_ids'],
                                              reviewed=decisions is not None)
@@ -740,7 +751,8 @@ class ReportAuthoringService:
         def write_copy(source, target):
             if decisions is None:
                 return self.customer.generate(source, target, temperatures)
-            return self.customer.generate_reviewed(source, target, temperatures, decisions, artifact.sha256)
+            return self.customer.generate_reviewed(source, target, temperatures, decisions, artifact.sha256,
+                                                   select_samples=select_samples)
 
         generated = self.drafts.update(project_id, context['dl_number'], source_path,
             write_copy, revalidate,

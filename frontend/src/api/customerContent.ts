@@ -6,9 +6,13 @@ export type CustomerDecisionField = {
   value?: string; options?: DecisionOption[]; depends_on?: string;
 };
 export type CustomerDecisions = Record<string, string>;
+export type ProjectCustomerDestination = {
+  file_name: string; existing_sha256: string | null; token: string;
+};
 export type CustomerInspection = {
   source_sha256: string; input_id?: string; fields: CustomerDecisionField[]; decisions: CustomerDecisions;
   local_save?: boolean;
+  customer_destination?: ProjectCustomerDestination | null;
   samples: {description: string; part_number: string; decision_id?: string; base_material: string;
     housing_material: string; base_decision_id?: string; housing_decision_id?: string}[];
   temperatures: {label: string; headers: string[]; rows: string[][]; decision_id?: string;
@@ -51,7 +55,7 @@ export function openSavedCustomerReport(operation: string, item: 'report' | 'fol
 export function inspectProjectCustomerSource(project: string, source: WorkingCustomerSource | {source_sha256: string}) {
   const action = 'output_id' in source ? 'authoring/customer/inspect' : 'customer-download/inspect';
   return requestJson<CustomerInspection>(`/api/projects/${encodeURIComponent(project)}/report-workspace/${action}`,
-    {method: 'POST', body: JSON.stringify(source)});
+    {method: 'POST', body: JSON.stringify('output_id' in source ? {...source, select_samples:true} : source)});
 }
 export function discardCustomerInput(input: string) {
   return requestNoContent(`/api/tools/customer-report/inputs/${encodeURIComponent(input)}`, {method:'DELETE'});
