@@ -1196,11 +1196,11 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-conversion-20261208\\connlab",
       "branch": "codex/customer-report-conversion-20261208",
       "resources": [],
-      "integrated_head": "fbc125f5b578ccb9f05ab19c9b3fc1502f141aa2",
+      "integrated_head": "3207bcd2a5dbbbde62a256688fcc6f7fe056766d",
       "task": {
         "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
         "summary": "Verify Internal Reports before Tools conversion, simplify sample review, and deliver checked customer copies",
@@ -1235,7 +1235,7 @@
         "risk_reasons": [],
         "activation_head": "a376d222c8353f8f813972a1aa0f6b528f14eac2",
         "started_at": "2026-12-08T15:30:59.482820Z",
-        "updated_at": "2026-12-09T03:34:24.156042Z",
+        "updated_at": "2026-12-09T03:39:58.826552Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1245,7 +1245,54 @@
           "summary": "Update only changed Word page settings and benchmark body cleanup and field refresh separately.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
+          "subject": "ac7896e9e78a8c702b33c10434510b8548847f73",
+          "summary": "Skip redundant Word page settings writes and separately benchmark body cleanup and field refresh prototypes.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/infrastructure/office/customer_report_document_gateway.py",
+            "tests/unit/test_customer_report_document_gateway.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Red and green regression shows differences restore Word page settings and repeated calls do not write unchanged values. Final suite 120 tests passed."
+            },
+            {
+              "status": "passed",
+              "evidence": "Same isolated Rev.A and E-4515 source produced 13 page Word outputs and pixel-identical PDF renders at 110 dpi. Footers render Page 1 through 13 of 13. Five exact temperature summary rows, all original series/points retained."
+            },
+            {
+              "status": "passed",
+              "evidence": "Two runs per mode measured page setup 2.20 to 0.37 s; body cleanup only prototype 2.29 to 1.14 s; fields only prototype 1.91 to 0.92 s, without whole-pipeline speedup. Prototype outputs also render identically to the current output."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "evidence": "Only Word page-settings production change implemented. Both performance proposals measured in separate disposable prototypes."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Focused sequential review of exact diff and unchanged Word form behavior."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "120 related tests, controlled runs and native Word page comparison."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "ac7896e9e78a8c702b33c10434510b8548847f73",
+            "primary_before": "836f3440ae678cab4aa2afda7e94a683fbe9c4d7",
+            "integrated_head": "3207bcd2a5dbbbde62a256688fcc6f7fe056766d",
+            "recovered": false
+          }
+        }
       }
     }
   }
