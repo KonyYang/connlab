@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
+    "task_id": "TASK_TOOLS_CUSTOMER_REPORT_SINGLE_DECRYPT_20261209",
     "tier": "standard",
-    "subject": "68daf06da1a078650a15194c8f165a8a5ad9adf3",
-    "summary": "Verify Internal Reports before Tools conversion, simplify sample review, and deliver checked customer copies",
+    "subject": "7e7b474c8f5bfb0e058552b0d614f99610d10ad1",
+    "summary": "Reuse a bounded, short-lived protected report snapshot during Tools customer conversion.",
     "disposition": "completed",
-    "decision_ref": "User accepted the customer-report conversion optimization and explicitly requested final Close.",
-    "closed_at": "2026-12-09T05:02:49.418668Z"
+    "decision_ref": "User explicitly requested final Close of the verified single-decryption optimization.",
+    "closed_at": "2026-12-09T09:36:53.335667Z"
   },
   "retained_history": [
     {
@@ -1200,90 +1200,18 @@
       "disposition": "completed",
       "decision_ref": "User confirmed closure of the completed shared report header task.",
       "closed_at": "2026-12-08T14:03:43.596434Z"
+    },
+    {
+      "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
+      "tier": "standard",
+      "subject": "68daf06da1a078650a15194c8f165a8a5ad9adf3",
+      "summary": "Verify Internal Reports before Tools conversion, simplify sample review, and deliver checked customer copies",
+      "disposition": "completed",
+      "decision_ref": "User accepted the customer-report conversion optimization and explicitly requested final Close.",
+      "closed_at": "2026-12-09T05:02:49.418668Z"
     }
   ],
-  "tasks": {
-    "TASK_TOOLS_CUSTOMER_REPORT_SINGLE_DECRYPT_20261209": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-single-decrypt-20261209\\connlab",
-      "branch": "codex/customer-report-single-decrypt-20261209",
-      "resources": [],
-      "integrated_head": "8fca95a2bf98662343fa877718f278db630b6c83",
-      "task": {
-        "task_id": "TASK_TOOLS_CUSTOMER_REPORT_SINGLE_DECRYPT_20261209",
-        "summary": "Reuse a bounded, short-lived protected report snapshot during Tools customer conversion.",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Tools upload inspection and preparation reuse for one confirmed input, with original lineage, existing publishing controls and evidence of file and runtime equivalence.",
-        "scope_paths": [
-          "backend/api/dependencies.py",
-          "backend/application/customer_download_inputs.py",
-          "backend/infrastructure/office/customer_content_review.py",
-          "docs/PROJECT_CONTEXT.md",
-          "tests/integration/test_customer_download_content_api.py",
-          "tests/unit/test_customer_download_inputs.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "f4581a4cd433aef654ad38e905e6e6e759250aba",
-        "started_at": "2026-12-09T09:04:00.241350Z",
-        "updated_at": "2026-12-09T09:12:15.864311Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_SINGLE_DECRYPT_20261209",
-          "subject": "7e7b474c8f5bfb0e058552b0d614f99610d10ad1",
-          "summary": "Reuse a bounded, per-selection readable snapshot for protected Tools uploads.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/application/customer_download_inputs.py",
-            "backend/infrastructure/office/customer_content_review.py",
-            "docs/PROJECT_CONTEXT.md",
-            "tests/integration/test_customer_download_content_api.py",
-            "tests/unit/test_customer_download_inputs.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Native API red/green established one decryption and original lineage for protected files, plus ordinary Word and destination conflict/archived replacement parity. Lifecycle tests cover completion, cancellation, expiry, failed start retry, changed source and a full quota. Final suite 128 passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Six alternating actual API and Word subprocess conversions used the exact Rev.A and E-4515 template. All 13 pages render identically at 110 dpi; page numbers, temperature results and original curve data matched. Archived previous customer copies matched their original bytes, and outputs retain the uploaded original fingerprint."
-            },
-            {
-              "status": "passed",
-              "evidence": "Median input inspection through Word start 2.410 to 1.352 seconds; complete conversion through save 16.234 to 14.497 seconds; decryption count two to one."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "evidence": "Implemented bounded input-local memory, expiry, legacy fallback and original digest verification."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Focused sequential exact-diff review checked source ownership, locking and snapshot cleanup."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "128 tests plus actual Tools and Word conversion, file equality and native rendering."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "7e7b474c8f5bfb0e058552b0d614f99610d10ad1",
-            "primary_before": "5d41d240225198e5916cff6e019a422d7c274920",
-            "integrated_head": "8fca95a2bf98662343fa877718f278db630b6c83",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
