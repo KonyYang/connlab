@@ -846,16 +846,13 @@ def _restore_customer_section_geometry(document, template_reference) -> None:
     if template_section_count != 2 or document_section_count != template_section_count:
         raise ValueError("E-4515 customer report must retain exactly two sections.")
     for index in range(1, int(document.Sections.Count) + 1):
-        section = document.Sections(index)
-        donor = template_reference.Sections(index)
-        section.PageSetup.SectionStart = donor.PageSetup.SectionStart
-        section.PageSetup.OddAndEvenPagesHeaderFooter = (
-            donor.PageSetup.OddAndEvenPagesHeaderFooter
-        )
-        section.PageSetup.DifferentFirstPageHeaderFooter = (
-            donor.PageSetup.DifferentFirstPageHeaderFooter
-        )
+        target_setup = document.Sections(index).PageSetup
+        template_setup = template_reference.Sections(index).PageSetup
+        # Word can recompute page layout even when a setter writes the current value.
         for attribute in (
+            "SectionStart",
+            "OddAndEvenPagesHeaderFooter",
+            "DifferentFirstPageHeaderFooter",
             "TopMargin",
             "BottomMargin",
             "LeftMargin",
@@ -865,11 +862,9 @@ def _restore_customer_section_geometry(document, template_reference) -> None:
             "PageHeight",
             "PageWidth",
         ):
-            setattr(
-                section.PageSetup,
-                attribute,
-                getattr(donor.PageSetup, attribute),
-            )
+            template_value = getattr(template_setup, attribute)
+            if getattr(target_setup, attribute) != template_value:
+                setattr(target_setup, attribute, template_value)
 
 
 def _normalize_customer_revision_page(
