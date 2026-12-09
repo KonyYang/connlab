@@ -226,7 +226,14 @@ it('keeps the saved link when a repeat native selection is cancelled', async () 
   vi.mocked(startInspectedCustomerReport).mockResolvedValue({...completed,saved_path:destination.path});
   render(<CustomerReportDownload tools />);
   chooseLocal();
-  fireEvent.click(await screen.findByRole('button', {name:'Save'}));
+  const save = await screen.findByRole('button', {name:'Save'});
+  await waitFor(() => expect(save).toHaveProperty('disabled', false));
+  const archive = screen.getByRole('button', {name:'Keep old copy and replace'});
+  expect(archive).toHaveProperty('disabled', true);
+  expect(within(screen.getByRole('dialog')).getAllByRole('button')).toEqual([
+    screen.getByRole('button', {name:'Cancel'}), save, archive,
+  ]);
+  fireEvent.click(save);
   const path = await screen.findByRole('button', {name:destination.path});
   chooseLocal();
   await waitFor(() => expect((path as HTMLButtonElement).disabled).toBe(false));
