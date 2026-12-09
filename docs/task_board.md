@@ -1226,16 +1226,26 @@
         "route": "sol_direct",
         "scope": "Simplify Tools local customer-report success feedback and verify the existing Word open action.",
         "scope_paths": [
+          "backend/api/routes_customer_download.py",
+          "backend/application/customer_download_inputs.py",
+          "backend/infrastructure/files/customer_report_destination.py",
+          "backend/infrastructure/files/windows_project_folder_dialog.py",
+          "backend/infrastructure/office/report_authoring/live_files.py",
           "docs/PROJECT_CONTEXT.md",
+          "frontend/src/api/customerContent.ts",
           "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
           "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx",
           "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
-          "frontend/src/features/report-workspace/customerContentDialog.css"
+          "frontend/src/features/report-workspace/customerContentDialog.css",
+          "frontend/src/pages/ToolsPage.test.tsx",
+          "tests/integration/test_customer_download_content_api.py",
+          "tests/unit/test_report_publication_gateway.py",
+          "tests/unit/test_windows_project_folder_dialog.py"
         ],
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T15:11:25.180810Z",
+        "updated_at": "2026-12-09T15:11:43.538139Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
