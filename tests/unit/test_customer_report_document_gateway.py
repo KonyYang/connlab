@@ -1095,6 +1095,12 @@ def test_section_normalization_preserves_template_headers_and_two_section_geomet
             self.FooterDistance = 20
             self.PageHeight = 1000
             self.PageWidth = 800
+            self.writes = []
+
+        def __setattr__(self, name, value):
+            if hasattr(self, "writes"):
+                self.writes.append(name)
+            super().__setattr__(name, value)
 
     class _Section:
         def __init__(self, *, left: int, right: int, title: bool) -> None:
@@ -1133,6 +1139,13 @@ def test_section_normalization_preserves_template_headers_and_two_section_geomet
     assert target.Sections(2).PageSetup.RightMargin == 720
     assert target.Sections(1).PageSetup.DifferentFirstPageHeaderFooter is True
     assert target.Sections(2).PageSetup.DifferentFirstPageHeaderFooter is True
+    for index in (1, 2):
+        setup = target.Sections(index).PageSetup
+        assert set(setup.writes) == {"DifferentFirstPageHeaderFooter", "LeftMargin", "RightMargin"}
+        setup.writes.clear()
+
+    gateway_module._restore_customer_section_geometry(target, template)
+    assert all(not target.Sections(index).PageSetup.writes for index in (1, 2))
 
 
 def test_field_refresh_skips_body_fields_and_updates_headers_and_footers() -> None:
