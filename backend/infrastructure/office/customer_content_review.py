@@ -127,7 +127,7 @@ def _material_label(value, role):
     return None
 
 
-def _sample_table(table, index, review, *, sample_section):
+def _sample_table(table, index, review, *, sample_section, select_samples=False):
     rows = table.findall(qn("w:tr"))
     if not rows:
         return
@@ -148,7 +148,8 @@ def _sample_table(table, index, review, *, sample_section):
         review.samples.append(sample)
         key = f"t{index}-r{row_index}"
         decision = None
-        if _NON_PRODUCT_SAMPLE_PATTERN.search(description):
+        needs_selection = sample_section if select_samples else _NON_PRODUCT_SAMPLE_PATTERN.search(description)
+        if needs_selection:
             sample["decision_id"] = key
             decision = review.choice(dict(id=key, kind="sample", label=description, part_number=part,
                                           options=[{"value": "keep", "label": "Keep"}, {"value": "omit", "label": "Omit"}]))
@@ -173,7 +174,7 @@ def _sample_table(table, index, review, *, sample_section):
             table.remove(row)
 
 
-def _scan(root, decisions):
+def _scan(root, decisions, *, select_samples=False):
     review = _Review(decisions)
     section = None
     index = 0
@@ -242,7 +243,7 @@ def _scan(root, decisions):
                     pending_region = region
             continue
         if section in {None, 1, 2, 3}:
-            _sample_table(block, index, review, sample_section=section == 3)
+            _sample_table(block, index, review, sample_section=section == 3, select_samples=select_samples)
         temperature = None
         temperature_region = region
         if section in {None, 2, 6} or temperature_region is not None:
@@ -261,15 +262,15 @@ def _scan(root, decisions):
     return review
 
 
-def inspect_internal_report(path):
-    return inspect_document(path, require_internal=True)
+def inspect_internal_report(path, *, select_samples=False):
+    return inspect_document(path, require_internal=True, select_samples=select_samples)
 
 
-def inspect_document(path, *, require_internal=False):
+def inspect_document(path, *, require_internal=False, select_samples=False):
     with _read_source(path) as (package, root, digest):
         if require_internal:
             _check_internal_report(package, root)
-        review = _scan(root, None)
+        review = _scan(root, None, select_samples=select_samples)
         return dict(source_sha256=digest, fields=review.fields, samples=review.samples, temperatures=review.temperatures)
 
 
@@ -283,7 +284,7 @@ def _check_internal_report(package, root):
         raise ValueError("This file is not an internal report. Choose an internal Laboratory Test Report (.docx).")
 
 
-def prepare_document(source, output, decisions, *, expected_source_sha256=None):
+def prepare_document(source, output, decisions, *, expected_source_sha256=None, select_samples=False):
     output = Path(output)
     if output.exists():
         raise ValueError("The customer conversion needs a new output path.")
@@ -294,7 +295,7 @@ def prepare_document(source, output, decisions, *, expected_source_sha256=None):
             return {value for node in root.iter() for attr, value in node.attrib.items() if attr.startswith("{" + R + "}")}
 
         old_ids = relationship_ids()
-        review = _scan(root, decisions)
+        review = _scan(root, decisions, select_samples=select_samples)
         updates, removed = customer_chart_parts(package, review.charts)
         updates["word/document.xml"] = etree.tostring(root, encoding="UTF-8", xml_declaration=True, standalone=True)
         dropped_ids = old_ids - relationship_ids()

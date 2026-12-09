@@ -44,6 +44,9 @@ class _CustomerReportJob:
     download_name: str | None = None
     lineage_sha256: str | None = None
     notices: tuple[str, ...] = ()
+    publish: Callable[[Path], tuple[str, str | None]] | None = None
+    saved_path: str | None = None
+    backup_path: str | None = None
 
 
 class ToolsCustomerReportJobService:
@@ -75,6 +78,7 @@ class ToolsCustomerReportJobService:
         output_path: Path,
         download_name: str | None = None,
         lineage_sha256: str | None = None,
+        publish: Callable[[Path], tuple[str, str | None]] | None = None,
     ) -> dict[str, object]:
         self._prune_expired()
         operation_root = Path(root).resolve()
@@ -96,6 +100,7 @@ class ToolsCustomerReportJobService:
             started_at=self._clock(),
             download_name=download_name,
             lineage_sha256=lineage_sha256,
+            publish=publish,
         )
         with self._lock:
             self._jobs[job.operation_id] = job
@@ -120,6 +125,13 @@ class ToolsCustomerReportJobService:
             if job.status != "completed" or not job.output_path.is_file():
                 raise ValueError("Customer report is not ready to download.")
             return job.output_path
+
+    def saved_path(self, operation_id: str) -> Path:
+        with self._lock:
+            job = self._require(operation_id)
+            if job.status != "completed" or not job.saved_path:
+                raise ValueError("A saved customer report is not available.")
+            return Path(job.saved_path)
 
     def complete_download(self, operation_id: str) -> None:
         with self._lock:
@@ -148,6 +160,10 @@ class ToolsCustomerReportJobService:
             )
             if job.download_name and self._read_notices:
                 job.notices = tuple(self._read_notices(job.output_path))
+            saved = None
+            if job.publish:
+                self._record_stage(operation_id, "publishing")
+                saved = job.publish(job.output_path)
         except Exception as exc:
             with self._lock:
                 failed_stage = job.stage
@@ -173,6 +189,8 @@ class ToolsCustomerReportJobService:
             except OSError:
                 _LOGGER.info("Temporary customer input retained for normal job cleanup: %s", operation_id)
         with self._lock:
+            if saved:
+                job.saved_path, job.backup_path = saved
             job.status = "completed"
             job.stage = "completed"
             job.finished_at = self._clock()
@@ -227,4 +245,5 @@ class ToolsCustomerReportJobService:
             "elapsed_seconds": round(max(0.0, end - job.started_at), 2),
             "message": job.message,
             **({"file_name": job.download_name, "notices": list(job.notices)} if job.download_name else {}),
+            **({"saved_path": job.saved_path, "backup_path": job.backup_path} if job.saved_path else {}),
         }

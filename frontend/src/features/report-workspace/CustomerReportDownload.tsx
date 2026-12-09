@@ -1,8 +1,9 @@
 import {useEffect, useRef, useState, type ReactNode, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {downloadStandaloneCustomerReport, readStandaloneCustomerReportJob, type BlobDownloadResponse, type StandaloneCustomerReportJob} from '../../api/client';
-import {discardCustomerInput, inspectProjectCustomerSource, inspectUploadedCustomerSource, startInspectedCustomerReport,
-  type CustomerDecisions, type CustomerInspection, type WorkingCustomerSource} from '../../api/customerContent';
+import {discardCustomerInput, inspectProjectCustomerSource, inspectToolsCustomerSource, inspectUploadedCustomerSource,
+  openSavedCustomerReport, previewCustomerDestination, startInspectedCustomerReport,
+  type CustomerDecisions, type CustomerDestination, type CustomerInspection, type WorkingCustomerSource} from '../../api/customerContent';
 import {downloadReportArtifact, generateCustomerReviewCopy, type ReportAuthoringState} from '../../api/reportAuthoring';
 import {CustomerReportProgress} from '../../components/common/CustomerReportProgress';
 import {ToolsFeedback} from '../tools/ToolsFeedback';
@@ -10,7 +11,7 @@ import {CustomerContentDialog, confirmedChoices} from './CustomerContentDialog';
 
 type Source = {kind: 'upload'; file: File} | {kind: 'project'; project: string; name: string; identity: {source_sha256: string}}
   | {kind: 'working'; project: string; name: string; identity: WorkingCustomerSource};
-type InspectedSource = {source: Source; inspection: CustomerInspection};
+type InspectedSource = {source: Source; inspection: CustomerInspection; destination?: CustomerDestination};
 type Download = {read: () => Promise<BlobDownloadResponse>; name: string; projectCopy?: boolean};
 type Props = {
   live?:ReportAuthoringState["live"];
@@ -40,6 +41,10 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
   const [chooseAgain, setChooseAgain] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState(false);
   const [dialog, setDialog] = useState<InspectedSource | null>(null);
+  const [destination, setDestination] = useState<CustomerDestination>();
+  const [choosing, setChoosing] = useState(false);
+  const [destinationError, setDestinationError] = useState('');
+  const [saved, setSaved] = useState<StandaloneCustomerReportJob | null>(null);
   const [progress, setProgress] = useState<StandaloneCustomerReportJob | null>(null);
   const [last, setLast] = useState<Download | null>(null);
   const [notices, setNotices] = useState<string[]>([]);
@@ -111,6 +116,10 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
       ? `No customer report was created.${job.message ? ' ' + job.message : ''}`
       : job.message || 'Customer report generation failed.');
     setNotices(job.notices || []);
+    if (job.saved_path) {
+      setSaved(job);
+      return;
+    }
     const result = {name:job.file_name || 'Customer Report.docx', read:() => downloadStandaloneCustomerReport(job.operation_id)};
     if (tools) setLast(result);
     else await download(result);
@@ -125,6 +134,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     }
     submitting.current = true;
     setDialog(null);
+    let reviewAgain = false;
     try {
       if (item.kind === 'working') {
         const state = await generateCustomerReviewCopy(item.project, {...item.identity, customer_decisions:decisions,
@@ -140,9 +150,18 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
         if (!input.inspection.input_id) throw new Error('The checked internal report is unavailable. Select it again.');
         let job: StandaloneCustomerReportJob;
         try {
-          job = await startInspectedCustomerReport(input.inspection.input_id, decisions);
+          job = input.destination
+            ? await startInspectedCustomerReport(input.inspection.input_id, decisions, input.destination)
+            : await startInspectedCustomerReport(input.inspection.input_id, decisions);
         } catch (reason) {
           const status = reason && typeof reason === 'object' && 'status' in reason ? Number(reason.status) : 0;
+          if (status === 409 && input.destination && alive.current) {
+            reviewAgain = true;
+            setDestination(undefined);
+            setDialog({...input, inspection: {...input.inspection, decisions}});
+            await chooseDestination(input.inspection.input_id, false);
+            return;
+          }
           if ((!status || status >= 500) && alive.current) {
             setRetryStart({input,decisions});
             failed(reason);
@@ -159,20 +178,44 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
       const id = inspectedInput.current; inspectedInput.current = undefined;
       if (id) void discardCustomerInput(id).catch(() => undefined);
       failed(reason);
-    } finally { finish(); }
+    } finally {
+      if (reviewAgain) submitting.current = false;
+      else finish();
+    }
+  }
+  async function chooseDestination(id: string, changeFolder: boolean) {
+    setChoosing(true);
+    setDestinationError('');
+    try {
+      const target = await previewCustomerDestination(id, changeFolder);
+      if (alive.current && inspectedInput.current === id && target) setDestination(target);
+    } catch (reason) {
+      if (alive.current && inspectedInput.current === id) setDestinationError(
+        reason instanceof Error ? reason.message : 'Could not check the save location.');
+    } finally {
+      if (alive.current) setChoosing(false);
+    }
   }
   async function inspect(item: Source, review = false) {
     if (!beginAction()) return;
     setChooseAgain(false); setDownloadFailed(false);
-    setLast(null); setFileName(''); setNotices([]); setProgress(null); setRetryOperation(null); setReviewedSource(null);
+    setLast(null); setSaved(null); setFileName(''); setNotices([]); setProgress(null); setRetryOperation(null); setReviewedSource(null);
+    setDestination(undefined); setDestinationError('');
     try {
       if (item.kind === 'upload' && !/\.docx$/i.test(item.file.name)) throw new Error('Select an internal Word report in .docx format.');
-      const inspection = item.kind === 'upload' ? await inspectUploadedCustomerSource(item.file) : await inspectProjectCustomerSource(item.project,item.identity);
+      const inspection = item.kind === 'upload'
+        ? await (tools ? inspectToolsCustomerSource(item.file) : inspectUploadedCustomerSource(item.file))
+        : await inspectProjectCustomerSource(item.project,item.identity);
       if (!alive.current) {
         if (inspection.input_id) await discardCustomerInput(inspection.input_id);
         return;
       }
       inspectedInput.current = inspection.input_id;
+      if (inspection.local_save && inspection.input_id) {
+        setDialog({source:item,inspection});
+        await chooseDestination(inspection.input_id, false);
+        return;
+      }
       const choices = confirmedChoices(inspection,inspection.decisions);
       if (inspection.fields.length) setReviewedSource(item);
       if (choices && (!review || !inspection.fields.length)) await generate({source:item,inspection},choices);
@@ -195,6 +238,14 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
       <button type="button" className="ui-secondary-action" disabled={disabled} onClick={pick}>Choose another report…</button>
     </div>}
     {notices.length > 0 && <details className="customer-review-notices"><summary>{notices.length} item{notices.length === 1 ? '' : 's'} to review in Word</summary><ul>{notices.map((note,i) => <li key={i}>{note}</li>)}</ul></details>}
+    {saved?.saved_path && <div className="customer-download-result">
+      <p role="status" aria-label="Saved customer report">{saved.saved_path}</p>
+      <button type="button" className="ui-primary-action" disabled={busy || disabled}
+        onClick={() => void retry(() => openSavedCustomerReport(saved.operation_id, 'report'))}>Open report</button>
+      <button type="button" className="ui-secondary-action" disabled={busy || disabled}
+        onClick={() => void retry(() => openSavedCustomerReport(saved.operation_id, 'folder'))}>Open folder</button>
+      {saved.backup_path && <p>Previous copy · {saved.backup_path}</p>}
+    </div>}
     {tools && last ? <div className="customer-download-result">
       <p role="status" aria-label={fileName ? 'Downloaded File' : 'Customer report ready'}>{fileName || last.name}</p>
       <button type="button" className="ui-primary-action" disabled={busy || disabled}
@@ -223,7 +274,9 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     {renderActions ? renderActions(generateAction, pick) : generateAction}
     {tools ? <ToolsFeedback>{feedback}</ToolsFeedback> : feedback}
     {dialog && createPortal(<CustomerContentDialog name={nameOf(dialog.source)} inspection={dialog.inspection}
-      onGenerate={values => void generate(dialog,values)} onCancel={() => {
+      destination={destination} choosing={choosing} destinationError={destinationError}
+      onChooseFolder={() => {if (dialog.inspection.input_id && !choosing) void chooseDestination(dialog.inspection.input_id, true);}}
+      onGenerate={values => void generate({...dialog,destination},values)} onCancel={() => {
         const id = inspectedInput.current; inspectedInput.current = undefined;
         if (id) void discardCustomerInput(id).catch(failed);
         setDialog(null); finish(); }}/>, document.body)}

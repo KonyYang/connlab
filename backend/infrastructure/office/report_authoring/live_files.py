@@ -41,9 +41,9 @@ def _checked(path, *, document=False):
     return path
 
 
-def _history(path, root):
+def _history(path, root, *, allow_nested=False):
     root = _checked(root)
-    if root.is_relative_to(path.parent):
+    if not allow_nested and root.is_relative_to(path.parent):
         raise ReportAuthoringConflict('Keep report history in the local workspace outside the project folder.')
     return root
 
@@ -242,9 +242,10 @@ class LiveReportFiles:
         _expect(data, expected_sha256)
         return _retain(_history(source, history_root), data)
 
-    def publish(self, path: Path, content: bytes, expected_sha256: str | None, history_root: Path) -> Path | None:
+    def publish(self, path: Path, content: bytes, expected_sha256: str | None, history_root: Path,
+                *, allow_nested_history=False) -> Path | None:
         target = _checked(path, document=True)
-        root = _history(target, history_root)
+        root = _history(target, history_root, allow_nested=allow_nested_history)
         if not 0 < len(content) <= _LIMIT:
             raise ReportAuthoringConflict('The new report is empty or exceeds 50 MB.')
         try:

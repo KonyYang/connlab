@@ -17,6 +17,8 @@
 .customer-content-preview caption { text-align:left; font-weight:600; }
 .customer-content-preview td, .customer-content-preview th { border-bottom:1px solid #d8e0ea; padding:6px; text-align:left; }
 .customer-content-dialog footer { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.customer-save-destination { display:grid; justify-items:start; gap:8px; padding-top:12px; }
+.customer-save-destination p { margin:0; }
 .customer-download-feedback { display:grid; gap:6px; min-width:0; overflow-wrap:anywhere; }
 .customer-download-feedback:empty { display:none; }
 .customer-download-result { display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap; }

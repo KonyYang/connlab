@@ -52,6 +52,11 @@ def pick_project_folder() -> Path | None:
     return _pick_existing_path(_PROJECT_TITLE, "Select folder", folder=True)
 
 
+def pick_customer_report_folder(initial_directory: Path | None) -> Path | None:
+    return _pick_existing_path("Save customer report in", "Select folder", folder=True,
+                               topmost=True, initial_directory=initial_directory)
+
+
 def pick_encryption_source(*, folder: bool) -> Path | None:
     """Choose an Office source in front of the window that launched the picker."""
     import pywintypes

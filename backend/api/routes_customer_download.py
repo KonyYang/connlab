@@ -5,14 +5,20 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import (get_customer_download_inputs, get_customer_report_choices,
     get_customer_report_source_reader, get_settings, get_session, get_test_report_template_resource_store,
     get_tools_customer_report_job_service)
 from backend.api.routes_tools import CustomerReportJobResponse, _customer_report_name
+from backend.application.customer_download_inputs import LOCAL_CUSTOMER_SAVE
 from backend.application.test_report_template_resource import resolve_customer_report_template_path
+from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.infrastructure.files.customer_report_destination import CustomerReportDestination
+from backend.infrastructure.files.downloaded_internal_report_source import user_downloads_directory
+from backend.infrastructure.files.windows_project_folder_dialog import pick_customer_report_folder
+from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
 
 
 router = APIRouter(tags=["customer-report"])
@@ -25,6 +31,21 @@ class SourceVersion(BaseModel):
 class CustomerChoicesRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decisions: dict[str, str] = Field(default_factory=dict, max_length=2048)
+    destination_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    replace: bool = False
+
+
+class ChooseDestination(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    choose_folder: bool = False
+
+
+def _require_local(request: Request):
+    loopback = {"localhost", "127.0.0.1", "::1"}
+    if (request.url.hostname not in loopback or not request.client or request.client.host not in loopback
+            or request.headers.get("origin") != f"{request.url.scheme}://{request.url.netloc}"
+            or request.headers.get("x-connlab-customer-save") != "1"):
+        raise HTTPException(403, "Save and open the customer report from ConnLab on this computer.")
 
 
 def _current(project_id, expected, session, settings):
@@ -64,6 +85,37 @@ def inspect_upload(file: UploadFile = File(...), inputs=Depends(get_customer_dow
                     lambda: nullcontext(file.file))
 
 
+@router.post("/api/tools/customer-report/inspect-local")
+def inspect_local(request: Request, file: UploadFile = File(...), inputs=Depends(get_customer_download_inputs),
+                  choices=Depends(get_customer_report_choices), settings=Depends(get_settings)):
+    _require_local(request)
+    return _inspect(settings, inputs, choices, LOCAL_CUSTOMER_SAVE, file.filename or "Internal Report.docx",
+                    lambda: nullcontext(file.file))
+
+
+@router.post("/api/tools/customer-report/inputs/{input_id}/destination")
+def preview_destination(input_id: str, request: Request, selection: ChooseDestination,
+                        inputs=Depends(get_customer_download_inputs)):
+    _require_local(request)
+
+    def directory(previous):
+        if selection.choose_folder:
+            if previous is None:
+                try:
+                    previous = user_downloads_directory()
+                except (OSError, RuntimeError):
+                    previous = None
+            return pick_customer_report_folder(previous)
+        return previous or user_downloads_directory()
+
+    try:
+        return inputs.destination(input_id, directory, CustomerReportDestination.inspect)
+    except LookupError as exc:
+        raise HTTPException(410, str(exc)) from exc
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/api/projects/{project_id}/report-workspace/customer-download/inspect")
 def inspect_registered(project_id: str, request: SourceVersion, inputs=Depends(get_customer_download_inputs),
                        choices=Depends(get_customer_report_choices), session=Depends(get_session), settings=Depends(get_settings)):
@@ -73,17 +125,25 @@ def inspect_registered(project_id: str, request: SourceVersion, inputs=Depends(g
 
 
 @router.post("/api/tools/customer-report/inputs/{input_id}/generate", response_model=CustomerReportJobResponse, status_code=202)
-def generate(input_id: str, request: CustomerChoicesRequest, inputs=Depends(get_customer_download_inputs),
+def generate(input_id: str, request: CustomerChoicesRequest, http: Request, inputs=Depends(get_customer_download_inputs),
              jobs=Depends(get_tools_customer_report_job_service), resources=Depends(get_test_report_template_resource_store),
              session=Depends(get_session), settings=Depends(get_settings)):
     def revalidate(scope, digest):
         if scope.startswith("project:"):
             _current(scope.removeprefix("project:"), digest, session, settings)
 
+    local = bool(http.headers.get("x-connlab-customer-save") or request.destination_id or request.replace)
+    if local:
+        _require_local(http)
     try:
-        return inputs.generate(input_id, request.decisions, resolve_customer_report_template_path(resources), jobs, revalidate)
+        return inputs.generate(input_id, request.decisions, resolve_customer_report_template_path(resources), jobs, revalidate,
+                               allow_local=local, destination_id=request.destination_id, replace=request.replace)
     except LookupError as exc:
         raise HTTPException(410, str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except ReportAuthoringConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
     except (ValueError, OSError, RuntimeError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -91,4 +151,23 @@ def generate(input_id: str, request: CustomerChoicesRequest, inputs=Depends(get_
 @router.delete("/api/tools/customer-report/inputs/{input_id}", status_code=204)
 def discard(input_id: str, inputs=Depends(get_customer_download_inputs)):
     inputs.discard(input_id)
+    return Response(status_code=204)
+
+
+@router.post("/api/tools/customer-report/jobs/{operation_id}/open/{item}", status_code=204)
+def open_saved_report(operation_id: str, item: str, request: Request, jobs=Depends(get_tools_customer_report_job_service)):
+    _require_local(request)
+    if item not in {"report", "folder"}:
+        raise HTTPException(404, "Choose the report or its folder.")
+    try:
+        path = jobs.saved_path(operation_id)
+        files = LiveReportFiles()
+        if item == "report":
+            files.open_editable(path)
+        else:
+            files.show_in_folder(path)
+    except LookupError as exc:
+        raise HTTPException(410, str(exc)) from exc
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
     return Response(status_code=204)

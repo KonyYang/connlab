@@ -175,10 +175,12 @@ Do not use a dated snapshot as a substitute for the code.
 - Mechanical Summary opens a multiple-file picker; selecting files reveals the existing review and
   confirmation workflow below the actions. Cancelling selection preserves the current review.
   Input reset allows selecting the same sources again. Original files and output rules are unchanged.
-- Generate Customer Report verifies a selected Internal Report before starting Word. Reports with
-  resolved customer-content choices proceed directly. Ambiguous sample rows keep their Word order
-  and show Description and Part No. for inclusion. Completed jobs show the proposed filename and
-  support download and retry without repeating the conversion.
+- Generate Customer Report verifies the selected Internal Report before starting Word. In the local
+  Tools flow the contents review shows Chapter 3 sample rows in Word order, selected by default,
+  together with the save path. The path starts in Windows Downloads and can be changed through the
+  native folder picker. A same-name report requires explicit replacement confirmation for the
+  reviewed version. The previous copy is recoverable under History/Customer Reports, and completed
+  jobs expose the saved file and its containing folder.
 
 ### Standalone Tools folder encryption
 
