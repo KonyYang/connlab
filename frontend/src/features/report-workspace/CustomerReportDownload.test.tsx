@@ -118,7 +118,7 @@ it('reviews a save collision, then opens the published copy from its path', asyn
   render(<CustomerReportDownload tools />);
   choose();
   const replace=await screen.findByRole('button',{name:'Keep old copy and replace'});
-  const dialog = screen.getByRole('dialog', {name:'3. Sample description for customer report'});
+  const dialog = screen.getByRole('dialog', {name:'Sample description for customer report'});
   const rows = within(dialog).getAllByRole('checkbox');
   expect(rows[0].getAttribute('aria-label')).toContain('Test PCB');
   expect(rows[1].getAttribute('aria-label')).toContain('Pin connector');
