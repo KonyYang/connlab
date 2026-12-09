@@ -52,9 +52,13 @@ def internal_report():
     return stream.getvalue()
 
 
-def test_local_save_selects_every_chapter_3_row_and_requires_reviewed_replacement(lab, monkeypatch):
+@pytest.mark.parametrize("protected", [False, True])
+def test_local_save_selects_every_chapter_3_row_and_requires_reviewed_replacement(lab, monkeypatch, protected):
     from backend.api import routes_customer_download as route
+    import msoffcrypto
+    from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
     from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+    from backend.shared.office_document_password import OFFICE_DOCUMENT_PASSWORD
 
     folder = lab["root"] / "Downloads"
     folder.mkdir()
@@ -72,16 +76,32 @@ def test_local_save_selects_every_chapter_3_row_and_requires_reviewed_replacemen
         cell.text = value
     buffer = BytesIO()
     original.save(buffer)
+    content = buffer.getvalue()
+    decryptions = []
+    decrypt = ProtectedWordPackageGateway._materialize_decrypted
+
+    def count_decryptions(gateway, source, output):
+        decryptions.append(None)
+        return decrypt(gateway, source, output)
+
+    monkeypatch.setattr(ProtectedWordPackageGateway, "_materialize_decrypted", count_decryptions)
+    if protected:
+        encrypted = BytesIO()
+        msoffcrypto.OfficeFile(BytesIO(content)).encrypt(OFFICE_DOCUMENT_PASSWORD, encrypted)
+        content = encrypted.getvalue()
+    digest = sha256(content).hexdigest()
     opened = []
     monkeypatch.setattr(LiveReportFiles, "open_editable", lambda _, path: opened.append(("report", path)))
     monkeypatch.setattr(LiveReportFiles, "show_in_folder", lambda _, path: opened.append(("folder", path)))
     headers = {"Origin": "http://127.0.0.1", "X-ConnLab-Customer-Save": "1"}
     with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 49000)) as client:
-        files = {"file": ("DL-2026-05-001 Report.docx", buffer.getvalue())}
+        files = {"file": ("DL-2026-05-001 Report.docx", content)}
         assert client.post(TOOLS + "/inspect-local", files=files).status_code == 403
         inspected = client.post(TOOLS + "/inspect-local", files=files, headers=headers)
         assert inspected.status_code == 200, inspected.text
         view = inspected.json()
+        assert view["source_sha256"] == digest
+        assert len(decryptions) == int(protected)
         assert [s["description"] for s in view["samples"]] == ["Fixture PCB", "Board connector"]
         fixture, connector = [s["decision_id"] for s in view["samples"]]
         assert view["decisions"] == {fixture: "keep", connector: "keep"}
@@ -106,7 +126,10 @@ def test_local_save_selects_every_chapter_3_row_and_requires_reviewed_replacemen
         saved = client.get(job_url).json()
         assert saved["saved_path"] == str(target)
         assert saved["backup_path"] and list((folder / "History").rglob("*.docx"))[0].read_bytes() == old
-        rows = Document(target).tables[0].rows
+        saved_document = Document(target)
+        assert saved_document.core_properties.identifier == digest
+        assert len(decryptions) == int(protected)
+        rows = saved_document.tables[0].rows
         assert [[c.text for c in row.cells] for row in rows[1:]] == [["Fixture PCB", "PCB-19", "Copper Alloy"]]
         for action in ("report", "folder"):
             assert client.post(job_url + "/open/" + action, headers=headers).status_code == 204
@@ -123,6 +146,7 @@ def test_local_save_selects_every_chapter_3_row_and_requires_reviewed_replacemen
         assert failure["status"] == "failed" and not failure["saved_path"]
         assert target.read_bytes() == b"edit made while Word was running"
         assert len(list((folder / "History").rglob("*.docx"))) == 1
+        assert len(decryptions) == 2 * int(protected)
 
 
 class WordBoundary:

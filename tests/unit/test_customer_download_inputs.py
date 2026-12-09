@@ -63,6 +63,101 @@ def test_discard_and_expiry_release_unconfirmed_inputs_without_starting_jobs(tmp
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize("end", ["complete", "expire", "cancel", "failed", "changed"])
+def test_readable_snapshot_releases_on_end_and_preserves_original_lineage(tmp_path, monkeypatch, end):
+    from backend.application import customer_download_inputs as module
+
+    timers = []
+
+    class ManualTimer:
+        def __init__(self, interval, function, args=()):
+            self.interval = interval
+            self.function = function
+            self.args = args
+            self.cancelled = False
+            timers.append(self)
+
+        def start(self):
+            pass
+
+        def cancel(self):
+            self.cancelled = True
+
+        def expire(self):
+            self.function(*self.args)
+
+    monkeypatch.setattr(module, "Timer", ManualTimer, raising=False)
+    monkeypatch.setattr(module, "_MAX_REVIEW_SNAPSHOTS", 1, raising=False)
+    original, plain = b"protected internal report", b"readable internal report"
+    digest = sha256(original).hexdigest()
+    sources = []
+
+    def inspect(source, **options):
+        return {"source_sha256": sha256(source.getvalue()).hexdigest(), "fields": []}
+
+    def inspect_snapshot(source, *, max_snapshot_bytes, **options):
+        assert max_snapshot_bytes >= len(plain)
+        return inspect(source, **options), plain
+
+    def prepare(source, output, decisions, *, expected_source_sha256, **options):
+        source.seek(0)
+        data = source.read()
+        assert expected_source_sha256 == sha256(data).hexdigest()
+        sources.append(data)
+        output.write_bytes(data)
+
+    def start(**kw):
+        assert kw["lineage_sha256"] == digest
+        return {"operation_id": "job-1"}
+
+    inputs = CustomerDownloadInputs(inspect, prepare, inspect_snapshot=inspect_snapshot)
+    choices = CustomerReportChoices(tmp_path / "choices")
+    source = BytesIO(original)
+    view = inputs.inspect(source, "Report.docx", choices, "tools", tmp_path)
+    assert view["source_sha256"] == digest
+    ticket = view["input_id"]
+    assert len(timers) == 1 and timers[0].interval > 0
+    # A second selection remains usable even when the snapshot quota is full.
+    concurrent = inputs.inspect(BytesIO(original), "Another report.docx", choices, "tools", tmp_path)
+    assert len(timers) == 1
+    inputs.discard(concurrent["input_id"])
+
+    def launch(launcher=start):
+        return inputs.generate(ticket, {}, None, SimpleNamespace(start=launcher))
+
+    if end == "complete":
+        assert launch()["operation_id"] == "job-1"
+        assert source.closed and sources == [plain]
+    elif end == "expire":
+        timers[0].expire()
+        assert launch()["operation_id"] == "job-1"
+        assert sources == [original]
+    elif end == "cancel":
+        inputs.discard(ticket)
+        with pytest.raises(LookupError):
+            launch()
+        assert source.closed and not sources
+    elif end == "failed":
+        def fail(**kwargs):
+            raise RuntimeError("Unable to start Word")
+        with pytest.raises(RuntimeError, match="Unable to start Word"):
+            launch(fail)
+        assert not source.closed
+        assert launch()["operation_id"] == "job-1"
+        assert sources == [plain, original]
+    else:
+        source.seek(0)
+        source.write(b"changed")
+        with pytest.raises(ValueError, match="internal report changed"):
+            launch()
+        assert not sources
+
+    assert timers[0].cancelled
+    replacement = inputs.inspect(BytesIO(original), "Report.docx", choices, "tools", tmp_path)
+    assert len(timers) == 2
+    inputs.discard(replacement["input_id"])
+
+
 def test_pending_original_is_reclaimed_after_abrupt_backend_exit(tmp_path):
     # Bypass Python finalizers: a killed backend must not leave a private Word original on disk.
     script = """

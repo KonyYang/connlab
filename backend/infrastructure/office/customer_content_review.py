@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
@@ -35,15 +35,17 @@ def _read_source(source, expected_hash=None):
     fingerprint = sha256(raw).hexdigest()
     if expected_hash is not None and fingerprint != expected_hash:
         raise ValueError("The internal report changed. Review the current file before generating.")
-    memory = BytesIO(raw)
-    with TemporaryDirectory(prefix="connlab-content-") as directory:
-        if is_zipfile(memory):
-            readable = memory
-        else:
-            snapshot = Path(directory) / "input.docx"
+    with BytesIO(raw) as memory, ExitStack() as resources:
+        decrypted = None
+        readable = memory
+        if not is_zipfile(memory):
+            directory = Path(resources.enter_context(TemporaryDirectory(prefix="connlab-content-")))
+            snapshot = directory / "input.docx"
             snapshot.write_bytes(raw)
-            readable = Path(directory) / "editable.docx"
-            ProtectedWordPackageGateway().stage_editable_copy(snapshot, readable)
+            readable = directory / "editable.docx"
+            protection = ProtectedWordPackageGateway().stage_editable_copy(snapshot, readable)
+            if protection.was_password_protected:
+                decrypted = readable
         try:
             with ZipFile(readable) as package:
                 infos = package.infolist()
@@ -54,7 +56,7 @@ def _read_source(source, expected_hash=None):
                 if b"<!DOCTYPE" in xml:
                     raise ValueError("Unsupported Word document XML.")
                 root = parse_xml(xml)
-                yield package, root, fingerprint
+                yield package, root, fingerprint, decrypted
         except (BadZipFile, KeyError, etree.XMLSyntaxError) as exc:
             raise ValueError("Cannot read the internal Word document. Choose a readable .docx file.") from exc
 
@@ -274,12 +276,28 @@ def inspect_internal_report(path, *, select_samples=False, preserve_temperature_
 
 
 def inspect_document(path, *, require_internal=False, select_samples=False, preserve_temperature_results=False):
-    with _read_source(path) as (package, root, digest):
+    review, _ = _inspect_source(path, require_internal=require_internal, select_samples=select_samples,
+                                preserve_temperature_results=preserve_temperature_results)
+    return review
+
+
+def inspect_internal_report_snapshot(path, *, max_snapshot_bytes, select_samples=False, preserve_temperature_results=False):
+    """Return the review and, for a small protected document, its readable package."""
+    return _inspect_source(path, require_internal=True, select_samples=select_samples,
+                           preserve_temperature_results=preserve_temperature_results, max_snapshot_bytes=max_snapshot_bytes)
+
+
+def _inspect_source(path, *, require_internal, select_samples, preserve_temperature_results, max_snapshot_bytes=0):
+    with _read_source(path) as (package, root, digest, decrypted):
         if require_internal:
             _check_internal_report(package, root)
         review = _scan(root, None, select_samples=select_samples,
                        preserve_temperature_results=preserve_temperature_results)
-        return dict(source_sha256=digest, fields=review.fields, samples=review.samples, temperatures=review.temperatures)
+        snapshot = None
+        if max_snapshot_bytes and decrypted is not None and decrypted.stat().st_size <= max_snapshot_bytes:
+            snapshot = decrypted.read_bytes()
+        return dict(source_sha256=digest, fields=review.fields, samples=review.samples,
+                    temperatures=review.temperatures), snapshot
 
 
 def _check_internal_report(package, root):
@@ -299,7 +317,7 @@ def prepare_document(source, output, decisions, *, expected_source_sha256=None, 
         raise ValueError("The customer conversion needs a new output path.")
     if not isinstance(decisions, dict):
         raise ValueError("Provide the customer report choices before generating.")
-    with _read_source(source, expected_source_sha256) as (package, root, _):
+    with _read_source(source, expected_source_sha256) as (package, root, _, _decrypted):
         def relationship_ids():
             return {value for node in root.iter() for attr, value in node.attrib.items() if attr.startswith("{" + R + "}")}
 

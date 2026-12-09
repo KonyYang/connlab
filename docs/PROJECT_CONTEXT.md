@@ -183,7 +183,11 @@ Do not use a dated snapshot as a substitute for the code.
   jobs expose the saved file and its containing folder.
   Standalone Tools conversion retains the authored per-sample maximum and average temperature-rise
   summary rows. It copies the original chart and its plotted values, detaching the source Excel
-  workbook from that chart. Report Workspace retains its review of managed measurement results.
+  workbook from that chart. For protected Tools uploads, the reviewed readable package can be
+  retained in memory for that selection for up to five minutes. Preparing the output rechecks the
+  original upload fingerprint and releases the snapshot; cancellation also releases it. ConnLab
+  can prepare directly from the original upload when the snapshot is unavailable. Report Workspace
+  retains its review of managed measurement results.
 
 ### Standalone Tools folder encryption
 
