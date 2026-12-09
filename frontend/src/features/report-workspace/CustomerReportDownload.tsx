@@ -238,13 +238,11 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
       <button type="button" className="ui-secondary-action" disabled={disabled} onClick={pick}>Choose another report…</button>
     </div>}
     {notices.length > 0 && <details className="customer-review-notices"><summary>{notices.length} item{notices.length === 1 ? '' : 's'} to review in Word</summary><ul>{notices.map((note,i) => <li key={i}>{note}</li>)}</ul></details>}
-    {saved?.saved_path && <div className="customer-download-result">
-      <p role="status" aria-label="Saved customer report">{saved.saved_path}</p>
-      <button type="button" className="ui-primary-action" disabled={busy || disabled}
-        onClick={() => void retry(() => openSavedCustomerReport(saved.operation_id, 'report'))}>Open report</button>
-      <button type="button" className="ui-secondary-action" disabled={busy || disabled}
-        onClick={() => void retry(() => openSavedCustomerReport(saved.operation_id, 'folder'))}>Open folder</button>
-      {saved.backup_path && <p>Previous copy · {saved.backup_path}</p>}
+    {saved?.saved_path && <div className="customer-download-result" role="status" aria-label="Saved customer report">
+      <button type="button" className="customer-download-path" title="Open report in Word" disabled={busy || disabled}
+        onClick={() => void retry(() => openSavedCustomerReport(saved.operation_id, 'report'))}>
+        {saved.saved_path}
+      </button>
     </div>}
     {tools && last ? <div className="customer-download-result">
       <p role="status" aria-label={fileName ? 'Downloaded File' : 'Customer report ready'}>{fileName || last.name}</p>

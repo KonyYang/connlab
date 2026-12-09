@@ -179,8 +179,8 @@ Do not use a dated snapshot as a substitute for the code.
   Tools flow the contents review shows Chapter 3 sample rows in Word order, selected by default,
   together with the save path. The path starts in Windows Downloads and can be changed through the
   native folder picker. A same-name report requires explicit replacement confirmation for the
-  reviewed version. The previous copy is recoverable under History/Customer Reports, and completed
-  jobs expose the saved file and its containing folder.
+  reviewed version. The previous copy is recoverable under History/Customer Reports. After saving,
+  Tools shows the full path as an action that opens the new report in Word.
   Standalone Tools conversion retains the authored per-sample maximum and average temperature-rise
   summary rows. It copies the original chart and its plotted values, detaching the source Excel
   workbook from that chart. For protected Tools uploads, the reviewed readable package can be
