@@ -1214,7 +1214,7 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
       "branch": "codex/customer-report-result-link-20261209",
       "resources": [],
@@ -1234,50 +1234,17 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T10:08:40.976146Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-09T11:06:57.754266Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
-          "subject": "4cbce89fe8bcab001031b3ce0490e5c1650b3f69",
-          "summary": "Show the actual save path as the single success action in Tools and open the new Word report when clicked.",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/PROJECT_CONTEXT.md",
-            "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx",
-            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
-            "frontend/src/features/report-workspace/customerContentDialog.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Regression failed on the previous result. All 25 affected frontend tests and the production build passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Chrome verified path wrapping at 721 and 390 px and one POST to open the generated report using a fixture backend."
-            },
-            {
-              "status": "passed",
-              "evidence": "Exact committed diff self-reviewed and passed git diff --check."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "evidence": "Astra implemented, self-reviewed the exact diff, and ran targeted validation for this micro task."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "4cbce89fe8bcab001031b3ce0490e5c1650b3f69",
-            "primary_before": "c9e407386627a5952efb71ab1bf33f22b2d5c9f5",
-            "integrated_head": "05e220331f014ca0be21b84445d6f449a75eecfc",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User requested simplifying the Tools customer report dialog to review Chapter 3 sample rows.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
