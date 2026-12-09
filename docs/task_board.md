@@ -1230,6 +1230,7 @@
           "backend/application/customer_download_inputs.py",
           "backend/infrastructure/files/customer_report_destination.py",
           "backend/infrastructure/files/windows_project_folder_dialog.py",
+          "backend/infrastructure/office/customer_content_review.py",
           "backend/infrastructure/office/report_authoring/live_files.py",
           "docs/PROJECT_CONTEXT.md",
           "frontend/src/api/customerContent.ts",
@@ -1245,7 +1246,7 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T15:16:12.256355Z",
+        "updated_at": "2026-12-09T15:20:25.099311Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
