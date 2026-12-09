@@ -902,11 +902,35 @@ def _left_align_customer_revision_note(document) -> None:
 
 def _refresh_customer_fields(document) -> None:
     document.Repaginate()
-    for index in range(1, int(document.Sections.Count) + 1):
-        section = document.Sections(index)
-        for kind in (1, 2, 3):
-            section.Headers(kind).Range.Fields.Update()
-            section.Footers(kind).Range.Fields.Update()
+    sections = document.Sections
+    refreshed = set()
+    for index in range(1, int(sections.Count) + 1):
+        section = sections(index)
+        setup = section.PageSetup
+        kinds = [1]  # Primary header and footer
+        if setup.DifferentFirstPageHeaderFooter:
+            kinds.append(2)
+        if setup.OddAndEvenPagesHeaderFooter:
+            kinds.append(3)
+
+        for kind in kinds:
+            for collection in ("Headers", "Footers"):
+                active_story = getattr(section, collection)(kind)
+                if not active_story.Exists:
+                    continue
+                owner_index = index
+                owner = active_story
+                while owner_index > 1 and owner.LinkToPrevious:
+                    owner_index -= 1
+                    owner = getattr(sections(owner_index), collection)(kind)
+                key = (owner_index, collection, kind)
+                if key in refreshed:
+                    continue
+                refreshed.add(key)
+                # An active section can inherit a story that its source section does not display.
+                fields = active_story.Range.Fields
+                if fields.Count:
+                    fields.Update()
 
 
 def _extract_internal_header(document) -> _InternalHeaderValues:

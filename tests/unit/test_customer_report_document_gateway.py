@@ -1178,64 +1178,68 @@ def test_section_normalization_preserves_template_headers_and_two_section_geomet
     assert all(not target.Sections(index).PageSetup.writes for index in (1, 2))
 
 
-def test_field_refresh_skips_body_fields_and_updates_headers_and_footers() -> None:
+@pytest.mark.parametrize("odd_even", [False, True])
+def test_field_refresh_updates_only_active_header_footer_fields_once(odd_even):
+    events = []
+
     class _Fields:
-        def __init__(self, *, fail: bool = False) -> None:
-            self.fail = fail
-            self.updates = 0
+        def __init__(self, name, count=1):
+            self.name = name
+            self.Count = count
 
-        def Update(self) -> None:
-            if self.fail:
-                raise AssertionError("body fields may contain external links")
-            self.updates += 1
+        def Update(self):
+            events.append(self.name)
 
-    class _Range:
-        def __init__(self) -> None:
-            self.Fields = _Fields()
+    class _Story:
+        def __init__(self, fields, *, exists=True, linked=False):
+            self.Exists = exists
+            self.LinkToPrevious = linked
+            self.fields = fields
+            self.range_reads = 0
 
-    class _HeaderOrFooter:
-        def __init__(self) -> None:
-            self.Range = _Range()
+        @property
+        def Range(self):
+            self.range_reads += 1
+            return SimpleNamespace(Fields=self.fields)
 
-    class _Collection:
-        def __init__(self) -> None:
-            self.values = {kind: _HeaderOrFooter() for kind in (1, 2, 3)}
+    shared_footer = _Fields("primary footer")
+    shared_even = _Fields("even header")
+    inherited_first = _Fields("inherited first-page header")
+    first_header_source = _Story(inherited_first, exists=False)
+    no_fields = _Story(_Fields("fieldless primary header", count=0))
+    no_footer = _Story(_Fields("missing even footer"), exists=False)
+    disabled_first_footer = _Story(_Fields("disabled first-page footer"))
 
-        def __call__(self, kind: int):
-            return self.values[kind]
+    def section(first_page, headers, footers):
+        return SimpleNamespace(
+            PageSetup=SimpleNamespace(
+                DifferentFirstPageHeaderFooter=first_page, OddAndEvenPagesHeaderFooter=odd_even,
+            ),
+            Headers=_WordCollection(headers),
+            Footers=_WordCollection(footers),
+        )
 
-    class _Section:
-        def __init__(self) -> None:
-            self.Headers = _Collection()
-            self.Footers = _Collection()
-
-    class _Sections:
-        Count = 2
-
-        def __init__(self) -> None:
-            self.values = {1: _Section(), 2: _Section()}
-
-        def __call__(self, index: int):
-            return self.values[index]
-
-    document = type("Document", (), {})()
-    document.Fields = _Fields(fail=True)
-    document.Sections = _Sections()
-    document.repaginate_count = 0
-    document.Repaginate = lambda: setattr(
-        document,
-        "repaginate_count",
-        document.repaginate_count + 1,
+    earlier = section(False, [no_fields, first_header_source, _Story(shared_even)],
+                      [_Story(shared_footer), disabled_first_footer, no_footer])
+    later = section(True, [_Story(_Fields("second primary header")), _Story(inherited_first, linked=True),
+                           _Story(shared_even, linked=True)],
+                    [_Story(shared_footer, linked=True), _Story(_Fields("second first-page footer")),
+                     _Story(_Fields("linked missing even footer"), exists=False, linked=True)])
+    document = SimpleNamespace(
+        Fields=_Fields("body"),
+        Sections=_WordCollection([earlier, later]),
+        Repaginate=lambda: events.append("paginate"),
     )
 
     gateway_module._refresh_customer_fields(document)
 
-    assert document.repaginate_count == 1
-    for section_index in (1, 2):
-        section = document.Sections(section_index)
-        for kind in (1, 2, 3):
-            assert section.Headers(kind).Range.Fields.updates == 1
-            assert section.Footers(kind).Range.Fields.updates == 1
+    assert events[0] == "paginate"
+    expected_updates = ["primary footer", "second primary header", "inherited first-page header",
+                        "second first-page footer"]
+    if odd_even:
+        expected_updates.append("even header")
+    assert sorted(events[1:]) == sorted(expected_updates)
+    assert first_header_source.range_reads == disabled_first_footer.range_reads == no_footer.range_reads == 0
 
 
 def test_continuation_header_report_number_uses_bold_arial_10_point_font() -> None:
