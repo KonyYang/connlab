@@ -1239,13 +1239,13 @@
           "frontend/src/features/report-workspace/customerContentDialog.css",
           "frontend/src/pages/ToolsPage.test.tsx",
           "tests/integration/test_customer_download_content_api.py",
-          "tests/unit/test_report_publication_gateway.py",
+          "tests/unit/report_authoring/test_live_files.py",
           "tests/unit/test_windows_project_folder_dialog.py"
         ],
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T15:11:43.538139Z",
+        "updated_at": "2026-12-09T15:16:12.256355Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
