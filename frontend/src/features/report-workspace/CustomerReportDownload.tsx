@@ -287,7 +287,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
   const actionClass = primary ? 'ui-primary-action' : 'ui-secondary-action';
   const generateAction = <button type="button" className={tools ? 'primary-action tools-picker-action' : chooseFinishedFile ? 'report-editor-link' : actionClass}
     disabled={Boolean(disabled || busy || retryStart || retryOperation)} onClick={() => source ? void inspect(source) : pick()}>
-    {tools ? 'Generate Customer Report' : chooseFinishedFile ? 'Create customer copy from a finished Word…' : 'Generate customer report'}</button>;
+    {tools ? 'Generate Customer Report' : chooseFinishedFile ? 'Create customer copy from a finished Word…' : 'Convert to customer report'}</button>;
   return <>
     {!nativeSelection && <input ref={picker} type="file" accept=".docx" disabled={disabled || busy || !!retryStart || !!retryOperation} hidden aria-label="Select Internal Report" onChange={e => {
       const file = e.target.files?.[0]; e.target.value = ''; if (file) void inspect({kind:'upload',file});

@@ -1267,7 +1267,7 @@ def _sanitize_sample_table(table, *, reviewed_samples=False) -> bool:
         if not reviewed_samples and _NON_PRODUCT_SAMPLE_PATTERN.search(
             _clean_text(row.Cells(columns["description"]).Range.Text)
         ):
-            raise ValueError("Choose Generate customer report and confirm which sample parts to keep.")
+            raise ValueError("Before creating the customer report, confirm which sample parts to keep.")
         for role in ("base", "housing"):
             if role not in columns:
                 continue
