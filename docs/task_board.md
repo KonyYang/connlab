@@ -1196,11 +1196,11 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-conversion-20261208\\connlab",
       "branch": "codex/customer-report-conversion-20261208",
       "resources": [],
-      "integrated_head": "d629de3fceff045f95ba594a2a0ee70516635193",
+      "integrated_head": "946607e2e09825093168955a8331443266c43b4b",
       "task": {
         "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
         "summary": "Verify Internal Reports before Tools conversion, simplify sample review, and deliver checked customer copies",
@@ -1235,7 +1235,7 @@
         "risk_reasons": [],
         "activation_head": "a376d222c8353f8f813972a1aa0f6b528f14eac2",
         "started_at": "2026-12-08T15:30:59.482820Z",
-        "updated_at": "2026-12-09T04:04:06.599056Z",
+        "updated_at": "2026-12-09T04:09:25.683443Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1245,7 +1245,54 @@
           "summary": "Implement targeted refresh of active Word header and footer fields after acceptance of the body cleanup optimization.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_CONVERSION_20261208",
+          "subject": "68daf06da1a078650a15194c8f165a8a5ad9adf3",
+          "summary": "Refresh active Word header and footer fields after pagination, once per inherited story.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/infrastructure/office/customer_report_document_gateway.py",
+            "tests/unit/test_customer_report_document_gateway.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Red/green regression verifies inactive, missing and empty stories are skipped; inherited fields update once. Native Word fixture validated the inherited first-page header and even-page footer. Final related suite 122 passed."
+            },
+            {
+              "status": "passed",
+              "evidence": "Three runs per configuration with the exact Rev.A and E-4515 source. Body, effective header/footer fields, five temperature rows and original chart data matched. All 13 native PDF pages pixel-identical at 110 dpi, with page numbering 1 through 13 of 13."
+            },
+            {
+              "status": "passed",
+              "evidence": "Median pagination and field refresh 1.797 to 0.936 seconds; full local conversion 16.535 to 16.043 seconds, with run-to-run variance."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "evidence": "Implemented active-story and inherited-source filtering, retaining one explicit Word repagination."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Focused sequential review of exact code and tests, including source section inheritance and existing body-field boundary."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "122 project tests and native Word and PDF equivalence on controlled runs."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "68daf06da1a078650a15194c8f165a8a5ad9adf3",
+            "primary_before": "13eaaa05124a1d63237165fc4204652878c69bbb",
+            "integrated_head": "946607e2e09825093168955a8331443266c43b4b",
+            "recovered": false
+          }
+        }
       }
     }
   }
