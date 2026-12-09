@@ -1214,7 +1214,7 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
       "branch": "codex/customer-report-result-link-20261209",
       "resources": [],
@@ -1246,89 +1246,17 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T15:25:56.879604Z",
+        "updated_at": "2026-12-09T15:57:34.295025Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
           "stage": "revision",
           "status": "running",
-          "summary": "User requested saving the customer report beside the selected internal report and explicitly chose a direct replacement option without History.",
+          "summary": "User asked to keep the right-hand archive and replace action visible.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
-          "subject": "5337aeea66082dcf7997c9729bdf490cdc0f9c8f",
-          "summary": "Save local Tools customer copies beside their native-selected source, with explicit direct or archived replacement.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_customer_download.py",
-            "backend/application/customer_download_inputs.py",
-            "backend/infrastructure/files/customer_report_destination.py",
-            "backend/infrastructure/files/windows_project_folder_dialog.py",
-            "backend/infrastructure/office/customer_content_review.py",
-            "backend/infrastructure/office/report_authoring/live_files.py",
-            "docs/PROJECT_CONTEXT.md",
-            "frontend/src/api/customerContent.ts",
-            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-            "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx",
-            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
-            "frontend/src/features/report-workspace/customerContentDialog.css",
-            "frontend/src/pages/ToolsPage.test.tsx",
-            "tests/integration/test_customer_download_content_api.py",
-            "tests/unit/report_authoring/test_live_files.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Exact-commit independent QA: 49 backend tests and 118 frontend tests passed. TypeScript and Vite production build passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Chrome fixture at 721 and 390 CSS px passed compact UI, direct and archived requests, stale target re-review, cancel, normal save, and opening the reported path."
-            },
-            {
-              "status": "passed",
-              "evidence": "Disposable Windows fixtures exercised native source directory identity, overwrite safeguards, replacement-time races, and unchanged source bytes. Picker and Word execution were substituted."
-            },
-            {
-              "status": "passed",
-              "evidence": "Exact changed paths and git diff --check verified."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "An independent Planner established native source authority, direct versus archived intent, and a stale/displaced-file safety gate."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Separate frontend and backend Developers implemented the bounded change and demonstrated meaningful failing-to-passing tests."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "An independent Reviewer reproduced and rechecked a directory rebinding race and reviewed final mode, fingerprint, recovery and UI safeguards."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent QA validated the clean committed code in real Windows filesystem and fixture-browser workflows."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Integrator verified exact committed subject, reserved paths, clean primary and worktree, validation, and board precondition before requesting official integration."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "5337aeea66082dcf7997c9729bdf490cdc0f9c8f",
-            "primary_before": "c0222b5aa8f17d9baadd01e72b7f246e6768485f",
-            "integrated_head": "c7c8e44d19952fd29cdb1b1783048de6c7760763",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
