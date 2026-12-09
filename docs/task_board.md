@@ -1214,7 +1214,7 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
       "branch": "codex/customer-report-result-link-20261209",
       "resources": [],
@@ -1235,48 +1235,17 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T12:36:50.211274Z",
+        "updated_at": "2026-12-09T14:30:06.593764Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
           "stage": "revision",
           "status": "running",
-          "summary": "User requested moving the sample hint into the heading as for customer report.",
+          "summary": "User requested removing the chapter prefix and reducing the Tools sample heading font size.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
-          "subject": "5a2556ebbf80ce5b566e82a65081c825b8c6dcb3",
-          "summary": "Move the local Tools sample hint into the requested dialog title.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-            "frontend/src/features/report-workspace/CustomerReportDownload.test.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "All 9 affected Vitest tests passed, including the revised accessible title. Exact diff reviewed and git diff --check passed."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "evidence": "Implemented and self-reviewed the scoped copy-only revision, then ran the affected tests."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "5a2556ebbf80ce5b566e82a65081c825b8c6dcb3",
-            "primary_before": "5aca6f7f9bca03f8aaa0f002e2bbe57780e0c9ed",
-            "integrated_head": "b1a1365fc08218ef6eea34aa88c4aa5526a735f0",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
