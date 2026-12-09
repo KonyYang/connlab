@@ -11,11 +11,13 @@ from backend.infrastructure.files.customer_report_choices import CustomerReportC
 
 
 def test_input_is_bound_to_exact_bytes_and_retries_reuse_one_job(tmp_path):
-    def inspect(path):
+    def inspect(path, *, preserve_temperature_results):
+        assert preserve_temperature_results
         path.seek(0)
         return {"source_sha256": sha256(path.read()).hexdigest(), "fields": [{"id": "row-a"}]}
 
-    def prepare(source, output, decisions, *, expected_source_sha256):
+    def prepare(source, output, decisions, *, expected_source_sha256, preserve_temperature_results):
+        assert preserve_temperature_results
         source.seek(0)
         assert sha256(source.read()).hexdigest() == expected_source_sha256
         if decisions.get("row-a") not in {"keep", "omit"}:
@@ -45,7 +47,7 @@ def test_input_is_bound_to_exact_bytes_and_retries_reuse_one_job(tmp_path):
 
 def test_discard_and_expiry_release_unconfirmed_inputs_without_starting_jobs(tmp_path):
     now = [0.]
-    inputs = CustomerDownloadInputs(lambda source: {"source_sha256": "a" * 64}, None, clock=lambda: now[0])
+    inputs = CustomerDownloadInputs(lambda source, **options: {"source_sha256": "a" * 64}, None, clock=lambda: now[0])
     choices = SimpleNamespace(read=lambda *args: {})
     sources = [BytesIO(b"source") for _ in range(3)]
     def select(source):
@@ -71,7 +73,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from backend.api.routes_customer_download import _inspect
 from backend.application.customer_download_inputs import CustomerDownloadInputs
-store = CustomerDownloadInputs(lambda f: {"source_sha256": f.read().hex()}, None)
+store = CustomerDownloadInputs(lambda f, **options: {"source_sha256": f.read().hex()}, None)
 reply = _inspect(SimpleNamespace(data_dir=Path(sys.argv[1])), store, SimpleNamespace(read=lambda *args: {}),
                  "tools", "private.docx", lambda: nullcontext(BytesIO(b"internal")))
 assert reply["source_sha256"] == b"internal".hex() and reply["input_id"]

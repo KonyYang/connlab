@@ -181,6 +181,9 @@ Do not use a dated snapshot as a substitute for the code.
   native folder picker. A same-name report requires explicit replacement confirmation for the
   reviewed version. The previous copy is recoverable under History/Customer Reports, and completed
   jobs expose the saved file and its containing folder.
+  Standalone Tools conversion retains the authored per-sample maximum and average temperature-rise
+  summary rows. It copies the original chart and its plotted values, detaching the source Excel
+  workbook from that chart. Report Workspace retains its review of managed measurement results.
 
 ### Standalone Tools folder encryption
 

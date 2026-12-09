@@ -97,6 +97,7 @@ class _Review:
         self.samples = []
         self.temperatures = []
         self.charts = {}
+        self.original_curves = set()
         self.used = set()
 
     def choice(self, field):
@@ -174,7 +175,7 @@ def _sample_table(table, index, review, *, sample_section, select_samples=False)
             table.remove(row)
 
 
-def _scan(root, decisions, *, select_samples=False):
+def _scan(root, decisions, *, select_samples=False, preserve_temperature_results=False):
     review = _Review(decisions)
     section = None
     index = 0
@@ -190,6 +191,8 @@ def _scan(root, decisions, *, select_samples=False):
             if not rid or rid in review.charts and review.charts[rid] is not summary:
                 raise ValueError("A temperature chart refers to more than one condition. Check the internal report.")
             review.charts[rid] = summary
+            if preserve_temperature_results and region is None:
+                review.original_curves.add(rid)
 
     def check_unbound():
         if pending_charts:
@@ -248,7 +251,10 @@ def _scan(root, decisions, *, select_samples=False):
         temperature_region = region
         if section in {None, 2, 6} or temperature_region is not None:
             rows = [[_text(cell) for cell in _cells(row)] for row in block.findall(qn("w:tr"))]
-            temperature = review_temperature_table(block, rows, context, index, review)
+            temperature = review_temperature_table(
+                block, rows, context, index, review,
+                keep_sample_summary=preserve_temperature_results and region is None,
+            )
         if temperature is not None:
             bind(pending_charts, temperature)
             pending_charts.clear()
@@ -262,15 +268,17 @@ def _scan(root, decisions, *, select_samples=False):
     return review
 
 
-def inspect_internal_report(path, *, select_samples=False):
-    return inspect_document(path, require_internal=True, select_samples=select_samples)
+def inspect_internal_report(path, *, select_samples=False, preserve_temperature_results=False):
+    return inspect_document(path, require_internal=True, select_samples=select_samples,
+                            preserve_temperature_results=preserve_temperature_results)
 
 
-def inspect_document(path, *, require_internal=False, select_samples=False):
+def inspect_document(path, *, require_internal=False, select_samples=False, preserve_temperature_results=False):
     with _read_source(path) as (package, root, digest):
         if require_internal:
             _check_internal_report(package, root)
-        review = _scan(root, None, select_samples=select_samples)
+        review = _scan(root, None, select_samples=select_samples,
+                       preserve_temperature_results=preserve_temperature_results)
         return dict(source_sha256=digest, fields=review.fields, samples=review.samples, temperatures=review.temperatures)
 
 
@@ -284,7 +292,8 @@ def _check_internal_report(package, root):
         raise ValueError("This file is not an internal report. Choose an internal Laboratory Test Report (.docx).")
 
 
-def prepare_document(source, output, decisions, *, expected_source_sha256=None, select_samples=False):
+def prepare_document(source, output, decisions, *, expected_source_sha256=None, select_samples=False,
+                     preserve_temperature_results=False):
     output = Path(output)
     if output.exists():
         raise ValueError("The customer conversion needs a new output path.")
@@ -295,8 +304,9 @@ def prepare_document(source, output, decisions, *, expected_source_sha256=None, 
             return {value for node in root.iter() for attr, value in node.attrib.items() if attr.startswith("{" + R + "}")}
 
         old_ids = relationship_ids()
-        review = _scan(root, decisions, select_samples=select_samples)
-        updates, removed = customer_chart_parts(package, review.charts)
+        review = _scan(root, decisions, select_samples=select_samples,
+                       preserve_temperature_results=preserve_temperature_results)
+        updates, removed = customer_chart_parts(package, review.charts, original_curves=review.original_curves)
         updates["word/document.xml"] = etree.tostring(root, encoding="UTF-8", xml_declaration=True, standalone=True)
         dropped_ids = old_ids - relationship_ids()
         if dropped_ids:

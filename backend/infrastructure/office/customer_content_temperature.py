@@ -14,6 +14,9 @@ _NON_CANDIDATE = re.compile(
     r"\b(?:avg|average|mean|allow(?:ed|able)?|limit|spec(?:ification)?|requirement|target|"
     r"ambient|fit(?:ted)?|source row)\b|≤|≥|平均|允许|限值", re.I)
 _SAMPLE_MAX = re.compile(r"#\s*\d|\d\s*#|sample|single|group\s*\d|样品", re.I)
+_SAMPLE_T_RISE_SUMMARY = re.compile(
+    r"^(?:(?:#\s*\d+|\d+\s*#)\s*(?:single\s+)?|(?:avg|average|mean)\s+of\s+)"
+    r"max(?:imum)?\s+(?:t[\s-]*rise|temperature\s+rise)\b", re.I)
 _NUMBER = re.compile(r"[-+]?\d+(?:[.,]\d+)?")
 _NON_MEASUREMENT_ROW = re.compile(r"^(?:max(?:imum)?\s+)?(?:avg\b|average\b|mean\b|limit\b|allow(?:ed|able)\b|"
                                   r"acceptance\b|spec(?:ification)?\b|requirement\b|target\b|fit(?:ted)?\b|"
@@ -38,7 +41,7 @@ def _select_columns(table, rows, columns):
                 grid.remove(col)
 
 
-def review_temperature_table(table, cells_text, context, index, review):
+def review_temperature_table(table, cells_text, context, index, review, *, keep_sample_summary=False):
     if len(cells_text) < 2 or not cells_text[0]:
         return None
     header = cells_text[0]
@@ -134,8 +137,13 @@ def review_temperature_table(table, cells_text, context, index, review):
         value = review.choice(dict(id=key, kind="temperature", label=label, options=options))
         selected = int(value[1:]) if value is not None else None
     if selected is not None:
-        data["rows"] = [cells_text[selected]]
+        retained = {selected}
+        if keep_sample_summary:
+            retained.update(i for i, row in enumerate(cells_text[1:], 1)
+                            if len(row) == len(header) and _SAMPLE_T_RISE_SUMMARY.search(row[0])
+                            and any(_NUMBER.search(value) for value in row[1:]))
+        data["rows"] = [cells_text[i] for i in sorted(retained)]
         if review.decisions is not None:
-            _select_rows(table, rows, {0, selected})
+            _select_rows(table, rows, {0, *retained})
     review.temperatures.append(data)
     return data
