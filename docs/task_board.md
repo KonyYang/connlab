@@ -1316,11 +1316,11 @@
     },
     "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-quick-actions-20261211\\connlab",
       "branch": "codex/customer-report-quick-actions-20261211",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "510a4a93b74899a9b06e1944bf0686b92d3bcfda",
       "task": {
         "task_id": "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211",
         "summary": "Keep generated customer reports accessible in the project report editor",
@@ -1341,9 +1341,51 @@
         "risk_reasons": [],
         "activation_head": "1b81f3b9ef9c16c262bab436609ddba4ddb7ba94",
         "started_at": "2026-12-10T22:44:05.838519Z",
-        "updated_at": "2026-12-10T22:44:05.838519Z",
+        "updated_at": "2026-12-10T22:59:16.843521Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211",
+          "subject": "751d21b49c9fe7eb05dabc2cc05d14696737b8bf",
+          "summary": "Stay in the report chapter after customer conversion, open the verified saved customer Word directly, and run disclosure and delivery checks from an inline action with grouped findings.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/delivery.py",
+            "backend/application/report_authoring/service.py",
+            "docs/PROJECT_CONTEXT.md",
+            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/reportCustomerCopy.css",
+            "tests/integration/test_live_report_delivery.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "108 frontend tests and 45 backend tests passed. TypeScript and production Vite build passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Isolated 013 conversion stayed on Chapter 6, launched the exact saved customer file in Word, and ran Check with no manual confirmation. The final UI grouped results into 11 categories and kept source locations and Matrix details expandable. Explicit release review still opens its human-confirmation panel. All five source and copy SHA-256 pairs matched."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Reproduced redirect and retained-preview behavior, verified the exact project file and stale-file rejection, and reviewed the committed diff."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "751d21b49c9fe7eb05dabc2cc05d14696737b8bf",
+            "primary_before": "e6e4ca495b986080609102c51809b231746d55f1",
+            "integrated_head": "510a4a93b74899a9b06e1944bf0686b92d3bcfda",
+            "recovered": false
+          }
+        }
       }
     }
   }
