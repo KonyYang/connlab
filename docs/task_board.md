@@ -1328,8 +1328,11 @@
         "route": "sol_direct",
         "scope": "Reuse the existing saved-file launcher, disclosure check, and delivery preview to open and check the current project customer report from an inline row. Keep release review on its existing explicit entry.",
         "scope_paths": [
+          "backend/application/customer_report_projection_service.py",
           "backend/application/report_authoring/delivery.py",
           "backend/application/report_authoring/service.py",
+          "backend/domain/report_authoring.py",
+          "backend/infrastructure/files/report_delivery_workspace.py",
           "docs/PROJECT_CONTEXT.md",
           "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
           "frontend/src/features/report-workspace/ReportContentEditor.tsx",
@@ -1338,12 +1341,13 @@
           "frontend/src/features/report-workspace/ReportWorkspace.tsx",
           "frontend/src/features/report-workspace/reportContentEditor.css",
           "frontend/src/features/report-workspace/reportCustomerCopy.css",
+          "tests/integration/test_customer_download_content_api.py",
           "tests/integration/test_live_report_delivery.py"
         ],
         "risk_reasons": [],
         "activation_head": "1b81f3b9ef9c16c262bab436609ddba4ddb7ba94",
         "started_at": "2026-12-10T22:44:05.838519Z",
-        "updated_at": "2026-12-10T23:31:46.600462Z",
+        "updated_at": "2026-12-10T23:31:47.134797Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
