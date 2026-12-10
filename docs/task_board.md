@@ -1220,7 +1220,34 @@
       "closed_at": "2026-12-09T09:36:53.335667Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\real-electrical-evidence-20261210\\connlab",
+      "branch": "codex/real-electrical-evidence-20261210",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
+        "summary": "Recognize explicit shared electrical test conditions in real report workbooks",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Replay 013 and 031 report evidence through retained-workbook and Word update seams. Preserve condition coordinates and engineering acceptance gates. Record the isolated 11-013 mechanical and Interim baselines.",
+        "scope_paths": [
+          "backend/domain/electrical_workbook_blocks.py",
+          "tests/unit/report_authoring/test_electrical_workbooks.py",
+          "docs/operational/real_report_evidence_baseline_20261210.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "77c9dca4ee0571300dff5ecf11e502fed6b76ce8",
+        "started_at": "2026-12-10T12:24:50.724754Z",
+        "updated_at": "2026-12-10T12:24:50.724754Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
