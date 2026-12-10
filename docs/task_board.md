@@ -1214,11 +1214,11 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
       "branch": "codex/customer-report-result-link-20261209",
       "resources": [],
-      "integrated_head": "c487ae7a3d7d5c9141b6bd9e5dba39c86c9ca9b1",
+      "integrated_head": "bd350a82201d9419111c504747d076d19ad2b0d9",
       "task": {
         "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
         "summary": "Open a newly saved customer report directly from its displayed path.",
@@ -1255,7 +1255,7 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-09T23:48:33.690644Z",
+        "updated_at": "2026-12-10T00:04:11.646013Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1265,7 +1265,72 @@
           "summary": "User explicitly approved combining sample review and save confirmation, and requested local integration and verification.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
+          "subject": "783dbb1f48d8a59a435cff8470bddbb514193f50",
+          "summary": "Confirm project customer sample choices and save intent in one dialog.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/report_authoring_schemas.py",
+            "backend/application/report_authoring/delivery.py",
+            "backend/application/report_authoring/service.py",
+            "backend/infrastructure/office/report_authoring/customer_copy.py",
+            "docs/PROJECT_CONTEXT.md",
+            "frontend/src/api/customerContent.ts",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
+            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/customerContentDialog.css",
+            "tests/integration/test_customer_download_content_api.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "118 frontend regression and 59 backend tests passed on the exact clean commit, and production build passed."
+            },
+            {
+              "status": "passed",
+              "evidence": "Sample omission, cancel, same-name archive, and stale-target rejection were verified on isolated files, including preserved previous bytes."
+            },
+            {
+              "status": "passed",
+              "evidence": "Reviewed tracked paths and checked git diff; live browser smoke follows local integration."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent plan assessed source and target identity, scope, and compatibility."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Implemented and checked modal and isolated Word output on the staging snapshot."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent review cleared the requested flows; corrected material textbox CSS."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent exact-commit QA passed 177 tests and production build."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Verified exact clean subject, scopes and primary base."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "783dbb1f48d8a59a435cff8470bddbb514193f50",
+            "primary_before": "7a94f40a9433fc17a5153fa9a231a0d7584cde8e",
+            "integrated_head": "bd350a82201d9419111c504747d076d19ad2b0d9",
+            "recovered": false
+          }
+        }
       }
     }
   }
