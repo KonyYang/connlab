@@ -3,6 +3,7 @@ from uuid import uuid4
 from zipfile import ZipFile
 from docx import Document
 from lxml import etree
+import pytest
 from backend.domain.report_authoring import ReportAuthoringState
 from backend.application.report_authoring.service import ReportAuthoringService
 from backend.application.report_authoring.coverage import report_coverage
@@ -144,3 +145,87 @@ def test_electrical_verdict_change_keeps_both_readings_and_free_notes(tmp_path):
                      'word_verdicts':[verdict]}},))
     coverage = report_coverage(state,dict(matrix_id='matrix',steps=[STEP]),applied_result_ids=ids,result_errors={})
     assert not coverage['complete'] and coverage['rows'][0]['word_differences'] == [verdict]
+
+
+@pytest.mark.parametrize("prior_result", [
+    "No evidence of arc-over, insulation breakdown ,Leakage current≤7nA",
+    "No evidence of arc-over or insulation breakdown; Leakage current≤7nA",
+    "No evidence of arc-over or insulation breakdown.\nLeakage current≤7nA",
+])
+def test_dwv_preview_and_word_update_preserve_original_observations(tmp_path, prior_result):
+    source, output, revised = (tmp_path / name for name in ("base.docx", "working.docx", "revised.docx"))
+    base(source)
+    report = Document(source)
+    cell = report.tables[0].cell(1, 2)
+    first, separator, rest = prior_result.partition('\n')
+    cell.text = first
+    if separator:
+        cell.add_paragraph(rest)
+    report.save(source)
+    result = reading('dwv', '3.4')
+    args = dict(fact_replacements=[], results=[dict(result=result, target=None)], photos=[])
+    writer = ReportBatchDocument()
+    plan = writer.preview(source, **args)
+    assert plan['ready'], plan['conflicts']
+    entry, = plan['results']
+    observation = prior_result.partition('Leakage')[0]
+    assert observation.strip() in entry['new_result']
+    assert 'Maximum leakage 3.4 µA' in entry['new_result']
+    assert '7nA' not in entry['new_result']
+
+    writer.update(source, output, plan, **args)
+    second = reading('dwv', '2.1')
+    batch(writer, output, revised, [second])
+    for path, value, imported in [(output, '3.4', result), (revised, '2.1', second)]:
+        text = Document(path).tables[0].cell(1, 2).text
+        assert text.count(observation.strip()) == 1
+        assert f'Maximum leakage {value} µA' in text
+        assert '7nA' not in text
+        assert ReportResultsDocument().inspect_electrical(path, [imported])[0]['matches']
+    assert Document(source).tables[0].cell(1, 2).text == prior_result
+
+
+@pytest.mark.parametrize(("metric", "outcome", "missing", "reason"), [
+    ('dwv', 'pending', False, 'engineering acceptance is pending'),
+    ('dwv', 'pass', True, 'observations are incomplete'),
+    ('ir', 'pending', False, 'engineering acceptance is pending'),
+])
+def test_blocked_electrical_result_cannot_write_word(tmp_path, metric, outcome, missing, reason):
+    source, output = tmp_path / 'base.docx', tmp_path / 'blocked.docx'
+    base(source)
+    original = source.read_bytes()
+    result = reading(metric, '2', outcome)
+    if missing:
+        result['data']['rows'][0]['breakdown'] = 'not_recorded'
+    args = dict(fact_replacements=[], results=[dict(result=result, target=None)], photos=[])
+    writer = ReportBatchDocument()
+    plan = writer.preview(source, **args)
+    assert not plan['ready']
+    assert any(reason in item['message'] and item['result_id'] == result['result_id'] for item in plan['conflicts'])
+    with pytest.raises(ValueError):
+        writer.update(source, output, plan, **args)
+    with pytest.raises(ValueError, match=reason):
+        ReportResultsDocument().update(source, output, result, result_table=0, result_row=1,
+                                       appendix_table=None, appendix_title='Appendix A')
+    assert not output.exists()
+    assert source.read_bytes() == original
+
+
+
+def test_manual_dwv_result_keeps_existing_word_observation(tmp_path):
+    source, output = tmp_path / 'base.docx', tmp_path / 'manual.docx'
+    base(source)
+    report = Document(source)
+    observation = 'No arc-over, no insulation breakdown'
+    report.tables[0].cell(1, 2).text = observation + '; Leakage current 7 nA'
+    report.save(source)
+    result = reading('dwv', '3.4')
+    del result['data']['workbook_component']
+    del result['data']['workbook_metric']
+    args = dict(fact_replacements=[], results=[dict(result=result, target=None)], photos=[])
+    writer = ReportBatchDocument()
+    plan = writer.preview(source, **args)
+    assert plan['ready'], plan['conflicts']
+    assert observation in plan['results'][0]['new_result']
+    writer.update(source, output, plan, **args)
+    assert Document(output).tables[0].cell(1, 2).text == plan['results'][0]['new_result']

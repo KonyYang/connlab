@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from lxml import etree
+from backend.domain.report_result_semantics import electrical_write_issues
 
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.test_report_document_gateway import TestReportDocumentGateway, llcr_dataset_sha256
@@ -111,6 +112,8 @@ class ReportBatchDocument:
                     plan['conflicts'].append(_conflict('duplicate_result', 'Choose each result only once.', result_id))
                     continue
                 identities.add(result_id)
+                plan['conflicts'].extend(_conflict('electrical_result_blocked', message, result_id)
+                                         for message in electrical_write_issues(result))
                 target = dict(item.get('target') or {})
                 if 'result_table' not in target or 'result_row' not in target:
                     if len(candidate['result_rows']) != 1:
@@ -168,7 +171,7 @@ class ReportBatchDocument:
                 entry.update(
                     current_result=text(frozen['cells'][frozen['headers'].index('result')]),
                     current_comment=text(frozen['cells'][frozen['headers'].index('comment')]),
-                    new_result=summary(result),
+                    new_result=frozen['displayed'],
                     new_comment={'pass': 'Pass', 'fail': 'Fail', 'not_applicable': 'N/A', 'pending': ''}[result['outcome']],
                 )
                 # A previously generated region must be explicitly replaced, never duplicated.

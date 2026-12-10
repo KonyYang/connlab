@@ -12,9 +12,12 @@ R_UNIT = r'(?-i:m?(?:[ΩΩ]|[oO]hms?))'
 STAGE = r'(?:(?:Initial|Final|After test)\s*[:,-]?\s*)?'
 PIN = r'(?:(?:Power|Signal)(?:\s+pins?)?\s*[:,-]?\s*)?'
 GRADE = r'(?:(?:Min(?:imum)?|Max(?:imum)?|Mean|Average)\.?\s*)?'
+DWV_OBSERVATION = (r'No (?:evidence of )?arc[- ]?over(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)'
+                   r'(?:no\s+)?(?:insulation )?breakdown|No breakdown')
+DWV_NOTE = re.compile(r'^' + STAGE + r'(?:' + DWV_OBSERVATION + r')[\s,;.:]+', re.I)
 LEGACY_RESULT = {
     'ir': STAGE + r'(?:(?:IR|insulation resistance)\s*[:=]?\s*)?' + BOUND + IR_UNIT,
-    'dwv': STAGE + r'(?:(?:No (?:evidence of )?arc[- ]over or insulation breakdown|No breakdown)\s*[,;]\s*)?'
+    'dwv': STAGE
            + r'(?:(?:DWV[: ]*)?(?:(?:Max(?:imum)?\.?\s*)?leakage(?: current)?)?\s*[:=]?\s*)'
            + BOUND + CURRENT_UNIT,
     'resistance': PIN + STAGE + GRADE + r'(?:(?:absolute\s+)?(?:LLCR|CR|contact resistance|[Δ∆]R|R)\s*[:=]?\s*)?'
@@ -22,6 +25,13 @@ LEGACY_RESULT = {
 }
 SENSITIVE = ('drawing', 'pict', 'object', 'hyperlink', 'sdt', 'footnoteReference', 'endnoteReference',
              'commentRangeStart', 'commentReference', 'fldChar', 'ins', 'del')
+
+
+def split_dwv_note(value):
+    match = DWV_NOTE.match(value)
+    if match:
+        return match.group(), value[match.end():]
+    return '', value
 
 
 def _protected(paragraph):
@@ -40,7 +50,7 @@ def existing_paragraph(result, cell, markers):
         return anchors[0]
     plain = [p for p in paragraphs if not markers(p) and not _protected(p)
              and p.find('.//w:bookmarkStart',NS) is None]
-    metric = result['data']['workbook_metric']
+    metric = result['data'].get('workbook_metric', 'dwv')
     group = key.partition(':')[2]
     # An unlabelled number is assignable only if this row does not combine
     # power/signal evidence that needs to be resolved separately.
@@ -53,7 +63,8 @@ def existing_paragraph(result, cell, markers):
             continue
         if group and not re.search(r'\b' + re.escape(group) + r'\b', sentence, re.I):
             continue
-        if re.fullmatch(expression + r'\.?', sentence, flags=re.I):
+        measurement = split_dwv_note(sentence)[1] if metric == 'dwv' else sentence
+        if re.fullmatch(expression + r'\.?', measurement, flags=re.I):
             candidates.append(p)
         else:
             # A mixed observation and a reading in the very same paragraph
@@ -66,4 +77,3 @@ def existing_paragraph(result, cell, markers):
     if candidates:
         return candidates[0]
     return next((p for p in plain if text(p).strip() in {'','—','–','/','TBD'}), None)
-
