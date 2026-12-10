@@ -1214,7 +1214,7 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
       "branch": "codex/customer-report-result-link-20261209",
       "resources": [],
@@ -1255,54 +1255,17 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-10T00:11:32.410004Z",
+        "updated_at": "2026-12-10T03:17:36.813898Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: share the Tools compact sample table and show only unresolved decisions outside it.",
+          "summary": "User approved direct overwrite for project customer reports alongside Cancel and Keep old copy and replace.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
-          "subject": "94b5048cf9ade77ce559940e1878d5abff6aebe0",
-          "summary": "Use the same compact confirmation for project and Tools conversion.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/customerContentDialog.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Verified regression failed on prior UI, then passed. 118 frontend tests and Vite production build passed on the final unchanged source."
-            },
-            {
-              "status": "passed",
-              "evidence": "Working-copy tests cover sample toggling, unresolved fields outside the table, destination changes, retained draft and archive consent."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "evidence": "Developer self-reviewed the exact diff against scope, behavior and frontend standards. git diff --check passed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "94b5048cf9ade77ce559940e1878d5abff6aebe0",
-            "primary_before": "e6964b0f574cfba927c2f8a04b11c936686781b7",
-            "integrated_head": "cf86e1f469a093f88b07dbf8b10e194b9f5a0f50",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
