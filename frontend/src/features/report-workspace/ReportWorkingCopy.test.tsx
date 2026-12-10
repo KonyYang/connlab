@@ -506,12 +506,18 @@ it('keeps the current chapter after customer generation, then opens and checks t
     expect(screen.getByDisplayValue('Current wording')).toBeTruthy();
     expect(screen.queryByRole('region',{name:'Customer report review'})).toBeNull();
     expect(row.queryByRole('checkbox')).toBeNull();
+    const check = screen.getByRole('button',{name:'Check customer report'});
+    expect(check.textContent).toBe('Check customer report');
+    expect(check.closest('footer')).toBe(screen.getByRole('button',{name:'Save report'}).closest('footer'));
+    expect(row.queryByRole('button',{name:'Check customer report'})).toBeNull();
+    const openCustomer = row.getByRole('button',{name:/Open customer report in Word.*Customer.docx/});
+    expect(row.getByText('Customer.docx')).not.toBe(openCustomer);
+    expect(openCustomer.textContent?.trim()).toBe('');
     expect(authoring.openReportOutput).not.toHaveBeenCalled();
-    fireEvent.click(row.getByRole('button',{name:/Open customer report in Word.*Customer.docx/}));
+    fireEvent.click(openCustomer);
     await waitFor(()=>expect(authoring.openReportOutput).toHaveBeenCalledWith('P1','C1'));
-    await waitFor(()=>expect(row.getByRole('button',{name:'Check customer report'})).toHaveProperty('disabled',false));
+    await waitFor(()=>expect(check).toHaveProperty('disabled',false));
     expect(authoring.downloadReportArtifact).not.toHaveBeenCalled();
-    const check = row.getByRole('button',{name:'Check customer report'});
     fireEvent.click(check);
     const dialog = within(await screen.findByRole('dialog',{name:'Customer report check'}));
     await waitFor(()=>expect(authoring.checkCustomerReviewCopy).toHaveBeenCalledWith('P1',{

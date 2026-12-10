@@ -83,7 +83,7 @@ type Props = {
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
   saveRef:RefObject<ChapterHandle|null>; importActions:(hasStaleEdits:boolean)=>ReactNode; toolEdited?:boolean;
   onPrepareAction?:(action:'preview'|'create',current:ReportAuthoringState,trigger:HTMLButtonElement)=>void;
-  fileActions: ReactNode; onOpenWorkingCopy: () => void; leaveTool:()=>boolean; step?: StepLink | null;
+  fileActions: ReactNode; onOpenReportInWord: (outputId: string) => void; leaveTool:()=>boolean; step?: StepLink | null;
   navigationBusy?:boolean;
   onDirtyChange: (dirty: boolean,retained?:boolean,rawEquipmentDraft?:string|null) => void;
   officialCustomerToCheck?: string | null;
@@ -97,7 +97,7 @@ type Props = {
   onCompareMatrix: (chapter: number) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenWorkingCopy, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -343,6 +343,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
   const customerCopy = currentCustomerCopy(state);
   const hasCustomerCopy = !!customerCopy;
+  const savedCustomer = !customer && !preparing && state.live ? customerCopy : undefined;
   const releaseBlocked = disabled || dirty || headerPending || !!stale || !!toolEdited;
   const emphasizeRelease = !releaseBlocked && !interruptedSave;
   const reviewDelivery = () => {
@@ -371,19 +372,31 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
               : <small>Original path not recorded</small>}
           </div>}
         </div>
-        <div className="report-editor-internal-name">
-          <small>Internal report{preparing && <> · <b>{replacing?'Draft not saved to Word':'Not created yet'}</b></>}</small>
-          <span>{reportFileName}</span>
+        <div className="report-editor-documents">
+          <div className="report-editor-document">
+            <div className="report-editor-document-name">
+              <small>Internal report{preparing && <> · <b>{replacing?'Draft not saved to Word':'Not created yet'}</b></>}</small>
+              <span>{reportFileName}</span>
+            </div>
+            <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
+              aria-label="Open report in Word" title={replacing?'Use Preview to view your draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
+              onClick={() => onOpenReportInWord(output.output_id)}>
+              <UiIcon name="file" />
+            </button>
+          </div>
+          {savedCustomer && <section className="report-editor-document" aria-label="Saved customer report">
+            <div className="report-editor-document-name">
+              <small>Customer report</small>
+              <span>{savedCustomer.file_name}</span>
+            </div>
+            <button type="button" className="ui-secondary-action report-editor-file-icon"
+              aria-label={'Open customer report in Word: ' + savedCustomer.file_name} title="Open customer report in Word"
+              disabled={releaseBlocked || interruptedSave} onClick={() => onOpenReportInWord(savedCustomer.output_id)}>
+              <UiIcon name="file" />
+            </button>
+          </section>}
         </div>
-        <button type="button" className="ui-secondary-action report-editor-file-icon" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
-          aria-label="Open report in Word" title={replacing?'Use Preview to view your draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
-          onClick={preparing?undefined:onOpenWorkingCopy}>
-          <UiIcon name="file" />
-        </button>
       </div>
-      {!customer && !preparing && state.live && customerCopy && <ReportCustomerCopy key={customerCopy.output_id}
-        compact projectId={projectId} state={state} disabled={releaseBlocked || interruptedSave}
-        beginOperation={beginOperation} onChanged={onChanged} onOpenSection={openReviewSection} />}
     </header>
     {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Export them before continuing. Local photo files must be reselected.
       <button onClick={()=>exportChanges(stale)}>Export earlier edits</button>
@@ -442,6 +455,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
         renderActions={generate => <div className="report-release-actions">
           {generate}
+          {savedCustomer && <ReportCustomerCopy key={savedCustomer.output_id}
+            checkOnly projectId={projectId} state={state} disabled={releaseBlocked || interruptedSave}
+            beginOperation={beginOperation} onChanged={onChanged} onOpenSection={openReviewSection} />}
           <button type="button" className={emphasizeRelease && hasCustomerCopy ? 'ui-primary-action' : 'ui-secondary-action'}
             disabled={releaseBlocked} onClick={reviewDelivery}>Review for release…</button>
         </div>}/>}

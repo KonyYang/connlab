@@ -6,24 +6,6 @@
   overflow-wrap: anywhere;
 }
 
-.report-customer-shortcut {
-  flex: 1 0 100%;
-}
-.report-customer-shortcut-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px 12px;
-  flex-wrap: wrap;
-}
-.report-customer-shortcut-actions .customer-download-path {
-  min-width: 0;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.report-customer-shortcut > p {
-  margin-block: 4px 0;
-}
 .report-customer-check-results {
   display: grid;
   gap: 12px;
@@ -49,7 +31,7 @@
   color: var(--color-ink-muted);
 }
 .report-customer-copy-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
-.report-customer-copy summary, .report-delivery summary { cursor: pointer; }
+.report-customer-copy summary, .report-delivery summary, .report-customer-check-results summary { cursor: pointer; }
 .report-customer-copy-form legend { font-weight: 700; font-size: 16px; padding: 0; }
 .report-customer-copy-form > button { justify-self: start; }
 .report-customer-copy-form details > div { margin-top: 8px; }

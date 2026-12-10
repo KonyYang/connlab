@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { checkCustomerReviewCopy, downloadCustomerPart, downloadReportArtifact, openReportOutput,
+import { createPortal } from 'react-dom';
+import { checkCustomerReviewCopy, downloadCustomerPart, downloadReportArtifact,
   type CustomerReportOutput, type ReportAuthoringState } from '../../api/reportAuthoring';
 import { getReportDelivery, type ReportDeliveryPreview } from '../../api/reportAuthoringDelivery';
 import { CustomerDisclosureReview } from './CustomerDisclosureReview';
@@ -13,13 +14,13 @@ import './reportCustomerCopy.css';
 type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; onChanged: (state: ReportAuthoringState) => void;
   beginOperation?: () => (() => void) | null;
-  compact?: boolean;
+  checkOnly?: boolean;
   chapterLinks?: ChapterLinks;
   onOpenSection?: (section: ReportIssueSection) => void;
 };
 
 export function ReportCustomerCopy(props: Props) {
-  const { projectId, state, disabled, onChanged, beginOperation, compact } = props;
+  const { projectId, state, disabled, onChanged, beginOperation, checkOnly } = props;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [editingReview, setEditingReview] = useState(false);
@@ -66,7 +67,7 @@ export function ReportCustomerCopy(props: Props) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   }
-  if (!compact && interrupted) return <ReportDelivery {...props} />;
+  if (!checkOnly && interrupted) return <ReportDelivery {...props} />;
   if (!output) return null;
   const checked = customer?.status === 'package_checked' && customer.audit?.passed;
   const reviewContextChanged = customer?.audit?.issues.some(issue => issue.code === 'review_context_changed') ?? false;
@@ -76,7 +77,7 @@ export function ReportCustomerCopy(props: Props) {
       onClick={() => download(previous)}>Download previous customer copy</button>}
     {error && <p role="alert">{error}</p>}
   </div>;
-  if (compact) {
+  if (checkOnly) {
     const { audit, output_id: customerId, artifact } = customer;
     const delivery = deliveryCheck?.revision === state.revision ? deliveryCheck : undefined;
     const findings: { code: string; message: string; location?: string }[] = [
@@ -128,17 +129,10 @@ export function ReportCustomerCopy(props: Props) {
       });
     }
     const checkError = error || delivery?.error;
-    return <section className="report-customer-copy report-customer-shortcut" aria-label="Saved customer report" aria-busy={busy}>
-      <div className="report-customer-shortcut-actions">
-        <button className="customer-download-path" type="button" aria-label={'Open customer report in Word: ' + customer.file_name}
-          title={customer.file_name} disabled={unavailable}
-          onClick={() => void run(async () => { await openReportOutput(projectId, customerId); })}>{customer.file_name}</button>
-        <button className="ui-secondary-action" type="button" aria-label="Check customer report" disabled={unavailable}
-          aria-haspopup="dialog" onClick={event => check(event.currentTarget)}>Check</button>
-      </div>
-      {!checkTrigger && busy && <p role="status">Opening customer report…</p>}
-      {!checkTrigger && error && <p className="report-customer-copy-error" role="alert">{error}</p>}
-      {checkTrigger && <ReportDialog title="Customer report check" focusHeading busy={busy}
+    return <>
+      <button className="ui-secondary-action" type="button" disabled={unavailable}
+        aria-haspopup="dialog" onClick={event => check(event.currentTarget)}>Check customer report</button>
+      {checkTrigger && createPortal(<ReportDialog title="Customer report check" focusHeading busy={busy}
         returnFocusTarget={checkTrigger} onClose={closeCheck}>
         <div className="report-customer-check-results">
           {busy && <p role="status">Checking customer report…</p>}
@@ -163,8 +157,8 @@ export function ReportCustomerCopy(props: Props) {
           {!busy && !checkError && delivery?.preview && !groups.size && <p role="status">Customer report checks passed.</p>}
           <button className="ui-secondary-action" type="button" disabled={busy} onClick={closeCheck}>Close</button>
         </div>
-      </ReportDialog>}
-    </section>;
+      </ReportDialog>, document.body)}
+    </>;
   }
   return <section className="report-customer-copy" aria-label="Customer report review">
       <header className="report-customer-copy-header">
