@@ -1316,11 +1316,11 @@
     },
     "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-quick-actions-20261211\\connlab",
       "branch": "codex/customer-report-quick-actions-20261211",
       "resources": [],
-      "integrated_head": "a833af233a77c38e20af7bff1dbdfb3c9d113d93",
+      "integrated_head": "55a74fb4dc445395066959b065222caefacb2341",
       "task": {
         "task_id": "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211",
         "summary": "Keep generated customer reports accessible in the project report editor",
@@ -1347,7 +1347,7 @@
         "risk_reasons": [],
         "activation_head": "1b81f3b9ef9c16c262bab436609ddba4ddb7ba94",
         "started_at": "2026-12-10T22:44:05.838519Z",
-        "updated_at": "2026-12-10T23:31:47.134797Z",
+        "updated_at": "2026-12-10T23:38:49.528665Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1357,7 +1357,47 @@
           "summary": "Restore the original customer report filename rule for the first project save and verify in an isolated 11-004 copy.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211",
+          "subject": "35ce5bca0d6e64eaa9fdfd3c6df37a95bf07531d",
+          "summary": "Restore the existing DL-CR naming rule for first customer saves in project Report. Preserve the full title and revision, and continue to discover existing customer filenames.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/customer_report_projection_service.py",
+            "backend/domain/report_authoring.py",
+            "backend/infrastructure/files/report_delivery_workspace.py",
+            "docs/PROJECT_CONTEXT.md",
+            "tests/integration/test_customer_download_content_api.py"
+          ],
+          "validation": [
+            {
+              "name": "Affected backend matrix",
+              "status": "passed",
+              "result": "64 passed on exact final source and tests. RED confirmed the shortened customer destination before the fix."
+            },
+            {
+              "name": "Isolated 11-004 browser and Word conversion",
+              "status": "passed",
+              "result": "Real 11-004 internal DOCX, approved templates and confirmed Matrix snapshot in a separate instance. Customer name in the Report UI and generated DOCX retained full internal title and Rev_A. Original 11-004 Word files retained their names and SHA-256; no new original project file."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "method": "Public preview and publish regression, exact diff self-review on Standards and Spec, and isolated native Word smoke. Existing legacy destination and stale overwrite checks passed."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "35ce5bca0d6e64eaa9fdfd3c6df37a95bf07531d",
+            "primary_before": "c512d43043abe18328bb6eaeb065febd08b91a67",
+            "integrated_head": "55a74fb4dc445395066959b065222caefacb2341",
+            "recovered": false
+          }
+        }
       }
     }
   }
