@@ -396,3 +396,60 @@ def test_working_copy_returns_source_scoped_choices_and_actual_review_notices(la
     assert len(Document(BytesIO(client.get(output["download_url"]).content)).tables[0].rows) == 2
     assert client.post(BASE + "/customer/inspect", json={**request, "expected_revision": new_state["revision"]}).json()["decisions"] == decisions
     assert client.post(BASE + "/customer/inspect", json={**request, "output_sha256": "0" * 64}).status_code == 409
+
+
+def test_project_sample_review_binds_each_save_to_the_checked_customer_file(lab, monkeypatch):
+    monkeypatch.setattr(deps, "CustomerReportDocumentGateway", WordBoundary)
+    (lab["settings"].templates_dir / "E-4515 Customer Report.docx").write_bytes(internal_report())
+    internal, local = official_report(lab)
+    document = Document(BytesIO(internal_report()))
+    for cell, value in zip(document.tables[0].add_row().cells, ("Board connector", "DUT-01", "C11000")):
+        cell.text = value
+    document.save(internal)
+    original = internal.read_bytes()
+    client = lab["client"]
+    synchronized = client.post(BASE + "/live/sync", json={})
+    assert synchronized.status_code == 200, synchronized.text
+    state = synchronized.json()
+    output = state["outputs"][-1]
+    request = {"expected_revision": state["revision"], "output_id": output["output_id"],
+               "output_sha256": output["artifact"]["sha256"], "select_samples": True}
+
+    def inspect():
+        checked = client.post(BASE + "/customer/inspect", json=request)
+        assert checked.status_code == 200, checked.text
+        return checked.json()
+
+    view = inspect()
+    destination = view["customer_destination"]
+    assert destination["existing_sha256"] is None
+    assert [row["description"] for row in view["samples"]] == ["Fixture PCB", "Board connector"]
+    fixture, board = [row["decision_id"] for row in view["samples"]]
+    assert view["decisions"] == {fixture: "keep", board: "keep"}
+    target = internal.parent / destination["file_name"]
+    assert not target.exists()
+    decisions = {fixture: "omit", board: "keep"}
+    save = {"customer_decisions": decisions, "customer_destination_token": destination["token"]}
+    generated = client.post(BASE + "/customer/generate", json={**request, **save})
+    assert generated.status_code == 200, generated.text
+    first = generated.json()
+    assert [row.cells[0].text for row in Document(target).tables[0].rows] == ["Description", "Board connector"]
+    assert internal.read_bytes() == original
+
+    request["expected_revision"] = first["revision"]
+    repeated = inspect()
+    assert repeated["decisions"] == decisions
+    before = repeated["customer_destination"]
+    old = b"operator changes after review"
+    target.write_bytes(old)
+    replace = {"customer_decisions": decisions, "customer_destination_token": before["token"],
+               "replace_customer_sha256": before["existing_sha256"]}
+    stale = client.post(BASE + "/customer/generate", json={**request, **replace})
+    assert stale.status_code == 409 and target.read_bytes() == old
+    refreshed = inspect()["customer_destination"]
+    assert refreshed["token"] != before["token"]
+    replace.update(customer_destination_token=refreshed["token"], replace_customer_sha256=refreshed["existing_sha256"])
+    saved = client.post(BASE + "/customer/generate", json={**request, **replace})
+    assert saved.status_code == 200, saved.text
+    assert any(item.read_bytes() == old for item in (local / "History" / "Report").rglob("*.docx"))
+    assert internal.read_bytes() == original

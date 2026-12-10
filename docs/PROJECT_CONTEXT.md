@@ -323,6 +323,11 @@ Do not use a dated snapshot as a substitute for the code.
   The report icon opens this file in Word. Supported chapter edits update it directly.
   Versions are retained outside the approval folder. Word saves refresh clean editors.
   A conflicting editor retains its input until the user resolves the change.
+- Convert to customer report opens one review for the current saved internal Word. Chapter 3
+  sample rows are shown in Word order and start selected. Reopening uses the choices saved for
+  the same internal revision. Save creates the customer copy in the registered project folder.
+  Keep old copy and replace archives the exact reviewed prior file before publishing. A changed
+  destination requires a fresh confirmation and retains the current sample selections.
 - Review binds the exact saved internal and customer pair to content, disclosure, coverage and
   page checks. Public submission rechecks the pair. Earlier partial deliveries still use the
   original receipt and must be resolved before editing. Historical acceptance below describes

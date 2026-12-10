@@ -41,10 +41,10 @@ class CustomerReportCopy:
             staged = stage_project_evidence(readable, Path(directory) / 'project.docx', results)
             yield staged, digest
 
-    def inspect_content(self, source, temperature_results=()):
+    def inspect_content(self, source, temperature_results=(), *, select_samples=False):
         with TemporaryDirectory(prefix='connlab-customer-') as directory:
             with self._project_input(source, temperature_results, directory) as (staged, digest):
-                review = inspect_document(staged)
+                review = inspect_document(staged, select_samples=select_samples)
                 extra, _ = project_supplements(temperature_results)
                 review['fields'].extend(extra.fields)
                 review['temperatures'].extend(extra.temperatures)
@@ -55,7 +55,7 @@ class CustomerReportCopy:
     def generate(self, source, output, temperature_results):
         self.generate_reviewed(source, output, temperature_results, {}, None)
 
-    def generate_reviewed(self, source, output, temperature_results, decisions, source_sha256):
+    def generate_reviewed(self, source, output, temperature_results, decisions, source_sha256, *, select_samples=False):
         if output.exists():
             raise ValueError('Customer report output exists; originals are never overwritten.')
         with TemporaryDirectory(prefix='connlab-customer-') as directory:
@@ -63,7 +63,7 @@ class CustomerReportCopy:
             with self._project_input(source, temperature_results, directory, source_sha256) as (staged, digest):
                 supplement_choices = {k: v for k, v in decisions.items() if k.startswith('tsupp-')}
                 body_choices = {k: v for k, v in decisions.items() if k not in supplement_choices}
-                reviewed = prepare_document(staged, root / 'reviewed.docx', body_choices)
+                reviewed = prepare_document(staged, root / 'reviewed.docx', body_choices, select_samples=select_samples)
                 _, sections = project_supplements(temperature_results, supplement_choices)
                 converted = root / 'customer.docx'
                 try:

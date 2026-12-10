@@ -24,8 +24,12 @@ type Props = {
   onReviewInProject?: () => void;
 };
 
+function requestStatus(error: unknown) {
+  return typeof error === 'object' && error !== null && 'status' in error ? Number(error.status) : 0;
+}
+
 function hasExpired(error: unknown) {
-  return typeof error === 'object' && error !== null && 'status' in error && [404,410].includes(Number(error.status));
+  return [404,410].includes(requestStatus(error));
 }
 
 export function CustomerReportDownload({live,source, disabled, tools, begin, changed, renderActions, onReviewInProject, entryPicker, primary}: Props) {
@@ -128,21 +132,32 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     if (tools) setLast(result);
     else await download(result);
   }
-  async function generate(input: InspectedSource, decisions: CustomerDecisions, mode?: CustomerSaveMode) {
+  async function generate(input: InspectedSource, decisions: CustomerDecisions, mode?: CustomerSaveMode, draft = decisions) {
     if (submitting.current) return;
     const item = input.source;
-    const target = item.kind === 'working' ? live?.customer_target : undefined;
-    if (target && !window.confirm('Replace '+target.file_name+'? The previous customer report will be backed up.')) {
-      if (!dialog) finish();
-      return;
-    }
     submitting.current = true;
     setDialog(null);
     let reviewAgain = false;
     try {
       if (item.kind === 'working') {
-        const state = await generateCustomerReviewCopy(item.project, {...item.identity, customer_decisions:decisions,
-          ...(target ? {replace_customer_sha256:target.sha256} : {})});
+        const target = input.inspection.customer_destination;
+        let state: ReportAuthoringState;
+        try {
+          state = await generateCustomerReviewCopy(item.project, {...item.identity, customer_decisions:decisions,
+            select_samples:true, ...(target ? {customer_destination_token:target.token} : {}),
+            ...(target?.existing_sha256 && mode === 'archive' ? {replace_customer_sha256:target.existing_sha256} : {})});
+        } catch (reason) {
+          if (requestStatus(reason) === 409 && target && alive.current) {
+            const fresh = await inspectProjectCustomerSource(item.project,item.identity).catch(() => null);
+            if (alive.current && fresh?.customer_destination && fresh.customer_destination.token !== target.token) {
+              reviewAgain = true;
+              setDestinationError('The customer report changed. Review the destination and confirm again.');
+              setDialog({source:item,inspection:{...fresh,decisions:{...fresh.decisions,...draft}}});
+              return;
+            }
+          }
+          throw reason;
+        }
         if (!alive.current || state.project_id !== item.project) return;
         const result = state.customer_outputs?.at(-1);
         if (!result || result.parent_output_id !== item.identity.output_id) throw new Error('Generated file does not match this internal report. Refresh and try again.');
@@ -158,7 +173,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
             ? await startInspectedCustomerReport(input.inspection.input_id, decisions, input.destination, mode)
             : await startInspectedCustomerReport(input.inspection.input_id, decisions);
         } catch (reason) {
-          const status = reason && typeof reason === 'object' && 'status' in reason ? Number(reason.status) : 0;
+          const status = requestStatus(reason);
           if (status === 409 && input.destination && alive.current) {
             reviewAgain = true;
             setRetryStart(null);
@@ -235,6 +250,11 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
         await checkDestination(inspection.input_id);
         return;
       }
+      if (item.kind === 'working') {
+        if (live && !inspection.customer_destination) throw new Error('Could not review the customer report in the project folder.');
+        setDialog({source:item,inspection});
+        return;
+      }
       const choices = confirmedChoices(inspection,inspection.decisions);
       if (inspection.fields.length) setReviewedSource(item);
       if (choices && (!review || !inspection.fields.length)) await generate({source:item,inspection},choices);
@@ -282,7 +302,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     {!busy && retryOperation && <button type="button" className="report-editor-link" disabled={disabled}
       onClick={() => void retry(() => completeJob(retryOperation))}>Retry status check</button>}
     {!busy && !retryStart && !retryOperation && reviewedSource && <button type="button" className="report-editor-link" disabled={disabled}
-      onClick={() => void inspect(reviewedSource.kind === 'working' && source?.kind === 'working' ? source : reviewedSource,true)}>Review customer content…</button>}
+      onClick={() => void inspect(reviewedSource,true)}>Review customer content…</button>}
   </div>;
   const actionClass = primary ? 'ui-primary-action' : 'ui-secondary-action';
   const generateAction = <button type="button" className={tools ? 'primary-action tools-picker-action' : chooseFinishedFile ? 'report-editor-link' : actionClass}
@@ -295,8 +315,8 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     {renderActions ? renderActions(generateAction, pick) : generateAction}
     {tools ? <ToolsFeedback>{feedback}</ToolsFeedback> : feedback}
     {dialog && createPortal(<CustomerContentDialog name={nameOf(dialog.source)} inspection={dialog.inspection}
-      destination={destination} checkingDestination={checkingDestination} destinationError={destinationError}
-      onGenerate={(values,mode) => void generate({...dialog,destination},values,mode)} onCancel={() => {
+      projectSave={dialog.source.kind === 'working'} destination={destination} checkingDestination={checkingDestination} destinationError={destinationError}
+      onGenerate={(values,mode,draft) => void generate({...dialog,destination},values,mode,draft)} onCancel={() => {
         const id = inspectedInput.current; inspectedInput.current = undefined;
         if (id) void discardCustomerInput(id).catch(failed);
         setDialog(null); finish(); }}/>, document.body)}

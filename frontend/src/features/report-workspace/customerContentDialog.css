@@ -1,16 +1,16 @@
 .customer-content-backdrop { position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:12px; background:#17203355; }
 .customer-content-dialog { box-sizing:border-box; width:min(100%,620px); max-height:90vh; overflow:auto; background:var(--color-surface,#fbfdff); color:var(--color-ink,#172033); padding:20px; border:1px solid #d8e0ea; border-radius:12px; overflow-wrap:anywhere; }
 .customer-content-dialog h2, .customer-content-dialog h3, .customer-content-dialog p { margin:0 0 8px; }
-.customer-content-dialog-tools h2 { font-size:1.125rem; }
+:is(.customer-content-dialog-tools, .customer-content-dialog-project) h2 { font-size:1.125rem; }
 .customer-content-dialog .customer-content-source { color:#566477; margin-bottom:16px; }
 .customer-sample-actions { display:flex; flex-wrap:wrap; gap:16px; }
 .customer-sample-table { width:100%; border-collapse:collapse; text-align:left; }
 .customer-sample-table th, .customer-sample-table td { padding:8px; border-bottom:1px solid #d8e0ea; vertical-align:top; }
 .customer-sample-table :is(th, td):first-child { text-align:center; width:1%; }
 .customer-sample-table td:nth-child(2) { white-space:pre-wrap; }
-.customer-content-dialog-tools .customer-sample-table td:nth-child(2) { white-space:normal; }
-.customer-content-dialog-tools .customer-sample-table th:last-child { white-space:nowrap; }
-.customer-sample-table input { width:16px; height:16px; min-height:0; margin:2px; padding:0; accent-color:var(--color-primary); }
+:is(.customer-content-dialog-tools, .customer-content-dialog-project) .customer-sample-table td:nth-child(2) { white-space:normal; }
+:is(.customer-content-dialog-tools, .customer-content-dialog-project) .customer-sample-table th:last-child { white-space:nowrap; }
+.customer-sample-table input[type="checkbox"] { width:16px; height:16px; min-height:0; margin:2px; padding:0; accent-color:var(--color-primary); }
 .customer-detail-choice { display:grid; gap:5px; margin:12px 0; }
 .customer-detail-choice input, .customer-detail-choice select { box-sizing:border-box; width:100%; min-width:0; padding:8px; }
 .customer-content-preview { margin-top:14px; border-block:1px solid #d8e0ea; padding-block:10px; }
