@@ -1223,11 +1223,11 @@
   "tasks": {
     "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\real-electrical-evidence-20261210\\connlab",
       "branch": "codex/real-electrical-evidence-20261210",
       "resources": [],
-      "integrated_head": "a84ac5b09e94d3de1490fbfd6c630c5903f178e0",
+      "integrated_head": "89f1ccdf6735948dbfe376e055e1280057e8bc22",
       "task": {
         "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
         "summary": "Recognize explicit shared electrical test conditions in real report workbooks",
@@ -1251,7 +1251,7 @@
         "risk_reasons": [],
         "activation_head": "77c9dca4ee0571300dff5ecf11e502fed6b76ce8",
         "started_at": "2026-12-10T12:24:50.724754Z",
-        "updated_at": "2026-12-10T22:22:43.021195Z",
+        "updated_at": "2026-12-10T22:25:53.985652Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1261,7 +1261,57 @@
           "summary": "013 UI acceptance: preserve prior DWV observations; block incomplete or pending result writes; replay on isolated project.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
+          "subject": "d6829815e6642ef9c476cdc29cf1d4a63acddfa6",
+          "summary": "Preserve existing DWV observations during Chapter 6 updates and block IR/DWV writes for incomplete observations or pending engineering acceptance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/assembly.py",
+            "backend/domain/report_result_semantics.py",
+            "backend/infrastructure/office/report_authoring/batch_document.py",
+            "backend/infrastructure/office/report_authoring/electrical_components.py",
+            "backend/infrastructure/office/report_authoring/electrical_manual_word.py",
+            "backend/infrastructure/office/report_authoring/results_document.py",
+            "tests/integration/test_report_semantic_results_api.py",
+            "tests/unit/report_authoring/test_electrical_components.py",
+            "tests/unit/report_authoring/test_tools_results_document.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "361 report-authoring and related integration tests passed. Two optional local reference fixtures skipped."
+            },
+            {
+              "status": "passed",
+              "summary": "Actual 013 workbook, Matrix and report replayed in an isolated UI. All five DWV previews retained the original observations, five incomplete items and eight Pending outcomes were shown, and Word write was disabled. The original and isolated source SHA-256 values matched."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "New regressions reproduced loss of DWV observations and the missing write gate. The Word preparation and write paths now share the electrical eligibility rule."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Separate standards and specification self-review passes checked target preservation, manual and workbook paths, stale plans, and scope."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Final affected matrix green and actual 013 UI replay verified on the fixed backend."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "d6829815e6642ef9c476cdc29cf1d4a63acddfa6",
+            "primary_before": "a312ad341ddbe0829a8cd59616f8808668b2ea51",
+            "integrated_head": "89f1ccdf6735948dbfe376e055e1280057e8bc22",
+            "recovered": false
+          }
+        }
       }
     }
   }
