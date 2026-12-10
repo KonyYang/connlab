@@ -92,6 +92,147 @@ def test_preview_confirm_conflict_block_alone_and_retry(tmp_path):
     assert confirm(service,'p',req,workbook_tables)==state
 
 
+@pytest.mark.parametrize(
+    ('condition', 'metric', 'unit', 'reading', 'voltage', 'seconds'),
+    [
+        ('IR: 500VDC 2 minutes', 'ir', 'GΩ', '>290', '500', '120'),
+        ('DWV testing/ 4000VAC 1min. Mated', 'dwv', 'nA', 51.59, '4000', '60'),
+    ],
+)
+def test_block_conditions_are_traced_to_the_source_cell(
+    condition, metric, unit, reading, voltage, seconds, tmp_path,
+):
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Group 2'
+    for cell, value in {
+        'B10': 'Item/Process: IR DWV testing',
+        'B16': condition,
+        'B21': 'UNITS',
+        'C21': unit,
+        'D21': unit,
+        'B22': 'SAMPLE ID',
+        'C22': 'Group 2-#4',
+        'D22': 'Group 2-#5',
+        'B23': 'P1&PE',
+        'C23': reading,
+        'D23': reading,
+        'B24': 'Min',
+    }.items():
+        sheet[cell] = value
+    target = step(2, metric.upper(), group='2')
+    service = ReportAuthoringService(
+        repository=Repo(), assets=ReportAuthoringAssets(tmp_path), inspect_upload=inspect_upload,
+        project_context=lambda _: {'steps': [target], 'dl_number': 'DL-2026-07-001', 'matrix_id': 'M'},
+    )
+    state = service.add_source(
+        'p', role='evidence', file_name='readings.xlsx', content=book_bytes(book), expected_revision=0,
+    )
+    request = {'source_id': state.sources[0].source_id, 'expected_revision': state.revision}
+    result = preview(service, 'p', request, workbook_tables)
+    block, = result['blocks']
+    assert block['target'] == target
+    assert not block['other_gaps']
+    for record, source in zip(block['records'], ('C23', 'D23'), strict=True):
+        assert record['voltage_v'] == voltage and record['duration_s'] == seconds
+        assert record['raw_condition'] == condition
+        assert record['condition_locator'] == 'Group 2!B16'
+        assert record['source_cells']['condition'] == 'B16' and record['source_cells']['value'] == source
+    decision = {**target, 'block_id': block['block_id'], 'outcome': 'pass', 'mapping_reason': '',
+                'acceptance_reason': 'Checked against the applicable test requirement.'}
+    confirm_request = {**request, 'preview_sha256': result['preview_sha256'],
+                       'confirmed_by': 'Engineer', 'blocks': [decision]}
+    if metric == 'dwv':
+        assert block['missing']
+        with pytest.raises(ValueError, match='complete observations'):
+            confirm(service, 'p', confirm_request, workbook_tables)
+    else:
+        confirmed = confirm(service, 'p', confirm_request, workbook_tables)
+        assert confirmed.results[0]['data']['rows'][0]['condition_locator'] == 'Group 2!B16'
+
+
+def test_shared_condition_preserves_unresolved_multiple_voltages():
+    book = ir_sheet()
+    sheet = book.active
+    sheet['D2'] = 'DWV: Power Pin 3800VDC, Signal Pin 1000VDC, 1minute'
+    _, dwv, *_ = electrical_blocks(workbook_tables(book_bytes(book), 'readings.xlsx')[0])
+    row, = dwv['records']
+    assert row['voltage_v'] is None and row['missing']
+    assert row['raw_condition'] == sheet['D2'].value
+    assert row['condition_locator'] == 'Group 1!D2'
+
+
+@pytest.mark.parametrize('neighbor', [False, True])
+def test_project_identity_belongs_to_its_own_workbook_block(tmp_path, neighbor):
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Group E'
+    for cell, value in {
+        'B10': 'Item/Process: Group E DWV',
+        'I10': 'Request  No.:  DL-2026-07-002',
+        'B14': 'DWV testing/ 4000VAC 1min. Mated',
+        'B20': 'UNITS',
+        'C20': 'nA',
+        'B21': 'SAMPLE ID',
+        'C21': '1#',
+        'B22': 'P1&PE',
+        'C22': 51.24,
+        'B23': 'Min',
+    }.items():
+        sheet[cell] = value
+    if neighbor:
+        sheet['E10'] = 'Item/Process: Group F DWV'
+    target = step(6, 'DWV', group='E')
+    service = ReportAuthoringService(
+        repository=Repo(), assets=ReportAuthoringAssets(tmp_path), inspect_upload=inspect_upload,
+        project_context=lambda _: {'steps': [target], 'dl_number': 'DL-2026-07-001', 'matrix_id': 'M'},
+    )
+    state = service.add_source(
+        'p', role='evidence', file_name='DL-2026-07-001 readings.xlsx',
+        content=book_bytes(book), expected_revision=0,
+    )
+    request = {'source_id': state.sources[0].source_id, 'expected_revision': state.revision}
+    result = preview(service, 'p', request, workbook_tables)
+    block, = result['blocks']
+    conflict = any('another project (DL-2026-07-002)' in issue for issue in block['issues'])
+    assert conflict is not neighbor
+    if neighbor:
+        assert block['target'] == target
+        return
+    decision = {**target, 'block_id': block['block_id'], 'outcome': 'pending',
+                'mapping_reason': '', 'acceptance_reason': ''}
+    with pytest.raises(ValueError, match='resolve source errors'):
+        confirm(service, 'p', {**request, 'preview_sha256': result['preview_sha256'],
+                              'confirmed_by': 'Engineer', 'blocks': [decision]}, workbook_tables)
+
+
+def test_same_voltage_with_conflicting_waveform_stays_unresolved():
+    book = ir_sheet()
+    sheet = book.active
+    sheet['D2'] = 'DWV testing/ 4000VAC 1min. Mated'
+    sheet['D3'] = 'DWV testing/ 4000VDC 1min. Mated'
+    _, dwv, *_ = electrical_blocks(workbook_tables(book_bytes(book), 'readings.xlsx')[0])
+    reading, = dwv['records']
+    assert reading['voltage_v'] is None
+    assert any('D2 and D3' in issue for issue in dwv['issues'])
+
+
+def test_specific_condition_is_used_only_for_its_named_sample():
+    book = ir_sheet()
+    sheet = book.active
+    sheet['B1'] = 'Item/Process: Group 1 IR-Initial'
+    sheet['B2'] = 'IR: 500VDC 2 minutes'
+    sheet['B3'] = 'Per sample: IR testing/ 1# 250VDC\n1min. mated'
+    sheet['D2'] = None
+    sheet['D4'] = 'GΩ'
+    sheet['D5'] = '2#'
+    sheet['D6'] = '>290'
+    ir, *_ = electrical_blocks(workbook_tables(book_bytes(book), 'readings.xlsx')[0])
+    first, second = ir['records']
+    assert (first['voltage_v'], first['duration_s'], first['source_cells']['condition']) == ('250', '60', 'B3')
+    assert (second['voltage_v'], second['duration_s'], second['source_cells']['condition']) == ('500', '120', 'B2')
+
+
 def test_ir_only_matrix_and_mixed_limits():
     sheet = workbook_tables(book_bytes(ir_sheet()),'readings.xlsx')[0]
     ir,dwv,_,_=electrical_blocks(sheet)
@@ -184,6 +325,20 @@ def test_real_qualification_workbooks():
     assert not cr031['issues'] and len(cr031['records'])==3
     assert cr031['records'][0]['value'].startswith('0.0839555555')
     assert all(r['missing'] and not r['sample_id'] for r in cr031['records'])
+    ir013 = workbook('07-013', '*PBU CTB Connectors IR&DWV Results.xlsx')
+    ir_blocks = [block for sheet in ir013 for block in electrical_blocks(sheet)]
+    measured = [block for block in ir_blocks if block['metric'] == 'ir']
+    assert len(ir_blocks) == 8 and len(measured) == 3
+    assert all(len(block['records']) == 12 for block in measured)
+    assert {block['records'][0]['condition_locator'] for block in measured} == {
+        'Group 2!B16', 'Group 2!N16', 'Group 2!Z16',
+    }
+    assert all(record['voltage_v'] == '500' and record['duration_s'] == '120' and not record['missing']
+               for block in measured for record in block['records'])
+    ir031 = workbook('09-031', '*450 with Cable IR&DWV.xlsx')
+    group_e, = electrical_blocks(next(sheet for sheet in ir031 if sheet.sheet_name == 'Group E'))
+    assert group_e['project_labels'] == ['Request  No.:  DL-2026-09-021']
+    assert [(record['voltage_v'], record['duration_s']) for record in group_e['records']] == [('4000', '60')] * 3
 
 
 
