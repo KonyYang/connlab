@@ -800,6 +800,7 @@ it('reviews the samples and explicitly archives a changed project customer repor
     {id:'a',kind:'sample' as const,label:'Connector A',part_number:'P1'},
     {id:'material',kind:'material' as const,label:'Connector A housing',part_number:'P1',depends_on:'a',value:'PA10T'},
     {id:'b',kind:'sample' as const,label:'Connector B',part_number:'P2'},
+    {id:'material-b',kind:'material' as const,label:'Connector B housing',depends_on:'b',value:'Unknown'},
   ];
   const inspection={source_sha256:'w'.repeat(64),fields,samples:[],temperatures:[],
     decisions:{a:'keep',material:'High Temperature Resin',b:'omit'},customer_destination:old};
@@ -817,13 +818,19 @@ it('reviews the samples and explicitly archives a changed project customer repor
     let review=within(await screen.findByRole('dialog',{name:'Sample description for customer report'}));
     expect(review.getByRole('checkbox',{name:/Connector A/})).toHaveProperty('checked',true);
     expect(review.getByRole('checkbox',{name:/Connector B/})).toHaveProperty('checked',false);
-    expect(review.getByRole('textbox',{name:/Connector A housing.*P1/})).toHaveProperty('value','High Temperature Resin');
+    expect(review.queryByRole('textbox')).toBeNull();
+    expect(review.queryByText(/Internal material/)).toBeNull();
+    expect(review.queryByText('Preview customer content')).toBeNull();
     fireEvent.click(review.getByRole('button',{name:'Cancel'}));
     expect(authoring.generateCustomerReviewCopy).not.toHaveBeenCalled();
 
     fireEvent.click(convert);
     review=within(await screen.findByRole('dialog',{name:'Sample description for customer report'}));
     fireEvent.click(review.getByRole('checkbox',{name:/Connector B/}));
+    const table=within(review.getByRole('table'));
+    expect(table.queryByRole('textbox')).toBeNull();
+    expect(review.getByRole('button',{name:'Keep old copy and replace'})).toHaveProperty('disabled',true);
+    fireEvent.change(review.getByRole('textbox',{name:/Connector B housing/}),{target:{value:'Engineering Resin'}});
     fireEvent.click(review.getByRole('button',{name:'Keep old copy and replace'}));
     await screen.findByText(/customer report changed/i);
     expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledExactlyOnceWith('P1',expect.objectContaining({
@@ -831,10 +838,11 @@ it('reviews the samples and explicitly archives a changed project customer repor
     }));
     review=within(screen.getByRole('dialog',{name:'Sample description for customer report'}));
     expect(review.getByRole('checkbox',{name:/Connector B/})).toHaveProperty('checked',true);
+    expect(review.getByRole('textbox',{name:/Connector B housing/})).toHaveProperty('value','Engineering Resin');
     expect(nativeConfirm).not.toHaveBeenCalled();
     fireEvent.click(review.getByRole('button',{name:'Keep old copy and replace'}));
     await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenNthCalledWith(2,'P1',expect.objectContaining({
-      customer_destination_token:current.token,replace_customer_sha256:current.existing_sha256,customer_decisions:{a:'keep',material:'High Temperature Resin',b:'keep'},
+      customer_destination_token:current.token,replace_customer_sha256:current.existing_sha256,customer_decisions:{a:'keep',material:'High Temperature Resin',b:'keep','material-b':'Engineering Resin'},
     })));
   } finally {nativeConfirm.mockRestore();}
 });

@@ -46,7 +46,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
   const [error, setError] = useState('');
   const [chooseAgain, setChooseAgain] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState(false);
-  const [dialog, setDialog] = useState<InspectedSource | null>(null);
+  const [dialog, setDialog] = useState<(InspectedSource & {draft?: CustomerDecisions}) | null>(null);
   const [destination, setDestination] = useState<CustomerDestination>();
   const [checkingDestination, setCheckingDestination] = useState(false);
   const [destinationError, setDestinationError] = useState('');
@@ -152,7 +152,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
             if (alive.current && fresh?.customer_destination && fresh.customer_destination.token !== target.token) {
               reviewAgain = true;
               setDestinationError('The customer report changed. Review the destination and confirm again.');
-              setDialog({source:item,inspection:{...fresh,decisions:{...fresh.decisions,...draft}}});
+              setDialog({source:item,inspection:fresh,draft});
               return;
             }
           }
@@ -314,7 +314,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     }}/>}
     {renderActions ? renderActions(generateAction, pick) : generateAction}
     {tools ? <ToolsFeedback>{feedback}</ToolsFeedback> : feedback}
-    {dialog && createPortal(<CustomerContentDialog name={nameOf(dialog.source)} inspection={dialog.inspection}
+    {dialog && createPortal(<CustomerContentDialog name={nameOf(dialog.source)} inspection={dialog.inspection} draft={dialog.draft}
       projectSave={dialog.source.kind === 'working'} destination={destination} checkingDestination={checkingDestination} destinationError={destinationError}
       onGenerate={(values,mode,draft) => void generate({...dialog,destination},values,mode,draft)} onCancel={() => {
         const id = inspectedInput.current; inspectedInput.current = undefined;
