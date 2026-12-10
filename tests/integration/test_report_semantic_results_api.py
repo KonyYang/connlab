@@ -81,12 +81,17 @@ def test_electrical_cell_selection_supports_horizontal_samples_and_preserves_mis
     response = preview_batch(lab, state)
     assert response.status_code == 200, response.text
     state = response.json(); plan = state['assembly_plan']
-    assert plan['can_apply'] is True
-    applied = lab['client'].post(BASE + '/assembly/apply', json={'expected_revision': state['revision'], 'plan_id': plan['plan_id'], 'preview_sha256': plan['preview_sha256']})
-    assert applied.status_code == 200, applied.text
-    output = applied.json()['outputs'][-1]
-    document = Document(BytesIO(lab['client'].get(output['download_url']).content))
-    assert '0.1 µA' in document.tables[0].cell(1, 1).text
+    assert plan['can_apply'] is False
+    assert any('observations are incomplete' in item for item in plan['issues'])
+    assert any('engineering acceptance is pending' in item for item in plan['issues'])
+    assert '0.1 µA' in plan['document_plan']['results'][0]['new_result']
+    applied = lab['client'].post(BASE + '/assembly/apply', json={
+        'expected_revision': state['revision'], 'plan_id': plan['plan_id'], 'preview_sha256': plan['preview_sha256'],
+    })
+    assert applied.status_code == 422, applied.text
+    assert lab['client'].get(BASE).json()['outputs'] == state['outputs']
+    document = Document(BytesIO(lab['client'].get(state['outputs'][0]['download_url']).content))
+    assert document.tables[0].cell(1, 1).text == ''
     assert document.tables[0].cell(1, 2).text == ''
     assert lab['client'].get(state['sources'][0]['download_url']).content == original
 

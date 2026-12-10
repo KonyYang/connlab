@@ -6,6 +6,7 @@ import re
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 from lxml import etree
+from backend.domain.report_result_semantics import electrical_write_issues
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 from backend.infrastructure.office.report_authoring.region_parts import remove_replaced_region_parts, R
@@ -249,11 +250,20 @@ def prepare_result_update(root, result, *, result_table, result_row, appendix_ta
     if len(cells) < len(headers):
         raise ValueError('Merged result cells need manual mapping; no report was changed.')
 
-    from backend.infrastructure.office.report_authoring.electrical_components import existing_appendix
-    if result['data'].get('workbook_metric'):
+    from backend.infrastructure.office.report_authoring.electrical_components import existing_appendix, markers, preview_dwv_cell
+    measurement = summary(result)
+    displayed = measurement
+    workbook_metric = result['data'].get('workbook_metric')
+    dwv = workbook_metric == 'dwv' or (result['kind'] == 'electrical' and not workbook_metric
+        and any(row.get('measurement') == 'dwv' for row in result['data']['rows']))
+    paragraph = None
+    if workbook_metric or dwv:
         from backend.infrastructure.office.report_authoring.electrical_manual_word import existing_paragraph
-        from backend.infrastructure.office.report_authoring.electrical_components import markers
-        existing_paragraph(result, cells[headers.index('result')], markers)
+        cell = cells[headers.index('result')]
+        paragraph = existing_paragraph(result, cell, markers)
+        if dwv:
+            displayed = preview_dwv_cell(cell, paragraph, measurement)
+    if workbook_metric:
         from backend.infrastructure.office.report_authoring.word_verdicts import validate
         validate(cells[headers.index('comment')])
     appendix_table, previous_title = existing_appendix(root, result, cells[headers.index('result')], tables, appendix_table)
@@ -275,11 +285,15 @@ def prepare_result_update(root, result, *, result_table, result_row, appendix_ta
         writes.extend([container, heading])
     return {'result': result, 'table': table, 'cells': cells, 'headers': headers,
         'appendix': appendix, 'appendix_table': appendix_table, 'appendix_title': appendix_title,
-        'region_selected': region_selected, 'blocks': blocks, 'writes': writes}
+        'region_selected': region_selected, 'blocks': blocks, 'writes': writes, 'displayed': displayed,
+        'measurement': measurement, 'dwv': dwv, 'measurement_paragraph': paragraph}
 
 
 def apply_prepared_result(root, prepared):
     result, table, cells, headers = (prepared[key] for key in ('result', 'table', 'cells', 'headers'))
+    issues = electrical_write_issues(result)
+    if issues:
+        raise ValueError(' '.join(issues))
     appendix_table, appendix_title, region_selected = (
         prepared[key] for key in ('appendix_table', 'appendix_title', 'region_selected'))
     from backend.domain.electrical_workbook_blocks import component_key
@@ -287,7 +301,12 @@ def apply_prepared_result(root, prepared):
         from backend.infrastructure.office.report_authoring.electrical_components import render
         render(root, result, cells[headers.index('result')], cells[headers.index('comment')], summary(result))
     else:
-        set_text(cells[headers.index('result')], summary(result))
+        cell = cells[headers.index('result')]
+        if prepared['dwv']:
+            from backend.infrastructure.office.report_authoring.electrical_components import write_measurement_paragraph
+            write_measurement_paragraph(cell, prepared['measurement_paragraph'], prepared['measurement'], dwv=True)
+        else:
+            set_text(cell, prepared['measurement'])
         set_text(cells[headers.index('comment')], {'pass': 'Pass', 'fail': 'Fail', 'not_applicable': 'N/A', 'pending': ''}[result['outcome']])
     tag = 'connlab-report-result:' + result['result_id']
     section = node('sdt')

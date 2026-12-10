@@ -11,10 +11,12 @@ from tests.unit.test_report_tools_package import service, temperature_input
 def test_electrical_appendix_gives_readings_room_without_digit_wrapping(tmp_path):
     source, output = tmp_path/'source.docx', tmp_path/'copy.docx'
     fixture_report(source)
-    result = mechanical(); result.update(kind='electrical', data={'rows': [{
+    result = mechanical()
+    result.update(kind='electrical', outcome='pass', acceptance_reason='Reviewed fixture scope.',
+                  data={'rows': [{
         'sample_id': '1#', 'pair': 'Contact&Latch', 'stage': 'Final', 'measurement': 'dwv',
         'value': '69.95', 'comparator': '=', 'unit': 'µA', 'voltage_v': '4000', 'duration_s': '60',
-        'breakdown': 'not_recorded', 'source_cells': {'sample': 'C21', 'pair': 'B22', 'value': 'C22'}}]})
+        'breakdown': 'no_breakdown', 'source_cells': {'sample': 'C21', 'pair': 'B22', 'value': 'C22'}}]})
     ReportResultsDocument().update(source, output, result, result_table=0, result_row=1,
         appendix_table=1, appendix_title='Appendix B')
     with ZipFile(output) as archive:

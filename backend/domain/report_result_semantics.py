@@ -53,6 +53,28 @@ def electrical_measurement(measurement, raw, unit, breakdown, voltage, duration)
         **conditions}
 
 
+def electrical_write_issues(result):
+    """Explain why an IR/DWV result can be previewed but cannot be written."""
+    if result['kind'] != 'electrical':
+        return []
+    data = result['data']
+    rows = data['rows']
+    target = result['target']
+    location = f"{target['group_label']} / {target['step_token']}"
+    issues = []
+    def incomplete(row):
+        metric = row.get('measurement') or data.get('workbook_metric')
+        return (row.get('missing') or row.get('value') is None
+                or not row.get('voltage_v') or not row.get('duration_s')
+                or (metric == 'dwv' and row.get('breakdown') not in {'breakdown', 'no_breakdown'}))
+
+    if data.get('missing') or not rows or any(incomplete(row) for row in rows):
+        issues.append(f'{location}: electrical observations are incomplete.')
+    if result['outcome'] == 'pending':
+        issues.append(f'{location}: engineering acceptance is pending.')
+    return issues
+
+
 def resistance_measurement(stage, quantity, raw, unit, baseline):
     if not stage.strip():
         raise ValueError('Confirm the test stage separately from absolute R or ΔR.')

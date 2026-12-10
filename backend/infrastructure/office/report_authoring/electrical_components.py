@@ -4,6 +4,7 @@ from hashlib import sha256
 from zipfile import ZipFile
 from lxml import etree
 from backend.domain.electrical_workbook_blocks import component_key, step_families
+from backend.infrastructure.office.report_authoring.electrical_manual_word import existing_paragraph, split_dwv_note
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 
 W = '{' + NS['w'] + '}'
@@ -72,16 +73,33 @@ def overlaps(first, second, predicate):
     return any(predicate(a,b) for a in left for b in right)
 
 
-def render(root, result, cell, comment, displayed):
+def dwv_paragraph_text(paragraph, displayed):
+    note, _ = split_dwv_note(text(paragraph))
+    return note.rstrip() + ' ' + displayed if note else displayed
+
+
+def preview_dwv_cell(cell, paragraph, displayed):
+    lines = [dwv_paragraph_text(child, displayed) if child is paragraph else text(child)
+             for child in cell]
+    if paragraph is None:
+        lines.append(displayed)
+    return '\n'.join(line for line in lines if line.strip())
+
+
+def write_measurement_paragraph(cell, paragraph, displayed, *, dwv):
     from backend.infrastructure.office.report_authoring.results_document import node, set_text
+    if paragraph is None:
+        paragraph = node('p')
+        cell.append(paragraph)
+    set_text(paragraph, dwv_paragraph_text(paragraph, displayed) if dwv else displayed)
+    return paragraph
+
+
+def render(root, result, cell, comment, displayed):
+    from backend.infrastructure.office.report_authoring.results_document import node
     key = component_key(result)
     prefix = _prefix(key)
-    from backend.infrastructure.office.report_authoring.electrical_manual_word import existing_paragraph
-    owned = existing_paragraph(result, cell, markers)
-    if owned is None:
-        owned = node('p')
-        cell.append(owned)
-    set_text(owned, displayed)
+    owned = write_measurement_paragraph(cell, existing_paragraph(result, cell, markers), displayed, dwv=key == 'dwv')
     ids = [int(n) for n in root.xpath('//w:bookmarkStart/@w:id', namespaces=NS) if n.isdigit()]
     start, end = node('bookmarkStart'), node('bookmarkEnd')
     number = str(max(ids, default=0) + 1)
@@ -124,6 +142,8 @@ def inspect(protected, path, results):
                     unknown = [p for p in cell.findall('w:p', NS) if not markers(p)]
                     paragraph = unknown[0] if len(unknown) == 1 else None
                 actual = text(paragraph) if paragraph is not None else text(cell)
+                if key == 'dwv' and paragraph is not None:
+                    actual = split_dwv_note(actual)[1]
             expected = summary(result)
             def table_values(table):
                 return [[text(cell) for cell in row.findall('w:tc', NS)] for row in table.findall('w:tr', NS)]

@@ -115,7 +115,7 @@ class ReportAssembly:
                    for row in coverage['rows'] if not selected_ids.intersection(row['usable_result_ids'])]
         issues = [item['message'] for item in document_plan['conflicts']]
         issues += [f"{item['result']['target']['group_label']} / {item['result']['target']['step_token']}: engineering acceptance is pending."
-                   for item in results if item['result']['outcome'] == 'pending']
+                   for item in results if item['result']['outcome'] == 'pending' and item['result']['kind'] != 'electrical']
         if dataset:
             issues += [f"{item.group_label} / {item.matrix_step_token}: LLCR engineering acceptance is pending."
                        for item in dataset.payload.entries if item.confirmed_outcome == 'not_determined']
@@ -150,7 +150,7 @@ class ReportAssembly:
                 or plan['status'] != 'prepared' or not self.is_current(state, context, plan)):
             raise ReportAuthoringConflict('The prepared report batch is stale. Review a new preview.')
         if not plan['can_apply']:
-            raise ValueError('Resolve the report target conflicts before applying this batch.')
+            raise ValueError('Resolve the blocking issues in the report preview before applying this batch.')
         output, path, facts, replacements, results, photos, document_plan, dataset, fingerprint = self._inputs(
             project_id, state, context, plan['request'])
         if fingerprint != plan['input_fingerprint']:
