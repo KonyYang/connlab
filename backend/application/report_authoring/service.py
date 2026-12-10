@@ -255,8 +255,14 @@ class ReportAuthoringService:
 
     def open_output(self, project_id, output_id):
         state = self.repository.get(project_id)
-        if self.live and state.live is not None and state.outputs and state.outputs[-1]['output_id'] == output_id:
-            return self.live.open(state)
+        if self.live and state.live is not None:
+            if state.outputs and state.outputs[-1]['output_id'] == output_id:
+                return self.live.open(state)
+            customer = next((copy for copy in state.customer_outputs if copy['output_id'] == output_id), None)
+            if customer:
+                self.live.require_write(state)
+                self.live.ensure_current(state)
+                return self.live.files.open_editable(self.delivery.current_customer_path(state, customer))
         artifact, content = self.output_content(project_id, output_id)
         self.assets.open_preview(project_id, artifact, content)
 
@@ -784,6 +790,8 @@ class ReportAuthoringService:
         artifact = ReportSource(**output['artifact'])
         if artifact.sha256 != request['output_sha256']:
             raise ReportAuthoringConflict('Customer copy bytes changed. Inspect the current copy again.')
+        if self.live and state.live is not None:
+            self.delivery.current_customer_path(state, output)
         self.assets.read(project_id, artifact)
         base = self._source(state, output['base_source_id'])
         forbidden = [base.report_dl] if base.report_dl and base.report_dl != context['dl_number'] else []

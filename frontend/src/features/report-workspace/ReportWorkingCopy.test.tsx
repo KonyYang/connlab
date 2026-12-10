@@ -35,7 +35,7 @@ vi.mock('../../api/reportAuthoring', async () => ({
   pickReportSource:vi.fn(),
   syncLiveReport:vi.fn(),getLiveStatus:vi.fn(),liveReportAction:vi.fn(),findReportCandidates:vi.fn(),retainReportCandidate:vi.fn(),openReportTemplate:vi.fn(), downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
-  openReportOutput: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
+  openReportOutput: vi.fn(), checkCustomerReviewCopy: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
   getReportEquipmentSeed: vi.fn(), inspectReportEquipmentIds: vi.fn(),
 }));
 
@@ -467,27 +467,65 @@ it('resumes confirmed sample readings across groups, sheets and stages without i
   expect(within(groupB).getByRole('cell', {name:'0.01 mΩ'})).toBeTruthy();
 });
 
-it('asks for content and save confirmation before generating the first project customer report', async () => {
+it('keeps the current chapter after customer generation, then opens and checks the saved file directly', async () => {
   const token = 'd'.repeat(64);
+  const customer = {...retained.outputs[0],output_id:'C1',parent_output_id:'W1',file_name:'Customer.docx',
+    download_url:'/customer',artifact:{sha256:'c'.repeat(64)}};
+  const generated = {...retained,revision:5,customer_outputs:[customer]};
+  purposeChapter('Current wording');
   vi.mocked(inspectProjectCustomerSource).mockResolvedValue({
     source_sha256:'w'.repeat(64),decisions:{},fields:[],samples:[],temperatures:[],
     customer_destination:{file_name:'Customer.docx',existing_sha256:null,token},
   });
-  vi.mocked(authoring.generateCustomerReviewCopy).mockResolvedValue({...retained,revision:5,customer_outputs:[
-    {...retained.outputs[0],output_id:'C1',parent_output_id:'W1',file_name:'Customer.docx',download_url:'/customer'}
-  ]});
-  vi.mocked(authoring.downloadReportArtifact).mockResolvedValue({blob:new Blob(['customer']),fileName:'Customer.docx'});
-  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', {name:'Convert to customer report'}));
-  const review=within(await screen.findByRole('dialog'));
-  expect(authoring.generateCustomerReviewCopy).not.toHaveBeenCalled();
-  fireEvent.click(review.getByRole('button',{name:'Save'}));
-  await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1', {
-    expected_revision: 4, output_id: 'W1', output_sha256: 'w'.repeat(64), temperature_result_ids: [],
-    customer_decisions:{},select_samples:true,customer_destination_token:token,
-  }));
-  expect(authoring.downloadReportArtifact).not.toHaveBeenCalled();
-  expect(await screen.findByRole('region', {name:'Customer report review'})).toBeTruthy();
+  vi.mocked(authoring.openReportOutput).mockResolvedValue({status:'opened'});
+  vi.mocked(authoring.generateCustomerReviewCopy).mockResolvedValue(generated);
+  vi.mocked(authoring.checkCustomerReviewCopy).mockResolvedValue({...generated,revision:6,customer_outputs:[{
+    ...customer,audit:{passed:false,reviewed_parts:{},sensitive_terms:[],forbidden_project_ids:[],
+      disclosure_scope_confirmed:false,issues:[{code:'old_project_identity',location:'word/document.xml',
+        message:'A previous project identity remains.',sha256:null},
+        ...['image1.png','image2.png'].map(location => ({code:'visual_review_required',location,
+          message:'Review this image.',sha256:null}))]},
+  }]});
+  const delivery = vi.spyOn(deliveryApi,'getReportDelivery').mockResolvedValue({
+    can_save:false,issues:[{code:'report_consistency',message:'Resolve report differences before delivery.'},
+      ...['Group 1 / Step 1','Group 2 / Step 3'].map(message => ({code:'coverage_incomplete',message}))],
+    preview_sha256:null,operation:null,output_id:'W1',customer_output_id:'C1',expected_revision:6,
+  });
+  try {
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+    await screen.findByDisplayValue('Current wording');
+    fireEvent.click(await screen.findByRole('button', {name:'Convert to customer report'}));
+    const review=within(await screen.findByRole('dialog'));
+    expect(authoring.generateCustomerReviewCopy).not.toHaveBeenCalled();
+    fireEvent.click(review.getByRole('button',{name:'Save'}));
+    await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1', {
+      expected_revision: 4, output_id: 'W1', output_sha256: 'w'.repeat(64), temperature_result_ids: [],
+      customer_decisions:{},select_samples:true,customer_destination_token:token,
+    }));
+    const row=within(await screen.findByRole('region',{name:'Saved customer report'}));
+    expect(screen.getByDisplayValue('Current wording')).toBeTruthy();
+    expect(screen.queryByRole('region',{name:'Customer report review'})).toBeNull();
+    expect(row.queryByRole('checkbox')).toBeNull();
+    expect(authoring.openReportOutput).not.toHaveBeenCalled();
+    fireEvent.click(row.getByRole('button',{name:/Open customer report in Word.*Customer.docx/}));
+    await waitFor(()=>expect(authoring.openReportOutput).toHaveBeenCalledWith('P1','C1'));
+    await waitFor(()=>expect(row.getByRole('button',{name:'Check customer report'})).toHaveProperty('disabled',false));
+    expect(authoring.downloadReportArtifact).not.toHaveBeenCalled();
+    fireEvent.click(row.getByRole('button',{name:'Check customer report'}));
+    await waitFor(()=>expect(authoring.checkCustomerReviewCopy).toHaveBeenCalledWith('P1',{
+      expected_revision:5,output_id:'C1',output_sha256:'c'.repeat(64),sensitive_terms:[],
+      forbidden_project_ids:[],reviewed_parts:{},disclosure_scope_confirmed:false,content_review_sha256:null,
+    }));
+    fireEvent.click(await row.findByText('4 items to review'));
+    await row.findByText('A previous project identity remains.');
+    fireEvent.click(row.getByText('Review this image. (2 locations)'));
+    expect(row.getByText('image1.png')).toBeTruthy();
+    expect(row.getByText('image2.png')).toBeTruthy();
+    fireEvent.click(row.getByText('Matrix steps and mappings needing review (2 findings)'));
+    expect(row.getByText('Group 2 / Step 3')).toBeTruthy();
+    expect(row.getByText('Resolve report differences before delivery.')).toBeTruthy();
+    expect(screen.getByDisplayValue('Current wording')).toBeTruthy();
+  } finally { delivery.mockRestore(); }
 });
 
 it('keeps missing equipment-source selection on the working-copy path', async () => {

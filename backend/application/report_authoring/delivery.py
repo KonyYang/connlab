@@ -65,6 +65,19 @@ class ReportDelivery:
     def customer_destination(self, state):
         return self._customer_destination(self._customer_snapshot(state))
 
+    def current_customer_path(self, state, customer):
+        current = state.customer_outputs[-1]
+        if (current['output_id'] != customer['output_id'] or not state.outputs
+                or current.get('parent_output_id') != state.outputs[-1]['output_id']):
+            raise ReportAuthoringConflict('Generate a customer report for the current Internal Report.')
+        target = self._customer_snapshot(state)['items'][1]
+        path = Path(target['target'])
+        artifact = customer['artifact']
+        if (not target['current'] or path.name != artifact['file_name']
+                or target['old_sha256'] != artifact['sha256']):
+            raise ReportAuthoringConflict('The saved customer report is missing or changed. Check the file in the project folder before generating it again.')
+        return path
+
     def check_customer_destination(self, state, request):
         self.authoring.live.require_write(state)
         snapshot = self._customer_snapshot(state)

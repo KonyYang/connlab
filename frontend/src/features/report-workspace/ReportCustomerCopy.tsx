@@ -1,25 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
-import { downloadCustomerPart, downloadReportArtifact,
+import { checkCustomerReviewCopy, downloadCustomerPart, downloadReportArtifact, openReportOutput,
   type CustomerReportOutput, type ReportAuthoringState } from '../../api/reportAuthoring';
+import { getReportDelivery, type ReportDeliveryPreview } from '../../api/reportAuthoringDelivery';
 import { CustomerDisclosureReview } from './CustomerDisclosureReview';
 import type { ChapterLinks } from './ConsistencyReview';
 import { ReportDelivery } from './ReportDelivery';
 import { currentCustomerCopy } from './reportWorkspaceModel';
-import type { ReportIssueSection } from './ReportIssueActions';
+import { ReportIssueActions, type ReportIssueSection } from './ReportIssueActions';
 import './reportCustomerCopy.css';
 
 type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; onChanged: (state: ReportAuthoringState) => void;
   beginOperation?: () => (() => void) | null;
+  compact?: boolean;
   chapterLinks?: ChapterLinks;
   onOpenSection?: (section: ReportIssueSection) => void;
 };
 
 export function ReportCustomerCopy(props: Props) {
-  const { projectId, state, disabled, onChanged, beginOperation } = props;
+  const { projectId, state, disabled, onChanged, beginOperation, compact } = props;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [editingReview, setEditingReview] = useState(false);
+  const [deliveryCheck, setDeliveryCheck] = useState<{ revision: number; preview?: ReportDeliveryPreview; error?: string }>();
   const epoch = useRef(0);
   const output = state.outputs.at(-1);
   const previous = state.customer_outputs?.at(-1);
@@ -61,7 +64,7 @@ export function ReportCustomerCopy(props: Props) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   }
-  if (interrupted) return <ReportDelivery {...props} />;
+  if (!compact && interrupted) return <ReportDelivery {...props} />;
   if (!output) return null;
   const checked = customer?.status === 'package_checked' && customer.audit?.passed;
   const reviewContextChanged = customer?.audit?.issues.some(issue => issue.code === 'review_context_changed') ?? false;
@@ -71,6 +74,79 @@ export function ReportCustomerCopy(props: Props) {
       onClick={() => download(previous)}>Download previous customer copy</button>}
     {error && <p role="alert">{error}</p>}
   </div>;
+  if (compact) {
+    const { audit, output_id: customerId, artifact } = customer;
+    const delivery = deliveryCheck?.revision === state.revision ? deliveryCheck : undefined;
+    const findings: { code: string; message: string; location?: string }[] = [
+      ...(audit?.issues || []),
+      ...(delivery?.preview?.issues || []).filter(issue => issue.code !== 'customer_disclosure_required'),
+    ];
+    const groups = new Map<string, { message: string; details: Set<string>; matrix: boolean }>();
+    for (const issue of findings) {
+      const matrix = issue.code === 'coverage_incomplete';
+      const message = matrix ? 'Matrix steps and mappings needing review' : issue.message;
+      const key = JSON.stringify([issue.code, message]);
+      const group = groups.get(key) ?? { message, details: new Set<string>(), matrix };
+      const detail = matrix ? issue.message : issue.location;
+      if (detail && detail !== 'review') group.details.add(detail);
+      groups.set(key, group);
+    }
+    const unavailable = disabled || busy || interrupted || !artifact;
+    function check() {
+      if (!artifact) return;
+      void run(async () => {
+        const token = epoch.current;
+        const next = await checkCustomerReviewCopy(projectId, {
+          expected_revision: state.revision, output_id: customerId, output_sha256: artifact.sha256,
+          sensitive_terms: audit?.sensitive_terms ?? [], forbidden_project_ids: audit?.forbidden_project_ids ?? [],
+          reviewed_parts: reviewContextChanged ? {} : audit?.reviewed_parts ?? {},
+          disclosure_scope_confirmed: !reviewContextChanged && !!audit?.disclosure_scope_confirmed,
+          content_review_sha256: reviewContextChanged ? null : audit?.content_review_sha256 ?? null,
+        });
+        if (token !== epoch.current || next.project_id !== projectId) return;
+        let result: NonNullable<typeof deliveryCheck>;
+        try {
+          const preview = await getReportDelivery(projectId);
+          if (preview.customer_output_id !== customerId || preview.expected_revision !== next.revision)
+            throw new Error('The report changed during the check. Refresh the report and check again.');
+          result = { revision: next.revision, preview };
+        } catch (cause) {
+          result = { revision: next.revision, error: cause instanceof Error ? cause.message : 'Could not check report consistency. Check again.' };
+        }
+        if (token === epoch.current) {
+          setDeliveryCheck(result);
+          onChanged(next);
+        }
+      });
+    }
+    const checkError = error || delivery?.error;
+    return <section className="report-customer-copy report-customer-shortcut" aria-label="Saved customer report" aria-busy={busy}>
+      <div className="report-customer-shortcut-actions">
+        <button className="customer-download-path" type="button" aria-label={'Open customer report in Word: ' + customer.file_name}
+          title={customer.file_name} disabled={unavailable}
+          onClick={() => void run(async () => { await openReportOutput(projectId, customerId); })}>{customer.file_name}</button>
+        <button className="ui-secondary-action" type="button" aria-label="Check customer report" disabled={unavailable}
+          onClick={check}>Check</button>
+      </div>
+      {busy && <p role="status">Working with the customer report…</p>}
+      {checkError && <p className="report-customer-copy-error" role="alert">{checkError}</p>}
+      {!busy && !error && findings.length > 0 && <details>
+        <summary>{groups.size} {groups.size === 1 ? 'item' : 'items'} to review</summary>
+        <ul>{Array.from(groups, ([key, { message, details, matrix }]) => {
+          const entries = [...details];
+          return <li key={key}>
+            {matrix || entries.length > 1
+              ? <details><summary>{message} ({entries.length} {matrix ? 'findings' : 'locations'})</summary>
+                <ul>{entries.map(entry => <li key={entry}>{entry}</li>)}</ul>
+              </details>
+              : <>{entries[0] && <strong>{entries[0]} · </strong>}{message}</>}
+          </li>;
+        })}</ul>
+        <ReportIssueActions issues={findings} disabled={disabled} onOpenSection={props.onOpenSection} />
+      </details>}
+      {!busy && !checkError && delivery?.preview && !findings.length && <p role="status">Customer report checks passed.</p>}
+    </section>;
+  }
   return <section className="report-customer-copy" aria-label="Customer report review">
       <header className="report-customer-copy-header">
         <strong>{customer.file_name}</strong>
