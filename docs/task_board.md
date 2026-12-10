@@ -1243,13 +1243,14 @@
           "backend/infrastructure/office/report_authoring/electrical_manual_word.py",
           "backend/infrastructure/office/report_authoring/results_document.py",
           "docs/operational/real_report_evidence_baseline_20261210.md",
+          "tests/integration/test_report_semantic_results_api.py",
           "tests/unit/report_authoring/test_electrical_components.py",
           "tests/unit/report_authoring/test_electrical_workbooks.py"
         ],
         "risk_reasons": [],
         "activation_head": "77c9dca4ee0571300dff5ecf11e502fed6b76ce8",
         "started_at": "2026-12-10T12:24:50.724754Z",
-        "updated_at": "2026-12-10T16:00:44.128844Z",
+        "updated_at": "2026-12-10T16:02:01.159113Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
