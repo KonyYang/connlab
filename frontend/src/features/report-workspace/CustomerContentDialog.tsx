@@ -60,16 +60,15 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
   const dialog = useRef<HTMLDivElement>(null);
   const title = useId();
   const samplesLabel = compact ? title : title + '-samples';
-  const hasExistingReport = localTools && destination?.exists;
   const projectTarget = projectSave ? inspection.customer_destination : undefined;
-  const archiveProject = Boolean(projectTarget?.existing_sha256);
+  const hasExistingReport = localTools ? Boolean(destination?.exists) : Boolean(projectTarget?.existing_sha256);
   const unavailable = !valid || checkingDestination || (localTools && !destination);
-  const saveLabel = hasExistingReport ? 'Overwrite without backup' : archiveProject ? 'Keep old copy and replace' : 'Save';
+  const saveLabel = hasExistingReport ? 'Overwrite without backup' : 'Save';
 
-  function generateNewCopy() {
+  function generateCopy(mode: CustomerSaveMode) {
     if (!valid) return;
-    if (localTools) onGenerate(valid, hasExistingReport ? 'overwrite' : 'save');
-    else if (projectSave) onGenerate(valid, archiveProject ? 'archive' : 'save', choices);
+    if (projectSave) onGenerate(valid, mode, choices);
+    else if (localTools) onGenerate(valid, mode);
     else onGenerate(valid);
   }
   useEffect(() => {
@@ -124,16 +123,16 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
       })}</section></details>}
     {checkingDestination && <p className="customer-save-message" role="status">Checking customer report…</p>}
     {destinationError && <p className="customer-save-message" role="alert">{destinationError}</p>}
-    {archiveProject && <p className="customer-save-message">A copy of {projectTarget?.file_name} will be kept in History.</p>}
+    {projectTarget?.existing_sha256 && <p className="customer-save-message">{projectTarget.file_name} already exists.</p>}
     <footer>
       <button type="button" className="ui-secondary-action" disabled={checkingDestination} onClick={onCancel}>Cancel</button>
       <button type="button" className={hasExistingReport ? 'ui-secondary-action' : 'ui-primary-action'}
-        disabled={unavailable} onClick={generateNewCopy}>
+        disabled={unavailable} onClick={() => generateCopy(hasExistingReport ? 'overwrite' : 'save')}>
         {compact ? saveLabel : 'Generate Word copy'}
       </button>
-      {localTools && <button type="button" className="ui-primary-action" disabled={unavailable || !hasExistingReport}
+      {(localTools || hasExistingReport) && <button type="button" className="ui-primary-action" disabled={unavailable || !hasExistingReport}
         title={destination && !hasExistingReport ? 'No existing customer report in the source folder.' : undefined}
-        onClick={() => hasExistingReport && valid && onGenerate(valid, 'archive')}>Keep old copy and replace</button>}
+        onClick={() => generateCopy('archive')}>Keep old copy and replace</button>}
     </footer>
   </div></div>;
 }

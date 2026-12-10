@@ -145,7 +145,9 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
         try {
           state = await generateCustomerReviewCopy(item.project, {...item.identity, customer_decisions:decisions,
             select_samples:true, ...(target ? {customer_destination_token:target.token} : {}),
-            ...(target?.existing_sha256 && mode === 'archive' ? {replace_customer_sha256:target.existing_sha256} : {})});
+            ...(target?.existing_sha256 && (mode === 'archive' || mode === 'overwrite')
+              ? {replace_customer_sha256:target.existing_sha256} : {}),
+            ...(mode === 'overwrite' ? {archive_previous:false} : {})});
         } catch (reason) {
           if (requestStatus(reason) === 409 && target && alive.current) {
             const fresh = await inspectProjectCustomerSource(item.project,item.identity).catch(() => null);

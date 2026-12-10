@@ -398,7 +398,8 @@ def test_working_copy_returns_source_scoped_choices_and_actual_review_notices(la
     assert client.post(BASE + "/customer/inspect", json={**request, "output_sha256": "0" * 64}).status_code == 409
 
 
-def test_project_sample_review_binds_each_save_to_the_checked_customer_file(lab, monkeypatch):
+@pytest.mark.parametrize("archive_previous", [True, False], ids=["archive", "direct"])
+def test_project_sample_review_binds_each_save_to_the_checked_customer_file(lab, monkeypatch, archive_previous):
     monkeypatch.setattr(deps, "CustomerReportDocumentGateway", WordBoundary)
     (lab["settings"].templates_dir / "E-4515 Customer Report.docx").write_bytes(internal_report())
     internal, local = official_report(lab)
@@ -430,6 +431,8 @@ def test_project_sample_review_binds_each_save_to_the_checked_customer_file(lab,
     assert not target.exists()
     decisions = {fixture: "omit", board: "keep"}
     save = {"customer_decisions": decisions, "customer_destination_token": destination["token"]}
+    assert client.post(BASE + "/customer/generate", json={**request, **save, "archive_previous": False}).status_code == 409
+    assert not target.exists()
     generated = client.post(BASE + "/customer/generate", json={**request, **save})
     assert generated.status_code == 200, generated.text
     first = generated.json()
@@ -444,12 +447,44 @@ def test_project_sample_review_binds_each_save_to_the_checked_customer_file(lab,
     target.write_bytes(old)
     replace = {"customer_decisions": decisions, "customer_destination_token": before["token"],
                "replace_customer_sha256": before["existing_sha256"]}
+    if not archive_previous:
+        replace["archive_previous"] = False
     stale = client.post(BASE + "/customer/generate", json={**request, **replace})
     assert stale.status_code == 409 and target.read_bytes() == old
     refreshed = inspect()["customer_destination"]
     assert refreshed["token"] != before["token"]
-    replace.update(customer_destination_token=refreshed["token"], replace_customer_sha256=refreshed["existing_sha256"])
+    replace["replace_customer_sha256"] = refreshed["existing_sha256"]
+    assert client.post(BASE + "/customer/generate", json={**request, **replace}).status_code == 409
+    assert target.read_bytes() == old
+    replace["customer_destination_token"] = refreshed["token"]
+
+    if not archive_previous:
+        for incomplete in (
+            {"customer_destination_token": None},
+            {"replace_customer_sha256": None},
+            {"select_samples": False},
+        ):
+            assert client.post(BASE + "/customer/generate", json={**request, **replace, **incomplete}).status_code == 409
+            assert target.read_bytes() == old
+
+        target.write_bytes(original)
+        internal_at_target = inspect()["customer_destination"]
+        blocked = client.post(BASE + "/customer/generate", json={
+            **request, **replace, "customer_destination_token": internal_at_target["token"],
+            "replace_customer_sha256": internal_at_target["existing_sha256"],
+        })
+        assert blocked.status_code == 422, blocked.text
+        assert target.read_bytes() == original
+        target.write_bytes(old)
+        refreshed = inspect()["customer_destination"]
+        replace.update(customer_destination_token=refreshed["token"], replace_customer_sha256=refreshed["existing_sha256"])
+
+    history = local / "History" / "Report"
+    before_history = {item: item.read_bytes() for item in history.rglob("*.docx")}
     saved = client.post(BASE + "/customer/generate", json={**request, **replace})
     assert saved.status_code == 200, saved.text
-    assert any(item.read_bytes() == old for item in (local / "History" / "Report").rglob("*.docx"))
+    assert [row.cells[0].text for row in Document(target).tables[0].rows] == ["Description", "Board connector"]
+    after_history = {item: item.read_bytes() for item in history.rglob("*.docx")}
+    assert all(after_history[item] == content for item, content in before_history.items())
+    assert [content for item, content in after_history.items() if item not in before_history] == ([old] if archive_previous else [])
     assert internal.read_bytes() == original
