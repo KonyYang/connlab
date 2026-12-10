@@ -468,7 +468,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
           <ProjectDetails info={preparation.information} number={authoringState.context.dl_number}
             disabled={!canChange} open={onOpenBasicInformation} update={()=>compareProject()} changed={preparation.suggestUpdate}/>
         </>}
-        onOpenWorkingCopy={() => void runAction('open-word',async () => {await openReportOutput(projectId,workingCopy.output_id);return null;})}
+        onOpenReportInWord={outputId => void runAction('open-word',async () => {await openReportOutput(projectId,outputId);return null;})}
         fileActions={<>
           <button disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</button>
           <button type="button" disabled={!canChange} onClick={event=>openImport(event.currentTarget)}>Advanced import…</button>
