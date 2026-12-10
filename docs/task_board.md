@@ -1214,11 +1214,11 @@
   "tasks": {
     "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
       "branch": "codex/customer-report-result-link-20261209",
       "resources": [],
-      "integrated_head": "cf86e1f469a093f88b07dbf8b10e194b9f5a0f50",
+      "integrated_head": "1bf6a320eedd763ff3bcc0cb52b17eca3b0e2982",
       "task": {
         "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
         "summary": "Open a newly saved customer report directly from its displayed path.",
@@ -1240,7 +1240,7 @@
         "risk_reasons": [],
         "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
         "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-10T03:21:53.080000Z",
+        "updated_at": "2026-12-10T03:24:09.060872Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1250,7 +1250,66 @@
           "summary": "User approved direct overwrite for project customer reports alongside Cancel and Keep old copy and replace.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
+          "subject": "28cef9eb5e37c94d71c43782530e5828b0813651",
+          "summary": "Offer explicit project customer report overwrite without backup.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/report_authoring_schemas.py",
+            "backend/application/report_authoring/delivery.py",
+            "backend/application/report_authoring/service.py",
+            "backend/infrastructure/storage/repositories/report_authoring.py",
+            "docs/PROJECT_CONTEXT.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
+            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "tests/integration/test_customer_download_content_api.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Independent exact-commit QA passed all 119 frontend tests, 71 backend tests and the production build."
+            },
+            {
+              "status": "passed",
+              "evidence": "Isolated real-file tests verified new save, direct overwrite without History, archive, stale version and token, wrong-type internal document rejection, and unchanged internal bytes."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent plan reused the existing atomic publisher, reviewed exact target binding and issued artifact retention."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Targeted tests reproduced the old behavior and verified direct and archived writes on isolated fixtures. Self-review and git diff --check passed."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent review found no blocking issue with explicit mode, destination checks, internal-file protection or visible action order."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent exact-commit QA passed all 119 frontend tests, 71 backend tests and the production build."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent preflight verified clean master and task worktree, exact ten-path scope and no primary product changes since merge base."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "28cef9eb5e37c94d71c43782530e5828b0813651",
+            "primary_before": "1b4765afd2ab03b561b2f3643a69a62f2f7f7888",
+            "integrated_head": "1bf6a320eedd763ff3bcc0cb52b17eca3b0e2982",
+            "recovered": false
+          }
+        }
       }
     }
   }
