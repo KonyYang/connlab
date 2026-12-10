@@ -1223,11 +1223,11 @@
   "tasks": {
     "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\real-electrical-evidence-20261210\\connlab",
       "branch": "codex/real-electrical-evidence-20261210",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "a84ac5b09e94d3de1490fbfd6c630c5903f178e0",
       "task": {
         "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
         "summary": "Recognize explicit shared electrical test conditions in real report workbooks",
@@ -1242,9 +1242,52 @@
         "risk_reasons": [],
         "activation_head": "77c9dca4ee0571300dff5ecf11e502fed6b76ce8",
         "started_at": "2026-12-10T12:24:50.724754Z",
-        "updated_at": "2026-12-10T12:24:50.724754Z",
+        "updated_at": "2026-12-10T12:46:23.544478Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
+          "subject": "0f31b951b2b18dcaf78e8b54ca77c4fdbaba62bc",
+          "summary": "Recognize source-traceable shared IR/DWV conditions and request labels beyond measurement columns. Replayed 013/031 through isolated Word batch updates and captured the 11-013 acceptance baseline.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/domain/electrical_workbook_blocks.py",
+            "tests/unit/report_authoring/test_electrical_workbooks.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "289 checks passed and 1 optional fixture skipped on the affected matrix. All three inventory cases passed on the same checkout using a shorter temp directory. The pre-integration master reproduced the same open-identity conflict on one of the long-directory cases."
+            },
+            {
+              "status": "passed",
+              "summary": "Isolated 013 and 031 Word batch replay; 11-013 mechanical and Interim baseline; 15 unchanged original file SHA-256 values."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Red/green checks covered shared conditions, multi-voltage and waveform conflicts, legacy multiline compatibility, and block-scoped request labels."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Separate standards and specification passes by the same agent. Addressed legacy multiline compatibility and confirmed that unresolved scope and engineering decisions remain guarded."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "292 distinct checks passed across the affected matrix and the short-directory recheck, with 1 optional local fixture skipped and a pre-integration directory-specific reproduction recorded."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "0f31b951b2b18dcaf78e8b54ca77c4fdbaba62bc",
+            "primary_before": "4a8ecc4f0f61fe5c65d502624245b093af04fb46",
+            "integrated_head": "a84ac5b09e94d3de1490fbfd6c630c5903f178e0",
+            "recovered": false
+          }
+        }
       }
     }
   }
