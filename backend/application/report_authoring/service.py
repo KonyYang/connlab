@@ -732,6 +732,11 @@ class ReportAuthoringService:
         check_chapter(state, context)
         decisions = request.get('customer_decisions')
         select_samples = request.get('select_samples', False)
+        if request.get('archive_previous') is False and (
+            state.live is None or not select_samples or not request.get('replace_customer_sha256')
+            or not request.get('customer_destination_token')
+        ):
+            raise ReportAuthoringConflict('Confirm direct overwrite for an existing project customer report.')
         if select_samples:
             if decisions is None:
                 raise ValueError('Confirm the customer report contents before saving.')

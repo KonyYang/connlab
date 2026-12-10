@@ -793,7 +793,10 @@ it('keeps Word Purpose until the user chooses older wording and saves the chapte
   } finally { confirm.mockRestore(); }
 });
 
-it('reviews the samples and explicitly archives a changed project customer report',async () => {
+it.each([
+  ['Keep old copy and replace', {}],
+  ['Overwrite without backup', {archive_previous:false}],
+])('reviews the samples and confirms %s against the exact project customer report',async (action, replacement) => {
   const old={file_name:'Customer Rev A.docx',existing_sha256:'c'.repeat(64),token:'a'.repeat(64)};
   const current={...old,existing_sha256:'f'.repeat(64),token:'b'.repeat(64)};
   const fields=[
@@ -821,6 +824,10 @@ it('reviews the samples and explicitly archives a changed project customer repor
     expect(review.queryByRole('textbox')).toBeNull();
     expect(review.queryByText(/Internal material/)).toBeNull();
     expect(review.queryByText('Preview customer content')).toBeNull();
+    expect(review.getAllByRole('button').map(button => button.textContent)).toEqual([
+      'Cancel', 'Overwrite without backup', 'Keep old copy and replace',
+    ]);
+    expect(review.getByRole('button',{name:'Keep old copy and replace'}).classList.contains('ui-primary-action')).toBe(true);
     fireEvent.click(review.getByRole('button',{name:'Cancel'}));
     expect(authoring.generateCustomerReviewCopy).not.toHaveBeenCalled();
 
@@ -829,21 +836,23 @@ it('reviews the samples and explicitly archives a changed project customer repor
     fireEvent.click(review.getByRole('checkbox',{name:/Connector B/}));
     const table=within(review.getByRole('table'));
     expect(table.queryByRole('textbox')).toBeNull();
-    expect(review.getByRole('button',{name:'Keep old copy and replace'})).toHaveProperty('disabled',true);
+    expect(review.getByRole('button',{name:action})).toHaveProperty('disabled',true);
     fireEvent.change(review.getByRole('textbox',{name:/Connector B housing/}),{target:{value:'Engineering Resin'}});
-    fireEvent.click(review.getByRole('button',{name:'Keep old copy and replace'}));
+    fireEvent.click(review.getByRole('button',{name:action}));
     await screen.findByText(/customer report changed/i);
     expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledExactlyOnceWith('P1',expect.objectContaining({
-      select_samples:true,customer_destination_token:old.token,replace_customer_sha256:old.existing_sha256,
+      select_samples:true,customer_destination_token:old.token,replace_customer_sha256:old.existing_sha256,...replacement,
     }));
+    expect(vi.mocked(authoring.generateCustomerReviewCopy).mock.calls[0][1].archive_previous).toBe(replacement.archive_previous);
     review=within(screen.getByRole('dialog',{name:'Sample description for customer report'}));
     expect(review.getByRole('checkbox',{name:/Connector B/})).toHaveProperty('checked',true);
     expect(review.getByRole('textbox',{name:/Connector B housing/})).toHaveProperty('value','Engineering Resin');
     expect(nativeConfirm).not.toHaveBeenCalled();
-    fireEvent.click(review.getByRole('button',{name:'Keep old copy and replace'}));
+    fireEvent.click(review.getByRole('button',{name:action}));
     await waitFor(() => expect(authoring.generateCustomerReviewCopy).toHaveBeenNthCalledWith(2,'P1',expect.objectContaining({
-      customer_destination_token:current.token,replace_customer_sha256:current.existing_sha256,customer_decisions:{a:'keep',material:'High Temperature Resin',b:'keep','material-b':'Engineering Resin'},
+      customer_destination_token:current.token,replace_customer_sha256:current.existing_sha256,...replacement,customer_decisions:{a:'keep',material:'High Temperature Resin',b:'keep','material-b':'Engineering Resin'},
     })));
+    expect(vi.mocked(authoring.generateCustomerReviewCopy).mock.calls[1][1].archive_previous).toBe(replacement.archive_previous);
   } finally {nativeConfirm.mockRestore();}
 });
 

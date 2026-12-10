@@ -62,8 +62,8 @@ class ReportAuthoringRepository:
             self._session.rollback()
             logging.getLogger(__name__).exception('Project report transaction interrupted for %s', state.project_id)
             raise ReportAuthoringConflict(
-                'The report transaction was interrupted. Keep your edits and refresh the project file '
-                'before retrying. The previous version is retained.') from exc
+                'The report transaction was interrupted. Keep your edits and check the current Word file '
+                'before retrying.') from exc
         except Exception:
             self._session.rollback()
             raise

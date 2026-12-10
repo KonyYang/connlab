@@ -291,6 +291,7 @@ class AssemblyApplyRequest(BaseModel):
 class CustomerCopyRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     select_samples: bool = False
+    archive_previous: bool = Field(default=True, strict=True)
     customer_destination_token: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
     replace_customer_sha256: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
     expected_revision: int = Field(ge=0)

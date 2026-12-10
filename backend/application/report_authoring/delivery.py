@@ -12,6 +12,7 @@ from lxml.etree import XMLSyntaxError
 from .delivery_scope import resolve_delivery_scope, step_key
 from .chapters import conclusion_status
 from . import consistency
+from backend.infrastructure.office.customer_content_review import is_internal_report
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from .project_information import last_sync
 from .photo_evidence import photo_dependencies
@@ -78,6 +79,7 @@ class ReportDelivery:
         snapshot = self.check_customer_destination(state, request)
         target = snapshot['items'][1]
         path = Path(target['target'])
+        history_root = Path(target['history_root']) if request.get('archive_previous', True) else None
         record = {**record, 'artifact': {**record['artifact'], 'file_name': path.name},
                   'issues': ['Review customer content and pages before delivery.']}
         updated = replace(state, customer_outputs=(*state.customer_outputs, record))
@@ -88,7 +90,9 @@ class ReportDelivery:
             service.live.ensure_current(state)
             if request.get('select_samples'):
                 self.check_customer_destination(state, request)
-            service.live.files.publish(path, content, target['old_sha256'], Path(target['history_root']))
+            if history_root is None and is_internal_report(service.live.files.read(path)):
+                raise ValueError('The same-name file is an internal report. Direct overwrite is unavailable.')
+            service.live.files.publish(path, content, target['old_sha256'], history_root)
             service.live.ensure_current(state)
 
         return service.repository.save_with_file(updated, request['expected_revision'], publish)
