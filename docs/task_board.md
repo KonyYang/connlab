@@ -1235,6 +1235,7 @@
         "route": "sol_build_review_qa",
         "scope": "Replay 013 and 031 report evidence through retained-workbook and Word update seams. Preserve condition coordinates and engineering acceptance gates. Record the isolated 11-013 mechanical and Interim baselines.",
         "scope_paths": [
+          "backend/application/report_authoring/assembly.py",
           "backend/domain/electrical_workbook_blocks.py",
           "backend/domain/report_result_semantics.py",
           "backend/infrastructure/office/report_authoring/batch_document.py",
@@ -1248,7 +1249,7 @@
         "risk_reasons": [],
         "activation_head": "77c9dca4ee0571300dff5ecf11e502fed6b76ce8",
         "started_at": "2026-12-10T12:24:50.724754Z",
-        "updated_at": "2026-12-10T15:58:01.560552Z",
+        "updated_at": "2026-12-10T16:00:44.128844Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
