@@ -24,22 +24,19 @@ export function confirmedChoices(inspection: CustomerInspection, choices: Custom
   return result;
 }
 
-export function CustomerContentDialog({inspection, name, onGenerate, onCancel, destination, checkingDestination, destinationError, projectSave}: {
+export function CustomerContentDialog({inspection, name, onGenerate, onCancel, destination, checkingDestination, destinationError, projectSave, draft}: {
   inspection: CustomerInspection; name: string;
   onGenerate: (decisions: CustomerDecisions, mode?: CustomerSaveMode, draft?: CustomerDecisions) => void; onCancel: () => void;
-  destination?: CustomerDestination; checkingDestination?: boolean; destinationError?: string; projectSave?: boolean;
+  destination?: CustomerDestination; checkingDestination?: boolean; destinationError?: string; projectSave?: boolean; draft?: CustomerDecisions;
 }) {
-  const [choices, setChoices] = useState<CustomerDecisions>({...inspection.decisions});
+  const [choices, setChoices] = useState<CustomerDecisions>({...inspection.decisions, ...draft});
   const update = (id: string, value: string) => setChoices(previous => ({...previous, [id]: value}));
   const localTools = inspection.local_save === true;
-  const compact = localTools || projectSave;
+  const compact = localTools || projectSave === true;
   const samples = inspection.fields.filter(field => field.kind === 'sample');
   const pendingDetails = inspection.fields.filter(field => field.kind !== 'sample' && applies(field, choices)
-    && (!localTools || confirmedValue(field, inspection.decisions) === null));
+    && (!compact || confirmedValue(field, inspection.decisions) === null));
   const sourceRows = new Map(inspection.samples.map(row => [row.decision_id, row]));
-  const sampleIds = new Set(samples.map(sample => sample.id));
-  const isSampleMaterial = (field: CustomerDecisionField) =>
-    projectSave && field.kind === 'material' && sampleIds.has(field.depends_on ?? '');
   function renderDetail(field: CustomerDecisionField) {
     return <label key={field.id} className="customer-detail-choice">
       <strong>{field.label}</strong>{field.part_number && <span>{field.part_number}</span>}
@@ -80,7 +77,7 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
     dialog.current?.focus();
     return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
   }, []);
-  return <div className="customer-content-backdrop"><div className={localTools ? 'customer-content-dialog customer-content-dialog-tools' : projectSave ? 'customer-content-dialog customer-content-dialog-project' : 'customer-content-dialog'} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} ref={dialog}
+  return <div className="customer-content-backdrop"><div className={compact ? 'customer-content-dialog customer-content-dialog-compact' : 'customer-content-dialog'} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} ref={dialog}
     onKeyDown={e => {
       if (e.key === 'Escape' && !checkingDestination) onCancel();
       if (e.key !== 'Tab') return;
@@ -108,14 +105,13 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
           return <tr key={row.id}>
             <td><input type="checkbox" aria-label={`Include ${description}${part ? ` · ${part}` : ''}`}
               checked={choices[row.id] === 'keep'} onChange={e => selectSamples(e.target.checked ? 'keep' : 'omit', row.id)} /></td>
-            <td>{description}{projectSave && pendingDetails.filter(field => isSampleMaterial(field) && field.depends_on === row.id)
-              .map(renderDetail)}</td><td>{part || '—'}</td>
+            <td>{description}</td><td>{part || '—'}</td>
           </tr>;
         })}</tbody>
       </table>
     </section>}
-    {pendingDetails.filter(field => !isSampleMaterial(field)).map(renderDetail)}
-    {(!compact || (projectSave && pendingDetails.some(field => field.kind === 'temperature'))) && <details className="customer-content-preview"><summary>Preview customer content</summary><section aria-label="Customer content preview">
+    {pendingDetails.map(renderDetail)}
+    {!compact && <details className="customer-content-preview"><summary>Preview customer content</summary><section aria-label="Customer content preview">
       {inspection.samples.length > 0 && <table><caption>Sample description</caption><thead><tr>{['Description','Part number','Base material','Housing material'].map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{inspection.samples.filter(r => !r.decision_id || choices[r.decision_id] === 'keep').map((r,i) => <tr key={i}><td>{r.description}</td><td>{r.part_number}</td>
           <td>{r.base_decision_id ? choices[r.base_decision_id] || 'Pending' : r.base_material}</td>
