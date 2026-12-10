@@ -487,7 +487,8 @@ it('keeps the current chapter after customer generation, then opens and checks t
           message:'Review this image.',sha256:null}))]},
   }]});
   const delivery = vi.spyOn(deliveryApi,'getReportDelivery').mockResolvedValue({
-    can_save:false,issues:[{code:'report_consistency',message:'Resolve report differences before delivery.'}],
+    can_save:false,issues:[{code:'report_consistency',message:'Resolve report differences before delivery.'},
+      ...['Group 1 / Step 1','Group 2 / Step 3'].map(message => ({code:'coverage_incomplete',message}))],
     preview_sha256:null,operation:null,output_id:'W1',customer_output_id:'C1',expected_revision:6,
   });
   try {
@@ -515,11 +516,13 @@ it('keeps the current chapter after customer generation, then opens and checks t
       expected_revision:5,output_id:'C1',output_sha256:'c'.repeat(64),sensitive_terms:[],
       forbidden_project_ids:[],reviewed_parts:{},disclosure_scope_confirmed:false,content_review_sha256:null,
     }));
-    fireEvent.click(await row.findByText('3 items to review'));
+    fireEvent.click(await row.findByText('4 items to review'));
     await row.findByText('A previous project identity remains.');
     fireEvent.click(row.getByText('Review this image. (2 locations)'));
     expect(row.getByText('image1.png')).toBeTruthy();
     expect(row.getByText('image2.png')).toBeTruthy();
+    fireEvent.click(row.getByText('Matrix steps and mappings needing review (2 findings)'));
+    expect(row.getByText('Group 2 / Step 3')).toBeTruthy();
     expect(row.getByText('Resolve report differences before delivery.')).toBeTruthy();
     expect(screen.getByDisplayValue('Current wording')).toBeTruthy();
   } finally { delivery.mockRestore(); }

@@ -81,12 +81,14 @@ export function ReportCustomerCopy(props: Props) {
       ...(audit?.issues || []),
       ...(delivery?.preview?.issues || []).filter(issue => issue.code !== 'customer_disclosure_required'),
     ];
-    const groups = new Map<string, { message: string; locations: string[] }>();
+    const groups = new Map<string, { message: string; details: Set<string>; matrix: boolean }>();
     for (const issue of findings) {
-      const key = JSON.stringify([issue.code, issue.message]);
-      const group = groups.get(key) ?? { message: issue.message, locations: [] };
-      if (issue.location && issue.location !== 'review' && !group.locations.includes(issue.location))
-        group.locations.push(issue.location);
+      const matrix = issue.code === 'coverage_incomplete';
+      const message = matrix ? 'Matrix steps and mappings needing review' : issue.message;
+      const key = JSON.stringify([issue.code, message]);
+      const group = groups.get(key) ?? { message, details: new Set<string>(), matrix };
+      const detail = matrix ? issue.message : issue.location;
+      if (detail && detail !== 'review') group.details.add(detail);
       groups.set(key, group);
     }
     const unavailable = disabled || busy || interrupted || !artifact;
@@ -130,13 +132,16 @@ export function ReportCustomerCopy(props: Props) {
       {checkError && <p className="report-customer-copy-error" role="alert">{checkError}</p>}
       {!busy && !error && findings.length > 0 && <details>
         <summary>{groups.size} {groups.size === 1 ? 'item' : 'items'} to review</summary>
-        <ul>{Array.from(groups, ([key, { message, locations }]) => <li key={key}>
-          {locations.length > 1
-            ? <details><summary>{message} ({locations.length} locations)</summary>
-              <ul>{locations.map(location => <li key={location}>{location}</li>)}</ul>
-            </details>
-            : <>{locations[0] && <strong>{locations[0]} · </strong>}{message}</>}
-        </li>)}</ul>
+        <ul>{Array.from(groups, ([key, { message, details, matrix }]) => {
+          const entries = [...details];
+          return <li key={key}>
+            {matrix || entries.length > 1
+              ? <details><summary>{message} ({entries.length} {matrix ? 'findings' : 'locations'})</summary>
+                <ul>{entries.map(entry => <li key={entry}>{entry}</li>)}</ul>
+              </details>
+              : <>{entries[0] && <strong>{entries[0]} · </strong>}{message}</>}
+          </li>;
+        })}</ul>
         <ReportIssueActions issues={findings} disabled={disabled} onOpenSection={props.onOpenSection} />
       </details>}
       {!busy && !checkError && delivery?.preview && !findings.length && <p role="status">Customer report checks passed.</p>}
