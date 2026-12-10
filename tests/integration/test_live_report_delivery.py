@@ -79,6 +79,29 @@ def test_live_customer_needs_explicit_current_replacement_and_protects_manual_ed
     assert any(p.read_bytes() == b'operator changes' for p in (local/'History'/'Report').rglob('*.docx'))
 
 
+def test_open_and_check_the_exact_customer_file_in_the_project_folder(lab, monkeypatch):
+    from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+
+    state, internal, _ = live_pair(lab, monkeypatch)
+    customer = state['customer_outputs'][-1]
+    path = internal.parent / customer['file_name']
+    opened = []
+    monkeypatch.setattr(LiveReportFiles, 'open_editable', lambda self, target: opened.append(target))
+    client = lab['client']
+    route = BASE + f"/outputs/{customer['output_id']}/open"
+    assert client.post(route).status_code == 200
+    assert opened == [path]
+    path.write_bytes(b'Edited externally')
+    assert client.post(route).status_code == 409
+    assert opened == [path]
+    response = client.post(BASE + '/customer/check', json={
+        'expected_revision': state['revision'], 'output_id': customer['output_id'],
+        'output_sha256': customer['artifact']['sha256'],
+    })
+    assert response.status_code == 409
+    assert path.read_bytes() == b'Edited externally'
+
+
 def test_final_delivery_does_not_replace_either_project_file_and_tracks_issued_bytes(lab, monkeypatch):
     state, internal, _ = live_pair(lab, monkeypatch)
     client = lab['client']

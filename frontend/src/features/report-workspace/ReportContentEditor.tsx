@@ -341,7 +341,8 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   }
   const chapterTitle = chapter && chapterLabel(chapter.title).label;
   const detailStyle = chapter?.number === 6 ? " report-editor-results" : chapter?.number === 1 ? " report-editor-purpose" : "";
-  const hasCustomerCopy = !!currentCustomerCopy(state);
+  const customerCopy = currentCustomerCopy(state);
+  const hasCustomerCopy = !!customerCopy;
   const releaseBlocked = disabled || dirty || headerPending || !!stale || !!toolEdited;
   const emphasizeRelease = !releaseBlocked && !interruptedSave;
   const reviewDelivery = () => {
@@ -380,6 +381,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           <UiIcon name="file" />
         </button>
       </div>
+      {!customer && !preparing && state.live && customerCopy && <ReportCustomerCopy key={customerCopy.output_id}
+        compact projectId={projectId} state={state} disabled={releaseBlocked || interruptedSave}
+        beginOperation={beginOperation} onChanged={onChanged} onOpenSection={openReviewSection} />}
     </header>
     {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Export them before continuing. Local photo files must be reselected.
       <button onClick={()=>exportChanges(stale)}>Export earlier edits</button>
@@ -433,7 +437,6 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     <footer className="report-save-bar" hidden={customer}>
       {!preparing && <CustomerReportDownload key={output.output_id} live={state.live} primary={emphasizeRelease && !hasCustomerCopy}
         disabled={releaseBlocked || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
-        onReviewInProject={reviewDelivery}
         source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,
           output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}

@@ -6,6 +6,29 @@
   overflow-wrap: anywhere;
 }
 
+.report-customer-shortcut {
+  flex: 1 0 100%;
+}
+.report-customer-shortcut-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+.report-customer-shortcut-actions .customer-download-path {
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.report-customer-shortcut details > ul {
+  margin-block: 4px;
+  padding-inline-start: 20px;
+}
+.report-customer-shortcut p {
+  margin-block: 4px 0;
+}
+
 .report-customer-copy h3, .report-delivery h3 {
   margin: 0 0 8px;
 }
