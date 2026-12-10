@@ -1,5 +1,6 @@
 """Project-specific report evidence, not a second test authority or release workflow."""
 from dataclasses import dataclass
+from pathlib import Path
 
 
 SOURCE_ROLES = frozenset({"original", "layout_reference", "specification", "temperature", "cr", "mechanical", "photo", "evidence", "tools_result_package"})
@@ -59,6 +60,14 @@ class ReportAuthoringState:
     delivery: dict | None = None
     # None identifies revisions written before the project Word was connected.
     live: dict | None = None
+
+
+def customer_report_file_name(internal_report_name: str) -> str:
+    source = Path(internal_report_name)
+    first, separator, remainder = source.stem.partition(" ")
+    if not first.casefold().endswith("-cr"):
+        first = f"{first}-CR"
+    return f"{first}{separator}{remainder}{source.suffix}"
 
 
 def validate_mapping(mapping: ReportMapping) -> None:

@@ -398,6 +398,33 @@ def test_working_copy_returns_source_scoped_choices_and_actual_review_notices(la
     assert client.post(BASE + "/customer/inspect", json={**request, "output_sha256": "0" * 64}).status_code == 409
 
 
+def test_project_customer_review_keeps_existing_short_filename(lab):
+    internal, _ = official_report(lab)
+    original = internal_report()
+    internal.write_bytes(original)
+    legacy = internal.with_name("DL-2026-05-001-CR Customer Report.docx")
+    existing = b"existing customer report"
+    legacy.write_bytes(existing)
+
+    client = lab["client"]
+    synchronized = client.post(BASE + "/live/sync", json={})
+    assert synchronized.status_code == 200, synchronized.text
+    state = synchronized.json()
+    output = state["outputs"][-1]
+    inspected = client.post(BASE + "/customer/inspect", json={
+        "expected_revision": state["revision"], "output_id": output["output_id"],
+        "output_sha256": output["artifact"]["sha256"], "select_samples": True,
+    })
+
+    assert inspected.status_code == 200, inspected.text
+    destination = inspected.json()["customer_destination"]
+    assert destination["file_name"] == legacy.name
+    assert destination["existing_sha256"] == sha256(existing).hexdigest()
+    assert set(internal.parent.glob("*.docx")) == {internal, legacy}
+    assert internal.read_bytes() == original
+    assert legacy.read_bytes() == existing
+
+
 @pytest.mark.parametrize("archive_previous", [True, False], ids=["archive", "direct"])
 def test_project_sample_review_binds_each_save_to_the_checked_customer_file(lab, monkeypatch, archive_previous):
     monkeypatch.setattr(deps, "CustomerReportDocumentGateway", WordBoundary)
@@ -423,6 +450,7 @@ def test_project_sample_review_binds_each_save_to_the_checked_customer_file(lab,
 
     view = inspect()
     destination = view["customer_destination"]
+    assert destination["file_name"] == "DL-2026-05-001-CR Old Connector Qualification Testing Report_Rev_A.docx"
     assert destination["existing_sha256"] is None
     assert [row["description"] for row in view["samples"]] == ["Fixture PCB", "Board connector"]
     fixture, board = [row["decision_id"] for row in view["samples"]]
@@ -436,6 +464,8 @@ def test_project_sample_review_binds_each_save_to_the_checked_customer_file(lab,
     generated = client.post(BASE + "/customer/generate", json={**request, **save})
     assert generated.status_code == 200, generated.text
     first = generated.json()
+    assert first["customer_outputs"][-1]["artifact"]["file_name"] == target.name
+    assert first["live"]["customer_target"]["file_name"] == target.name
     assert [row.cells[0].text for row in Document(target).tables[0].rows] == ["Description", "Board connector"]
     assert internal.read_bytes() == original
 

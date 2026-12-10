@@ -7,7 +7,7 @@ import re
 
 from backend.infrastructure.official_workspace_manifest import OfficialWorkspaceManifestGateway, stable_folder_identity
 from backend.infrastructure.files.report_delivery_receipt import safe_path, identity
-from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.domain.report_authoring import ReportAuthoringConflict, customer_report_file_name
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.infrastructure.project_library.files import PORTABLE_FILE, read_json, fingerprint
 from backend.infrastructure.files.report_publication_gateway import _is_internal_report_name, _is_customer_report_name
@@ -73,7 +73,14 @@ class ReportDeliveryWorkspace:
         customers = self.files.discover_customer_reports(folder=folder, dl_number=workspace.dl_number)
         if len(customers) > 1:
             raise ReportAuthoringConflict('Multiple customer reports need review in the project folder.')
-        customer = safe_path(customers[0] if customers else folder / f'{workspace.dl_number}-CR Customer Report.docx')
+        if customers:
+            customer = safe_path(customers[0])
+        else:
+            customer_name = customer_report_file_name(internal.name)
+            if not _is_customer_report_name(Path(customer_name).stem, workspace.dl_number.strip().casefold()):
+                # A manually named Internal Report may not have a discoverable project filename.
+                customer_name = f'{workspace.dl_number}-CR Customer Report.docx'
+            customer = safe_path(folder / customer_name)
         if customer == internal:
             raise ReportAuthoringConflict('The internal and customer reports must have distinct locations.')
         items = []
