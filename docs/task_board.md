@@ -1316,11 +1316,11 @@
     },
     "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-quick-actions-20261211\\connlab",
       "branch": "codex/customer-report-quick-actions-20261211",
       "resources": [],
-      "integrated_head": "510a4a93b74899a9b06e1944bf0686b92d3bcfda",
+      "integrated_head": "ffa3a1e586f07de62b3c1fa6009699af379bc220",
       "task": {
         "task_id": "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211",
         "summary": "Keep generated customer reports accessible in the project report editor",
@@ -1341,7 +1341,7 @@
         "risk_reasons": [],
         "activation_head": "1b81f3b9ef9c16c262bab436609ddba4ddb7ba94",
         "started_at": "2026-12-10T22:44:05.838519Z",
-        "updated_at": "2026-12-10T23:08:43.080358Z",
+        "updated_at": "2026-12-10T23:12:36.649892Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1351,7 +1351,44 @@
           "summary": "11-004 UI feedback: display automatic customer check findings in a dialog without expanding the report page.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211",
+          "subject": "146554039d27bab3c129e091d82fe6c33ed2760d",
+          "summary": "Open the current customer report Check results in the standard report dialog. The report header retains the saved filename and Check controls.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/PROJECT_CONTEXT.md",
+            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/reportCustomerCopy.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "108 affected frontend tests passed, including inline-to-dialog migration, grouped findings, the error case and Escape focus. TypeScript and Vite build passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Opened Check on the saved 013 isolated report. The dialog displayed 11 numbered groups, nested details were scrollable within the viewport, and Escape restored focus to Check without leaving the current chapter."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Reused the existing report dialog, reviewed the exact diff, and verified automatic checking and group expansion without a report save."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "146554039d27bab3c129e091d82fe6c33ed2760d",
+            "primary_before": "ac1965393e9f4ae9491fff464acbc04a52e87c24",
+            "integrated_head": "ffa3a1e586f07de62b3c1fa6009699af379bc220",
+            "recovered": false
+          }
+        }
       }
     }
   }
