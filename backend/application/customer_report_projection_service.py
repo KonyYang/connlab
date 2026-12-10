@@ -9,6 +9,7 @@ import re
 from typing import Callable, Protocol
 
 from backend.application.current_report_update_service import CurrentReportArtifact
+from backend.domain.report_authoring import customer_report_file_name
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -439,14 +440,6 @@ class CustomerReportProjectionService:
                 or expected.file_path is None
                 or self._files.fingerprint(expected.file_path) != expected.file_sha256):
             raise CustomerReportProjectionError("The current Internal Report authority changed during generation. Preview again.")
-
-
-def customer_report_file_name(internal_report_name: str) -> str:
-    source = Path(internal_report_name)
-    first, separator, remainder = source.stem.partition(" ")
-    if not first.casefold().endswith("-cr"):
-        first = f"{first}-CR"
-    return f"{first}{separator}{remainder}{source.suffix}"
 
 
 def _dl_number(report_name: str) -> str:

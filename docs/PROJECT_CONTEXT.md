@@ -325,8 +325,9 @@ Do not use a dated snapshot as a substitute for the code.
   A conflicting editor retains its input until the user resolves the change.
 - Convert to customer report opens one review for the current saved internal Word. Chapter 3
   sample rows are shown in Word order and start selected. Reopening uses the choices saved for
-  the same internal revision. Save creates the customer copy in the registered project folder.
-  An existing customer file offers Cancel, Overwrite without backup, and Keep old copy and replace.
+  the same internal revision. On first save, the customer filename adds -CR to the internal
+  report DL number and retains its full title and revision. An existing customer report keeps its
+  filename and offers Cancel, Overwrite without backup, and Keep old copy and replace.
   Both replacements require the exact reviewed file. Only Keep old copy and replace writes a History
   copy. A changed destination requires a fresh confirmation and retains the current sample selections.
 - Successful customer conversion stays on the selected report chapter. The header places the
