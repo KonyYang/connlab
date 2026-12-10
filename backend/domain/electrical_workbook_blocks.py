@@ -47,18 +47,68 @@ def electrical_reading(metric, raw, unit, voltage, duration):
     return {**data, 'raw_value': '' if raw is None else str(raw), 'source_unit': unit}
 
 
+_CONDITION_VOLTAGE = r'([+-]?\d+(?:\.\d+)?)\s*V(?:AC|DC)?\b'
+_CONDITION_DURATION = r'([+-]?\d+(?:\.\d+)?)\s*(min(?:utes?)?|s(?:ec(?:onds?)?)?)\b'
+_SHARED_CONDITION = re.compile(
+    rf'{_CONDITION_VOLTAGE}\s*[,;]?\s*{_CONDITION_DURATION}(?:[.\s]+(?:un)?mated)?[.\s]*',
+    re.I,
+)
+
+
+def _block_conditions(sheet, metric, header_start, data_header, left, right, issues):
+    """Read measured conditions only within this workbook block."""
+    sample_label = re.compile(rf'\b{metric}\s+testing\s*/\s*(\d+\s*#)', re.I)
+    shared_label = re.compile(rf'^(?:\d+\s*[.)]\s*)?{metric}(?:\s+testing)?\s*[:/]\s*', re.I)
+    conditions = {}
+    for row in range(header_start + 1, data_header):
+        for column in range(left, right):
+            note = clean(at(sheet, row, column))
+            sample_match = sample_label.search(note)
+            shared_match = shared_label.match(note)
+            if not sample_match and not shared_match:
+                continue
+            sample = sample_match[1].replace(' ', '') if sample_match else ''
+            voltage, duration = None, None
+            if sample_match:
+                condition = note[sample_match.end():]
+                voltages = re.findall(_CONDITION_VOLTAGE, condition, re.I)
+                durations = re.findall(_CONDITION_DURATION, condition, re.I)
+                voltage = voltages[0] if len(voltages) == 1 else None
+                duration = durations[0] if len(durations) == 1 else None
+            else:
+                shared = _SHARED_CONDITION.fullmatch(note[shared_match.end():])
+                if shared:
+                    voltage, duration = shared[1], (shared[2], shared[3])
+            seconds = display(number(duration[0]) * (60 if duration[1].lower().startswith('min') else 1)) if duration else None
+            position = addr(row, column)
+            previous = conditions.get(sample)
+            if previous is None:
+                conditions[sample] = (voltage, seconds, position, note)
+            elif previous[3].casefold() != note.casefold():
+                issues.append(f'Conflicting {metric.upper()} conditions at {previous[2]} and {position}.')
+                conditions[sample] = (None, None, previous[2], previous[3])
+    return conditions
+
+
 def electrical_blocks(sheet):
     result = []
     for i, row in enumerate(sheet.rows, 1):
         for j, raw in enumerate(row, 1):
             if clean(raw).upper() != 'UNITS' or 'SAMPLE ID' not in clean(at(sheet, i + 1, j)).upper():
                 continue
-            right = next((k for k in range(j + 1, len(row) + 1) if clean(at(sheet, i, k)).upper() == 'UNITS'), len(row) + 1)
+            next_block = next((k for k in range(j + 1, len(row) + 1)
+                               if clean(at(sheet, i, k)).upper() == 'UNITS'), None)
+            right = next_block or len(row) + 1
             start = next((r for r in range(i - 1, 0, -1) if 'item/process' in clean(at(sheet,r,j)).lower()), None)
             if not start:
                 continue
             title = clean(at(sheet,start,j))
-            request_labels = [clean(at(sheet, start, k)) for k in range(j,right)
+            # The request number can be in a merged metadata cell beyond the last reading.
+            # A neighboring form's header must remain outside this block even when it is blank below.
+            header_limit = next_block or len(sheet.rows[start - 1]) + 1
+            header_end = next((k for k in range(j + 1, header_limit)
+                               if 'item/process' in clean(at(sheet, start, k)).casefold()), header_limit)
+            request_labels = [clean(at(sheet, start, k)) for k in range(j, header_end)
                               if re.search(r'\brequest\s*(?:no\.?|number)\s*:', clean(at(sheet,start,k)),re.I)]
             stage = re.split(r'\b(?:IR\s*(?:&|/)\s*DWV|IR|DWV)\s*[-:]\s*', title, flags=re.I)[-1].strip()
             columns = {}
@@ -87,16 +137,8 @@ def electrical_blocks(sheet):
                             if match:
                                 marker = 'no_breakdown' if match[1].casefold() in {'no breakdown','未击穿'} else 'breakdown'
                                 item['breakdown_sources'][addr(r,k)] = {'observation':marker,'raw':note}
-                conditions = {}
-                for r in range(start+1, i):
-                    for k in range(j, right):
-                        cond = clean(at(sheet,r,k))
-                        m = re.search(r'\b'+metric+r'\s+testing\s*/\s*(\d+\s*#)', cond, re.I)
-                        if m:
-                            voltage = re.search(r'(\d+(?:\.\d+)?)\s*V(?:AC|DC)?\b', cond, re.I)
-                            duration = re.search(r'(\d+(?:\.\d+)?)\s*(min(?:utes?)?|s(?:ec(?:onds?)?)?)\b', cond, re.I)
-                            seconds = number(duration[1]) * (60 if duration[2].lower().startswith('min') else 1) if duration else None
-                            conditions[m[1].replace(' ','')] = (voltage[1] if voltage else None, str(seconds) if seconds else None, addr(r,k), cond)
+                conditions = _block_conditions(sheet, metric, start, i, j, right, item['issues'])
+                shared = conditions.get('', (None, None, '', ''))
                 identities = set()
                 for r in range(i+2, len(sheet.rows)+1):
                     pair = clean(at(sheet,r,j))
@@ -108,7 +150,7 @@ def electrical_blocks(sheet):
                         continue
                     for k, unit, sample in fields:
                         pos = addr(r,k)
-                        volts, secs, locator, condition = conditions.get(sample.replace(' ',''), (None,None,'',''))
+                        volts, secs, locator, condition = conditions.get(sample.replace(' ', ''), shared)
                         if (pair,sample) in identities:
                             item['issues'].append(f'Duplicate sample/point identity at {pos}.')
                         identities.add((pair,sample))
