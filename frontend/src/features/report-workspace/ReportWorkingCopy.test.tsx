@@ -482,7 +482,9 @@ it('keeps the current chapter after customer generation, then opens and checks t
   vi.mocked(authoring.checkCustomerReviewCopy).mockResolvedValue({...generated,revision:6,customer_outputs:[{
     ...customer,audit:{passed:false,reviewed_parts:{},sensitive_terms:[],forbidden_project_ids:[],
       disclosure_scope_confirmed:false,issues:[{code:'old_project_identity',location:'word/document.xml',
-        message:'A previous project identity remains.',sha256:null}]},
+        message:'A previous project identity remains.',sha256:null},
+        ...['image1.png','image2.png'].map(location => ({code:'visual_review_required',location,
+          message:'Review this image.',sha256:null}))]},
   }]});
   const delivery = vi.spyOn(deliveryApi,'getReportDelivery').mockResolvedValue({
     can_save:false,issues:[{code:'report_consistency',message:'Resolve report differences before delivery.'}],
@@ -513,8 +515,11 @@ it('keeps the current chapter after customer generation, then opens and checks t
       expected_revision:5,output_id:'C1',output_sha256:'c'.repeat(64),sensitive_terms:[],
       forbidden_project_ids:[],reviewed_parts:{},disclosure_scope_confirmed:false,content_review_sha256:null,
     }));
-    fireEvent.click(await row.findByText('2 items to review'));
+    fireEvent.click(await row.findByText('3 items to review'));
     await row.findByText('A previous project identity remains.');
+    fireEvent.click(row.getByText('Review this image. (2 locations)'));
+    expect(row.getByText('image1.png')).toBeTruthy();
+    expect(row.getByText('image2.png')).toBeTruthy();
     expect(row.getByText('Resolve report differences before delivery.')).toBeTruthy();
     expect(screen.getByDisplayValue('Current wording')).toBeTruthy();
   } finally { delivery.mockRestore(); }

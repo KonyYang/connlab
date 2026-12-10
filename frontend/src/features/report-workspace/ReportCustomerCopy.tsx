@@ -81,6 +81,14 @@ export function ReportCustomerCopy(props: Props) {
       ...(audit?.issues || []),
       ...(delivery?.preview?.issues || []).filter(issue => issue.code !== 'customer_disclosure_required'),
     ];
+    const groups = new Map<string, { message: string; locations: string[] }>();
+    for (const issue of findings) {
+      const key = JSON.stringify([issue.code, issue.message]);
+      const group = groups.get(key) ?? { message: issue.message, locations: [] };
+      if (issue.location && issue.location !== 'review' && !group.locations.includes(issue.location))
+        group.locations.push(issue.location);
+      groups.set(key, group);
+    }
     const unavailable = disabled || busy || interrupted || !artifact;
     function check() {
       if (!artifact) return;
@@ -121,10 +129,13 @@ export function ReportCustomerCopy(props: Props) {
       {busy && <p role="status">Working with the customer report…</p>}
       {checkError && <p className="report-customer-copy-error" role="alert">{checkError}</p>}
       {!busy && !error && findings.length > 0 && <details>
-        <summary>{findings.length} {findings.length === 1 ? 'item' : 'items'} to review</summary>
-        <ul>{findings.map((issue, index) => <li key={issue.code + '-' + index}>
-          {issue.location && issue.location !== 'review' && <strong>{issue.location} · </strong>}
-          {issue.message}
+        <summary>{groups.size} {groups.size === 1 ? 'item' : 'items'} to review</summary>
+        <ul>{Array.from(groups, ([key, { message, locations }]) => <li key={key}>
+          {locations.length > 1
+            ? <details><summary>{message} ({locations.length} locations)</summary>
+              <ul>{locations.map(location => <li key={location}>{location}</li>)}</ul>
+            </details>
+            : <>{locations[0] && <strong>{locations[0]} · </strong>}{message}</>}
         </li>)}</ul>
         <ReportIssueActions issues={findings} disabled={disabled} onOpenSection={props.onOpenSection} />
       </details>}
