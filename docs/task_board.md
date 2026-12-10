@@ -1316,11 +1316,11 @@
     },
     "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-quick-actions-20261211\\connlab",
       "branch": "codex/customer-report-quick-actions-20261211",
       "resources": [],
-      "integrated_head": "ffa3a1e586f07de62b3c1fa6009699af379bc220",
+      "integrated_head": "a833af233a77c38e20af7bff1dbdfb3c9d113d93",
       "task": {
         "task_id": "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211",
         "summary": "Keep generated customer reports accessible in the project report editor",
@@ -1343,7 +1343,7 @@
         "risk_reasons": [],
         "activation_head": "1b81f3b9ef9c16c262bab436609ddba4ddb7ba94",
         "started_at": "2026-12-10T22:44:05.838519Z",
-        "updated_at": "2026-12-10T23:18:57.107509Z",
+        "updated_at": "2026-12-10T23:23:40.012468Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1353,7 +1353,47 @@
           "summary": "Align the customer document row with the internal report and move the named customer report check into the footer.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211",
+          "subject": "00a653bc3e69b0d480a7dc9645d4dfa3d408a7d3",
+          "summary": "Align project report names and Word buttons in the header and move Check customer report to the footer.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/PROJECT_CONTEXT.md",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/report-workspace/reportCustomerCopy.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "All 126 affected frontend tests, TypeScript and the production build passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Isolated 013 report rows aligned at 752px and 1280px. The customer icon opened the existing project Word and the footer check displayed the real findings in the dialog. 11-004 report fingerprints matched the original baseline."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Verified the exact diff and reused the current Word-open action and check dialog."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "00a653bc3e69b0d480a7dc9645d4dfa3d408a7d3",
+            "primary_before": "1c34259ba8e2600cdb4ce8aab6d6ee0a37ce2525",
+            "integrated_head": "a833af233a77c38e20af7bff1dbdfb3c9d113d93",
+            "recovered": false
+          }
+        }
       }
     }
   }
