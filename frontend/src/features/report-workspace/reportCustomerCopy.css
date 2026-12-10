@@ -21,12 +21,24 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.report-customer-shortcut details > ul {
-  margin-block: 4px;
-  padding-inline-start: 20px;
-}
-.report-customer-shortcut p {
+.report-customer-shortcut > p {
   margin-block: 4px 0;
+}
+.report-customer-check-results {
+  display: grid;
+  gap: 12px;
+}
+.report-customer-check-results > :is(p, ol) {
+  margin: 0;
+}
+.report-customer-check-results :is(ol, ul) {
+  padding-inline-start: 24px;
+}
+.report-customer-check-results li + li {
+  margin-block-start: 6px;
+}
+.report-customer-check-results > button {
+  justify-self: end;
 }
 
 .report-customer-copy h3, .report-delivery h3 {

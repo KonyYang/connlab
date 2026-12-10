@@ -511,20 +511,34 @@ it('keeps the current chapter after customer generation, then opens and checks t
     await waitFor(()=>expect(authoring.openReportOutput).toHaveBeenCalledWith('P1','C1'));
     await waitFor(()=>expect(row.getByRole('button',{name:'Check customer report'})).toHaveProperty('disabled',false));
     expect(authoring.downloadReportArtifact).not.toHaveBeenCalled();
-    fireEvent.click(row.getByRole('button',{name:'Check customer report'}));
+    const check = row.getByRole('button',{name:'Check customer report'});
+    fireEvent.click(check);
+    const dialog = within(await screen.findByRole('dialog',{name:'Customer report check'}));
     await waitFor(()=>expect(authoring.checkCustomerReviewCopy).toHaveBeenCalledWith('P1',{
       expected_revision:5,output_id:'C1',output_sha256:'c'.repeat(64),sensitive_terms:[],
       forbidden_project_ids:[],reviewed_parts:{},disclosure_scope_confirmed:false,content_review_sha256:null,
     }));
-    fireEvent.click(await row.findByText('4 items to review'));
-    await row.findByText('A previous project identity remains.');
-    fireEvent.click(row.getByText('Review this image. (2 locations)'));
-    expect(row.getByText('image1.png')).toBeTruthy();
-    expect(row.getByText('image2.png')).toBeTruthy();
-    fireEvent.click(row.getByText('Matrix steps and mappings needing review (2 findings)'));
-    expect(row.getByText('Group 2 / Step 3')).toBeTruthy();
-    expect(row.getByText('Resolve report differences before delivery.')).toBeTruthy();
+    const findings = within(await dialog.findByRole('list',{name:'Items to review'}));
+    expect(dialog.getByText('4 items to review')).toBeTruthy();
+    expect(findings.getByText('A previous project identity remains.')).toBeTruthy();
+    fireEvent.click(findings.getByText('Review this image. (2 locations)'));
+    expect(findings.getByText('image1.png')).toBeTruthy();
+    expect(findings.getByText('image2.png')).toBeTruthy();
+    fireEvent.click(findings.getByText('Matrix steps and mappings needing review (2 findings)'));
+    expect(findings.getByText('Group 2 / Step 3')).toBeTruthy();
+    expect(findings.getByText('Resolve report differences before delivery.')).toBeTruthy();
+    fireEvent.keyDown(dialog.getByRole('button',{name:'Close'}),{key:'Escape'});
+    await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Customer report check'})).toBeNull());
+    await waitFor(()=>expect(document.activeElement).toBe(check));
+    expect(row.queryByText('4 items to review')).toBeNull();
     expect(screen.getByDisplayValue('Current wording')).toBeTruthy();
+
+    vi.mocked(authoring.checkCustomerReviewCopy).mockRejectedValueOnce(new Error('The saved customer report changed.'));
+    fireEvent.click(check);
+    const retry = within(await screen.findByRole('dialog',{name:'Customer report check'}));
+    expect((await retry.findByRole('alert')).textContent).toBe('The saved customer report changed.');
+    fireEvent.click(retry.getByRole('button',{name:'Close'}));
+    expect(row.queryByRole('alert')).toBeNull();
   } finally { delivery.mockRestore(); }
 });
 

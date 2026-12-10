@@ -330,8 +330,8 @@ Do not use a dated snapshot as a substitute for the code.
   Both replacements require the exact reviewed file. Only Keep old copy and replace writes a History
   copy. A changed destination requires a fresh confirmation and retains the current sample selections.
 - Successful customer conversion stays on the selected report chapter. The saved customer
-  filename opens the verified project Word file. Its Check action runs the existing disclosure
-  and delivery checks in place, using the exact report pair and any current review decisions.
+  filename opens the verified project Word file. Its Check action runs disclosure and delivery checks
+  for the exact report pair and shows the results in a dialog over the current chapter.
   Explicit release review collects human confirmations and records delivery.
 - Review binds the exact saved internal and customer pair to content, disclosure, coverage and
   page checks. Public submission rechecks the pair. Earlier partial deliveries still use the

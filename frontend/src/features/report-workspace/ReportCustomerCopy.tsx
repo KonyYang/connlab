@@ -5,6 +5,7 @@ import { getReportDelivery, type ReportDeliveryPreview } from '../../api/reportA
 import { CustomerDisclosureReview } from './CustomerDisclosureReview';
 import type { ChapterLinks } from './ConsistencyReview';
 import { ReportDelivery } from './ReportDelivery';
+import { ReportDialog } from './ReportDialog';
 import { currentCustomerCopy } from './reportWorkspaceModel';
 import { ReportIssueActions, type ReportIssueSection } from './ReportIssueActions';
 import './reportCustomerCopy.css';
@@ -22,6 +23,7 @@ export function ReportCustomerCopy(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [editingReview, setEditingReview] = useState(false);
+  const [checkTrigger, setCheckTrigger] = useState<HTMLButtonElement | null>(null);
   const [deliveryCheck, setDeliveryCheck] = useState<{ revision: number; preview?: ReportDeliveryPreview; error?: string }>();
   const epoch = useRef(0);
   const output = state.outputs.at(-1);
@@ -92,9 +94,15 @@ export function ReportCustomerCopy(props: Props) {
       groups.set(key, group);
     }
     const unavailable = disabled || busy || interrupted || !artifact;
-    function check() {
+    function closeCheck() {
+      setCheckTrigger(null);
+      setError('');
+    }
+    function check(trigger: HTMLButtonElement) {
       if (!artifact) return;
       void run(async () => {
+        setCheckTrigger(trigger);
+        setDeliveryCheck(undefined);
         const token = epoch.current;
         const next = await checkCustomerReviewCopy(projectId, {
           expected_revision: state.revision, output_id: customerId, output_sha256: artifact.sha256,
@@ -126,25 +134,36 @@ export function ReportCustomerCopy(props: Props) {
           title={customer.file_name} disabled={unavailable}
           onClick={() => void run(async () => { await openReportOutput(projectId, customerId); })}>{customer.file_name}</button>
         <button className="ui-secondary-action" type="button" aria-label="Check customer report" disabled={unavailable}
-          onClick={check}>Check</button>
+          aria-haspopup="dialog" onClick={event => check(event.currentTarget)}>Check</button>
       </div>
-      {busy && <p role="status">Working with the customer report…</p>}
-      {checkError && <p className="report-customer-copy-error" role="alert">{checkError}</p>}
-      {!busy && !error && findings.length > 0 && <details>
-        <summary>{groups.size} {groups.size === 1 ? 'item' : 'items'} to review</summary>
-        <ul>{Array.from(groups, ([key, { message, details, matrix }]) => {
-          const entries = [...details];
-          return <li key={key}>
-            {matrix || entries.length > 1
-              ? <details><summary>{message} ({entries.length} {matrix ? 'findings' : 'locations'})</summary>
-                <ul>{entries.map(entry => <li key={entry}>{entry}</li>)}</ul>
-              </details>
-              : <>{entries[0] && <strong>{entries[0]} · </strong>}{message}</>}
-          </li>;
-        })}</ul>
-        <ReportIssueActions issues={findings} disabled={disabled} onOpenSection={props.onOpenSection} />
-      </details>}
-      {!busy && !checkError && delivery?.preview && !findings.length && <p role="status">Customer report checks passed.</p>}
+      {!checkTrigger && busy && <p role="status">Opening customer report…</p>}
+      {!checkTrigger && error && <p className="report-customer-copy-error" role="alert">{error}</p>}
+      {checkTrigger && <ReportDialog title="Customer report check" focusHeading busy={busy}
+        returnFocusTarget={checkTrigger} onClose={closeCheck}>
+        <div className="report-customer-check-results">
+          {busy && <p role="status">Checking customer report…</p>}
+          {!busy && checkError && <p className="report-customer-copy-error" role="alert">{checkError}</p>}
+          {!busy && !error && groups.size > 0 && <>
+            <p role="status">{groups.size} {groups.size === 1 ? 'item' : 'items'} to review</p>
+            <ol aria-label="Items to review">{Array.from(groups, ([key, { message, details, matrix }]) => {
+              const entries = [...details];
+              return <li key={key}>
+                {matrix || entries.length > 1
+                  ? <details><summary>{message} ({entries.length} {matrix ? 'findings' : 'locations'})</summary>
+                    <ul>{entries.map(entry => <li key={entry}>{entry}</li>)}</ul>
+                  </details>
+                  : <>{entries[0] && <strong>{entries[0]} · </strong>}{message}</>}
+              </li>;
+            })}</ol>
+            <ReportIssueActions issues={findings} disabled={disabled} onOpenSection={props.onOpenSection && (section => {
+              closeCheck();
+              props.onOpenSection?.(section);
+            })} />
+          </>}
+          {!busy && !checkError && delivery?.preview && !groups.size && <p role="status">Customer report checks passed.</p>}
+          <button className="ui-secondary-action" type="button" disabled={busy} onClick={closeCheck}>Close</button>
+        </div>
+      </ReportDialog>}
     </section>;
   }
   return <section className="report-customer-copy" aria-label="Customer report review">
