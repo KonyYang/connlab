@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_TOOLS_CUSTOMER_REPORT_SINGLE_DECRYPT_20261209",
-    "tier": "standard",
-    "subject": "7e7b474c8f5bfb0e058552b0d614f99610d10ad1",
-    "summary": "Reuse a bounded, short-lived protected report snapshot during Tools customer conversion.",
+    "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
+    "tier": "micro",
+    "subject": "28cef9eb5e37c94d71c43782530e5828b0813651",
+    "summary": "Open a newly saved customer report directly from its displayed path.",
     "disposition": "completed",
-    "decision_ref": "User explicitly requested final Close of the verified single-decryption optimization.",
-    "closed_at": "2026-12-09T09:36:53.335667Z"
+    "decision_ref": "User accepted and explicitly closed the project workspace customer-report conversion confirmation task.",
+    "closed_at": "2026-12-10T09:47:07.101214Z"
   },
   "retained_history": [
     {
@@ -1209,110 +1209,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted the customer-report conversion optimization and explicitly requested final Close.",
       "closed_at": "2026-12-09T05:02:49.418668Z"
+    },
+    {
+      "task_id": "TASK_TOOLS_CUSTOMER_REPORT_SINGLE_DECRYPT_20261209",
+      "tier": "standard",
+      "subject": "7e7b474c8f5bfb0e058552b0d614f99610d10ad1",
+      "summary": "Reuse a bounded, short-lived protected report snapshot during Tools customer conversion.",
+      "disposition": "completed",
+      "decision_ref": "User explicitly requested final Close of the verified single-decryption optimization.",
+      "closed_at": "2026-12-09T09:36:53.335667Z"
     }
   ],
-  "tasks": {
-    "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-report-result-link-20261209\\connlab",
-      "branch": "codex/customer-report-result-link-20261209",
-      "resources": [],
-      "integrated_head": "1bf6a320eedd763ff3bcc0cb52b17eca3b0e2982",
-      "task": {
-        "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
-        "summary": "Open a newly saved customer report directly from its displayed path.",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Simplify Tools local customer-report success feedback and verify the existing Word open action.",
-        "scope_paths": [
-          "backend/api/report_authoring_schemas.py",
-          "backend/application/report_authoring/delivery.py",
-          "backend/application/report_authoring/service.py",
-          "backend/infrastructure/storage/repositories/report_authoring.py",
-          "docs/PROJECT_CONTEXT.md",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-          "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
-          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-          "tests/integration/test_customer_download_content_api.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "81876d57c04d4a153e8def71497508a9444327f8",
-        "started_at": "2026-12-09T10:04:21.451951Z",
-        "updated_at": "2026-12-10T03:24:09.060872Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User approved direct overwrite for project customer reports alongside Cancel and Keep old copy and replace.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TOOLS_CUSTOMER_REPORT_RESULT_LINK_20261209",
-          "subject": "28cef9eb5e37c94d71c43782530e5828b0813651",
-          "summary": "Offer explicit project customer report overwrite without backup.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/report_authoring_schemas.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/service.py",
-            "backend/infrastructure/storage/repositories/report_authoring.py",
-            "docs/PROJECT_CONTEXT.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "tests/integration/test_customer_download_content_api.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Independent exact-commit QA passed all 119 frontend tests, 71 backend tests and the production build."
-            },
-            {
-              "status": "passed",
-              "evidence": "Isolated real-file tests verified new save, direct overwrite without History, archive, stale version and token, wrong-type internal document rejection, and unchanged internal bytes."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent plan reused the existing atomic publisher, reviewed exact target binding and issued artifact retention."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Targeted tests reproduced the old behavior and verified direct and archived writes on isolated fixtures. Self-review and git diff --check passed."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent review found no blocking issue with explicit mode, destination checks, internal-file protection or visible action order."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent exact-commit QA passed all 119 frontend tests, 71 backend tests and the production build."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified clean master and task worktree, exact ten-path scope and no primary product changes since merge base."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "28cef9eb5e37c94d71c43782530e5828b0813651",
-            "primary_before": "1b4765afd2ab03b561b2f3643a69a62f2f7f7888",
-            "integrated_head": "1bf6a320eedd763ff3bcc0cb52b17eca3b0e2982",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
