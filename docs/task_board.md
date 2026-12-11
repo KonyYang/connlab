@@ -1241,7 +1241,7 @@
   "tasks": {
     "TASK_REPORT_REVISION_RECORD_20261211": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-revision-20261211\\connlab",
       "branch": "codex/report-revision-20261211",
       "resources": [],
@@ -1276,83 +1276,17 @@
         ],
         "activation_head": "419fd86daa6df09a2b789296bfd42c7cdb82cfc7",
         "started_at": "2026-12-11T00:07:47.320216Z",
-        "updated_at": "2026-12-11T00:36:31.454819Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-11T02:47:14.518611Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
-          "subject": "64d3f276b2e60aba57cae7472af609a445244791",
-          "summary": "Create a separate Chapter 8 internal report revision and derive a same-version customer report while preserving previous files and revision history. Native 077 checks verified the full internal sample and the Word customer conversion on an approved-compatible layout with the original 077 metadata.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_live_report.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/live.py",
-            "backend/application/report_authoring/revision.py",
-            "backend/domain/report_authoring.py",
-            "backend/infrastructure/files/report_delivery_workspace.py",
-            "backend/infrastructure/office/customer_report_document_gateway.py",
-            "backend/infrastructure/office/report_authoring/revision.py",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportHistory.tsx",
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/reportRevisionRecord.css",
-            "tests/integration/test_report_revision.py",
-            "tests/unit/test_customer_report_document_gateway.py"
-          ],
-          "validation": [
-            {
-              "detail": "229 passed from 15 relevant suites, 1 Office-only deselected. Exact subject 64d3f276.",
-              "status": "passed",
-              "check": "Python targeted QA"
-            },
-            {
-              "detail": "273 passed in 27 report-workspace suites. Sequential TypeScript and Vite build passed, 312 modules. Exact subject 64d3f276.",
-              "status": "passed",
-              "check": "Frontend targeted QA"
-            },
-            {
-              "detail": "Full adapted 077 A body: browser created separate internal B, matched first and continuation numbers, dates and both revision rows, preserved the old document hash and all other main body content. Standard-layout 077: actual Word conversion created the separate Report_Customer_Rev_B file from internal B. Both B headers and revision records matched the exact manual B. A copies and original samples retained SHA-256. Browser displayed and checked customer B. Adapted long-body customer conversion did not complete within acceptance window.",
-              "status": "passed",
-              "check": "077 full internal and standard-layout native conversion"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "detail": "Independent planner established branch creation, latest-version customer lineage, preservation gates and 077 acceptance design.",
-              "status": "passed"
-            },
-            "developer": {
-              "detail": "TDD RED/GREEN, focused frontend protection test and 6 API revision cases including continuation guard.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "detail": "Independent review and exact-subject re-review of the modal refresh and active continuation fixes. No remaining blocking findings.",
-              "status": "passed"
-            },
-            "qa": {
-              "detail": "Independent exact-subject Python/frontend/build QA and separate end-to-end 077 browser/native Word evidence.",
-              "status": "passed"
-            },
-            "integrator": {
-              "detail": "Independent clean-topic and clean-primary preflight, exact 18 paths in registered scope, merge base 419fd86d, only board change on primary, diff --check clean.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "64d3f276b2e60aba57cae7472af609a445244791",
-            "primary_before": "cdceccf7aa8938c3bd1f297c284ed791d58cf186",
-            "integrated_head": "49bf1573ea559a27a00675edf7fc9e58e5a464d4",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "2026-12-11 User requested inline Chapter 8 revision editing, with a writable version, change description, release date, and automatic defaults.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
