@@ -36,6 +36,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
   const mounted = useRef(false);
   const focusNewRow = useRef(false);
   const descriptionInput = useRef<HTMLTextAreaElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -90,7 +91,9 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
     });
   }
 
-  const canSave = /^[A-Za-z]+$/.test(level.trim()) && !!description.trim() && !!releaseDate;
+  const validLevel = /^[A-Za-z]+$/.test(level.trim());
+  const invalidLevel = !!level.trim() && !validLevel;
+  const canSave = validLevel && !!description.trim() && !!releaseDate;
   function save() {
     if (!output || !canSave) return;
     const chosenLevel = level.trim().toUpperCase();
@@ -117,7 +120,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
             {history.map((row, index) => <tr key={index}><td>{row[0]}</td><td>{row[2]}</td><td>{row[3]}</td></tr>)}
             {editing && <tr aria-label="New revision">
               <td><input aria-label="Version" value={level} onChange={event => setLevel(event.target.value)}
-                autoComplete="off" disabled={busy || disabled} required /></td>
+                autoComplete="off" aria-invalid={invalidLevel || undefined} disabled={busy || disabled} required /></td>
               <td><textarea ref={descriptionInput} aria-label="Change description" value={description} onChange={event => setDescription(event.target.value)}
                 rows={2} maxLength={2000} disabled={busy || disabled} required /></td>
               <td><input aria-label="Release date" type="date" value={releaseDate} onChange={event => setReleaseDate(event.target.value)}
@@ -127,12 +130,16 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
         </table></div>
         {editing ? <>
           {busy && <p role="status">{level ? 'Saving new version…' : 'Loading revision defaults…'}</p>}
+          {invalidLevel && <p role="status">Enter a version using letters, such as B.</p>}
           {error && <p className="report-revision-error" role="alert">{error}</p>}
           <div className="report-revision-actions">
             <button type="submit" className="ui-primary-action" disabled={disabled || busy || !canSave}>Save new version</button>
-            <button type="button" className="ui-secondary-action" disabled={busy} onClick={close}>Cancel</button>
+            <button type="button" className="ui-secondary-action" disabled={busy} onClick={() => {
+              close();
+              requestAnimationFrame(() => addButton.current?.focus());
+            }}>Cancel</button>
           </div>
-        </> : <button type="button" className="ui-secondary-action" disabled={disabled || busy || !output?.artifact}
+        </> : <button ref={addButton} type="button" className="ui-secondary-action" disabled={disabled || busy || !output?.artifact}
           onClick={add}>Add revision</button>}
       </form>}
   </section>;

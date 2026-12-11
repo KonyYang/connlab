@@ -67,7 +67,7 @@ def create(service, project_id, request):
     state, output, location, source, target, destination, details = _plan(
         service, project_id, revision, output_id, revision_level=request.get('revision_level'))
     if request['preview_sha256'] != details['preview_sha256']:
-        raise ReportAuthoringConflict('The report or destination changed. Open Create revision again.')
+        raise ReportAuthoringConflict('The report or destination changed. Cancel the new row and choose Add revision to review the current report.')
     issue_date = request['revision_date']
     entry = (details['next_level'], request['affected_pages'], request['description'],
              f'{issue_date.day:02d}/{_MONTHS[issue_date.month - 1]}/{issue_date.year:04d}')
@@ -89,7 +89,7 @@ def create(service, project_id, request):
     def publish():
         live.require_write(state)
         if live._location(state) != location or _next_destination(service, project_id, target) != destination:
-            raise ReportAuthoringConflict('The report location changed. Open Create revision again.')
+            raise ReportAuthoringConflict('The report location changed. Cancel the new row and choose Add revision again.')
         live.ensure_current(state)
         service.assets.read(project_id, latest(state))
         # New versions are installed exclusively. The old bound file stays in place
