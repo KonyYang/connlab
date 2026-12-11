@@ -1,16 +1,23 @@
 .report-revision-record,
-.report-revision-form {
+.report-revision-record > form {
   display: grid;
   gap: 12px;
-  justify-items: start;
   min-width: 0;
 }
+.report-revision-record button { justify-self: start; }
+.report-revision-record p { margin: 0; }
 .report-revision-table { max-width: 100%; overflow-x: auto; }
+.report-revision-table table { width: 100%; table-layout: fixed; }
 .report-revision-table th { padding: 6px; text-align: left; border: 1px solid var(--color-border); }
-.report-revision-form > * { width: 100%; }
-.report-revision-form p { margin: 0; }
-.report-revision-names { display: grid; gap: 3px; margin: 0; }
-.report-revision-names dt { font-weight: 600; }
-.report-revision-names dd { margin: 0 0 4px; overflow-wrap: anywhere; }
-.report-revision-fields { display: flex; flex-wrap: wrap; gap: 10px 14px; }
-.report-revision-form .report-revision-error { color: var(--color-danger-text, #a12222); }
+.report-revision-table th:first-child { width: 4.5rem; }
+.report-revision-table th:last-child { width: 9.5rem; }
+.report-revision-table td { overflow-wrap: anywhere; }
+.report-revision-table td :is(input, textarea) { width: 100%; min-width: 0; }
+.report-revision-table textarea { vertical-align: top; }
+.report-revision-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.report-revision-record .report-revision-error { color: var(--color-danger-text, #a12222); }
+@media (max-width: 480px) {
+  .report-revision-table th:first-child { width: 3.5rem; }
+  .report-revision-table th:last-child { width: 7.8rem; }
+  .report-revision-table td :is(input, textarea) { padding-inline: 4px; }
+}

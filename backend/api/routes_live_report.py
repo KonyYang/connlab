@@ -49,13 +49,13 @@ def sync(project_id: str, service=Depends(get_report_authoring_service)):
 
 
 class RevisionSource(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     expected_revision: int = Field(ge=0)
     output_id: str = Field(min_length=1)
+    revision_level: str | None = Field(default=None, pattern=r'^[A-Za-z]+$')
 
 
 class CreateReportRevision(RevisionSource):
-    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     preview_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
     affected_pages: str = Field(min_length=1, max_length=120, pattern=r'^[^\r\n\t]+$')
     description: str = Field(min_length=1, max_length=2000)
@@ -68,7 +68,8 @@ def preview_revision(project_id: str, request: RevisionSource, service=Depends(g
     from .routes_report_authoring import _error
     from backend.application.report_authoring.revision import preview
     try:
-        return preview(service, project_id, request.expected_revision, request.output_id)
+        return preview(service, project_id, request.expected_revision, request.output_id,
+                       revision_level=request.revision_level)
     except errors as exc:
         raise _error(exc) from exc
 

@@ -158,7 +158,7 @@ export const liveReportAction = (projectId:string, action:LiveAction, revision:n
     method:'POST',body:JSON.stringify({expected_revision:revision,output_id:outputId,creation_review:creationReview,replace_sha256:replaceSha256}),
   });
 
-type ReportRevisionSource = { expected_revision: number; output_id: string };
+type ReportRevisionSource = { expected_revision: number; output_id: string; revision_level?: string };
 export type ReportRevisionPreview = {
   preview_sha256: string;
   current_level: string;

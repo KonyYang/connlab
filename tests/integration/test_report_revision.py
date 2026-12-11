@@ -205,3 +205,38 @@ def test_revision_checks_registered_number_in_all_active_continuation_headers(
         assert ok(response)['next_level'] == 'B'
     assert path.read_bytes() == original
     assert not path.with_name(path.name.replace('_Rev_A.docx', '_Rev_B.docx')).exists()
+
+
+def test_selected_revision_level_must_be_newer_and_match_the_reviewed_destination(lab, project_revision):
+    client = lab['client']
+    path, customer, state = project_revision
+    original = path.read_bytes()
+    request = _selection(state)
+    proposed = ok(client.post(LIVE + '/revision/preview', json=request))
+    assert proposed['next_level'] == 'B'
+    selected = ok(client.post(LIVE + '/revision/preview', json={**request, 'revision_level': ' d '}))
+    assert selected['next_level'] == 'D'
+    assert selected['target_file_name'] == path.name.replace('_Rev_A.docx', '_Rev_D.docx')
+    assert selected['customer_file_name'] == customer.name.replace('_Rev_A.docx', '_Rev_D.docx')
+
+    for invalid in ('A', 'D4', '', 'Ｄ'):
+        assert client.post(LIVE + '/revision/preview', json={**request, 'revision_level': invalid}).status_code == 422
+    stale = client.post(LIVE + '/revision/create', json=_revision(state, proposed, revision_level='D'))
+    assert stale.status_code == 409
+    assert not path.with_name(proposed['target_file_name']).exists()
+    target = path.with_name(selected['target_file_name'])
+    assert not target.exists()
+
+    created = ok(client.post(LIVE + '/revision/create', json=_revision(state, selected, revision_level='d')))
+    assert created['live']['file_name'] == target.name
+    word = Document(target)
+    assert word.sections[0].first_page_header.tables[0].cell(1, 0).text == 'DL-2026-05-001 Rev. D'
+    assert word.sections[0].header.paragraphs[0].text == 'Report No. DL-2026-05-001 Rev. D'
+    assert [cell.text for cell in word.tables[0].rows[-1].cells][:2] == ['D', 'All']
+    assert path.read_bytes() == original and customer.read_bytes() == b'previous customer file'
+
+    current = _selection(created)
+    for invalid in ('C', 'd'):
+        assert client.post(LIVE + '/revision/preview', json={**current, 'revision_level': invalid}).status_code == 422
+    later = ok(client.post(LIVE + '/revision/preview', json={**current, 'revision_level': 'aa'}))
+    assert later['next_level'] == 'AA'

@@ -29,7 +29,7 @@ def _next_destination(service, project_id, target):
     return snapshot
 
 
-def _plan(service, project_id, revision, output_id):
+def _plan(service, project_id, revision, output_id, *, revision_level=None):
     state, _ = service._editable(project_id, revision)
     output = service._current_output(state, output_id)
     live = service.live
@@ -41,7 +41,9 @@ def _plan(service, project_id, revision, output_id):
     current_level = report_file_revision(current.name)
     if not current_level:
         raise ValueError('The Internal Report filename must end in _Rev_A.docx or its current revision.')
-    next_level = _next_level(current_level)
+    next_level = revision_level.upper() if revision_level is not None else _next_level(current_level)
+    if (len(next_level), next_level) <= (len(current_level), current_level):
+        raise ValueError(f'Choose a report revision later than Rev. {current_level}.')
     target = location.path(report_file_at_revision(current.name, next_level))
     destination = _next_destination(service, project_id, target)
     retained = latest(state)
@@ -56,13 +58,14 @@ def _plan(service, project_id, revision, output_id):
     return state, output, location, source, target, destination, {**details, 'preview_sha256': token}
 
 
-def preview(service, project_id, expected_revision, output_id):
-    return _plan(service, project_id, expected_revision, output_id)[-1]
+def preview(service, project_id, expected_revision, output_id, *, revision_level=None):
+    return _plan(service, project_id, expected_revision, output_id, revision_level=revision_level)[-1]
 
 
 def create(service, project_id, request):
     revision, output_id = request['expected_revision'], request['output_id']
-    state, output, location, source, target, destination, details = _plan(service, project_id, revision, output_id)
+    state, output, location, source, target, destination, details = _plan(
+        service, project_id, revision, output_id, revision_level=request.get('revision_level'))
     if request['preview_sha256'] != details['preview_sha256']:
         raise ReportAuthoringConflict('The report or destination changed. Open Create revision again.')
     issue_date = request['revision_date']

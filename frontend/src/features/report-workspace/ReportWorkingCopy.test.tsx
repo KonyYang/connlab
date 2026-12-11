@@ -1744,53 +1744,77 @@ it('ignores a late picker response after leaving the report and prevents duplica
 });
 
 
-it('previews and creates a separate Chapter 8 revision from the current internal report', async () => {
+it('adds an editable Chapter 8 row and creates the selected version without an extra dialog', async () => {
   const firstName = 'DL-001 Connector Qualification Report_Rev_A.docx';
-  const nextName = 'DL-001 Connector Qualification Report_Rev_B.docx';
+  const chosenName = 'DL-001 Connector Qualification Report_Rev_C.docx';
   const state = {...retained, live:{...live,file_name:firstName}};
-  const after = {...state,revision:5,live:{...state.live,file_name:nextName,versions:[
+  const after = {...state,revision:5,live:{...state.live,file_name:chosenName,versions:[
     {output_id:'W1',file_name:firstName,created_at:'2025-08-31',reason:'Existing project report',sha256:'a'.repeat(64),can_restore:false},
-  ]}, outputs:[...state.outputs,{...state.outputs[0],output_id:'W2',file_name:nextName}]};
+  ]}, outputs:[...state.outputs,{...state.outputs[0],output_id:'W2',file_name:chosenName}]};
+  const existing = ['A','All','Original Release','31/Aug/2025'];
+  const changes = 'Add the Dust test item and result of Group F';
+  const values = [['RevisionLevel','AffectedPages','Description','RevisionDate'],existing];
   vi.mocked(authoring.getReportAuthoring).mockResolvedValue(state);
   vi.mocked(getReportChapters).mockImplementation(async (_project, output_id, revision) => ({
-    output_id, revision, chapters:[{id:'revision-record',number:8,title:'8. REVISION RECORD',blocks:[]}],
+    output_id, revision, chapters:[{id:'revision-record',number:8,title:'8. REVISION RECORD',blocks:[
+      {id:'table',kind:'table',editable:true,rows:revision===4 ? values : [...values,['C','All',changes,'18/Dec/2025']],
+        layout:[],editable_cells:[]},
+      {id:'end',kind:'paragraph',editable:false,text:'*** End of Report ***'},
+    ]}],
   }));
-  vi.mocked(authoring.previewReportRevision).mockResolvedValue({
-    preview_sha256:'reviewed',current_level:'A',next_level:'B',source_file_name:firstName,target_file_name:nextName,
-    customer_file_name:'DL-001-CR Connector Qualification Report_Rev_B.docx',dates_tested:'25/Jun/2025-25/Aug/2025',
+  vi.mocked(authoring.previewReportRevision).mockImplementation(async (_id,request) => {
+    const level = request.revision_level ?? 'B';
+    return {
+      preview_sha256:'reviewed-'+level,current_level:'A',next_level:level,source_file_name:firstName,
+      target_file_name:firstName.replace('_A.docx','_'+level+'.docx'),
+      customer_file_name:'DL-001-CR Connector Qualification Report_Rev_'+level+'.docx',dates_tested:'25/Jun/2025-25/Aug/2025',
+    };
   });
   vi.mocked(authoring.createReportRevision).mockRejectedValueOnce(new Error('A file with the new revision name already exists.'))
     .mockResolvedValueOnce(after);
 
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  const open = await screen.findByRole('button',{name:'Create revision…'});
-  fireEvent.click(open);
-  let dialog = within(await screen.findByRole('dialog',{name:'Create report revision'}));
-  expect(await dialog.findByText(nextName)).toBeTruthy();
-  expect(dialog.getByText('DL-001-CR Connector Qualification Report_Rev_B.docx')).toBeTruthy();
-  expect(vi.mocked(authoring.previewReportRevision)).toHaveBeenCalledWith('P1',{expected_revision:4,output_id:'W1'});
-  fireEvent.click(dialog.getByRole('button',{name:'Cancel'}));
+  const add = await screen.findByRole('button',{name:'Add revision'});
+  const table = screen.getByRole('table',{name:'Revision record'});
+  expect(within(table).getByRole('row',{name:/A Original Release/})).toBeTruthy();
+  expect(screen.queryByText('*** End of Report ***')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Save report'})).toBeNull();
+  fireEvent.click(add);
+  let row = within(screen.getByRole('row',{name:'New revision'}));
+  await waitFor(() => expect(row.getByLabelText('Version')).toHaveProperty('value','B'));
+  expect((row.getByLabelText('Release date') as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(screen.queryByRole('dialog',{name:'Create report revision'})).toBeNull();
+  expect(screen.queryByLabelText('Affected pages')).toBeNull();
+  expect(screen.queryByLabelText('Dates tested')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
   expect(vi.mocked(authoring.createReportRevision)).not.toHaveBeenCalled();
 
-  fireEvent.click(open);
-  dialog = within(await screen.findByRole('dialog',{name:'Create report revision'}));
-  expect(await dialog.findByDisplayValue('25/Jun/2025-25/Aug/2025')).toBeTruthy();
-  expect(dialog.getByRole('button',{name:'Create Rev. B'})).toHaveProperty('disabled',true);
-  fireEvent.change(dialog.getByLabelText('Revision date'),{target:{value:'2025-12-18'}});
-  fireEvent.change(dialog.getByLabelText('Description'),{target:{value:'Add the Dust test item and result of Group F'}});
+  fireEvent.click(screen.getByRole('button',{name:'Add revision'}));
+  row = within(screen.getByRole('row',{name:'New revision'}));
+  await waitFor(() => expect(row.getByLabelText('Version')).toHaveProperty('value','B'));
+  const save = screen.getByRole('button',{name:'Save new version'});
+  expect(save).toHaveProperty('disabled',true);
+  expect(document.activeElement).toBe(row.getByLabelText('Change description'));
+  fireEvent.change(row.getByLabelText('Release date'),{target:{value:'2025-12-18'}});
+  fireEvent.change(row.getByLabelText('Change description'),{target:{value:changes}});
+  fireEvent.change(row.getByLabelText('Version'),{target:{value:'ß'}});
+  expect(save).toHaveProperty('disabled',true);
+  fireEvent.change(row.getByLabelText('Version'),{target:{value:'c'}});
   vi.mocked(authoring.getLiveStatus).mockClear();
   fireEvent.focus(window);
   expect(vi.mocked(authoring.getLiveStatus)).not.toHaveBeenCalled();
-  fireEvent.click(dialog.getByRole('button',{name:'Create Rev. B'}));
-  expect((await dialog.findByRole('alert')).textContent).toBe('A file with the new revision name already exists.');
-  expect(dialog.getByLabelText('Description')).toHaveProperty('value','Add the Dust test item and result of Group F');
-  fireEvent.click(dialog.getByRole('button',{name:'Create Rev. B'}));
-  await waitFor(() => expect(screen.queryByRole('dialog',{name:'Create report revision'})).toBeNull());
+  expect(screen.getByLabelText('Report section')).toHaveProperty('disabled',true);
+  fireEvent.click(save);
+  expect((await screen.findByRole('alert')).textContent).toBe('A file with the new revision name already exists.');
+  expect(row.getByLabelText('Change description')).toHaveProperty('value',changes);
+  fireEvent.click(save);
+  expect(await screen.findByText(chosenName)).toBeTruthy();
+  expect(vi.mocked(authoring.previewReportRevision)).toHaveBeenLastCalledWith('P1',{expected_revision:4,output_id:'W1',revision_level:'C'});
   expect(vi.mocked(authoring.createReportRevision)).toHaveBeenLastCalledWith('P1',{
-    expected_revision:4,output_id:'W1',preview_sha256:'reviewed',affected_pages:'All',
-    revision_date:'2025-12-18',description:'Add the Dust test item and result of Group F',
+    expected_revision:4,output_id:'W1',revision_level:'C',preview_sha256:'reviewed-C',affected_pages:'All',
+    revision_date:'2025-12-18',description:changes,
   });
-  expect(await screen.findByText(nextName)).toBeTruthy();
+  expect(await screen.findByRole('row',{name:/C Add the Dust test/})).toBeTruthy();
   expect((screen.getByLabelText('Report section') as HTMLSelectElement).value).toBe('revision-record');
   await openReportTool('Version history');
   const history = within(await screen.findByRole('dialog',{name:'Version history'}));

@@ -72,7 +72,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
   const [collision,setCollision]=useState<{trigger:HTMLButtonElement;revision:number;outputId:string;name:string;hash:string;review?:string;externalChange?:boolean}>();
   const [historyError,setHistoryError] = useState('');
   const [pollPaused,setPollPaused] = useState(false);
-  const [revisionDialogOpen,setRevisionDialogOpen] = useState(false);
+  const [revisionEditing,setRevisionEditing] = useState(false);
   const [loadingError,setLoadingError] = useState('');
   const wordPicker = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
@@ -95,12 +95,12 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
   const equipmentSequence = useRef(0);
   const equipmentTrigger = useRef<HTMLButtonElement>(null);
 
-  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused || collision || revisionDialogOpen);
+  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused || collision);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
-  const unsaved = dirty || toolEdited;
+  const unsaved = dirty || toolEdited || revisionEditing;
   const saveRef=useRef<ChapterHandle>(null);
   const discardPending=useCallback(()=>saveRef.current?.discardPending(),[]);
-  const session = useLiveReport(projectId,Boolean(busyAction) || modal,unsaved,discardPending);
+  const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing,unsaved,discardPending);
   const authoringState = session.state;
   const live = authoringState?.live;
   const blocked = !!session.notice || !live || live.protected || ['blocked','changed','folder'].includes(live.status);
@@ -128,14 +128,14 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
 
   const interruptedSave = !!authoringState?.delivery && authoringState.delivery.status !== 'completed';
   const preparationLocked = dirty || locked || interruptedSave;
-  const templateImportLocked = locked || interruptedSave || toolEdited || (dirty && !(equipmentEdited && retained));
+  const templateImportLocked = locked || interruptedSave || revisionEditing || toolEdited || (dirty && !(equipmentEdited && retained));
   const preparation = useReportPreparation(projectId,authoringState,preparationLocked,beginAuthoringOperation,acceptAuthoringState,setError,closeImport,templateImportLocked);
   const reviewing = !!preparation.review;
   useEffect(() => setPollPaused(reviewing),[reviewing]);
   const compareProject = (chapter?:number) => {
     if (workingCopy) void preparation.preview({mode:'update',output_id:workingCopy.output_id},chapter);
   };
-  const leave = useReportLeaveGuard(toolEdited || (dirty && !retained));
+  const leave = useReportLeaveGuard(revisionEditing || toolEdited || (dirty && !retained));
   useEffect(() => {
     mounted.current=true;
     return () => {mounted.current=false;equipmentSequence.current++;};
@@ -446,7 +446,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
           setToolEdited(false);
           return true;
         }}
-        onRevisionDialogChange={setRevisionDialogOpen}
+        revisionEditing={revisionEditing} onRevisionEditingChange={setRevisionEditing}
         navigationBusy={!!busyAction || session.loading || !!collision} disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
