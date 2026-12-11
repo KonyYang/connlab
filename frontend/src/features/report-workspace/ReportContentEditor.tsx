@@ -96,10 +96,11 @@ type Props = {
   showEquipment?:boolean; onEquipmentShown?:()=>void;
   handledLink: string; setHandledLink: (key:string)=>void;
   onCompareMatrix: (chapter: number) => void;
-  onRevisionDialogChange: (open: boolean) => void;
+  revisionEditing: boolean;
+  onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, onRevisionDialogChange }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -182,6 +183,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const [prepareError, setPrepareError] = useState('');
   const equipmentChapter = chapter?.number === 7;
+  const revisionChapter = chapter?.number === 8 && !!state.live?.file_name && !preparing;
   const equipmentPending = hasImportedEquipmentToUpdate(state);
   const headerPending = !!header?.header?.pending;
   const canSaveChapter = (dirty && !equipmentChapter) || (chapter?.number === 0 && headerPending);
@@ -190,7 +192,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     if (value) setSavedHeaderOutput(undefined);
     onDirtyChange(value,retained,rawEquipmentDraft);
   }, [onDirtyChange]);
-  const canNavigate = !navigationBusy && (!dirty || (preparing && !disabled && !equipmentChapter));
+  const canNavigate = !navigationBusy && !revisionEditing && (!dirty || (preparing && !disabled && !equipmentChapter));
   async function flush() {
     if (!canSaveChapter) return state;
     const saved=await saveRef.current?.save();
@@ -304,7 +306,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   }
   function chapterContent(item: ReportChapter) {
     if (item.number === 8 && state.live?.file_name && !preparing) {
-      return <ReportRevisionRecord key={output.output_id + ':' + state.revision} {...props} chapter={item} onDialogChange={onRevisionDialogChange}
+      return <ReportRevisionRecord key={output.output_id + ':' + state.revision} {...props} chapter={item} onEditingChange={onRevisionEditingChange}
         disabled={disabled || interruptedSave || dirty || !!stale || !!toolEdited
           || state.live.status !== 'current' || !!state.live.protected || !!state.live.busy
           || chapters.filter(candidate => candidate.number === 8).length !== 1} />;
@@ -352,7 +354,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const customerCopy = currentCustomerCopy(state);
   const hasCustomerCopy = !!customerCopy;
   const savedCustomer = !customer && !preparing && state.live ? customerCopy : undefined;
-  const releaseBlocked = disabled || dirty || headerPending || !!stale || !!toolEdited;
+  const releaseBlocked = disabled || dirty || revisionEditing || headerPending || !!stale || !!toolEdited;
   const emphasizeRelease = !releaseBlocked && !interruptedSave;
   const reviewDelivery = () => {
     if (!leaveTool()) return;
@@ -478,7 +480,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         : <button type="button" className="report-editor-link" disabled={!canNavigate} onClick={() => choose(header!.id)}>Review updated header</button>)}
       {!dirty && !prepareError && creating && !equipmentPending && <span className="report-wide-only">Create the Word file in the project folder.</span>}
       {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
-      {(preparing || chapter) && <div className="report-save-controls">
+      {(preparing || (chapter && !revisionChapter)) && <div className="report-save-controls">
         {preparing && dirty && !equipmentChapter && <button type="button" className="report-editor-link" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></button>}
         {preparing && <button type="button" className="ui-secondary-action" disabled={disabled || !!stale || !!toolEdited || !chapterReady || (equipmentChapter && dirty)}
           onClick={event=>void prepare('preview',event.currentTarget)}>Preview</button>}
