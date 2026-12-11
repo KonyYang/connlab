@@ -96,9 +96,10 @@ type Props = {
   showEquipment?:boolean; onEquipmentShown?:()=>void;
   handledLink: string; setHandledLink: (key:string)=>void;
   onCompareMatrix: (chapter: number) => void;
+  onRevisionDialogChange: (open: boolean) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, onRevisionDialogChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -303,7 +304,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   }
   function chapterContent(item: ReportChapter) {
     if (item.number === 8 && state.live?.file_name && !preparing) {
-      return <ReportRevisionRecord key={output.output_id + ':' + state.revision} {...props} chapter={item}
+      return <ReportRevisionRecord key={output.output_id + ':' + state.revision} {...props} chapter={item} onDialogChange={onRevisionDialogChange}
         disabled={disabled || interruptedSave || dirty || !!stale || !!toolEdited
           || state.live.status !== 'current' || !!state.live.protected || !!state.live.busy
           || chapters.filter(candidate => candidate.number === 8).length !== 1} />;

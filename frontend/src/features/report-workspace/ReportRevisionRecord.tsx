@@ -7,13 +7,14 @@ import './reportRevisionRecord.css';
 
 const historyHeadings = ['Revision level', 'Affected pages', 'Description', 'Revision date'];
 
-export function ReportRevisionRecord({ projectId, state, chapter, disabled, beginOperation, onChanged }: {
+export function ReportRevisionRecord({ projectId, state, chapter, disabled, beginOperation, onChanged, onDialogChange }: {
   projectId: string;
   state: ReportAuthoringState;
   chapter: ReportChapter;
   disabled: boolean;
   beginOperation: () => (() => void) | null;
   onChanged: (state: ReportAuthoringState) => void;
+  onDialogChange: (open: boolean) => void;
 }) {
   const output = state.outputs.at(-1);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
@@ -28,8 +29,16 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
+    return () => {
+      mounted.current = false;
+      onDialogChange(false);
+    };
+  }, [onDialogChange]);
+
+  function close() {
+    setTrigger(null);
+    onDialogChange(false);
+  }
 
   async function run(action: () => Promise<void>) {
     if (disabled || busy) return;
@@ -53,6 +62,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
 
   function open(button: HTMLButtonElement) {
     void run(async () => {
+      onDialogChange(true);
       setTrigger(button);
       setPreview(undefined);
       setAffectedPages('All');
@@ -74,7 +84,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
         ...(datesTested === preview.dates_tested ? {} : { dates_tested: datesTested }),
       });
       if (!mounted.current) return;
-      setTrigger(null);
+      close();
       onChanged(next);
     });
   }
@@ -97,7 +107,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
     <button type="button" className="ui-secondary-action" disabled={disabled || busy || !output?.artifact}
       onClick={event => open(event.currentTarget)}>Create revision…</button>
     {trigger && createPortal(<ReportDialog title="Create report revision" focusHeading busy={busy}
-      onClose={() => setTrigger(null)} returnFocusTarget={trigger}>
+      onClose={close} returnFocusTarget={trigger}>
       <form className="report-word-chapter report-revision-form" onSubmit={event => { event.preventDefault(); save(); }}>
         {preview && <>
           <dl className="report-revision-names">
@@ -118,7 +128,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
         {busy && <p role="status">{preview ? 'Creating report revision…' : 'Checking report revision…'}</p>}
         {error && <p className="report-revision-error" role="alert">{error}</p>}
         <div className="report-workspace-dialog-actions">
-          <button type="button" disabled={busy} onClick={() => setTrigger(null)}>Cancel</button>
+          <button type="button" disabled={busy} onClick={close}>Cancel</button>
           {preview && <button type="submit" className="primary-action"
             disabled={busy || disabled || !affectedPages.trim() || !description.trim() || !revisionDate}>
             Create Rev. {preview.next_level}

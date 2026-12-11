@@ -57,10 +57,13 @@ class _RevisionDocument:
         if not observed or (observed[1] or 'A').upper() != current_level:
             raise ValueError('The first-page report number does not match the current project and revision.')
         continuation = [block for block in fields if block['header_area'] == 'continuation']
+        registered_token = re.compile(r'(?<![\w-])' + re.escape(registered_number) + r'(?![\w-])',
+                                      re.IGNORECASE | re.ASCII)
         if not any(block.get('linked_field_id') == self.number['id'] for block in continuation) or any(
                 not block.get('linked_field_id') and
                 (block['field_key'] == 'report_number' or block.get('report_number_alias')
-                 or re.match(r'^\s*report\s*(?:no\b|number\b|#)', block['text'], re.I))
+                 or re.match(r'^\s*report\s*(?:no\b|number\b|#)', block['text'], re.I)
+                 or registered_token.search(block['text']))
                 for block in continuation):
             raise ValueError('Check the report number in the continuation header before creating a revision.')
         self.test_dates = [field for field in first if field['field_key'] == 'dates_tested']

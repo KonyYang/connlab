@@ -1778,6 +1778,9 @@ it('previews and creates a separate Chapter 8 revision from the current internal
   expect(dialog.getByRole('button',{name:'Create Rev. B'})).toHaveProperty('disabled',true);
   fireEvent.change(dialog.getByLabelText('Revision date'),{target:{value:'2025-12-18'}});
   fireEvent.change(dialog.getByLabelText('Description'),{target:{value:'Add the Dust test item and result of Group F'}});
+  vi.mocked(authoring.getLiveStatus).mockClear();
+  fireEvent.focus(window);
+  expect(vi.mocked(authoring.getLiveStatus)).not.toHaveBeenCalled();
   fireEvent.click(dialog.getByRole('button',{name:'Create Rev. B'}));
   expect((await dialog.findByRole('alert')).textContent).toBe('A file with the new revision name already exists.');
   expect(dialog.getByLabelText('Description')).toHaveProperty('value','Add the Dust test item and result of Group F');

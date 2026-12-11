@@ -184,3 +184,24 @@ def test_customer_conversion_and_check_bind_only_the_current_revision(lab, proje
     assert delivery['customer_output_id'] == customer['output_id']
     assert all(issue['code'] != 'project_report_changed' for issue in delivery['issues'])
     assert customer_a.read_bytes() == b'previous customer file'
+
+
+@pytest.mark.parametrize('active_even_pages', [True, False])
+def test_revision_checks_registered_number_in_all_active_continuation_headers(
+        lab, project_revision, active_even_pages):
+    path, _, _ = project_revision
+    document = Document(path)
+    document.settings.odd_and_even_pages_header_footer = active_even_pages
+    document.sections[0].even_page_header.paragraphs[0].text = 'LTR: DL-2026-05-001'
+    document.save(path)
+    original = path.read_bytes()
+    client = lab['client']
+    state = sync(client)
+    response = client.post(LIVE + '/revision/preview', json=_selection(state))
+    if active_even_pages:
+        assert response.status_code == 422
+        assert 'continuation header' in response.json()['detail']
+    else:
+        assert ok(response)['next_level'] == 'B'
+    assert path.read_bytes() == original
+    assert not path.with_name(path.name.replace('_Rev_A.docx', '_Rev_B.docx')).exists()

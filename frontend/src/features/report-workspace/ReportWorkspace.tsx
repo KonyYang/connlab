@@ -72,6 +72,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
   const [collision,setCollision]=useState<{trigger:HTMLButtonElement;revision:number;outputId:string;name:string;hash:string;review?:string;externalChange?:boolean}>();
   const [historyError,setHistoryError] = useState('');
   const [pollPaused,setPollPaused] = useState(false);
+  const [revisionDialogOpen,setRevisionDialogOpen] = useState(false);
   const [loadingError,setLoadingError] = useState('');
   const wordPicker = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
@@ -94,7 +95,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
   const equipmentSequence = useRef(0);
   const equipmentTrigger = useRef<HTMLButtonElement>(null);
 
-  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused || collision);
+  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused || collision || revisionDialogOpen);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
   const unsaved = dirty || toolEdited;
   const saveRef=useRef<ChapterHandle>(null);
@@ -445,6 +446,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
           setToolEdited(false);
           return true;
         }}
+        onRevisionDialogChange={setRevisionDialogOpen}
         navigationBusy={!!busyAction || session.loading || !!collision} disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
