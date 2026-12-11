@@ -1253,26 +1253,12 @@
         "route": "full_chain",
         "scope": "Add an explicit Chapter 8 revision preview and create operation to branch the current Internal Report into a new Word file without touching older revisions; preserve Word formatting and history, synchronize report number and dates in first and continuation headers and append the confirmed revision record; generate customer copies for the same version without overwriting older customer versions. Validate using an isolated 077 A/B case.",
         "scope_paths": [
-          "backend/api/routes_live_report.py",
-          "backend/application/report_authoring/chapters.py",
           "backend/application/report_authoring/delivery.py",
-          "backend/application/report_authoring/interim_output.py",
-          "backend/application/report_authoring/revision.py",
-          "backend/domain/report_authoring.py",
-          "backend/infrastructure/files/report_delivery_workspace.py",
-          "backend/infrastructure/office/report_authoring/live_workspace.py",
-          "backend/infrastructure/office/report_authoring/report_watermark.py",
           "docs/architecture/ConnLab_Live_Report.md",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+          "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
+          "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
           "frontend/src/features/report-workspace/ReportDelivery.tsx",
-          "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-          "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-          "tests/integration/test_report_delivery_api.py",
-          "tests/integration/test_report_revision.py",
-          "tests/unit/report_authoring/test_report_watermark.py",
-          "tests/unit/test_scoped_report_delivery.py"
+          "tests/integration/test_report_delivery_api.py"
         ],
         "risk_reasons": [
           "Writes an internally authoritative project DOCX and switches its current binding while retaining previous formal versions.",
@@ -1280,7 +1266,7 @@
         ],
         "activation_head": "419fd86daa6df09a2b789296bfd42c7cdb82cfc7",
         "started_at": "2026-12-11T00:07:47.320216Z",
-        "updated_at": "2026-12-11T10:00:59.056881Z",
+        "updated_at": "2026-12-11T10:10:47.427927Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
