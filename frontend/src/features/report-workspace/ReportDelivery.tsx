@@ -12,6 +12,7 @@ type DeliveryProps = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; onChanged: (state: ReportAuthoringState) => void;
   beginOperation?: () => (() => void) | null;
   children?: ReactNode;
+  canConfirmDelivery?: boolean;
   chapterLinks?: ChapterLinks; consistencyOnly?: boolean;
   onOpenSection?: (section: ReportIssueSection) => void;
 };
@@ -21,7 +22,7 @@ export function ReportDelivery(props: DeliveryProps) {
   return <ScopedReportDelivery key={identity} {...props} />;
 }
 
-function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOperation, children, onOpenSection, chapterLinks, consistencyOnly }: DeliveryProps) {
+function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOperation, children, canConfirmDelivery = true, onOpenSection, chapterLinks, consistencyOnly }: DeliveryProps) {
   const [scope, setScope] = useState<InterimDeliveryScope | null>(null);
   const [preview, setPreview] = useState<ReportDeliveryPreview | null>(null);
   const [newRevisionOf, setNewRevisionOf] = useState('');
@@ -125,7 +126,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     {error && <p role="alert">{error}</p>}
     {(preview || error) && retry}
   </section>;
-  const saved = operation?.status === 'completed' && preview?.operation_matches_current;
+  const saved = canConfirmDelivery && operation?.status === 'completed' && preview?.operation_matches_current;
   if (saved && (!scope || newRevisionOf !== operation.operation_id)) return <section className="report-delivery" aria-label="Saved reports">
     <h3>Delivery recorded</h3><p role="status">The reviewed pair is recorded. Approval submission and issue are separate steps.</p>
     <ul>{operation.items.map(item => <li key={item.role}>{item.file_name}</li>)}</ul>
@@ -133,7 +134,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       onClick={() => setNewRevisionOf(operation.operation_id)}>Prepare next Interim revision</button>}
     {picker}{children}
   </section>;
-  const ready = !!(preview?.can_save && customer && preview.preview_sha256 && !editingReasons
+  const ready = !!(canConfirmDelivery && preview?.can_save && customer && preview.preview_sha256 && !editingReasons
     && !review?.items.some(item => item.blocking || !item.reason?.trim()));
   return <section className="report-delivery" aria-label="Prepare delivery">
     <h3>{ready ? 'Complete delivery' : 'Delivery checks'}</h3>
@@ -189,6 +190,6 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
         { ...identity, ...(scope ? { delivery_scope: scope } : {}), customer_output_id: customer!.output_id, preview_sha256: preview.preview_sha256!, confirmed_by: 'Lab User' }))}>Confirm delivery</button>
     </div></div>}
     {busy && <p role="status">Saving report review…</p>}{error && <p role="alert">{error}</p>}
-    {preview && !busy && children}
+    {!busy && (preview || !canConfirmDelivery) && children}
   </section>;
 }

@@ -5,6 +5,7 @@ import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { bindRuntime, invalidateRuntimeBinding } from '../../runtimeEnvironment';
 import { DeliveryHistory } from './DeliveryScope';
 import { ReportDelivery } from './ReportDelivery';
+import { ReportCustomerCopy } from './ReportCustomerCopy';
 
 vi.mock('../../api/reportAuthoringDelivery', () => ({ getReportDelivery: vi.fn(), reviewReportConsistency: vi.fn(), confirmReportRetainedContent: vi.fn(),
   saveReviewedReports: vi.fn(), resumeReviewedReportSave: vi.fn(), previewInterimDelivery: vi.fn(),
@@ -56,6 +57,32 @@ it('shows precise blockers instead of enabling save for a generated but unchecke
   render(<ReportDelivery projectId="P1" state={state} disabled={false} onChanged={vi.fn()} />);
   await screen.findByText('Group A evidence missing');
   expect(screen.queryByRole('button', { name: 'Complete delivery' })).toBeNull();
+});
+
+it('opens Interim Word layout links before the customer check passes', async () => {
+  const row = {group_id:'g6', group_label:'6a', row_id:'r1', step_token:'2', test_item:'CR'};
+  const preview = {can_save:false, issues:[{code:'coverage_incomplete', message:'The result is pending.'}],
+    operation:null, customer_output_id:'customer', preview_sha256:'c'.repeat(64)};
+  const previewFile = {role:'internal', file_name:'Internal_Interim_1.docx',
+    preview_download_url:'/api/interim/internal', replaces_existing:false, archive_required:false};
+  vi.mocked(api.getReportDelivery).mockResolvedValue(preview);
+  vi.mocked(api.previewInterimDelivery).mockResolvedValue({...preview,
+    workspace:{notice:'Interim layout', files:[previewFile]}});
+  bindRuntime({schema_version:1, environment:'development', instance_id:'qa', default_output_paths:{}});
+  try {
+    render(<ReportCustomerCopy projectId="P1" onChanged={vi.fn()} disabled={false} state={{
+      ...state, context:{matrix_id:'matrix', dl_number:'DL', steps:[row]},
+      customer_outputs:state.customer_outputs!.map(copy => ({...copy, status:'needs_review'})),
+    }}/>);
+    expect(screen.getByRole('button',{name:'Check customer copy'})).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Report type'), {target:{value:'interim'}});
+    fireEvent.click(screen.getByLabelText('Group 6a'));
+    expect((await screen.findByRole('link',{name:'Internal_Interim_1.docx'})).getAttribute('href')).toContain('/api/interim/internal');
+    expect(screen.getByText(/Layout preview only/)).toBeTruthy();
+    expect(screen.queryByRole('button',{name:'Complete delivery'})).toBeNull();
+  } finally {
+    invalidateRuntimeBinding();
+  }
 });
 
 it('does not present an earlier completed pair as the currently selected version', async () => {
