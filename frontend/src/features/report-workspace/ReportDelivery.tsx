@@ -138,10 +138,13 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   return <section className="report-delivery" aria-label="Prepare delivery">
     <h3>{ready ? 'Complete delivery' : 'Delivery checks'}</h3>
     {picker}
-    {interimFiles.length > 0 && <ul aria-label="Interim Word previews">{interimFiles.map(file =>
-      <li key={file.role}><a href={(import.meta.env.VITE_API_BASE_URL ?? '') + boundResourceUrl(file.downloadUrl)} download>
-        {file.file_name}
-      </a></li>)}</ul>}
+    {interimFiles.length > 0 && <>
+      {!ready && <p>Layout preview only. Complete the checks below before delivery.</p>}
+      <ul aria-label="Interim Word previews">{interimFiles.map(file =>
+        <li key={file.role}><a href={(import.meta.env.VITE_API_BASE_URL ?? '') + boundResourceUrl(file.downloadUrl)} download>
+          {file.file_name}
+        </a></li>)}</ul>
+    </>}
     {preview?.outside_pending?.length ? <details><summary>{preview.outside_pending.length} outstanding steps outside this scope</summary><ul>{preview.outside_pending.map(step =>
       <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul></details> : null}
     {!preview && !error && (!scope || scope.steps.length > 0) && <p role="status">Checking the current report pair…</p>}

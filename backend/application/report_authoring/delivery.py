@@ -236,7 +236,8 @@ class ReportDelivery:
             service.assets.read(project_id, ReportSource(**output['visual_preview']['artifact']))
         selected = request.get('customer_output_id')
         customer = next((item for item in state.customer_outputs if item['output_id'] == selected), None) if selected else None
-        if selected and (not customer or customer['parent_output_id'] != output['output_id']):
+        matching_customer = customer and customer['parent_output_id'] == output['output_id']
+        if selected and not matching_customer:
             issue('customer_parent_changed', 'Use a customer report generated from this Internal Report version.')
         if (customer and getattr(state, 'live', None) and not selection
                 and state.customer_outputs[-1]['output_id'] != selected):
@@ -340,11 +341,13 @@ class ReportDelivery:
             except (LookupError, ValueError, OSError, RuntimeError):
                 operation_matches = False
         interim_preview = None
-        if (prepare_interim and selection and workspace and customer and not active and not pending_projection
-                and all(item['code'] == 'scope_review_required' for item in issues)):
+        if prepare_interim and selection and workspace and matching_customer and not active and not pending_projection:
+            # A layout-only download has no delivery basis. Save still recomputes all checks
+            # and requires an Interim manifest with the matching delivery basis.
+            delivery_basis = preview_hash if not issues else None
             try:
                 interim_preview = prepare_interim_preview(service, state, output, customer, workspace,
-                                                          scope['scope_id'], preview_hash, saved_scopes)
+                                                          scope['scope_id'], delivery_basis, saved_scopes)
             except (ValueError, OSError, RuntimeError, BadZipFile, XMLSyntaxError) as exc:
                 logger.warning('Could not prepare the Interim preview for project %s', project_id, exc_info=True)
                 issue('interim_preview_unavailable', f'Could not prepare the marked Interim reports. {exc}')

@@ -351,6 +351,7 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
     from docx import Document
     from io import BytesIO
     from hashlib import sha256
+    from zipfile import ZipFile
     from tests.integration import test_report_batch_assembly_api as batches
     original_upload = batches.upload
 
@@ -415,8 +416,37 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
                 assert lab['client'].get(item['download_url']).content == selected_files[item['role']]
         return saved.json()
 
-    pending = lab['client'].get(BASE + '/delivery').json()
+    client = lab['client']
+    pending = client.get(BASE + '/delivery').json()
     assert not pending['can_save'] and any(f"Step {rows[1]['step_token']}" in issue['message'] for issue in pending['issues'])
+    layout_request = {
+        'expected_revision': state['revision'], 'output_id': state['outputs'][-1]['output_id'],
+        'output_sha256': state['outputs'][-1]['artifact']['sha256'],
+        'customer_output_id': state['customer_outputs'][-1]['output_id'],
+        'delivery_scope': {**scope, 'conclusions_checked': False},
+    }
+    layout = client.post(BASE + '/delivery/preview', json=layout_request)
+    assert layout.is_success, layout.text
+    layout = layout.json()
+    assert not layout['can_save']
+    assert {'coverage_incomplete', 'conclusion_scope_changed'} <= {issue['code'] for issue in layout['issues']}
+    assert len(layout['workspace']['files']) == 2
+    for item in layout['workspace']['files']:
+        assert item['file_name'].endswith('_Interim_1.docx')
+        marked = client.get(item['preview_download_url'])
+        assert marked.is_success, marked.text
+        with ZipFile(BytesIO(marked.content)) as package:
+            assert any(b'string="Interim"' in package.read(part) for part in package.namelist()
+                       if part.startswith('word/header'))
+    rejection = client.post(BASE + '/delivery/save', json={
+        **layout_request, 'delivery_scope': scope,
+        'preview_sha256': layout['preview_sha256'], 'confirmed_by': 'Isolated QA',
+    })
+    assert rejection.status_code == 409
+    assert official.read_bytes() == previous
+    assert not (local / 'Interim Reports').exists()
+    assert client.get(BASE).json()['revision'] == state['revision']
+    assert client.get(BASE + '/delivery/history').json() == []
     state = save_scoped(state, {**scope, 'steps': steps[:1]})
     assert previous == official.read_bytes()
     state = checked_pair(lab, apply_review_batch(lab, state, state['results'][1:], appendix_title='Appendix B - CR measurements'))
