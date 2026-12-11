@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211",
-    "tier": "micro",
-    "subject": "35ce5bca0d6e64eaa9fdfd3c6df37a95bf07531d",
-    "summary": "Keep generated customer reports accessible in the project report editor",
+    "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
+    "tier": "standard",
+    "subject": "d6829815e6642ef9c476cdc29cf1d4a63acddfa6",
+    "summary": "Recognize explicit shared electrical test conditions in real report workbooks",
     "disposition": "completed",
-    "decision_ref": "2026-12-11: User explicitly closed the customer report task after 11-004 rename, Word open and Check verification.",
-    "closed_at": "2026-12-10T23:48:58.326307Z"
+    "decision_ref": "2026-12-11: User explicitly closed the 013 electrical-integration task and requested Chapter 8 report revision development.",
+    "closed_at": "2026-12-11T00:06:32.383591Z"
   },
   "retained_history": [
     {
@@ -1227,103 +1227,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted and explicitly closed the project workspace customer-report conversion confirmation task.",
       "closed_at": "2026-12-10T09:47:07.101214Z"
+    },
+    {
+      "task_id": "TASK_PROJECT_CUSTOMER_QUICK_ACTIONS_20261211",
+      "tier": "micro",
+      "subject": "35ce5bca0d6e64eaa9fdfd3c6df37a95bf07531d",
+      "summary": "Keep generated customer reports accessible in the project report editor",
+      "disposition": "completed",
+      "decision_ref": "2026-12-11: User explicitly closed the customer report task after 11-004 rename, Word open and Check verification.",
+      "closed_at": "2026-12-10T23:48:58.326307Z"
     }
   ],
-  "tasks": {
-    "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\real-electrical-evidence-20261210\\connlab",
-      "branch": "codex/real-electrical-evidence-20261210",
-      "resources": [],
-      "integrated_head": "89f1ccdf6735948dbfe376e055e1280057e8bc22",
-      "task": {
-        "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
-        "summary": "Recognize explicit shared electrical test conditions in real report workbooks",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Replay 013 and 031 report evidence through retained-workbook and Word update seams. Preserve condition coordinates and engineering acceptance gates. Record the isolated 11-013 mechanical and Interim baselines.",
-        "scope_paths": [
-          "backend/application/report_authoring/assembly.py",
-          "backend/domain/electrical_workbook_blocks.py",
-          "backend/domain/report_result_semantics.py",
-          "backend/infrastructure/office/report_authoring/batch_document.py",
-          "backend/infrastructure/office/report_authoring/electrical_components.py",
-          "backend/infrastructure/office/report_authoring/electrical_manual_word.py",
-          "backend/infrastructure/office/report_authoring/results_document.py",
-          "docs/operational/real_report_evidence_baseline_20261210.md",
-          "tests/integration/test_report_semantic_results_api.py",
-          "tests/unit/report_authoring/test_electrical_components.py",
-          "tests/unit/report_authoring/test_electrical_workbooks.py",
-          "tests/unit/report_authoring/test_tools_results_document.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "77c9dca4ee0571300dff5ecf11e502fed6b76ce8",
-        "started_at": "2026-12-10T12:24:50.724754Z",
-        "updated_at": "2026-12-10T22:25:53.985652Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
-          "stage": "revision",
-          "status": "running",
-          "summary": "013 UI acceptance: preserve prior DWV observations; block incomplete or pending result writes; replay on isolated project.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
-          "subject": "d6829815e6642ef9c476cdc29cf1d4a63acddfa6",
-          "summary": "Preserve existing DWV observations during Chapter 6 updates and block IR/DWV writes for incomplete observations or pending engineering acceptance.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/assembly.py",
-            "backend/domain/report_result_semantics.py",
-            "backend/infrastructure/office/report_authoring/batch_document.py",
-            "backend/infrastructure/office/report_authoring/electrical_components.py",
-            "backend/infrastructure/office/report_authoring/electrical_manual_word.py",
-            "backend/infrastructure/office/report_authoring/results_document.py",
-            "tests/integration/test_report_semantic_results_api.py",
-            "tests/unit/report_authoring/test_electrical_components.py",
-            "tests/unit/report_authoring/test_tools_results_document.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "361 report-authoring and related integration tests passed. Two optional local reference fixtures skipped."
-            },
-            {
-              "status": "passed",
-              "summary": "Actual 013 workbook, Matrix and report replayed in an isolated UI. All five DWV previews retained the original observations, five incomplete items and eight Pending outcomes were shown, and Word write was disabled. The original and isolated source SHA-256 values matched."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "New regressions reproduced loss of DWV observations and the missing write gate. The Word preparation and write paths now share the electrical eligibility rule."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Separate standards and specification self-review passes checked target preservation, manual and workbook paths, stale plans, and scope."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Final affected matrix green and actual 013 UI replay verified on the fixed backend."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "d6829815e6642ef9c476cdc29cf1d4a63acddfa6",
-            "primary_before": "a312ad341ddbe0829a8cd59616f8808668b2ea51",
-            "integrated_head": "89f1ccdf6735948dbfe376e055e1280057e8bc22",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
