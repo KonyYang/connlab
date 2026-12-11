@@ -200,6 +200,11 @@ export const saveInitialReportRevision = (projectId: string, request: InitialRep
     method: 'POST', body: JSON.stringify(request),
   });
 
+export const downloadReportDraft = (projectId: string, request: Pick<ReportRevisionSource, 'expected_revision' | 'output_id'>) =>
+  requestBlobResponse(base(projectId) + '/live/revision/draft', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(request),
+  });
+
 export const getReportAuthoring = (projectId: string) => requestJson<ReportAuthoringState>(base(projectId));
 export function uploadReportSource(projectId: string, file: File, role: ReportSourceRole, revision: number) {
   const body = new FormData(); body.set("file", file); body.set("role", role); body.set("expected_revision", String(revision));

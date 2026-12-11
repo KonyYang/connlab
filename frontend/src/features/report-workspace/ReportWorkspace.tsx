@@ -23,7 +23,7 @@ import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
 import {retainWordSource,useReportPreparation} from "./useReportPreparation";
 import {StepReportEvidence,type StepLink} from './StepReportEvidence';
 import {adoptCurrentReportWorkingCopy, liveReportAction, syncLiveReport, updateWorkingCopyLlcr, updateWorkingCopyEquipment, selectReportBase,
-  downloadReportArtifact, openReportOutput, type LiveAction, type ReportAuthoringState} from "../../api/reportAuthoring";
+  downloadReportArtifact, downloadReportDraft, openReportOutput, type LiveAction, type ReportAuthoringState} from "../../api/reportAuthoring";
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
 import {
@@ -404,6 +404,16 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
     (unavailableTarget ? 'Check the original Word file before saving this draft.' : '');
   const canStart = live && ['new','choose','legacy'].includes(live.status) && !live.protected;
   const canChange = !preparationLocked && !unsaved;
+  const customerDraftSource = authoringState?.customer_outputs?.at(-1);
+
+  function exportDraft(outputId: string, revision: number) {
+    void runAction('download', async () => {
+      const response = await downloadReportDraft(projectId, {expected_revision: revision, output_id: outputId});
+      if (!response.fileName) throw new Error('The Draft download did not include a report filename.');
+      if (mounted.current) downloadBlob(response.blob, response.fileName);
+      return null;
+    });
+  }
   return <section className="report-workspace-page" aria-busy={session.loading}>
     {topBarRoot ? createPortal(commandbar,topBarRoot) : <header className="report-workspace-header"><h1>Report</h1>{commandbar}</header>}
     {session.loading && <p role="status">Checking project report…</p>}
@@ -476,6 +486,11 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
           <button type="button" disabled={!canChange} onClick={event=>openImport(event.currentTarget)}>Advanced import…</button>
           {!preparing && <button disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</button>}
           {!preparing && <button disabled={!canChange} onClick={() => void fileAction('backup')}>Back up report</button>}
+          <button type="button" disabled={!!busyAction || unsaved || !!collision || !workingCopy.artifact}
+            onClick={() => exportDraft(workingCopy.output_id, authoringState.revision)}>Download Draft</button>
+          {!preparing && customerDraftSource?.parent_output_id === workingCopy.output_id &&
+            <button type="button" disabled={!!busyAction || unsaved || !!collision}
+              onClick={() => exportDraft(customerDraftSource.output_id, authoringState.revision)}>Download customer Draft</button>}
           {!preparing && <button disabled={locked || dirty} onClick={() => void runAction('download',async () => {
             const response=await downloadReportArtifact(workingCopy.download_url);
             if(mounted.current) downloadBlob(response.blob,live?.file_name || workingCopy.file_name);

@@ -6,6 +6,9 @@ import re
 
 _FILE_REVISION = re.compile(r'(?<=_Rev_)[A-Z]+(?=\.docx\Z)', re.IGNORECASE | re.ASCII)
 
+_DRAFT_FILE = re.compile(r'[ _-]Draft(?: \(\d+\))?\.docx\Z', re.IGNORECASE | re.ASCII)
+_INTERIM_FILE = re.compile(r'[ _-]Interim(?:[ _-]([1-9][0-9]{0,11}))?\.docx\Z', re.IGNORECASE | re.ASCII)
+
 
 SOURCE_ROLES = frozenset({"original", "layout_reference", "specification", "temperature", "cr", "mechanical", "photo", "evidence", "tools_result_package"})
 MAPPING_KINDS = frozenset({"specification", "identity", "temperature", "cr", "mechanical", "photo", "acceptance"})
@@ -72,6 +75,20 @@ def customer_report_file_name(internal_report_name: str) -> str:
     if not first.casefold().endswith("-cr"):
         first = f"{first}-CR"
     return f"{first}{separator}{remainder}{source.suffix}"
+
+
+def is_draft_report_file(file_name: str) -> bool:
+    return _DRAFT_FILE.search(file_name) is not None
+
+
+def report_draft_file_name(file_name: str) -> str:
+    name = Path(file_name).name
+    return _DRAFT_FILE.sub('', name) + '_Draft.docx' if is_draft_report_file(name) else Path(name).stem + '_Draft.docx'
+
+
+def interim_file_number(file_name: str) -> int | None:
+    marker = _INTERIM_FILE.search(file_name)
+    return int(marker[1] or 1) if marker else None
 
 
 def report_file_revision(file_name: str) -> str | None:

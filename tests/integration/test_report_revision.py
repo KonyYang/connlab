@@ -1,5 +1,8 @@
 """Create and bind a new formal Word revision without changing the previous report."""
 from dataclasses import replace
+from io import BytesIO
+from urllib.parse import unquote
+from zipfile import ZipFile
 
 from docx import Document
 import pytest
@@ -29,7 +32,7 @@ def initial_release_draft(lab):
 
 
 def _project_revision(lab, *, description='Original Release', revision_date='31/Aug/2025',
-                      report_date='31/Aug/2025'):
+                      report_date='31/Aug/2025', earlier_interim=False):
     path, _ = official_report(lab)
     doc = Document()
     section = doc.sections[0]
@@ -50,6 +53,9 @@ def _project_revision(lab, *, description='Original Release', revision_date='31/
     doc.add_paragraph('Note: Each new revision replaces/supersedes all previous revisions.')
     doc.add_paragraph('*** End of Report ***')
     doc.save(path)
+    if earlier_interim:
+        for name in (path.stem.removesuffix('_Rev_A') + '_Interim.docx', path.stem + '_Draft.docx'):
+            path.with_name(name).write_bytes(path.read_bytes())
     customer = path.with_name('DL-2026-05-001-CR Old Connector Qualification Testing Report_Customer_Rev_A.docx')
     customer.write_bytes(b'previous customer file')
     state = sync(lab['client'])
@@ -191,6 +197,21 @@ def test_customer_conversion_and_check_bind_only_the_current_revision(lab, proje
     monkeypatch.setattr(LiveReportFiles, 'open_editable', lambda self, target: opened.append(target))
     assert client.post(BASE + f"/outputs/{customer['output_id']}/open").is_success
     assert opened == [path.with_name(target['file_name'])]
+    customer_path = opened[0]
+    customer_before = customer_path.read_bytes()
+    draft = client.post(LIVE + '/revision/draft', json={
+        'expected_revision': created['revision'], 'output_id': customer['output_id'],
+    })
+    assert draft.is_success
+    assert unquote(draft.headers['Content-Disposition']).endswith(customer_path.stem + '_Draft.docx')
+    with ZipFile(BytesIO(draft.content)) as word:
+        assert any(b'string="DRAFT"' in word.read(name) for name in word.namelist() if name.startswith('word/header'))
+    assert customer_path.read_bytes() == customer_before
+    customer_path.write_bytes(customer_before + b'changed outside ConnLab')
+    assert client.post(LIVE + '/revision/draft', json={
+        'expected_revision': created['revision'], 'output_id': customer['output_id'],
+    }).status_code == 409
+    customer_path.write_bytes(customer_before)
     checked = ok(client.post(BASE + '/customer/check', json={
         'expected_revision': created['revision'], 'output_id': customer['output_id'],
         'output_sha256': customer['artifact']['sha256'],
@@ -355,3 +376,68 @@ def test_initial_row_is_locked_by_recorded_public_submission(lab, initial_releas
         **_selection(state), 'description': 'Rewrite submitted report', 'revision_date': '2026-12-02',
     })
     assert result.status_code == 409 and path.read_bytes() == before
+
+
+@pytest.mark.parametrize('description', ['Draft', '临时版', 'Initial draft - not released'])
+def test_manual_draft_description_is_preserved_in_the_initial_editor(lab, initial_release_draft, description):
+    client = lab['client']
+    path, _, state = initial_release_draft
+    updated = ok(client.post(LIVE + '/revision/initial', json={
+        **_selection(state), 'description': description, 'revision_date': '2026-12-02',
+    }))
+    assert _revision_chapter(client, updated)['initial_revision']['description'] == description
+    assert Document(path).tables[0].cell(1, 2).text == description
+
+
+@pytest.mark.parametrize('description', ['Draft', '临时版', 'Temporary version'])
+def test_existing_unissued_note_is_the_initial_description(lab, description):
+    _, _, state = _project_revision(lab, description=description, revision_date='',
+                                    report_date='01/Dec/2026')
+    proposal = _revision_chapter(lab['client'], state)['initial_revision']
+    assert proposal['description'] == description
+    assert proposal['release_date'] == '2026-12-01'
+
+
+def test_exports_current_internal_as_a_watermarked_draft_without_saving_it(lab, initial_release_draft):
+    client = lab['client']
+    path, customer, state = initial_release_draft
+    original = path.read_bytes()
+    response = client.post(LIVE + '/revision/draft', json=_selection(state))
+    assert response.status_code == 200, response.text[:500]
+    assert unquote(response.headers['Content-Disposition']).endswith(path.stem + '_Draft.docx')
+    with ZipFile(BytesIO(response.content)) as draft, ZipFile(BytesIO(original)) as source:
+        assert draft.read('word/document.xml') == source.read('word/document.xml')
+        headers = [draft.read(name) for name in draft.namelist() if name.startswith('word/header')]
+        assert sum(header.count(b'string="DRAFT"') for header in headers) == 2
+    assert path.read_bytes() == original
+    assert customer.read_bytes() == b'previous customer file'
+    assert ok(client.get(BASE))['revision'] == state['revision']
+    assert client.post(LIVE + '/revision/draft', json={**_selection(state), 'output_id': 'wrong'}).status_code == 409
+
+
+def test_existing_interim_and_draft_do_not_replace_the_current_formal_report(lab):
+    path, _, state = _project_revision(lab, earlier_interim=True)
+    previous = path.with_name(path.stem.removesuffix('_Rev_A') + '_Interim.docx')
+    assert previous.is_file()
+    assert state['live']['status'] == 'current'
+    assert state['live']['file_name'] == path.name
+
+
+def test_prepared_first_record_can_be_edited_and_downloaded_as_draft_without_publishing(lab):
+    from tests.integration.test_report_first_entry import begin
+    from tests.integration.test_live_report import empty
+
+    folder, _ = empty(lab)
+    client = lab['client']
+    draft = begin(client)
+    chapter = _revision_chapter(client, draft)
+    assert chapter['initial_revision']['description'] == 'Original Release'
+    edited = ok(client.post(LIVE + '/revision/initial', json={
+        **_selection(draft), 'description': 'Draft for fixture review', 'revision_date': '2026-12-02',
+    }))
+    response = client.post(LIVE + '/revision/draft', json=_selection(edited))
+    assert response.is_success
+    word = Document(BytesIO(response.content))
+    assert any(cell.text == 'Draft for fixture review' for table in word.tables for row in table.rows for cell in row.cells)
+    assert edited['live']['status'] == 'preparing'
+    assert not list(folder.glob('*.docx'))

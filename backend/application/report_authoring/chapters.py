@@ -225,10 +225,10 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     if not chapter:
         raise ReportAuthoringConflict('The Word chapter changed. Reload its current contents.')
     edits = request.get('edits', [])
-    if chapter['number'] == 8 and state.live and state.live.get('relative_path') and not state.live.get('preparing'):
+    if chapter['number'] == 8 and state.live and (state.live.get('relative_path') or state.live.get('preparing')):
         protected = {block['id'] for block in chapter['blocks'] if is_revision_history_table(block.get('rows'))}
         if any(edit['id'] in protected for edit in edits):
-            raise ReportAuthoringConflict('Use Create revision in Chapter 8 to enter a new report revision.')
+            raise ReportAuthoringConflict('Use the revision actions in Chapter 8 to edit the revision record.')
     header_token = request.get('header_source_sha256')
     if chapter['number'] == 0 and state.live is not None and service.read_information and not header_token:
         raise ReportAuthoringConflict('Reload the report to review the current project header before saving.')

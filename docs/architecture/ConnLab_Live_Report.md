@@ -44,6 +44,8 @@
 ### 第 8 章报告升版
 
 - 未发行的 A 版可通过 **Edit initial record** 修改首行说明和发布日期。版号固定为 A，草稿占位说明默认替换为 Original Release，空日期取 Word 首页已有的报告日期，用户确认保存后才写入。已发行的历史记录保持只读。
+- **More tools → Download Draft** 从当前准确版本下载 Word 草稿。完整报告名称和正式版号保留，文件添加 `_Draft`，首页和续页添加浅蓝斜向 DRAFT 水印。存在当前内稿派生的客户报告时可单独下载客户 Draft。下载不写回正式文件。已保存的 Draft 或临时说明按原文继续编辑。
+- **Review for release → Interim** 复用按 Matrix 步骤选择的阶段交付。预览中的内外 Word 采用项目内递增的 `_Interim_1`、`_Interim_2` 命名和浅蓝斜向 Interim 水印，同一对使用同一序号。旧 `_Interim` 计入首份，留存文件和历史回执保留。首发占位说明默认带入 Original Release Interim，保留人工说明和既有修订。
 - 在已保存的内部报告中打开 **8. Revision record → Add revision**。新行默认带入下一版号和本地当天日期，可按实际需要修改，填写变更说明后选择 **Save new version**。选定版号必须高于当前版。如需调整试验日期，在生成新版后编辑新版的第 0 节页眉。
 - 确认后从当前 Word 创建下一版文件，保留原文件。首页、续页和第 8 章使用同一版号，首页报告日期与新增修订行日期一致。新增 Word 记录的受影响页填写 All。第 8 章保留既有记录，日常保存不能在原文件中新增版次。
 - 项目打开新内部报告后，可用 **Convert to customer report** 生成同版客户稿。旧版仍可在项目文件夹查看，内部报告的留存版本也可在 **Version history** 预览。正式提交前按现有审批目录要求整理旧版。

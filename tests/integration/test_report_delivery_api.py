@@ -361,6 +361,12 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
             first.insert_paragraph_before('2. CONCLUSIONS')
             first.insert_paragraph_before('The following measured results met their requirements.')
             first.insert_paragraph_before('6. TEST RESULTS')
+            document.add_paragraph('8. REVISION RECORD')
+            table = document.add_table(rows=2, cols=4)
+            for row, columns in zip(table.rows, (('Revision Level', 'Affected Pages', 'Description', 'Revision Date'),
+                                                 ('A', 'All', 'Initial draft - not released', ''))):
+                for cell, value in zip(row.cells, columns):
+                    cell.text = value
             stream = BytesIO()
             document.save(stream)
             values['content'] = stream.getvalue()
@@ -391,10 +397,22 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
         preview = lab['client'].post(BASE + '/delivery/preview', json=ident)
         assert preview.status_code == 200, preview.text
         assert preview.json()['can_save'], preview.json()['issues']
+        selected_files = {}
+        if selected:
+            for item in preview.json()['workspace']['files']:
+                local_preview = lab['client'].get(item['preview_download_url'])
+                assert local_preview.is_success, local_preview.text
+                selected_files[item['role']] = local_preview.content
+            assert all(Document(BytesIO(content)).tables[-1].cell(1, 2).text == 'Original Release Interim'
+                       for content in selected_files.values())
         save = {**ident, 'preview_sha256': preview.json()['preview_sha256'], 'confirmed_by': 'QA'}
         saved = lab['client'].post(BASE + '/delivery/save', json=save)
         assert saved.status_code == 200, saved.text
         assert lab['client'].post(BASE + '/delivery/save', json=save).json() == saved.json()
+        if selected:
+            record = lab['client'].get(BASE + '/delivery/history').json()[0]
+            for item in record['items']:
+                assert lab['client'].get(item['download_url']).content == selected_files[item['role']]
         return saved.json()
 
     pending = lab['client'].get(BASE + '/delivery').json()
@@ -414,6 +432,7 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
     assert history.status_code == 200, history.text
     assert [(row['scope']['kind'], len(row['scope']['steps'])) for row in history.json()] == [
         ('final', 2), ('interim', 2), ('interim', 1)]
+    assert [entry.get('interim_number') for entry in history.json()] == [None, 2, 1]
     for entry in history.json():
         assert entry['revision_id'] == 'R0001' and entry['scope']['matrix_id'] == state['context']['matrix_id']
         for file in entry['items']:

@@ -8,7 +8,8 @@ import re
 from backend.infrastructure.official_workspace_manifest import OfficialWorkspaceManifestGateway, stable_folder_identity
 from backend.infrastructure.files.report_delivery_receipt import safe_path, identity
 from backend.domain.report_authoring import (
-    ReportAuthoringConflict, customer_report_file_name, report_file_at_revision, report_file_revision,
+    ReportAuthoringConflict, customer_report_file_name, interim_file_number, is_draft_report_file,
+    report_file_at_revision, report_file_revision,
 )
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.infrastructure.project_library.files import PORTABLE_FILE, read_json, fingerprint
@@ -49,6 +50,82 @@ def _current_customer(folder, number, internal_name, customers):
     return safe_path(folder / canonical)
 
 
+_INTERIM_ROLES = {'internal': 'Internal Report', 'customer': 'Customer Report'}
+_INTERIM_SCOPE = re.compile(r'scope-[0-9a-f]{24}\Z')
+_INTERIM_REVISION = re.compile(r'R[0-9]{4,12}\Z')
+
+
+def _legacy_interim_name(number, role, revision_id):
+    return f'{number} Interim {revision_id} {_INTERIM_ROLES[role]}.docx'
+
+
+def _interim_project_file(name, number, role=None):
+    if name.casefold().endswith('.docx'):
+        stem = Path(name).stem
+        normalized_number = number.casefold()
+        return ((role != 'customer' and _is_internal_report_name(stem, normalized_number))
+                or (role != 'internal' and _is_customer_report_name(stem, normalized_number)))
+    return False
+
+
+def _interim_name(number, role, source_name, sequence):
+    if (_interim_project_file(source_name, number, role)
+            and not any(c in source_name for c in '<>:"/\\\\|?*\0')):
+        stem = re.sub(r'_Rev_[A-Z]+\Z', '', Path(source_name).stem, flags=re.I | re.ASCII)
+    else:
+        prefix = f'{number}-CR' if role == 'customer' else number
+        stem = f'{prefix} {_INTERIM_ROLES[role]}'
+    return f'{stem}_Interim_{sequence}.docx'
+
+
+def _final_candidates(paths):
+    return tuple(path for path in paths if interim_file_number(path.name) is None and not is_draft_report_file(path.name))
+
+
+def _next_interim_number(workspace, prior):
+    """Reserve a project-wide display number without changing internal scope revisions."""
+    numbered, legacy = set(), set()
+
+    def observe(names, legacy_key=None, revision_id=None):
+        for name in names:
+            if legacy_key is not None and any(
+                    name.casefold() == _legacy_interim_name(workspace.dl_number, role, revision_id).casefold()
+                    for role in _INTERIM_ROLES):
+                legacy.add(legacy_key)
+                continue
+            if _interim_project_file(name, workspace.dl_number):
+                sequence = interim_file_number(name)
+                if sequence is not None:
+                    numbered.add(sequence)
+
+    for entry in prior:
+        scope = entry.get('scope') or {}
+        revision_id = entry.get('revision_id') or ''
+        if scope.get('kind') == 'interim' and _INTERIM_REVISION.fullmatch(revision_id):
+            observe((item['file_name'] for item in entry['items']),
+                    (scope.get('scope_id'), revision_id), revision_id)
+
+    local = Path(workspace.local_workspace_path)
+
+    def files(folder):
+        checked = safe_path(folder)
+        return (path.name for path in checked.glob('*.docx') if not path.name.startswith(('~$', '.'))
+                and path.is_file()) if checked.is_dir() else ()
+
+    for folder in (local, Path(workspace.official_folder_path), local / 'History' / 'Report'):
+        observe(files(folder))
+    root = safe_path(local / 'Interim Reports')
+    if root.is_dir():
+        for scope_folder in root.iterdir():
+            if not _INTERIM_SCOPE.fullmatch(scope_folder.name) or not safe_path(scope_folder).is_dir():
+                continue
+            for revision in scope_folder.iterdir():
+                if _INTERIM_REVISION.fullmatch(revision.name):
+                    observe(files(revision), (scope_folder.name, revision.name), revision.name)
+
+    return max(max(numbered, default=0), len(legacy) + (1 in numbered)) + 1
+
+
 class ReportDeliveryWorkspace:
     def __init__(self, metadata, files, read_metadata=None):
         self.metadata, self.files = metadata, files
@@ -86,6 +163,7 @@ class ReportDeliveryWorkspace:
         safe_path(history)
         internal = self.files.discover_internal_reports(official_folder=folder, dl_number=workspace.dl_number)
         customer = self.files.discover_customer_reports(folder=folder, dl_number=workspace.dl_number)
+        internal, customer = _final_candidates(internal), _final_candidates(customer)
         if len(internal) > 1 or len(customer) > 1:
             raise ValueError('Multiple current reports were found. Keep one Internal Report and one customer report before saving.')
         items = []
@@ -107,7 +185,7 @@ class ReportDeliveryWorkspace:
             raise ReportAuthoringConflict('Check the registered Internal Report location.')
         internal = safe_path(folder / relative)
         customers = self.files.discover_customer_reports(folder=folder, dl_number=workspace.dl_number)
-        customer = _current_customer(folder, workspace.dl_number, internal.name, customers)
+        customer = _current_customer(folder, workspace.dl_number, internal.name, _final_candidates(customers))
         if customer == internal:
             raise ReportAuthoringConflict('The internal and customer reports must have distinct locations.')
         items = []
@@ -120,39 +198,61 @@ class ReportDeliveryWorkspace:
 
     @staticmethod
     def _interim_folder(workspace, scope_id, revision_id):
-        if not re.fullmatch(r'scope-[0-9a-f]{24}', scope_id) or not re.fullmatch(r'R[0-9]{4,12}', revision_id):
+        if not _INTERIM_SCOPE.fullmatch(scope_id) or not _INTERIM_REVISION.fullmatch(revision_id):
             raise ValueError('Invalid Interim delivery identity.')
         return safe_path(Path(workspace.local_workspace_path) / 'Interim Reports' / scope_id / revision_id)
 
-    def interim_snapshot(self, project_id, scope_id, revision_id):
-        workspace, signature = self._authority(project_id)
+    def _interim_snapshot(self, workspace, signature, scope_id, revision_id, source_names=None, sequence=None):
         local = Path(workspace.local_workspace_path)
         folder = self._interim_folder(workspace, scope_id, revision_id)
         items = []
-        for role, suffix in [('internal', 'Internal Report'), ('customer', 'Customer Report')]:
-            name = f'{workspace.dl_number} Interim {revision_id} {suffix}.docx'
-            items.append({'role': role, 'current': None, 'target': str(folder / name),
+        for role in _INTERIM_ROLES:
+            if sequence is None:
+                name = _legacy_interim_name(workspace.dl_number, role, revision_id)
+            else:
+                source_name = source_names[role]
+                if role == 'customer' and (not _interim_project_file(source_name, workspace.dl_number, role)
+                        or source_name.casefold() == f'{workspace.dl_number}-CR Customer Report.docx'.casefold()):
+                    source_name = customer_report_file_name(source_names['internal'])
+                name = _interim_name(workspace.dl_number, role, source_name, sequence)
+            items.append({'role': role, 'current': None, 'target': str(safe_path(folder / name)),
                 'old_sha256': None, 'old_identity': None, 'history_root': str(local / 'History' / 'Report')})
-        return {'authority_sha256': signature, 'interim_folder': str(folder), 'items': items}
+        result = {'authority_sha256': signature, 'interim_folder': str(folder), 'items': items}
+        if sequence is not None:
+            result.update(interim_number=sequence, source_names=source_names)
+        return result
+
+    def interim_snapshot(self, project_id, scope_id, revision_id, *, source_names=None, prior=()):
+        workspace, signature = self._authority(project_id)
+        sequence = _next_interim_number(workspace, prior) if source_names is not None else None
+        return self._interim_snapshot(workspace, signature, scope_id, revision_id, source_names, sequence)
 
     def open_interim_folder(self, project_id, scope, revision_id, snapshot):
-        expected = self.interim_snapshot(project_id, scope['scope_id'], revision_id)
+        workspace, signature = self._authority(project_id)
+        sequence = snapshot.get('interim_number')
+        if sequence is not None and (type(sequence) is not int or sequence < 1):
+            raise ReportAuthoringConflict('The Interim delivery has an invalid saved number.')
+        expected = self._interim_snapshot(workspace, signature, scope['scope_id'], revision_id,
+                                          snapshot.get('source_names'), sequence)
         if snapshot != expected:
             raise ReportAuthoringConflict('The registered Interim destination changed during saving.')
         safe_path(expected['interim_folder']).mkdir(parents=True, exist_ok=True)
 
     def _expected_target(self, workspace, entry, item):
         name = item['file_name']
-        if not name or Path(name).name != name or Path(name).suffix.lower() != '.docx':
+        if (not name or Path(name).name != name or Path(name).suffix.lower() != '.docx'
+                or any(c in name for c in '<>:"/\\\\|?*\0')):
             raise ReportAuthoringConflict('The saved document name is invalid.')
         scope = entry.get('scope') or {'kind': 'final'}
         if scope['kind'] == 'interim':
             folder = self._interim_folder(workspace, scope['scope_id'], entry['revision_id'])
-            suffix = 'Internal Report' if item['role'] == 'internal' else 'Customer Report'
-            target = folder / f"{workspace.dl_number} Interim {entry['revision_id']} {suffix}.docx"
-            if name != target.name:
+            old_name = _legacy_interim_name(workspace.dl_number, item['role'], entry['revision_id'])
+            sequence = interim_file_number(name)
+            intended = entry.get('interim_number')
+            if name != old_name and (sequence is None or intended not in (None, sequence)
+                    or not _interim_project_file(name, workspace.dl_number, item['role'])):
                 raise ReportAuthoringConflict('The Interim document name differs from its delivery record.')
-            return target
+            return folder / name
         return Path(workspace.official_folder_path) / name
 
     @staticmethod
