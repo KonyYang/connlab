@@ -10,6 +10,7 @@ from backend.application.report_authoring.sample_photos import prepare_photos
 from .header import apply_header_source, check_header_source, header_view
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID, WordHeaders
+from backend.infrastructure.office.report_authoring.revision import is_revision_history_table
 
 KEYS = ('group_id', 'row_id', 'step_token')
 
@@ -219,6 +220,10 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     if not chapter:
         raise ReportAuthoringConflict('The Word chapter changed. Reload its current contents.')
     edits = request.get('edits', [])
+    if chapter['number'] == 8 and state.live and state.live.get('relative_path') and not state.live.get('preparing'):
+        protected = {block['id'] for block in chapter['blocks'] if is_revision_history_table(block.get('rows'))}
+        if any(edit['id'] in protected for edit in edits):
+            raise ReportAuthoringConflict('Use Create revision in Chapter 8 to enter a new report revision.')
     header_token = request.get('header_source_sha256')
     if chapter['number'] == 0 and state.live is not None and service.read_information and not header_token:
         raise ReportAuthoringConflict('Reload the report to review the current project header before saving.')

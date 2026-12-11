@@ -1445,7 +1445,7 @@ def _customer_report_number(value: str) -> str:
     report_number = _clean_text(value)
     if not report_number:
         raise ValueError("Internal report number is blank.")
-    match = re.search(r"\s+Rev\.[A-Z]+$", report_number, flags=re.IGNORECASE)
+    match = re.search(r"\s+Rev\.\s*[A-Z]+$", report_number, flags=re.IGNORECASE | re.ASCII)
     if match:
         base = report_number[: match.start()]
         suffix = report_number[match.start() :]

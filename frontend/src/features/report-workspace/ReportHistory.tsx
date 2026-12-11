@@ -16,9 +16,12 @@ export function ReportHistory({live,busy,canRestore,error,close,action}:{
         const date=new Date(version.created_at);
         const time=Number.isNaN(date.getTime()) ? version.created_at : date.toLocaleString();
         return <li key={[version.output_id,version.reason,version.created_at].join(':')}>
-          <div><strong>{time}</strong><small>{version.reason.replaceAll('_',' ')} · {version.sha256.slice(0,10)}</small></div>
+          <div>
+            <strong>{version.file_name || time}</strong>
+            <small>{version.file_name && <>{time} · </>}{version.reason.replaceAll('_',' ')} · {version.sha256.slice(0,10)}</small>
+          </div>
           <button disabled={busy} onClick={() => action('preview',version.output_id)}>View in Word</button>
-          {canRestore && <button disabled={busy} onClick={() => {
+          {canRestore && version.can_restore !== false && <button disabled={busy} onClick={() => {
             if(window.confirm('Restore the version from '+time+' to '+live.file_name+'? '+(live.can_restore_missing ? 'This will recreate the missing report.' : 'The current report will remain in Version history.')))
               action('restore',version.output_id);
           }}>Restore…</button>}

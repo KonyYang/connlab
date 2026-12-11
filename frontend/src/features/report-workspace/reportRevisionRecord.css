@@ -1,0 +1,16 @@
+.report-revision-record,
+.report-revision-form {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  min-width: 0;
+}
+.report-revision-table { max-width: 100%; overflow-x: auto; }
+.report-revision-table th { padding: 6px; text-align: left; border: 1px solid var(--color-border); }
+.report-revision-form > * { width: 100%; }
+.report-revision-form p { margin: 0; }
+.report-revision-names { display: grid; gap: 3px; margin: 0; }
+.report-revision-names dt { font-weight: 600; }
+.report-revision-names dd { margin: 0 0 4px; overflow-wrap: anywhere; }
+.report-revision-fields { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.report-revision-form .report-revision-error { color: var(--color-danger-text, #a12222); }

@@ -24,6 +24,16 @@ from backend.shared.office_document_password import OFFICE_DOCUMENT_PASSWORD
 from backend.application.customer_report_projection_service import CustomerReportReadError
 
 
+@pytest.mark.parametrize(('internal_number', 'customer_number'), (
+    ('DL-2025-06-077 Rev. B', 'DL-2025-06-077-CR Rev. B'),
+    ('DL-2025-06-077 Rev.B', 'DL-2025-06-077-CR Rev.B'),
+))
+def test_customer_number_keeps_the_report_revision_after_cr(internal_number, customer_number):
+    from backend.infrastructure.office.customer_report_document_gateway import _customer_report_number
+
+    assert _customer_report_number(internal_number) == customer_number
+
+
 def test_reads_lineage_from_encrypted_report_without_changing_original(tmp_path):
     plain = tmp_path / "plain.docx"
     Document().save(plain)

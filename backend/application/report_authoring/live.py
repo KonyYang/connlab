@@ -6,7 +6,7 @@ from uuid import uuid4
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.report_authoring.llcr_projection import changed_dataset_targets
 from . import first_report
-from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource, report_file_revision
 
 _FAILURES = (OSError, ValueError, CurrentReportFileConflictError)
 _CHANGED = 'The project report changed outside ConnLab. Keep your edits and refresh before saving.'
@@ -26,6 +26,10 @@ def _binding(state, location, path):
 
 def latest(state):
     return ReportSource(**state.outputs[-1]['artifact'])
+
+
+def _same_revision(current_name, prior_name):
+    return (report_file_revision(current_name) or 'A') == (report_file_revision(prior_name) or 'A')
 
 
 def _message(exc):
@@ -137,14 +141,19 @@ class LiveReports:
 
     def describe(self, state):
         result = self.status(state)
-        versions = []
+        versions, retained_names = [], {}
+        current_name = ((state.live.get('replacement') or {}).get('binding') or {}).get('relative_path', result['file_name'])
         for output in reversed(state.outputs):
             item = output['artifact']
+            retained_names[output['output_id']] = item['file_name']
             versions.append(dict(output_id=output['output_id'], created_at=item['created_at'],
                                  reason=output.get('live_reason', output['operation'].replace('_', ' ')),
-                                 sha256=item['sha256']))
+                                 sha256=item['sha256'], file_name=item['file_name'],
+                                 can_restore=_same_revision(current_name, item['file_name'])))
         for backup in state.live.get('backups', []):
-            versions.append(backup)
+            name = retained_names.get(backup['output_id'])
+            versions.append({**backup, 'file_name': name,
+                             'can_restore': name is not None and _same_revision(current_name, name)})
         result.update(versions=sorted(versions, key=lambda v: v['created_at'], reverse=True),
                       legacy_purpose=self.purpose(state.project_id), customer_target=None, legacy_source=None)
         if result['status'] in ('new', 'preparing'):
@@ -401,8 +410,11 @@ class LiveReports:
             version = next((item for item in state.outputs if item['output_id'] == output_id), None)
             if version is None:
                 raise ValueError('Select a retained report version.')
-            _, data = self.service.output_content(project_id, output_id)
+            artifact, data = self.service.output_content(project_id, output_id)
+            current_name = (state.live.get('replacement') or {}).get('binding', {}).get('relative_path')
             path = location.path(latest(state).file_name)
+            if current_name and not _same_revision(current_name, artifact.file_name):
+                raise Conflict('Open earlier report revisions from Version history. Restore is available within the current revision.')
             return self.prepare(state, self._restore(state, path, version, data))
         if action == 'migrate':
             if bound(state) or not state.outputs:
@@ -426,7 +438,7 @@ class LiveReports:
             artifact = latest(state)
             self.files.backup(path, artifact.sha256, location.history)
             backups = list(state.live.get('backups', []))
-            entry = dict(output_id=artifact.source_id, sha256=artifact.sha256,
+            entry = dict(output_id=artifact.source_id, sha256=artifact.sha256, file_name=artifact.file_name,
                          reason='Manual backup', created_at=self.service._now())
             backups = [b for b in backups if b['sha256'] != artifact.sha256]
             return self.repo.save(replace(state, live={**state.live, 'backups': [entry, *backups]}), revision)
@@ -435,6 +447,8 @@ class LiveReports:
             if version is None:
                 raise ValueError('Select a retained report version.')
             artifact, data = self.service.output_content(project_id, output_id)
+            if not _same_revision(path.name, artifact.file_name):
+                raise Conflict('Open earlier report revisions from Version history. Restore is available within the current revision.')
             if not missing and artifact.sha256 == latest(state).sha256:
                 return state
             updated = self._restore(state, path, version, data)

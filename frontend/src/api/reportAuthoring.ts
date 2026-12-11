@@ -43,7 +43,7 @@ export type ReportAuthoringOutput = {
   };
 };
 export type ReportMatrixStep = { group_id: string; row_id: string; group_label: string; test_item: string; step_token: string };
-export type LiveVersion = {output_id:string;created_at:string;reason:string;sha256:string};
+export type LiveVersion = {output_id:string;created_at:string;reason:string;sha256:string;file_name?:string;can_restore?:boolean};
 export type LiveReport = {
   status:'preparing'|'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
   message:string; file_name:string; protected:boolean; versions:LiveVersion[]; legacy_purpose:string;
@@ -156,6 +156,33 @@ export type LiveAction = 'begin'|'create'|'backup'|'restore'|'preview'|'folder'|
 export const liveReportAction = (projectId:string, action:LiveAction, revision:number, outputId?:string, creationReview?:string, replaceSha256?:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/' + action, {
     method:'POST',body:JSON.stringify({expected_revision:revision,output_id:outputId,creation_review:creationReview,replace_sha256:replaceSha256}),
+  });
+
+type ReportRevisionSource = { expected_revision: number; output_id: string };
+export type ReportRevisionPreview = {
+  preview_sha256: string;
+  current_level: string;
+  next_level: string;
+  source_file_name: string;
+  target_file_name: string;
+  customer_file_name: string;
+  dates_tested: string;
+};
+type CreateReportRevision = ReportRevisionSource & {
+  preview_sha256: string;
+  affected_pages: string;
+  description: string;
+  revision_date: string;
+  dates_tested?: string;
+};
+
+export const previewReportRevision = (projectId: string, request: ReportRevisionSource) =>
+  requestJson<ReportRevisionPreview>(base(projectId) + '/live/revision/preview', {
+    method: 'POST', body: JSON.stringify(request),
+  });
+export const createReportRevision = (projectId: string, request: CreateReportRevision) =>
+  requestJson<ReportAuthoringState>(base(projectId) + '/live/revision/create', {
+    method: 'POST', body: JSON.stringify(request),
   });
 
 export const getReportAuthoring = (projectId: string) => requestJson<ReportAuthoringState>(base(projectId));
