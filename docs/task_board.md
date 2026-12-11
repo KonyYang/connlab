@@ -1238,7 +1238,50 @@
       "closed_at": "2026-12-10T23:48:58.326307Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_REVISION_RECORD_20261211": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-revision-20261211\\connlab",
+      "branch": "codex/report-revision-20261211",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
+        "summary": "Create a new project report revision from Chapter 8 and inherit the revision in the customer copy",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Add an explicit Chapter 8 revision preview and create operation to branch the current Internal Report into a new Word file without touching older revisions; preserve Word formatting and history, synchronize report number and dates in first and continuation headers and append the confirmed revision record; generate customer copies for the same version without overwriting older customer versions. Validate using an isolated 077 A/B case.",
+        "scope_paths": [
+          "backend/api/routes_live_report.py",
+          "backend/application/report_authoring",
+          "backend/domain/report_authoring.py",
+          "backend/infrastructure/files/report_delivery_workspace.py",
+          "backend/infrastructure/files/report_submission_materials.py",
+          "backend/infrastructure/office/customer_report_document_gateway.py",
+          "backend/infrastructure/office/report_authoring",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/api/reportAuthoringRevision.ts",
+          "frontend/src/features/report-workspace",
+          "tests/integration",
+          "tests/unit/report_authoring",
+          "tests/unit/test_customer_report_document_gateway.py",
+          "tests/unit/test_live_report_submission.py",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/architecture/ConnLab_Live_Report.md"
+        ],
+        "risk_reasons": [
+          "Writes an internally authoritative project DOCX and switches its current binding while retaining previous formal versions.",
+          "Customer conversion, UI opening/checking and approval validation must agree on the exact active pair."
+        ],
+        "activation_head": "419fd86daa6df09a2b789296bfd42c7cdb82cfc7",
+        "started_at": "2026-12-11T00:07:47.320216Z",
+        "updated_at": "2026-12-11T00:07:47.320216Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
