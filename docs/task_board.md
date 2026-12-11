@@ -1241,7 +1241,7 @@
   "tasks": {
     "TASK_REPORT_REVISION_RECORD_20261211": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-revision-20261211\\connlab",
       "branch": "codex/report-revision-20261211",
       "resources": [],
@@ -1280,93 +1280,17 @@
         ],
         "activation_head": "419fd86daa6df09a2b789296bfd42c7cdb82cfc7",
         "started_at": "2026-12-11T00:07:47.320216Z",
-        "updated_at": "2026-12-11T06:32:51.187804Z",
+        "updated_at": "2026-12-11T10:00:59.056881Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
           "stage": "revision",
           "status": "running",
-          "summary": "2026-12-11: Support temporary and draft descriptions in the unreleased first A revision record without overwriting user wording or unlocking issued history.",
+          "summary": "2026-12-11: User requested watermarked Interim layout downloads before conclusions and results are confirmed, with unchanged delivery checks and verification on isolated copies.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
-          "subject": "0255da6f9017826f66a4d42d9ca8c2de5a258e76",
-          "summary": "Export Draft and numbered Interim report variants with their default watermarks. Preserve existing reports, allow editing the unreleased initial revision description, and preserve legacy Interim naming and receipts.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_live_report.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/interim_output.py",
-            "backend/application/report_authoring/revision.py",
-            "backend/domain/report_authoring.py",
-            "backend/infrastructure/files/report_delivery_workspace.py",
-            "backend/infrastructure/office/report_authoring/live_workspace.py",
-            "backend/infrastructure/office/report_authoring/report_watermark.py",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.tsx",
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "tests/integration/test_report_delivery_api.py",
-            "tests/integration/test_report_revision.py",
-            "tests/unit/report_authoring/test_report_watermark.py",
-            "tests/unit/test_scoped_report_delivery.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "detail": "198 passed across 13 backend files in 229.03 seconds on exact reviewed 0255da6f. Coverage includes legacy Interim sequencing, prior receipts and preview-to-save checksum consistency.",
-              "check": "Python affected QA"
-            },
-            {
-              "status": "passed",
-              "detail": "275 passed across 27 Report Workbench files, followed by TypeScript and Vite production build, 312 modules.",
-              "check": "Frontend affected QA"
-            },
-            {
-              "status": "passed",
-              "detail": "11-004 isolated browser persisted the hand-entered initial description. Draft API returned _Rev_A_Draft with source body preserved and one DRAFT mark in each of three active headers. 11-013 isolated source reports produced _Interim_1 internal and customer derivatives with one Interim mark per active header, including removal of duplicate customer marks. Native Word rendered Draft 3 pages, Interim internal 12 pages and customer 9 pages. Visual checks on first, continuation and last pages found the matching marks. Pre/post source and template fingerprints matched.",
-              "check": "11-004 and 11-013 isolated browser, DOCX and Microsoft Word"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "Independent planning identified boundaries for variant naming and watermarking, initial record editing, and legacy compatibility."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "Implemented Draft and Interim export and protected initial editing with regression coverage."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Independent exact-subject review passed, including diff --check."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Independent exact-subject targeted Python, frontend and build QA passed. Separate isolated browser, DOCX and native Word checks used 11-004 and 11-013 cases."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "Independent clean-topic and clean-primary preflight, exact 20 paths registered by the sole board writer, base 7ee2314e, only board delta on primary, diff --check clean."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "0255da6f9017826f66a4d42d9ca8c2de5a258e76",
-            "primary_before": "62768715150695c428ceb371639300f7e80901f7",
-            "integrated_head": "d0e746929f783a3ecffc1b761bcfe8549365b62e",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
