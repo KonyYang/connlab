@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { createReportRevision, previewReportRevision, type ReportAuthoringState, type ReportRevisionPreview } from '../../api/reportAuthoring';
+import { createReportRevision, previewReportRevision, saveInitialReportRevision,
+  type InitialReportRevision, type ReportAuthoringState, type ReportRevisionPreview } from '../../api/reportAuthoring';
 import type { ReportChapter } from '../../api/reportChapters';
 import './reportRevisionRecord.css';
 
 const recordHeadings = ['revisionlevel', 'affectedpages', 'description', 'revisiondate'];
+type EditingMode = 'initial' | 'successor';
 
 function localDate() {
   const now = new Date();
@@ -15,7 +17,7 @@ function localDate() {
 export function ReportRevisionRecord({ projectId, state, chapter, disabled, beginOperation, onChanged, onEditingChange }: {
   projectId: string;
   state: ReportAuthoringState;
-  chapter: ReportChapter;
+  chapter: ReportChapter & { initial_revision?: InitialReportRevision };
   disabled: boolean;
   beginOperation: () => (() => void) | null;
   onChanged: (state: ReportAuthoringState) => void;
@@ -25,8 +27,10 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
   const tables = chapter.blocks.filter(block => block.kind === 'table' && block.rows[0]?.length === recordHeadings.length
     && block.rows[0].every((cell, index) => cell.toLowerCase().replace(/[^a-z]/g, '') === recordHeadings[index]));
   const table = tables.length === 1 ? tables[0] : undefined;
-  const history = table?.kind === 'table' ? table.rows.slice(1).filter(row => row.some(value => value.trim())) : [];
-  const [editing, setEditing] = useState(false);
+  const history = table?.kind === 'table' ? table.rows.slice(1) : [];
+  const initial = chapter.initial_revision?.table_id === table?.id ? chapter.initial_revision : undefined;
+  const [editing, setEditing] = useState<EditingMode>();
+  const editingInitial = editing === 'initial';
   const [review, setReview] = useState<ReportRevisionPreview>();
   const [level, setLevel] = useState('');
   const [description, setDescription] = useState('');
@@ -37,6 +41,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
   const focusNewRow = useRef(false);
   const descriptionInput = useRef<HTMLTextAreaElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const editInitialButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -53,7 +58,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
   }, [editing, busy, disabled]);
 
   function close() {
-    setEditing(false);
+    setEditing(undefined);
     setError('');
     onEditingChange(false);
   }
@@ -67,23 +72,33 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
     try {
       await action();
     } catch (cause) {
-      if (mounted.current) setError(cause instanceof Error ? cause.message : 'Unable to create the report revision.');
+      if (mounted.current) setError(cause instanceof Error ? cause.message : 'Unable to save the report revision.');
     } finally {
       finish();
       if (mounted.current) setBusy(false);
     }
   }
 
+  function startEditing(mode: EditingMode, version: string, change: string, date: string) {
+    focusNewRow.current = true;
+    setEditing(mode);
+    onEditingChange(true);
+    setReview(undefined);
+    setError('');
+    setLevel(version);
+    setDescription(change);
+    setReleaseDate(date);
+  }
+
+  function editInitial() {
+    if (!initial || disabled || busy) return;
+    startEditing('initial', 'A', initial.description, initial.release_date);
+  }
+
   function add() {
     if (!output) return;
     void run(async () => {
-      focusNewRow.current = true;
-      setEditing(true);
-      onEditingChange(true);
-      setReview(undefined);
-      setLevel('');
-      setDescription('');
-      setReleaseDate(localDate());
+      startEditing('successor', '', '', localDate());
       const preview = await previewReportRevision(projectId, {expected_revision: state.revision, output_id: output.output_id});
       if (!mounted.current) return;
       setReview(preview);
@@ -92,24 +107,43 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
   }
 
   const validLevel = /^[A-Za-z]+$/.test(level.trim());
-  const invalidLevel = !!level.trim() && !validLevel;
-  const canSave = validLevel && !!description.trim() && !!releaseDate;
-  function save() {
-    if (!output || !canSave) return;
+  const invalidLevel = !editingInitial && !!level.trim() && !validLevel;
+  const canSave = (editingInitial ? !!initial : validLevel) && !!description.trim() && !!releaseDate;
+
+  async function saveNewVersion(source: {expected_revision: number; output_id: string}, values: {
+    description: string; revision_date: string;
+  }) {
     const chosenLevel = level.trim().toUpperCase();
-    const source = {expected_revision: state.revision, output_id: output.output_id, revision_level: chosenLevel};
+    const target = {...source, revision_level: chosenLevel};
+    const preview = review?.next_level === chosenLevel ? review : await previewReportRevision(projectId, target);
+    if (!mounted.current) return;
+    return createReportRevision(projectId, {
+      ...target, ...values, preview_sha256: preview.preview_sha256, affected_pages: 'All',
+    });
+  }
+
+  function save() {
+    if (!output || !editing || !canSave) return;
+    const source = {expected_revision: state.revision, output_id: output.output_id};
+    const values = {description: description.trim(), revision_date: releaseDate};
     void run(async () => {
-      const preview = review?.next_level === chosenLevel ? review : await previewReportRevision(projectId, source);
-      if (!mounted.current) return;
-      const next = await createReportRevision(projectId, {
-        ...source, preview_sha256: preview.preview_sha256, affected_pages: 'All',
-        description: description.trim(), revision_date: releaseDate,
-      });
-      if (!mounted.current) return;
+      const next = editingInitial
+        ? await saveInitialReportRevision(projectId, {...source, ...values})
+        : await saveNewVersion(source, values);
+      if (!mounted.current || !next) return;
       close();
       onChanged(next);
     });
   }
+
+  const editorRow = editing && <tr key="editing" aria-label={editingInitial ? 'Initial revision' : 'New revision'}>
+    <td>{editingInitial ? 'A' : <input aria-label="Version" value={level} onChange={event => setLevel(event.target.value)}
+      autoComplete="off" aria-invalid={invalidLevel || undefined} disabled={busy || disabled} required />}</td>
+    <td><textarea ref={descriptionInput} aria-label="Change description" value={description} onChange={event => setDescription(event.target.value)}
+      rows={2} maxLength={2000} disabled={busy || disabled} required /></td>
+    <td><input aria-label="Release date" type="date" value={releaseDate} onChange={event => setReleaseDate(event.target.value)}
+      disabled={busy || disabled} required /></td>
+  </tr>;
 
   return <section className="report-word-chapter report-revision-record" aria-label={chapter.title + ' content'}>
     {!table ? <p>Check the revision record table in the current Word report.</p> :
@@ -117,30 +151,31 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
         <div className="report-revision-table"><table aria-label="Revision record">
           <thead><tr><th scope="col">Version</th><th scope="col">Change description</th><th scope="col">Release date</th></tr></thead>
           <tbody>
-            {history.map((row, index) => <tr key={index}><td>{row[0]}</td><td>{row[2]}</td><td>{row[3]}</td></tr>)}
-            {editing && <tr aria-label="New revision">
-              <td><input aria-label="Version" value={level} onChange={event => setLevel(event.target.value)}
-                autoComplete="off" aria-invalid={invalidLevel || undefined} disabled={busy || disabled} required /></td>
-              <td><textarea ref={descriptionInput} aria-label="Change description" value={description} onChange={event => setDescription(event.target.value)}
-                rows={2} maxLength={2000} disabled={busy || disabled} required /></td>
-              <td><input aria-label="Release date" type="date" value={releaseDate} onChange={event => setReleaseDate(event.target.value)}
-                disabled={busy || disabled} required /></td>
-            </tr>}
+            {history.map((row, index) => editingInitial && index + 1 === initial?.row_index ? editorRow
+              : row.some(value => value.trim()) && <tr key={index}><td>{row[0]}</td><td>{row[2]}</td><td>{row[3]}</td></tr>)}
+            {editing === 'successor' && editorRow}
           </tbody>
         </table></div>
         {editing ? <>
-          {busy && <p role="status">{level ? 'Saving new version…' : 'Loading revision defaults…'}</p>}
+          {busy && <p role="status">{level ? 'Saving revision record…' : 'Loading revision defaults…'}</p>}
           {invalidLevel && <p role="status">Enter a version using letters, such as B.</p>}
           {error && <p className="report-revision-error" role="alert">{error}</p>}
           <div className="report-revision-actions">
-            <button type="submit" className="ui-primary-action" disabled={disabled || busy || !canSave}>Save new version</button>
+            <button type="submit" className="ui-primary-action" disabled={disabled || busy || !canSave}>
+              {editingInitial ? 'Save initial record' : 'Save new version'}
+            </button>
             <button type="button" className="ui-secondary-action" disabled={busy} onClick={() => {
+              const trigger = editingInitial ? editInitialButton : addButton;
               close();
-              requestAnimationFrame(() => addButton.current?.focus());
+              requestAnimationFrame(() => trigger.current?.focus());
             }}>Cancel</button>
           </div>
-        </> : <button ref={addButton} type="button" className="ui-secondary-action" disabled={disabled || busy || !output?.artifact}
-          onClick={add}>Add revision</button>}
+        </> : <div className="report-revision-actions">
+          {initial && <button ref={editInitialButton} type="button" className="ui-secondary-action" disabled={disabled || busy}
+            onClick={editInitial}>Edit initial record</button>}
+          <button ref={addButton} type="button" className="ui-secondary-action" disabled={disabled || busy || !output?.artifact}
+            onClick={add}>Add revision</button>
+        </div>}
       </form>}
   </section>;
 }

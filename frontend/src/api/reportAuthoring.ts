@@ -168,6 +168,16 @@ export type ReportRevisionPreview = {
   customer_file_name: string;
   dates_tested: string;
 };
+export type InitialReportRevision = {
+  table_id: string;
+  row_index: number;
+  description: string;
+  release_date: string;
+};
+type InitialReportRevisionInput = Pick<ReportRevisionSource, 'expected_revision' | 'output_id'> & {
+  description: string;
+  revision_date: string;
+};
 type CreateReportRevision = ReportRevisionSource & {
   preview_sha256: string;
   affected_pages: string;
@@ -182,6 +192,11 @@ export const previewReportRevision = (projectId: string, request: ReportRevision
   });
 export const createReportRevision = (projectId: string, request: CreateReportRevision) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/revision/create', {
+    method: 'POST', body: JSON.stringify(request),
+  });
+
+export const saveInitialReportRevision = (projectId: string, request: InitialReportRevisionInput) =>
+  requestJson<ReportAuthoringState>(base(projectId) + '/live/revision/initial', {
     method: 'POST', body: JSON.stringify(request),
   });
 
