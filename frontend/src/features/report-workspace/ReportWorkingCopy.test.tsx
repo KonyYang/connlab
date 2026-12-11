@@ -37,6 +37,7 @@ vi.mock('../../api/reportAuthoring', async () => ({
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
   openReportOutput: vi.fn(), checkCustomerReviewCopy: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
   getReportEquipmentSeed: vi.fn(), inspectReportEquipmentIds: vi.fn(),
+  previewReportRevision: vi.fn(), createReportRevision: vi.fn(),
 }));
 
 const live:authoring.LiveReport = {status:'current',message:'',file_name:'Reviewed Working.docx',protected:false,versions:[],legacy_purpose:''};
@@ -1740,4 +1741,57 @@ it('ignores a late picker response after leaving the report and prevents duplica
   finish(pickedReport(retained,false));
   await pending;
   expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+});
+
+
+it('previews and creates a separate Chapter 8 revision from the current internal report', async () => {
+  const firstName = 'DL-001 Connector Qualification Report_Rev_A.docx';
+  const nextName = 'DL-001 Connector Qualification Report_Rev_B.docx';
+  const state = {...retained, live:{...live,file_name:firstName}};
+  const after = {...state,revision:5,live:{...state.live,file_name:nextName,versions:[
+    {output_id:'W1',file_name:firstName,created_at:'2025-08-31',reason:'Existing project report',sha256:'a'.repeat(64),can_restore:false},
+  ]}, outputs:[...state.outputs,{...state.outputs[0],output_id:'W2',file_name:nextName}]};
+  vi.mocked(authoring.getReportAuthoring).mockResolvedValue(state);
+  vi.mocked(getReportChapters).mockImplementation(async (_project, output_id, revision) => ({
+    output_id, revision, chapters:[{id:'revision-record',number:8,title:'8. REVISION RECORD',blocks:[]}],
+  }));
+  vi.mocked(authoring.previewReportRevision).mockResolvedValue({
+    preview_sha256:'reviewed',current_level:'A',next_level:'B',source_file_name:firstName,target_file_name:nextName,
+    customer_file_name:'DL-001-CR Connector Qualification Report_Rev_B.docx',dates_tested:'25/Jun/2025-25/Aug/2025',
+  });
+  vi.mocked(authoring.createReportRevision).mockRejectedValueOnce(new Error('A file with the new revision name already exists.'))
+    .mockResolvedValueOnce(after);
+
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  const open = await screen.findByRole('button',{name:'Create revision…'});
+  fireEvent.click(open);
+  let dialog = within(await screen.findByRole('dialog',{name:'Create report revision'}));
+  expect(await dialog.findByText(nextName)).toBeTruthy();
+  expect(dialog.getByText('DL-001-CR Connector Qualification Report_Rev_B.docx')).toBeTruthy();
+  expect(vi.mocked(authoring.previewReportRevision)).toHaveBeenCalledWith('P1',{expected_revision:4,output_id:'W1'});
+  fireEvent.click(dialog.getByRole('button',{name:'Cancel'}));
+  expect(vi.mocked(authoring.createReportRevision)).not.toHaveBeenCalled();
+
+  fireEvent.click(open);
+  dialog = within(await screen.findByRole('dialog',{name:'Create report revision'}));
+  expect(await dialog.findByDisplayValue('25/Jun/2025-25/Aug/2025')).toBeTruthy();
+  expect(dialog.getByRole('button',{name:'Create Rev. B'})).toHaveProperty('disabled',true);
+  fireEvent.change(dialog.getByLabelText('Revision date'),{target:{value:'2025-12-18'}});
+  fireEvent.change(dialog.getByLabelText('Description'),{target:{value:'Add the Dust test item and result of Group F'}});
+  fireEvent.click(dialog.getByRole('button',{name:'Create Rev. B'}));
+  expect((await dialog.findByRole('alert')).textContent).toBe('A file with the new revision name already exists.');
+  expect(dialog.getByLabelText('Description')).toHaveProperty('value','Add the Dust test item and result of Group F');
+  fireEvent.click(dialog.getByRole('button',{name:'Create Rev. B'}));
+  await waitFor(() => expect(screen.queryByRole('dialog',{name:'Create report revision'})).toBeNull());
+  expect(vi.mocked(authoring.createReportRevision)).toHaveBeenLastCalledWith('P1',{
+    expected_revision:4,output_id:'W1',preview_sha256:'reviewed',affected_pages:'All',
+    revision_date:'2025-12-18',description:'Add the Dust test item and result of Group F',
+  });
+  expect(await screen.findByText(nextName)).toBeTruthy();
+  expect((screen.getByLabelText('Report section') as HTMLSelectElement).value).toBe('revision-record');
+  await openReportTool('Version history');
+  const history = within(await screen.findByRole('dialog',{name:'Version history'}));
+  expect(history.getByText(firstName)).toBeTruthy();
+  expect(history.getByRole('button',{name:'View in Word'})).toBeTruthy();
+  expect(history.queryByRole('button',{name:'Restore…'})).toBeNull();
 });

@@ -26,6 +26,7 @@ import { ReportGroupSteps } from "./ReportGroupSteps";
 import type { ReportIssueSection } from "./ReportIssueActions";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
 import { StepForceImport } from "./StepForceImport";
+import { ReportRevisionRecord } from "./ReportRevisionRecord";
 import type { StepLink } from "./StepReportEvidence";
 import "./reportContentEditor.css";
 
@@ -301,6 +302,12 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     return true;
   }
   function chapterContent(item: ReportChapter) {
+    if (item.number === 8 && state.live?.file_name && !preparing) {
+      return <ReportRevisionRecord key={output.output_id + ':' + state.revision} {...props} chapter={item}
+        disabled={disabled || interruptedSave || dirty || !!stale || !!toolEdited
+          || state.live.status !== 'current' || !!state.live.protected || !!state.live.busy
+          || chapters.filter(candidate => candidate.number === 8).length !== 1} />;
+    }
     if (item.number === 7) return <ReportEquipmentEditor key={item.id} {...props} chapter={item}
       readOnly={chapters.filter(candidate=>candidate.number===7).length!==1}
       disabled={disabled || interruptedSave || !!stale} onDirtyChange={updateDirty} />;

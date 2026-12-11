@@ -1,6 +1,10 @@
 """Project-specific report evidence, not a second test authority or release workflow."""
 from dataclasses import dataclass
 from pathlib import Path
+import re
+
+
+_FILE_REVISION = re.compile(r'(?<=_Rev_)[A-Z]+(?=\.docx\Z)', re.IGNORECASE | re.ASCII)
 
 
 SOURCE_ROLES = frozenset({"original", "layout_reference", "specification", "temperature", "cr", "mechanical", "photo", "evidence", "tools_result_package"})
@@ -68,6 +72,18 @@ def customer_report_file_name(internal_report_name: str) -> str:
     if not first.casefold().endswith("-cr"):
         first = f"{first}-CR"
     return f"{first}{separator}{remainder}{source.suffix}"
+
+
+def report_file_revision(file_name: str) -> str | None:
+    marker = _FILE_REVISION.search(file_name)
+    return marker.group().upper() if marker else None
+
+
+def report_file_at_revision(file_name: str, level: str) -> str:
+    revised, count = _FILE_REVISION.subn(level, file_name)
+    if count != 1:
+        raise ValueError('Use a project report with a filename ending in _Rev_A.docx or its current revision.')
+    return revised
 
 
 def validate_mapping(mapping: ReportMapping) -> None:
