@@ -1241,7 +1241,7 @@
   "tasks": {
     "TASK_REPORT_REVISION_RECORD_20261211": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-revision-20261211\\connlab",
       "branch": "codex/report-revision-20261211",
       "resources": [],
@@ -1276,83 +1276,17 @@
         ],
         "activation_head": "419fd86daa6df09a2b789296bfd42c7cdb82cfc7",
         "started_at": "2026-12-11T00:07:47.320216Z",
-        "updated_at": "2026-12-11T02:57:50.243656Z",
+        "updated_at": "2026-12-11T05:10:43.463167Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
           "stage": "revision",
           "status": "running",
-          "summary": "2026-12-11 User requested inline Chapter 8 revision editing, with a writable version, change description, release date, and automatic defaults.",
+          "summary": "2026-12-11: User confirmed editable unpublished first A record, default Original Release and first-page report date, and immutable issued history. Verify only on isolation.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
-          "subject": "b6a570c8286883edcbd6f10f8ecf4813cc1b2193",
-          "summary": "Edit the level, date and description in the new inline Chapter 8 row. Preserve append-only report revision output and same-version customer lineage.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_live_report.py",
-            "backend/application/report_authoring/revision.py",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/reportRevisionRecord.css",
-            "tests/integration/test_report_revision.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "detail": "61 passed on exact reviewed b6a570c8.",
-              "check": "Python affected QA"
-            },
-            {
-              "status": "passed",
-              "detail": "273 passed in 27 report-workspace suites. Sequential TypeScript and Vite build passed, 312 modules.",
-              "check": "Frontend affected QA"
-            },
-            {
-              "status": "passed",
-              "detail": "Standard internal-layout fixture showed exactly three inline fields, default suggested B and today, and focus on the description. Cancel preserved A, and explicit old A was rejected with input retained. Saving manually edited b and 2025-12-18 created separate internal B. Actual native Word conversion made the matching Report_Customer_Rev_B output. Names, first-page and continuation headers, report dates, append-only A/B rows, retained dates tested, and unchanged A and original sample SHA-256 hashes were verified.",
-              "check": "077 isolated browser and native Word"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "detail": "Independent planner addressed the inline workflow and preserved revision derivation and no-overwrite requirements.",
-              "status": "passed"
-            },
-            "developer": {
-              "detail": "Implemented editable inline revision defaults, validated optional newer levels, and preserved linked document output.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "detail": "Independent review passed on the exact subject.",
-              "status": "passed"
-            },
-            "qa": {
-              "detail": "Exact-subject Python, frontend, build and isolated 077 browser/native Word QA passed.",
-              "status": "passed"
-            },
-            "integrator": {
-              "detail": "Independent clean-topic and clean-primary preflight. Exact 10 paths in registered scope, merge base 64d3f276, only board change on primary, diff --check clean.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b6a570c8286883edcbd6f10f8ecf4813cc1b2193",
-            "primary_before": "8e04655a5324aba54b7eb965876df4635a85d4ea",
-            "integrated_head": "fbb841809d69abfcb71c248132bf564170b7a774",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
