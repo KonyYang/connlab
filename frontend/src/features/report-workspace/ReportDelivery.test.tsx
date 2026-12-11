@@ -65,7 +65,7 @@ it('opens Interim Word layout links before the customer check passes', async () 
     operation:null, customer_output_id:'customer', preview_sha256:'c'.repeat(64)};
   const previewFile = {role:'internal', file_name:'Internal_Interim_1.docx',
     preview_download_url:'/api/interim/internal', replaces_existing:false, archive_required:false};
-  vi.mocked(api.getReportDelivery).mockResolvedValue(preview);
+  vi.mocked(api.getReportDelivery).mockClear().mockResolvedValue(preview);
   vi.mocked(api.previewInterimDelivery).mockResolvedValue({...preview,
     workspace:{notice:'Interim layout', files:[previewFile]}});
   bindRuntime({schema_version:1, environment:'development', instance_id:'qa', default_output_paths:{}});
@@ -79,10 +79,26 @@ it('opens Interim Word layout links before the customer check passes', async () 
     fireEvent.click(screen.getByLabelText('Group 6a'));
     expect((await screen.findByRole('link',{name:'Internal_Interim_1.docx'})).getAttribute('href')).toContain('/api/interim/internal');
     expect(screen.getByText(/Layout preview only/)).toBeTruthy();
+    expect(api.getReportDelivery).not.toHaveBeenCalled();
     expect(screen.queryByRole('button',{name:'Complete delivery'})).toBeNull();
   } finally {
     invalidateRuntimeBinding();
   }
+});
+
+it('keeps delivery unavailable while revisiting the customer disclosure checks', async () => {
+  vi.mocked(api.getReportDelivery).mockResolvedValue({can_save:true, issues:[], operation:null,
+    customer_output_id:'customer', preview_sha256:'c'.repeat(64)});
+  render(<ReportCustomerCopy projectId="P1" onChanged={vi.fn()} disabled={false} state={{
+    ...state, customer_outputs:state.customer_outputs!.map(copy => ({...copy, status:'package_checked',
+      audit:{passed:true, issues:[], sensitive_terms:[], forbidden_project_ids:[], reviewed_parts:{},
+        disclosure_scope_confirmed:true}})),
+  }}/>);
+  await screen.findByRole('button',{name:'Complete delivery'});
+  fireEvent.click(screen.getByRole('button',{name:'Review disclosure checks again'}));
+  expect(screen.queryByRole('button',{name:'Complete delivery'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Discard review edits'}));
+  expect(await screen.findByRole('button',{name:'Complete delivery'})).toBeTruthy();
 });
 
 it('does not present an earlier completed pair as the currently selected version', async () => {

@@ -47,7 +47,8 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     const token = ++sequence.current;
     setEditingReasons(false); setPreview(null); setError(''); setConfirming(false); setContentChecked(false); setNotes(''); setBusy(false);
     const internal = state.outputs.at(-1);
-    if (state.project_id === projectId && (!state.delivery || state.delivery.status === 'completed') && (!scope || scope.steps.length)) {
+    if ((canConfirmDelivery || scope || consistencyOnly) && state.project_id === projectId
+        && (!state.delivery || state.delivery.status === 'completed') && (!scope || scope.steps.length)) {
       const customerId = state.customer_outputs?.filter(item => item.parent_output_id === internal?.output_id).at(-1)?.output_id;
       const identity = internal?.artifact && { expected_revision: state.revision,
         output_id: internal.output_id, output_sha256: internal.artifact.sha256 };
@@ -63,7 +64,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       });
     }
     return () => { sequence.current++; };
-  }, [projectId, state.revision, refresh, scope, consistencyOnly]);
+  }, [projectId, state.revision, refresh, scope, consistencyOnly, canConfirmDelivery]);
   async function run(work: () => Promise<ReportAuthoringState>, preserveReview = false) {
     if (disabled || busy || state.project_id !== projectId) return;
     const release = beginOperation ? beginOperation() : () => undefined; if (!release) return;
@@ -148,7 +149,8 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     </>}
     {preview?.outside_pending?.length ? <details><summary>{preview.outside_pending.length} outstanding steps outside this scope</summary><ul>{preview.outside_pending.map(step =>
       <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul></details> : null}
-    {!preview && !error && (!scope || scope.steps.length > 0) && <p role="status">Checking the current report pair…</p>}
+    {!preview && !error && (canConfirmDelivery || !!scope) && (!scope || scope.steps.length > 0) &&
+      <p role="status">Checking the current report pair…</p>}
     {preview?.issues.length ? <ul aria-label="Required before delivery">{preview.issues.map((issue, index) =>
       <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : ready && <p role="status">Delivery checks passed for the selected pair.</p>}
     {consistency}
