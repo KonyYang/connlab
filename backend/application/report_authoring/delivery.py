@@ -11,6 +11,7 @@ from lxml.etree import XMLSyntaxError
 
 from .delivery_scope import resolve_delivery_scope, step_key
 from .chapters import conclusion_status
+from .interim_output import prepare_interim_preview, retained_interim_preview
 from . import consistency
 from backend.infrastructure.office.customer_content_review import is_internal_report
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
@@ -170,7 +171,7 @@ class ReportDelivery:
         return self.preview(project_id, {'expected_revision': state.revision, 'output_id': output['output_id'],
             'output_sha256': output['artifact']['sha256'], 'customer_output_id': customer['output_id'] if customer else None})
 
-    def preview(self, project_id, request):
+    def preview(self, project_id, request, *, prepare_interim=True):
         service = self.authoring
         state, context = service._editable(project_id, request['expected_revision'])
         if (state.live or {}).get('preparing'):
@@ -214,9 +215,10 @@ class ReportDelivery:
                 or {step_key(step) for step in conclusion['scope']} != {step_key(step) for step in scope['steps']}):
             issue('conclusion_scope_changed', 'Review Chapter 2 against the evidence and steps selected for this delivery.')
         revision_id = request.get('_revision_id')
+        saved_scopes = []
         if revision_id is None:
             prior = self.receipts.records(project_id) if self.receipts else []
-            saved_scopes = [record['context'] for record in prior]
+            saved_scopes = [self._public_receipt(record) for record in prior]
             saved_scopes.extend(service.repository.completed_deliveries(project_id))
             revisions = [int(entry['revision_id'][1:]) for entry in saved_scopes
                 if (entry.get('scope') or {}).get('scope_id') == scope['scope_id'] and entry.get('revision_id')]
@@ -294,7 +296,12 @@ class ReportDelivery:
                 if live is not None and not live.get('relative_path'):
                     issue('report_unbound', 'Connect the current project report before delivery.')
                 elif selection:
-                    workspace = self.workspace.interim_snapshot(project_id, scope['scope_id'], revision_id)
+                    source_names = None if request.get('_revision_id') else {
+                        'internal': output['artifact']['file_name'],
+                        'customer': customer['artifact']['file_name'] if customer else '',
+                    }
+                    workspace = self.workspace.interim_snapshot(project_id, scope['scope_id'], revision_id,
+                                                               source_names=source_names, prior=saved_scopes)
                 elif live:
                     workspace = self.workspace.live_snapshot(project_id, live['relative_path'])
                     for item, version in zip(workspace['items'], (output, customer)):
@@ -332,14 +339,38 @@ class ReportDelivery:
                     self.receipts.item(project_id, prior['operation_id'], item['role']).verify_saved(self.files)
             except (LookupError, ValueError, OSError, RuntimeError):
                 operation_matches = False
+        interim_preview = None
+        if (prepare_interim and selection and workspace and customer and not active and not pending_projection
+                and all(item['code'] == 'scope_review_required' for item in issues)):
+            try:
+                interim_preview = prepare_interim_preview(service, state, output, customer, workspace,
+                                                          scope['scope_id'], preview_hash, saved_scopes)
+            except (ValueError, OSError, RuntimeError, BadZipFile, XMLSyntaxError) as exc:
+                logger.warning('Could not prepare the Interim preview for project %s', project_id, exc_info=True)
+                issue('interim_preview_unavailable', f'Could not prepare the marked Interim reports. {exc}')
+            else:
+                preview_hash = interim_preview
         can_save = not issues and not active and not pending_projection
+        public_workspace = self._public_workspace(workspace, show_destinations=can_save)
+        if interim_preview:
+            preview_path = (f"/api/projects/{quote(project_id, safe='')}/report-workspace/authoring"
+                            f"/live/interim-preview/{interim_preview}")
+            for item in public_workspace['files']:
+                item['preview_download_url'] = f"{preview_path}/{item['role']}?expected_revision={state.revision}"
         return {'can_save': can_save, 'issues': issues, 'consistency': comparison, 'output_id': output['output_id'],
             'output_sha256': output['artifact']['sha256'], 'customer_output_id': selected,
             'preview_sha256': preview_hash, 'review_sha256': review['review_sha256'],
-            'context_sha256': context_hash, 'workspace': self._public_workspace(workspace, show_destinations=can_save),
+            'context_sha256': context_hash, 'workspace': public_workspace,
             'operation': operation, 'operation_matches_current': operation_matches,
             'scope': scope, 'revision_id': revision_id, 'outside_pending': outside,
             'expected_revision': state.revision, '_workspace': workspace}
+
+    def interim_preview_file(self, project_id, expected_revision, role, preview_sha256):
+        service = self.authoring
+        service._editable(project_id, expected_revision)
+        artifacts = retained_interim_preview(service.assets, project_id, expected_revision, preview_sha256)
+        artifact = artifacts[role]
+        return artifact.file_name, service.assets.read(project_id, artifact)
 
     @staticmethod
     def public_projection(projection):
@@ -353,7 +384,9 @@ class ReportDelivery:
             **({'destination': item['target']} if show_destinations else {}),
             'replaces_existing': bool(item['current']) and not snapshot.get('live', False),
             'archive_required': bool(item['current']) and not snapshot.get('live', False)}
-            for item in snapshot['items']], 'notice': ('Records the reviewed files without changing them. Submit for approval separately.'
+            for item in snapshot['items']], 'notice': ('Saves a separate marked Interim pair for the reviewed scope.'
+                if snapshot.get('interim_folder') else
+                'Records the reviewed files without changing them. Submit for approval separately.'
                 if snapshot.get('live') else 'Existing reports are retained in History/Report. This is not formal release.')}
 
     @staticmethod
@@ -365,6 +398,8 @@ class ReportDelivery:
             'customer_sha256': next((item['sha256'] for item in record['items'] if item['role'] == 'customer'), None),
             'basis_sha256': record['context'].get('context_sha256'), 'scope': record['context'].get('scope'),
             'revision_id': record['context'].get('revision_id'), 'saved_at': record['context'].get('confirmed_at'),
+            **({'interim_number': record['context']['workspace']['interim_number']}
+               if record['context'].get('workspace', {}).get('interim_number') else {}),
             'items': [{'role': item['role'], 'file_name': Path(item['target']).name, 'sha256': item['sha256'], 'status': item['status']} for item in record['items']]}
 
     def _history_entries(self, project_id):
@@ -509,7 +544,8 @@ class ReportDelivery:
                 if not stored or stored['operation_id'] != operation_id:
                     raise ReportAuthoringConflict('The approved report save intent is unavailable.')
                 approved = stored['context']
-                check = self.preview(project_id, {**approved['request'], 'expected_revision': state.revision})
+                check = self.preview(project_id, {**approved['request'], 'expected_revision': state.revision},
+                                     prepare_interim=False)
                 if check['issues'] or check['context_sha256'] != approved['context_sha256']:
                     raise ReportAuthoringConflict('Report checks changed before the save began. Retain the pending intent for recovery review.')
                 self.workspace.revalidate(project_id, approved['workspace'])
@@ -525,25 +561,34 @@ class ReportDelivery:
                 raise ReportAuthoringConflict('The original save intent cannot be proven. Retain files for review.')
             approved = record['context']
             identity = {**approved['request'], 'expected_revision': state.revision}
-            current = self.preview(project_id, identity)
+            current = self.preview(project_id, identity, prepare_interim=False)
             if current['issues'] or current['context_sha256'] != approved['context_sha256']:
                 raise ReportAuthoringConflict('Report evidence changed during an unfinished save. Retain saved files and review recovery.')
             self.workspace.revalidate(project_id, approved['workspace'])
         else:
-            current = self.preview(project_id, request)
-            if request['preview_sha256'] != current['preview_sha256'] or not current['can_save']:
+            current = self.preview(project_id, request, prepare_interim=False)
+            selection = request.get('delivery_scope')
+            if (not current['can_save']
+                    or (not selection and request['preview_sha256'] != current['preview_sha256'])):
                 raise ReportAuthoringConflict('The reports or delivery checks changed. Review the latest delivery details.')
             state, _ = service._editable(project_id, request['expected_revision'])
             if getattr(state, 'live', None) is not None:
                 service.live.require_write(state)
             operation_id = uuid4().hex
             customer = next(item for item in state.customer_outputs if item['output_id'] == request['customer_output_id'])
-            outputs = {'internal': state.outputs[-1], 'customer': customer}
-            items = [{**item, 'source': str(service.assets.path(project_id, ReportSource(**outputs[item['role']]['artifact']))),
-                'sha256': outputs[item['role']]['artifact']['sha256']} for item in current['_workspace']['items']]
+            artifacts = (retained_interim_preview(service.assets, project_id, state.revision, request['preview_sha256'],
+                                                   basis_sha256=current['preview_sha256']) if selection else
+                         {'internal': ReportSource(**state.outputs[-1]['artifact']),
+                          'customer': ReportSource(**customer['artifact'])})
+            items = []
+            for target in current['_workspace']['items']:
+                artifact = artifacts[target['role']]
+                if selection and artifact.file_name != Path(target['target']).name:
+                    raise ReportAuthoringConflict('The Interim report destination changed. Review the latest delivery details.')
+                items.append({**target, 'source': str(service.assets.path(project_id, artifact)), 'sha256': artifact.sha256})
             approved = {'request': {key: request[key] for key in ('output_id', 'output_sha256', 'customer_output_id')},
                 'context_sha256': current['context_sha256'], 'workspace': current['_workspace'],
-                'confirmed_by': request['confirmed_by'], 'preview_sha256': current['preview_sha256']}
+                'confirmed_by': request['confirmed_by'], 'preview_sha256': request['preview_sha256']}
             approved.update(scope=current['scope'], revision_id=current['revision_id'], confirmed_at=service._now())
             if current['consistency']['items']:
                 approved['consistency'] = current['consistency']
@@ -565,7 +610,8 @@ class ReportDelivery:
             def validate():
                 self.workspace.revalidate(project_id, approved['workspace'])
                 now, _ = service.state(project_id)
-                check = self.preview(project_id, {**approved['request'], 'expected_revision': now.revision})
+                check = self.preview(project_id, {**approved['request'], 'expected_revision': now.revision},
+                                     prepare_interim=False)
                 if check['issues'] or check['context_sha256'] != approved['context_sha256']:
                     raise ReportAuthoringConflict('Report evidence changed while saving. Resume only after recovery review.')
             def persist(result):

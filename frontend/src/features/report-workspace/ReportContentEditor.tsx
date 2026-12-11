@@ -183,7 +183,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const [prepareError, setPrepareError] = useState('');
   const equipmentChapter = chapter?.number === 7;
-  const revisionChapter = chapter?.number === 8 && !!state.live?.file_name && !preparing;
+  const revisionChapter = chapter?.number === 8 && !!state.live?.file_name;
   const equipmentPending = hasImportedEquipmentToUpdate(state);
   const headerPending = !!header?.header?.pending;
   const canSaveChapter = (dirty && !equipmentChapter) || (chapter?.number === 0 && headerPending);
@@ -305,10 +305,11 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     return true;
   }
   function chapterContent(item: ReportChapter) {
-    if (item.number === 8 && state.live?.file_name && !preparing) {
-      return <ReportRevisionRecord key={output.output_id + ':' + state.revision} {...props} chapter={item} onEditingChange={onRevisionEditingChange}
+    if (item.number === 8 && state.live?.file_name) {
+      return <ReportRevisionRecord key={output.output_id + ':' + state.revision} {...props} chapter={item}
+        canAddRevision={!preparing} onEditingChange={onRevisionEditingChange}
         disabled={disabled || interruptedSave || dirty || !!stale || !!toolEdited
-          || state.live.status !== 'current' || !!state.live.protected || !!state.live.busy
+          || (!preparing && state.live.status !== 'current') || !!state.live.protected || !!state.live.busy
           || chapters.filter(candidate => candidate.number === 8).length !== 1} />;
     }
     if (item.number === 7) return <ReportEquipmentEditor key={item.id} {...props} chapter={item}

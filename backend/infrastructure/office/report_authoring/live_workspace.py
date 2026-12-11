@@ -5,7 +5,7 @@ import re
 from zipfile import is_zipfile
 
 from backend.application.report_authoring.report_candidates import _eligible
-from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.domain.report_authoring import ReportAuthoringConflict, interim_file_number, is_draft_report_file
 from backend.infrastructure.files.report_delivery_receipt import safe_path
 from backend.infrastructure.files.report_submission_materials import is_lab_report, is_technical
 from backend.infrastructure.files.report_publication_gateway import _is_internal_report_name
@@ -44,11 +44,14 @@ class Location:
         return None
 
     def candidates(self, read, inspect):
-        found, uncertain = [], []
+        found, uncertain, prior_drafts = [], [], []
         for path in self.folder.iterdir():
-            if not _eligible(path.name):
+            if interim_file_number(path.name) is not None or not _eligible(path.name):
                 continue
             named = _is_internal_report_name(path.stem, self.number.casefold())
+            if named and is_draft_report_file(path.name):
+                prior_drafts.append(path.name)
+                continue
             try:
                 data = read(self.path(path.name))
                 number = inspect(path.name, data, 'original', self.number)
@@ -69,7 +72,7 @@ class Location:
                     uncertain.append(path.name)
                 else:
                     found.append((path, data))
-        return found, uncertain
+        return found, uncertain if found else [*uncertain, *prior_drafts]
 
 
 def resolve(workspace, project_id):

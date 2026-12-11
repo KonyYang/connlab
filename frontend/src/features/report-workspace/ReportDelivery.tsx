@@ -3,6 +3,7 @@ import { ConsistencyReview, type ChapterLinks } from './ConsistencyReview';
 import { getReportDelivery, reviewReportConsistency, confirmReportRetainedContent, saveReviewedReports, resumeReviewedReportSave,
   type ReportDeliveryPreview, type InterimDeliveryScope, previewInterimDelivery, previewReportConsistency } from '../../api/reportAuthoringDelivery';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
+import { boundResourceUrl } from '../../api/runtime';
 import { DeliveryScope } from './DeliveryScope';
 import { ReportVisualPreview } from './ReportVisualPreview';
 import { ReportIssueActions, type ReportIssueSection } from './ReportIssueActions';
@@ -97,6 +98,9 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   if (!internal?.artifact) return null;
   const identity = { expected_revision: state.revision, output_id: internal.output_id, output_sha256: internal.artifact.sha256 };
   const review = preview?.consistency;
+  const interimFiles = preview?.workspace?.files.flatMap(file =>
+    'preview_download_url' in file && typeof file.preview_download_url === 'string'
+      ? [{...file, downloadUrl: file.preview_download_url}] : []) ?? [];
   const consistency = <>
     {review && <ConsistencyReview key={review.sha256} review={review} chapterLinks={chapterLinks}
       disabled={disabled || busy} onEditing={setEditingReasons}
@@ -134,6 +138,10 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   return <section className="report-delivery" aria-label="Prepare delivery">
     <h3>{ready ? 'Complete delivery' : 'Delivery checks'}</h3>
     {picker}
+    {interimFiles.length > 0 && <ul aria-label="Interim Word previews">{interimFiles.map(file =>
+      <li key={file.role}><a href={(import.meta.env.VITE_API_BASE_URL ?? '') + boundResourceUrl(file.downloadUrl)} download>
+        {file.file_name}
+      </a></li>)}</ul>}
     {preview?.outside_pending?.length ? <details><summary>{preview.outside_pending.length} outstanding steps outside this scope</summary><ul>{preview.outside_pending.map(step =>
       <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul></details> : null}
     {!preview && !error && (!scope || scope.steps.length > 0) && <p role="status">Checking the current report pair…</p>}

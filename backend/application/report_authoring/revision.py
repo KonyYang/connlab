@@ -9,14 +9,17 @@ from .delivery import digest
 from .first_report import preparing
 from .live import bound, latest
 from backend.application.current_report_update_service import CurrentReportFileConflictError
-from backend.domain.report_authoring import ReportAuthoringConflict, report_file_at_revision, report_file_revision
+from backend.domain.report_authoring import (
+    ReportAuthoringConflict, ReportSource, report_draft_file_name, report_file_at_revision, report_file_revision,
+)
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.revision import WordReportRevision, is_revision_history_table
 from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
 
 
 _MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
-_DRAFT_DESCRIPTIONS = {'initial draft', 'initial draft - not released'}
+_DRAFT_PLACEHOLDERS = {'initial draft', 'initial draft - not released'}
+_DRAFT_DESCRIPTIONS = _DRAFT_PLACEHOLDERS | {'draft', 'temporary version', '临时版', '临时版本', '草稿', '草稿版'}
 
 
 def _display_date(issue_date):
@@ -54,14 +57,17 @@ def _first_page_values(chapters, field):
 
 
 def _initial_target(service, state, output, chapters):
-    if (not service.live or not bound(state) or preparing(state)
-            or report_file_revision(state.live['relative_path']) != 'A'
-            or state.live['relative_path'] != output['artifact']['file_name']):
+    if not service.live or not (bound(state) or preparing(state)):
+        return None
+    name = output['artifact']['file_name']
+    if report_file_revision(name) != 'A' or (bound(state) and state.live['relative_path'] != name):
         return None
     registered = state.live.get('dl_number')
     numbers = _first_page_values(chapters, 'report_number')
-    if not registered or len(numbers) != 1 or not re.fullmatch(
-            re.escape(registered) + r'(?:\s+Rev\.?\s*A)?', numbers[0], re.IGNORECASE | re.ASCII):
+    if not registered:
+        return None
+    if (numbers or bound(state)) and (len(numbers) != 1 or not re.fullmatch(
+            re.escape(registered) + r'(?:\s+Rev\.?\s*A)?', numbers[0], re.IGNORECASE | re.ASCII)):
         return None
     revision_chapters = [chapter for chapter in chapters if chapter['number'] == 8]
     if len(revision_chapters) != 1:
@@ -79,7 +85,8 @@ def _initial_target(service, state, output, chapters):
     level, _, description, release_date = (value.strip() for value in rows[1])
     if level.upper() not in ('', 'A'):
         return None
-    marked_draft = description.casefold() in _DRAFT_DESCRIPTIONS or not (description or release_date)
+    marked_draft = (preparing(state) or not (description or release_date)
+                    or ' '.join(description.casefold().split()) in _DRAFT_DESCRIPTIONS)
     if not marked_draft and not any(
             ancestor['operation'] == 'initial_report_revision'
             and ancestor.get('evidence', {}).get('initial_revision_row') == rows[1]
@@ -98,12 +105,12 @@ def initial_details(service, state, output, chapters):
         return None
     chapter, table = target
     _, _, description, release_date = (value.strip() for value in table['rows'][1])
+    if not description or (not release_date and ' '.join(description.casefold().split()) in _DRAFT_PLACEHOLDERS):
+        description = 'Original Release'
     if not release_date:
         header_dates = _first_page_values(chapters, 'report_date')
         if len(header_dates) == 1:
             release_date = header_dates[0]
-    if not description or description.casefold() in _DRAFT_DESCRIPTIONS:
-        description = 'Original Release'
     return chapter, {'table_id': table['id'], 'row_index': 1, 'description': description,
                      'release_date': _iso_report_date(release_date)}
 
@@ -137,6 +144,33 @@ def update_initial(service, project_id, request):
     return service._updated_copy(state, context, output, 'initial_report_revision', revision, generate,
                                  verify_unpublished, {'chapter': 8, 'initial_revision_row': row},
                                  before_commit=verify_unpublished)
+
+
+def download_draft(service, project_id, expected_revision, output_id):
+    from backend.infrastructure.office.report_authoring.report_watermark import WordReportWatermark
+
+    state, _ = service._editable(project_id, expected_revision)
+    if not (bound(state) or preparing(state)) or not state.outputs:
+        raise ReportAuthoringConflict('Connect or prepare the project report before exporting a Draft.')
+    current = state.outputs[-1]
+    customer = state.customer_outputs[-1] if state.customer_outputs else None
+    if (customer and customer['output_id'] == output_id
+            and customer['parent_output_id'] == current['output_id']):
+        service.delivery.current_customer_path(state, customer)
+        output = customer
+    else:
+        output = service._current_output(state, output_id)
+
+    artifact = ReportSource(**output['artifact'])
+    name = report_draft_file_name(artifact.file_name)
+    with TemporaryDirectory(prefix='connlab-report-draft-') as directory:
+        source, target = Path(directory) / 'source.docx', Path(directory) / 'draft.docx'
+        source.write_bytes(service.assets.read(project_id, artifact))
+        WordReportWatermark().apply(source, target, 'draft')
+        refreshed, _ = service._editable(project_id, expected_revision)
+        if output is customer:
+            service.delivery.current_customer_path(refreshed, customer)
+        return name, target.read_bytes()
 
 
 def _next_level(level):

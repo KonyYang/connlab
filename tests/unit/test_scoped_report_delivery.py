@@ -5,6 +5,7 @@ from io import BytesIO
 from docx import Document
 from types import SimpleNamespace
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
@@ -36,7 +37,7 @@ class ReviewedAuthoring:
             _ancestors=lambda state, report: [report])
         self.new_pair('group 6a')
 
-    def new_pair(self, wording):
+    def new_pair(self, wording, revision_row=('A', 'All', 'Initial draft - not released', '')):
         self.reviewed_scope = None
         outputs = {}
         for role in ['internal', 'customer', 'pdf']:
@@ -51,11 +52,19 @@ class ReviewedAuthoring:
                 for row, values in zip(table.rows, [('Step', 'Test', 'Result', 'Comment'), ('2', 'CR', '5 ohm', 'Pass')]):
                     for cell, value in zip(row.cells, values):
                         cell.text = value
+            doc.add_paragraph('8. REVISION RECORD')
+            history = doc.add_table(rows=2, cols=4)
+            for row, values in zip(history.rows, [('Revision Level', 'Affected Pages', 'Description', 'Revision Date'),
+                                                  revision_row]):
+                for cell, value in zip(row.cells, values):
+                    cell.text = value
             stream = BytesIO()
             doc.save(stream)
             content = stream.getvalue()
             digest = sha256(content).hexdigest()
-            source = ReportSource(digest[:32], role, digest + '.docx', digest, len(content), '')
+            prefix = 'DL-2026-05-001-CR' if role == 'customer' else 'DL-2026-05-001'
+            name = prefix + ' Connectors Test Report_Rev_A.docx'
+            source = ReportSource(digest[:32], role, name, digest, len(content), '')
             self.path('P1', source).write_bytes(content)
             outputs[role] = {'output_id': source.source_id, 'artifact': asdict(source), 'operation': 'test'}
         for role in ['internal', 'customer']:
@@ -90,7 +99,15 @@ class ReviewedAuthoring:
         return self.current
 
     def path(self, project_id, source):
-        return self.root / source.file_name
+        return self.root / (source.sha256 + Path(source.file_name).suffix.lower())
+
+    def retain(self, project_id, source, data):
+        try:
+            with self.path(project_id, source).open('xb') as stream:
+                stream.write(data)
+        except FileExistsError:
+            assert self.read(project_id, source) == data
+        return self.path(project_id, source)
 
     def read(self, project_id, source):
         data = self.path(project_id, source).read_bytes()
@@ -166,8 +183,27 @@ def test_two_interims_final_and_resume_keep_verified_pairs(tmp_path, monkeypatch
     req = request(authoring, selection(authoring))
     preview = service.preview('P1', req)
     assert preview['can_save'] and len(preview['outside_pending']) == 1
+    assert [item['file_name'] for item in preview['workspace']['files']] == [
+        'DL-2026-05-001 Connectors Test Report_Interim_1.docx',
+        'DL-2026-05-001-CR Connectors Test Report_Interim_1.docx',
+    ]
+    marked_preview = {}
+    for item in preview['workspace']['files']:
+        role = item['role']
+        assert item['preview_download_url'].startswith('/api/projects/P1/report-workspace/authoring/live/interim-preview/')
+        name, data = service.interim_preview_file('P1', req['expected_revision'], role, preview['preview_sha256'])
+        assert name == item['file_name']
+        marked_preview[role] = data
+        assert Document(BytesIO(data)).tables[-1].rows[1].cells[2].text == 'Original Release Interim'
+        with ZipFile(BytesIO(data)) as package:
+            assert any(b'Interim' in package.read(part) for part in package.namelist() if part.startswith('word/header'))
     assert not (local / 'Interim Reports').exists()
-    assert not service.preview('P1', {**req, 'delivery_scope': {**req['delivery_scope'], 'conclusions_checked': False}})['can_save']
+    unchecked = service.preview('P1', {**req, 'delivery_scope': {**req['delivery_scope'], 'conclusions_checked': False}})
+    assert not unchecked['can_save'] and unchecked['preview_sha256'] != preview['preview_sha256']
+    for role, data in marked_preview.items():
+        assert service.interim_preview_file('P1', req['expected_revision'], role, unchecked['preview_sha256'])[1] == data
+    with pytest.raises(ReportAuthoringConflict):
+        service.save('P1', {**req, 'preview_sha256': unchecked['preview_sha256']})
     req['preview_sha256'] = preview['preview_sha256']
     original_request = dict(req)
     publish = files.publish_regenerated_current
@@ -184,8 +220,15 @@ def test_two_interims_final_and_resume_keep_verified_pairs(tmp_path, monkeypatch
     with pytest.raises(ReportAuthoringConflict):
         service.save('P1', request(authoring, selection(authoring, 2)) | {'preview_sha256': req['preview_sha256']})
     monkeypatch.setattr(files, 'publish_regenerated_current', publish)
+    # Resume with a fresh service to prove the reviewed derived bytes live on disk.
+    service = ReportDelivery(authoring, workspace, ReportDeliveryReceipts(tmp_path / 'receipts'), files)
     service.save('P1', {'operation_id': operation_id})
     assert service.save('P1', req).delivery['operation_id'] == operation_id
+    for role, data in marked_preview.items():
+        assert service.history_file('P1', operation_id, role)[1] == data
+    for source in (authoring.current.outputs[-1], authoring.current.customer_outputs[-1]):
+        original = authoring.read('P1', ReportSource(**source['artifact']))
+        assert Document(BytesIO(original)).tables[-1].rows[1].cells[2].text == 'Initial draft - not released'
     for wording, scope in [('new group 6a', selection(authoring)), ('all groups final', None)]:
         authoring.new_pair(wording)
         if not scope:
@@ -222,6 +265,82 @@ def test_two_interims_final_and_resume_keep_verified_pairs(tmp_path, monkeypatch
     assert next(row for row in reopened.history('P1') if row['operation_id'] == operation_id)['status'] == 'needs_review'
     with pytest.raises(ReportAuthoringConflict):
         reopened.history_file('P1', operation_id, 'customer')
+
+
+def test_legacy_interim_recovers_original_receipt_and_project_numbers_span_scopes(tmp_path):
+    authoring = ReviewedAuthoring(tmp_path)
+    files = ReportPublicationGateway()
+    workspace, local = registered_workspace(tmp_path / 'project', files)
+    receipts = ReportDeliveryReceipts(tmp_path / 'receipts')
+    service = ReportDelivery(authoring, workspace, receipts, files)
+    req = request(authoring, selection(authoring))
+    check = service.preview('P1', req, prepare_interim=False)
+    scope, revision_id = check['scope'], check['revision_id']
+    old_snapshot = workspace.interim_snapshot('P1', scope['scope_id'], revision_id)
+    state = authoring.current
+    items = []
+    original_bytes = {}
+    for target, row in zip(old_snapshot['items'], (state.outputs[-1], state.customer_outputs[-1])):
+        source = ReportSource(**row['artifact'])
+        original_bytes[target['role']] = authoring.read('P1', source)
+        items.append({**target, 'source': str(authoring.path('P1', source)), 'sha256': source.sha256})
+    old_intent = {'request': {**req, '_revision_id': revision_id}, 'context_sha256': check['context_sha256'],
+                  'workspace': old_snapshot, 'confirmed_by': 'QA', 'preview_sha256': check['preview_sha256'],
+                  'scope': scope, 'revision_id': revision_id, 'confirmed_at': '2026-05-20'}
+    op = 'f' * 32
+    record = receipts.prepare('P1', op, old_intent, items)
+    pending = {**service._public_receipt(record), 'intent_sha256': record['intent_sha256'], 'approved_intent': record}
+    authoring.save_durable(replace(state, delivery=pending), state.revision)
+    receipts.begin('P1', op, old_intent, items)
+    reopened = ReportDelivery(authoring, workspace, ReportDeliveryReceipts(tmp_path / 'receipts'), files)
+    reopened.save('P1', {'operation_id': op})
+    for item in items:
+        role = item['role']
+        assert reopened.history_file('P1', op, role) == (Path(item['target']).name, original_bytes[role])
+
+    official = local / 'Report'
+    (official / 'DL-2026-05-001 Connector Report_Interim.docx').write_bytes(b'old unnumbered internal')
+    legacy = official / 'DL-2026-05-001-CR Connector Report_Interim.docx'
+    legacy.write_bytes(b'old unnumbered customer')
+    (official / 'DL-2026-05-001-CR Connector Report_Draft.docx').write_bytes(b'old draft')
+    current = workspace.live_snapshot('P1', authoring.current.outputs[-1]['artifact']['file_name'])
+    assert Path(current['items'][1]['target']).name == authoring.current.customer_outputs[-1]['artifact']['file_name']
+
+    authoring.new_pair('all groups final')
+    next_request = request(authoring, selection(authoring, 2))
+    before = reopened.preview('P1', next_request)
+    assert before['scope']['scope_id'] != scope['scope_id'] and before['revision_id'] == 'R0001'
+    assert all(item['file_name'].endswith('_Interim_3.docx') for item in before['workspace']['files'])
+    numbered = official / 'DL-2026-05-001-CR Connector Report_Interim_7.docx'
+    numbered.write_bytes(b'old numbered customer')
+    with pytest.raises(ReportAuthoringConflict):
+        reopened.save('P1', {**next_request, 'preview_sha256': before['preview_sha256']})
+    after = reopened.preview('P1', next_request)
+    assert all(item['file_name'].endswith('_Interim_8.docx') for item in after['workspace']['files'])
+    assert numbered.read_bytes() == b'old numbered customer'
+    assert legacy.read_bytes() == b'old unnumbered customer'
+
+
+def test_interim_preview_preserves_explicit_or_historically_issued_initial_wording(tmp_path):
+    authoring = ReviewedAuthoring(tmp_path)
+    files = ReportPublicationGateway()
+    workspace, _ = registered_workspace(tmp_path / 'project', files)
+    service = ReportDelivery(authoring, workspace, ReportDeliveryReceipts(tmp_path / 'receipts'), files)
+    manual = ('A', 'All', 'Initial draft - not released', '02/Dec/2026')
+    for row, evidence in ((manual, {'initial_revision_row': list(manual)}),
+                          (('A', 'All', 'Original Release', '18/Dec/2025'), {}),
+                          (('A', 'All', 'Approved starting configuration', ''), {})):
+        authoring.new_pair('group 6a', revision_row=row)
+        state = authoring.current
+        if evidence:
+            observed = {**state.outputs[-1], 'operation': 'initial_report_revision', 'evidence': evidence}
+            authoring.current = replace(state, outputs=(*state.outputs[:-1], observed))
+        req = request(authoring, selection(authoring))
+        preview = service.preview('P1', req)
+        assert preview['can_save'], preview['issues']
+        for role in ('internal', 'customer'):
+            _, content = service.interim_preview_file('P1', req['expected_revision'], role, preview['preview_sha256'])
+            assert tuple(cell.text for cell in Document(BytesIO(content)).tables[-1].rows[1].cells) == row
 
 
 def test_rejects_stale_ambiguous_and_unknown_scope(tmp_path):
@@ -293,8 +412,10 @@ def test_restored_project_without_local_receipts_lists_metadata_and_only_verifie
     assert record['status'] == 'completed'
     for item in record['items']:
         assert sha256(remote.history_file('P1', record['operation_id'], item['role'])[1]).hexdigest() == item['sha256']
-    assert remote.preview('P1', request(authoring, selection(authoring)))['revision_id'] == 'R0002'
-    missing = next((restored / 'Interim Reports').rglob('*Customer Report.docx'))
+    next_preview = remote.preview('P1', request(authoring, selection(authoring)))
+    assert next_preview['revision_id'] == 'R0002'
+    assert all(item['file_name'].endswith('_Interim_2.docx') for item in next_preview['workspace']['files'])
+    missing = next((restored / 'Interim Reports').rglob('*-CR *_Interim_1.docx'))
     missing.unlink()
     partial, = remote.history('P1')
     assert partial['status'] == 'needs_review'

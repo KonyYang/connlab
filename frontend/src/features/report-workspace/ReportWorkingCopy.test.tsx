@@ -37,7 +37,7 @@ vi.mock('../../api/reportAuthoring', async () => ({
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
   openReportOutput: vi.fn(), checkCustomerReviewCopy: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
   getReportEquipmentSeed: vi.fn(), inspectReportEquipmentIds: vi.fn(),
-  previewReportRevision: vi.fn(), createReportRevision: vi.fn(), saveInitialReportRevision: vi.fn(),
+  previewReportRevision: vi.fn(), createReportRevision: vi.fn(), saveInitialReportRevision: vi.fn(), downloadReportDraft: vi.fn(),
 }));
 
 const live:authoring.LiveReport = {status:'current',message:'',file_name:'Reviewed Working.docx',protected:false,versions:[],legacy_purpose:''};
@@ -1273,7 +1273,8 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   const menu=within(tools.closest('details')!);
   fireEvent.click(tools);
   expect(menu.getAllByRole('button').map(item=>item.textContent)).toEqual([
-    'Version history','Advanced import…',...(current?['Show in folder','Back up report','Export a copy']:[]),
+    'Version history','Advanced import…',...(current?['Show in folder','Back up report']:[]),
+    'Download Draft',...(current?['Export a copy']:[]),
     'Report progress',...(current?['Check chapter consistency']:[]),'Template information',
     'Sources and decisions','Batch updates','Document review',
   ]);
@@ -1860,4 +1861,29 @@ it('defaults and edits the unpublished first A record in place while keeping ver
   });
   expect(vi.mocked(authoring.createReportRevision)).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Report section')).toHaveProperty('value','revision-record');
+});
+
+
+it('downloads a named Draft from More tools using the current report without changing a revision', async () => {
+  purposeChapter('Draft content');
+  const fileName = 'DL-001 Connector Qualification Report_Rev_A_Draft.docx';
+  vi.mocked(authoring.downloadReportDraft).mockResolvedValue({blob: new Blob(['watermarked']), fileName});
+  const createUrl = vi.fn(() => 'blob:draft');
+  const revokeUrl = vi.fn();
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {createObjectURL:createUrl, revokeObjectURL:revokeUrl}));
+  const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    expect(this.download).toBe(fileName);
+  });
+  try {
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+    await screen.findByDisplayValue('Draft content');
+    await openReportTool('Download Draft');
+    await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+    expect(authoring.downloadReportDraft).toHaveBeenCalledWith('P1', {expected_revision:4,output_id:'W1'});
+    expect(authoring.saveInitialReportRevision).not.toHaveBeenCalled();
+    expect(authoring.createReportRevision).not.toHaveBeenCalled();
+  } finally {
+    download.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

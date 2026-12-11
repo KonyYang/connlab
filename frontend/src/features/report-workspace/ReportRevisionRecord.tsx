@@ -14,11 +14,12 @@ function localDate() {
   return [now.getFullYear(), month, day].join('-');
 }
 
-export function ReportRevisionRecord({ projectId, state, chapter, disabled, beginOperation, onChanged, onEditingChange }: {
+export function ReportRevisionRecord({ projectId, state, chapter, disabled, canAddRevision, beginOperation, onChanged, onEditingChange }: {
   projectId: string;
   state: ReportAuthoringState;
   chapter: ReportChapter & { initial_revision?: InitialReportRevision };
   disabled: boolean;
+  canAddRevision: boolean;
   beginOperation: () => (() => void) | null;
   onChanged: (state: ReportAuthoringState) => void;
   onEditingChange: (editing: boolean) => void;
@@ -173,8 +174,8 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, begi
         </> : <div className="report-revision-actions">
           {initial && <button ref={editInitialButton} type="button" className="ui-secondary-action" disabled={disabled || busy}
             onClick={editInitial}>Edit initial record</button>}
-          <button ref={addButton} type="button" className="ui-secondary-action" disabled={disabled || busy || !output?.artifact}
-            onClick={add}>Add revision</button>
+          {canAddRevision && <button ref={addButton} type="button" className="ui-secondary-action"
+            disabled={disabled || busy || !output?.artifact} onClick={add}>Add revision</button>}
         </div>}
       </form>}
   </section>;

@@ -2,7 +2,8 @@
 from datetime import date
 import logging
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException
+from urllib.parse import quote
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_report_authoring_service, get_session, get_settings
@@ -10,6 +11,7 @@ from backend.api.report_authoring_schemas import ProjectInformationPreview
 from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.application.current_report_update_service import CurrentReportFileConflictError
+from backend.infrastructure.office.office_protected_document_gateway import OfficeProtectedDocumentError
 
 router = APIRouter(prefix='/live')
 write = [Depends(require_project_folder_write_slot)]
@@ -63,10 +65,13 @@ class CreateReportRevision(RevisionSource):
     dates_tested: str | None = Field(default=None, max_length=500)
 
 
-class InitialReportRevision(BaseModel):
+class CurrentReportSelection(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     expected_revision: int = Field(ge=0)
     output_id: str = Field(min_length=1)
+
+
+class InitialReportRevision(CurrentReportSelection):
     description: str = Field(min_length=1, max_length=2000)
     revision_date: date
 
@@ -100,6 +105,37 @@ def update_initial_revision(project_id: str, request: InitialReportRevision, ser
     try:
         update_initial(service, project_id, request.model_dump())
         return _state(service, project_id)
+    except errors as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/revision/draft')
+def export_draft(project_id: str, request: CurrentReportSelection,
+                 service=Depends(get_report_authoring_service)):
+    from .routes_report_authoring import _error
+    from backend.application.report_authoring.revision import download_draft
+    try:
+        name, word = download_draft(service, project_id, request.expected_revision, request.output_id)
+        return _word_download(name, word)
+    except OfficeProtectedDocumentError as exc:
+        raise _error(ValueError(str(exc))) from exc
+    except errors as exc:
+        raise _error(exc) from exc
+
+
+def _word_download(name, word):
+    return Response(word, media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(name, safe='')}",
+                             'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store'})
+
+
+@router.get('/interim-preview/{preview_sha256}/{role}')
+def interim_preview_file(project_id: str, role: Literal['internal', 'customer'],
+                         preview_sha256: str = Path(pattern=r'^[a-f0-9]{64}$'),
+                         expected_revision: int = Query(ge=0), service=Depends(get_report_authoring_service)):
+    from .routes_report_authoring import _error
+    try:
+        return _word_download(*service.delivery.interim_preview_file(project_id, expected_revision, role, preview_sha256))
     except errors as exc:
         raise _error(exc) from exc
 
