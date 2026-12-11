@@ -205,6 +205,11 @@ def directory(service, project_id, output_id, revision):
                 if 'purpose_matrix_id' in evidence:
                     chapter['plan_changed'] = evidence['purpose_matrix_id'] != context['matrix_id']
                     break
+    from .revision import initial_details
+    initial = initial_details(service, state, output, chapters)
+    if initial:
+        chapter, details = initial
+        chapter['initial_revision'] = details
     return {'output_id': output_id, 'revision': revision, 'chapters': chapters}
 
 

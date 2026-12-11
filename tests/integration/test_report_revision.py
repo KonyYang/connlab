@@ -1,11 +1,16 @@
 """Create and bind a new formal Word revision without changing the previous report."""
+from dataclasses import replace
+
 from docx import Document
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.api import dependencies as deps
+from backend.application.public_folder_workflow_service import PublicFolderWorkflowState
 from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+from backend.infrastructure.storage.repositories.public_folder_workflow import PublicFolderWorkflowRepository
+from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
 from tests.integration.test_customer_download_content_api import WordBoundary
 
 from tests.integration.test_live_report import BASE, LIVE, lab, official_report, ok, sync
@@ -14,6 +19,17 @@ from tests.unit.report_authoring.test_word_headers import form
 
 @pytest.fixture
 def project_revision(lab):
+    return _project_revision(lab)
+
+
+@pytest.fixture
+def initial_release_draft(lab):
+    return _project_revision(lab, description='Initial draft - not released', revision_date='',
+                             report_date='01/Dec/2026')
+
+
+def _project_revision(lab, *, description='Original Release', revision_date='31/Aug/2025',
+                      report_date='31/Aug/2025'):
     path, _ = official_report(lab)
     doc = Document()
     section = doc.sections[0]
@@ -21,7 +37,7 @@ def project_revision(lab):
     section.footer.paragraphs[0].text = 'E-3707'
     section.header.paragraphs[0].text = 'Report No. DL-2026-05-001'
     table = form(section.first_page_header, 'DL-2026-05-001')
-    table.cell(1, 1).text = '31/Aug/2025'
+    table.cell(1, 1).text = report_date
     table.cell(1, 2).text = '25/Jun/2025-25/Aug/2025'
     doc.add_paragraph('1. PURPOSE')
     doc.add_paragraph('Retain the existing test content.')
@@ -29,7 +45,7 @@ def project_revision(lab):
     table = doc.add_table(rows=3, cols=4)
     for cell, val in zip(table.rows[0].cells, ('Revision\nLevel', 'Affected\nPages', 'Description', 'Revision\nDate')):
         cell.text = val
-    for cell, val in zip(table.rows[1].cells, ('A', 'All', 'Original Release', '31/Aug/2025')):
+    for cell, val in zip(table.rows[1].cells, ('A', 'All', description, revision_date)):
         cell.text = val
     doc.add_paragraph('Note: Each new revision replaces/supersedes all previous revisions.')
     doc.add_paragraph('*** End of Report ***')
@@ -240,3 +256,102 @@ def test_selected_revision_level_must_be_newer_and_match_the_reviewed_destinatio
         assert client.post(LIVE + '/revision/preview', json={**current, 'revision_level': invalid}).status_code == 422
     later = ok(client.post(LIVE + '/revision/preview', json={**current, 'revision_level': 'aa'}))
     assert later['next_level'] == 'AA'
+
+
+def _revision_chapter(client, state):
+    url = BASE + f"/outputs/{state['outputs'][-1]['output_id']}/chapters"
+    return next(chapter for chapter in ok(client.get(url, params={'expected_revision': state['revision']}))['chapters']
+                if chapter['number'] == 8)
+
+
+def test_unpublished_initial_record_uses_header_date_and_retains_explicit_edits(lab, initial_release_draft):
+    client = lab['client']
+    path, customer, state = initial_release_draft
+    before = path.read_bytes()
+    chapter = _revision_chapter(client, state)
+    view = chapter['initial_revision']
+    assert view == {'table_id': chapter['blocks'][0]['id'], 'row_index': 1,
+                    'description': 'Original Release', 'release_date': '2026-12-01'}
+
+    request = {**_selection(state), 'description': 'First release with checked results',
+               'revision_date': '2026-12-02'}
+    updated = ok(client.post(LIVE + '/revision/initial', json=request))
+    assert updated['live']['file_name'] == path.name
+    assert updated['outputs'][-1]['parent_output_id'] == state['outputs'][-1]['output_id']
+    assert client.get(state['outputs'][-1]['download_url']).content == before
+    assert customer.read_bytes() == b'previous customer file'
+    word = Document(path)
+    assert [cell.text for cell in word.tables[0].rows[1].cells] == [
+        'A', 'All', 'First release with checked results', '02/Dec/2026']
+    assert word.sections[0].first_page_header.tables[0].cell(1, 1).text == '01/Dec/2026'
+    assert word.sections[0].header.paragraphs[0].text == 'Report No. DL-2026-05-001'
+    assert word.paragraphs[-1].text == '*** End of Report ***'
+    assert _revision_chapter(client, updated)['initial_revision']['release_date'] == '2026-12-02'
+    assert _revision_chapter(client, updated)['initial_revision']['description'] == request['description']
+    same = ok(client.post(LIVE + '/revision/initial', json={**request, **_selection(updated)}))
+    assert same['revision'] == updated['revision']
+    corrected = ok(client.post(LIVE + '/revision/initial', json={**request, **_selection(updated),
+                                                                 'revision_date': '2026-12-03'}))
+    assert _revision_chapter(client, corrected)['initial_revision']['release_date'] == '2026-12-03'
+
+
+def test_imported_original_release_cannot_be_reopened_for_initial_row_edits(lab, project_revision):
+    client = lab['client']
+    path, _, state = project_revision
+    before = path.read_bytes()
+    assert 'initial_revision' not in _revision_chapter(client, state)
+    response = client.post(LIVE + '/revision/initial', json={
+        **_selection(state), 'description': 'Rewrite a historical release', 'revision_date': '2026-12-01',
+    })
+    assert response.status_code == 409
+    assert path.read_bytes() == before
+
+
+def test_initial_release_date_stays_empty_when_the_header_date_is_unavailable(lab):
+    path, _, state = _project_revision(lab, description='Initial draft', revision_date='', report_date='TBD')
+    before = path.read_bytes()
+    view = _revision_chapter(lab['client'], state)['initial_revision']
+    assert view['description'] == 'Original Release' and view['release_date'] == ''
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize('formally_issued', [False, True])
+def test_initial_row_distinguishes_historical_issuance_from_local_review(lab, initial_release_draft, formally_issued):
+    client = lab['client']
+    path, _, state = initial_release_draft
+    request = {**_selection(state), 'description': 'Original Release', 'revision_date': '2026-12-01'}
+    ok(client.post(LIVE + '/revision/initial', json=request))
+    with lab['factory']() as session:
+        repository = ReportAuthoringRepository(session)
+        previous = repository.get('P1')
+        recorded = repository.save_durable(replace(previous, delivery={
+            'status': 'completed', 'scope': {'kind': 'final'}, 'formal_release': formally_issued,
+        }), previous.revision)
+        repository.save_durable(replace(recorded, delivery=None), recorded.revision)
+
+    state = ok(client.get(BASE))
+    chapter = _revision_chapter(client, state)
+    assert ('initial_revision' in chapter) is not formally_issued
+    before = path.read_bytes()
+    result = client.post(LIVE + '/revision/initial', json={**request, **_selection(state),
+                                                         'description': 'Updated original release'})
+    if formally_issued:
+        assert result.status_code == 409 and path.read_bytes() == before
+    else:
+        assert _revision_chapter(client, ok(result))['initial_revision']['description'] == 'Updated original release'
+
+
+def test_initial_row_is_locked_by_recorded_public_submission(lab, initial_release_draft):
+    client = lab['client']
+    path, _, state = initial_release_draft
+    before = path.read_bytes()
+    with lab['factory']() as session:
+        PublicFolderWorkflowRepository(session).save_state(PublicFolderWorkflowState(
+            project_id='P1', submitted_at='2026-12-03T10:00:00+00:00'))
+        session.commit()
+
+    assert 'initial_revision' not in _revision_chapter(client, state)
+    result = client.post(LIVE + '/revision/initial', json={
+        **_selection(state), 'description': 'Rewrite submitted report', 'revision_date': '2026-12-02',
+    })
+    assert result.status_code == 409 and path.read_bytes() == before

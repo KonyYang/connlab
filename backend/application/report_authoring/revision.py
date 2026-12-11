@@ -1,16 +1,142 @@
 """Create a distinct, bound internal report revision from the exact current Word."""
 from dataclasses import asdict, replace
+from datetime import date
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 
 from .delivery import digest
 from .first_report import preparing
 from .live import bound, latest
+from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.domain.report_authoring import ReportAuthoringConflict, report_file_at_revision, report_file_revision
-from backend.infrastructure.office.report_authoring.revision import WordReportRevision
+from backend.infrastructure.office.report_authoring.chapters import WordChapters
+from backend.infrastructure.office.report_authoring.revision import WordReportRevision, is_revision_history_table
+from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
 
 
 _MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+_DRAFT_DESCRIPTIONS = {'initial draft', 'initial draft - not released'}
+
+
+def _display_date(issue_date):
+    return f'{issue_date.day:02d}/{_MONTHS[issue_date.month - 1]}/{issue_date.year:04d}'
+
+
+def _iso_report_date(value):
+    try:
+        if re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
+            return date.fromisoformat(value).isoformat()
+        match = re.fullmatch(r'([0-9]{1,2})/([A-Za-z]{3})/([0-9]{4})', value)
+        if match:
+            day, month, year = match.groups()
+            return date(int(year), _MONTHS.index(month.title()) + 1, int(day)).isoformat()
+    except ValueError:
+        pass  # Unknown or invalid Word dates require explicit user input.
+    return ''
+
+
+def _require_initial_writable(service, state):
+    service.live.require_write(state)
+    receipts = service.delivery.receipts
+    if receipts and receipts.active(state.project_id):
+        raise ReportAuthoringConflict('Finish the interrupted delivery before editing the revision record.')
+    # A completed local review is distinct from formal issuance. Older portable
+    # snapshots can retain an explicit formal release even when it is no longer current.
+    deliveries = service.repository.completed_deliveries(state.project_id)
+    if any(item.get('formal_release') is True for item in (state.delivery or {}, *deliveries)):
+        raise ReportAuthoringConflict('This report has been issued. Create a new revision to update the record.')
+
+
+def _first_page_values(chapters, field):
+    return [block['text'].strip() for header in chapters if header['number'] == 0
+            for block in header['blocks'] if block['header_area'] == 'first' and block['field_key'] == field]
+
+
+def _initial_target(service, state, output, chapters):
+    if (not service.live or not bound(state) or preparing(state)
+            or report_file_revision(state.live['relative_path']) != 'A'
+            or state.live['relative_path'] != output['artifact']['file_name']):
+        return None
+    registered = state.live.get('dl_number')
+    numbers = _first_page_values(chapters, 'report_number')
+    if not registered or len(numbers) != 1 or not re.fullmatch(
+            re.escape(registered) + r'(?:\s+Rev\.?\s*A)?', numbers[0], re.IGNORECASE | re.ASCII):
+        return None
+    revision_chapters = [chapter for chapter in chapters if chapter['number'] == 8]
+    if len(revision_chapters) != 1:
+        return None
+    chapter = revision_chapters[0]
+    tables = [block for block in chapter['blocks'] if is_revision_history_table(block.get('rows'))]
+    if len(tables) != 1:
+        return None
+    table = tables[0]
+    rows = table['rows']
+    if (len(rows) < 2 or len(rows[1]) != 4 or not all(table['editable_cells'][1])
+            or any(cell.strip() for row in rows[2:] for cell in row)
+            or any(cell['merge'] is not None or cell['span'] != 1 for cell in table['layout'][1])):
+        return None
+    level, _, description, release_date = (value.strip() for value in rows[1])
+    if level.upper() not in ('', 'A'):
+        return None
+    marked_draft = description.casefold() in _DRAFT_DESCRIPTIONS or not (description or release_date)
+    if not marked_draft and not any(
+            ancestor['operation'] == 'initial_report_revision'
+            and ancestor.get('evidence', {}).get('initial_revision_row') == rows[1]
+            for ancestor in service.document_review._ancestors(state, output)):
+        return None
+    return chapter, table
+
+
+def initial_details(service, state, output, chapters):
+    target = _initial_target(service, state, output, chapters)
+    if not target:
+        return None
+    try:
+        _require_initial_writable(service, state)
+    except (ReportAuthoringConflict, CurrentReportFileConflictError, OSError, LookupError):
+        return None
+    chapter, table = target
+    _, _, description, release_date = (value.strip() for value in table['rows'][1])
+    if not release_date:
+        header_dates = _first_page_values(chapters, 'report_date')
+        if len(header_dates) == 1:
+            release_date = header_dates[0]
+    if not description or description.casefold() in _DRAFT_DESCRIPTIONS:
+        description = 'Original Release'
+    return chapter, {'table_id': table['id'], 'row_index': 1, 'description': description,
+                     'release_date': _iso_report_date(release_date)}
+
+
+def update_initial(service, project_id, request):
+    revision = request['expected_revision']
+    state, context = service._editable(project_id, revision)
+    output = service._current_output(state, request['output_id'])
+    artifact = latest(state)
+    service.assets.read(project_id, artifact)
+    writer = WordChapters()
+    chapters = writer.inspect(service.assets.path(project_id, artifact), header_reader=WordHeaders())
+    target = _initial_target(service, state, output, chapters)
+    if not target:
+        raise ReportAuthoringConflict('Only the initial record of an unpublished A revision can be edited here.')
+    _require_initial_writable(service, state)
+    chapter, table = target
+    previous = table['rows'][1]
+    row = ['A', previous[1] if previous[1].strip() else 'All', request['description'],
+           _display_date(request['revision_date'])]
+    if row == previous:
+        return state
+    rows = [table['rows'][0], row, *table['rows'][2:]]
+
+    def generate(source, target):
+        return writer.apply(source, target, chapter['id'], [{'id': table['id'], 'rows': rows}])
+
+    def verify_unpublished():
+        _require_initial_writable(service, state)
+
+    return service._updated_copy(state, context, output, 'initial_report_revision', revision, generate,
+                                 verify_unpublished, {'chapter': 8, 'initial_revision_row': row},
+                                 before_commit=verify_unpublished)
 
 
 def _next_level(level):
@@ -68,9 +194,8 @@ def create(service, project_id, request):
         service, project_id, revision, output_id, revision_level=request.get('revision_level'))
     if request['preview_sha256'] != details['preview_sha256']:
         raise ReportAuthoringConflict('The report or destination changed. Cancel the new row and choose Add revision to review the current report.')
-    issue_date = request['revision_date']
     entry = (details['next_level'], request['affected_pages'], request['description'],
-             f'{issue_date.day:02d}/{_MONTHS[issue_date.month - 1]}/{issue_date.year:04d}')
+             _display_date(request['revision_date']))
     with TemporaryDirectory(prefix='connlab-revision-') as directory:
         draft = Path(directory) / 'report.docx'
         WordReportRevision().create(source, draft, location.number, details['current_level'], entry, request['dates_tested'])

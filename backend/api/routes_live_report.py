@@ -63,6 +63,14 @@ class CreateReportRevision(RevisionSource):
     dates_tested: str | None = Field(default=None, max_length=500)
 
 
+class InitialReportRevision(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    expected_revision: int = Field(ge=0)
+    output_id: str = Field(min_length=1)
+    description: str = Field(min_length=1, max_length=2000)
+    revision_date: date
+
+
 @router.post('/revision/preview')
 def preview_revision(project_id: str, request: RevisionSource, service=Depends(get_report_authoring_service)):
     from .routes_report_authoring import _error
@@ -80,6 +88,17 @@ def create_revision(project_id: str, request: CreateReportRevision, service=Depe
     from backend.application.report_authoring.revision import create
     try:
         create(service, project_id, request.model_dump())
+        return _state(service, project_id)
+    except errors as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/revision/initial', dependencies=write)
+def update_initial_revision(project_id: str, request: InitialReportRevision, service=Depends(get_report_authoring_service)):
+    from .routes_report_authoring import _state, _error
+    from backend.application.report_authoring.revision import update_initial
+    try:
+        update_initial(service, project_id, request.model_dump())
         return _state(service, project_id)
     except errors as exc:
         raise _error(exc) from exc

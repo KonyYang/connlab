@@ -37,7 +37,7 @@ vi.mock('../../api/reportAuthoring', async () => ({
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
   openReportOutput: vi.fn(), checkCustomerReviewCopy: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
   getReportEquipmentSeed: vi.fn(), inspectReportEquipmentIds: vi.fn(),
-  previewReportRevision: vi.fn(), createReportRevision: vi.fn(),
+  previewReportRevision: vi.fn(), createReportRevision: vi.fn(), saveInitialReportRevision: vi.fn(),
 }));
 
 const live:authoring.LiveReport = {status:'current',message:'',file_name:'Reviewed Working.docx',protected:false,versions:[],legacy_purpose:''};
@@ -1821,4 +1821,43 @@ it('adds an editable Chapter 8 row and creates the selected version without an e
   expect(history.getByText(firstName)).toBeTruthy();
   expect(history.getByRole('button',{name:'View in Word'})).toBeTruthy();
   expect(history.queryByRole('button',{name:'Restore…'})).toBeNull();
+});
+
+
+it('defaults and edits the unpublished first A record in place while keeping version A', async () => {
+  const file = 'DL-001 Connector Qualification Report_Rev_A.docx';
+  const state = {...retained,live:{...live,file_name:file}};
+  const changed = {...state,revision:5,outputs:[...state.outputs,{...state.outputs[0],output_id:'W2',file_name:file}]};
+  vi.mocked(authoring.getReportAuthoring).mockResolvedValue(state);
+  vi.mocked(getReportChapters).mockImplementation(async (_id, output_id, revision) => ({
+    output_id, revision, chapters:[{id:'revision-record',number:8,title:'8. REVISION RECORD',
+      initial_revision:{table_id:'revisions',row_index:1,description:'Original Release',release_date:'2026-12-01'},
+      blocks:[{id:'revisions',kind:'table',editable:false,layout:[],editable_cells:[],
+        rows:[['RevisionLevel','AffectedPages','Description','RevisionDate'],revision===4
+          ? ['A','All','Initial draft - not released',''] : ['A','All','Reviewed original release','03/Dec/2026']]}]}],
+  }));
+  vi.mocked(authoring.saveInitialReportRevision).mockResolvedValue(changed);
+
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button',{name:'Edit initial record'}));
+  let initial = within(screen.getByRole('row',{name:'Initial revision'}));
+  expect(initial.getByText('A')).toBeTruthy();
+  expect(initial.queryByRole('textbox',{name:'Version'})).toBeNull();
+  expect(initial.getByLabelText('Change description')).toHaveProperty('value','Original Release');
+  expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
+  fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+  expect(screen.getByText('Initial draft - not released')).toBeTruthy();
+  expect(vi.mocked(authoring.saveInitialReportRevision)).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button',{name:'Edit initial record'}));
+  initial = within(screen.getByRole('row',{name:'Initial revision'}));
+  fireEvent.change(initial.getByLabelText('Change description'),{target:{value:'Reviewed original release'}});
+  fireEvent.change(initial.getByLabelText('Release date'),{target:{value:'2026-12-03'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save initial record'}));
+  expect(await screen.findByRole('row',{name:/A Reviewed original release 03\/Dec\/2026/})).toBeTruthy();
+  expect(vi.mocked(authoring.saveInitialReportRevision)).toHaveBeenCalledWith('P1',{
+    expected_revision:4,output_id:'W1',description:'Reviewed original release',revision_date:'2026-12-03',
+  });
+  expect(vi.mocked(authoring.createReportRevision)).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Report section')).toHaveProperty('value','revision-record');
 });
