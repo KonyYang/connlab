@@ -165,16 +165,16 @@ export function ReportCustomerCopy(props: Props) {
         <strong>{customer.file_name}</strong>
         <button className="report-editor-link" type="button" disabled={disabled || busy} onClick={() => download(customer)}>Export customer report</button>
       </header>
-      {checked && !editingReview ?
-        <ReportDelivery {...props} disabled={disabled || busy}>
-          <button className="report-editor-link" type="button" disabled={disabled || busy} onClick={() => setEditingReview(true)}>Review disclosure checks again</button>
-        </ReportDelivery> :
-        <>
-          <CustomerDisclosureReview key={`${projectId}/${customer.output_id}/${state.revision}/${reviewContextChanged}`}
-            projectId={projectId} revision={state.revision} internal={output} customer={customer}
-            disabled={disabled || busy} check={update} downloadPart={part => download(customer, part)} onOpenSection={props.onOpenSection} />
-          {editingReview && <button type="button" className="report-editor-link" disabled={disabled || busy} onClick={() => setEditingReview(false)}>Discard review edits</button>}
-        </>}
+      <ReportDelivery {...props} disabled={disabled || busy} canConfirmDelivery={!!checked && !editingReview}>
+        {checked && !editingReview ?
+          <button className="report-editor-link" type="button" disabled={disabled || busy} onClick={() => setEditingReview(true)}>Review disclosure checks again</button> :
+          <>
+            <CustomerDisclosureReview key={`${projectId}/${customer.output_id}/${state.revision}/${reviewContextChanged}`}
+              projectId={projectId} revision={state.revision} internal={output} customer={customer}
+              disabled={disabled || busy} check={update} downloadPart={part => download(customer, part)} onOpenSection={props.onOpenSection} />
+            {editingReview && <button type="button" className="report-editor-link" disabled={disabled || busy} onClick={() => setEditingReview(false)}>Discard review edits</button>}
+          </>}
+      </ReportDelivery>
     {busy && <p role="status">Preparing customer copy…</p>}
     {error && <p className="report-customer-copy-error" role="alert">{error}</p>}
   </section>;

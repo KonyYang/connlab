@@ -12,6 +12,7 @@ type DeliveryProps = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; onChanged: (state: ReportAuthoringState) => void;
   beginOperation?: () => (() => void) | null;
   children?: ReactNode;
+  canConfirmDelivery?: boolean;
   chapterLinks?: ChapterLinks; consistencyOnly?: boolean;
   onOpenSection?: (section: ReportIssueSection) => void;
 };
@@ -21,7 +22,7 @@ export function ReportDelivery(props: DeliveryProps) {
   return <ScopedReportDelivery key={identity} {...props} />;
 }
 
-function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOperation, children, onOpenSection, chapterLinks, consistencyOnly }: DeliveryProps) {
+function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOperation, children, canConfirmDelivery = true, onOpenSection, chapterLinks, consistencyOnly }: DeliveryProps) {
   const [scope, setScope] = useState<InterimDeliveryScope | null>(null);
   const [preview, setPreview] = useState<ReportDeliveryPreview | null>(null);
   const [newRevisionOf, setNewRevisionOf] = useState('');
@@ -46,7 +47,8 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     const token = ++sequence.current;
     setEditingReasons(false); setPreview(null); setError(''); setConfirming(false); setContentChecked(false); setNotes(''); setBusy(false);
     const internal = state.outputs.at(-1);
-    if (state.project_id === projectId && (!state.delivery || state.delivery.status === 'completed') && (!scope || scope.steps.length)) {
+    if ((canConfirmDelivery || scope || consistencyOnly) && state.project_id === projectId
+        && (!state.delivery || state.delivery.status === 'completed') && (!scope || scope.steps.length)) {
       const customerId = state.customer_outputs?.filter(item => item.parent_output_id === internal?.output_id).at(-1)?.output_id;
       const identity = internal?.artifact && { expected_revision: state.revision,
         output_id: internal.output_id, output_sha256: internal.artifact.sha256 };
@@ -62,7 +64,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       });
     }
     return () => { sequence.current++; };
-  }, [projectId, state.revision, refresh, scope, consistencyOnly]);
+  }, [projectId, state.revision, refresh, scope, consistencyOnly, canConfirmDelivery]);
   async function run(work: () => Promise<ReportAuthoringState>, preserveReview = false) {
     if (disabled || busy || state.project_id !== projectId) return;
     const release = beginOperation ? beginOperation() : () => undefined; if (!release) return;
@@ -125,7 +127,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     {error && <p role="alert">{error}</p>}
     {(preview || error) && retry}
   </section>;
-  const saved = operation?.status === 'completed' && preview?.operation_matches_current;
+  const saved = canConfirmDelivery && operation?.status === 'completed' && preview?.operation_matches_current;
   if (saved && (!scope || newRevisionOf !== operation.operation_id)) return <section className="report-delivery" aria-label="Saved reports">
     <h3>Delivery recorded</h3><p role="status">The reviewed pair is recorded. Approval submission and issue are separate steps.</p>
     <ul>{operation.items.map(item => <li key={item.role}>{item.file_name}</li>)}</ul>
@@ -133,18 +135,22 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       onClick={() => setNewRevisionOf(operation.operation_id)}>Prepare next Interim revision</button>}
     {picker}{children}
   </section>;
-  const ready = !!(preview?.can_save && customer && preview.preview_sha256 && !editingReasons
+  const ready = !!(canConfirmDelivery && preview?.can_save && customer && preview.preview_sha256 && !editingReasons
     && !review?.items.some(item => item.blocking || !item.reason?.trim()));
   return <section className="report-delivery" aria-label="Prepare delivery">
     <h3>{ready ? 'Complete delivery' : 'Delivery checks'}</h3>
     {picker}
-    {interimFiles.length > 0 && <ul aria-label="Interim Word previews">{interimFiles.map(file =>
-      <li key={file.role}><a href={(import.meta.env.VITE_API_BASE_URL ?? '') + boundResourceUrl(file.downloadUrl)} download>
-        {file.file_name}
-      </a></li>)}</ul>}
+    {interimFiles.length > 0 && <>
+      {!ready && <p>Layout preview only. Complete the checks below before delivery.</p>}
+      <ul aria-label="Interim Word previews">{interimFiles.map(file =>
+        <li key={file.role}><a href={(import.meta.env.VITE_API_BASE_URL ?? '') + boundResourceUrl(file.downloadUrl)} download>
+          {file.file_name}
+        </a></li>)}</ul>
+    </>}
     {preview?.outside_pending?.length ? <details><summary>{preview.outside_pending.length} outstanding steps outside this scope</summary><ul>{preview.outside_pending.map(step =>
       <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul></details> : null}
-    {!preview && !error && (!scope || scope.steps.length > 0) && <p role="status">Checking the current report pair…</p>}
+    {!preview && !error && (canConfirmDelivery || !!scope) && (!scope || scope.steps.length > 0) &&
+      <p role="status">Checking the current report pair…</p>}
     {preview?.issues.length ? <ul aria-label="Required before delivery">{preview.issues.map((issue, index) =>
       <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : ready && <p role="status">Delivery checks passed for the selected pair.</p>}
     {consistency}
@@ -186,6 +192,6 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
         { ...identity, ...(scope ? { delivery_scope: scope } : {}), customer_output_id: customer!.output_id, preview_sha256: preview.preview_sha256!, confirmed_by: 'Lab User' }))}>Confirm delivery</button>
     </div></div>}
     {busy && <p role="status">Saving report review…</p>}{error && <p role="alert">{error}</p>}
-    {preview && !busy && children}
+    {!busy && (preview || !canConfirmDelivery) && children}
   </section>;
 }
