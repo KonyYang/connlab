@@ -1241,7 +1241,7 @@
   "tasks": {
     "TASK_REPORT_REVISION_RECORD_20261211": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-revision-20261211\\connlab",
       "branch": "codex/report-revision-20261211",
       "resources": [],
@@ -1276,81 +1276,17 @@
         ],
         "activation_head": "419fd86daa6df09a2b789296bfd42c7cdb82cfc7",
         "started_at": "2026-12-11T00:07:47.320216Z",
-        "updated_at": "2026-12-11T05:22:03.313979Z",
+        "updated_at": "2026-12-11T05:43:06.429903Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
           "stage": "revision",
           "status": "running",
-          "summary": "2026-12-11: User confirmed editable unpublished first A record, default Original Release and first-page report date, and immutable issued history. Verify only on isolation.",
+          "summary": "2026-12-11: Support temporary and draft descriptions in the unreleased first A revision record without overwriting user wording or unlocking issued history.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
-          "subject": "7ee2314e4c360abfac28dbf610314b2af659648d",
-          "summary": "Edit the first revision record on an unreleased A report, with Original Release and report date defaults, while keeping issued records read-only and preserving separate-file successor creation.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_live_report.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/revision.py",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "tests/integration/test_report_revision.py"
-          ],
-          "validation": [
-            {
-              "detail": "129 passed in 9 backend targets on exact reviewed 7ee2314e.",
-              "status": "passed",
-              "check": "Python affected QA"
-            },
-            {
-              "detail": "274 passed in 27 report-workspace suites. Sequential TypeScript and Vite build exited 0.",
-              "status": "passed",
-              "check": "Frontend affected QA"
-            },
-            {
-              "detail": "Edit initial record prefilled A, Original Release and 2026-12-01. Cancel preserved A. Saved defaults, then custom description and date and verified persistence after refresh. Add revision still suggested B and was cancelled. Package comparison identified only the revision description and date cells as changed. All headers and the customer copy were preserved and no new report was created. Simulated issued state made the first row read-only and hid the edit action; API test confirmed write rejection. The two formal 11-004 DOCX SHA-256 hashes matched the pre-task baseline.",
-              "status": "passed",
-              "check": "11-004 isolated browser and Word package"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "Independent planner covered the first-row edit and defaults for unreleased A, separate from issued and successor records."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "Implemented the initial A defaults and editable description and date with issued-state protection and applicable API/UI regressions."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Independent exact-subject review passed. diff --check clean."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Independent exact-subject Python, frontend and build QA plus isolated 11-004 browser and DOCX package verification."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "Independent clean-topic and clean-primary preflight, eight exact paths in registered scope, base b6a570c8, only board delta on primary, diff --check clean."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "7ee2314e4c360abfac28dbf610314b2af659648d",
-            "primary_before": "920d4720b134f228528d3795be276f2572855460",
-            "integrated_head": "20bbe28eaa4f06d4008d6331a7ec15e401659571",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
