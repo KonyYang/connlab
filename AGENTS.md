@@ -1,148 +1,84 @@
-# ConnLab Project Instructions
+# ConnLab project instructions
 
-Keep this file small: it is loaded for every task. The User's current request defines scope. Real
-code and observable behavior outrank historical plans.
+The user's request defines the outcome. Check current code, tests and observable behavior before
+accepting an assumption, including one in a prompt or an old plan. Explain material discrepancies.
 
-The User-selected GPT-6 Astra is the current development model. Historical `sol_*` identifiers in
-the board/writer are compatibility names, not instructions to select GPT-5.6 Sol. The Chinese
-`docs/project_management/GPT6_ASTRA_USAGE_GUIDE.md` is an optional user guide, not another workflow.
+## Start with the task
 
-## Read only what the task needs
+- For explanation, diagnosis, review or planning alone, inspect and report without editing or taking a slot.
+- For changes, identify what the user can verify and what must stay unchanged. Make reversible
+  technical decisions, implement, fix in-scope failures, review and verify through local delivery.
+  No routine plan or step approval. If one approach fails, try another in scope. Finish independent
+  parts and name any remaining blocker. Ask before substituting a different deliverable.
+- Ask for a consequential unresolved business choice, material expansion, new external/destructive
+  authority or an irreversible action. Explain the missing decision and its effect. Tool permissions
+  still apply. If a skill causes a pause, cite its file and exact requirement.
+- Preserve unrelated changes. Never silently reset, restore, stash, clean, rebase, push or delete work.
+  Validate with isolated databases, fixtures and file copies. Deleting, rebuilding or overwriting real
+  business files needs explicit authorization. Preserve a recoverable copy before replacement.
 
-- Inspect the relevant code and tests. Read the `docs/task_board.md` control block for repository
-  changes, task status, or interruption recovery—not for unrelated explanation or advice.
-- For repository changes, use the tier summary below. Read
-  `docs/project_management/SOL_NATIVE_WORKFLOW.md` only for standard/high-risk execution, board
-  operations, or interruption recovery.
-- Read `docs/PROJECT_CONTEXT.md` when product authority, domain ownership, architecture, Office, or
-  external-file behavior matters.
-- For substantive UI behavior or structure, also read `PRODUCT.md`, `DESIGN.md`, `DESIGN.json`, and
-  `docs/FRONTEND_GUIDE.md`. A literal/default/copy fix does not require the full design set.
-- Read `docs/packaging_notes.md` only for startup, packaging, release, or runtime-path work.
-- `docs/archive/**`, `docs/completed_plans/**`, `docs/lane_evidence/**`, and legacy `tasks/**/*.md` are
-  history, never execution authority. Consult them only for a specifically relevant past decision.
+## Find the relevant context
 
-## Efficient discovery and commands
+Start with a bounded batch of `git status --short --branch`, `rg --files` and relevant symbol/test
+searches. Resolve paths before opening files. Use UTF-8 for PowerShell text. Consult only what applies.
 
-- Start repository work with one bounded discovery batch that obtains Git status, real candidate
-  paths from `rg --files`, and relevant symbol/test matches. Resolve discoverable paths before opening
-  files or running path-specific commands; do not spend tool rounds guessing directory names.
-- For routine board transitions, use the structured result from `connlab_sol_task.py` or
-  `run_task.ps1` directly. Do not reread workflow prose, command help, or script implementation unless
-  a typed blocker is returned or the task itself changes the workflow.
-- Treat Vitest/esbuild child-process spawning on this Windows Codex host as a known permission case:
-  request the narrowest boundary for the complete intended command before its first run. Apply the
-  same rule to pytest temporary directories, browsers, or other child processes only after the
-  environment has proved the need. Do not knowingly run a setup-only `EPERM` probe; when permission
-  needs are genuinely unknown, an ordinary first run remains appropriate.
-- Run Vitest and the Vite production build sequentially on this Windows host; both launch esbuild and
-  must not be started concurrently. Complete implementation and test edits before the final affected
-  validation so a later byte change does not force a duplicate full run.
+| When | Where to look |
+| --- | --- |
+| Changes, task status or recovery | From primary run `py scripts/connlab_sol_task.py inspect --repo-root . --json` for [board](docs/task_board.md) state. Use `--task-id ID` for one task. |
+| Standard/high-risk work, board operations, recovery or worktree cleanup | Relevant section of the [task workflow](docs/project_management/SOL_NATIVE_WORKFLOW.md). Reuse the writer's structured result for routine transitions. |
+| Product authority, architecture, Office or external files | [Project context](docs/PROJECT_CONTEXT.md) and the actual read/write paths |
+| Substantive UI behavior or structure | [Product](PRODUCT.md), [design](DESIGN.md), [tokens](DESIGN.json) and [frontend guide](docs/FRONTEND_GUIDE.md). Skip the full set for literal changes. |
+| Setup and running locally | [README](README.md). For startup, runtime paths, packaging or release use [packaging notes](docs/packaging_notes.md). |
 
-## Autonomy and scope
+Use archives, completed plans, lane evidence and legacy task files only for a specific past decision.
+The user's selected model applies. Historical `sol_*` names are compatibility identifiers.
 
-- For explanation, diagnosis, review, or planning, inspect and report; do not implement unless asked.
-- For change, build, fix, or refactor requests, make the in-scope local changes and run relevant
-  non-destructive validation without routine approval pauses. Continue through implementation,
-  tests, in-scope fixes, review, and delivery; do not stop after each step to ask whether to proceed.
-  Progress updates are informational, not approval requests. Keep final Close explicitly user-confirmed.
-- Ask only for material scope expansion, an unresolved product choice with meaningfully different
-  outcomes, new external/destructive authority, or an action that cannot be made safely reversible.
-  In particular, obtain explicit authorization before deleting, rebuilding, or overwriting real
-  business files. When asking, name the missing decision and its concrete consequence; do not ask
-  the User to choose routine technical steps. Required tool permissions remain separate and mandatory.
-- Make ordinary technical decisions—implementation, naming, module placement, tests, and tools—using
-  the current code and the smallest coherent change.
-- Treat mid-task corrections as updates to the active request and preserve completed useful work.
-  If a skill causes a pause, identify its exact file and instruction; distinguish a real requirement
-  from an inferred preference. Skills cannot expand scope or require an already-authorized decision again.
-- Preserve unrelated User work. Never silently reset, restore, stash, clean, rebase, push, delete
-  unrelated files, or overwrite external data.
-- Final `关闭` for a successfully completed task is the User's bounded authorization for
-  `scripts/run_task.ps1` to create the board-only close commit and pass that exact `master` HEAD
-  through the ordinary fast-forward publication gate to `origin/master`. Cancellation and
-  `CloseAndSubmit` never authorize publication. A blocked publication leaves the local close commit
-  intact and must not force, rebase, reset, stash, clean, or retry destructively.
+## Protect ConnLab's boundaries
 
-## Durable product facts
+- ConnLab is an offline Windows workbench for a connector laboratory. Project owns lifecycle and
+  traceability. Matrix defines test execution. Records, reports, fees and approval packages derive
+  from confirmed facts. Public-drive LTR and approved Word/Excel templates retain their authority
+  until explicit migration. SQLite cannot silently replace them.
+- Trace `frontend/src` → `backend/api` → `backend/application` → domain/interfaces ← infrastructure.
+  Keep business decisions in the owning module, handlers thin, dependencies explicit and state in
+  one channel. Keep domain independent of UI, API, SQLAlchemy, Office and concrete infrastructure.
+- Keep filesystem and Office operations behind adapters. Release COM objects, handles, temporary
+  resources and child processes deterministically. Preserve caller contracts unless explicitly changed.
+  Reuse existing logic. Add dependencies or abstractions only for a current need.
+- Keep AI review, multi-user permissions, LAN deployment and new execution persistence out of scope
+  unless requested. Keep release output out of Git and packaging out of ordinary tasks.
 
-- ConnLab is an offline, Windows-first workbench for an electronic connector laboratory.
-- Project is the lifecycle and traceability container. Matrix is the authoritative test-execution map.
-- Test records, reports, fee evaluation, and approval packages are derived outputs.
-- Public-drive LTR workbooks and approved Word/Excel templates retain their existing business
-  authority until an explicit migration changes it. SQLite does not silently replace them.
-- Word and Excel are formats and external authorities where configured, not the primary domain model.
-- Do not introduce future scope—AI review, multi-user permissions, LAN deployment, or new execution
-  persistence—unless the current request requires it.
+## Work on the right task
 
-## Engineering rules
+Use the primary `scripts/connlab_sol_task.py` as sole board writer. Version 2 allows one main task
+and one independent micro task. Register distinct clean branches/worktrees via primary
+`scripts/run_task.ps1` with `-RepositoryRoot`, `-WorktreeRoot` and `-Slot main` or `-Slot micro`.
+Reserve paths and shared resources before editing. Keep primary clean for serial integration.
+Never activate a task branch's board copy or migrate a running legacy task. Name the ID for every write.
+Follow [worktree retention rules](docs/project_management/SOL_NATIVE_WORKFLOW.md#worktree-and-output-retention)
+before creating or reclaiming checkouts. Never create development worktrees inside generic `tmp`.
 
-- Dependency direction is `frontend -> API -> application -> domain/interfaces <- infrastructure`.
-- Keep domain independent of API, UI, SQLAlchemy, Office, and concrete infrastructure.
-- Keep routes and UI handlers thin; place business decisions in the deepest existing module whose
-  interface owns them. Prefer explicit dependencies and one state channel.
-- Keep Word/Excel/Outlook and filesystem details behind infrastructure adapters. Release COM objects,
-  file handles, temporary resources, and child processes deterministically.
-- Preserve compatibility unless the User requests a breaking change. Do not add a framework,
-  dependency, abstraction, or compatibility layer without a present need.
-- Prefer cohesive modules and practical seams. Split by responsibility or change reason, not arbitrary
-  line-count targets.
+- **Micro** — localized and clear. Implement, self-review and run targeted checks.
+- **Standard** — substantive work without high-risk factors. Plan, implement, self-review and run
+  focused checks in one unit, then do a focused review and one complete QA pass for affected behavior.
+- **High risk** — database/schema migration, permissions/security, authoritative external writes,
+  destructive work, broad architecture changes or unresolved material product choices. Use independent
+  Planner, Developer, Reviewer, QA and Integrator contexts with automatic handoffs.
 
-## Validation and completion
+At `ready_for_close` the slot remains occupied. In-scope feedback triggers `Revise` on the same ID.
+Require explicit user confirmation for final Close. A completed `关闭` authorizes the board-only close
+commit on `master` and guarded fast-forward publication of that exact HEAD to `origin/master`, unless
+the user limits it to local closure. Cancellation and `CloseAndSubmit` never publish. Preserve local
+commits if publication blocks. Never force a retry.
 
-- Add regression protection for substantive behavior when a practical public seam exists.
-- Use skills as methods, proportional to the task. For ConnLab, a coherent TDD slice may group closely
-  related behavioral tests; it need not be one assertion or one file per cycle. Keep meaningful RED/GREEN
-  evidence for substantive behavior changes. Do not add implementation-mirroring tests for reversible low-impact edits.
-- Test observable behavior, public contracts, and durable risk boundaries. Do not freeze historical
-  task IDs, private symbol names, source wording, file layout, or CSS literals unless that artifact is
-  itself the supported contract.
-- Validate proportional to risk. After the final implementation or test byte changes, rerun affected
-  validation on that exact state; old results no longer count.
-- Review the exact diff for requirement fit, safety, regressions, and scope creep. Do not duplicate a
-  full passing matrix without a risk-based reason.
-- Finish with the outcome, exact changed paths, validation results, material findings, and residual
-  risk. Omit duplicated plans, board JSON, full logs, and role ceremony.
+## Verify the result
 
-## Development storage
-
-- Never create development worktrees inside generic `tmp`. For manually managed checkouts prefer
-  `D:\PythonProject\connlab-worktrees`; app-managed worktrees may keep their managed location.
-  Reuse a suitable idle checkout; do not relocate active worktrees merely to standardize paths.
-- After acceptance and explicit Close, reclaim an unused task checkout through its Git/app lifecycle
-  only after checking task/process ownership, tracked and untracked changes, ignored local data,
-  nested repositories and reparse points. Preserve needed databases, configuration and evidence
-  outside the checkout with verified recovery information first. Keep branches unless their removal
-  is separately justified; never force removal or bypass safety hooks. Retain and report uncertain targets.
-- Keep release outputs out of Git and avoid ordinary-task packaging; see `docs/packaging_notes.md`.
-  A seven-day retention window may apply to proven disposable test output after task closure, not
-  to all of `tmp` or date-named directories. Worktrees, business files, databases, acceptance evidence,
-  archives and interrupted-write recovery data require classification before cleanup.
-
-## Task tiers
-
-- Allow at most **one main task plus one scope-independent micro task**. Parallel writers use distinct
-  branches/worktrees and the primary board's task IDs; never activate a worktree-local board copy.
-  Reserve file/directory scopes and shared write resources, then develop independently. Integrate and
-  close through the shared writer lock, serially. Read-only discussions do not occupy a slot.
-- For parallel-capable work, Submit with `-WorktreeRoot` and `-Slot main|micro`; use the current primary
-  scripts with `-RepositoryRoot` pointing to primary. The writer resolves linked worktrees to that same
-  authority. Do not run copied/old workflow scripts inside task branches.
-- The first isolated Submit upgrades only an idle legacy board. Never migrate a running legacy task.
-  Legacy single-task commands remain available until that upgrade. Parallel micro tasks still have no
-  Plan approval or role chain. Close/revise must always name the intended task ID.
-
-- **Micro:** localized and unambiguous; Astra implements, self-reviews, and runs targeted validation.
-- **Standard:** substantive but not high risk; one Astra work unit plans, implements, self-reviews, and
-  runs targeted feedback checks; one focused review follows, then QA runs the complete matrix once.
-- **High risk:** database/schema migration, permissions/security, authoritative external mutation,
-  destructive work, broad architecture change, or unresolved product choice; use independent
-  Planner, Developer, Reviewer, QA, and Integrator contexts with automatic handoffs.
-
-Report actual review/test execution. Sequential passes by one agent are not independent agents.
-Use the detailed workflow for independent high-risk contexts; do not invent role evidence.
-
-Do not request routine Plan approval. At `ready_for_close`, final `关闭` releases WIP; in-scope User
-feedback must automatically run `Revise` and continue the same task without requiring Close or a new
-task. Use `scripts/connlab_sol_task.py` as the sole board writer; persist only useful recovery
-checkpoints.
+- Check the exact diff against the request, caller behavior, safety and scope. For substantive behavior
+  changes, cover regressions at a practical public boundary and keep meaningful failing/passing evidence.
+  Group related cases. For documentation check links and commands. Avoid tests tied to private details.
+- Run affected checks on the final edits. Use `.\scripts\run_tests.ps1` for the full non-Office gate,
+  `-Suite Python` or `-Suite Frontend` for one side, and `-Suite Office` for installed Office.
+  On this Windows host request narrow Vitest/esbuild permission up front and run tests and build
+  sequentially. For other tools escalate on demonstrated need. Repeat only checks affected by changes or risk.
+- Deliver a self-contained result in Chinese with changed paths, evidence, assumptions and remaining
+  risks. Distinguish skipped and failed checks from passes, and same-agent review from independent review.
