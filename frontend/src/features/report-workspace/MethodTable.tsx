@@ -9,7 +9,7 @@ const headings = ['Item','Test Method','Condition','Requirement'];
 const normalize = (value:string) => value.trim().replace(/\s+/g,' ').toLowerCase();
 
 export function isMethodTable(table:Pick<Table,'rows'|'layout'>) {
-  return table.rows.length > 1 && /^(?:test )?items?$/.test(normalize(table.rows[0][0] ?? ''))
+  return table.rows.length > 1 && /^(?:(?:test )?items?|test group id:)$/.test(normalize(table.rows[0][0] ?? ''))
     && headings.slice(1).every((name,i) => normalize(table.rows[0][i+1] ?? '') === normalize(name))
     && table.rows.every(row => row.length === headings.length)
     && !table.layout.some(row => row.some(cell => cell.span !== 1 || cell.merge));
