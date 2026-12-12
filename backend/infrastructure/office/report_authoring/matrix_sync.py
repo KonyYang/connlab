@@ -138,23 +138,79 @@ def _insert_end(chapter, nodes):
         cursor = node
 
 
+def _sequence_header(table):
+    headers = _headers(table)
+    if not headers or headers[0] not in {"test", "test item", "test items"}:
+        return None
+    start = 2 if headers[1:] == ("test sequence",) else 1
+    if start == 2 and len(table.tr_lst) < 2:
+        return None
+    columns = table.tr_lst[start - 1].tc_lst[1:]
+    if any(cell.xpath("./w:tcPr/w:vMerge|./w:tcPr/w:gridSpan[@w:val!='1']") for cell in columns):
+        return None
+    labels = [_value(cell).strip() for cell in columns]
+    groups = [_key(gateway._test_sequence_group_label(label)) for label in labels]
+    if not groups or not all(groups):
+        return None
+    if start == 1 and not all(
+        label.casefold().startswith("group ") or re.fullmatch(r"[a-z]{1,3}|\d+[a-z]*|[a-z]{1,3}\d+", group)
+        for label, group in zip(labels, groups)
+    ):
+        return None
+    if len(set(groups)) != len(groups):
+        return None
+    return start, list(zip(labels, groups))
+
+
 def _description_cells(table):
-    """Address a sequence cell by its item and group, surviving added columns/rows."""
-    rows = table.tr_lst
-    if len(rows) < 3:
+    """Use the Word item and group identities for flat or merged-header sequence tables."""
+    if not (header := _sequence_header(table)):
         return {}
-    labels = [_key(text(cell)) for cell in rows[1].tc_lst]
+    start, groups = header
     cells = {}
-    for row in rows[2:]:
-        item = _key(text(row.tc_lst[0])) if row.tc_lst else ""
-        if not item or len(row.tc_lst) != len(labels):
+    columns = [("", ""), *groups]  # Include row headings when preserving cells across a table rebuild.
+    for i, row in enumerate(table.tr_lst[start:], start):
+        if len(row.tc_lst) != len(groups) + 1:
             return {}
-        for column, cell in enumerate(row.tc_lst):
-            key = (item, labels[column])
-            if key in cells:
+        title = _value(row.tc_lst[0]).strip()
+        item = _key(title)
+        if re.fullmatch(r"samples?\s+size\s*\(sets\)", item):
+            item = "sample size(sets)"
+        if not item:
+            return {}
+        for j, ((label, group), cell) in enumerate(zip(columns, row.tc_lst)):
+            key = (item, group)
+            if key in cells or cell.xpath("./w:tcPr/w:vMerge|./w:tcPr/w:gridSpan[@w:val!='1']"):
                 return {}
-            cells[key] = cell
+            cells[key] = (i, j, title, label, cell)
     return cells
+
+
+def _sequence_details(plan, current, proposed):
+    before, after = _description_cells(current), _description_cells(proposed)
+    if not before or before.keys() != after.keys():
+        return None
+    # Moving a Group column requires the existing whole-table comparison.
+    if any(entry[1] != after[key][1] for key, entry in before.items()):
+        return None
+    fields = []
+    for key, (i, j, item, group, cell) in before.items():
+        if j == 0:
+            continue
+        old, new = _value(cell).strip(), _value(after[key][-1]).strip()
+        if old == new:
+            continue
+        group_label = group if group.casefold().startswith("group ") else "Group " + group
+        label = f"4. {item} · {group_label}"
+        if not editable(cell):
+            plan.issue(4, f"{label} contains structured Word content. Review it in Word.")
+            continue
+        ident = f"matrix:4:r{i}:c{j}"
+        fields.append(dict(id=ident, label=label, current=old, proposed=new, default=False,
+                           blocking=normalized(old) != normalized(new)))
+        if plan.selected and (ident in plan.selected or "matrix:4" in plan.selected):
+            change_text(cell, new)
+    return fields
 
 
 def _retain_summary_content(number, current, proposed):
@@ -162,9 +218,12 @@ def _retain_summary_content(number, current, proposed):
         previous = _description_cells(current)
         fresh = _description_cells(proposed)
         preserved = set()
-        for key, old in previous.items():
-            new = fresh.get(key)
-            if new is None or _value(new) != _value(old):
+        for key, previous_entry in previous.items():
+            new_entry = fresh.get(key)
+            if new_entry is None:
+                continue
+            old, new = previous_entry[-1], new_entry[-1]
+            if _value(new) != _value(old):
                 continue
             # Keep the generated grid width when the number of groups changes.
             copy = deepcopy(old)
@@ -192,7 +251,7 @@ def _summary(plan, chapter, number, source, report, proposed_methods=None):
         return None
     tables = [node for node in chapter if node.tag == TABLE]
     if number == 4:
-        candidates = [node for node in tables if _headers(node)[:1] == ("test items",)]
+        candidates = [node for node in tables if _sequence_header(node)]
     else:
         candidates = [node for node in tables if method_headers(_headers(node))]
     if len(candidates) > 1 or (not candidates and (tables or any(n.xpath(".//w:tbl") for n in chapter))):
@@ -220,7 +279,8 @@ def _summary(plan, chapter, number, source, report, proposed_methods=None):
     if before == after:
         return current
     original = deepcopy(current)
-    fields = details(plan, number, current, new, before, after)
+    fields = (_sequence_details(plan, current, new) if number == 4 else
+              details(plan, number, current, new, before, after))
     if fields is not None:
         if fields:
             plan.choose(str(number), label, _display(before), _display(after), False, fields=fields,
@@ -364,8 +424,9 @@ def _sync_rows(plan, key, current, fresh, group, methods):
                     change_text(cell, values[column])
             continue
         if protected(rows[token]):
-            plan.issue(6, f"{location} contains embedded or protected content. Review the row in Word.",
-                       group_label, values[0])
+            review = "Chapter 5 method or condition differs" if method_changed else "Test or requirement differs"
+            plan.issue(6, f"{location} ({step.test_item}: {review}) contains embedded or protected content. "
+                       "Review the row in Word.", group_label, values[0])
             continue
         reasons = []
         if method_changed:
