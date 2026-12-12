@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_CHAPTER_MATRIX_20261212",
-    "tier": "standard",
-    "subject": "4ba4754b0cc7df43b5406e59b5d4e657bdf9e468",
-    "summary": "Compare historical Chapter 4 sequence tables and identify Chapter 6 rows affected by method changes",
+    "task_id": "TASK_REPORT_METHOD_TABLE_HEADER_20261212",
+    "tier": "micro",
+    "subject": "75786105a105f589d740d15ca44a32aad378459c",
+    "summary": "Recognize the 07-013 legacy Chapter 5 method table header",
     "disposition": "completed",
-    "decision_ref": "User explicitly confirmed local close and requested the remaining chapters in order; no remote publication.",
-    "closed_at": "2026-12-12T02:54:14.962109Z"
+    "decision_ref": "User accepted the 07-013 Chapter 5 method table header fix and explicitly requested local closure followed by the documentation task. No publication.",
+    "closed_at": "2026-12-12T05:09:52.495880Z"
   },
   "retained_history": [
     {
@@ -1254,82 +1254,18 @@
       "disposition": "completed",
       "decision_ref": "User explicitly confirmed local closure of Chapter 8 and continuation with Chapter 4 and 5, without remote publication.",
       "closed_at": "2026-12-12T01:51:27.844470Z"
+    },
+    {
+      "task_id": "TASK_REPORT_CHAPTER_MATRIX_20261212",
+      "tier": "standard",
+      "subject": "4ba4754b0cc7df43b5406e59b5d4e657bdf9e468",
+      "summary": "Compare historical Chapter 4 sequence tables and identify Chapter 6 rows affected by method changes",
+      "disposition": "completed",
+      "decision_ref": "User explicitly confirmed local close and requested the remaining chapters in order; no remote publication.",
+      "closed_at": "2026-12-12T02:54:14.962109Z"
     }
   ],
   "tasks": {
-    "TASK_REPORT_METHOD_TABLE_HEADER_20261212": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-method-table-header-20261212\\connlab",
-      "branch": "codex/report-method-table-header-20261212",
-      "resources": [],
-      "integrated_head": "d833f4b33ab2d1f41461e2a6d4932380f302c50d",
-      "task": {
-        "task_id": "TASK_REPORT_METHOD_TABLE_HEADER_20261212",
-        "summary": "Recognize the 07-013 legacy Chapter 5 method table header",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Accept TEST GROUP ID: as a historical Chapter 5 item-column heading when the other three method headers match, preserving the Word header and existing protections. Validate isolated Word and API behavior.",
-        "scope_paths": [
-          "backend/application/report_authoring/methods.py",
-          "frontend/src/features/report-workspace/MethodTable.tsx",
-          "tests/integration/test_report_consistency.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "8a69df10761a3568a53993ee8b5de70a4d76392e",
-        "started_at": "2026-12-12T00:31:39.349314Z",
-        "updated_at": "2026-12-12T00:34:42.270633Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_METHOD_TABLE_HEADER_20261212",
-          "subject": "75786105a105f589d740d15ca44a32aad378459c",
-          "summary": "Recognize the actual TEST GROUP ID: Chapter 5 method-table heading and retain the existing Matrix dependency guard",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/methods.py",
-            "frontend/src/features/report-workspace/MethodTable.tsx",
-            "tests/integration/test_report_consistency.py"
-          ],
-          "validation": [
-            {
-              "name": "Focused Python regressions",
-              "status": "passed",
-              "detail": "26 passed. Two legacy-header cases failed before the fix and passed after it."
-            },
-            {
-              "name": "Real 07-013 isolated Word",
-              "status": "passed",
-              "detail": "Located all 22 method rows with original header intact; verified SHA-256 against source."
-            },
-            {
-              "name": "Report Working Copy",
-              "status": "passed",
-              "detail": "85 Vitest tests passed, followed by a successful frontend build."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "detail": "Implemented the header alias in the existing recognizers."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Same-agent standards and scope review of the exact diff."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "75786105a105f589d740d15ca44a32aad378459c",
-            "primary_before": "eff9b70a2584fb51b7ca12743a5689e22e2fa09d",
-            "integrated_head": "d833f4b33ab2d1f41461e2a6d4932380f302c50d",
-            "recovered": false
-          }
-        }
-      }
-    },
     "TASK_REPORT_CHAPTERS_6231_20261212": {
       "slot": "main",
       "state": "ready_for_close",
@@ -1445,6 +1381,35 @@
             "recovered": false
           }
         }
+      }
+    },
+    "TASK_CODEX_GUIDANCE_20261212": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\codex-docs-20261212\\connlab",
+      "branch": "codex/codex-docs-20261212",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_CODEX_GUIDANCE_20261212",
+        "summary": "Align ConnLab's Codex instructions and prompt examples with official OpenAI guidance",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Update only the existing Markdown entry points for Codex. Preserve the task workflow, authority and safety boundaries. No model configuration or product changes.",
+        "scope_paths": [
+          "AGENTS.md",
+          "README.md",
+          "docs/INDEX.md",
+          "docs/project_management/GPT6_ASTRA_USAGE_GUIDE.md",
+          "docs/project_management/SOL_NATIVE_WORKFLOW.md",
+          "prompts/CODEX_START_PROMPT.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "fd6a2222a4a4aaf3a74caa71c14a11be86e8b65e",
+        "started_at": "2026-12-12T05:09:52.935640Z",
+        "updated_at": "2026-12-12T05:09:52.935640Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
