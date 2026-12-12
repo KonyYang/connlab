@@ -1332,11 +1332,11 @@
     },
     "TASK_REPORT_CHAPTERS_6231_20261212": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-chapters-6231\\connlab",
       "branch": "codex/report-chapters-6231",
       "resources": [],
-      "integrated_head": "ec9b6a8bd301a4ce3c7289b6c6bb985e5a7144c5",
+      "integrated_head": "4b4e299f23ad83a95c05022a12d4b84c53a66c3d",
       "task": {
         "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
         "summary": "Complete report chapter workflows in the agreed order 6, 2, 3, 1",
@@ -1383,7 +1383,7 @@
         "risk_reasons": [],
         "activation_head": "58745e7f43fcd529534a9d4feba97e55ce0ca773",
         "started_at": "2026-12-12T02:54:15.177654Z",
-        "updated_at": "2026-12-12T04:04:32.886501Z",
+        "updated_at": "2026-12-12T04:11:37.959845Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1393,7 +1393,58 @@
           "summary": "Continue the 6-2-3-1 workflow: correct substep typography fallback and unify missing specifications in Chapter 1 drafts, validate only isolated copies.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
+          "subject": "3a87010c3b9523acf9f2b8e7ff37298a9bdc1d69",
+          "summary": "Preserve exact Chapter 6 step identities with typographic variants. Share Chapter 1 specification resolution across preview, generation and import while protecting manually authored text. Verified prior Chapter 2 and Chapter 3 behaviors on isolated files.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_purpose.py",
+            "backend/application/report_authoring/electrical_workbooks.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/purpose_wording.py",
+            "backend/application/test_report_draft_service.py",
+            "backend/infrastructure/office/report_authoring/historical_layout.py",
+            "backend/infrastructure/office/report_authoring/project_word_fields.py",
+            "backend/infrastructure/office/test_report_document_gateway.py",
+            "tests/integration/test_project_report_purpose.py",
+            "tests/unit/report_authoring/test_electrical_workbooks.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "detail": "Final backend matrix: 195 passed, including both local corpus cases using isolated copies. Current frontend: 124 passed. Ten corpus inputs matched original SHA-256."
+            },
+            {
+              "status": "passed",
+              "detail": "07-013 isolated IR: parent C23:D28, (a) O23:P28, (b) AA23:AB28; test labels supplied only to isolated copy. 11-013 Interim preview: pass and On-going with zero ConnLab results. EK200/EK500 six/seven-column selective sample import; photos and adjacent cells retained. 11-004 and EK500 Purpose checked with original hashes."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "detail": "Focused failing/passing tests for suffix fallback, invalid specifications and protection of reviewed text."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Independent final review; checked explicit unparseable step references and template markers, and compared five isolated Word results with preview."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "Ran final matrix against exact code, verified all four chapter workflows on isolated files, no formal Word changes."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "3a87010c3b9523acf9f2b8e7ff37298a9bdc1d69",
+            "primary_before": "5ea83f158dc0c6738a93059c41329bbe565113f9",
+            "integrated_head": "4b4e299f23ad83a95c05022a12d4b84c53a66c3d",
+            "recovered": false
+          }
+        }
       }
     }
   }
