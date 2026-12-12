@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
-    "tier": "standard",
-    "subject": "d6829815e6642ef9c476cdc29cf1d4a63acddfa6",
-    "summary": "Recognize explicit shared electrical test conditions in real report workbooks",
+    "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
+    "tier": "high_risk",
+    "subject": "107be786fe441fe6d3bc595e55c640b15d9256c1",
+    "summary": "Create a new project report revision from Chapter 8 and inherit the revision in the customer copy",
     "disposition": "completed",
-    "decision_ref": "2026-12-11: User explicitly closed the 013 electrical-integration task and requested Chapter 8 report revision development.",
-    "closed_at": "2026-12-11T00:06:32.383591Z"
+    "decision_ref": "User explicitly confirmed local closure of Chapter 8 and continuation with Chapter 4 and 5, without remote publication.",
+    "closed_at": "2026-12-12T01:51:27.844470Z"
   },
   "retained_history": [
     {
@@ -1236,111 +1236,18 @@
       "disposition": "completed",
       "decision_ref": "2026-12-11: User explicitly closed the customer report task after 11-004 rename, Word open and Check verification.",
       "closed_at": "2026-12-10T23:48:58.326307Z"
+    },
+    {
+      "task_id": "TASK_REAL_REPORT_ELECTRICAL_EVIDENCE_20261210",
+      "tier": "standard",
+      "subject": "d6829815e6642ef9c476cdc29cf1d4a63acddfa6",
+      "summary": "Recognize explicit shared electrical test conditions in real report workbooks",
+      "disposition": "completed",
+      "decision_ref": "2026-12-11: User explicitly closed the 013 electrical-integration task and requested Chapter 8 report revision development.",
+      "closed_at": "2026-12-11T00:06:32.383591Z"
     }
   ],
   "tasks": {
-    "TASK_REPORT_REVISION_RECORD_20261211": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-revision-20261211\\connlab",
-      "branch": "codex/report-revision-20261211",
-      "resources": [],
-      "integrated_head": "1d0cf540237c028d6454f61e76d4ed23221545f5",
-      "task": {
-        "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
-        "summary": "Create a new project report revision from Chapter 8 and inherit the revision in the customer copy",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Add an explicit Chapter 8 revision preview and create operation to branch the current Internal Report into a new Word file without touching older revisions; preserve Word formatting and history, synchronize report number and dates in first and continuation headers and append the confirmed revision record; generate customer copies for the same version without overwriting older customer versions. Validate using an isolated 077 A/B case.",
-        "scope_paths": [
-          "backend/application/report_authoring/delivery.py",
-          "docs/architecture/ConnLab_Live_Report.md",
-          "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
-          "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
-          "frontend/src/features/report-workspace/ReportDelivery.tsx",
-          "tests/integration/test_report_delivery_api.py"
-        ],
-        "risk_reasons": [
-          "Writes an internally authoritative project DOCX and switches its current binding while retaining previous formal versions.",
-          "Customer conversion, UI opening/checking and approval validation must agree on the exact active pair."
-        ],
-        "activation_head": "419fd86daa6df09a2b789296bfd42c7cdb82cfc7",
-        "started_at": "2026-12-11T00:07:47.320216Z",
-        "updated_at": "2026-12-11T10:15:59.528754Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
-          "stage": "revision",
-          "status": "running",
-          "summary": "2026-12-11: User requested watermarked Interim layout downloads before conclusions and results are confirmed, with unchanged delivery checks and verification on isolated copies.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
-          "subject": "107be786fe441fe6d3bc595e55c640b15d9256c1",
-          "summary": "Allow watermarked Interim layout downloads before results, conclusions and customer disclosure are confirmed. Delivery still requires the existing checks and retains fail-closed server enforcement.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/delivery.py",
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.tsx",
-            "tests/integration/test_report_delivery_api.py"
-          ],
-          "validation": [
-            {
-              "check": "Python affected QA",
-              "detail": "58 independent passing tests on bb9cc1a9. Product backend and backend test bytes are identical at the final subject. Final isolated HTTP regression also passed.",
-              "status": "passed"
-            },
-            {
-              "check": "Frontend affected QA",
-              "detail": "277 passed across 27 Report Workbench files on exact final subject, followed by TypeScript and Vite production build, 312 modules.",
-              "status": "passed"
-            },
-            {
-              "check": "11-004 isolated live browser, HTTP and DOCX",
-              "detail": "Real isolated internal and customer Word copies with two pending Matrix results and uncompleted customer checks showed Layout preview only, two _Interim_1 download links, and no Complete delivery button. Actual HTTP downloads used the correct names and marked all three active headers of each document Interim. Conclusions and result content were preserved. A simulated completion request returned HTTP 409, no version or delivery records were added, and source and isolated-copy SHA-256 fingerprints remained unchanged.",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "detail": "Independent planning preserved the distinction between preview and checked delivery in the user-approved scope.",
-              "status": "passed"
-            },
-            "developer": {
-              "detail": "Implemented the preview boundary, preserved the release gates and extended coverage for the customer-copy navigation path and actual downloads.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "detail": "Independent exact-subject review passed, including diff --check.",
-              "status": "passed"
-            },
-            "qa": {
-              "detail": "Independent affected Python QA for unchanged backend bytes and exact-subject frontend, build and HTTP QA passed. Real 11-004 browser, HTTP and document checks were isolated.",
-              "status": "passed"
-            },
-            "integrator": {
-              "detail": "Independent clean-topic and clean-primary preflight, exact six authorized paths recorded by the sole board writer, base 0255da6f, only board delta on primary, diff --check clean.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "107be786fe441fe6d3bc595e55c640b15d9256c1",
-            "primary_before": "978f96cad31c9b6b015e8ac7c813df98c330a2d4",
-            "integrated_head": "1d0cf540237c028d6454f61e76d4ed23221545f5",
-            "recovered": false
-          }
-        }
-      }
-    },
     "TASK_REPORT_METHOD_TABLE_HEADER_20261212": {
       "slot": "micro",
       "state": "ready_for_close",
@@ -1412,6 +1319,31 @@
             "recovered": false
           }
         }
+      }
+    },
+    "TASK_REPORT_CHAPTER_MATRIX_20261212": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-chapter-matrix-20261212\\connlab",
+      "branch": "codex/report-chapter-matrix-20261212",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_CHAPTER_MATRIX_20261212",
+        "summary": "Compare historical Chapter 4 sequence tables and identify Chapter 6 rows affected by method changes",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Integrate the validated Chapter 4 and 5 Matrix comparison patch. Use isolated EK200, EK500 and 07-013 reports for acceptance, preserve tracked Word edits and existing report files.",
+        "scope_paths": [
+          "backend/infrastructure/office/report_authoring/matrix_sync.py",
+          "tests/unit/report_authoring/test_legacy_report_comparison.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "6c13ce804e06bb9e7d4e9ba39a4356b12e509729",
+        "started_at": "2026-12-12T01:51:28.380023Z",
+        "updated_at": "2026-12-12T01:51:28.380023Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
