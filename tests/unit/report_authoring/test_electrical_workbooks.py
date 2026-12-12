@@ -64,6 +64,26 @@ class Repo:
         return self.state
 
 
+@pytest.mark.parametrize(('stage', 'expected'), [
+    ('Step 10', '10'), ('Step 10(a)', '10(a)'), ('STEP 10(B)', '10(b)'),
+    ('Step 10a', '10a'), ('Step 10(c)', None), ('Step 10(a) / Step 10(b)', None),
+    ('Step 10(a', None), ('Steps 10 and 11', None), ('Step 10(a) / (b)', None),
+    ('Step #10(b)', '10(b)'), ('Step 10.1', None),
+])
+def test_workbook_preview_matches_the_complete_step(tmp_path, stage, expected):
+    steps = [step(token) for token in ('10', '10a', '10(a)', '10(b)')]
+    workbook = ir_sheet()
+    workbook.active['B1'] = 'Item/Process: Group 1 IR - ' + stage
+    service = ReportAuthoringService(repository=Repo(), assets=ReportAuthoringAssets(tmp_path),
+        inspect_upload=inspect_upload, project_context=lambda _: {'steps': steps, 'dl_number': 'DL-2026-07-013', 'matrix_id': 'M'})
+    state = service.add_source('p', role='evidence', file_name='IR.xlsx', content=book_bytes(workbook), expected_revision=0)
+    plan = preview(service, 'p', {'source_id': state.sources[0].source_id, 'expected_revision': state.revision}, workbook_tables)
+    block = next(b for b in plan['blocks'] if b['metric'] == 'ir' and b['anchor'] == 'B1')
+    assert (block['target'] and block['target']['step_token']) == expected
+    if expected is None:
+        assert block['reason']
+
+
 def test_preview_confirm_conflict_block_alone_and_retry(tmp_path):
     steps = [step(3), step(9), step(4,'DWV'), step(10,'DWV')]
     service = ReportAuthoringService(repository=Repo(),assets=ReportAuthoringAssets(tmp_path),

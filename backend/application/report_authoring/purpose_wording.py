@@ -12,3 +12,24 @@ def generated_purpose(report):
     wording = report.purpose_text if report.purpose_text.strip() else SUGGESTED_PURPOSE
     return re.sub(r'\{\{(product|test_item|specification)\}\}',
                   lambda match: values[match.group(1)] or PENDING, wording)
+
+
+def purpose_suggestions(report):
+    """Offer project-specific alternatives without changing the paragraph already in Word."""
+    product = report.product_name.strip() or PENDING
+    item = report.test_description.strip() or PENDING
+    specification = report.applicable_specification.strip() or PENDING
+    if re.fullmatch(r'GS[-\s]*', specification, re.I):
+        specification = PENDING
+    options = [
+        {'label': 'Project test scope', 'text': f'This report summarizes the {item} conducted on {product} '
+         f'to assess conformance with {specification}.'},
+        {'label': 'Interim scope', 'text': f'This interim report summarizes the selected tests performed '
+         f'on {product} under {specification}. The reported results cover the steps identified in this report.'},
+    ]
+    tests = dict.fromkeys(step.test_item.strip() for group in report.groups for step in group.steps
+                          if step.test_item.strip())
+    for name in tests:
+        options.append({'label': 'Single test · ' + name,
+                        'text': f'This report documents the {name} test on {product} under {specification}.'})
+    return options

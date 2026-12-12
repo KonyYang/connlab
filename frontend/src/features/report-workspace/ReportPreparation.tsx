@@ -31,13 +31,14 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
   const { request, preview, trigger, chapter } = preparation.review!;
   const updating = request.mode === 'update';
   const importing = request.mode === 'import';
-  const focus = chapter && 'matrix:' + chapter;
+  const samples = updating && request.scope === 'samples';
+  const focus = !samples && chapter && 'matrix:' + chapter;
   const groups = [...preview.changes].sort((a,b) => Number(b.id === focus) - Number(a.id === focus));
   const results = (id:string) => id.startsWith('matrix:') && !['matrix:4','matrix:5'].includes(id);
   const [selected,setSelected] = useState(() => new Set(groups.flatMap(group =>
     fields(group).filter(field => !importing && field.default && !group.id.startsWith('reuse.') && (!focus || group.id === focus)).map(field => field.id))));
   const [reviewed,setReviewed] = useState(false);
-  const confirming = updating && selected.size === 0 && preparation.suggestUpdate;
+  const confirming = updating && !samples && selected.size === 0 && preparation.suggestUpdate;
   const chosen = groups.flatMap(fields).filter(item => selected.has(item.id));
   const required = new Set(chosen.flatMap(item => item.requires ?? []));
   const missing = [...required].filter(id => !selected.has(id));
@@ -80,7 +81,7 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
             {group.fields.map(row)}
           </section>;
   }
-  return <ReportDialog title={updating ? 'Update project information' : importing ? 'Import report content' : 'Review draft'}
+  return <ReportDialog title={samples ? 'Compare sample information' : updating ? 'Update project information' : importing ? 'Import report content' : 'Review draft'}
     focusHeading busy={busy} onClose={preparation.cancel} returnFocusTarget={trigger}>
     <div className="report-change-review">
       <strong>{preview.source_name}</strong>

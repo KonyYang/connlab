@@ -47,6 +47,21 @@ def test_start_early_then_fill_confirmed_matrix_without_template_results(tmp_pat
     assert sync_matrix(reread, Document(template), report) == ([], [])
 
 
+def test_report_rows_use_complete_confirmed_matrix_step_identifiers(tmp_path):
+    template = Document(_build_template(tmp_path / 'template.docx'))
+    doc = Document(_build_template(tmp_path / 'report.docx'))
+    report = _report()
+    group = report.groups[0]
+    steps = tuple(replace(group.steps[0], sequence=10, raw_token='10', suffix_note=suffix)
+                  for suffix in (None, '(a)', '(b)'))
+    report = replace(report, groups=(replace(group, steps=steps, step_count=3),))
+    apply_defaults(doc, template, report, initial=True)
+    tables = results(doc)
+    assert len(tables) == 1
+    assert [r.cells[0].text for r in tables[0].rows[1:]] == ['10', '10(a)', '10(b)']
+    assert sync_matrix(doc, template, report) == ([], [])
+
+
 def test_add_group_and_step_without_losing_formatted_result_or_handwritten_notes(tmp_path):
     template = _build_template(tmp_path / "template.docx")
     doc = Document(template)

@@ -265,7 +265,7 @@ def _write_fields(paragraph, index, fields, values, allow_date, plan):
     return tracked
 
 
-def update_narrative(document, report, plan):
+def update_narrative(document, report, plan, *, paragraphs=None):
     if plan.initial:
         # The approved form's example inspection is not a finding for a new lot.
         example = re.compile(r'Prior to\s+testing,\s+the samples were examined at low magnification\s+'
@@ -279,7 +279,8 @@ def update_narrative(document, report, plan):
     values = {'product': report.product_name, 'test': report.test_description,
               'standard': report.applicable_specification,
               'received': _display_date(report.received_samples_date) if report.received_samples_date else ''}
-    paragraphs = dict(_sample_paragraphs(document))
+    if paragraphs is None:
+        paragraphs = dict(_sample_paragraphs(document))
     # Match the entire previous paragraph, even after insertions. Remember the exact
     # spans because several different fields can display the same pending marker.
     previous = json.loads(plan.baseline.get('narrative.locations', '{}'))
@@ -314,8 +315,29 @@ def update_narrative(document, report, plan):
             retained[paragraph.text] = updated
     plan.baseline['narrative.locations'] = json.dumps(retained, ensure_ascii=False)
 
-def update_samples(document, report, plan):
-    tables = [t for t in document.tables if t.rows and len(t.columns) >= 2
+def _sample_locations(rows, table, plan):
+    def part_key(value):
+        clean = (value or '').strip().casefold()
+        return '' if clean in {'tbd', PENDING.casefold(), '[part #]', '[part number]'} else clean
+
+    word_parts = [part_key(row.cells[1].text) for row in table.rows[1:]]
+    source_parts = [part_key(row[1]) for row in rows]
+    counts = Counter(source_parts)
+    for index, (number, values) in enumerate(zip(source_parts, rows), 1):
+        matches = [i for i, part in enumerate(word_parts, 1) if number and part == number]
+        if number and (counts[number] > 1 or len(matches) > 1):
+            plan.warnings.append(f'3. Sample {index} · Part {values[1]} is repeated. Match the sample and lot manually.')
+        elif matches:
+            yield matches[0], values
+        elif index <= len(word_parts) and word_parts[index - 1]:
+            plan.warnings.append(f'3. Sample {index} · Check part {values[1] or "(missing)"} against the Word sample table.')
+        else:
+            yield index, values
+
+
+def update_samples(document, report, plan, *, tables=None):
+    chapter_only = tables is not None
+    tables = [t for t in (document.tables if tables is None else tables) if t.rows and len(t.columns) >= 2
               and t.cell(0, 0).text.strip().casefold() == 'description'
               and t.cell(0, 1).text.strip().casefold() in ('part #', 'part number', 'part no.', 'p/n')]
     if len(tables) != 1:
@@ -336,7 +358,8 @@ def update_samples(document, report, plan):
              s.plating, s.lubricant, s.housing_material] for s in report.sample_rows]
     if not rows:
         rows = [[report.product_name, report.description_part_number]]
-    for i, values in enumerate(rows, 1):
+    locations = _sample_locations(rows, table, plan) if chapter_only else enumerate(rows, 1)
+    for i, values in locations:
         for j, field in columns.items():
             if field >= len(values):
                 continue

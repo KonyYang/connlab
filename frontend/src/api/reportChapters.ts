@@ -20,7 +20,7 @@ export type HeaderSources = {
   editable_word_fields?:Partial<Record<'title'|'requestor',string>>;
   leader:string; approver:{name:string;title:string}; needs_word_review?:string[];
 };
-export type ReportChapter = { header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
+export type ReportChapter = { purpose_suggestions?:{label:string; text:string}[]; header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
   review?: ConclusionReview & {status: 'current' | 'stale' | 'unreviewed'} };
 export type ChapterEdit = { id: string; pattern_id?: string; text?: string; rows?: string[][];
   table_after?: string[][]; layout?: CellLayout[][] };
@@ -35,6 +35,12 @@ const path = (projectId: string, outputId: string) => base(projectId) + '/output
 
 export function getReportChapters(projectId: string, outputId: string, revision: number) {
   return requestJson<{ chapters: ReportChapter[]; output_id: string; revision: number }>(path(projectId, outputId) + '?expected_revision=' + revision);
+}
+
+export function previewConclusion(projectId: string, outputId: string, expected_revision: number, scope: ScopeStep[]) {
+  return requestJson<{text:string}>(path(projectId, outputId) + '/conclusion-preview', {
+    method: 'POST', body: JSON.stringify({expected_revision, scope}),
+  });
 }
 
 export function saveWordChapter(projectId: string, outputId: string, expected_revision: number, chapter_id: string,

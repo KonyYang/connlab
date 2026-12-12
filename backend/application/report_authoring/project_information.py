@@ -132,6 +132,9 @@ class WorkingReportPreparation:
         if not context['dl_number']:
             raise ValueError('Register the project LTR before creating a Word copy.')
         info = self.read_information(project_id, context)
+        samples = getattr(request, 'scope', None) == 'samples'
+        if samples and (request.mode != 'update' or getattr(request, 'initialize', False)):
+            raise ValueError('Sample information can only update an existing report.')
         importing = request.mode == 'import'
         initialize = getattr(request, 'initialize', False)
         if not info.template and request.mode != 'update' and not (importing and request.source_id):
@@ -139,7 +142,7 @@ class WorkingReportPreparation:
                 raise ValueError('The approved report template is unavailable. Check Settings and retry.')
             raise ValueError(info.template_error or 'Choose the approved report template in Settings.')
         try:
-            template_bytes = info.template.read_bytes() if info.template else None
+            template_bytes = info.template.read_bytes() if info.template and not samples else None
         except OSError as exc:
             if initialize:
                 raise ValueError('The approved report template is unavailable. Check Settings and retry.') from exc
@@ -169,6 +172,8 @@ class WorkingReportPreparation:
         identity = [project_id, state.revision, request.mode, source and asdict(source), reference,
                     info.signature, info.template, template_hash, baseline, context, info.warnings,
                     (info.approver, info.prepared_title) if request.mode in {'standard', 'similar'} else None]
+        if samples:
+            identity.append('samples')
         if equipment is not None:
             identity.append(equipment)
         return PreparationInputs(state, context, info, template_bytes, source, baseline, digest(identity),
@@ -183,7 +188,7 @@ class WorkingReportPreparation:
         info, source = inputs.information, inputs.source
         path = self.authoring.assets.path(inputs.state.project_id, source) if source else info.template
         extra = {'reference': self._import_source(inputs)} if mode == 'import' else {}
-        plan = self.prepare_word(path, info.template, None, info.report_for_preparation(mode), mode, None, inputs.baseline,
+        plan = self.prepare_word(path, None if mode == 'samples' else info.template, None, info.report_for_preparation(mode), mode, None, inputs.baseline,
                                  approver=info.approver, prepared_title=info.prepared_title, **extra)
         identifiers = [entry['id'] for item in plan['changes'] for entry in (item, *item.get('fields', []))]
         if len(set(identifiers)) != len(identifiers):
@@ -194,7 +199,10 @@ class WorkingReportPreparation:
                   'requires_review': mode != 'standard' or plan.get('requires_review', True)
                                      or any(not item['default'] for item in choices),
                   'source_name': source.file_name if source else info.template.name,
-                  'changes': plan['changes'], 'warnings': [*info.warnings, *plan['warnings']]}
+                  'changes': plan['changes'], 'warnings': plan['warnings'] if mode == 'samples' else [*info.warnings, *plan['warnings']]}
+        if mode == 'samples' and not info.basic_confirmed:
+            result['warnings'] = ['Basic Information is awaiting confirmation. Review the available project values.',
+                                  *result['warnings']]
         if mode == 'import':
             result['source_name'] = inputs.reference.file_name if inputs.reference else info.template.name
         if inputs.equipment is not None:
@@ -278,7 +286,7 @@ class WorkingReportPreparation:
 
     def preview(self, project_id, request):
         inputs = self._inputs(project_id, request)
-        preview = self._preview(inputs, request.mode)
+        preview = self._preview(inputs, 'samples' if getattr(request, 'scope', None) == 'samples' else request.mode)
         if getattr(request, 'initialize', False):
             return {**preview, **self._initialization_options(inputs, preview, request.mode)}
         return preview
@@ -320,7 +328,9 @@ class WorkingReportPreparation:
         inputs = self._inputs(project_id, request)
         state, context, info = inputs.state, inputs.context, inputs.information
         template_bytes, source = inputs.template_bytes, inputs.source
-        preview = self._preview(inputs, request.mode)
+        samples = getattr(request, 'scope', None) == 'samples'
+        word_mode = 'samples' if samples else request.mode
+        preview = self._preview(inputs, word_mode)
         if preview['preview_sha256'] != request.preview_sha256:
             raise ReportAuthoringConflict('The report, template or project information changed. Preview again.')
         selected = set(request.selected)
@@ -351,13 +361,13 @@ class WorkingReportPreparation:
                     raise ReportAuthoringConflict('Confirm replacing the current equipment IDs with those from the selected report.')
         elif replacing and (defer_creation or not request.confirm_replace):
             raise ReportAuthoringConflict('Confirm replacement of the entire report. The previous version will be retained.')
-        if request.mode == 'import' and not selected:
+        if (request.mode == 'import' or samples) and not selected:
             raise ValueError('Select at least one change to import.')
 
         # Freeze the reviewed template for Word and retain its provenance with new bases.
         template = None
         template_source = None
-        if info.template:
+        if info.template and not samples:
             template_source = ReportSource(uuid4().hex, 'template', info.template.name,
                 sha256(template_bytes).hexdigest(), len(template_bytes), service._now())
             template = service.assets.retain(project_id, template_source, template_bytes)
@@ -379,14 +389,24 @@ class WorkingReportPreparation:
                    if item not in old_warnings or item.startswith('Historical report ·')]
                   if request.mode == 'update' else [])
 
+        if samples:
+            # A chapter edit cannot acknowledge pending changes elsewhere in the project.
+            sync = dict(last_sync(state))
+            evidence = {'project_information': sync, 'sample_information': {'selected': sorted(selected),
+                        'preview_sha256': request.preview_sha256}}
+            issues = list(state.outputs[-1]['issues'])
+
         def generate(path, target):
             result = self.prepare_word(path, template, target, info.report_for_preparation(request.mode),
-                                       request.mode, selected, inputs.baseline,
+                                       word_mode, selected, inputs.baseline,
                                        approver=info.approver, prepared_title=info.prepared_title)
             sync['baseline'] = result['baseline']
             evidence['matrix_invalidated_steps'] = result['matrix_invalidated_steps']
-            sync['warnings'] = list(dict.fromkeys([*info.warnings, *result['warnings']]))
-            issues.extend(sync['warnings'])
+            if samples:
+                issues.extend(warning for warning in result['warnings'] if warning not in issues)
+            else:
+                sync['warnings'] = list(dict.fromkeys([*info.warnings, *result['warnings']]))
+                issues.extend(sync['warnings'])
 
         def revalidate():
             current = self._inputs(project_id, request)
@@ -399,7 +419,8 @@ class WorkingReportPreparation:
             return self._apply_import(inputs, selected, template, template_source, preview, revalidate)
 
         if request.mode == 'update':
-            return service._updated_copy(state, context, state.outputs[-1], 'project_information',
+            operation = 'section_import' if samples else 'project_information'
+            return service._updated_copy(state, context, state.outputs[-1], operation,
                 state.revision, generate, revalidate, evidence, issues=issues)
 
         path = service.assets.path(project_id, source) if source else template

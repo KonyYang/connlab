@@ -349,6 +349,15 @@ def test_reviewed_conclusion_edit_requires_reconfirmation_before_delivery(lab, m
         assert res.status_code == 200, res.text
         return url, next(c for c in res.json()['chapters'] if c['number'] == 2)
 
+    preview_url, original_chapter = current(state)
+    proposed = client.post(preview_url + '/conclusion-preview', json={
+        'expected_revision':state['revision'], 'scope':scope[:1]})
+    assert proposed.is_success and proposed.json()['text'], proposed.text
+    assert current(state)[1] == original_chapter
+    invalid = client.post(preview_url + '/conclusion-preview', json={
+        'expected_revision':state['revision'], 'scope':[dict(scope[0], step_token='unknown')]})
+    assert invalid.status_code == 422
+
     def write(state, review=False):
         url, chapter = current(state)
         data = {'chapter_id':chapter['id'], 'expected_revision':state['revision']}
@@ -533,3 +542,43 @@ def test_llcr_only_word_reimport_follows_verified_conclusion_lineage(lab, monkey
         assert blocked.status_code == 409, blocked.text
         assert 'Recheck Chapter 2' in blocked.text
 
+
+
+def test_sample_information_import_preserves_unreviewed_project_changes(lab):
+    from tests.integration.test_report_project_information import INFO, preview, set_confirmed
+    from tests.unit.test_test_report_document_gateway import _build_template
+    from backend.infrastructure.storage.repositories.records import LtrRecordRepository
+    from backend.domain.models import LtrRecord
+    from backend.domain.enums import LtrStatus
+
+    client = lab['client']
+    _build_template(lab['template'])
+    set_confirmed(lab, False)
+    with lab['factory']() as session:
+        LtrRecordRepository(session).create(LtrRecord('ltr', 'P1', 'DL-2026-05-001', LtrStatus.REGISTERED))
+        session.commit()
+    first = client.post(INFO + '/apply', json=preview(client, mode='standard', expected_revision=0)).json()
+    output = first['outputs'][-1]
+    original = client.get(output['download_url']).content
+    set_confirmed(lab, True)
+    from backend.infrastructure.storage.models import ProjectBasicInformationRecordModel
+    import json
+    with lab['factory']() as session:
+        basic = session.get(ProjectBasicInformationRecordModel, 'basic-1')
+        values = json.loads(basic.values_json)
+        values['date_lab_received_samples'] = '2026-06-15'
+        basic.values_json = json.dumps(values)
+        session.commit()
+    request = dict(mode='update', scope='samples', expected_revision=first['revision'], output_id=output['output_id'])
+    res = client.post(INFO + '/preview', json=request)
+    assert res.is_success, res.text
+    plan = res.json()
+    ids = [field['id'] for field in plan['changes']]
+    assert ids and all(key.startswith(('sample.', 'narrative.')) or key == 'received' for key in ids), plan
+    checked = dict(request, preview_sha256=plan['preview_sha256'])
+    assert client.post(INFO + '/apply', json=dict(checked, selected=['matrix:4'])).status_code == 422
+    updated = client.post(INFO + '/apply', json=dict(checked, selected=[ids[0]]))
+    assert updated.is_success, updated.text
+    assert client.get(INFO).json()['update_available']
+    assert client.get(output['download_url']).content == original
+    assert updated.json()['outputs'][-1]['evidence']['sample_information']['selected'] == [ids[0]]

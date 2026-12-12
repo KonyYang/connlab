@@ -455,3 +455,23 @@ def test_manually_archived_final_needs_one_original_file_identity_and_hash(tmp_p
     os.link(archive, duplicate)
     with pytest.raises(ReportAuthoringConflict):
         service.history_file('P1', operation, 'internal')
+
+
+@pytest.mark.parametrize('comment', ['Pending', '/'])
+def test_interim_distinguishes_ongoing_step_from_recorded_observation(tmp_path, comment):
+    from backend.infrastructure.office.report_authoring.interim_scope import interim_word_issues
+    authoring = ReviewedAuthoring(tmp_path)
+    output = authoring.current.outputs[-1]
+    path = authoring.path('P1', ReportSource(**output['artifact']))
+    doc = Document(path)
+    cells = doc.tables[0].rows[1].cells
+    cells[2].text, cells[3].text = 'On-going', comment
+    copy = tmp_path / 'isolated.docx'
+    doc.save(copy)
+    included = {'steps': authoring.rows[:1]}
+    excluded = {'steps': authoring.rows[1:]}
+    assert any('no matching populated result for Group 6a' in x for x in interim_word_issues(copy, authoring.rows, included))
+    assert not any('result outside' in x for x in interim_word_issues(copy, authoring.rows, excluded))
+    cells[2].text = '5 ohm'
+    doc.save(copy)
+    assert any('result outside' in x for x in interim_word_issues(copy, authoring.rows, excluded))

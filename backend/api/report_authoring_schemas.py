@@ -11,6 +11,7 @@ class ProjectInformationPreview(BaseModel):
     source_id: str | None = Field(default=None, max_length=200)
     output_id: str | None = Field(default=None, max_length=200)
     initialize: bool = False
+    scope: Literal["samples"] | None = None
 
 
 class ProjectInformationApply(ProjectInformationPreview):

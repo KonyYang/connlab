@@ -19,6 +19,12 @@ def group_key(value):
     return re.sub(r'^group\s+', '', value.strip(), flags=re.I).casefold()
 
 
+# A source that names two steps or has an incomplete suffix requires an explicit choice.
+STEP_REFERENCE = re.compile(r'\bsteps?\s*(?:(?:no\.?|#|:)\s*)?(?=\d)')
+STEP_TOKEN = re.compile(r'(\d+(?:[a-z]+|\s*\([a-z0-9]+\))?)(?=$|[\s,:;)]|\.(?!\w))')
+MORE_STEPS = re.compile(r'\s*(?:\(|(?:[/&,;–—-]|and\b|or\b|to\b|through\b)\s*(?:\d|\())')
+
+
 def target_options(item, steps):
     candidates = [s for s in steps if item['metric'] in step_families(s)]
     # An IR-only Matrix cannot receive a DWV result even by explicit override.
@@ -32,10 +38,16 @@ def target_options(item, steps):
     if not scope:
         return candidates, None, 'Select the Group for this source block.'
     stage = item['stage'].lower()
-    explicit = re.search(r'\bstep\s*(\d+[a-z]?)\b', stage)
-    if explicit:
-        matches = [s for s in scope if s['step_token'].casefold()==explicit[1]]
-        return candidates, matches[0] if len(matches)==1 else None, '' if len(matches)==1 else 'Source Step is absent or ambiguous in this Matrix.'
+    reference = STEP_REFERENCE.search(stage)
+    if reference:
+        tail = stage[reference.end():]
+        token = STEP_TOKEN.match(tail)
+        if token and not STEP_REFERENCE.search(tail) and not MORE_STEPS.match(tail[token.end():]):
+            source_step = re.sub(r'\s+', '', token[1])
+            matches = [s for s in scope if s['step_token'].strip().casefold() == source_step]
+            if len(matches) == 1:
+                return candidates, matches[0], ''
+        return candidates, None, 'Source Step is absent or ambiguous in this Matrix.'
     if len(scope) == 1:
         return candidates, scope[0], ''
     # Initial/final are unambiguous chronological endpoints only for a unique

@@ -1887,3 +1887,24 @@ it('downloads a named Draft from More tools using the current report without cha
     vi.unstubAllGlobals();
   }
 });
+
+
+it('requests only sample changes when comparing Chapter 3 with Basic Information', async () => {
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters:[
+    {id:'samples',number:3,title:'3. Sample description',blocks:[]},
+  ]});
+  vi.mocked(authoring.previewReportPreparation).mockResolvedValue({source_name:'Internal.docx',preview_sha256:'samples',
+    warnings:[],changes:[{id:'sample.1.1',label:'Part number',current:'old',proposed:'new',default:false}]});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button',{name:'Compare with Basic Information'}));
+  const request={mode:'update',output_id:'W1',expected_revision:4,scope:'samples'};
+  expect(authoring.previewReportPreparation).toHaveBeenCalledWith('P1',request);
+  const dialog = within(await screen.findByRole('dialog',{name:'Compare sample information'}));
+  const apply=dialog.getByRole('button',{name:'Apply selected changes'});
+  expect(apply).toHaveProperty('disabled',true);
+  fireEvent.click(dialog.getByRole('checkbox',{name:'Part number'}));
+  fireEvent.click(apply);
+  await waitFor(() => expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',{
+    ...request, selected:['sample.1.1'],preview_sha256:'samples',
+  }));
+});

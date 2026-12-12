@@ -707,7 +707,7 @@ def _fill_test_description_table(table: Table, report: TestReportDraftData) -> N
         _set_cell_text(table.cell(row_index, 0), item_name)
         for column_index, group in enumerate(groups, start=1):
             tokens = [
-                step.raw_token
+                step.display_token
                 for step in group.steps
                 if step.test_item == item_name
             ]
@@ -793,7 +793,7 @@ def _fill_result_block(heading: Paragraph, table: Table, group) -> None:
             display_requirement = step.requirement
             result_requirement = step.requirement
         values = (
-            step.raw_token,
+            step.display_token,
             step.test_item,
             display_requirement,
             description,
