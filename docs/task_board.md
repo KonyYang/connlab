@@ -1301,7 +1301,46 @@
       "closed_at": "2026-12-12T12:52:45.185880Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_SAMPLE_DESCRIPTION_20261213": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\sample-description-20261213\\connlab",
+      "branch": "codex/sample-description-20261213",
+      "resources": [
+        "chapter-3-isolated-office"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_SAMPLE_DESCRIPTION_20261213",
+        "summary": "Automate Chapter 3 sample descriptions from project facts, preserve existing Word edits and verify sample photographs and customer copies",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Chapter 3A-D receipt, inspection evidence, sample mapping, figure groups and verification on isolated files. Keep existing save/version boundaries and customer scope. No release.",
+        "scope_paths": [
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/office/test_report_document_gateway.py",
+          "backend/application/report_authoring",
+          "backend/application/test_report_draft_service.py",
+          "backend/api/routes_report_chapters.py",
+          "frontend/src/features/report-workspace",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/api/reportChapters.ts",
+          "tests/unit/report_authoring",
+          "tests/unit/test_test_report_document_gateway.py",
+          "tests/integration/test_report_sample_chapter.py",
+          "tests/integration/test_report_section_import.py",
+          "docs/report_generation_architecture.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "e0034fef1eba84089cad8e87658bc3ba67b81b81",
+        "started_at": "2026-12-12T23:56:55.669671Z",
+        "updated_at": "2026-12-12T23:56:55.669671Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
