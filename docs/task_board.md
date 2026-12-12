@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
-    "tier": "high_risk",
-    "subject": "107be786fe441fe6d3bc595e55c640b15d9256c1",
-    "summary": "Create a new project report revision from Chapter 8 and inherit the revision in the customer copy",
+    "task_id": "TASK_REPORT_CHAPTER_MATRIX_20261212",
+    "tier": "standard",
+    "subject": "4ba4754b0cc7df43b5406e59b5d4e657bdf9e468",
+    "summary": "Compare historical Chapter 4 sequence tables and identify Chapter 6 rows affected by method changes",
     "disposition": "completed",
-    "decision_ref": "User explicitly confirmed local closure of Chapter 8 and continuation with Chapter 4 and 5, without remote publication.",
-    "closed_at": "2026-12-12T01:51:27.844470Z"
+    "decision_ref": "User explicitly confirmed local close and requested the remaining chapters in order; no remote publication.",
+    "closed_at": "2026-12-12T02:54:14.962109Z"
   },
   "retained_history": [
     {
@@ -1245,6 +1245,15 @@
       "disposition": "completed",
       "decision_ref": "2026-12-11: User explicitly closed the 013 electrical-integration task and requested Chapter 8 report revision development.",
       "closed_at": "2026-12-11T00:06:32.383591Z"
+    },
+    {
+      "task_id": "TASK_REPORT_REVISION_RECORD_20261211",
+      "tier": "high_risk",
+      "subject": "107be786fe441fe6d3bc595e55c640b15d9256c1",
+      "summary": "Create a new project report revision from Chapter 8 and inherit the revision in the customer copy",
+      "disposition": "completed",
+      "decision_ref": "User explicitly confirmed local closure of Chapter 8 and continuation with Chapter 4 and 5, without remote publication.",
+      "closed_at": "2026-12-12T01:51:27.844470Z"
     }
   ],
   "tasks": {
@@ -1321,74 +1330,44 @@
         }
       }
     },
-    "TASK_REPORT_CHAPTER_MATRIX_20261212": {
+    "TASK_REPORT_CHAPTERS_6231_20261212": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-chapter-matrix-20261212\\connlab",
-      "branch": "codex/report-chapter-matrix-20261212",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-chapters-6231\\connlab",
+      "branch": "codex/report-chapters-6231",
       "resources": [],
-      "integrated_head": "f3cc18a05c09e834c2f9704d97d57a22885ede17",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_REPORT_CHAPTER_MATRIX_20261212",
-        "summary": "Compare historical Chapter 4 sequence tables and identify Chapter 6 rows affected by method changes",
+        "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
+        "summary": "Complete report chapter workflows in the agreed order 6, 2, 3, 1",
         "tier": "standard",
         "route": "sol_build_review_qa",
-        "scope": "Integrate the validated Chapter 4 and 5 Matrix comparison patch. Use isolated EK200, EK500 and 07-013 reports for acceptance, preserve tracked Word edits and existing report files.",
+        "scope": "Match complete source step identifiers and verify Chapter 6 imports, draft editable Chapter 2 conclusions from reviewed scoped evidence, bring project information into Chapter 3 and support scoped Chapter 1 purpose. Validate on isolated reports. Local integration only.",
         "scope_paths": [
-          "backend/infrastructure/office/report_authoring/matrix_sync.py",
-          "tests/unit/report_authoring/test_legacy_report_comparison.py"
+          "backend/application/report_authoring/electrical_workbooks.py",
+          "tests/unit/report_authoring/test_electrical_workbooks.py",
+          "backend/application/report_authoring/chapters.py",
+          "backend/infrastructure/office/report_authoring/interim_scope.py",
+          "tests/integration/test_report_chapter_edit.py",
+          "tests/unit/test_scoped_report_delivery.py",
+          "backend/api/routes_report_chapters.py",
+          "frontend/src/api/reportChapters.ts",
+          "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+          "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+          "frontend/src/features/report-workspace/ReportPreparation.tsx",
+          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+          "backend/application/report_authoring/purpose_wording.py",
+          "tests/integration/test_project_report_purpose.py",
+          "frontend/src/features/report-workspace/ProjectPurposeDraft.tsx",
+          "frontend/src/features/report-workspace/SampleChapterFields.tsx"
         ],
         "risk_reasons": [],
-        "activation_head": "6c13ce804e06bb9e7d4e9ba39a4356b12e509729",
-        "started_at": "2026-12-12T01:51:28.380023Z",
-        "updated_at": "2026-12-12T01:56:06.859918Z",
+        "activation_head": "58745e7f43fcd529534a9d4feba97e55ce0ca773",
+        "started_at": "2026-12-12T02:54:15.177654Z",
+        "updated_at": "2026-12-12T02:54:15.177654Z",
         "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CHAPTER_MATRIX_20261212",
-          "subject": "4ba4754b0cc7df43b5406e59b5d4e657bdf9e468",
-          "summary": "Compare Chapter 4 historical sequence tables by test and group, detect reordered group columns, and identify Chapter 6 group/step rows affected by Chapter 5 method or condition changes.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/infrastructure/office/report_authoring/matrix_sync.py",
-            "tests/unit/report_authoring/test_legacy_report_comparison.py"
-          ],
-          "validation": [
-            {
-              "name": "Report matrix, field comparison, legacy Word, consistency and project information",
-              "status": "passed",
-              "detail": "45 pytest cases passed on the committed topic."
-            },
-            {
-              "name": "Real report copies via Word comparison and export",
-              "status": "passed",
-              "detail": "EK200, EK500 and 07-013. Selected quantity updates, Step 2a alternatives, historical footnote, 22 methods, 5 affected DWV steps, tracked edits and source hashes verified."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "detail": "Integrated existing patch and fixed swapped group column handling under a failing then passing regression."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Same-agent focused diff review identified swapped group columns and checked its regression fix."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Ran the five affected test modules and verified real reports through Word gateway on isolated copies."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "4ba4754b0cc7df43b5406e59b5d4e657bdf9e468",
-            "primary_before": "4386e545f811f88c4c70039283459348580c1604",
-            "integrated_head": "f3cc18a05c09e834c2f9704d97d57a22885ede17",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
