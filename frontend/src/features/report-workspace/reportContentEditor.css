@@ -1,3 +1,8 @@
+:where(.report-workspace-page, .report-workspace-dialog, .customer-content-dialog) :is(input, select, textarea) {
+  font-family: inherit;
+  font-size: inherit;
+}
+
 .report-editor, .report-entry { min-width: 0; }
 .report-entry { background: var(--color-surface, #fbfdff); border: 1px solid var(--color-border, #d8e0ea); border-radius: 10px; }
 .report-editor-file {
@@ -183,12 +188,12 @@
 .report-group-steps [aria-label="Selected step report evidence"] { padding: 6px 12px; border-inline-start: 2px solid var(--color-border); }
 
 .report-word-chapter > fieldset { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.report-word-chapter :is(select, textarea, input:not([type=checkbox])) { box-sizing: border-box; max-width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid var(--color-border, #cbd5e1); border-radius: 5px; color: inherit; background: var(--color-surface, white); font: inherit; }
+.report-word-chapter :is(select, textarea, input:not([type=checkbox])) { box-sizing: border-box; max-width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid var(--color-border, #cbd5e1); border-radius: 5px; color: inherit; background: var(--color-surface, white); }
 .report-word-chapter label:not(:has(> input[type=checkbox])) { display: grid; gap: 5px; min-width: 0; }
 .report-word-chapter > fieldset > label { font-weight: 600; }
 .report-word-chapter label :is(textarea, select) { width: 100%; font-weight: 400; }
-.report-word-chapter textarea { resize: vertical; line-height: 1.55; }
-.report-word-chapter .report-chapter-paragraph textarea { font: 1.12rem/1.6 Cambria, Georgia, serif; padding: 10px 12px; }
+.report-word-chapter textarea { resize: vertical; }
+.report-word-chapter .report-chapter-paragraph textarea { padding: 10px 12px; line-height: 1.55; }
 .report-chapter-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 14px; padding-top: 14px; border-top: 1px solid var(--color-border); }
 .report-chapter-actions .ui-primary-action:enabled,
 .report-save-bar .ui-primary-action:enabled { background: var(--color-primary-strong); border-color: var(--color-primary-strong); color: #fff; }
