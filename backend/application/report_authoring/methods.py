@@ -3,7 +3,7 @@
 
 def method_headers(values):
     names = [' '.join(value.casefold().split()) for value in values]
-    return (len(names) == 4 and names[0] in {'item', 'items', 'test item', 'test items'}
+    return (len(names) == 4 and names[0] in {'item', 'items', 'test item', 'test items', 'test group id:'}
             and names[1:] == ['test method', 'condition', 'requirement'])
 
 

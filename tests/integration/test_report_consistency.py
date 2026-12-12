@@ -3,6 +3,7 @@ from io import BytesIO
 from hashlib import sha256
 
 from docx import Document
+import pytest
 
 from tests.integration.test_report_project_information import BASE, INFO, lab, preview, upload, _build_template
 
@@ -30,13 +31,14 @@ def chapter(client, state, number):
     return url, next(c for c in directory['chapters'] if c['number'] == number)
 
 
-def test_inspect_methods_without_intro_and_record_selected_cells(lab):
+@pytest.mark.parametrize("item_heading", ["Test Items", "TEST GROUP ID:"])
+def test_inspect_methods_without_intro_and_record_selected_cells(lab, item_heading):
     client = lab['client']
     state = start(lab)
     doc = Document()
     doc.add_paragraph('5. TEST METHODS/REQUIREMENTS')
     table = doc.add_table(rows=2, cols=4)
-    for row, values in enumerate([['Test Items', 'Test Method', 'Condition', 'Requirement'],
+    for row, values in enumerate([[item_heading, 'Test Method', 'Condition', 'Requirement'],
                                   ['Visual', 'EIA-364-18 Rev B', '10x', 'No cracks']]):
         for col, value in enumerate(values):
             table.cell(row, col).text = value
@@ -158,12 +160,14 @@ def test_select_one_sequence_cell_and_require_remaining_conflict_to_be_fixed(lab
     assert any(i['chapter'] == 4 and i['blocking'] and i['current'] == '777' for i in check['items'])
 
 
-def test_direct_method_edit_cannot_hide_an_existing_result_dependency(lab):
+@pytest.mark.parametrize("item_heading", ["Test Item", "TEST GROUP ID:"])
+def test_direct_method_edit_cannot_hide_an_existing_result_dependency(lab, item_heading):
     client = lab['client']
     state = start(lab)
     doc = Document(BytesIO(client.get(state['outputs'][-1]['download_url']).content))
     doc.sections[0].footer.paragraphs[0].text = 'E-3707'
     method = next(t for t in doc.tables if t.cell(0, 1).text == 'Test Method')
+    method.cell(0, 0).text = item_heading
     expected = method.cell(1, 1).text
     method.cell(1, 1).text = 'Previously used method'
     result = next(t for t in doc.tables if len(t.columns) == 6 and t.cell(0, 4).text == 'Result')
@@ -186,5 +190,7 @@ def test_direct_method_edit_cannot_hide_an_existing_result_dependency(lab):
     fixed = ok(client.post(INFO + '/apply', json=dict(**req, preview_sha256=plan['preview_sha256'],
                                                      selected=[field['id'], *field['requires']])))
     saved = Document(BytesIO(client.get(fixed['outputs'][-1]['download_url']).content))
+    updated_methods = next(t for t in saved.tables if t.cell(0, 1).text == 'Test Method')
+    assert updated_methods.cell(0, 0).text == item_heading
     assert 'Old measurements' not in saved._element.xml
     assert fixed['outputs'][-1]['evidence']['matrix_invalidated_steps']
