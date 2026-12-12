@@ -8,7 +8,7 @@ from backend.application.report_authoring.header import project_header_fields, r
 from backend.application.report_authoring.purpose_wording import PENDING, generated_purpose, purpose_specification
 from backend.domain.local_identity import DEFAULT_LAB_TEST_TITLE
 
-from backend.infrastructure.office.report_purpose import _chapter_body, write_purpose
+from backend.infrastructure.office.report_purpose import _accepted_text, _chapter_body, write_purpose
 from backend.infrastructure.office.test_report_document_gateway import (
     _display_date, _display_test_date_range,
 )
@@ -197,8 +197,9 @@ def _replace_paragraph(node, old, new):
         raise ValueError('A Word field or embedded object needs manual editing.')
 
 
-def replace_text(paragraph, value):
-    previous = paragraph.text
+def replace_text(paragraph, value, *, previous=None):
+    if previous is None:
+        previous = paragraph.text
     if previous == value:
         return
     if previous:
@@ -238,7 +239,7 @@ def _discover_fields(text, index, plan):
 
 def _write_fields(paragraph, index, fields, values, allow_date, plan):
     # Offsets refer to the complete visible text. Avoid guessing across Word controls.
-    text = paragraph.text
+    text = _accepted_text(paragraph._p)
     groups = header_literal_groups(paragraph._p)
     if len(groups) != 1 or ''.join(t.text or '' for t in groups[0]) != text:
         plan.warnings.append(f'3. Sample description · Review structured text in paragraph {index} in Word.')
@@ -284,10 +285,11 @@ def update_narrative(document, report, plan, *, paragraphs=None):
         paragraphs = dict(_sample_paragraphs(document))
     # Match the entire previous paragraph, even after insertions. Remember the exact
     # spans because several different fields can display the same pending marker.
+    visible = {index: _accepted_text(p._p) for index, p in paragraphs.items()}
     previous = json.loads(plan.baseline.get('narrative.locations', '{}'))
     located, retained = {}, {}
     for text, fields in previous.items():
-        matches = [i for i, p in paragraphs.items() if p.text == text]
+        matches = [i for i, current in visible.items() if current == text]
         if len(matches) != 1:
             names = ', '.join(sorted({key for _, _, key, _ in fields}))
             plan.warnings.append(f'3. Sample description · Could not uniquely relocate {names}. '
@@ -297,9 +299,9 @@ def update_narrative(document, report, plan, *, paragraphs=None):
                 located[index] = fields
         else:
             located[matches[0]] = fields
-    for index, paragraph in paragraphs.items():
+    for index, text in visible.items():
         if index not in located:
-            located[index] = _discover_fields(paragraph.text, index, plan)
+            located[index] = _discover_fields(text, index, plan)
     dates = [i for i, fields in located.items() for _, _, key, _ in fields if key == 'received']
     if len(dates) > 1:
         locations = ', '.join(map(str, sorted(set(dates))))
@@ -310,18 +312,33 @@ def update_narrative(document, report, plan, *, paragraphs=None):
     ambiguous = set(retained)
     for index, paragraph in paragraphs.items():
         if fields := located[index]:
-            if paragraph.text in ambiguous:
+            if visible[index] in ambiguous:
                 continue
             updated = _write_fields(paragraph, index, fields, values, len(dates) == 1, plan)
-            retained[paragraph.text] = updated
+            retained[_accepted_text(paragraph._p)] = updated
     plan.baseline['narrative.locations'] = json.dumps(retained, ensure_ascii=False)
+
+
+def _sample_text(cell):
+    # python-docx omits inserted runs from cell.text. Use the same final text as Word.
+    return '\n'.join(_accepted_text(p._p) for p in cell.paragraphs)
+
+
+def _editable_sample_cell(cell, current):
+    if len(cell.paragraphs) != 1 or cell._tc.xpath(
+            './/w:drawing|.//w:pict|.//w:object|.//w:sdt|.//w:tbl|.//w:gridSpan|.//w:vMerge|.//w:fldChar|.//w:fldSimple'):
+        return False
+    groups = header_literal_groups(cell.paragraphs[0]._p)
+    return (not current and not groups) or (
+        len(groups) == 1 and ''.join(t.text or '' for t in groups[0]) == current)
+
 
 def _sample_locations(rows, table, plan):
     def part_key(value):
         clean = (value or '').strip().casefold()
         return '' if clean in {'tbd', PENDING.casefold(), '[part #]', '[part number]'} else clean
 
-    word_parts = [part_key(row.cells[1].text) for row in table.rows[1:]]
+    word_parts = [part_key(_sample_text(row.cells[1])) for row in table.rows[1:]]
     source_parts = [part_key(row[1]) for row in rows]
     counts = Counter(source_parts)
     for index, (number, values) in enumerate(zip(source_parts, rows), 1):
@@ -339,8 +356,8 @@ def _sample_locations(rows, table, plan):
 def update_samples(document, report, plan, *, tables=None):
     chapter_only = tables is not None
     tables = [t for t in (document.tables if tables is None else tables) if t.rows and len(t.columns) >= 2
-              and t.cell(0, 0).text.strip().casefold() == 'description'
-              and t.cell(0, 1).text.strip().casefold() in ('part #', 'part number', 'part no.', 'p/n')]
+              and _sample_text(t.cell(0, 0)).strip().casefold() == 'description'
+              and _sample_text(t.cell(0, 1)).strip().casefold() in ('part #', 'part number', 'part no.', 'p/n')]
     if len(tables) != 1:
         plan.warnings.append('3. Sample description · Select the sample table manually in Word.')
         return
@@ -349,10 +366,11 @@ def update_samples(document, report, plan, *, tables=None):
                'contactplating': 4, 'plating': 4, 'contactlubricant': 5, 'lubricant': 5,
                'housingmaterial': 6}
     columns = {0: 0, 1: 1}
-    for j, cell in enumerate(table.rows[0].cells[2:], 2):
-        field = aliases.get(re.sub(r"[\s.’']+", '', cell.text.casefold()))
+    headings = [_sample_text(cell) for cell in table.rows[0].cells]
+    for j, heading in enumerate(headings[2:], 2):
+        field = aliases.get(re.sub(r"[\s.’']+", '', heading.casefold()))
         if field is None:
-            plan.warnings.append(f'3. Sample description · Check unrecognized column {j+1} ({cell.text}) in Word.')
+            plan.warnings.append(f'3. Sample description · Check unrecognized column {j+1} ({heading}) in Word.')
         else:
             columns[j] = field
     rows = [[s.product_name, s.part_number, s.lot_or_traceability, s.material,
@@ -361,6 +379,9 @@ def update_samples(document, report, plan, *, tables=None):
         rows = [[report.product_name, report.description_part_number]]
     locations = _sample_locations(rows, table, plan) if chapter_only else enumerate(rows, 1)
     for i, values in locations:
+        label = f'3. Sample {i}'
+        if chapter_only and values[1]:
+            label += f' · Part # {values[1].strip()}'
         for j, field in columns.items():
             if field >= len(values):
                 continue
@@ -368,18 +389,18 @@ def update_samples(document, report, plan, *, tables=None):
             if not value and not plan.initial:
                 continue
             cell = table.cell(i, j) if i < len(table.rows) else None
-            old = cell.text if cell is not None else ''
-            if cell is not None and (len(cell.paragraphs) != 1 or cell._tc.xpath('.//w:drawing|.//w:pict|.//w:sdt|.//w:tbl|.//w:gridSpan|.//w:vMerge')):
-                plan.warnings.append(f'3. Sample {i}, column {j+1} · Review the structured cell in Word.')
+            old = _sample_text(cell) if cell is not None else ''
+            if cell is not None and not _editable_sample_cell(cell, old):
+                plan.warnings.append(f'{label} · {headings[j]} (column {j+1}) · Review the structured cell in Word.')
                 continue
-            chosen = plan.choose(f'sample.{i}.{j}', f'3. Sample {i} · {table.cell(0,j).text}', old, value or '',
+            chosen = plan.choose(f'sample.{i}.{j}', f'{label} · {headings[j]}', old, value or '',
                                  fallback='' if plan.initial else None)
             if chosen != old:
                 while i >= len(table.rows):
                     table.add_row()
-                replace_text(table.cell(i, j).paragraphs[0], chosen)
+                replace_text(table.cell(i, j).paragraphs[0], chosen, previous=old)
     if report.sample_rows and len(table.rows) > len(rows)+1:
         extra = table.rows[len(rows)+1:]
-        if any(cell.text.strip() or cell._tc.xpath('.//w:drawing|.//w:pict|.//w:object|.//w:tbl')
+        if any(_sample_text(cell).strip() or cell._tc.xpath('.//w:drawing|.//w:pict|.//w:object|.//w:tbl')
                for row in extra for cell in row.cells):
             plan.warnings.append(f'3. Sample description · Check extra Word sample rows after sample {len(rows)}.')
