@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
-    "tier": "standard",
-    "subject": "815f1155808ff24c56c1e49f08db9443582cbeec",
-    "summary": "Complete report chapter workflows in the agreed order 6, 2, 3, 1",
+    "task_id": "TASK_REPORT_EDITOR_FONT_20261212",
+    "tier": "micro",
+    "subject": "3df8ea1336b6ef6c5545eca230acb2b6faccda1a",
+    "summary": "Unify report workspace editing controls with the ConnLab interface typeface",
     "disposition": "completed",
-    "decision_ref": "User accepted the chapters 6, 2, 3, 1 work and explicitly requested closing and publishing all 63 pending commits together with this close to origin/master.",
-    "closed_at": "2026-12-12T05:50:42.432395Z"
+    "decision_ref": "User accepted the report workspace editor font unification and explicitly requested closing this task.",
+    "closed_at": "2026-12-12T12:52:45.185880Z"
   },
   "retained_history": [
     {
@@ -1281,6 +1281,15 @@
       "disposition": "completed",
       "decision_ref": "User explicitly confirmed final Close for the current documentation task only.",
       "closed_at": "2026-12-12T05:41:48.656476Z"
+    },
+    {
+      "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
+      "tier": "standard",
+      "subject": "815f1155808ff24c56c1e49f08db9443582cbeec",
+      "summary": "Complete report chapter workflows in the agreed order 6, 2, 3, 1",
+      "disposition": "completed",
+      "decision_ref": "User accepted the chapters 6, 2, 3, 1 work and explicitly requested closing and publishing all 63 pending commits together with this close to origin/master.",
+      "closed_at": "2026-12-12T05:50:42.432395Z"
     }
   ],
   "tasks": {
@@ -1360,64 +1369,6 @@
             "subject": "0ca1b958e3bab8aaed83a8d6082226af6e9b8fc8",
             "primary_before": "aaf6ca1bc7c7874495f426fca91adaa7d13d5abf",
             "integrated_head": "aec6b0fc2798faf81e0e41459538a646183599cd",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_REPORT_EDITOR_FONT_20261212": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-editor-font-20261212\\connlab",
-      "branch": "codex/report-editor-font-20261212",
-      "resources": [],
-      "integrated_head": "506c98795232690f4b4fc48ad818221a13b2c8d1",
-      "task": {
-        "task_id": "TASK_REPORT_EDITOR_FONT_20261212",
-        "summary": "Unify report workspace editing controls with the ConnLab interface typeface",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Use the existing UI font across report editing fields including chapter paragraphs. Preserve compact layouts, document formatting and all save behavior.",
-        "scope_paths": [
-          "frontend/src/features/report-workspace/reportContentEditor.css"
-        ],
-        "risk_reasons": [],
-        "activation_head": "6ba582db161155e3547279e1bc1d273eb74787a0",
-        "started_at": "2026-12-12T11:45:01.293980Z",
-        "updated_at": "2026-12-12T11:51:34.296981Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_EDITOR_FONT_20261212",
-          "subject": "3df8ea1336b6ef6c5545eca230acb2b6faccda1a",
-          "summary": "Report inputs, text areas and selects use the workspace sans serif family. Paragraphs use regular body text while compact header and equipment sizes are preserved.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/reportContentEditor.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "Read-only Playwright on DL-2026-12-002 with the task stylesheet. At 662x821 verified controls in chapters 0-8, including equipment IDs and initial revision fields. No font family deviations or page overflow. Purpose is regular 16px instead of 17.92px Cambria. Inspected Purpose at 1280x900 too. Used GET snapshots in place of sync and blocked writes."
-            },
-            {
-              "status": "passed",
-              "summary": "git diff --check and esbuild CSS minification passed without warnings."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the CSS-only diff, checked form control inheritance and paragraph readability. No document or persistence changes."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "3df8ea1336b6ef6c5545eca230acb2b6faccda1a",
-            "primary_before": "5889a817baf0f61d93a30b3937e3ba9df96fceb8",
-            "integrated_head": "506c98795232690f4b4fc48ad818221a13b2c8d1",
             "recovered": false
           }
         }
