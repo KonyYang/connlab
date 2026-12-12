@@ -1367,11 +1367,11 @@
     },
     "TASK_REPORT_EDITOR_FONT_20261212": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-editor-font-20261212\\connlab",
       "branch": "codex/report-editor-font-20261212",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "506c98795232690f4b4fc48ad818221a13b2c8d1",
       "task": {
         "task_id": "TASK_REPORT_EDITOR_FONT_20261212",
         "summary": "Unify report workspace editing controls with the ConnLab interface typeface",
@@ -1384,9 +1384,43 @@
         "risk_reasons": [],
         "activation_head": "6ba582db161155e3547279e1bc1d273eb74787a0",
         "started_at": "2026-12-12T11:45:01.293980Z",
-        "updated_at": "2026-12-12T11:45:01.293980Z",
+        "updated_at": "2026-12-12T11:51:34.296981Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_EDITOR_FONT_20261212",
+          "subject": "3df8ea1336b6ef6c5545eca230acb2b6faccda1a",
+          "summary": "Report inputs, text areas and selects use the workspace sans serif family. Paragraphs use regular body text while compact header and equipment sizes are preserved.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "Read-only Playwright on DL-2026-12-002 with the task stylesheet. At 662x821 verified controls in chapters 0-8, including equipment IDs and initial revision fields. No font family deviations or page overflow. Purpose is regular 16px instead of 17.92px Cambria. Inspected Purpose at 1280x900 too. Used GET snapshots in place of sync and blocked writes."
+            },
+            {
+              "status": "passed",
+              "summary": "git diff --check and esbuild CSS minification passed without warnings."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the CSS-only diff, checked form control inheritance and paragraph readability. No document or persistence changes."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "3df8ea1336b6ef6c5545eca230acb2b6faccda1a",
+            "primary_before": "5889a817baf0f61d93a30b3937e3ba9df96fceb8",
+            "integrated_head": "506c98795232690f4b4fc48ad818221a13b2c8d1",
+            "recovered": false
+          }
+        }
       }
     }
   }
