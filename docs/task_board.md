@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_METHOD_TABLE_HEADER_20261212",
+    "task_id": "TASK_CODEX_GUIDANCE_20261212",
     "tier": "micro",
-    "subject": "75786105a105f589d740d15ca44a32aad378459c",
-    "summary": "Recognize the 07-013 legacy Chapter 5 method table header",
+    "subject": "0a06c65c1f27b8f0d08b9c9d3fc74b46b5e31442",
+    "summary": "Align ConnLab's Codex instructions and prompt examples with official OpenAI guidance",
     "disposition": "completed",
-    "decision_ref": "User accepted the 07-013 Chapter 5 method table header fix and explicitly requested local closure followed by the documentation task. No publication.",
-    "closed_at": "2026-12-12T05:09:52.495880Z"
+    "decision_ref": "User explicitly confirmed final Close for the current documentation task only.",
+    "closed_at": "2026-12-12T05:41:48.656476Z"
   },
   "retained_history": [
     {
@@ -1263,6 +1263,15 @@
       "disposition": "completed",
       "decision_ref": "User explicitly confirmed local close and requested the remaining chapters in order; no remote publication.",
       "closed_at": "2026-12-12T02:54:14.962109Z"
+    },
+    {
+      "task_id": "TASK_REPORT_METHOD_TABLE_HEADER_20261212",
+      "tier": "micro",
+      "subject": "75786105a105f589d740d15ca44a32aad378459c",
+      "summary": "Recognize the 07-013 legacy Chapter 5 method table header",
+      "disposition": "completed",
+      "decision_ref": "User accepted the 07-013 Chapter 5 method table header fix and explicitly requested local closure followed by the documentation task. No publication.",
+      "closed_at": "2026-12-12T05:09:52.495880Z"
     }
   ],
   "tasks": {
@@ -1370,74 +1379,6 @@
             "subject": "95204f3f0dcaffc6c9069c59de28288fea3d5c85",
             "primary_before": "0e6a45677e7369b00ebd8005328b90e978be3da6",
             "integrated_head": "d2ca6b270f2ed73d3c43ad92298b212c23d473ac",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_CODEX_GUIDANCE_20261212": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\codex-docs-20261212\\connlab",
-      "branch": "codex/codex-docs-20261212",
-      "resources": [],
-      "integrated_head": "dba3b1b6287844667ddfb23dbfc29569e9129e2e",
-      "task": {
-        "task_id": "TASK_CODEX_GUIDANCE_20261212",
-        "summary": "Align ConnLab's Codex instructions and prompt examples with official OpenAI guidance",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Update only the existing Markdown entry points for Codex. Preserve the task workflow, authority and safety boundaries. No model configuration or product changes.",
-        "scope_paths": [
-          "AGENTS.md",
-          "README.md",
-          "docs/INDEX.md",
-          "docs/project_management/GPT6_ASTRA_USAGE_GUIDE.md",
-          "docs/project_management/SOL_NATIVE_WORKFLOW.md",
-          "prompts/CODEX_START_PROMPT.md"
-        ],
-        "risk_reasons": [],
-        "activation_head": "fd6a2222a4a4aaf3a74caa71c14a11be86e8b65e",
-        "started_at": "2026-12-12T05:09:52.935640Z",
-        "updated_at": "2026-12-12T05:20:26.072554Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_CODEX_GUIDANCE_20261212",
-          "subject": "0a06c65c1f27b8f0d08b9c9d3fc74b46b5e31442",
-          "summary": "Condensed project instructions, replaced obsolete scaffold prompt, and aligned the Chinese Codex guide, setup, test and board references with official GPT-6.3 Astra and Codex guidance. No application or configuration changes.",
-          "scope_ok": true,
-          "changed_paths": [
-            "AGENTS.md",
-            "README.md",
-            "docs/INDEX.md",
-            "docs/project_management/GPT6_ASTRA_USAGE_GUIDE.md",
-            "docs/project_management/SOL_NATIVE_WORKFLOW.md",
-            "prompts/CODEX_START_PROMPT.md"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "detail": "Rendered six Markdown files. Verified 54 local links including 6 anchors, 9 tables, 13 PowerShell invocations, and git diff --check. Checked three OpenAI references."
-            },
-            {
-              "status": "passed",
-              "detail": "9 focused pytest checks passed for README, local commands, isolated Word header copy and task transitions. Reran README test after final wording edit. No live Office, user data or remote publication."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "detail": "Self-reviewed exact document changes and script behavior. Preserved task tiers, user acceptance, authoritative data protections and publication limits."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "0a06c65c1f27b8f0d08b9c9d3fc74b46b5e31442",
-            "primary_before": "b0aa3370ad17ded01edbe08901ade6d83b6c186b",
-            "integrated_head": "dba3b1b6287844667ddfb23dbfc29569e9129e2e",
             "recovered": false
           }
         }
