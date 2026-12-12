@@ -1300,18 +1300,19 @@
         "route": "sol_build_review_qa",
         "scope": "Unify customer report content preparation and verify 11-013, 031 and 032 using isolated copies. Keep publication, versioning and replacement behavior unchanged.",
         "scope_paths": [
-          "backend/infrastructure/office/customer_content_temperature.py",
-          "backend/infrastructure/office/customer_content_review.py",
-          "backend/infrastructure/office/report_authoring/customer_copy.py",
           "backend/application/customer_download_inputs.py",
-          "tests/unit/test_customer_content_review.py",
+          "backend/infrastructure/office/customer_content_charts.py",
+          "backend/infrastructure/office/customer_content_review.py",
+          "backend/infrastructure/office/customer_content_temperature.py",
+          "backend/infrastructure/office/report_authoring/customer_copy.py",
+          "docs/report_generation_architecture.md",
           "tests/unit/report_authoring/test_customer_copy.py",
-          "docs/report_generation_architecture.md"
+          "tests/unit/test_customer_content_review.py"
         ],
         "risk_reasons": [],
         "activation_head": "f6aca5e106e9bdbda60d70f08c5802e35b15d8f9",
         "started_at": "2026-12-12T10:46:53.093079Z",
-        "updated_at": "2026-12-12T10:46:53.093079Z",
+        "updated_at": "2026-12-12T11:07:12.603633Z",
         "checkpoint": null,
         "report": null
       }
