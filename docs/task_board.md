@@ -1332,11 +1332,11 @@
     },
     "TASK_REPORT_CHAPTERS_6231_20261212": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-chapters-6231\\connlab",
       "branch": "codex/report-chapters-6231",
       "resources": [],
-      "integrated_head": "4f4ac12d480969a855728e91fa6508a084a10fbc",
+      "integrated_head": "ec9b6a8bd301a4ce3c7289b6c6bb985e5a7144c5",
       "task": {
         "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
         "summary": "Complete report chapter workflows in the agreed order 6, 2, 3, 1",
@@ -1380,7 +1380,7 @@
         "risk_reasons": [],
         "activation_head": "58745e7f43fcd529534a9d4feba97e55ce0ca773",
         "started_at": "2026-12-12T02:54:15.177654Z",
-        "updated_at": "2026-12-12T03:43:27.331810Z",
+        "updated_at": "2026-12-12T03:50:39.923537Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1390,7 +1390,50 @@
           "summary": "User requested Chapter 2 conclusion draft from historical Word Chapter 6 in the absence of ConnLab results.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
+          "subject": "371d2472163368ae4ddfbf2b9debedeeb23ad22e",
+          "summary": "Preview historical Chapter 6 verdicts for selected Chapter 2 Matrix steps without recorded results, respecting project source, exact identity and ambiguity.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/conclusion_draft.py",
+            "backend/infrastructure/office/report_authoring/interim_scope.py",
+            "tests/integration/test_report_chapter_edit.py",
+            "tests/unit/report_authoring/test_conclusion_draft.py",
+            "tests/unit/test_scoped_report_delivery.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "detail": "38 passed across conclusion draft, scoped delivery, chapter-edit API and preparation coverage. Isolated 11-013 Word read as pass and ongoing for Group 1 steps 1/2. Regression reproduced before fix."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "detail": "Test-first fix with read-only fallback and guarded coverage precedence."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Independent review on final bytes including corrected conflict recognition and group aliases."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "Independent four-file pytest matrix 38 passed; source Word and baseline verified."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "371d2472163368ae4ddfbf2b9debedeeb23ad22e",
+            "primary_before": "a6e64a82029f0edd0d0cfbdbb726dd1734e0036c",
+            "integrated_head": "ec9b6a8bd301a4ce3c7289b6c6bb985e5a7144c5",
+            "recovered": false
+          }
+        }
       }
     }
   }
