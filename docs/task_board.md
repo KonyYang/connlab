@@ -1340,6 +1340,32 @@
           }
         }
       }
+    },
+    "TASK_REPORT_METHOD_TABLE_HEADER_20261212": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-method-table-header-20261212\\connlab",
+      "branch": "codex/report-method-table-header-20261212",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_METHOD_TABLE_HEADER_20261212",
+        "summary": "Recognize the 07-013 legacy Chapter 5 method table header",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Accept TEST GROUP ID: as a historical Chapter 5 item-column heading when the other three method headers match, preserving the Word header and existing protections. Validate isolated Word and API behavior.",
+        "scope_paths": [
+          "backend/application/report_authoring/methods.py",
+          "frontend/src/features/report-workspace/MethodTable.tsx",
+          "tests/integration/test_report_consistency.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "8a69df10761a3568a53993ee8b5de70a4d76392e",
+        "started_at": "2026-12-12T00:31:39.349314Z",
+        "updated_at": "2026-12-12T00:31:39.349314Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
