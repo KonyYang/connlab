@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_CODEX_GUIDANCE_20261212",
-    "tier": "micro",
-    "subject": "0a06c65c1f27b8f0d08b9c9d3fc74b46b5e31442",
-    "summary": "Align ConnLab's Codex instructions and prompt examples with official OpenAI guidance",
+    "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
+    "tier": "standard",
+    "subject": "815f1155808ff24c56c1e49f08db9443582cbeec",
+    "summary": "Complete report chapter workflows in the agreed order 6, 2, 3, 1",
     "disposition": "completed",
-    "decision_ref": "User explicitly confirmed final Close for the current documentation task only.",
-    "closed_at": "2026-12-12T05:41:48.656476Z"
+    "decision_ref": "User accepted the chapters 6, 2, 3, 1 work and explicitly requested closing and publishing all 63 pending commits together with this close to origin/master.",
+    "closed_at": "2026-12-12T05:50:42.432395Z"
   },
   "retained_history": [
     {
@@ -1272,120 +1272,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted the 07-013 Chapter 5 method table header fix and explicitly requested local closure followed by the documentation task. No publication.",
       "closed_at": "2026-12-12T05:09:52.495880Z"
+    },
+    {
+      "task_id": "TASK_CODEX_GUIDANCE_20261212",
+      "tier": "micro",
+      "subject": "0a06c65c1f27b8f0d08b9c9d3fc74b46b5e31442",
+      "summary": "Align ConnLab's Codex instructions and prompt examples with official OpenAI guidance",
+      "disposition": "completed",
+      "decision_ref": "User explicitly confirmed final Close for the current documentation task only.",
+      "closed_at": "2026-12-12T05:41:48.656476Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_CHAPTERS_6231_20261212": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-chapters-6231\\connlab",
-      "branch": "codex/report-chapters-6231",
-      "resources": [],
-      "integrated_head": "1cb3ff6be3a6109d2d95729501d2d2f1d12bc95a",
-      "task": {
-        "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
-        "summary": "Complete report chapter workflows in the agreed order 6, 2, 3, 1",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Match complete source step identifiers and verify Chapter 6 imports, draft editable Chapter 2 conclusions from reviewed scoped evidence, bring project information into Chapter 3 and support scoped Chapter 1 purpose. Validate on isolated reports. Local integration only.",
-        "scope_paths": [
-          "backend/api/report_authoring_schemas.py",
-          "backend/api/routes_confirmed_matrix_test_record_preview.py",
-          "backend/api/routes_report_chapters.py",
-          "backend/api/routes_report_purpose.py",
-          "backend/application/confirmed_matrix_test_record_preview_service.py",
-          "backend/application/report_authoring/chapters.py",
-          "backend/application/report_authoring/conclusion_draft.py",
-          "backend/application/report_authoring/electrical_workbooks.py",
-          "backend/application/report_authoring/project_information.py",
-          "backend/application/report_authoring/purpose_wording.py",
-          "backend/application/test_report_draft_service.py",
-          "backend/infrastructure/office/report_authoring/historical_layout.py",
-          "backend/infrastructure/office/report_authoring/interim_scope.py",
-          "backend/infrastructure/office/report_authoring/matrix_sync.py",
-          "backend/infrastructure/office/report_authoring/project_word.py",
-          "backend/infrastructure/office/report_authoring/project_word_fields.py",
-          "backend/infrastructure/office/test_report_document_gateway.py",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/api/reportChapters.ts",
-          "frontend/src/features/report-workspace/ProjectPurposeDraft.tsx",
-          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-          "frontend/src/features/report-workspace/ReportPreparation.tsx",
-          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-          "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-          "frontend/src/features/report-workspace/SampleChapterFields.tsx",
-          "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-          "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-          "frontend/src/features/report-workspace/useReportPreparation.ts",
-          "tests/integration/test_project_report_purpose.py",
-          "tests/integration/test_report_chapter_edit.py",
-          "tests/unit/report_authoring/test_conclusion_draft.py",
-          "tests/unit/report_authoring/test_electrical_workbooks.py",
-          "tests/unit/report_authoring/test_project_word.py",
-          "tests/unit/test_report_matrix_sync.py",
-          "tests/unit/test_scoped_report_delivery.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "58745e7f43fcd529534a9d4feba97e55ce0ca773",
-        "started_at": "2026-12-12T02:54:15.177654Z",
-        "updated_at": "2026-12-12T05:46:48.227980Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Preserve the original Chapter 1 AFCI conformance sentence when previewing the three project values. Verify the EK500 preview without applying or saving.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
-          "subject": "815f1155808ff24c56c1e49f08db9443582cbeec",
-          "summary": "Preserve the Chapter 1 AFCI sentence in Project test scope previews, substituting only the current test item, product and specification. Keep existing Word content unchanged.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/purpose_wording.py",
-            "tests/integration/test_report_chapter_edit.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "detail": "Two Chapter 1 route cases failed on the old wording, then passed with and without the article. Five final suites passed 120 tests with a TestClient deprecation warning. git diff --check passed."
-            },
-            {
-              "status": "passed",
-              "detail": "Read the isolated EK500 Word paragraph and confirmed Basic Information. Only Qualification Testing and EK500 Connector case changed, specification and surrounding text identical. File hash preserved."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "detail": "Used existing Word paragraph content and shared three-field template expansion. Kept interim and single-test choices intact."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Same-agent focused review of the three-file diff checked wording, defaults, preserving editable content, missing specifications and preview-only scope."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Same-agent final validation: 120 tests passed covering chapter API, Purpose, project data, Word generation and comparison. EK500 read-only check passed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "815f1155808ff24c56c1e49f08db9443582cbeec",
-            "primary_before": "e9ee723d6738a600f57d73a98c43cb856185e924",
-            "integrated_head": "1cb3ff6be3a6109d2d95729501d2d2f1d12bc95a",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
