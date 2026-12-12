@@ -1344,6 +1344,7 @@
         "route": "sol_build_review_qa",
         "scope": "Match complete source step identifiers and verify Chapter 6 imports, draft editable Chapter 2 conclusions from reviewed scoped evidence, bring project information into Chapter 3 and support scoped Chapter 1 purpose. Validate on isolated reports. Local integration only.",
         "scope_paths": [
+          "backend/api/report_authoring_schemas.py",
           "backend/api/routes_confirmed_matrix_test_record_preview.py",
           "backend/api/routes_report_chapters.py",
           "backend/application/confirmed_matrix_test_record_preview_service.py",
@@ -1354,6 +1355,8 @@
           "backend/application/report_authoring/purpose_wording.py",
           "backend/infrastructure/office/report_authoring/interim_scope.py",
           "backend/infrastructure/office/report_authoring/matrix_sync.py",
+          "backend/infrastructure/office/report_authoring/project_word.py",
+          "backend/infrastructure/office/report_authoring/project_word_fields.py",
           "backend/infrastructure/office/test_report_document_gateway.py",
           "frontend/src/api/reportAuthoring.ts",
           "frontend/src/api/reportChapters.ts",
@@ -1370,13 +1373,14 @@
           "tests/integration/test_report_chapter_edit.py",
           "tests/unit/report_authoring/test_conclusion_draft.py",
           "tests/unit/report_authoring/test_electrical_workbooks.py",
+          "tests/unit/report_authoring/test_project_word.py",
           "tests/unit/test_report_matrix_sync.py",
           "tests/unit/test_scoped_report_delivery.py"
         ],
         "risk_reasons": [],
         "activation_head": "58745e7f43fcd529534a9d4feba97e55ce0ca773",
         "started_at": "2026-12-12T02:54:15.177654Z",
-        "updated_at": "2026-12-12T02:58:13.365170Z",
+        "updated_at": "2026-12-12T03:04:00.211774Z",
         "checkpoint": null,
         "report": null
       }
