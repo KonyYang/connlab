@@ -1277,7 +1277,7 @@
   "tasks": {
     "TASK_REPORT_CHAPTERS_6231_20261212": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-chapters-6231\\connlab",
       "branch": "codex/report-chapters-6231",
       "resources": [],
@@ -1328,60 +1328,17 @@
         "risk_reasons": [],
         "activation_head": "58745e7f43fcd529534a9d4feba97e55ce0ca773",
         "started_at": "2026-12-12T02:54:15.177654Z",
-        "updated_at": "2026-12-12T05:25:16.342510Z",
+        "updated_at": "2026-12-12T05:42:28.273140Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
           "stage": "revision",
           "status": "running",
-          "summary": "User requested Chapter 3 visible Word revisions and explicit sample part numbers in the comparison preview. Verify EK500 without saving.",
+          "summary": "Preserve the original Chapter 1 AFCI conformance sentence when previewing the three project values. Verify the EK500 preview without applying or saving.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
-          "subject": "95204f3f0dcaffc6c9069c59de28288fea3d5c85",
-          "summary": "Use final Word text for Chapter 3 sample comparisons and receipt dates, including tracked insertions and excluding deletions. Display matched part numbers in sample fields and review notices.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/infrastructure/office/report_authoring/project_word_fields.py",
-            "tests/unit/report_authoring/test_project_word.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "detail": "Final five targeted Word and report integration suites passed 56 tests. Initial regression checks reproduced wrong row and missing tracked receipt date before repair. git diff --check passed."
-            },
-            {
-              "status": "passed",
-              "detail": "Read-only EK500 application and Word copies: normal and reversed order both returned only 10158889-19, Mounting Plate vs Mounting Busbar, unchecked. 10178971-001LF structured material protected. All staged hashes matched."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "detail": "Reused accepted text and literal groups for sample comparison and selected changes. Verified with synthetic DOCX regressions."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Same-agent focused review checked final diff, cell protections and selected ranges, labels, preserved deletion markup and unselected fields. No UI contract change."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Same-agent QA at final HEAD: 56 passed, one TestClient deprecation warning. Compared EK500 Form and Report only on isolated copies."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "95204f3f0dcaffc6c9069c59de28288fea3d5c85",
-            "primary_before": "0e6a45677e7369b00ebd8005328b90e978be3da6",
-            "integrated_head": "d2ca6b270f2ed73d3c43ad92298b212c23d473ac",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
