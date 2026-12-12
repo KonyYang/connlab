@@ -15,22 +15,38 @@ def purpose_specification(value: str | None) -> str:
     return specification
 
 
-def generated_purpose(report):
-    values = {'product': report.product_name, 'test_item': report.test_description,
-              'specification': purpose_specification(report.applicable_specification)}
-    wording = report.purpose_text if report.purpose_text.strip() else SUGGESTED_PURPOSE
+def _fill_purpose(wording, product, test_item, specification):
+    values = {'product': product, 'test_item': test_item, 'specification': specification}
     return re.sub(r'\{\{(product|test_item|specification)\}\}',
                   lambda match: values[match.group(1)] or PENDING, wording)
 
 
-def purpose_suggestions(report):
+def generated_purpose(report):
+    wording = report.purpose_text if report.purpose_text.strip() else SUGGESTED_PURPOSE
+    return _fill_purpose(wording, report.product_name, report.test_description,
+                         purpose_specification(report.applicable_specification))
+
+
+def _project_scope_template(original):
+    # Preserve the Word form's article, spacing and punctuation, never its old project values.
+    match = re.fullmatch(
+        r'(\s*This report summarizes\s+(?:the\s+)?).+?(\s+conducted on\s+).+?'
+        r'(\s+to assess the conformance to AFCI product specification\s+).+?(\.?\s*)',
+        original, re.I)
+    if not match:
+        return SUGGESTED_PURPOSE
+    opening, on, assessment, ending = match.groups()
+    return opening + '{{test_item}}' + on + '{{product}}' + assessment + '{{specification}}' + ending
+
+
+def purpose_suggestions(report, original=''):
     """Offer project-specific alternatives without changing the paragraph already in Word."""
     product = report.product_name.strip() or PENDING
     item = report.test_description.strip() or PENDING
     specification = purpose_specification(report.applicable_specification) or PENDING
     options = [
-        {'label': 'Project test scope', 'text': f'This report summarizes the {item} conducted on {product} '
-         f'to assess conformance with {specification}.'},
+        {'label': 'Project test scope',
+         'text': _fill_purpose(_project_scope_template(original), product, item, specification)},
         {'label': 'Interim scope', 'text': f'This interim report summarizes the selected tests performed '
          f'on {product} under {specification}. The reported results cover the steps identified in this report.'},
     ]

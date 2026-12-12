@@ -386,6 +386,35 @@ def test_reviewed_conclusion_edit_requires_reconfirmation_before_delivery(lab, m
     assert ready['can_save'], ready['issues']
 
 
+@pytest.mark.parametrize('opening', ['This report summarizes ', 'This report summarizes the '])
+def test_project_scope_preview_replaces_only_the_three_word_purpose_fields(lab, opening):
+    from tests.integration.test_internal_report_generation_api import official_report
+    from tests.integration.test_live_report import BASE, ok, sync
+
+    path, _ = official_report(lab)
+    word = Document()
+    word.sections[0].header.paragraphs[0].text = 'DL-2026-05-001'
+    word.sections[0].footer.paragraphs[0].text = 'E-3707'
+    word.add_paragraph('1. PURPOSE')
+    original = (opening + 'reliability testing conducted on Old Connector '
+                'to assess the conformance to AFCI product specification GS-12-2005 (Rev.1, 2024-09-25).')
+    word.add_paragraph(original)
+    word.add_paragraph('2. CONCLUSIONS')
+    word.save(path)
+    before = path.read_bytes()
+
+    client = lab['client']
+    state = sync(client)
+    url = BASE + f"/outputs/{state['outputs'][-1]['output_id']}/chapters"
+    chapters = ok(client.get(url, params={'expected_revision': state['revision']}))['chapters']
+    purpose = next(c for c in chapters if c['number'] == 1)
+    suggestion = next(s for s in purpose['purpose_suggestions'] if s['label'] == 'Project test scope')
+    assert suggestion['text'] == (opening + 'Qualification Testing conducted on Latest Connector '
+                                  'to assess the conformance to AFCI product specification Approved Spec.')
+    assert purpose['blocks'][0]['text'] == original
+    assert path.read_bytes() == before
+
+
 def test_chapter_route_preserves_other_chapters_in_retained_word_and_rejects_stale_target(lab):
     doc = Document()
     doc.sections[0].header.paragraphs[0].text = 'DL-2026-05-001'

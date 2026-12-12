@@ -216,7 +216,9 @@ def directory(service, project_id, output_id, revision):
             chapter['review'] = conclusion_status(service, state, context, output, chapter)
         if chapter['number'] == 1:
             if information:
-                chapter['purpose_suggestions'] = purpose_suggestions(information.report)
+                original = next((block['text'] for block in chapter['blocks']
+                                 if block['kind'] == 'paragraph' and block['editable']), '')
+                chapter['purpose_suggestions'] = purpose_suggestions(information.report, original)
             for previous in service.document_review._ancestors(state, output):
                 evidence = previous.get('evidence', {})
                 if 'purpose_matrix_id' in evidence:
