@@ -1334,11 +1334,11 @@
     },
     "TASK_CODEX_GUIDANCE_20261212": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\codex-docs-20261212\\connlab",
       "branch": "codex/codex-docs-20261212",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "dba3b1b6287844667ddfb23dbfc29569e9129e2e",
       "task": {
         "task_id": "TASK_CODEX_GUIDANCE_20261212",
         "summary": "Align ConnLab's Codex instructions and prompt examples with official OpenAI guidance",
@@ -1356,9 +1356,48 @@
         "risk_reasons": [],
         "activation_head": "fd6a2222a4a4aaf3a74caa71c14a11be86e8b65e",
         "started_at": "2026-12-12T05:09:52.935640Z",
-        "updated_at": "2026-12-12T05:09:52.935640Z",
+        "updated_at": "2026-12-12T05:20:26.072554Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_CODEX_GUIDANCE_20261212",
+          "subject": "0a06c65c1f27b8f0d08b9c9d3fc74b46b5e31442",
+          "summary": "Condensed project instructions, replaced obsolete scaffold prompt, and aligned the Chinese Codex guide, setup, test and board references with official GPT-6.3 Astra and Codex guidance. No application or configuration changes.",
+          "scope_ok": true,
+          "changed_paths": [
+            "AGENTS.md",
+            "README.md",
+            "docs/INDEX.md",
+            "docs/project_management/GPT6_ASTRA_USAGE_GUIDE.md",
+            "docs/project_management/SOL_NATIVE_WORKFLOW.md",
+            "prompts/CODEX_START_PROMPT.md"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "detail": "Rendered six Markdown files. Verified 54 local links including 6 anchors, 9 tables, 13 PowerShell invocations, and git diff --check. Checked three OpenAI references."
+            },
+            {
+              "status": "passed",
+              "detail": "9 focused pytest checks passed for README, local commands, isolated Word header copy and task transitions. Reran README test after final wording edit. No live Office, user data or remote publication."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "detail": "Self-reviewed exact document changes and script behavior. Preserved task tiers, user acceptance, authoritative data protections and publication limits."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "0a06c65c1f27b8f0d08b9c9d3fc74b46b5e31442",
+            "primary_before": "b0aa3370ad17ded01edbe08901ade6d83b6c186b",
+            "integrated_head": "dba3b1b6287844667ddfb23dbfc29569e9129e2e",
+            "recovered": false
+          }
+        }
       }
     }
   }
