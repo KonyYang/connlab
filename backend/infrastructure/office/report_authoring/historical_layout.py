@@ -13,6 +13,7 @@ from backend.infrastructure.files.report_chapter_patterns import table_shell
 from .chapters import _heading, _plain
 from .matrix_fields import protected
 from backend.infrastructure.office.test_report_document_gateway import _set_cell_text
+from backend.application.report_authoring.purpose_wording import purpose_specification
 from .project_word_fields import DATE, PENDING, SPEC
 
 # Only appearance properties travel across packages. Copying historical XML wholesale
@@ -139,9 +140,9 @@ def _safe_wording(paragraph, plan):
     return text if not _VERDICT.search(text) and reviewable(text, plan) else ''
 
 
-def _wording(text, report, old_product):
+def _wording(text, report, old_product, specification):
     text = re.sub(r'\bDL-[\w-]+(?:\s+Rev\.?\s*\w+)?', lambda _: report.report_number, text, flags=re.I)
-    text = SPEC.sub(lambda _: report.applicable_specification or PENDING, text)
+    text = SPEC.sub(lambda _: specification or PENDING, text)
     if old_product.strip():
         product = r'\s+'.join(re.escape(word) for word in old_product.split())
         text = re.sub(r'(?<!\w)' + product + r'(?!\w)', lambda _: report.product_name or PENDING, text, flags=re.I)
@@ -242,7 +243,8 @@ def history_options(old, report, plan):
     parts = sections(old)
     samples = _tables(parts, 3)
     product = samples[0].cell(1, 0).text.strip() if samples and len(samples[0].rows) > 1 else ''
-    purpose = '\n'.join(_wording(text, report, product) for p in _chapter(parts, 1)
+    specification = purpose_specification(report.applicable_specification)
+    purpose = '\n'.join(_wording(text, report, product, specification) for p in _chapter(parts, 1)
                         if isinstance(p, Paragraph) and (text := _safe_wording(p, plan)))
     plan.warnings.append('Historical report · Review selected wording and layout. Old results, photos, charts, '
                          'equipment, signatures and revision history are excluded. Add current evidence.')
@@ -412,7 +414,7 @@ def _additional_content(parts, document, report, plan, *, wording_only=False, sa
             # project evidence. Offer only neutral prose and require an explicit choice.
             if re.search(r'\d|@|receiv|\[|\]', text, re.I):
                 continue
-            wording = _wording(text, report, '')
+            wording = _wording(text, report, '', report.applicable_specification)
             # Only physical descriptions for the exact same set of parts can
             # follow automatically. Receipt and inspection remain project facts.
             automatic = bool(number == 3 and same_parts and _PHYSICAL_DESCRIPTION.fullmatch(wording))

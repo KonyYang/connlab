@@ -23,6 +23,7 @@ from backend.application.project_basic_information_service import (
     ProjectBasicInformationSampleRow,
 )
 from backend.application.project_schedule_output import ConfirmedProjectScheduleReader
+from backend.application.report_authoring.purpose_wording import generated_purpose
 
 logger = logging.getLogger(__name__)
 
@@ -73,10 +74,7 @@ class TestReportDraftData:
             return self.reviewed_purpose
         if not self.purpose_text.strip():
             return None
-        fields = {"product": self.product_name, "test_item": self.test_description,
-                  "specification": self.applicable_specification}
-        return re.sub(r"\{\{(product|test_item|specification)\}\}",
-                      lambda match: fields[match.group(1)], self.purpose_text)
+        return generated_purpose(self)
 
 
 def project_report_data(project_id, report_number, values, sample_rows, schedule, matrix_id, groups,

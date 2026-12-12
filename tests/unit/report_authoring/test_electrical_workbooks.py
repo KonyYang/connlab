@@ -69,6 +69,11 @@ class Repo:
     ('Step 10a', '10a'), ('Step 10(c)', None), ('Step 10(a) / Step 10(b)', None),
     ('Step 10(a', None), ('Steps 10 and 11', None), ('Step 10(a) / (b)', None),
     ('Step #10(b)', '10(b)'), ('Step 10.1', None),
+    ('Step 10 \uff08a\uff09', '10(a)'), ('Step 10\uff08b\uff09', '10(b)'),
+    ('Step 10 [a]', None), ('Step 10 a', None), ('Step 10 \uff08a', None),
+    ('Step 10 [b', None), ('Step 10 \uff08a\uff09 / \uff08b\uff09', None),
+    ('Step 10 after conditioning', '10'), ('Step 10: a final reading', '10'),
+    ('Step 10 a second reading', '10'), ('Step No.: 10(a)', '10(a)'), ('Step. 10(b)', '10(b)'),
 ])
 def test_workbook_preview_matches_the_complete_step(tmp_path, stage, expected):
     steps = [step(token) for token in ('10', '10a', '10(a)', '10(b)')]
@@ -82,6 +87,22 @@ def test_workbook_preview_matches_the_complete_step(tmp_path, stage, expected):
     assert (block['target'] and block['target']['step_token']) == expected
     if expected is None:
         assert block['reason']
+
+
+def test_step_match_keeps_the_matrix_identity_and_rejects_equivalent_duplicates():
+    source = {'metric': 'ir', 'group': '1', 'stage': 'Step 10(b)'}
+    parent, narrow, wide = (step(token) for token in ('10', '10(b)', '10\uff08b\uff09'))
+    assert target_options(source, [parent, wide])[1] == wide
+    assert target_options(source, [parent, narrow, wide])[1] is None
+    assert target_options(source, [parent])[1] is None
+
+
+@pytest.mark.parametrize('stage', ['Initial — Step No.: 10(a)', 'Final, Step. 10(b)', 'Initial Step / 10(a)'])
+@pytest.mark.parametrize('tokens', [('10',), ('10', '20')])
+def test_explicit_substep_never_uses_singleton_or_stage_fallback(stage, tokens):
+    source = {'metric': 'ir', 'group': '1', 'stage': stage}
+    _, target, reason = target_options(source, [step(t) for t in tokens])
+    assert target is None and reason
 
 
 def test_preview_confirm_conflict_block_alone_and_retry(tmp_path):

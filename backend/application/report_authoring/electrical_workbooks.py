@@ -20,9 +20,22 @@ def group_key(value):
 
 
 # A source that names two steps or has an incomplete suffix requires an explicit choice.
-STEP_REFERENCE = re.compile(r'\bsteps?\s*(?:(?:no\.?|#|:)\s*)?(?=\d)')
-STEP_TOKEN = re.compile(r'(\d+(?:[a-z]+|\s*\([a-z0-9]+\))?)(?=$|[\s,:;)]|\.(?!\w))')
-MORE_STEPS = re.compile(r'\s*(?:\(|(?:[/&,;–—-]|and\b|or\b|to\b|through\b)\s*(?:\d|\())')
+STEP_PUNCTUATION = str.maketrans('（）［］：＃，、；／＆－', '()[]:#,,;/&-')
+# Detect an explicit reference even when its punctuation cannot be parsed.
+# Otherwise a single candidate or "Initial" could silently select its parent.
+STEP_REFERENCE = re.compile(r'\bsteps?(?=\d|\b)(?=[\W_]*(?:(?:no|number)(?=\d|\b)[\W_]*)?(?:\d|\(|\[))')
+STEP_TOKEN = re.compile(
+    r'\s*\.?\s*(?:(?:no|number)\.?\s*)?[:#]?\s*'
+    r'(\d+(?:[a-z]+|\s*\(\s*[a-z0-9]+\s*\))?)(?=$|[\s,:;)]|\.(?!\w))'
+)
+UNRESOLVED_STEP_TAIL = re.compile(
+    r'\s+(?:[b-z]\b|a\b(?!\s+[a-z]{2,}))|\s*(?:\(|\[)|'
+    r'\s*(?:[/&,;–—-]|and\b|or\b|to\b|through\b)\s*(?:\d|\(|\[|[a-z]\b)'
+)
+
+
+def _step_key(value):
+    return re.sub(r'\s*([()])\s*', r'\1', value.strip().casefold().translate(STEP_PUNCTUATION))
 
 
 def target_options(item, steps):
@@ -37,14 +50,14 @@ def target_options(item, steps):
         return candidates, None, f"Sheet {item['sheet_name']} and block {item['anchor']} (Group {item['group']}) disagree."
     if not scope:
         return candidates, None, 'Select the Group for this source block.'
-    stage = item['stage'].lower()
+    stage = item['stage'].casefold().translate(STEP_PUNCTUATION)
     reference = STEP_REFERENCE.search(stage)
     if reference:
         tail = stage[reference.end():]
         token = STEP_TOKEN.match(tail)
-        if token and not STEP_REFERENCE.search(tail) and not MORE_STEPS.match(tail[token.end():]):
-            source_step = re.sub(r'\s+', '', token[1])
-            matches = [s for s in scope if s['step_token'].strip().casefold() == source_step]
+        if token and not STEP_REFERENCE.search(tail) and not UNRESOLVED_STEP_TAIL.match(tail[token.end():]):
+            source_step = _step_key(token[1])
+            matches = [s for s in scope if _step_key(s['step_token']) == source_step]
             if len(matches) == 1:
                 return candidates, matches[0], ''
         return candidates, None, 'Source Step is absent or ambiguous in this Matrix.'

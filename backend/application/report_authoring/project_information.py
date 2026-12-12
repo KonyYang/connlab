@@ -9,7 +9,7 @@ from uuid import uuid4
 from backend.application.test_report_draft_service import TestReportDraftData
 from backend.application.project_schedule_output import ConfirmedProjectScheduleSnapshot
 from backend.domain.local_identity import DEFAULT_LAB_TEST_TITLE
-from .purpose_wording import SUGGESTED_PURPOSE, generated_purpose
+from .purpose_wording import SUGGESTED_PURPOSE, generated_purpose, purpose_specification
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportAuthoringState, ReportSource
 
 
@@ -54,7 +54,7 @@ class ProjectInformation:
         fields = [
             ('Report no.', report.report_number), ('Product', report.product_name),
             ('Test item', report.test_description), ('Samples received', report.received_samples_date),
-            ('Specification', report.applicable_specification), ('Requestor', report.requestor),
+            ('Specification', purpose_specification(report.applicable_specification)), ('Requestor', report.requestor),
         ]
         previous = last_sync(state)
         template_error = self.template_error

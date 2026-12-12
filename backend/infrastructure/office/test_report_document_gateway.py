@@ -35,6 +35,7 @@ from backend.application.confirmed_matrix_test_record_preview_service import (
     is_llcr_test_item,
 )
 from backend.application.report_authoring.llcr_projection import dataset_sha256 as llcr_dataset_sha256
+from backend.application.report_authoring.purpose_wording import generated_purpose
 from backend.application.test_report_draft_service import TestReportDraftData
 from backend.domain.result_dataset_models import (
     LlcrSummaryRow,
@@ -607,14 +608,7 @@ def _fill_narrative(document, report: TestReportDraftData) -> None:
         if purpose_heading_seen and saved_purpose is not None:
             continue
         if purpose_heading_seen and normalized:
-            _set_paragraph_text(
-                paragraph,
-                (
-                    f"This report summarizes the {report.test_description} conducted on "
-                    f"{report.product_name} to assess the conformance to AFCI product "
-                    f"specification {report.applicable_specification}."
-                ),
-            )
+            _set_paragraph_text(paragraph, generated_purpose(report))
             purpose_heading_seen = False
             continue
         if conclusion_heading_seen and normalized:
