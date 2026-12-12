@@ -473,7 +473,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
           }
           preparation.clearHeader();
         }}
-        onCompareMatrix={compareProject}
+        onCompareProject={compareProject}
         templateInformation={<ReportTemplateInformation info={preparation.information} disabled={!canChange}/>}
         projectInformationAction={<>
           <ReportInformationError preparation={preparation}/>

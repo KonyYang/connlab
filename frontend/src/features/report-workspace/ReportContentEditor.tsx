@@ -95,12 +95,12 @@ type Props = {
   information?: ReportProjectInformation; showHeader:boolean; showImportNotice?:boolean; onHeaderShown:()=>void;
   showEquipment?:boolean; onEquipmentShown?:()=>void;
   handledLink: string; setHandledLink: (key:string)=>void;
-  onCompareMatrix: (chapter: number) => void;
+  onCompareProject: (chapter: number) => void;
   revisionEditing: boolean;
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareMatrix, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -445,9 +445,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         <section className={`report-editor-detail${detailStyle}`}
           aria-label={chapterTitle ?? (section === "progress" || section === "consistency" ? undefined : sections[section])}>
           {chapterTitle && <h2 ref={heading} tabIndex={-1} className="report-editor-chapter-title">{chapterTitle}</h2>}
-          {(chapter?.number === 4 || chapter?.number === 5) && <div className="report-chapter-heading">
+          {(chapter?.number === 3 || chapter?.number === 4 || chapter?.number === 5) && <div className="report-chapter-heading">
             <button type="button" className="ui-secondary-action"
-              disabled={disabled || dirty || interruptedSave} onClick={() => onCompareMatrix(chapter.number!)}>Compare with Matrix</button>
+              disabled={disabled || dirty || interruptedSave} onClick={() => onCompareProject(chapter.number!)}>{chapter.number === 3 ? 'Compare with Basic Information' : 'Compare with Matrix'}</button>
           </div>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</button></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word report. Its report tools are available below.</p>}

@@ -386,3 +386,51 @@ def test_narrative_tracks_early_blanks_and_later_changes_without_guessing_after_
     review = apply(third, template, fourth, report, 'update', changed['baseline'])
     assert any('Manual sample' in p.text for p in Document(fourth).paragraphs)
     assert any('relocate' in warning for warning in review['warnings'])
+
+
+@pytest.mark.parametrize('width', [6, 7])
+def test_samples_only_uses_chapter_three_table_and_preserves_other_content(tmp_path, width):
+    source = tmp_path / 'source.docx'
+    target = tmp_path / 'target.docx'
+    doc = Document()
+    doc.add_paragraph('1. PURPOSE')
+    doc.add_paragraph('Keep this wording.')
+    headers = ['Description', 'Part #', 'Lot #', 'Base Material', 'Contact Plating', 'Contact Lubricant', 'Housing Material']
+    for number, heading in [(3, 'SAMPLE DESCRIPTION'), (4, 'TEST DESCRIPTION')]:
+        doc.add_paragraph(f'{number}. {heading}')
+        table = doc.add_table(rows=2, cols=width)
+        for cell, label in zip(table.rows[0].cells,headers):
+            cell.text = label
+        table.cell(1,0).text = 'Manual sample'
+    doc.save(source)
+    original = source.read_bytes()
+    report = _report()
+    preview = prepare_word(source,None,None,report,'samples',None,{})
+    ids = {item['id'] for item in preview['changes']}
+    assert 'sample.1.0' in ids and all(i.startswith('sample.') for i in ids)
+    prepare_word(source,None,target,report,'samples',{'sample.1.0'}, {})
+    updated = Document(target)
+    assert updated.tables[0].cell(1,0).text == preview['changes'][0]['proposed']
+    assert updated.tables[1].cell(1,0).text == 'Manual sample'
+    assert updated.paragraphs[1].text == 'Keep this wording.' and source.read_bytes() == original
+
+
+def test_chapter_three_matches_reordered_parts_and_skips_ambiguous_material(tmp_path):
+    source = tmp_path / 'samples.docx'
+    doc = Document()
+    doc.add_paragraph('3. SAMPLE DESCRIPTION')
+    table = doc.add_table(rows=4, cols=3)
+    for row, values in zip(table.rows, [('Description','Part #','Housing Material'),('Socket','PN-SOCKET',''),
+                                        ('Header','PN-HEADER',''),('Extra header','PN-HEADER','')]):
+        for cell,value in zip(row.cells,values):
+            cell.text=value
+    doc.save(source)
+    report = _report()
+    one = replace(report.sample_rows[0],part_number='PN-HEADER',housing_material='nylon')
+    two = replace(report.sample_rows[1],part_number='PN-SOCKET',housing_material='LCP')
+    report = replace(report,sample_rows=(one,two))
+    preview = prepare_word(source,None,None,report,'samples',None,{})
+    changes = {item['id']:item['proposed'] for item in preview['changes']}
+    assert changes.get('sample.1.2') == 'LCP'
+    assert 'nylon' not in changes.values()
+    assert any('PN-HEADER' in warning for warning in preview['warnings'])

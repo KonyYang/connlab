@@ -114,7 +114,7 @@ def _to_step_response(
         confirmed_row_id=step.confirmed_row_id,
         report_step_token=f"{step.sequence}{step.suffix_note or ''}",
         sequence=step.sequence,
-        raw_token=_display_step_token(step.raw_token, step.suffix_note),
+        raw_token=step.display_token,
         test_item=step.test_item,
         section=step.section,
         method=step.method,
@@ -123,11 +123,6 @@ def _to_step_response(
         description=step.description,
         quantity=_to_quantity_response(step.quantity),
     )
-
-
-def _display_step_token(raw_token: str, suffix_note: str | None) -> str:
-    suffix = suffix_note.strip() if suffix_note else ""
-    return f"{raw_token}{suffix}" if suffix else raw_token
 
 
 def _to_quantity_response(

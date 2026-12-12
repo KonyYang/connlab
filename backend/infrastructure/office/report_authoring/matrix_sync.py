@@ -504,7 +504,7 @@ def _sync_results(plan, chapter, anchors, report, methods):
     previous = list(existing)
     order = list(desired)
     for index, (key, group) in enumerate(desired.items()):
-        tokens = [_key(step.raw_token) for step in group.steps]
+        tokens = [_key(step.display_token) for step in group.steps]
         if not all(tokens) or len(set(tokens)) != len(tokens):
             plan.issue(6, f"Group {key} has repeated or empty Matrix steps. Review the confirmed Matrix.", key)
             continue
@@ -586,7 +586,7 @@ def _dependencies(plan, report, selected):
             relevant = any(
                 _key(gateway._test_sequence_group_label(group.group_label)) == _key(issue["group_label"])
                 and _key(step.test_item) in items
-                and ("step_token" not in issue or _key(step.raw_token) == _key(issue["step_token"]))
+                and ("step_token" not in issue or _key(step.display_token) == _key(issue["step_token"]))
                 for group in report.groups for step in group.steps
             )
             if not relevant:
@@ -678,7 +678,7 @@ def guard_method_edit(source, target, report):
         for step in group.steps:
             item, pair = _key(step.test_item), _method_pair(step)
             if pair not in old.get(item, ()) and (new_table is None or pair in new.get(item, ())):
-                affected.add((label, _key(step.raw_token), item))
+                affected.add((label, _key(step.display_token), item))
     if not affected:
         return
     group_label = None

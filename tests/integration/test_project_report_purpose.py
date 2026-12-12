@@ -1,4 +1,5 @@
 """A2 starts with project identity only and ends by opening the actual generated Word."""
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 
@@ -268,3 +269,14 @@ def test_upgrade_keeps_early_project_text_and_template_identity(tmp_path):
     with Session(engine) as session:
         assert len(get_patterns(settings, session).list(1)) == 1
     engine.dispose()
+
+
+def test_scope_specific_purpose_uses_current_facts_and_matrix_without_overwriting_manual_text():
+    from backend.application.report_authoring.purpose_wording import purpose_suggestions
+    from tests.unit.test_test_report_document_gateway import _report
+    report = replace(_report(), product_name='EK500', applicable_specification='', purpose_text='Manual wording.')
+    choices = {item['label']: item['text'] for item in purpose_suggestions(report)}
+    assert 'EK500' in choices['Project test scope'] and '[To be confirmed]' in choices['Project test scope']
+    assert 'selected' in choices['Interim scope'] and 'conformance' not in choices['Interim scope']
+    assert 'Visual Examination' in choices['Single test · Visual Examination']
+    assert 'Manual wording.' == report.purpose_text

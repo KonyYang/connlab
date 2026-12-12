@@ -180,7 +180,7 @@ export function useReportPreparation(
     try {
       let request: ReportPreparationRequest;
       if (selection.mode==='update') {
-        request={...selection,expected_revision:state.revision};
+        request={...selection,expected_revision:state.revision,...(chapter === 3 ? {scope:'samples' as const} : {})};
       } else {
         if (!outputId) throw new Error('Connect or prepare a report before importing.');
         const {source,action}=selection;

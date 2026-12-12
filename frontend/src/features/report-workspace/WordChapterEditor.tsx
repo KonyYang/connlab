@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type
 import { saveSampleChapter, type ReportAuthoringState, type SampleChapter, type SamplePhotoDraft } from '../../api/reportAuthoring';
 import { ApiRequestError } from '../../api/client';
 import { SampleChapterFields } from './SampleChapterFields';
-import { saveWordChapter, type ChapterEdit, type ChapterPattern, type ScopeStep } from '../../api/reportChapters';
+import { previewConclusion, saveWordChapter, type ChapterEdit, type ChapterPattern, type ScopeStep } from '../../api/reportChapters';
 import { PurposeWordingLibrary } from './PurposeWordingLibrary';
 import { ChapterPatterns } from './ChapterPatterns';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
@@ -58,6 +58,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [coverage, setCoverage] = useState<ReportCoverage | null>(null);
+  const [purposeChoice, setPurposeChoice] = useState('');
+  const [suggestion, setSuggestion] = useState<{key:string; text:string}>();
   const [coverageError, setCoverageError] = useState('');
   useEffect(() => {
     if (chapter.number !== 2) return;
@@ -65,7 +67,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     getReportCoverage(projectId, state.revision).then(value => { if (current) setCoverage(value); })
       .catch(cause => { if (current) setCoverageError(String(cause)); });
     return () => { current = false; };
-  }, [projectId, chapter.number]);
+  }, [projectId, chapter.number, state.revision]);
   const active = useRef(true);
   const dirtyCallback = useRef(onDirtyChange);
   dirtyCallback.current = onDirtyChange;
@@ -103,6 +105,20 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const draft = edits[targetId];
   const nextBlock = chapter.blocks[chapter.blocks.findIndex(b => b.id === targetId) + 1];
   const text = draft?.text ?? (target?.kind === 'paragraph' ? target.text : '');
+  const purpose = chapter.purpose_suggestions?.find(option => option.label === purposeChoice);
+  const suggestionKey = JSON.stringify([targetId, scope, text]);
+  async function draftConclusion() {
+    if (!output || !scope.length) return;
+    setBusy(true); setError(''); setSuggestion(undefined);
+    try {
+      const result = await previewConclusion(projectId, output.output_id, state.revision, scope);
+      if (active.current) setSuggestion({key:suggestionKey, text:result.text});
+    } catch (cause) {
+      if (active.current) setError(String(cause));
+    } finally {
+      if (active.current) setBusy(false);
+    }
+  }
   function edit(id: string, change: Partial<ChapterEdit>) {
     setNotice(''); setError('');
     setEdits(previous => {
@@ -215,6 +231,15 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       </div>}
       {target?.kind === 'paragraph' && target.editable && <><label className="report-chapter-paragraph">{singleBlock ? 'Paragraph 1' : 'Paragraph text'}<textarea rows={singleBlock ? 3 : 5} value={text}
         onChange={e => edit(target.id, {text:e.target.value})} /></label>
+        {chapter.number === 1 && !!chapter.purpose_suggestions?.length && <details>
+          <summary>Draft from project information</summary>
+          <label>Test scope<select value={purposeChoice} onChange={e => setPurposeChoice(e.target.value)}>
+            <option value="">Choose scope</option>
+            {chapter.purpose_suggestions.map(option => <option key={option.label}>{option.label}</option>)}
+          </select></label>
+          {purpose && <><blockquote>{purpose.text}</blockquote>
+            <button type="button" onClick={() => edit(target.id,{text:purpose.text})}>Use in selected paragraph</button></>}
+        </details>}
         {chapter.number === 1 && state.live?.legacy_purpose && state.live.legacy_purpose !== text &&
           <details className="report-legacy-purpose"><summary>Earlier project Purpose available</summary>
             <blockquote>{state.live.legacy_purpose}</blockquote>
@@ -250,13 +275,20 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
                 <p key={r.result_id}>{r.outcome} · {r.acceptance_reason}</p>)}
             </details>)}
         </details>}
-        <label><input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} />Confirm conclusion against selected evidence</label>
-        {review && <div>
+        <div>
           <button type="button" onClick={() => setScope(steps.map(({group_id,row_id,step_token}) => ({group_id,row_id,step_token})))}>
             Select all Matrix steps</button>
           {steps.map(step => <label key={key(step)}><input type="checkbox" checked={selected.has(key(step))}
             onChange={e => setScope(e.target.checked ? [...scope,{group_id:step.group_id,row_id:step.row_id,step_token:step.step_token}] :
               scope.filter(x => key(x)!==key(step)))} />{step.group_label} · {step.step_token} · {step.test_item}</label>)}
+          {target?.kind === 'paragraph' && target.editable && <>
+            <button type="button" disabled={busy || !scope.length} onClick={() => void draftConclusion()}>Preview conclusion from selected steps</button>
+            {suggestion?.key === suggestionKey && <div><blockquote>{suggestion.text}</blockquote>
+              <button type="button" onClick={() => edit(target.id,{text:suggestion.text})}>Use in selected paragraph</button></div>}
+          </>}
+        </div>
+        <label><input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} />Confirm conclusion against selected evidence</label>
+        {review && <div>
           {supportingSources.length > 0 && <details><summary>Supporting source reports</summary>{supportingSources.map(source =>
             <label key={source.source_id}><input type="checkbox" checked={sourceIds.includes(source.source_id)}
               onChange={e => setSourceIds(e.target.checked ? [...sourceIds,source.source_id] : sourceIds.filter(x => x!==source.source_id))} />

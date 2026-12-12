@@ -102,7 +102,7 @@ export type ReportPreparationRequest = { expected_revision: number } & (
   | { mode: 'standard'; output_id?:string }
   | { mode: 'similar'; source_id: string; output_id?:string }
   | { mode:'import'; source_id?:string; output_id:string }
-  | { mode: 'update'; output_id: string }
+  | { mode: 'update'; output_id: string; scope?: 'samples' }
 );
 
 export type ReportChangeField = {

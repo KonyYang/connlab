@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 from backend.api.dependencies import get_report_authoring_service
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.api.routes_report_authoring import _error, _state
-from backend.application.report_authoring.chapters import directory, save_chapter
+from backend.application.report_authoring.chapters import directory, preview_conclusion, save_chapter
 from backend.application.report_authoring.methods import method_tables
 from backend.application.report_authoring.sample_photos import MAX_BATCH_BYTES, MAX_PHOTO_BYTES
 from backend.infrastructure.files.report_authoring_assets import inspect_upload
@@ -68,6 +68,11 @@ class ConclusionReview(BaseModel):
     scope: list[ScopeStep] = Field(min_length=1, max_length=4000)
     source_ids: list[str] = Field(default_factory=list, max_length=100)
     note: Value = ''
+
+
+class ConclusionPreview(BaseModel):
+    expected_revision: int = Field(ge=0)
+    scope: list[ScopeStep] = Field(min_length=1, max_length=4000)
 
 
 class MethodSource(BaseModel):
@@ -131,6 +136,15 @@ def read_chapters(project_id: str, output_id: str, expected_revision: int,
                   service=Depends(get_report_authoring_service)):
     try:
         return directory(service, project_id, output_id, expected_revision)
+    except (LookupError, ValueError, OSError, RuntimeError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/outputs/{output_id}/chapters/conclusion-preview')
+def draft_conclusion(project_id: str, output_id: str, request: ConclusionPreview, service=Depends(get_report_authoring_service)):
+    try:
+        return preview_conclusion(service, project_id, output_id, request.expected_revision,
+                                  [step.model_dump() for step in request.scope])
     except (LookupError, ValueError, OSError, RuntimeError) as exc:
         raise _error(exc) from exc
 

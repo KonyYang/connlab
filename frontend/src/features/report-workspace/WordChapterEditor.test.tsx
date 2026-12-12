@@ -8,7 +8,7 @@ import * as coverageApi from '../../api/reportAuthoringBatch';
 
 vi.mock('../../api/reportAuthoringBatch', () => ({ getReportCoverage:vi.fn() }));
 
-vi.mock('../../api/reportChapters', () => ({ saveWordChapter:vi.fn(), getChapterPatterns:vi.fn(),
+vi.mock('../../api/reportChapters', () => ({ previewConclusion:vi.fn(), saveWordChapter:vi.fn(), getChapterPatterns:vi.fn(),
   inspectChapterPatterns:vi.fn(), saveChapterPattern:vi.fn() }));
 
 const step = { group_id:'g3', row_id:'force', step_token:'5', group_label:'Group 3', test_item:'Mating and unmating' };
@@ -556,4 +556,28 @@ it('recognises historical Test Items headers and drops provenance only for value
     {id:'table',rows:[rows[0],['Force','IEC','Manual','Limit']]},
   ],undefined,[{block_id:'table',row:1,columns:[1],source_name:'Old.docx',source_title:'Methods',
     source_sha256:'abc',source_row:1}]));
+});
+
+
+it('previews selected evidence before replacing the conclusion or confirming it', async () => {
+  vi.mocked(api.previewConclusion).mockResolvedValue({text:'Group 3 results are awaiting confirmation.'});
+  render(<WordChapterEditor state={state} chapter={chapter} projectId="p" disabled={false} onChanged={vi.fn()} />);
+  fireEvent.click(screen.getByText('Evidence supporting this conclusion'));
+  fireEvent.click(screen.getByRole('button',{name:'Select all Matrix steps'}));
+  fireEvent.click(screen.getByRole('button',{name:'Preview conclusion from selected steps'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Use in selected paragraph'}));
+  expect(screen.getByLabelText('Paragraph 1')).toHaveProperty('value','Group 3 results are awaiting confirmation.');
+  expect(screen.getByLabelText('Confirm conclusion against selected evidence')).toHaveProperty('checked',false);
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('keeps manual Purpose until the operator adopts a scoped suggestion', async () => {
+  render(<WordChapterEditor state={state} projectId="p" disabled={false} onChanged={vi.fn()}
+    chapter={{...chapter, number:1, review:undefined, purpose_suggestions:[{label:'Interim scope',text:'Selected EK500 tests.'}]}} />);
+  fireEvent.click(await screen.findByText('Draft from project information'));
+  fireEvent.change(screen.getByLabelText('Test scope'),{target:{value:'Interim scope'}});
+  expect(screen.getByLabelText('Paragraph 1')).toHaveProperty('value','Summary follows.');
+  fireEvent.click(screen.getByRole('button',{name:'Use in selected paragraph'}));
+  expect(screen.getByLabelText('Paragraph 1')).toHaveProperty('value','Selected EK500 tests.');
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
 });

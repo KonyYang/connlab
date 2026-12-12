@@ -14,6 +14,9 @@ def normalized(value):
     return ' '.join(value.casefold().split())
 
 
+_INCOMPLETE = re.compile(r'(?:[-–—/\s]*|pending|not tested|not started|to be tested|on[- ]?going|in progress)\.?', re.I)
+
+
 def _mentions(paragraph, allowed, all_groups, partial):
     findings = []
     for label in re.findall(r'\bgroups?\s+((?:[a-z]?\d+[a-z]?|[a-z]\b)(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)(?:[a-z]?\d+[a-z]?|[a-z]\b))*)', paragraph, re.I):
@@ -75,8 +78,7 @@ def interim_word_issues(path, matrix_rows, scope):
                 cells = row.findall('w:tc', NS)
                 if len(cells) <= max(step_col, *result_cols):
                     continue
-                result = ' '.join(normalized(text(cells[i])) for i in result_cols).strip()
-                if not result or re.fullmatch(r'(?:[-\s]+|pending|not tested|not started|to be tested)', result):
+                if all(_INCOMPLETE.fullmatch(normalized(text(cells[i]))) for i in result_cols):
                     continue
                 token = normalized(text(cells[step_col]))
                 label = group or (next(iter(all_groups)) if len(all_groups) == 1 else '')

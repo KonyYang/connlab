@@ -102,7 +102,7 @@ def prepare_word(source: Path, template: Path | None, target: Path | None, repor
 
 
 def _prepare(source, template, target, report, mode, selected, baseline, reference, approver, prepared_title):
-    if mode not in {'standard', 'similar', 'update', 'import'} or (target is None) != (selected is None):
+    if mode not in {'standard', 'similar', 'update', 'import', 'samples'} or (target is None) != (selected is None):
         raise ValueError('Choose a report source and review changes before applying them.')
     if mode == 'similar' and template is None:
         raise ValueError('Select the approved E-3707_H template to reuse a historical report safely.')
@@ -112,7 +112,7 @@ def _prepare(source, template, target, report, mode, selected, baseline, referen
                                or (target.exists() and target.stat().st_size)):
         raise ValueError('Choose a separate empty working copy destination.')
     gateway = ProtectedWordPackageGateway()
-    plan = FieldPlan('update' if mode == 'import' else mode, selected, baseline)
+    plan = FieldPlan('update' if mode in {'import', 'samples'} else mode, selected, baseline)
     with TemporaryDirectory(prefix='report-setup-') as folder:
         retained = Path(folder) / 'source.docx'
         protection = gateway.stage_editable_copy(source, retained)
@@ -152,23 +152,35 @@ def _prepare(source, template, target, report, mode, selected, baseline, referen
         historical = _read_document(retained) if mode == 'similar' else None
         if plan.initial:
             _initialize_approval_sections(document)
-        wording, automatic = startup_purpose(historical, report, plan) if historical is not None else (None, False)
-        with ZipFile(base) as archive:
-            if approved is not None:
-                with ZipFile(approved) as reference:
-                    replacements = update_headers(archive, reference, report, plan,
-                                                  approver=approver, prepared_title=prepared_title)
+        if mode == 'samples':
+            blocks = _chapters(document.element.body, (3,)).get(3)
+            replacements = {}
+            if blocks:
+                paragraph_nodes = set(blocks[1:])
+                paragraphs = {index: p for index, p in enumerate(document.paragraphs, 1) if p._p in paragraph_nodes}
+                update_narrative(document, report, plan, paragraphs=paragraphs)
+                tables = [Table(node, document._body) for node in blocks if node.tag == qn('w:tbl')]
+                update_samples(document, report, plan, tables=tables)
             else:
-                replacements = update_headers(archive, None, report, plan,
-                                              approver=approver, prepared_title=prepared_title)
-        update_purpose(document, report, plan, wording, automatic=automatic)
-        update_narrative(document, report, plan)
-        update_samples(document, report, plan)
+                plan.warnings.append('Locate a unique Chapter 3 before importing sample information.')
+        else:
+            wording, automatic = startup_purpose(historical, report, plan) if historical is not None else (None, False)
+            with ZipFile(base) as archive:
+                if approved is not None:
+                    with ZipFile(approved) as reference:
+                        replacements = update_headers(archive, reference, report, plan,
+                                                      approver=approver, prepared_title=prepared_title)
+                else:
+                    replacements = update_headers(archive, None, report, plan,
+                                                  approver=approver, prepared_title=prepared_title)
+            update_purpose(document, report, plan, wording, automatic=automatic)
+            update_narrative(document, report, plan)
+            update_samples(document, report, plan)
         invalidated = []
         field_warnings = list(dict.fromkeys(plan.warnings))
         blocking_issues = []
         proposed_methods = [] if historical is not None else None
-        if plan.initial or report.groups:
+        if mode != 'samples' and (plan.initial or report.groups):
             matrix_changes, warnings = sync_matrix(
                 document, pristine, report, selected, initial=plan.initial, invalidated_steps=invalidated,
                 blocking_issues=blocking_issues, proposed_methods=proposed_methods,

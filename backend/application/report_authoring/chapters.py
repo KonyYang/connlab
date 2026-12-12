@@ -7,6 +7,8 @@ import re
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
 from backend.application.report_authoring.sample_photos import prepare_photos
+from .conclusion_draft import conclusion_draft
+from .purpose_wording import purpose_suggestions
 from .header import apply_header_source, check_header_source, header_view
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID, WordHeaders
@@ -29,6 +31,13 @@ def _read(service, project_id, output_id, revision):
     source = ReportSource(**output['artifact'])
     service.assets.read(project_id, source)
     return state, context, output, service.assets.path(project_id, source)
+
+
+def preview_conclusion(service, project_id, output_id, revision, scope):
+    _read(service, project_id, output_id, revision)
+    text = conclusion_draft(service.coverage(project_id)['rows'], scope)
+    service._editable(project_id, revision)
+    return {'text': text}
 
 
 def _anchors(output):
@@ -190,9 +199,11 @@ def conclusion_status(service, state, context, output, chapter=None):
 def directory(service, project_id, output_id, revision):
     state, context, output, path = _read(service, project_id, output_id, revision)
     chapters = WordChapters().inspect(path, header_reader=WordHeaders())
+    information = (service.read_information(project_id, context) if service.read_information
+                   and any(chapter['number'] in (0, 1) for chapter in chapters) else None)
     for chapter in chapters:
-        if chapter['number'] == 0 and service.read_information:
-            chapter['header'] = header_view(service.read_information(project_id, context), chapter)
+        if chapter['number'] == 0 and information:
+            chapter['header'] = header_view(information, chapter)
             if state.live is not None:
                 for field in chapter['blocks']:
                     if field.get('report_number_alias'):
@@ -200,6 +211,8 @@ def directory(service, project_id, output_id, revision):
         if chapter['number'] == 2:
             chapter['review'] = conclusion_status(service, state, context, output, chapter)
         if chapter['number'] == 1:
+            if information:
+                chapter['purpose_suggestions'] = purpose_suggestions(information.report)
             for previous in service.document_review._ancestors(state, output):
                 evidence = previous.get('evidence', {})
                 if 'purpose_matrix_id' in evidence:

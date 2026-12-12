@@ -58,6 +58,10 @@ class ConfirmedMatrixTestRecordPreviewStep:
     confirmed_group_id: str | None = None
     confirmed_row_id: str | None = None
 
+    @property
+    def display_token(self) -> str:
+        return self.raw_token + (self.suffix_note or "").strip()
+
 
 @dataclass(frozen=True, slots=True)
 class ConfirmedMatrixTestRecordPreviewGroup:
