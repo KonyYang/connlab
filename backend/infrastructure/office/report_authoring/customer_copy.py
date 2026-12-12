@@ -44,7 +44,7 @@ class CustomerReportCopy:
     def inspect_content(self, source, temperature_results=(), *, select_samples=False):
         with TemporaryDirectory(prefix='connlab-customer-') as directory:
             with self._project_input(source, temperature_results, directory) as (staged, digest):
-                review = inspect_document(staged, select_samples=select_samples)
+                review = inspect_document(staged, select_samples=select_samples, preserve_temperature_results=True)
                 extra, _ = project_supplements(temperature_results)
                 review['fields'].extend(extra.fields)
                 review['temperatures'].extend(extra.temperatures)
@@ -63,7 +63,8 @@ class CustomerReportCopy:
             with self._project_input(source, temperature_results, directory, source_sha256) as (staged, digest):
                 supplement_choices = {k: v for k, v in decisions.items() if k.startswith('tsupp-')}
                 body_choices = {k: v for k, v in decisions.items() if k not in supplement_choices}
-                reviewed = prepare_document(staged, root / 'reviewed.docx', body_choices, select_samples=select_samples)
+                reviewed = prepare_document(staged, root / 'reviewed.docx', body_choices,
+                                            select_samples=select_samples, preserve_temperature_results=True)
                 _, sections = project_supplements(temperature_results, supplement_choices)
                 converted = root / 'customer.docx'
                 try:

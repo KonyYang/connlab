@@ -18,6 +18,8 @@ _SAMPLE_T_RISE_SUMMARY = re.compile(
     r"^(?:(?:#\s*\d+|\d+\s*#)\s*(?:single\s+)?|(?:avg|average|mean)\s+of\s+)"
     r"max(?:imum)?\s+(?:t[\s-]*rise|temperature\s+rise)\b", re.I)
 _NUMBER = re.compile(r"[-+]?\d+(?:[.,]\d+)?")
+_CURRENT_HEADING = re.compile(r"Applied current\s*/\s*A", re.I)
+_CURRENT_LEVEL = re.compile(_NUMBER.pattern + r"(?:\s*\(\d+\s*(?:hrs?|hours?)\s+duration\))?", re.I)
 _NON_MEASUREMENT_ROW = re.compile(r"^(?:max(?:imum)?\s+)?(?:avg\b|average\b|mean\b|limit\b|allow(?:ed|able)\b|"
                                   r"acceptance\b|spec(?:ification)?\b|requirement\b|target\b|fit(?:ted)?\b|"
                                   r"calculated\b|model\b|限值|平均|允许)", re.I)
@@ -39,6 +41,46 @@ def _select_columns(table, rows, columns):
         for index, col in enumerate(grid.findall(qn("w:gridCol"))):
             if index not in columns:
                 grid.remove(col)
+
+
+def _numbered_probe_table(cells, caption):
+    """Only the authored Single Max layout includes customer-visible probe readings."""
+    if not re.fullmatch(r"Table[\s-]*\d+\s*:\s*Temperature Rise Measurements\s*\(Unit:\s*°C\)", caption, re.I):
+        return False
+    header = cells[0]
+    if (len(header) < 2 or not _CURRENT_HEADING.fullmatch(header[0])
+            or not all(_CURRENT_LEVEL.fullmatch(v) for v in header[1:])):
+        return False
+    if any(len(row) != len(header) or not all(_NUMBER.fullmatch(v) for v in row[1:]) for row in cells[1:]):
+        return False
+    labels = [re.sub(r"\s+", "", row[0]).casefold() for row in cells[1:]]
+    if labels[-2:] != ["maxt-rise", "avgofmaxt-riseoneachsample"]:
+        return False
+    # A partial match must never pull in unrelated rows, private notes or raw channels.
+    groups = labels[:-2]
+    if not groups or len(groups) % 5:
+        return False
+    for start in range(0, len(groups), 5):
+        sample = start // 5 + 1
+        probes = [f"{sample}#-t{probe}" for probe in range(1, 5)]
+        if groups[start:start + 5] != [*probes, f"{sample}#singlemax"]:
+            return False
+    return True
+
+
+def _configured_columns(cells):
+    """A single merged configuration precedes the measurement labels in this layout."""
+    header = cells[0]
+    if not all(_CURRENT_LEVEL.fullmatch(value) for value in header[2:]):
+        raise ValueError("Check the temperature table. Expected current levels after Applied current/A.")
+    if (any(len(row) != len(header) for row in cells)
+            or len({row[0] for row in cells[1:] if row[0]}) != 1):
+        raise ValueError("Check the temperature table. Each sample configuration needs its own summary.")
+    columns = list(range(1, len(header)))
+    # A measured zero-current baseline is retained. Only omit an all-zero plotting origin.
+    if len(header) > 3 and all(re.fullmatch(r"0+(?:[.,]0+)?", row[2]) for row in cells):
+        columns.remove(2)
+    return columns
 
 
 def review_temperature_table(table, cells_text, context, index, review, *, keep_sample_summary=False):
@@ -84,6 +126,18 @@ def review_temperature_table(table, cells_text, context, index, review, *, keep_
                           or any(_TEMPERATURE.search(v) for v in header))
     if not is_temperature:
         return None
+    if keep_sample_summary and _numbered_probe_table(cells_text, label):
+        data = dict(label=label, headers=header, rows=cells_text[1:])
+        review.temperatures.append(data)
+        return data
+    if (keep_sample_summary and re.fullmatch(r"Sample Config\.?", first, re.I)
+            and len(header) > 2 and _CURRENT_HEADING.fullmatch(header[1])):
+        columns = _configured_columns(cells_text)
+        cells_text = [[row[c] for c in columns] for row in cells_text]
+        header = cells_text[0]
+        first, current_cols = header[0], [0]
+        if review.decisions is not None:
+            _select_columns(table, rows, columns)
     vertical = current_cols and (max_cols or not any(_NUMBER.match(v.strip()) for v in header[1:]))
     if vertical and len({len(r) for r in cells_text}) == 1:
         data_indices = [i for i, row in enumerate(cells_text[1:], 1) if

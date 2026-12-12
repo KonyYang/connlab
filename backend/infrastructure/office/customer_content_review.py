@@ -100,6 +100,7 @@ class _Review:
         self.temperatures = []
         self.charts = {}
         self.original_curves = set()
+        self.authored_charts = set()
         self.used = set()
 
     def choice(self, field):
@@ -223,6 +224,8 @@ def _scan(root, decisions, *, select_samples=False, preserve_temperature_results
                         block.getparent().remove(block)
                     continue
             charts = block.xpath(".//c:chart")
+            if preserve_temperature_results and region is None:
+                review.authored_charts.update(chart.get(qn("r:id")) for chart in charts)
             if len(label) < 85:
                 for number, heading in enumerate(_SOURCE_HEADINGS, 1):
                     if _matches_heading(label, number, heading):
@@ -339,7 +342,9 @@ def prepare_document(source, output, decisions, *, expected_source_sha256=None, 
         old_ids = relationship_ids()
         review = _scan(root, decisions, select_samples=select_samples,
                        preserve_temperature_results=preserve_temperature_results)
-        updates, removed = customer_chart_parts(package, review.charts, original_curves=review.original_curves)
+        updates, removed = customer_chart_parts(
+            package, review.charts, original_curves=review.original_curves, authored_charts=review.authored_charts,
+        )
         updates["word/document.xml"] = etree.tostring(root, encoding="UTF-8", xml_declaration=True, standalone=True)
         dropped_ids = old_ids - relationship_ids()
         if dropped_ids:

@@ -61,6 +61,21 @@ appendices, cross-project references, and controlled sample details that the app
 goldens omit. Test-result tables, accepted evidence images, revision data, and customer-visible
 narrative remain source-authored.
 
+Tools, registered project downloads and project working copies apply the same temperature rules
+at review and generation. For an authored table they keep the sample maxima, overall maximum and average of
+sample maxima. A single `Sample Config.` column is removed from this summary, along with a leading
+0 A plotting origin only when every reading in that column is zero. Multiple configurations require
+separate summaries. The complete `Temperature Rise Measurements (Unit: °C)` layout also keeps the
+four numbered probes per sample when every group ends in `Single Max`, all measurements are numeric
+and both final summary rows are present. A partial match does not grant access to probe rows.
+
+Authored temperature curves retain their cached series without the source workbook. This includes
+separate plots identified by a temperature-rise chart title and charts containing a byte-identical
+copy of the temperature workbook. Unrelated workbooks remain unchanged. Incomplete linked caches
+stop generation. ConnLab-tagged result regions continue to project measured maxima only.
+Verify each source path against isolated reference copies by comparing the selected cells,
+series coordinates and workbook relationships, then check the rendered Word pages.
+
 The current customer-report state is one of `missing`, `ready`, `stale`, `untracked`, `ambiguous`, or
 `blocked`. A custom DOCX property records the SHA-256 of the Internal Report used for generation, so a
 later Internal Report change is visible as `stale`. Generation requires the previewed Internal Report

@@ -23,7 +23,7 @@ _REVIEW_SNAPSHOT_SECONDS = 300
 def _document_options(scope):
     if scope == LOCAL_CUSTOMER_SAVE:
         return {"preserve_temperature_results": True, "select_samples": True}
-    if scope == "tools":
+    if scope == "tools" or scope.startswith("project:"):
         return {"preserve_temperature_results": True}
     return {}
 
