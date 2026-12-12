@@ -415,6 +415,78 @@ def test_samples_only_uses_chapter_three_table_and_preserves_other_content(tmp_p
     assert updated.paragraphs[1].text == 'Keep this wording.' and source.read_bytes() == original
 
 
+def _tracked_suffix(paragraph, deleted, inserted):
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    paragraph._p.append(parse_xml(
+        f'<w:del {nsdecls("w")} w:id="1" w:author="Lab"><w:r><w:delText>{deleted}</w:delText></w:r></w:del>'))
+    paragraph._p.append(parse_xml(
+        f'<w:ins {nsdecls("w")} w:id="2" w:author="Lab"><w:r><w:t>{inserted}</w:t></w:r></w:ins>'))
+
+
+def test_sample_preview_reads_revised_receipt_date_and_keeps_its_location(tmp_path):
+    source = tmp_path / 'receipt.docx'
+    doc = Document()
+    doc.add_paragraph('3. SAMPLE DESCRIPTION')
+    receipt = doc.add_paragraph('Samples received on ')
+    _tracked_suffix(receipt, '01/May/2025', '02/May/2025')
+    receipt.add_run('.')
+    doc.save(source)
+    report = _report()
+
+    preview = prepare_word(source, None, None, report, 'samples', None, {})
+    change, = preview['changes']
+    assert change['id'] == 'received' and change['current'] == '02/May/2025'
+    assert not change['default']
+    target = tmp_path / 'updated.docx'
+    result = prepare_word(source, None, target, report, 'samples', {'received'}, {})
+    later = replace(report, received_samples_date='2026-10-21')
+    changed, = prepare_word(target, None, None, later, 'samples', None, result['baseline'])['changes']
+    assert changed['current'] == change['proposed'] and changed['default']
+
+
+def test_sample_preview_uses_visible_word_revisions_for_current_and_part_matching(tmp_path):
+    source = tmp_path / 'samples.docx'
+    doc = Document()
+    doc.add_paragraph('3. SAMPLE DESCRIPTION')
+    table = doc.add_table(rows=3, cols=3)
+    for row, values in zip(table.rows, [('Description', 'Part #', 'Base Material'),
+                                        ('Mounting ', '10158889-', 'Copper'),
+                                        ('Mating ', '10158889-20', 'Copper')]):
+        for cell, value in zip(row.cells, values):
+            cell.text = value
+    _tracked_suffix(table.cell(1, 0).paragraphs[0], 'Busbar', 'Plate')
+    _tracked_suffix(table.cell(1, 1).paragraphs[0], '20', '19')
+    _tracked_suffix(table.cell(2, 0).paragraphs[0], 'Plate', 'Busbar')
+    table.cell(2, 2).add_paragraph('Second line')
+    doc.save(source)
+    original = source.read_bytes()
+    report = _report()
+    plate = replace(report.sample_rows[0], product_name='Mounting Busbar', part_number='10158889-19', material='Copper')
+    busbar = replace(report.sample_rows[1], product_name='Mating Busbar', part_number='10158889-20')
+    report = replace(report, sample_rows=(busbar, plate))
+
+    preview = prepare_word(source, None, None, report, 'samples', None, {})
+    change, = preview['changes']
+    assert change['id'] == 'sample.1.0'
+    assert change['current'] == 'Mounting Plate'
+    assert change['proposed'] == 'Mounting Busbar'
+    assert not change['default']
+    assert '10158889-19' in change['label'] and 'Description' in change['label']
+    assert any('10158889-20' in w and 'structured cell' in w for w in preview['warnings'])
+    assert source.read_bytes() == original
+
+    target = tmp_path / 'selected.docx'
+    prepare_word(source, None, target, report, 'samples', {change['id']}, {})
+    assert not prepare_word(target, None, None, report, 'samples', None, {})['changes']
+    updated = Document(target).tables[0]
+    assert updated.cell(1, 0)._tc.xpath('.//w:delText/text()') == ['Busbar']
+    assert updated.cell(2, 0)._tc.xml == table.cell(2, 0)._tc.xml
+    assert updated.cell(1, 1)._tc.xml == table.cell(1, 1)._tc.xml
+    assert source.read_bytes() == original
+
+
 def test_chapter_three_matches_reordered_parts_and_skips_ambiguous_material(tmp_path):
     source = tmp_path / 'samples.docx'
     doc = Document()
