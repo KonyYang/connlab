@@ -1364,6 +1364,30 @@
           }
         }
       }
+    },
+    "TASK_REPORT_EDITOR_FONT_20261212": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-editor-font-20261212\\connlab",
+      "branch": "codex/report-editor-font-20261212",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_EDITOR_FONT_20261212",
+        "summary": "Unify report workspace editing controls with the ConnLab interface typeface",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Use the existing UI font across report editing fields including chapter paragraphs. Preserve compact layouts, document formatting and all save behavior.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace/reportContentEditor.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "6ba582db161155e3547279e1bc1d273eb74787a0",
+        "started_at": "2026-12-12T11:45:01.293980Z",
+        "updated_at": "2026-12-12T11:45:01.293980Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
