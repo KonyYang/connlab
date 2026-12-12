@@ -1,10 +1,28 @@
-# Codex Start Prompt
+# 在 ConnLab 开始一次 Codex 对话
 
-Use this as the first prompt after opening Codex in the repository root:
+在仓库中启动 Codex 后，直接说本次想完成的事。[项目指令](../AGENTS.md)会随项目加载。
+下面的例子按需选用，替换方括号里的内容。省略无关项，保留能判断成败的细节。
 
-```text
-Read AGENTS.md first. Treat it as the highest-priority project instruction.
-Then read docs/00_CONN_LAB_ENGINEERING_BRIEF.md and tasks/TASK_001_REPOSITORY_SCAFFOLD.md.
-Implement TASK_001 only. Do not implement Matrix, Report, AI, or any future-scope feature.
-After coding, summarize changed files and tests.
-```
+## 直接实现
+
+> 请在【页面或流程】实现【具体结果】。目前【操作、输入和实际表现】。
+> 保留【不能改变的行为或文件】，用【可观察的结果或样例】验收。请完成修改和验证。
+
+例如，希望修复报告预览与下载不一致时，可以这样写。
+
+> 在“工具 → 编辑报告”用脱敏 Word 副本改首页报告编号。预览正确，下载后续页仍是旧号。
+> 请修复并验证。已关联的续页编号应同步，正文历史编号和原文件保持不变。
+> 用另一份续页报告编号无法匹配的样本确认，编号仍为只读。
+> 若无法打开 Word，请继续核对下载副本的内容，单独说明未验证的排版效果。
+
+## 只做诊断
+
+> 只读排查【现象】。我怀疑【原因】，请用实际输入、调用路径和反例检验。
+> 给出最可能的原因和验证方法，先不改文件。
+
+## 恢复或补充
+
+> 继续【任务 ID 或明确名称】。新增验收条件是【实际结果 → 期望结果】。
+> 沿用已有工作，复查受影响部分，保留其他任务的状态。
+
+更多示例和验收、关闭的区别见[中文使用指南](../docs/project_management/GPT6_ASTRA_USAGE_GUIDE.md)。

@@ -1,162 +1,91 @@
 # ConnLab
 
 ConnLab is an offline Windows-first workbench for an electronic connector laboratory.
+Project owns lifecycle and traceability. Matrix defines what to test. Records, reports, fee
+evaluations and approval packages use those confirmed facts.
 
-Current working stage:
+## Documentation read order
 
-```text
-Project Workbench / Matrix / Approval Package
-```
+Start with the current request and check the relevant code and tests. Use the
+[documentation index](docs/INDEX.md) to find the specific product or engineering reference you need.
 
-Current foundation baseline:
+- **Working with Codex** — [中文使用指南](docs/project_management/GPT6_ASTRA_USAGE_GUIDE.md)
+  and [可复制的任务示例](prompts/CODEX_START_PROMPT.md).
+- **Repository instructions** — [AGENTS.md](AGENTS.md) contains the durable project rules.
+  The [workflow](docs/project_management/SOL_NATIVE_WORKFLOW.md) covers task operations and recovery.
+- **Product work** — [project context](docs/PROJECT_CONTEXT.md) covers authority and ownership.
+  [Frontend guidance](docs/FRONTEND_GUIDE.md) covers UI boundaries and verification.
 
-```text
-Phase 11 - controlled foundation baseline
-```
-
-Next product direction:
-
-```text
-Matrix-driven Laboratory Execution Phase
-```
-
-Governance principle:
-
-```text
-Matrix is the execution authority map, Project remains the lifecycle container.
-```
-
-Historical MVP baseline (already implemented and extended):
-
-```text
-Project -> Application form -> Precheck -> LTR -> Project Folder
-```
-
-Current deferred scope (not active unless a task requests it): AI review, multi-user permissions, LAN deployment, and a managed multi-user installer.
-
-## Documentation Read Order
-
-Current source-of-truth order:
-
-1. the User's current request
-2. `AGENTS.md`
-3. current code, tests, configuration, external behavior, and Git state
-4. `docs\task_board.md` for compact WIP/recovery state
-5. `docs\project_management\SOL_NATIVE_WORKFLOW.md` when detailed task routing or recovery is needed
-
-Current governance and product references:
-
-- Documentation map: `docs\INDEX.md`
-- Product and engineering context: `docs\PROJECT_CONTEXT.md`
-- Product purpose and visual direction: `PRODUCT.md`, `DESIGN.md`, `DESIGN.json`
-- Frontend structure: `docs\FRONTEND_GUIDE.md`
-
-Historical phase plans, role evidence, dated snapshots, and packed blueprints are searchable context
-only. They never create scope or reactivate retired workflows.
+The original intake path runs from Project through application form, Precheck and LTR to the
+project folder. The Phase 11 foundation covers Project Workbench, Matrix and Approval Package.
+Historical plans do not authorize new scope. AI review, multi-user permissions, LAN deployment and
+a managed multi-user installer remain deferred unless explicitly requested.
 
 ## Requirements
 
-- Windows development machine.
-- Python 3.11 or newer.
-- Node.js and npm for the React frontend.
-- Microsoft Office on Windows for realistic DOCX/XLSX lab workflows. The current parser uses `python-docx`; future Office automation must stay behind gateway/facade classes.
+Use Windows with Python 3.11 or newer, Node.js and npm. Installed Microsoft Office is needed for
+workflows and integration tests that use Office automation.
 
-## First Setup
+## First setup
 
-Run from repository root:
+Run from the repository root. For development tests without the desktop shell, the lighter
+`py -m pip install -e .[dev]` works in place of the first command. The example installs both extras for desktop development and tests.
 
 ```powershell
-py -m pip install -e .[dev]
+py -m pip install -e ".[dev,desktop]"
 Set-Location frontend
 npm install
 Set-Location ..
-.\scripts\init_db.ps1
 ```
 
-Default local runtime paths:
+Check the development configuration before starting. The backend initializes its configured SQLite
+database on first engine use. `.\scripts\init_db.ps1` also writes to the configured database.
+Use isolated data and output directories for verification.
 
-- SQLite database: `data\connlab.sqlite3`
-- Project output root: `projects\`
-- Folder templates: `templates\`
+Without a configured library or path overrides, development uses `data\connlab.sqlite3` and
+`templates` under the repository, and `D:\ConnLabDevFiles\Projects` for project output.
+Check `CONNLAB_LIBRARY_ROOT`, `CONNLAB_DATA_DIR`, `CONNLAB_DATABASE_PATH`, `CONNLAB_PROJECTS_DIR`,
+`CONNLAB_TEMPLATES_DIR` and `CONNLAB_LOG_LEVEL` alongside the local configuration.
+See [development storage](docs/development_storage_migration.md) for location and isolation rules.
 
-These can be overridden with environment variables:
+## Run locally
 
-- `CONNLAB_DATA_DIR`
-- `CONNLAB_PROJECTS_DIR`
-- `CONNLAB_TEMPLATES_DIR`
-- `CONNLAB_DATABASE_PATH`
-- `CONNLAB_LOG_LEVEL`
-
-## Run Locally
-
-Backend API:
-
-```powershell
-.\scripts\run_backend.ps1
-```
-
-Frontend:
-
-```powershell
-.\scripts\run_frontend.ps1
-```
-
-Desktop shell (after backend and frontend are running):
-
-```powershell
-.\scripts\run_desktop_shell.ps1
-```
-
-Or start both in separate PowerShell windows:
+Start a managed desktop session from the repository root. Closing the window stops the backend and
+frontend processes it started.
 
 ```powershell
 .\scripts\run_mvp_dev.ps1
 ```
 
-Or start backend, frontend, and the desktop shell in separate PowerShell windows:
+For diagnostics, choose one of these modes. Separate windows have independent lifetimes.
 
-```powershell
-.\scripts\run_mvp_dev.ps1 -WithDesktopShell
-```
+| Mode | PowerShell command |
+| --- | --- |
+| Backend and frontend in separate windows | `.\scripts\run_mvp_dev.ps1 -SeparateWindows` |
+| Include a third desktop window | `.\scripts\run_mvp_dev.ps1 -SeparateWindows -WithDesktopShell` |
+| Start individual processes | `.\scripts\run_backend.ps1` and `.\scripts\run_frontend.ps1` in separate consoles, then optionally `.\scripts\run_desktop_shell.ps1` |
 
-Open the Vite URL shown by the frontend script. The frontend proxies `/api` to `http://127.0.0.1:8000`.
+The standalone backend script expects `C:\PythonEnvs\connlab\.venv\Scripts\python.exe` with backend
+dependencies installed. The managed desktop launcher uses `py`. Check which environment you are using.
+For the browser, open the Vite URL printed by the frontend. It proxies `/api` to `http://127.0.0.1:8000`.
 
 ## Verify
 
-Trusted full gate (hermetic Python tests, frontend tests, and frontend build):
+Choose the checks that cover the change. From the repository root, [run_tests.ps1](scripts/run_tests.ps1)
+runs each selected suite in order.
 
-```powershell
-.\scripts\run_tests.ps1
-```
+| Command | Coverage |
+| --- | --- |
+| `.\scripts\run_tests.ps1` | Non-Office Python suite, frontend tests, then production build |
+| `.\scripts\run_tests.ps1 -Suite Python` | pytest excluding `office_integration` |
+| `.\scripts\run_tests.ps1 -Suite Frontend` | Vitest followed by `tsc -b` and Vite build |
+| `.\scripts\run_tests.ps1 -Suite Office` | Only `office_integration`, with a responsive local Office installation |
 
-Focused suites:
+Python suites default to `C:\PythonEnvs\connlab\.venv\Scripts\python.exe`. To use the environment
+set up above, pass its interpreter explicitly, for example
+`.\scripts\run_tests.ps1 -Suite Python -PythonExe (py -c "import sys; print(sys.executable)")`.
 
-```powershell
-.\scripts\run_tests.ps1 -Suite Python
-.\scripts\run_tests.ps1 -Suite Frontend
-```
+Use [packaging notes](docs/packaging_notes.md) for release work. Two older references remain available for historical context.
 
-Tests that intentionally require a locally installed and responsive Microsoft Office runtime are
-kept outside the default gate:
-
-```powershell
-.\scripts\run_tests.ps1 -Suite Office
-```
-
-Manual frontend smoke checklist:
-
-```text
-docs\archive\validation_summaries\frontend_smoke_checklist.md
-```
-
-Phase 5 UX status:
-
-```text
-docs\archive\historical_plans\phase5_workbench_ux_decision.md
-```
-
-Packaging status:
-
-```text
-docs\packaging_notes.md
-```
+- Frontend smoke checklist — [`docs\archive\validation_summaries\frontend_smoke_checklist.md`](docs/archive/validation_summaries/frontend_smoke_checklist.md)
+- [Phase 5 UX decision](docs/archive/historical_plans/phase5_workbench_ux_decision.md)
