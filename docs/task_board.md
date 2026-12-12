@@ -1286,13 +1286,13 @@
   "tasks": {
     "TASK_CUSTOMER_TEMPERATURE_20261212": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-temperature-20261212\\connlab",
       "branch": "codex/customer-temperature-20261212",
       "resources": [
         "isolated-customer-temperature-word-20261212"
       ],
-      "integrated_head": null,
+      "integrated_head": "aec6b0fc2798faf81e0e41459538a646183599cd",
       "task": {
         "task_id": "TASK_CUSTOMER_TEMPERATURE_20261212",
         "summary": "Preserve approved temperature tables and curves in Tools and project customer reports",
@@ -1312,9 +1312,57 @@
         "risk_reasons": [],
         "activation_head": "f6aca5e106e9bdbda60d70f08c5802e35b15d8f9",
         "started_at": "2026-12-12T10:46:53.093079Z",
-        "updated_at": "2026-12-12T11:07:12.603633Z",
+        "updated_at": "2026-12-12T11:14:16.186337Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_CUSTOMER_TEMPERATURE_20261212",
+          "subject": "0ca1b958e3bab8aaed83a8d6082226af6e9b8fc8",
+          "summary": "统一 Tools、项目工作副本及已登记内稿的客户报告温升表与原始曲线保留规则，移除温升源工作簿及图表中重复嵌入的副本。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/customer_download_inputs.py",
+            "backend/infrastructure/office/customer_content_charts.py",
+            "backend/infrastructure/office/customer_content_review.py",
+            "backend/infrastructure/office/customer_content_temperature.py",
+            "backend/infrastructure/office/report_authoring/customer_copy.py",
+            "docs/report_generation_architecture.md",
+            "tests/unit/test_customer_content_review.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "224 targeted non-Office tests passed. One installed Word test passed with a COM teardown diagnostic also reproduced before integration. git diff --check clean."
+            },
+            {
+              "status": "passed",
+              "summary": "9 isolated Word conversions and renders across 3 paths. 11-013 and 032B each 6x7 with original XY series, 031 18x7. Temperature pages matched across paths. No embedded Excel in these outputs. Seven original SHA-256 hashes unchanged. 032B used as the linked temperature source against the 032 customer reference."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Reused existing review, selection, cached chart and Word conversion paths. Added regression tests and documented supported layouts."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Same-agent focused review of source routing, tagged results, layout specificity, duplicate workbook removal and existing destination behavior."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Isolated unit, API, publication and Word checks. 032B source axis overlap and section 4/7 review notices retained. No formal business writes."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "0ca1b958e3bab8aaed83a8d6082226af6e9b8fc8",
+            "primary_before": "aaf6ca1bc7c7874495f426fca91adaa7d13d5abf",
+            "integrated_head": "aec6b0fc2798faf81e0e41459538a646183599cd",
+            "recovered": false
+          }
+        }
       }
     }
   }
