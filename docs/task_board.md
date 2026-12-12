@@ -1283,7 +1283,40 @@
       "closed_at": "2026-12-12T05:41:48.656476Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_CUSTOMER_TEMPERATURE_20261212": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\customer-temperature-20261212\\connlab",
+      "branch": "codex/customer-temperature-20261212",
+      "resources": [
+        "isolated-customer-temperature-word-20261212"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_CUSTOMER_TEMPERATURE_20261212",
+        "summary": "Preserve approved temperature tables and curves in Tools and project customer reports",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Unify customer report content preparation and verify 11-013, 031 and 032 using isolated copies. Keep publication, versioning and replacement behavior unchanged.",
+        "scope_paths": [
+          "backend/infrastructure/office/customer_content_temperature.py",
+          "backend/infrastructure/office/customer_content_review.py",
+          "backend/infrastructure/office/report_authoring/customer_copy.py",
+          "backend/application/customer_download_inputs.py",
+          "tests/unit/test_customer_content_review.py",
+          "tests/unit/report_authoring/test_customer_copy.py",
+          "docs/report_generation_architecture.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "f6aca5e106e9bdbda60d70f08c5802e35b15d8f9",
+        "started_at": "2026-12-12T10:46:53.093079Z",
+        "updated_at": "2026-12-12T10:46:53.093079Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
