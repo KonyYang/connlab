@@ -1,11 +1,12 @@
-"""Compare the reviewed Interim Word content with the exact Matrix scope."""
+"""Read scoped Word results for conclusion drafts and Interim delivery checks."""
 from collections import defaultdict
 from zipfile import ZipFile
 import re
 
 from lxml import etree
+from backend.application.report_authoring.matrix_evidence import word_step
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
-from backend.infrastructure.office.report_authoring.chapters import _heading
+from backend.infrastructure.office.report_authoring.chapters import W, _heading, _plain, _value
 from backend.infrastructure.office.report_authoring.results_document import _headers
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 
@@ -15,6 +16,18 @@ def normalized(value):
 
 
 _INCOMPLETE = re.compile(r'(?:[-–—/\s]*|pending|not tested|not started|to be tested|on[- ]?going|in progress)\.?', re.I)
+
+
+_GROUP_HEADING = re.compile(r'(?:\d+(?:\.\d+)*[.)]?\s+)?Group\s+(.+?)\s+Test Results', re.I)
+
+
+def _document_body(path):
+    with ProtectedWordPackageGateway().readable_copy(path) as readable, ZipFile(readable) as archive:
+        info = archive.getinfo('word/document.xml')
+        if info.file_size > 64 * 1024 * 1024:
+            raise ValueError('Word scope exceeds the readable document size.')
+        root = etree.fromstring(archive.read(info), parser=etree.XMLParser(resolve_entities=False, no_network=True))
+    return root.find('w:body', NS)
 
 
 def _mentions(paragraph, allowed, all_groups, partial):
@@ -31,6 +44,124 @@ def _mentions(paragraph, allowed, all_groups, partial):
     return findings
 
 
+_WORD_STATUSES = {
+    'pass': 'pass', 'passed': 'pass', 'fail': 'fail', 'failed': 'fail',
+    'n/a': 'not_applicable', 'not applicable': 'not_applicable',
+    'on-going': 'ongoing', 'ongoing': 'ongoing', 'on going': 'ongoing', 'in progress': 'ongoing',
+    'failure': 'fail', 'not determined': 'pending',
+}
+
+
+_UNRESOLVED_RESULT = re.compile(
+    r'\b(?:pass(?:ed)?|fail(?:ed)?|pending|on[ -]?going|in progress|incomplete|'
+    r'not (?:yet )?(?:completed?|tested|started|determined)|to be tested)\b')
+_ADVERSE_RESULT = re.compile(
+    r'\b(?:failures?|(?:did|does|do) not (?:meet|satisfy|comply)|(?:requirements?|criteria) (?:were |was )?not met)\b')
+
+
+def _simple_cell_lines(cell):
+    paragraphs = cell.findall('w:p', NS)
+    if (not paragraphs or any(child.tag not in {W+'p', W+'tcPr'} for child in cell)
+            or not all(_plain(p) for p in paragraphs)
+            or cell.xpath('.//w:ins | .//w:del | .//w:vanish | .//w:strike | .//w:dstrike', namespaces=NS)):
+        return None
+    return [value for p in paragraphs if (value := normalized(_value(p)))]
+
+
+def _word_outcome(result_cell, comment_cell):
+    result, comment = _simple_cell_lines(result_cell), _simple_cell_lines(comment_cell)
+    if result is None or comment is None or len(comment) > 1:
+        return None
+    statuses = set()
+    comment_status = _WORD_STATUSES.get(comment[0].rstrip('.')) if comment else None
+    for field, lines in (('result', result), ('comment', comment)):
+        for line in lines:
+            value = line.rstrip('.').replace('‑', '-')
+            if re.fullmatch(r'[-–—/\s]*', value):
+                continue
+            if value in _WORD_STATUSES:
+                statuses.add(_WORD_STATUSES[value])
+            elif field == 'comment' or _UNRESOLVED_RESULT.search(value):
+                return None
+            elif comment_status != 'fail' and _ADVERSE_RESULT.search(re.sub(r'\b(?:no|without) failures?\b', '', value)):
+                return None
+    return next(iter(statuses)) if len(statuses) == 1 and 'pending' not in statuses else None
+
+
+def _historical_table_rows(table):
+    headers = _headers(table)
+    step_cols = [i for i, h in enumerate(headers) if re.sub(r'[^a-z]', '', h) in {'step', 'stepno', 'no'}]
+    item_cols = [i for i, h in enumerate(headers) if h in {'test item', 'test'}]
+    if len(step_cols) != 1 or len(item_cols) > 1 or headers.count('result') != 1 or headers.count('comment') != 1:
+        return
+    for row in table.findall('w:tr', NS)[1:]:
+        cells = row.findall('w:tc', NS)
+        if step_cols[0] >= len(cells):
+            continue
+        token = normalized(text(cells[step_cols[0]]))
+        if (len(cells) != len(headers) or _simple_cell_lines(cells[step_cols[0]]) != [token]
+                or row.xpath('./w:tc/w:tcPr/w:gridSpan[@w:val!="1"] | ./w:tc/w:tcPr/w:vMerge', namespaces=NS)):
+            yield token, None, None
+            continue
+        if item_cols:
+            item = _simple_cell_lines(cells[item_cols[0]])
+            if not item:
+                yield token, None, None
+                continue
+            item = ' '.join(item)
+        else:
+            item = ''
+        yield token, item, _word_outcome(cells[headers.index('result')], cells[headers.index('comment')])
+
+
+def historical_step_outcomes(path, matrix_rows):
+    """Map explicit verdicts in unique Chapter 6 rows to the full Matrix step identities."""
+    chapter, group, chapter_count = None, '', 0
+    named_groups = False
+    locations = defaultdict(list)
+    for block in _document_body(path):
+        if block.tag == W+'p':
+            title = text(block).strip()
+            group_heading = _GROUP_HEADING.match(title)
+            if chapter == 6 and group_heading:
+                # A qualified or unfamiliar Group heading still ends the previous Group.
+                group = group_heading[1] if group_heading.end() == len(title) else ''
+                named_groups = True
+            elif heading := _heading(block):
+                chapter, group = heading[0], ''
+                chapter_count += chapter == 6
+            continue
+        if chapter == 6:
+            tables = [block] if block.tag == W+'tbl' else block.xpath('./w:sdtContent/w:tbl', namespaces=NS)
+            for table in tables:
+                for token, item, outcome in _historical_table_rows(table):
+                    locations[word_step(group, token)].append((item, outcome))
+    if chapter_count != 1:
+        return {}
+
+    by_location = defaultdict(list)
+    groups = defaultdict(set)
+    for row in matrix_rows:
+        label, token = word_step(row['group_label'], row['step_token'])
+        groups[label].add(row['group_id'])
+        by_location[label, token].append(row)
+
+    outcomes = {}
+    for (label, token), records in locations.items():
+        if not label and len(groups) == 1 and not named_groups:
+            label = next(iter(groups))
+        if not label or len(groups.get(label, ())) != 1 or len(records) != 1:
+            continue
+        item, outcome = records[0]
+        candidates = by_location.get((label, token), ())
+        if item:
+            candidates = [row for row in candidates if normalized(row['test_item']) == item]
+        if outcome and len(candidates) == 1:
+            row = candidates[0]
+            outcomes[row['group_id'], row['row_id'], row['step_token']] = outcome
+    return outcomes
+
+
 def interim_word_issues(path, matrix_rows, scope):
     by_location = defaultdict(list)
     selected = {(s['group_id'], s['row_id'], s['step_token']) for s in scope['steps']}
@@ -43,16 +174,11 @@ def interim_word_issues(path, matrix_rows, scope):
         by_location[normalized(row['group_label']), normalized(row['step_token'])].append(row)
     findings, seen = [], set()
     chapter, group = None, ''
-    with ProtectedWordPackageGateway().readable_copy(path) as readable, ZipFile(readable) as archive:
-        info = archive.getinfo('word/document.xml')
-        if info.file_size > 64 * 1024 * 1024:
-            raise ValueError('Word scope exceeds the readable document size.')
-        root = etree.fromstring(archive.read(info), parser=etree.XMLParser(resolve_entities=False, no_network=True))
-    for block in root.find('w:body', NS):
+    for block in _document_body(path):
         value = text(block).strip()
         if block.tag == '{' + NS['w'] + '}p':
             heading = _heading(block)
-            group_heading = re.fullmatch(r'(?:\d+(?:\.\d+)*[.)]?\s+)?Group\s+(.+?)\s+Test Results', value, re.I)
+            group_heading = _GROUP_HEADING.fullmatch(value)
             if group_heading:
                 chapter, group = 6, normalized(group_heading[1])
                 continue

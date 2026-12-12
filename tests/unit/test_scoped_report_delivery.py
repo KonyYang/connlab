@@ -475,3 +475,61 @@ def test_interim_distinguishes_ongoing_step_from_recorded_observation(tmp_path, 
     cells[2].text = '5 ohm'
     doc.save(copy)
     assert any('result outside' in x for x in interim_word_issues(copy, authoring.rows, excluded))
+
+
+
+def test_historical_word_matches_only_unique_chapter_six_step_outcomes(tmp_path):
+    from backend.infrastructure.office.report_authoring.interim_scope import historical_step_outcomes
+
+    doc = Document()
+    def results(group, rows):
+        doc.add_paragraph(f'Group {group} Test Results')
+        table = doc.add_table(rows=0, cols=4)
+        for values in [('Step', 'Test', 'Result', 'Comment'), *rows]:
+            for cell, value in zip(table.add_row().cells, values):
+                cell.text = value
+        return table
+
+    doc.add_paragraph('4. TEST DESCRIPTION')
+    results('1', [('1', 'Visual', '', 'Fail')])
+    doc.add_paragraph('6. TEST RESULTS')
+    rows = [
+        ('1', 'Visual', 'No detriment', 'Pass'),
+        ('2', 'DWV', 'On-going', '/'),
+        ('10(a)', 'IR', 'below minimum', 'Fail'),
+        ('10(b)', 'IR', 'On-going', 'Pass'),
+        ('11', 'DWV', 'No flashover', '/'),
+        ('12', 'IR', '2 MΩ', 'Pass'),
+        ('12', 'IR', '2 MΩ', 'Pass'),
+        ('13', 'Different test', '2 MΩ', 'Pass'),
+        ('14', 'IR', '2 MΩ', 'Pass subject to review'),
+        ('15', 'IR', '2 MΩ', 'Pass'),
+        ('16', 'IR', 'Pending', 'Passed'),
+        ('17', 'IR', 'Failure', 'Pass'),
+        ('18', 'IR', 'Did not meet requirements', 'Pass'),
+        ('19', 'IR', 'Test not completed', 'Pass'),
+        ('20', 'IR', 'No failure observed', 'Pass'),
+    ]
+    table = results('1', rows)
+    table.rows[10].cells[-1].add_table(rows=1, cols=1)
+    doc.add_paragraph('Group 2 Test Results (continued)')
+    other = doc.add_table(rows=0, cols=4)
+    for values in [('Step', 'Test', 'Result', 'Comment'), ('90', 'IR', 'complete', 'Pass')]:
+        for cell, value in zip(other.add_row().cells, values):
+            cell.text = value
+    results('10', [('1', 'Visual', 'scratched', 'Failed')])
+    results('9', [('1', 'Visual', 'No detriment', 'Pass')])
+    doc.add_paragraph('Appendix A: Test details')
+    results('1', [('1', 'Visual', '', 'Fail')])
+    report = tmp_path / 'Interim.docx'
+    doc.save(report)
+
+    matrix = [dict(group_label=group, group_id=f'g{group}', row_id=f'r{token}',
+                   step_token=token, test_item=item)
+              for group, token, item in [('1', '1', 'Visual'), ('Group 10', '1', 'Visual'), ('9', '1', 'Visual'), ('Group 9', '1', 'Visual'),
+                                        ('1', '2', 'DWV'), ('1', '11', 'DWV'),
+                                        *(('1', t, 'IR') for t in ('10', '10(a)', '10(b)', '12', '13', '14', '15', '16', '17', '18', '19', '20', '90'))]]
+    assert historical_step_outcomes(report, matrix) == {
+        ('g1', 'r1', '1'): 'pass', ('gGroup 10', 'r1', '1'): 'fail', ('g1', 'r2', '2'): 'ongoing',
+        ('g1', 'r10(a)', '10(a)'): 'fail', ('g1', 'r20', '20'): 'pass',
+    }

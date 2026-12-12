@@ -582,3 +582,46 @@ def test_sample_information_import_preserves_unreviewed_project_changes(lab):
     assert client.get(INFO).json()['update_available']
     assert client.get(output['download_url']).content == original
     assert updated.json()['outputs'][-1]['evidence']['sample_information']['selected'] == [ids[0]]
+
+
+@pytest.mark.parametrize('role', ['original', 'layout_reference'])
+def test_conclusion_preview_reads_only_the_current_projects_word_results(lab, role):
+    from tests.integration.test_report_authoring_api import BASE, docx_bytes, upload
+
+    client = lab['client']
+    steps = client.get(BASE).json()['context']['steps']
+    word = Document(BytesIO(docx_bytes('DL-2026-05-001' if role == 'original' else 'DL-2026-05-999')))
+    word.add_paragraph('2. CONCLUSIONS')
+    word.add_paragraph('Original interim conclusion.')
+    word.add_paragraph('6. TEST RESULTS')
+    for step, (result, comment) in zip(steps, [('No detriment', 'Pass'), ('On-going', '/')], strict=True):
+        word.add_paragraph(f"Group {step['group_label']} Test Results")
+        table = word.add_table(rows=2, cols=4)
+        for cell, header in zip(table.rows[0].cells, ('Step', 'Test', 'Result', 'Comment')):
+            cell.text = header
+        for cell, value in zip(table.rows[1].cells, (step['step_token'], step['test_item'], result, comment)):
+            cell.text = value
+    buffer = BytesIO()
+    word.save(buffer)
+    uploaded = upload(lab, role=role, content=buffer.getvalue())
+    assert uploaded.is_success, uploaded.text
+    state = uploaded.json()
+    prepared = client.post(BASE + '/base', json={'expected_revision': state['revision'],
+                                                 'source_id': state['sources'][0]['source_id']})
+    assert prepared.is_success, prepared.text
+    state = prepared.json()
+    assert not state['results']
+    output = state['outputs'][-1]
+    original = client.get(output['download_url']).content
+    scope = [{k: step[k] for k in ('group_id', 'row_id', 'step_token')} for step in steps]
+    preview = client.post(f"{BASE}/outputs/{output['output_id']}/chapters/conclusion-preview",
+                          json={'expected_revision': state['revision'], 'scope': scope})
+    assert preview.is_success, preview.text
+    wording = preview.json()['text']
+    if role == 'original':
+        assert f"met the requirements: Group {steps[0]['group_label']} / Step {steps[0]['step_token']}." in wording
+        assert f"On-going: Group {steps[1]['group_label']} / Step {steps[1]['step_token']}." in wording
+    else:
+        assert 'awaiting confirmed results' in wording and 'met the requirements' not in wording and 'On-going' not in wording
+    assert client.get(BASE).json() == state
+    assert client.get(output['download_url']).content == original

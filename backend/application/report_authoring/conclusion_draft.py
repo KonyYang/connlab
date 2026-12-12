@@ -1,4 +1,4 @@
-"""Propose scoped wording from reviewed measurements present in the working Word copy."""
+"""Draft scoped conclusions from applied measurements or the current project report."""
 from collections import defaultdict
 
 from .delivery_scope import step_key
@@ -19,16 +19,27 @@ def _outcome(row):
     return 'pass' if 'pass' in outcomes else 'not_applicable'
 
 
-def conclusion_draft(rows, scope):
+def _lacks_result_record(row):
+    return row['status'] == 'missing' and not any(row.get(field) for field in (
+        'result_ids', 'usable_result_ids', 'applied_result_ids', 'evidence', 'word_differences',
+    ))
+
+
+def conclusion_draft(rows, scope, *, read_word_outcomes=None):
     selected = {step_key(step) for step in scope}
     included = [row for row in rows if step_key(row) in selected]
     if not selected or len(selected) != len(scope) or len(included) != len(scope) or {step_key(row) for row in included} != selected:
         raise ValueError('Choose distinct steps from the current Matrix for the conclusion.')
+    missing = {step_key(row) for row in included if _lacks_result_record(row)}
+    word_outcomes = read_word_outcomes(rows) if missing and read_word_outcomes else {}
     groups = defaultdict(lambda: defaultdict(list))
     for row in included:
-        groups[_outcome(row)][row['group_label']].append(row['step_token'])
+        key = step_key(row)
+        outcome = word_outcomes.get(key, 'pending') if key in missing else _outcome(row)
+        groups[outcome][row['group_label']].append(row['step_token'])
     phrases = {'pass': 'met the requirements', 'fail': 'did not meet the requirements',
-               'not_applicable': 'were assessed as not applicable', 'pending': 'are awaiting confirmed results'}
+               'not_applicable': 'were assessed as not applicable', 'ongoing': 'are marked On-going',
+               'pending': 'are awaiting confirmed results'}
     sentences = []
     for outcome, phrase in phrases.items():
         if outcome not in groups:

@@ -1,5 +1,6 @@
 """Chapter-scoped edits reuse the authoring revision, retained bytes and working-copy chain."""
 from dataclasses import replace
+from functools import partial
 from hashlib import sha256
 import json
 import re
@@ -11,6 +12,7 @@ from .conclusion_draft import conclusion_draft
 from .purpose_wording import purpose_suggestions
 from .header import apply_header_source, check_header_source, header_view
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
+from backend.infrastructure.office.report_authoring.interim_scope import historical_step_outcomes
 from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID, WordHeaders
 from backend.infrastructure.office.report_authoring.revision import is_revision_history_table
 
@@ -34,8 +36,10 @@ def _read(service, project_id, output_id, revision):
 
 
 def preview_conclusion(service, project_id, output_id, revision, scope):
-    _read(service, project_id, output_id, revision)
-    text = conclusion_draft(service.coverage(project_id)['rows'], scope)
+    state, _, output, path = _read(service, project_id, output_id, revision)
+    base = service._source(state, output['base_source_id'])
+    read_word = partial(historical_step_outcomes, path) if base.role == 'original' else None
+    text = conclusion_draft(service.coverage(project_id)['rows'], scope, read_word_outcomes=read_word)
     service._editable(project_id, revision)
     return {'text': text}
 
