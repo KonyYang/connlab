@@ -1343,11 +1343,11 @@
     },
     "TASK_REPORT_METHOD_TABLE_HEADER_20261212": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-method-table-header-20261212\\connlab",
       "branch": "codex/report-method-table-header-20261212",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "d833f4b33ab2d1f41461e2a6d4932380f302c50d",
       "task": {
         "task_id": "TASK_REPORT_METHOD_TABLE_HEADER_20261212",
         "summary": "Recognize the 07-013 legacy Chapter 5 method table header",
@@ -1362,9 +1362,56 @@
         "risk_reasons": [],
         "activation_head": "8a69df10761a3568a53993ee8b5de70a4d76392e",
         "started_at": "2026-12-12T00:31:39.349314Z",
-        "updated_at": "2026-12-12T00:31:39.349314Z",
+        "updated_at": "2026-12-12T00:34:42.270633Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_METHOD_TABLE_HEADER_20261212",
+          "subject": "75786105a105f589d740d15ca44a32aad378459c",
+          "summary": "Recognize the actual TEST GROUP ID: Chapter 5 method-table heading and retain the existing Matrix dependency guard",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/methods.py",
+            "frontend/src/features/report-workspace/MethodTable.tsx",
+            "tests/integration/test_report_consistency.py"
+          ],
+          "validation": [
+            {
+              "name": "Focused Python regressions",
+              "status": "passed",
+              "detail": "26 passed. Two legacy-header cases failed before the fix and passed after it."
+            },
+            {
+              "name": "Real 07-013 isolated Word",
+              "status": "passed",
+              "detail": "Located all 22 method rows with original header intact; verified SHA-256 against source."
+            },
+            {
+              "name": "Report Working Copy",
+              "status": "passed",
+              "detail": "85 Vitest tests passed, followed by a successful frontend build."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "detail": "Implemented the header alias in the existing recognizers."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Same-agent standards and scope review of the exact diff."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "75786105a105f589d740d15ca44a32aad378459c",
+            "primary_before": "eff9b70a2584fb51b7ca12743a5689e22e2fa09d",
+            "integrated_head": "d833f4b33ab2d1f41461e2a6d4932380f302c50d",
+            "recovered": false
+          }
+        }
       }
     }
   }
