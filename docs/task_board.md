@@ -1332,11 +1332,11 @@
     },
     "TASK_REPORT_CHAPTERS_6231_20261212": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-chapters-6231\\connlab",
       "branch": "codex/report-chapters-6231",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "4f4ac12d480969a855728e91fa6508a084a10fbc",
       "task": {
         "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
         "summary": "Complete report chapter workflows in the agreed order 6, 2, 3, 1",
@@ -1380,9 +1380,80 @@
         "risk_reasons": [],
         "activation_head": "58745e7f43fcd529534a9d4feba97e55ce0ca773",
         "started_at": "2026-12-12T02:54:15.177654Z",
-        "updated_at": "2026-12-12T03:04:00.211774Z",
+        "updated_at": "2026-12-12T03:18:16.066204Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CHAPTERS_6231_20261212",
+          "subject": "3e1c47eabfdd14245c255a7d192ef2a9d3df9942",
+          "summary": "Preserve exact Chapter 6 Matrix substeps across workbook preview, Word generation and sync. Add scoped, editable conclusion/Purpose drafts and selective Chapter 3 Basic Information import.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/report_authoring_schemas.py",
+            "backend/api/routes_confirmed_matrix_test_record_preview.py",
+            "backend/api/routes_report_chapters.py",
+            "backend/application/confirmed_matrix_test_record_preview_service.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/conclusion_draft.py",
+            "backend/application/report_authoring/electrical_workbooks.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/purpose_wording.py",
+            "backend/infrastructure/office/report_authoring/interim_scope.py",
+            "backend/infrastructure/office/report_authoring/matrix_sync.py",
+            "backend/infrastructure/office/report_authoring/project_word.py",
+            "backend/infrastructure/office/report_authoring/project_word_fields.py",
+            "backend/infrastructure/office/test_report_document_gateway.py",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/api/reportChapters.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportPreparation.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/useReportPreparation.ts",
+            "tests/integration/test_project_report_purpose.py",
+            "tests/integration/test_report_chapter_edit.py",
+            "tests/unit/report_authoring/test_conclusion_draft.py",
+            "tests/unit/report_authoring/test_electrical_workbooks.py",
+            "tests/unit/report_authoring/test_project_word.py",
+            "tests/unit/test_report_matrix_sync.py",
+            "tests/unit/test_scoped_report_delivery.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "detail": "173 backend tests, plus both local workbook corpus tests on isolated file copies (175 total); 124 frontend tests; tsc and Vite build."
+            },
+            {
+              "status": "passed",
+              "detail": "07-013 isolated Word/Excel: C23->10, O23->10(a), AA23->10(b), one Word row changed at a time. Original eight blocks also exercised for pending and incomplete gating. EK200/EK500 6/7-column checked sample edits and Purpose; 11-013 Interim Group 1 Step 2 On-going with slash. Source hashes matched."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "detail": "Implemented on isolated local branch and committed after targeted failing/passing regression cases."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Focused same-agent diff review; adjusted section-scoped provenance, exact sample and Step identity and retained report evidence."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "Final committed files validated with API, Word/workbook, React and build checks; separate test workspace without formal report mutation."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "3e1c47eabfdd14245c255a7d192ef2a9d3df9942",
+            "primary_before": "805bc9a43ac81e85d922322bb61632350f138c92",
+            "integrated_head": "4f4ac12d480969a855728e91fa6508a084a10fbc",
+            "recovered": false
+          }
+        }
       }
     }
   }
