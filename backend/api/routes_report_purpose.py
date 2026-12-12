@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from backend.api.dependencies import get_session, get_settings
 from backend.api.routes_live_report import require_legacy_report
+from backend.application.report_authoring.purpose_wording import purpose_specification
 from backend.infrastructure.files.report_chapter_patterns import ChapterPatterns
 from backend.shared.config import Settings
 from backend.infrastructure.office.report_purpose import read_historical_purpose
@@ -46,7 +47,7 @@ def _draft_view(project_id, draft: PurposeDraft, session: Session) -> PurposeVie
     values = basic.values if basic else {}
     values = {key: str(value or "").strip() for key, value in values.items()}
     fields = {"product": values.get("product_description") or values.get("description_pn"),
-              "test_item": values.get("test_item"), "specification": values.get("applicable_specifications")}
+              "test_item": values.get("test_item"), "specification": purpose_specification(values.get("applicable_specifications"))}
     return PurposeView(**asdict(draft), confirmed_fields={key: value for key, value in fields.items() if value})
 
 

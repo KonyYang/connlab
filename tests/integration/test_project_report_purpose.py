@@ -280,3 +280,68 @@ def test_scope_specific_purpose_uses_current_facts_and_matrix_without_overwritin
     assert 'selected' in choices['Interim scope'] and 'conformance' not in choices['Interim scope']
     assert 'Visual Examination' in choices['Single test · Visual Examination']
     assert 'Manual wording.' == report.purpose_text
+
+
+def test_purpose_startup_links_only_an_identified_project_specification(lab):
+    import json
+    from backend.infrastructure.storage.models import ProjectBasicInformationRecordModel
+    from tests.integration.test_report_project_information import INFO
+
+    with lab['factory']() as session:
+        record = session.get(ProjectBasicInformationRecordModel, 'basic-1')
+        values = json.loads(record.values_json)
+        record.values_json = json.dumps({**values, 'applicable_specifications': 'GS--'})
+        session.commit()
+    _build_template(lab['template'])
+    client = lab['client']
+    info = client.get(INFO).json()
+    assert '[To be confirmed]' in info['resolved_purpose'] and 'GS--' not in info['resolved_purpose']
+    assert not next(field['value'] for field in info['fields'] if field['label'] == 'Specification')
+    assert 'specification' not in client.get('/api/projects/P1/report-workspace/purpose').json()['confirmed_fields']
+    preview = client.post(INFO + '/preview', json={'mode': 'standard', 'expected_revision': 0})
+    assert preview.is_success, preview.text
+    assert next(c['proposed'] for c in preview.json()['changes'] if c['id'] == 'purpose') == info['resolved_purpose']
+
+
+@pytest.mark.parametrize(('wording', 'reviewed', 'expected'), [
+    ('', None, 'AFCI product specification [To be confirmed].'),
+    ('Evaluate against {{specification}}.', None, 'Evaluate against [To be confirmed].'),
+    ('Use the lab note GS-- verbatim.', None, 'Use the lab note GS-- verbatim.'),
+    ('Evaluate against {{specification}}.', 'Signed: GS-12-2391 Rev.3.', 'Signed: GS-12-2391 Rev.3.'),
+])
+def test_generated_word_preserves_reviewed_purpose_and_marks_an_incomplete_specification(tmp_path, wording, reviewed, expected):
+    from tests.unit.test_test_report_document_gateway import _report
+
+    template = _build_template(tmp_path / 'template.docx')
+    report = replace(_report(), applicable_specification='GS--', purpose_text=wording, reviewed_purpose=reviewed)
+    output = tmp_path / 'draft.docx'
+    TestReportDocumentGateway().generate(template_path=template, output_path=output, report=report)
+    assert expected in read_historical_purpose(output)
+
+
+@pytest.mark.parametrize('incomplete', ['GS--', '[GS-XX-XXXX (Rev.X, DATE)]', 'GS-XX-XXXX (Rev.X, DATE)'])
+def test_purpose_import_keeps_manual_specification_and_clears_other_projects_specification(tmp_path, incomplete):
+    from backend.infrastructure.office.report_authoring.project_word import prepare_word
+    from tests.unit.test_test_report_document_gateway import _report
+
+    template = _build_template(tmp_path / 'approved.docx')
+    current = tmp_path / 'manual.docx'
+    word = Document(template)
+    word.paragraphs[1].text = 'This engineering study follows GS-12-2391 Rev.3.'
+    word.save(current)
+    report = replace(_report(), groups=(), applicable_specification=incomplete)
+    update = prepare_word(current, template, None, report, 'update', None, {})
+    assert all(c['id'] != 'purpose' for c in update['changes'])
+    reuse = prepare_word(current, template, None, report, 'similar', None, {})
+    proposal = next(c['proposed'] for c in reuse['changes'] if c['id'] == 'reuse.purpose')
+    assert proposal == 'This engineering study follows [To be confirmed].'
+
+
+@pytest.mark.parametrize('specification', ['IEC 60512-2-1:2002', 'Customer QP-42 [Rev.X, DATE]'])
+def test_purpose_keeps_non_gs_specifications_verbatim(specification):
+    from backend.application.report_authoring.purpose_wording import generated_purpose, purpose_suggestions
+    from tests.unit.test_test_report_document_gateway import _report
+
+    report = replace(_report(), applicable_specification=specification)
+    assert specification in generated_purpose(report)
+    assert all(specification in option['text'] for option in purpose_suggestions(report))

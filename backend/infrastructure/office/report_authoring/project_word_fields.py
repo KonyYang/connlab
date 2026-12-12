@@ -5,7 +5,7 @@ import re
 
 from docx.text.paragraph import Paragraph
 from backend.application.report_authoring.header import project_header_fields, report_number_matches, structured_value
-from backend.application.report_authoring.purpose_wording import PENDING, generated_purpose
+from backend.application.report_authoring.purpose_wording import PENDING, generated_purpose, purpose_specification
 from backend.domain.local_identity import DEFAULT_LAB_TEST_TITLE
 
 from backend.infrastructure.office.report_purpose import _chapter_body, write_purpose
@@ -165,7 +165,8 @@ def update_purpose(document, report, plan, historical=None, *, automatic=False):
     current = '\n'.join(Paragraph(node, document._body).text for node in nodes).strip()
     proposed = generated_purpose(report)
     if not plan.initial and not report.purpose_text.strip() and current != plan.baseline.get('purpose'):
-        proposed = SPEC.sub(lambda _: report.applicable_specification, current) if report.applicable_specification else current
+        specification = purpose_specification(report.applicable_specification)
+        proposed = SPEC.sub(lambda _: specification, current) if specification else current
     updated = plan.choose('purpose', '1. Purpose · Project wording', current, proposed,
                           fallback=PENDING if plan.initial else None)
     if historical:
