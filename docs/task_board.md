@@ -1323,11 +1323,11 @@
     },
     "TASK_REPORT_CHAPTER_MATRIX_20261212": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report-chapter-matrix-20261212\\connlab",
       "branch": "codex/report-chapter-matrix-20261212",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "f3cc18a05c09e834c2f9704d97d57a22885ede17",
       "task": {
         "task_id": "TASK_REPORT_CHAPTER_MATRIX_20261212",
         "summary": "Compare historical Chapter 4 sequence tables and identify Chapter 6 rows affected by method changes",
@@ -1341,9 +1341,54 @@
         "risk_reasons": [],
         "activation_head": "6c13ce804e06bb9e7d4e9ba39a4356b12e509729",
         "started_at": "2026-12-12T01:51:28.380023Z",
-        "updated_at": "2026-12-12T01:51:28.380023Z",
+        "updated_at": "2026-12-12T01:56:06.859918Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CHAPTER_MATRIX_20261212",
+          "subject": "4ba4754b0cc7df43b5406e59b5d4e657bdf9e468",
+          "summary": "Compare Chapter 4 historical sequence tables by test and group, detect reordered group columns, and identify Chapter 6 group/step rows affected by Chapter 5 method or condition changes.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/infrastructure/office/report_authoring/matrix_sync.py",
+            "tests/unit/report_authoring/test_legacy_report_comparison.py"
+          ],
+          "validation": [
+            {
+              "name": "Report matrix, field comparison, legacy Word, consistency and project information",
+              "status": "passed",
+              "detail": "45 pytest cases passed on the committed topic."
+            },
+            {
+              "name": "Real report copies via Word comparison and export",
+              "status": "passed",
+              "detail": "EK200, EK500 and 07-013. Selected quantity updates, Step 2a alternatives, historical footnote, 22 methods, 5 affected DWV steps, tracked edits and source hashes verified."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "detail": "Integrated existing patch and fixed swapped group column handling under a failing then passing regression."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Same-agent focused diff review identified swapped group columns and checked its regression fix."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "Ran the five affected test modules and verified real reports through Word gateway on isolated copies."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4ba4754b0cc7df43b5406e59b5d4e657bdf9e468",
+            "primary_before": "4386e545f811f88c4c70039283459348580c1604",
+            "integrated_head": "f3cc18a05c09e834c2f9704d97d57a22885ede17",
+            "recovered": false
+          }
+        }
       }
     }
   }
