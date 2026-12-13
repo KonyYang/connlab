@@ -17,17 +17,32 @@ from .report_authoring.narrative import (
 )
 
 
+class PurposeSectionsAbsent(ValueError):
+    """Legacy results report with neither of the two chapter anchors."""
+
+
 def _chapter_body(body):
     headings = []
+    results_heading = False
     for paragraph in body.findall(qn("w:p")):
         styles = paragraph.xpath("w:pPr/w:pStyle/@w:val")
         if (styles and str(styles[0]).lower().startswith("toc")) or paragraph.xpath(".//w:instrText|.//w:fldSimple"):
             continue
         value = re.sub(r"\s+", "", _accepted_text(paragraph)).upper()
+        if re.fullmatch(r'(?:6\.?|GROUP[\w-]{1,24})?TESTRESULTS', value):
+            results_heading = True
         if value in {"1.PURPOSE", "PURPOSE"}:
             headings.append((1, paragraph))
         elif value in {"2.CONCLUSIONS", "2.CONCLUSION", "CONCLUSIONS", "CONCLUSION"}:
             headings.append((2, paragraph))
+    if not headings and results_heading:
+        # TOCs, revisions, fields and nested headings still count as hints.
+        # Do not mistake a chapter that cannot safely be located for an absent one.
+        visible = ''.join(node.text or node.get(qn('w:instr'), '') for node in body.iter(
+            qn('w:t'), qn('w:delText'), qn('w:instrText'), qn('w:delInstrText'), qn('w:fldSimple')))
+        compact = re.sub(r'\s+', '', visible).casefold()
+        if 'purpose' not in compact and 'conclusion' not in compact:
+            raise PurposeSectionsAbsent("This results-only report has no Purpose or Conclusions chapters.")
     if [number for number, _ in headings] != [1, 2]:
         raise ValueError("Could not locate a unique Purpose chapter followed by Conclusions.")
     start, end = headings[0][1], headings[1][1]

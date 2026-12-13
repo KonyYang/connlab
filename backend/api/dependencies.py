@@ -959,7 +959,7 @@ def get_report_workspace_service(
 
 def _read_internal_report_generation_snapshot(session, settings, project_id):
     from backend.application.internal_report_generation_service import InternalReportGenerationError, InternalReportGenerationSnapshot, PurposeComparison
-    from backend.infrastructure.office.report_purpose import read_historical_purpose
+    from backend.infrastructure.office.report_purpose import PurposeSectionsAbsent, read_historical_purpose
     from backend.application.test_report_draft_service import GenerateTestReportDraftCommand
     from backend.application.test_report_template_resource import resolve_test_report_template_path
     from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
@@ -1026,9 +1026,17 @@ def _read_internal_report_generation_snapshot(session, settings, project_id):
     comparison = None
     draft = prepared.report.rendered_purpose
     if draft is not None and current.status == "ready" and current.file_path:
-        current_word = read_historical_purpose(current.file_path, allow_empty=True)
-        if current_word != draft.strip():
-            comparison = PurposeComparison(current_word=current_word, project_draft=draft)
+        try:
+            current_word = read_historical_purpose(current.file_path, allow_empty=True)
+        except PurposeSectionsAbsent:
+            # Nothing to compare for a system-only suggestion in a legacy
+            # results document. The existing explicit archive gate still applies.
+            report = prepared.report
+            if report.purpose_revision or report.purpose_text.strip() or report.reviewed_purpose is not None:
+                raise
+        else:
+            if current_word != draft.strip():
+                comparison = PurposeComparison(current_word=current_word, project_draft=draft)
     return InternalReportGenerationSnapshot(prepared, current, target_dir, history, mode, signature, comparison)
 
 

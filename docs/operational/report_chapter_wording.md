@@ -20,7 +20,7 @@
 ## 边界与恢复
 
 - [措辞规则](../../backend/application/report_authoring/wording.py) 提供核对过的起始句式和明确标识的建议稿。[工作副本](../../backend/application/report_authoring/wording_workflow.py) 记录章节来源、正文基线、模板标识与可撤销的先前正文。未获可靠来源的历史正文、手改、主动清空、已确认和已交付内容不随推荐变化自动替换。
-- [Word 段落适配](../../backend/infrastructure/office/report_authoring/narrative.py) 区分自然段和软换行。保存使用原块标识和工作副本版本，记录块位置变化。冲突时重新载入比对，保留原件与用户编辑。
+- [Word 段落适配](../../backend/infrastructure/office/report_authoring/narrative.py) 区分自然段和软换行。保存使用原块标识和工作副本版本，记录块位置变化。冲突时重新载入比对，保留原件与用户编辑。早期仅有结果章的报告，在能识别结果标题、未发现前两章且项目只有系统建议时，仍可明确确认归档后重新生成。人工草稿、主动清空、缺失单个标题、重复标题或损坏文档仍需先核对。
 - [证据核对](../../backend/application/report_authoring/wording_scope.py) 限定当前 Matrix 与已采用工步。只在当前来源、适用范围、判定或正文实质变化时复核。遇到失效证据、缺项或多义规范应核对具体提示。外部引用仍需保留依据和位置。Interim 选择范围与截止日，复测填写变更、范围和实际执行依据。
 - [冲突检查](../../backend/application/report_authoring/wording_evidence.py) 将结果类别与工步比对，并使用当前组别已确认的判据覆盖值。对明确的单一限值、接触电阻测量电流及明确的样品数量检查直接冲突。复杂判据、范围和复合条件应由工程师核定，无自动判定。若准备期间替换了测量来源或依据，在首次写出前重新核对受影响的系统建议。出现冲突时先更新资料、重新应用结果或修订正文，再创建报告。
 - [温升](../../backend/application/report_authoring/wording_measurements.py) 用同工步、样品范围和稳定实测行取最大值、电流及环境温度。相同极值但工况不同时应拆开核对。支持有依据的上界与严格低于某值的风速，缺少风速采用无风速短句。预处理须能对应同组更早的 Matrix 工步及工程师确认的实际记录。不能用历史数值、拟合辅助点、限值或仅链接的图片推导结论。没有工程判定的实测值不能推出合格。
