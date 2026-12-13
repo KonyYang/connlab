@@ -147,7 +147,8 @@ def test_matrix_editor_step_text_draft_docx_and_invalid_identity_are_scoped(tmp_
         assert response.status_code == 200, response.text
         assert "Unconfirmed" in response.headers["content-disposition"]
         table = Document(BytesIO(response.content)).tables[0]
-        assert table.rows[1].cells[1].text == "LLCR"
+        assert table.rows[1].cells[1].text == "Initial LLCR"
+        assert table.rows[1].cells[8].text == "<= 10"
         assert table.rows[2].cells[1].text == "Stage-only description"
         assert table.rows[2].cells[8].text == "Specific nonnumeric requirement"
         payload["step_text_overrides"][0]["row_order"] = 1

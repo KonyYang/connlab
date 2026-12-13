@@ -41,8 +41,10 @@ def test_quick_standard_leaves_tester_pending_when_only_project_leader_is_known(
     header = doc.sections[0].first_page_header.tables[0]
     assert header.cell(0, 3).paragraphs[-1].text == '[To be confirmed]'
     assert report.project_leader not in header._element.xml
-    for cell in header.rows[1].cells[2:]:
-        assert cell.paragraphs[-1].text == '[To be confirmed]'
+    prepared, approved = header.rows[1].cells[2:]
+    # The local profile supplies only the job title. It cannot sign for either person.
+    assert [p.text for p in prepared.paragraphs[1:]] == ['[To be confirmed]', 'Lab Test Engineer']
+    assert [p.text for p in approved.paragraphs[1:]] == ['[To be confirmed]', '[To be confirmed]']
 
 
 def test_quick_history_prefers_project_facts_and_reuses_only_matching_gaps(tmp_path):

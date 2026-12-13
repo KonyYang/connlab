@@ -39,9 +39,11 @@ def test_confirmed_step_text_overrides_only_exact_step_after_derived_defaults():
     assert step.test_item == "LLCR"
     assert step.description == " Only this step "
     assert step.requirement == ""
-    assert result.groups[0].steps[0].description is None
-    assert result.groups[1].steps[1].description is None
-    assert result.groups[1].steps[1].requirement != ""
+    assert result.groups[0].steps[0].description == "Initial LLCR"
+    assert result.groups[1].steps[1].description == "LLCR"
+    assert result.groups[1].steps[1].requirement == "Initial: 10; Delta: 20"
+    assert result.groups[0].steps[2].description == "Final LLCR"
+    assert result.groups[0].steps[2].requirement == "Initial: 10; Delta: 20"
     assert source.rows[0].requirement == "Initial: 10; Delta: 20"
 
 
@@ -92,7 +94,9 @@ def test_live_draft_document_keeps_step_text_and_does_not_change_classification(
     assert writer.groups[0].steps[1].test_item == "LLCR"
     assert writer.groups[0].steps[1].description == " Special "
     assert writer.groups[0].steps[1].requirement == ""
-    assert writer.groups[0].steps[0].description is None
+    assert writer.groups[0].steps[0].description == "Initial LLCR"
+    assert writer.groups[0].steps[0].requirement == "Initial: 10; Delta: 20"
+    assert writer.groups[0].steps[2].description == "Final LLCR"
 
 
 def test_runtime_selected_step_uses_confirmed_text_without_spreading_to_other_tokens():
