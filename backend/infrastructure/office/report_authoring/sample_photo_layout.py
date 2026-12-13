@@ -52,17 +52,18 @@ def _width(anchor):
     return max(720, (width - 720*(count-1)) // max(count, 1))
 
 
-def _new_pair(anchor):
+def _new_row(anchor, count=2):
     width = _width(anchor) // 2
     table = etree.Element(W+'tbl')
     props = _w(table, 'tblPr')
-    _w(props, 'tblW').attrib.update({W+'w':str(width*2), W+'type':'dxa'})
+    _w(props, 'tblW').attrib.update({W+'w':str(width*count), W+'type':'dxa'})
+    _w(props, 'jc', 'center')
     _w(props, 'tblLayout').set(W+'type','fixed')
     _w(props, 'tblCaption', MARK)
     grid = _w(table, 'tblGrid')
     row = _w(table, 'tr')
     _w(_w(row, 'trPr'), 'cantSplit')
-    for _ in range(2):
+    for _ in range(count):
         _w(grid, 'gridCol').set(W+'w', str(width))
         cell = _w(row, 'tc')
         _w(_w(cell, 'tcPr'), 'tcW').attrib.update({W+'w':str(width), W+'type':'dxa'})
@@ -86,11 +87,11 @@ def _available(anchor):
             if ([n.tag for n in cell] == [W+'tcPr', W+'p'] and [n.tag for n in p] == [W+'pPr']
                     and cell.find('w:tcPr/w:tcW', NS) is not None):
                 return cell
-    return _new_pair(anchor)
+    return _new_row(anchor)
 
 
-def insert(anchor, shape_id, rel_id, size, caption):
-    cell = _available(anchor)
+def insert(anchor, shape_id, rel_id, size, caption, *, single=False):
+    cell = _new_row(anchor, 1) if single else _available(anchor)
     width = int(cell.find('w:tcPr/w:tcW', NS).get(W+'w'))
     cx, cy = fit(size, (max(240, width-300)*635, 2200000))
     inline = CT_Inline.new_pic_inline(shape_id, rel_id, f'Sample {shape_id}', cx, cy)

@@ -198,3 +198,52 @@ it('reuses selected wording in the intended sample paragraph and keeps its origi
     {id:'note',text:'Reused note',pattern_id:'pattern'},
   ],undefined);
 });
+
+it('records the inspection explicitly without replacing a dotted date or following note', async () => {
+  const line = 'Samples were received at the laboratory on Sep.21, 2026. Keep my note.';
+  show({...chapter,blocks:[paragraph('date',line)],sample_photos:[]});
+  expect((screen.getByLabelText('Date received') as HTMLInputElement).value).toBe('Sep.21, 2026');
+  fireEvent.click(screen.getByRole('button',{name:'Record acceptable low-magnification inspection'}));
+  save();
+  await waitFor(() => expect(changed).toHaveBeenCalledWith(state));
+  expect(vi.mocked(saveWordChapter).mock.calls[0][4]).toEqual([{id:'date',
+    text:line.replace(' Keep', ' Prior to testing, the samples were examined at low magnification and judged to be acceptable for testing. Keep')}]);
+});
+
+it('keeps a shared-year receipt intact and saves ordered photos with sample links and two captions', async () => {
+  const line = 'Samples were received on Jan. 21, Jan. 22 and May 07, 2026.';
+  show({...chapter,blocks:[paragraph('date',line),chapter.blocks[1]],
+    sample_photos:[{id:'append-samples',kind:'insert',label:'Sample views',editable:true}]});
+  expect(screen.queryByLabelText('Date received')).toBeNull();
+  expect(screen.getByText(/No sample photo/)).toBeTruthy();
+  choose('Add photos to Sample views',front,back,new File(['top'],'Top.png'),new File(['base'],'Base.png'));
+  edit('Figure caption','Initial');
+  edit('Start a new figure at photo 3','Mounted');
+  fireEvent.click(screen.getByLabelText('Front.png · Sample 1 · A1'));
+  edit('Caption for Front.png','Red');
+  fireEvent.click(screen.getByRole('button',{name:'Move Front.png later'}));
+  save();
+  await waitFor(() => expect(changed).toHaveBeenCalledWith(state));
+  const body = vi.mocked(requestJson).mock.calls[0][1]?.body as FormData;
+  const photos = JSON.parse(String(body.get('request'))).photos;
+  expect(photos[0].group_caption).toBe('Initial');
+  expect(photos[1]).toMatchObject({caption:'Red', sample_rows:[{row:1,part:'A1'}]});
+  expect(photos[2].group_caption).toBe('Mounted');
+  expect((body.getAll('files')[1] as File).name).toBe('Front.png');
+});
+
+it.each(['03/04/2026','Feb. 30, 2026'])('keeps uncertain Word date %s in its sentence', date => {
+  show({...chapter,blocks:[paragraph('date','Samples were received on '+date+'.')],sample_photos:[]});
+  expect(screen.queryByLabelText('Date received')).toBeNull();
+  expect(screen.getByLabelText('Receipt text')).toBeTruthy();
+});
+
+it('accepts a drop on the intended figure and flags later references only for a pending change', async () => {
+  show({...chapter,sample_photos:[{id:'append-samples',kind:'insert',label:'Sample views',editable:true}],
+    sample_reference_warning:'Review Figure 3 before changing the numbering.'});
+  expect(screen.queryByText(/Review Figure 3/)).toBeNull();
+  fireEvent.drop(screen.getByRole('region',{name:'Sample views'}),{dataTransfer:{files:[front,back]}});
+  await screen.findByAltText('Preview Front.png');
+  expect(screen.getByText(/Review Figure 3/)).toBeTruthy();
+  expect(screen.getByLabelText('Caption for Front.png')).toBeTruthy();
+});

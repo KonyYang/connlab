@@ -13,6 +13,7 @@ from .historical_layout import (
 )
 from .matrix_fields import change_text, editable, protected
 from .matrix_sync import _chapters, _insert_end, _Plan, _summary, sync_matrix
+from .sample_mapping import sample_key as _sample_key
 from .project_word_fields import PENDING, replace_text, update_headers, update_narrative, update_samples
 
 
@@ -60,12 +61,6 @@ def _choose_cell(plan, key, label, current, reference, *, automatic=False, **met
     plan.changes[-1].update(metadata)
 
 
-def _sample_key(value):
-    key = re.sub(r"[\s.’']", '', value.casefold())
-    return {'basematl': 'basematerial', 'contactplating': 'plating',
-            'contactlubricant': 'lubricant'}.get(key, key)
-
-
 def startup_samples(old, current, plan):
     return _samples(sections(old), sections(current), plan, matching_only=True)
 
@@ -110,7 +105,7 @@ def _samples(old, current, plan, *, matching_only=False):
             for j, k, title in columns:
                 if matching_only and cells[j].text.strip() not in ('', PENDING, 'TBD'):
                     continue
-                automatic = matching_only and reusable_detail(old[k].text)
+                automatic = matching_only and headers[k] != 'lot#' and reusable_detail(old[k].text)
                 _choose_cell(plan, f'reuse.sample.{i}.{n}.{j}', f'3. Sample {i} · {title}',
                              cells[j], old[k], automatic=automatic, sample_target=i, sample_source=n,
                              sample_label=source_label, sample_target_label=target_label)

@@ -36,7 +36,8 @@ class ProjectInformation:
     def report_for_preparation(self, mode):
         if mode not in {'standard', 'similar'}:
             return self.report
-        return replace(self.report, tested_by=self.report.tested_by or self.report.project_leader,
+        return replace(self.report, sample_condition=self.report.sample_condition if self.basic_confirmed else '',
+                       tested_by=self.report.tested_by or self.report.project_leader,
                        prepared_by=self.report.prepared_by or self.report.project_leader)
 
     @property

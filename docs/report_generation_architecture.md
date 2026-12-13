@@ -245,7 +245,7 @@ headings and table headers before writing a copied draft.
 The adapter intentionally populates:
 
 - report number, report date, requestor, project leader/tester, and title in first/continuation headers;
-- Purpose, a non-passing draft Conclusion, received date, and the initial sample row;
+- Purpose, a non-passing draft Conclusion, the laboratory receipt date and the confirmed sample rows;
 - Test Description sequences and sample quantities by Matrix group;
 - unique Test Methods/Requirements;
 - one Test Results table per Matrix group with empty Result and Comment columns;
@@ -254,6 +254,38 @@ The adapter intentionally populates:
 The adapter leaves test results, judgements, equipment, photographs, and final conclusion for later
 work. A template whose mapped headings or table headers drift is rejected explicitly instead of being
 silently populated in the wrong location.
+
+### Chapter 3 — Sample Description
+
+Both the direct draft adapter and the working Word preview take sample facts from the project
+snapshot. The application form seeds Basic Information. Reopening the chapter does not reparse
+it. A blank date stays pending. In a historical report, only one unambiguous receipt span can
+be offered for replacement. Shared-year lists, ambiguous numeric dates and structured content
+stay in Word. The form's low-magnification statement needs the explicit confirmed statement in
+the condition field or a deliberate inspection entry by the editor. "Acceptable" alone does
+not establish the inspection method.
+
+Bind cells by the displayed heading. In a populated table, match an exact part or an assembly
+parent with an explicit Cable/Board Connector P/N. Preserve the entire displayed number.
+Repeated numbers require a unique meaningful lot on both sides. Additional application rows
+are opt-in additions, independent of existing rows. Customer review selects its own omissions.
+Recheck an existing file through the project-information preview before applying changes.
+
+The chapter editor saves text, table edits, ordered images and photo links in one revision.
+A nonempty group title starts a group in the new photo area. A bare title gets automatic
+numbering. A numbered composite may use a single logical figure number. Only the exact
+table-only lead of an empty standard photo area receives a generated reference. Existing
+captions and complex drawings stay under Word control. Adding a photo to an existing caption
+keeps that title. Check later references before renumbering manually. The application records
+the image source, hash, selected row values and final slot in the existing evidence chain.
+
+Regression checks live in `tests/unit/report_authoring/test_sample_automation.py`,
+`tests/unit/report_authoring/test_sample_photos.py`, `tests/integration/test_report_sample_chapter.py`
+and `frontend/src/features/report-workspace/SampleChapter.test.tsx`. On an isolated E-3707
+copy, check a five-column existing table and a seven-column new table, repeated headers,
+one through four photos, customer omissions and the printed page of each shared caption.
+Verify that a failed save, stale request or protected slot leaves the original and retained
+sources unchanged.
 
 ## Storage and non-overwrite rule
 

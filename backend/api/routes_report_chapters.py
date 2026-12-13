@@ -94,7 +94,13 @@ class ChapterWrite(BaseModel):
     header_source_sha256: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
+class SampleRowLink(BaseModel):
+    row: int = Field(ge=1)
+    part: str = Field(min_length=1, max_length=1000)
+
+
 class SamplePhoto(BaseModel):
+    sample_rows: list[SampleRowLink] = Field(default_factory=list, max_length=200)
     target_id: str = Field(min_length=1, max_length=200)
     source_id: str | None = Field(default=None, min_length=1, max_length=100)
     file_index: int | None = Field(default=None, ge=0)

@@ -371,12 +371,15 @@ export type ReportPhotoSlot = { slot_id: string; caption: string; width_emu: num
   media_sha256: string | null; supported: boolean; reason: string | null; rotation: number; flip_horizontal: boolean; flip_vertical: boolean };
 export const getReportPhotoSlots = (projectId: string, outputId: string, revision: number) =>
   requestJson<{ output_sha256: string; slots: ReportPhotoSlot[] }>(base(projectId) + `/outputs/${encodeURIComponent(outputId)}/photos?expected_revision=${revision}`);
+export type SampleRowLink = {row: number; part: string};
 export type SamplePhotoTarget = {
+  sample_rows?: SampleRowLink[]; links_changed?: boolean;
   id: string; kind: 'placeholder' | 'existing' | 'insert'; label: string;
   editable: boolean; reason?: string; slot_id?: string;
 };
-export type SampleChapter = ReportChapter & { sample_photos?: SamplePhotoTarget[] };
+export type SampleChapter = ReportChapter & { sample_photos?: SamplePhotoTarget[]; sample_reference_warning?: string };
 export type SamplePhotoDraft = {
+  sample_rows?: SampleRowLink[];
   target_id: string; photo: File | ReportSource; caption?: string; group_caption?: string;
 };
 
@@ -384,8 +387,8 @@ export function saveSampleChapter(projectId: string, outputId: string, expected_
   chapter_id: string, edits: ChapterEdit[], drafts: SamplePhotoDraft[]) {
   const body = new FormData();
   let index = 0;
-  const photos = drafts.map(({target_id, photo, caption, group_caption}) => {
-    const details = { target_id, caption: caption?.trim() || undefined, group_caption: group_caption?.trim() || undefined };
+  const photos = drafts.map(({target_id, photo, caption, group_caption, sample_rows}) => {
+    const details = { target_id, sample_rows: sample_rows?.length ? sample_rows : undefined, caption: caption?.trim() || undefined, group_caption: group_caption?.trim() || undefined };
     if ('source_id' in photo) return { ...details, source_id: photo.source_id };
     body.append('files', photo);
     return { ...details, file_index: index++ };

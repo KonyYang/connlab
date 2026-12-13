@@ -7,7 +7,7 @@ import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
-from backend.application.report_authoring.sample_photos import prepare_photos
+from backend.application.report_authoring.sample_photos import prepare_photos, show_sample_links
 from .conclusion_draft import conclusion_draft
 from .purpose_wording import purpose_suggestions
 from .header import apply_header_source, check_header_source, header_view
@@ -206,6 +206,8 @@ def directory(service, project_id, output_id, revision):
     information = (service.read_information(project_id, context) if service.read_information
                    and any(chapter['number'] in (0, 1) for chapter in chapters) else None)
     for chapter in chapters:
+        if chapter['number'] == 3:
+            show_sample_links(chapter, service.document_review._ancestors(state, output))
         if chapter['number'] == 0 and information:
             chapter['header'] = header_view(information, chapter)
             if state.live is not None:
@@ -314,7 +316,8 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
             raise ReportAuthoringConflict('Referenced result evidence changed while saving the conclusion.')
 
     if photos:
-        state, images, assignments, retain_and_check = prepare_photos(service, state, context, output, photos, files)
+        state, images, assignments, retain_and_check = prepare_photos(
+            service, state, context, output, photos, files, chapter, edits)
 
         def generate(source, target):
             result = {}

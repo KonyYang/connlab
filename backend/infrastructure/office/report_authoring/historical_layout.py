@@ -14,7 +14,8 @@ from .chapters import _heading, _plain
 from .matrix_fields import protected
 from backend.infrastructure.office.test_report_document_gateway import _set_cell_text
 from backend.application.report_authoring.purpose_wording import purpose_specification
-from .project_word_fields import DATE, PENDING, SPEC
+from .project_word_fields import PENDING, SPEC
+from .sample_receipt import DATE
 
 # Only appearance properties travel across packages. Copying historical XML wholesale
 # would also bring comments, hidden revisions, links, relationships and adoption markers.
