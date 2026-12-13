@@ -1,0 +1,105 @@
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {afterEach, expect, it, vi} from 'vitest';
+import {requestJson} from '../../api/client';
+import {scanReports, type Progress} from '../../api/reportWordingLibrary';
+import {WordingManager} from './WordingManager';
+
+vi.mock('../../api/client',()=>({requestJson:vi.fn()}));
+const request = vi.mocked(requestJson);
+const input = {name:'Qualification',scenario:'qualification',text:'Evaluate {{product}} to {{specification}}.'};
+const item = {...input,id:'a',chapter:1,history:[],version:1,status:'available',uses:4,last_used:'2026-12-10',
+  sources:[{label:'DL-2026-07-001 · Internal · Rev A'}]};
+const section = {...input,chapter:1,original:'Evaluate X to Y.',warnings:[],paragraphs:[{id:'p',text:'Evaluate X to Y.'}]};
+const first = {location:'2025/Old Report.docx',label:'DL-2025-07-010 · Internal · Rev A',digest:'a'.repeat(64),
+  chapters:[section],reused:true};
+
+afterEach(()=>{ cleanup(); request.mockReset(); vi.unstubAllGlobals(); });
+
+function open() {
+  const onChange = vi.fn(), onPreview=vi.fn(), onClose=vi.fn();
+  request.mockResolvedValueOnce([item]);
+  const view = render(<WordingManager projectId="P1" chapter={1} onClose={onClose} onPreview={onPreview} onChange={onChange}/>);
+  return {onChange,onPreview,onClose,view};
+}
+
+it('finds templates by source, changes the preferred series and previews without applying it',async ()=>{
+  const {onChange,onPreview} = open();
+  await screen.findByRole('button',{name:'Set preferred'});
+  const filter = screen.getByRole('searchbox');
+  fireEvent.change(filter,{target:{value:'Unknown'}});
+  expect(screen.queryByRole('button',{name:'Set preferred'})).toBeNull();
+  fireEvent.change(filter,{target:{value:'DL-2026-07-001'}});
+  request.mockResolvedValueOnce({...item,preferred:true}).mockResolvedValueOnce([{...item,preferred:true}]);
+  fireEvent.click(screen.getByRole('button',{name:'Set preferred'}));
+  await screen.findByRole('button',{name:'Clear preference'});
+  expect(request.mock.calls[1][0]).toMatch(/wording\/a\/status$/);
+  expect(JSON.parse(request.mock.calls[1][1]?.body as string)).toEqual({chapter:1,action:'prefer'});
+  expect(onChange).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button',{name:'Preview in project'}));
+  expect(onPreview).toHaveBeenCalledWith('a');
+});
+
+it('preserves the edited text on version conflict and supports cancellation',async ()=>{
+  const {onChange}=open();
+  fireEvent.click(await screen.findByRole('button',{name:'Edit'}));
+  fireEvent.change(screen.getByLabelText('Reusable text'),{target:{value:'Revised draft'}});
+  request.mockRejectedValueOnce(new Error('This template changed.'));
+  fireEvent.click(screen.getByRole('button',{name:'Save as version 2'}));
+  await screen.findByRole('alert');
+  expect((screen.getByLabelText('Reusable text') as HTMLTextAreaElement).value).toBe('Revised draft');
+  expect(JSON.parse(request.mock.calls[1][1]?.body as string).version_of).toBe('a');
+  fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+function fakeFile(name:string, location?:string) {
+  const f = new File(['docx'], name);
+  Object.defineProperty(f,'arrayBuffer',{value:()=>Promise.resolve(new Uint8Array(1).buffer)});
+  Object.defineProperty(f,'webkitRelativePath',{value:location ?? ''});
+  return f;
+}
+
+it('uses relative names, uploads only new Word reports and groups clean matching sources',async ()=>{
+  vi.stubGlobal('crypto',{subtle:{digest:async ()=>new Uint8Array(32).buffer}});
+  const {view,onChange}=open();
+  await screen.findByRole('button',{name:'Edit'});
+  fireEvent.click(screen.getByRole('button',{name:/Import reports/}));
+  const folder = view.container.querySelector<HTMLInputElement>('input[webkitdirectory]')!;
+  expect(folder).not.toBeNull();
+  const second = {...first,digest:'b'.repeat(64),location:'2026/P2/Report.docx',reused:false};
+  request.mockResolvedValueOnce([first,null]).mockResolvedValueOnce([second]);
+  fireEvent.change(folder,{target:{files:[
+    fakeFile('Old Report.docx',first.location), fakeFile('Report.docx',second.location),
+    fakeFile('Application Form.docx'), fakeFile('~$lock.docx'),fakeFile('Matrix.xlsx'),fakeFile('Appendix A.docx')
+  ]}});
+  const keep = await screen.findByRole('button',{name:'Keep 2 matching sources'});
+  expect(screen.getByText(/1 unchanged · 4 skipped/)).toBeTruthy();
+  const upload = request.mock.calls.find(call=>call[0].endsWith('/inspect'))![1]?.body as FormData;
+  expect(upload.getAll('locations')).toEqual([second.location]);
+  expect(upload.getAll('files')).toHaveLength(1);
+  request.mockResolvedValueOnce(item);
+  fireEvent.click(keep);
+  await waitFor(()=>expect(onChange).toHaveBeenCalledOnce());
+  expect(JSON.parse(request.mock.calls.at(-1)![1]?.body as string)).toEqual({
+    chapter:1,digests:[first.digest,second.digest],candidate:input
+  });
+  expect(screen.getByText(/0 to review/)).toBeTruthy();
+});
+
+it('reports an unreadable file and continues after a full 20-report batch',async ()=>{
+  vi.stubGlobal('crypto',{});
+  const files = Array.from({length:21},(_,n)=>fakeFile('Report '+n+'.docx'));
+  request.mockResolvedValueOnce([{location:'Report 0.docx',error:'Unreadable'}]).mockResolvedValueOnce([first]);
+  const updates:Progress[]=[];
+  await scanReports('P1',files,new AbortController().signal,value=>updates.push(value));
+  expect(request.mock.calls.map(call=>(call[1]?.body as FormData).getAll('files').length)).toEqual([20,1]);
+  expect(updates.at(-1)).toMatchObject({processed:21,failures:['Report 0.docx · Unreadable'],reports:[first]});
+});
+
+it('distinguishes proposed entries from language with reviewed historical sources',async ()=>{
+  request.mockResolvedValueOnce([{...item,id:'seed-p01'}, {...item,id:'seed-p-retest',name:'Retest',scenario:'retest'}]);
+  render(<WordingManager projectId="P1" chapter={1} onChange={vi.fn()} onClose={vi.fn()}/>);
+  await screen.findByText(/Adapted from reviewed historical reports/);
+  fireEvent.click(screen.getByRole('button',{name:/Retest/}));
+  expect(screen.getByText(/Proposed wording · no historical source/)).toBeTruthy();
+});

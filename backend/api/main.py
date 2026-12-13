@@ -97,6 +97,7 @@ from backend.api.routes_report_workspace import router as report_workspace_route
 from backend.api.routes_report_purpose import router as report_purpose_router
 from backend.api.routes_report_electrical_workbooks import router as report_electrical_workbooks_router
 from backend.api.routes_report_chapters import router as report_chapters_router
+from backend.api.routes_report_wording import router as report_wording_router
 from backend.api.routes_report_delivery_history import router as report_delivery_history_router
 from backend.api.routes_report_authoring import router as report_authoring_router
 from backend.api.routes_tools import router as tools_router
@@ -285,6 +286,7 @@ _include_project_router(report_workspace_router)
 _include_project_router(report_purpose_router)
 _include_project_router(report_electrical_workbooks_router)
 _include_project_router(report_chapters_router)
+_include_project_router(report_wording_router)
 _include_project_router(report_delivery_history_router)
 _include_project_router(report_authoring_router)
 _include_project_router(tools_router)

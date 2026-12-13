@@ -1,0 +1,289 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import '../../api/runtime.testHelpers';
+import type { ReportAuthoringState } from '../../api/reportAuthoring';
+import { previewConclusion, saveWordChapter, type ReportChapter } from '../../api/reportChapters';
+import { listWording, previewWording, saveWording, type WordingContext } from '../../api/reportWording';
+import { WordChapterEditor } from './WordChapterEditor';
+
+vi.mock('../../api/reportWording', async ()=>({
+  ...await vi.importActual<typeof import('../../api/reportWording')>('../../api/reportWording'),
+  listWording:vi.fn(), previewWording:vi.fn(), saveWording:vi.fn(),
+}));
+vi.mock('../../api/reportChapters', () => ({saveWordChapter: vi.fn(), previewConclusion:vi.fn(), getChapterPatterns: async () => []}));
+vi.mock('../../api/reportAuthoringBatch', () => ({getReportCoverage: async () => ({rows: []})}));
+vi.mock('../../api/reportPurpose', () => ({getPurposeTemplates: async () => ({templates: []})}));
+
+const state = {project_id:'p', revision:7, context:{steps:[]}, sources:[], outputs:[{
+  output_id:'copy',file_name:'Internal Rev_A.docx',artifact:{sha256:'a'.repeat(64)},
+}]} as unknown as ReportAuthoringState;
+function paragraph(id: string, text: string, editable = true) {
+  return {id, text, editable, kind: 'paragraph' as const};
+}
+const purpose: ReportChapter = {id:'p1', title:'1. Purpose', number:1, blocks:[paragraph('one','Initial.') ]};
+function show(chapter = purpose, preparing = false, report = state) {
+  const changed = vi.fn(), dirty = vi.fn();
+  const current = preparing ? {...report, live:{status:'preparing'}} as ReportAuthoringState : report;
+  const view = render(<WordChapterEditor chapter={chapter} state={current} disabled={false}
+    projectId="p" onChanged={changed} onDirtyChange={dirty}/>);
+  const body = screen.getByRole('textbox', {name:chapter.number === 1 ? 'Purpose' : 'Conclusions'}) as HTMLTextAreaElement;
+  return {body, dirty, changed, view};
+}
+
+beforeEach(() => { vi.clearAllMocks(); vi.mocked(saveWordChapter).mockReset().mockResolvedValue(state); });
+afterEach(() => { cleanup(); window.localStorage.clear(); });
+
+it.each([1, 2])('edits chapter %i as one field and restores native paragraphs and line breaks', async number => {
+  const chapter = {...purpose, number, blocks:[paragraph('one','Test\nitem.'), paragraph('two','Scope.')]};
+  const {body, view} = show(chapter, true);
+  expect(screen.queryByLabelText('Word paragraph or table')).toBeNull();
+  expect(body.value).toBe('Test\nitem.\nScope.');
+  fireEvent.keyDown(body, {key:'Enter', shiftKey:true});
+  fireEvent.change(body, {target:{value:'Test\nitem.\nScope.\n'}});
+  fireEvent.keyDown(body, {key:'Enter'});
+  fireEvent.change(body, {target:{value:'Test\nitem.\nScope.\nNote.\nEnd.'}});
+  view.unmount();
+  const restored = show(chapter, true);
+  expect(restored.body.value).toBe('Test\nitem.\nScope.\nNote.\nEnd.');
+  fireEvent.click(screen.getByRole('button', {name:'Save chapter'}));
+  await waitFor(() => expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
+    {id:'two', text:'Scope.\nNote.\nEnd.', paragraphs:['Scope.\nNote.', 'End.']},
+  ],undefined));
+});
+
+it('merges ordinary paragraphs without touching a repeated paragraph or its style anchor', async () => {
+  const {body} = show({...purpose, blocks:[paragraph('a','One'),paragraph('b','Two'),paragraph('c','Two')]});
+  fireEvent.change(body, {target:{value:'OneTwo\nTwo',selectionStart:3,selectionEnd:3}});
+  fireEvent.click(screen.getByRole('button', {name:'Save chapter'}));
+  await waitFor(() => expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
+    {id:'a',text:'OneTwo'}, {id:'b',paragraphs:[],text:''},
+  ],undefined));
+});
+
+it('keeps one anchor when the entire chapter is deliberately cleared', async () => {
+  const {body} = show({...purpose, blocks:[paragraph('a','One'),paragraph('b','Two')]});
+  fireEvent.change(body, {target:{value:''}});
+  fireEvent.click(screen.getByRole('button', {name:'Save chapter'}));
+  await waitFor(() => expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
+    {id:'a',text:''}, {id:'b',paragraphs:[],text:''},
+  ],undefined));
+});
+
+it('prevents replacing a protected range while permitting a local correction', async () => {
+  const {body} = show({...purpose, blocks:[paragraph('a','First'), paragraph('b','Protected',false),
+    {...paragraph('c','Last'),structural_editable:false}]});
+  fireEvent.change(body, {target:{value:'FirstLast'}});
+  expect(screen.getByRole('alert').textContent).toMatch(/protected/i);
+  expect(body.value).toBe('First\nProtected\nLast');
+  fireEvent.change(body, {target:{value:'First\nProtected\nLast\nNew'}});
+  expect(body.value).toBe('First\nProtected\nLast');
+  fireEvent.change(body, {target:{value:'First\nProtected\nFixed'}});
+  fireEvent.click(screen.getByRole('button', {name:'Save chapter'}));
+  await waitFor(() => expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[{id:'c',text:'Fixed'}],undefined));
+});
+
+const template = {id:'phrase', chapter:1, name:'Qualification', scenario:'qualification',
+  text:'Check {{product}} to {{specification}}.',rendered:'Check B24 to GS-B.'};
+const facts:WordingContext = {origin:'manual',scenario:'qualification',selected_id:'phrase',templates:[template],
+  values:{product:'B24',specification:'GS-B'},suggestion:template.rendered};
+function button(name:string) { return screen.getByRole('button',{name}); }
+function click(name:string) { fireEvent.click(button(name)); }
+
+it('uses the entire unsaved chapter in two clicks, without changing the draft or saving a report', async () => {
+  const {body,dirty} = show({...purpose,wording:facts});
+  const entered = 'Check B24 to GS-B.\nInclude all groups.';
+  fireEvent.change(body,{target:{value:entered}});
+  body.setSelectionRange(1,6);
+  const reusable = {...template,text:template.text+'\nInclude all groups.'};
+  vi.mocked(previewWording).mockResolvedValue({...reusable,warnings:[]});
+  vi.mocked(saveWording).mockResolvedValue(reusable);
+  vi.mocked(listWording).mockResolvedValue(facts);
+  click('Save as template');
+  expect(await screen.findByRole('textbox',{name:'Name'})).toHaveProperty('value','Qualification');
+  expect(previewWording).toHaveBeenCalledWith('p',{chapter:1,text:entered,scenario:'qualification',values:facts.values});
+  click('Save template');
+  await screen.findByText(/Template saved with 2 paragraphs/);
+  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,name:template.name,text:reusable.text,scenario:'qualification'});
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  expect(body.value).toBe(entered);
+  expect(dirty).toHaveBeenLastCalledWith(true);
+});
+
+it('excludes a phrase inside a paragraph, restores the selection and replaces it with a variable in preview only', async () => {
+  const {body} = show({...purpose,wording:facts});
+  const entered = 'Check B24 from lot L-24 to GS-B.';
+  const raw = 'Check {{product}} from lot L-24 to {{specification}}.';
+  fireEvent.change(body,{target:{value:entered}});
+  vi.mocked(previewWording).mockImplementation(async (_,input)=>({...template,
+    text:input.text === entered ? raw : input.text,warnings:input.text.includes('L-24') ? ['Check lot L-24.'] : []}));
+  click('Save as template');
+  await screen.findByText('Check lot L-24.');
+  expect(button('Save template')).toHaveProperty('disabled',true);
+  function selectPhrase() {
+    const preview = screen.getByLabelText('Reusable wording');
+    const text = Array.from(preview.childNodes).find(node=>node.textContent?.includes('L-24'))!;
+    const range = document.createRange();
+    range.setStart(text,0); range.setEnd(text,' from lot L-24'.length);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    fireEvent.mouseUp(preview);
+  }
+  selectPhrase(); click('Exclude from template');
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(vi.mocked(previewWording).mock.lastCall![1].text).toBe(template.text);
+  click('Restore');
+  await screen.findByText('Check lot L-24.');
+  selectPhrase();
+  fireEvent.change(screen.getByLabelText('Add variable'),{target:{value:'confirmed_scope'}});
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(vi.mocked(previewWording).mock.lastCall![1].text).toBe('Check {{product}}{{confirmed_scope}} to {{specification}}.');
+  click('Cancel');
+  expect(body.value).toBe(entered);
+  expect(saveWording).not.toHaveBeenCalled();
+});
+
+it('previews current values, keeps an explanation, prevents duplicate insertion and offers undo', async () => {
+  const {body} = show({...purpose,wording:facts});
+  const note = 'Only lot B-07 is included.';
+  fireEvent.change(body,{target:{value:note}});
+  click('Use template');
+  expect(screen.getByText('B24')).toBeTruthy();
+  click('Insert before my text');
+  expect(body.value).toBe(template.rendered+'\n'+note);
+  click('Use template');
+  expect(screen.getByText(/already in the chapter/)).toBeTruthy();
+  click('Close template selection'); click('Undo');
+  expect(body.value).toBe(note);
+  click('Use template'); click('Insert before my text'); click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
+    {id:'one',text:template.rendered+'\n'+note,paragraphs:[template.rendered,note],pattern_id:template.id},
+  ],undefined));
+});
+
+it.each(['manual','confirmed','delivered'] as const)('requires review to replace %s text and resets confirmation after typing',origin=>{
+  const {body} = show({...purpose,wording:{...facts,origin}});
+  expect(body.value).toBe('Initial.');
+  click('Use template'); click('Review replacement');
+  expect(body.value).toBe('Initial.');
+  fireEvent.change(body,{target:{value:'Author correction.'}});
+  expect(screen.queryByRole('button',{name:'Replace entire chapter'})).toBeNull();
+  click('Review replacement'); click('Replace entire chapter');
+  expect(body.value).toBe(template.rendered);
+  click('Undo');
+  expect(body.value).toBe('Author correction.');
+});
+
+it.each(['blank','placeholder','system'] as const)('prefills an eligible %s and persists dismissal',async origin=>{
+  const {body} = show({...purpose,blocks:[paragraph('one',origin==='blank'?'':'Initial.')],wording:{...facts,origin}});
+  expect(body.value).toBe(template.rendered);
+  click('Undo');
+  expect(body.value).toBe(origin==='blank'?'':'Initial.');
+  click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
+    {id:'one',text:origin==='blank'?'':'Initial.'},
+  ],undefined));
+});
+
+it('keeps a deliberate blank and only inserts on an explicit request',()=>{
+  const {body} = show({...purpose,blocks:[paragraph('one','')],wording:{...facts,origin:'cleared'}});
+  expect(body.value).toBe('');
+  click('Use template'); click('Apply template');
+  expect(body.value).toBe(template.rendered);
+});
+
+const target = {group_id:'group-a',row_id:'rise',step_token:'3'};
+const step = {...target,group_label:'A',test_item:'Temperature rise'};
+const rise = 'The maximum rise was 18.60 °C at 320 A with an ambient temperature of 50 °C.';
+const conditions = {kind:'measurement' as const,source_id:'verified',locator:'Log 3',result_id:'actual',airflow_limit:'0.50 m/s',rise_relation:'≤'};
+const working = {...state,context:{steps:[step]},sources:[
+  {source_id:'older',file_name:'History.docx',role:'layout_reference'},
+  {source_id:'verified',file_name:'Room log.pdf',role:'evidence'}],
+  results:[{kind:'temperature',result_id:'actual',target:step,data:{sheet_name:'Sheet 2',sample_ids:['A1']}},
+    {kind:'temperature',result_id:'ignored',target:step,data:{sheet_name:'Not applied'}}],
+} as unknown as ReportAuthoringState;
+const riseFacts:WordingContext = {origin:'system',scenario:'measured',values:{max_rise:'18.60 °C',current:'320 A',ambient:'50 °C'},
+  scope:[target],suggestion:rise,templates:[],coverage:{matrix_id:'m',has_confirmed_matrix:true,complete:true,
+    rows:[{...step,status:'ready',reasons:[],result_ids:['actual'],applied_result_ids:['actual'],usable_result_ids:['actual']}],
+    counts:{ready:1},pending_mappings:[]}};
+const conclusion:ReportChapter = {id:'c2',number:2,title:'Conclusions',blocks:[paragraph('c',rise)],wording:riseFacts};
+const confirm = 'Confirm conclusion against selected evidence';
+const draft = 'Preview conclusion from selected steps';
+
+it.each(['current','stale'] as const)('keeps reviewed text even if the automatic source remains after a %s review',status=>{
+  const {body} = show({...conclusion,blocks:[paragraph('c','Previously reviewed text.')],
+    review:{scope:[target],status,source_ids:[],note:''},wording:{...riseFacts,previous:''}},false,working);
+  expect(body.value).toBe('Previously reviewed text.');
+  expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
+});
+
+it('uses the existing scope in a normal review, and invalidates the check on a manual edit',async()=>{
+  const current = 'All selected tests passed.';
+  const {body} = show({...conclusion,blocks:[paragraph('c',current)],
+    wording:{...riseFacts,scenario:'tested_pass',suggestion:current,values:{}}},false,working);
+  expect(screen.getByText('Section 6 evidence').closest('details')?.open).toBe(false);
+  fireEvent.click(screen.getByLabelText(confirm));
+  fireEvent.change(body,{target:{value:'Reviewed wording.'}});
+  expect(screen.getByLabelText(confirm)).toHaveProperty('checked',false);
+  fireEvent.click(screen.getByLabelText(confirm));
+  click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[{id:'c',text:'Reviewed wording.'}],
+    {scope:[target],source_ids:[],note:''}));
+});
+
+it('binds measured conditions to one applied result and carries the supporting record into confirmation',async()=>{
+  const {body} = show(conclusion,false,working);
+  expect(screen.getByText('18.60 °C')).toBeTruthy();
+  expect(body.value).not.toMatch(/airflow|passed/i);
+  fireEvent.click(screen.getByText('Scope and special conditions'));
+  fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'measurement'}});
+  expect(screen.queryByText(/Not applied/)).toBeNull();
+  expect(screen.queryByText('History.docx')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Confirmed airflow strictly below'),{target:{value:'0.50 m/s'}});
+  fireEvent.change(screen.getByLabelText('Recorded rise relation'),{target:{value:'≤'}});
+  fireEvent.change(screen.getByLabelText('Supporting record'),{target:{value:'verified'}});
+  fireEvent.change(screen.getByLabelText('Location in supporting record'),{target:{value:'Log 3'}});
+  const text = 'A rise of ≤18.60 °C was measured at 320 A, 50 °C ambient and airflow below 0.50 m/s.';
+  vi.mocked(previewConclusion).mockResolvedValue({text,wording:{...riseFacts,selected_id:'flow',suggestion:text,
+    scenario:'measured_airflow',values:{...riseFacts.values,max_rise:'≤18.60 °C',airflow_limit:'0.50 m/s'}}});
+  expect(screen.getByLabelText(confirm)).toHaveProperty('disabled',true);
+  click(draft);
+  fireEvent.click(await screen.findByRole('button',{name:'Use revision'}));
+  expect(previewConclusion).toHaveBeenCalledWith('p','copy',7,[target],conditions);
+  expect(body.value).toBe(text);
+  expect(screen.getByLabelText(confirm)).toHaveProperty('checked',false);
+  fireEvent.click(screen.getByLabelText(confirm));
+  click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[{id:'c',text,pattern_id:'flow'}],
+    {scope:[target],source_ids:['verified'],note:'',details:conditions}));
+});
+
+it('withdraws the previous interim suggestion when the operator changes the cut-off date',async()=>{
+  const {body} = show(conclusion,false,working);
+  fireEvent.click(screen.getByText('Scope and special conditions'));
+  fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'interim'}});
+  fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-13'}});
+  const text = 'As of 2026-12-13, testing was in progress.';
+  vi.mocked(previewConclusion).mockResolvedValue({text,wording:{...riseFacts,scenario:'interim',suggestion:text}});
+  click(draft);
+  await screen.findByRole('button',{name:'Use revision'});
+  expect(previewConclusion).toHaveBeenCalledWith('p','copy',7,[target],{kind:'interim',cutoff_date:'2026-12-13'});
+  fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-14'}});
+  expect(screen.queryByRole('button',{name:'Use revision'})).toBeNull();
+  expect(screen.getByLabelText(confirm)).toHaveProperty('disabled',true);
+  expect(body.value).toBe(rise);
+});
+
+it('keeps the report unchanged on failed save and requires an explicit version update', async()=>{
+  const {body} = show({...purpose,wording:facts});
+  const revised = {...template,text:'Verify {{product}} against {{specification}}.'};
+  vi.mocked(previewWording).mockResolvedValue({...revised,similar:template,warnings:[]});
+  vi.mocked(saveWording).mockRejectedValueOnce(new Error('Original version changed.'));
+  click('Save as template');
+  fireEvent.click(await screen.findByRole('button',{name:'Save as version 2…'}));
+  expect(saveWording).not.toHaveBeenCalled();
+  click('Confirm update');
+  await screen.findByText(/Original version changed/);
+  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,scenario:'qualification',name:template.name,text:revised.text,version_of:'phrase'});
+  expect(body.value).toBe('Initial.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});

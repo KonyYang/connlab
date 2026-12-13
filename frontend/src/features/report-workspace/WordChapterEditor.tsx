@@ -1,3 +1,6 @@
+import { WordingChapter } from './WordingChapter';
+import { ConclusionEvidence, stepKey as key } from './ConclusionEvidence';
+import { initialWording } from './wordingBody';
 import { isMethodTable, MethodTable, methodSources, type MethodCell } from './MethodTable';
 import {clearPending,exportChanges,keepPending,readPending} from './pendingChapter';
 import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
@@ -7,11 +10,10 @@ import { sampleGridProblem, sampleRows } from './sampleGridModel';
 import { receiptProblem } from './sampleReceipt';
 import { ApiRequestError } from '../../api/client';
 import { SampleChapterFields } from './SampleChapterFields';
-import { previewConclusion, saveWordChapter, type ChapterEdit, type ChapterPattern, type ScopeStep } from '../../api/reportChapters';
+import { previewConclusion, saveWordChapter, type ChapterEdit, type ChapterPattern, type ConclusionDetails, type ConclusionReview, type ScopeStep } from '../../api/reportChapters';
 import { PurposeWordingLibrary } from './PurposeWordingLibrary';
 import { ChapterPatterns } from './ChapterPatterns';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
-import { StepEvidenceDetail } from './StepReportEvidence';
 import { WordHeaderFields } from './WordHeaderFields';
 import {headerDateFeedback,headerTextPlan} from './wordHeaderValues';
 import { UiIcon } from '../../components/common/UiIcon';
@@ -21,8 +23,7 @@ export type ChapterHandle = {discardPending:()=>void;save:()=>Promise<ReportAuth
 type Props = { saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean,retained?:boolean) => void;
   beginOperation?: () => (() => void) | null; refreshHeaderSources?: () => Promise<boolean>;
-  compareSamples?:()=>void; compareDisabled?:boolean };
-const key = (step: ScopeStep) => JSON.stringify([step.group_id, step.row_id, step.step_token]);
+  compareSamples?:()=>void; compareDisabled?:boolean; viewResults?:()=>void };
 
 function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boolean[][];
   onChange: (rows: string[][]) => void }) {
@@ -32,7 +33,7 @@ function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boole
         line.map((value,j) => j === c ? e.target.value : value) : line))} />}</td>)}</tr>)}</tbody></table></div>;
 }
 
-function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, refreshHeaderSources, compareSamples, compareDisabled }: Props) {
+function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, refreshHeaderSources, compareSamples, compareDisabled, viewResults }: Props) {
   const output = state.outputs.at(-1);
   const preparing = state.live?.status === 'preparing';
   const [restored] = useState(() => {
@@ -51,13 +52,19 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const [methodCells,setMethodCells] = useState<MethodCell[]>(restored?.methodCells ?? []);
   const [targetId, setTargetId] = useState(() => restored?.targetId || choices.find(block =>
     chapter.number === 5 && block.kind === 'table' && block.editable && isMethodTable(block))?.id || choices.find(b => b.editable)?.id || choices[0]?.id || '');
-  const [edits, setEdits] = useState<Record<string, ChapterEdit>>(restored?.edits ?? {});
+  const [automatic] = useState(()=>!restored && !disabled && (chapter.number === 1 || chapter.number === 2)
+    ? initialWording(chapter) : undefined);
+  const [edits, setEdits] = useState<Record<string, ChapterEdit>>(restored?.edits ?? automatic ?? {});
   const [photos, setPhotos] = useState<SamplePhotoDraft[]>(restored?.photos ?? []);
   const [photoPlan, setPhotoPlan] = useState<PhotoPlan|undefined>(restored?.photoPlan);
   const hasLocalFiles = photos.some(item=>item.photo instanceof File)
     || !!photoPlan?.groups.some(group=>group.photos.some(photo=>!!photo.file));
   const [review, setReview] = useState(restored?.review ?? false);
-  const [scope, setScope] = useState<ScopeStep[]>(restored?.scope ?? chapter.review?.scope ?? []);
+  const initialScope = chapter.review?.status === 'current' ? chapter.review.scope :
+    chapter.wording?.scope ?? chapter.review?.scope ?? [];
+  const [scope, setScope] = useState<ScopeStep[]>(restored?.scope ?? initialScope);
+  const initialDetails = chapter.review?.status === 'current' ? chapter.review.details : undefined;
+  const [details,setDetails] = useState<ConclusionDetails|undefined>(restored ? restored.details : initialDetails);
   const supportingSources = state.sources.filter(source => source.role !== 'layout_reference');
   const eligible = (ids: string[]) => ids.filter(id => supportingSources.some(source => source.source_id === id));
   const [sourceIds, setSourceIds] = useState(() => eligible(restored?.sourceIds ?? chapter.review?.source_ids ?? []));
@@ -65,12 +72,12 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [coverage, setCoverage] = useState<ReportCoverage | null>(null);
+  const [coverage, setCoverage] = useState<ReportCoverage | null>(chapter.wording?.coverage ?? null);
   const [purposeChoice, setPurposeChoice] = useState('');
-  const [suggestion, setSuggestion] = useState<{key:string; text:string; warnings?:string[]}>();
+  const [suggestion, setSuggestion] = useState<Awaited<ReturnType<typeof previewConclusion>>>();
   const [coverageError, setCoverageError] = useState('');
   useEffect(() => {
-    if (chapter.number !== 2) return;
+    if (chapter.number !== 2 || chapter.wording?.coverage) return;
     let current = true;
     getReportCoverage(projectId, state.revision).then(value => { if (current) setCoverage(value); })
       .catch(cause => { if (current) setCoverageError(String(cause)); });
@@ -84,12 +91,12 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     if (!preparing || !output) {dirtyCallback.current?.(dirty);return;}
     try {
       if (dirty) snapshot.current=keepPending(projectId,{revision:state.revision,output:output.output_id,chapter:chapter.id,title:chapter.title,targetId,
-        edits,methodCells,photos,photoPlan,missingPhotos,review,scope,sourceIds,note},snapshot.current);
+        edits,methodCells,photos,photoPlan,missingPhotos,review,scope,sourceIds,note,details},snapshot.current);
       else discardPending();
       dirtyCallback.current?.(dirty,dirty && !hasLocalFiles);
       setStorageError(false);
     } catch { dirtyCallback.current?.(dirty);setStorageError(true); }
-  },[preparing,output,projectId,state.revision,chapter.id,chapter.title,targetId,dirty,edits,methodCells,photos,photoPlan,missingPhotos,review,scope,sourceIds,note,hasLocalFiles]);
+  },[preparing,output,projectId,state.revision,chapter.id,chapter.title,targetId,dirty,edits,methodCells,photos,photoPlan,missingPhotos,review,scope,sourceIds,note,details,hasLocalFiles]);
   useLayoutEffect(() => { active.current = true; return () => { active.current = false; dirtyCallback.current?.(false); }; }, []);
   const isHeader = chapter.number === 0;
   const header=isHeader?chapter.header:undefined;
@@ -106,6 +113,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     });
     setError('');
   }
+  const wording = chapter.number === 1 || chapter.number === 2;
   const isSample = chapter.number === 3;
   const earlierCustomerCopy = isHeader && !!state.customer_outputs?.length &&
     !state.customer_outputs.some(copy => copy.parent_output_id === output?.output_id);
@@ -114,13 +122,32 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const nextBlock = chapter.blocks[chapter.blocks.findIndex(b => b.id === targetId) + 1];
   const text = draft?.text ?? (target?.kind === 'paragraph' ? target.text : '');
   const purpose = chapter.purpose_suggestions?.find(option => option.label === purposeChoice);
-  const suggestionKey = JSON.stringify([targetId, scope, text]);
+  const changedScope = JSON.stringify(scope.map(key).sort()) !== JSON.stringify(initialScope.map(key).sort())
+    || JSON.stringify(details) !== JSON.stringify(initialDetails);
+  const needsPreview = !!chapter.wording && changedScope && !suggestion?.wording;
+  const confirmation:ConclusionReview = {scope, source_ids:eligible(sourceIds), note};
+  if (details?.kind) {
+    confirmation.details = details;
+    if (details.source_id) confirmation.source_ids = eligible([...new Set([...sourceIds,details.source_id])]);
+  }
+  function updateEvidence(change:Partial<ConclusionReview>) {
+    if (change.scope) setScope(change.scope);
+    if (change.source_ids) setSourceIds(change.source_ids);
+    if (change.note !== undefined) setNote(change.note);
+    if ('details' in change) setDetails(change.details);
+    if (change.scope || 'details' in change) {
+      setSuggestion(undefined);
+      if (chapter.wording) setReview(false);
+    }
+    setError('');
+  }
   async function draftConclusion() {
     if (!output || !scope.length) return;
     setBusy(true); setError(''); setSuggestion(undefined);
     try {
-      const result = await previewConclusion(projectId, output.output_id, state.revision, scope);
-      if (active.current) setSuggestion({...result, key:suggestionKey});
+      const result = details?.kind ? await previewConclusion(projectId,output.output_id,state.revision,scope,details)
+        : await previewConclusion(projectId,output.output_id,state.revision,scope);
+      if (active.current) setSuggestion(result);
     } catch (cause) {
       if (active.current) setError(String(cause));
     } finally {
@@ -129,10 +156,14 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   }
   function edit(id: string, change: Partial<ChapterEdit>) {
     setNotice(''); setError('');
+    if (chapter.number === 2) setReview(false);
     setEdits(previous => {
       const merged = {...previous[id], id, ...change};
       const origin = chapter.blocks.find(b => b.id === id);
-      if (origin?.kind === 'paragraph' && merged.text === origin.text) delete merged.text;
+      if (origin?.kind === 'paragraph' && 'text' in change) {
+        delete merged.paragraphs;
+        if (merged.text === origin.text) delete merged.text;
+      }
       if (origin?.kind === 'table' && JSON.stringify(merged.rows) === JSON.stringify(origin.rows)
         && (!merged.sample_grid || JSON.stringify(merged.sample_grid) === JSON.stringify(origin.sample_grid))) {
         delete merged.rows;
@@ -145,6 +176,14 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   }
   function applyPattern(pattern: ChapterPattern) {
     if (!target || target.kind !== 'paragraph') return;
+    if (chapter.number === 2 && chapter.wording) {
+      if (!pattern.rows || !pattern.layout || draft?.paragraphs || draft?.table_after || nextBlock?.kind === 'table') {
+        setError('Keep the current summary table and changes. Start a new summary only after a single paragraph.'); return;
+      }
+      edit(target.id,{pattern_id:pattern.id,table_after:pattern.rows,layout:pattern.layout});
+      setNotice('The new summary table keeps your wording. Fill it with current project values.');
+      return;
+    }
     if (pattern.rows && pattern.layout) {
       if (nextBlock?.kind === 'table' && nextBlock.editable &&
           JSON.stringify(nextBlock.layout) === JSON.stringify(pattern.layout)) {
@@ -172,7 +211,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     if (missingPhotos.length) {setError('Check the missing photos before continuing.');return;}
     const problem = sampleGridProblem(Object.values(edits)) || (isSample && receiptProblem(Object.values(edits)));
     if (problem) {setError(problem);return;}
-    if (review && (!scope.length || pendingFields.length)) {
+    if (review && (!scope.length || pendingFields.length || needsPreview)) {
       setError('Select the evidence scope and complete the remaining fields before saving.');return;
     }
     const release = beginOperation ? beginOperation() : () => undefined;
@@ -184,7 +223,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
         ? await saveSampleChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits), photos, currentPlan())
         : header ? await saveWordChapter(projectId,output.output_id,state.revision,chapter.id,Object.values(edits),undefined,undefined,header.source_sha256)
         : await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
-            review ? {scope, source_ids:eligible(sourceIds), note} : undefined, ...(sources.length ? [sources] : []));
+            review ? confirmation : undefined, ...(sources.length ? [sources] : []));
       if (active.current) {
         if (preparing) discardPending();
         setEdits({}); setMethodCells([]); setPhotos([]); setPhotoPlan(undefined); setReview(false); dirtyCallback.current?.(false); setNotice(isHeader || isSample ? '' : 'Chapter saved.'); onChanged(updated);
@@ -217,7 +256,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       return '{{r' + (r+1) + '_c' + (c+1) + '}}';
     })) ?? null, layout:currentTable?.layout ?? null };
   function exportEdits() {
-    const values = {chapter:chapter.title,changes:Object.values(edits),methodCells,photos,photoPlan,review,scope,sourceIds,note};
+    const values = {chapter:chapter.title,changes:Object.values(edits),methodCells,photos,photoPlan,review,scope,sourceIds,note,details};
     exportChanges(values);
   }
   return <section className="report-word-chapter" aria-label={chapter.title + ' content'}>
@@ -228,7 +267,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     {pendingFields.length > 0 && <p role="status">Fields to complete · {pendingFields.join(', ')}</p>}
     {chapter.plan_changed && <p role="alert">The Matrix changed after this Purpose was written. Review its scope.</p>}
     {chapter.review?.status === 'stale' && <p role="alert">Referenced test evidence changed. Review the conclusion and its scope.</p>}
-    {chapter.review?.status === 'current' && <p>Conclusion reviewed against {chapter.review.scope.length} Matrix steps.</p>}
+    {chapter.review?.status === 'current' && !dirty && !changedScope && <p>Conclusion reviewed against {chapter.review.scope.length} Matrix steps.</p>}
     {earlierCustomerCopy && <p role="status">The existing customer copy uses an earlier internal report. Generate a new customer copy to include the current header.</p>}
     <fieldset disabled={disabled || busy}>
       {isHeader ? <WordHeaderFields key={headerReset} blocks={choices} edits={edits} onEdit={edit} header={header}
@@ -247,18 +286,20 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
               current={{...pattern,text:value,name:value.slice(0,64)}} testItems={steps.map(step => step.test_item)}
               onUse={item => edit(id,{text:item.text,pattern_id:item.id})} />;
           }} /> : <>
-      {choices.length > 1 && <label>Word paragraph or table<select value={targetId} onChange={e => setTargetId(e.target.value)}>
-        {choices.map((b,i) => <option key={b.id} value={b.id}>{i+1}. {b.kind === 'paragraph' ? b.text.slice(0,90) || 'Empty paragraph' : 'Table · ' + b.rows.length + ' rows · ' + (b.rows[0] ?? []).slice(0,3).join(' / ')}</option>)}
-      </select></label>}
-      {choices.length === 0 && <p>No paragraphs or tables found in this chapter.</p>}
-      {target && !target.editable && <div>
-        {target.kind === 'paragraph' ? <p>{target.text}</p> :
-          <div style={{overflowX:'auto'}}><table><tbody>{target.rows.map((row,i) =>
-            <tr key={i}>{row.map((cell,j) => <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>}
-      </div>}
-      {target?.kind === 'paragraph' && target.editable && <><label className="report-chapter-paragraph">{singleBlock ? 'Paragraph 1' : 'Paragraph text'}<textarea rows={singleBlock ? 3 : 5} value={text}
-        onChange={e => edit(target.id, {text:e.target.value})} /></label>
-        {chapter.number === 1 && !!chapter.purpose_suggestions?.length && <details>
+      {wording ? <>
+        <WordingChapter chapter={chapter} projectId={projectId} outputId={output?.output_id ?? ''} revision={state.revision}
+          edits={edits} disabled={disabled || busy} auto={!!automatic}
+          scoped={suggestion?.wording} needsPreview={needsPreview}
+          onChange={next=>{setEdits(next); setReview(false); setNotice(''); setError(''); if (!chapter.wording) setSuggestion(undefined);}}
+          evidence={chapter.number === 2 ? (current,editable,apply)=>
+            <ConclusionEvidence state={state} projectId={projectId} chapter={chapter} current={current}
+              coverage={suggestion?.wording?.coverage ?? coverage} coverageError={coverageError}
+              busy={busy} editable={editable} confirmed={review} confirm={setReview}
+              reviewed={chapter.review?.status === 'current' && !dirty && !changedScope}
+              review={confirmation} update={updateEvidence} proposal={suggestion} pending={needsPreview}
+              preview={()=>void draftConclusion()} apply={apply} viewResults={viewResults}/> : undefined}
+          legacy={target?.kind === 'paragraph' && target.editable && !draft?.paragraphs && <>
+        {chapter.number === 1 && !chapter.wording && !!chapter.purpose_suggestions?.length && <details>
           <summary>Draft from project information</summary>
           <label>Test scope<select value={purposeChoice} onChange={e => setPurposeChoice(e.target.value)}>
             <option value="">Choose scope</option>
@@ -275,11 +316,35 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
                 edit(target.id,{text:state.live!.legacy_purpose});
             }}>Use earlier wording</button>
           </details>}
-        {chapter.number === 1 ? <details className="report-purpose-wording"><summary><UiIcon name="library" />Reuse historical wording<UiIcon name="chevron-down" /></summary><PurposeWordingLibrary text={text} templateId={null} disabled={disabled || busy}
+        {chapter.number === 1 ? !chapter.wording && <details className="report-purpose-wording"><summary><UiIcon name="library" />Reuse historical wording<UiIcon name="chevron-down" /></summary><PurposeWordingLibrary text={text} templateId={null} disabled={disabled || busy}
           onUse={item => edit(target.id,{text:item.text,pattern_id:item.id})} /></details> :
-          <ChapterPatterns key={target.id} projectId={projectId} number={chapter.number || 0} current={pattern}
+          <ChapterPatterns key={target.id} projectId={projectId} number={chapter.number || 0} current={pattern} tableOnly={!!chapter.wording}
             testItems={steps.filter(s => !selected.size || selected.has(key(s))).map(s => s.test_item)}
             disabled={disabled || busy} onUse={applyPattern} />}
+          </>} />
+        {choices.map(block => {
+          const edited = edits[block.id];
+          if (block.kind === 'table') return <fieldset key={block.id} disabled={!block.editable}>
+            <CellEditor rows={edited?.rows ?? block.rows} flags={block.editable ? block.editable_cells : block.rows.map(row=>row.map(()=>false))}
+              onChange={rows=>edit(block.id,{rows})} />
+          </fieldset>;
+          return edited?.table_after && <div key={block.id}><h4>New summary table</h4>
+            <CellEditor rows={edited.table_after} onChange={rows=>edit(block.id,{table_after:rows})} /></div>;
+        })}
+      </> : <>
+      {choices.length > 1 && <label>Word paragraph or table<select value={targetId} onChange={e => setTargetId(e.target.value)}>
+        {choices.map((b,i) => <option key={b.id} value={b.id}>{i+1}. {b.kind === 'paragraph' ? b.text.slice(0,90) || 'Empty paragraph' : 'Table · ' + b.rows.length + ' rows · ' + (b.rows[0] ?? []).slice(0,3).join(' / ')}</option>)}
+      </select></label>}
+      {choices.length === 0 && <p>No paragraphs or tables found in this chapter.</p>}
+      {target && !target.editable && <div>
+        {target.kind === 'paragraph' ? <p>{target.text}</p> :
+          <div style={{overflowX:'auto'}}><table><tbody>{target.rows.map((row,i) =>
+            <tr key={i}>{row.map((cell,j) => <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>}
+      </div>}
+      {target?.kind === 'paragraph' && target.editable && <><label className="report-chapter-paragraph">{singleBlock ? 'Paragraph 1' : 'Paragraph text'}<textarea rows={singleBlock ? 3 : 5} value={text}
+        onChange={e => edit(target.id, {text:e.target.value})} /></label>
+        <ChapterPatterns key={target.id} projectId={projectId} number={chapter.number || 0} current={pattern}
+          testItems={steps.map(s => s.test_item)} disabled={disabled || busy} onUse={applyPattern} />
         {draft?.table_after && <><h4>New summary table</h4><CellEditor rows={draft.table_after} onChange={rows => edit(target.id,{table_after:rows})} /></>}
       </>}
       {target?.kind === 'table' && target.editable && (chapter.number === 5 && isMethodTable(target)
@@ -287,54 +352,21 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
             change={(rows,cells) => { edit(target.id,{rows}); setMethodCells(cells); }} />
         : <CellEditor rows={draft?.rows ?? target.rows} flags={target.editable_cells}
         onChange={rows => edit(target.id,{rows})} />)}
-      {target && draft && <details><summary>Original Word content at this location</summary>
+      </>}
+      {target && draft && !wording && <details><summary>Original Word content at this location</summary>
         {target.kind === 'paragraph' ? <blockquote>{target.text}</blockquote> :
           <div style={{overflowX:'auto'}}><table><tbody>{target.rows.map((row,i) => <tr key={i}>
             {row.map((value,j) => <td key={j}>{value}</td>)}</tr>)}</tbody></table></div>}
       </details>}
-      {chapter.number === 2 && <details open={review || undefined}><summary>Evidence supporting this conclusion</summary>
-        {coverageError && <p role="status">{coverageError}</p>}
-        {coverage && <details><summary>Current test results and exceptions</summary>
-          {coverage.rows.filter(row => !selected.size || selected.has(key(row))).map(row =>
-            <details key={key(row)}><summary>{row.group_label} · {row.step_token} · {row.test_item} · {row.status.replace('_',' ')}</summary>
-              <StepEvidenceDetail coverage={coverage} entry={row} projectId={projectId} report={state} />
-              {state.results?.filter(r => r.result_id && row.usable_result_ids.includes(r.result_id)).map(r =>
-                <p key={r.result_id}>{r.outcome} · {r.acceptance_reason}</p>)}
-            </details>)}
-        </details>}
-        <div>
-          <button type="button" onClick={() => setScope(steps.map(({group_id,row_id,step_token}) => ({group_id,row_id,step_token})))}>
-            Select all Matrix steps</button>
-          {steps.map(step => <label key={key(step)}><input type="checkbox" checked={selected.has(key(step))}
-            onChange={e => setScope(e.target.checked ? [...scope,{group_id:step.group_id,row_id:step.row_id,step_token:step.step_token}] :
-              scope.filter(x => key(x)!==key(step)))} />{step.group_label} · {step.step_token} · {step.test_item}</label>)}
-          {target?.kind === 'paragraph' && target.editable && <>
-            <button type="button" disabled={busy || !scope.length} onClick={() => void draftConclusion()}>Preview conclusion from selected steps</button>
-            {suggestion?.key === suggestionKey && <div><blockquote>{suggestion.text}</blockquote>
-              {!!suggestion.warnings?.length && <ul role="alert">
-                {suggestion.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
-              </ul>}
-              <button type="button" onClick={() => edit(target.id,{text:suggestion.text})}>Use in selected paragraph</button></div>}
-          </>}
-        </div>
-        <label><input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} />Confirm conclusion against selected evidence</label>
-        {review && <div>
-          {supportingSources.length > 0 && <details><summary>Supporting source reports</summary>{supportingSources.map(source =>
-            <label key={source.source_id}><input type="checkbox" checked={sourceIds.includes(source.source_id)}
-              onChange={e => setSourceIds(e.target.checked ? [...sourceIds,source.source_id] : sourceIds.filter(x => x!==source.source_id))} />
-              {source.file_name}</label>)}</details>}
-          <label>Evidence scope and exceptions<textarea value={note} rows={3} onChange={e => setNote(e.target.value)} /></label>
-        </div>}
-      </details>}
       </>}
       {(header?.pending || choices.some(b => b.editable) || chapter.number === 2 || chapter.sample_photos?.some(item => item.editable)) && <div className="report-chapter-actions">
         {dirty && <button type="button" className="report-editor-link" onClick={() => {
-          setEdits({}); setMethodCells([]); setPhotos([]); setPhotoPlan(undefined); setMissingPhotos([]); setReview(false); setScope(chapter.review?.scope ?? []);
+          setEdits({}); setMethodCells([]); setPhotos([]); setPhotoPlan(undefined); setMissingPhotos([]); setReview(false); setScope(initialScope);setDetails(initialDetails);setSuggestion(undefined);
           setSourceIds(eligible(chapter.review?.source_ids ?? [])); setNote(chapter.review?.note ?? '');
           if (isHeader) setHeaderReset(value=>value+1);
           setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
         }}>Discard edits</button>}
-        {!saveRef && <button type="button" className="ui-primary-action" disabled={(!dirty && !header?.pending) || headerBlocked || (review && (scope.length === 0 || pendingFields.length > 0))}
+        {!saveRef && <button type="button" className="ui-primary-action" disabled={(!dirty && !header?.pending) || headerBlocked || (review && (scope.length === 0 || pendingFields.length > 0 || needsPreview))}
           onClick={() => void save()}>{isHeader ? 'Save header' : 'Save chapter'}</button>}
       </div>}
     </fieldset>

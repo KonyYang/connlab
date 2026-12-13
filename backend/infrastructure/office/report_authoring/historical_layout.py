@@ -168,7 +168,7 @@ def reusable_detail(text):
 
 def startup_purpose(old, report, plan):
     wording = history_options(old, report, plan)
-    if not wording or report.purpose_text.strip():
+    if not wording or report.purpose_text.strip() or report.purpose_revision or report.wording_id:
         return wording, False
     # Check only unresolved historical text. Current product and specification
     # numbers were substituted by history_options and can legitimately contain dates.

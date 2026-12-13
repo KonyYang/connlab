@@ -170,7 +170,8 @@ def update_purpose(document, report, plan, historical=None, *, automatic=False):
         specification = purpose_specification(report.applicable_specification)
         proposed = SPEC.sub(lambda _: specification, current) if specification else current
     updated = plan.choose('purpose', '1. Purpose · Project wording', current, proposed,
-                          fallback=PENDING if plan.initial else None)
+                          fallback=PENDING if plan.initial else None,
+                          default=plan.initial or ('purpose' in plan.baseline and current == plan.baseline['purpose']))
     if historical:
         updated = plan.choose('reuse.purpose', '1. Purpose · Use reviewed historical wording instead',
                               proposed, historical, fallback=updated, default=False, automatic=automatic)

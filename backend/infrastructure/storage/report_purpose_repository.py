@@ -42,8 +42,7 @@ class ReportPurposeRepository:
             raise PurposeConflictError("Purpose changed. Reload the saved draft before editing.")
         if current and text == current.text and template_id == current.template_id:
             return PurposeDraft(revision, text, template_id)
-        if not current and not text and not template_id:
-            return PurposeDraft()
+        # A deliberate first clear is different from a project with no draft.
         name = source = digest = ""
         if template_id:
             # Portability carries the source even if the receiving workstation's

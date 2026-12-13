@@ -47,9 +47,15 @@ class ProjectInformation:
 
     def startup(self, template_hash):
         # Purpose can be saved in the same interaction. Compare its own revision separately.
-        facts = replace(self.report, purpose_text='', purpose_revision=0)
+        facts = replace(self.report, purpose_text='', purpose_revision=0,
+                        suggested_wording='', wording_id='', wording_reason='')
         return {'startup_signature': digest([asdict(facts), self.basic_confirmed, template_hash, self.warnings]),
                 'purpose_revision': self.report.purpose_revision}
+
+    @property
+    def preparation_warnings(self):
+        reason = self.report.wording_reason
+        return list(dict.fromkeys([*self.warnings, *([reason] if reason else [])]))
 
     def summary(self, state):
         report = self.report
@@ -68,11 +74,13 @@ class ProjectInformation:
             template_error = f'Cannot read the approved template. Check Settings and reload. {exc}'
         return {
             **self.startup(checksum), 'template_sha256': checksum,
-            'suggested_purpose': SUGGESTED_PURPOSE, 'resolved_purpose': generated_purpose(report),
+            'suggested_purpose': ('' if report.purpose_revision and not report.purpose_text.strip()
+                                  else report.suggested_wording or SUGGESTED_PURPOSE),
+            'resolved_purpose': generated_purpose(report),
             'fields': [{'label': label, 'value': value} for label, value in fields],
             'template_name': self.template.name if checksum else None,
             'template_error': template_error, 'basic_confirmed': self.basic_confirmed,
-            'matrix_ready': bool(report.groups), 'warnings': list(self.warnings),
+            'matrix_ready': bool(report.groups), 'warnings': self.preparation_warnings,
             'update_available': bool(state.outputs and previous.get('signature') != self.signature),
         }
 
@@ -156,7 +164,10 @@ class WorkingReportPreparation:
         if request.mode in ('update', 'import'):
             output = service._current_output(state, request.output_id)
             source = ReportSource(**output['artifact'])
-            baseline = last_sync(state).get('baseline', {})
+            baseline = dict(last_sync(state).get('baseline', {}))
+            from .wording_workflow import protected_wording
+            if protected_wording(service, state, output, 1):
+                baseline.pop('purpose', None)
         elif state.live is not None and state.outputs:
             service._current_output(state, request.output_id)
         if request.mode == 'similar' or (importing and request.source_id):
@@ -201,7 +212,7 @@ class WorkingReportPreparation:
                   'requires_review': mode != 'standard' or plan.get('requires_review', True)
                                      or any(not item['default'] for item in choices),
                   'source_name': source.file_name if source else info.template.name,
-                  'changes': plan['changes'], 'warnings': plan['warnings'] if mode == 'samples' else [*info.warnings, *plan['warnings']]}
+                  'changes': plan['changes'], 'warnings': plan['warnings'] if mode == 'samples' else [*info.preparation_warnings, *plan['warnings']]}
         if mode == 'samples' and not info.basic_confirmed:
             result['warnings'] = ['Basic Information is awaiting confirmation. Review the available project values.',
                                   *result['warnings']]
@@ -384,6 +395,15 @@ class WorkingReportPreparation:
         if (initialize or defer_creation) and request.mode == 'standard':
             sync['standard_initialization'] = self._standard_initialization_key(inputs, preview, selected)
         evidence = {'project_information': sync}
+        if request.mode in {'standard','similar'}:
+            from .wording_workflow import first_origins
+            evidence['wording'] = first_origins(info.report, request.mode, selected)
+        elif request.mode == 'update' and 'purpose' in selected:
+            purpose = next(change for change in preview['changes'] if change['id'] == 'purpose')
+            owned = purpose['default'] and not info.report.purpose_revision and not info.report.purpose_text.strip()
+            evidence['wording'] = {'1': dict(origin='system' if owned else 'manual',
+                text=purpose['proposed'], previous=purpose['current'],
+                template_id=info.report.wording_id if owned else '')}
         if equipment is not None:
             evidence['equipment_seed_ids'] = equipment['imported_ids'] or equipment['current_ids']
         old_warnings = last_sync(state).get('warnings', [])

@@ -1,0 +1,178 @@
+"""Project only applied, traceable Section 6 measurements into wording variables."""
+from decimal import DecimalException
+from math import isclose
+import re
+
+from backend.domain.temperature_data import round_current
+from backend.domain.temperature_rise import Measurement, stable_stage_endpoints
+from .results import decimal
+
+
+def _key(row):
+    return row['group_id'], row['row_id'], row['step_token']
+
+
+def _selected(state, context, rows):
+    temperatures = {r['result_id']: r for r in state.results if r['kind'] in {'temperature', 'linked_temperature'}}
+    selected = [(row, temperatures[key]) for row in rows for key in row.get('applied_result_ids', ())
+                if key in temperatures]
+    if not selected:
+        return None
+    if len(selected) != 1:
+        raise ValueError('Select one temperature group and step. Report different conditions separately.')
+    row, result = selected[0]
+    if result['kind'] == 'linked_temperature':
+        raise ValueError('The linked temperature region has no verified sample and source-row mapping. Review it in Word.')
+    targets = [r for r in rows if re.search(r'\b(?:temperature|t)[- ]?rise\b', r.get('test_item', ''), re.I)]
+    if (len(targets) != 1 or _key(targets[0]) != _key(row)
+            or not context.get('matrix_id') or result.get('matrix_id') != context['matrix_id']
+            or _key(result['target']) != _key(row)
+            or not any(_key(step) == _key(row) and step['test_item'] == row['test_item'] for step in context['steps'])
+            or len(row['applied_result_ids']) != 1
+            or result['result_id'] not in row.get('usable_result_ids', row['applied_result_ids'])
+            or result.get('outcome') == 'not_applicable' or row.get('word_differences')
+            or result['data'].get('missing') or result['data'].get('selection_confirmed') is False):
+        raise ValueError('Review the selected temperature result against the current Matrix, samples and Word.')
+    return result
+
+
+def _samples(data):
+    selection, samples = data['selection'], data['sample_ids']
+    count = selection['thermocouples_per_sample']
+    groups, channels = selection.get('sample_groups'), selection['temperature_columns']
+    columns = [selection['current_column'], selection['ambient_column'], *channels]
+    if (not samples or any(not name.strip() for name in samples) or len(set(samples)) != len(samples)
+            or selection.get('sample_count') not in (None, len(samples))
+            or count < 1 or len(channels) != len(samples) * count
+            or data['analysis']['thermocouples_per_sample'] != count
+            or (groups is not None and (any(len(group) != count for group in groups)
+                                       or [c for group in groups for c in group] != list(channels)))
+            or min(columns) < 1 or len(set(columns)) != len(columns)):
+        raise ValueError('Verify the temperature sample IDs, thermocouple groups and measurement columns.')
+    return count
+
+
+def _stages(data):
+    selection = data['selection']
+    multiplier = selection.get('current_multiplier', 1)
+    decimals = selection.get('current_decimals', 0)
+    first, last = selection['start_row'], selection['end_row']
+    excluded = set(selection.get('excluded_rows', ()))
+    rows = data['raw_rows']
+    if (first < 1 or len(rows) != last-first+1-len(excluded) or multiplier <= 0
+            or any(i < first or i > last for i in excluded)):
+        raise ValueError('Check the temperature source range, excluded rows and current multiplier.')
+    raw, measured = {}, []
+    previous = first-1
+    for entry in rows:
+        index, cells = entry['source_row'], entry['values']
+        if not previous < index <= last or index in excluded:
+            raise ValueError('Check the order and identity of the retained temperature rows.')
+        previous = index
+        current = round_current(float(decimal(cells[selection['current_column']-1])), decimals, multiplier=multiplier)
+        ambient = decimal(cells[selection['ambient_column']-1])
+        channels = tuple(decimal(cells[col-1]) for col in selection['temperature_columns'])
+        if current < 0:
+            raise ValueError('Verify the temperature current unit and scale.')
+        raw[index] = (ambient, channels)
+        measured.append(Measurement(index, current, float(ambient), tuple(map(float, channels))))
+    # Both the synthetic zero used by the fit and the pre-energization baseline
+    # are excluded. Neither is a powered stable measurement.
+    stages = [m for m in stable_stage_endpoints(measured) if m.current > 0]
+    points = [p for p in data['analysis']['points'] if p['source_row'] is not None and decimal(p['current']) != 0]
+    if not stages or [m.source_row for m in stages] != [p['source_row'] for p in points]:
+        raise ValueError('The measured points do not match the stable source rows. Check the temperature analysis.')
+    return [(point, stage, *raw[stage.source_row]) for point, stage in zip(points, stages)]
+
+
+def _matches(expected, actual):
+    return len(expected) == len(actual) and all(
+        isclose(float(a), float(decimal(b)), rel_tol=1e-12, abs_tol=1e-10) for a, b in zip(expected, actual))
+
+
+def _peak(data):
+    if data['quantity'] != 'measured_temperature_rise' or data['unit'] != '°C':
+        raise ValueError('Confirm measured temperature rise in °C before using a temperature conclusion.')
+    count = _samples(data)
+    candidates = []
+    for point, stage, ambient, channels in _stages(data):
+        # Use decimal source readings for display. Compare to the stored analysis
+        # with a float tolerance so subtraction artifacts don't become extra digits.
+        rises = [t-ambient for t in channels]
+        maxima = [max(rises[i:i+count]) for i in range(0, len(rises), count)]
+        peak = max(maxima)
+        if (point['current'] != stage.current or not _matches(rises, point['rises'])
+                or not _matches(maxima, point['sample_maxima']) or not _matches([peak], [point['maximum']])):
+            raise ValueError(f'The temperature result differs from source row {stage.source_row}. Recheck the record.')
+        candidates.append((peak, stage.current, ambient, stage.source_row))
+    largest = max(item[0] for item in candidates)
+    peaks = [item for item in candidates if item[0] == largest]
+    if len({(item[1], item[2]) for item in peaks}) > 1:
+        raise ValueError('Equal maximum rises have different currents or ambient temperatures. Report them separately.')
+    rise, current, ambient, row = peaks[0]
+    decimals = data['selection'].get('current_decimals', 0)
+    return {'max_rise': f'{rise:f} °C', 'current': f'{current:.{decimals}f} A', 'ambient': f'{ambient:f} °C'}, row
+
+
+def _earlier_step(steps, target, performed):
+    def sequence(step):
+        return int(re.match(r'\d+', step['step_token'])[0])
+
+    def label(value):
+        return ' '.join(re.findall(r'[\w.]+', value.casefold()))
+
+    operation = re.sub(r' test(?:ing)?$', '', label(performed))
+    duration = r'\d+(?:\.\d+)?\s*(?:hours?|hrs?|h|cycles?)'
+    for step in steps:
+        if step['group_id'] != target['group_id'] or sequence(step) >= sequence(target):
+            continue
+        item = re.sub(r' test(?:ing)?$', '', label(step['test_item']))
+        if item and re.fullmatch(rf'(?:{duration} )?{re.escape(item)}(?: {duration})?', operation):
+            return True
+    return False
+
+
+def _conditions(state, context, result, row, values):
+    record = context.get('wording_conditions', {}).get(result['result_id'])
+    if not record:
+        return
+    # Only explicit project confirmations reach this mapping. A source note,
+    # suggested scanner metadata or a planned Matrix step alone isn't execution.
+    if (not record.get('locator', '').strip() or record.get('confirmed') is False
+            or not any(s.source_id == record.get('source_id') and s.role not in {'layout_reference', 'specification', 'template'}
+                       for s in state.sources)
+            or record.get('result_id', result['result_id']) != result['result_id']
+            or record.get('source_row', row) != row
+            or set(record.get('sample_ids', result['data']['sample_ids'])) != set(result['data']['sample_ids'])):
+        raise ValueError('Confirm the current source, location, measurement row and samples for the test conditions.')
+    if flow := record.get('airflow_limit', '').strip():
+        # The current template says "below". It cannot express an inclusive
+        # limit or an exact measured wind speed without changing its meaning.
+        limit = re.fullmatch(r'(\d+(?:\.\d+)?)(?:\s*m/s)?', flow)
+        if not limit or decimal(limit[1]) <= 0:
+            raise ValueError('Verify a strict airflow limit in m/s. Do not substitute a measured value or inclusive limit.')
+        values['airflow_limit'] = limit[1] + ' m/s'
+    if treatment := record.get('preconditioning', '').strip():
+        if not _earlier_step(context['steps'], result['target'], treatment):
+            raise ValueError('Match the confirmed preconditioning to an earlier Matrix step in this group.')
+        values['preconditioning'] = treatment
+    if comparison := record.get('rise_relation', '').strip():
+        if comparison not in {'≤', '<'}:
+            raise ValueError('Verify the reported upper bound for the temperature rise.')
+        values.update(rise_relation=comparison, max_rise=comparison + values['max_rise'])
+
+
+def measurement_facts(state, context, rows):
+    """Return measured variables and review reasons, never a conformity decision."""
+    try:
+        result = _selected(state, context, rows)
+        if result is None:
+            return {}, []
+        values, row = _peak(result['data'])
+        _conditions(state, context, result, row, values)
+        return values, []
+    except ValueError as exc:
+        return {}, [str(exc)]
+    except (KeyError, IndexError, TypeError, AttributeError, DecimalException, OverflowError):
+        # Previously retained results can predate confirmed column/row selections.
+        return {}, ['Check the retained temperature source, sample identities and column selection.']

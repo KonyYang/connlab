@@ -13,6 +13,7 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 from lxml import etree
 
+from backend.application.report_authoring.conclusion_draft import DRAFT
 from backend.infrastructure.office.office_protected_document_gateway import (
     OfficeProtectedDocumentError, ProtectedWordPackageGateway,
 )
@@ -48,7 +49,7 @@ def _initialize_approval_sections(document):
         if number == 2:
             paragraphs = [p for p in blocks if isinstance(p, Paragraph) and p.text.strip()]
             for index, paragraph in enumerate(paragraphs):
-                replace_text(paragraph, 'DRAFT — Conclusions will be completed after testing and review.' if not index else '')
+                replace_text(paragraph, DRAFT if not index else '')
         if number not in (2, 7, 8):
             continue
         for table in (block for block in blocks if isinstance(block, Table) and block.rows):

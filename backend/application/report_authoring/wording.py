@@ -1,0 +1,369 @@
+"""Reusable language belongs to a scenario. Values and verdicts belong to the current report."""
+from difflib import SequenceMatcher
+import re
+
+from .purpose_wording import purpose_specification, PENDING
+
+SCENARIOS = {
+    "qualification": "Qualification",
+    "test": "Test to specification",
+    "section": "Specified section",
+    "section_standard": "Section and test standard",
+    "spec_customer": "Specification + customer requirements",
+    "customer": "Customer requirements only",
+    "temperature": "Temperature rise",
+    "preconditioned": "After preconditioning",
+    "interim": "Interim",
+    "retest": "Retest",
+    "all_pass": "All applicable items passed",
+    "tested_pass": "Tested items passed",
+    "section_pass": "Section passed",
+    "single_pass": "Single test passed",
+    "measured": "Measured temperature rise",
+    "measured_airflow": "Temperature rise with airflow",
+    "post_treatment": "Result after preconditioning",
+    "exception": "Exception",
+    "custom": "Other wording"
+}
+LABELS = {
+    "product": "Product",
+    "test_item": "Test item",
+    "specification": "Specification",
+    "section": "Section",
+    "test_standard": "Test standard",
+    "preconditioning": "Preconditioning",
+    "ambient": "Ambient temperature",
+    "airflow_limit": "Airflow limit",
+    "current": "Current",
+    "max_rise": "Maximum rise",
+    "cutoff_date": "Cut-off date",
+    "statement": "Evidence statement",
+    "test_name": "Test name",
+    "requirement": "Requirement",
+    "affected_test": "Affected test",
+    "confirmed_scope": "Confirmed scope",
+    "retest_scope": "Retest scope",
+    "change": "Change"
+}
+PURPOSE = {'qualification', 'test', 'section', 'section_standard', 'spec_customer',
+           'customer', 'temperature', 'preconditioned'}
+CONCLUSION = {'all_pass', 'tested_pass', 'section_pass', 'single_pass',
+              'measured', 'measured_airflow', 'post_treatment', 'exception'}
+SHARED = {'custom', 'interim', 'retest'}
+
+_BASE = 'This report summarizes the {{test_item}} conducted on {{product}}'
+_SPEC = ' to assess conformance to AFCI product specification {{specification}}'
+_CUSTOMER = 'the customer’s special requirements'
+_QUAL = 'This report summarizes the qualification testing conducted on {{product}}'
+_TEMP = 'The maximum temperature rise of the {{product}} was {{max_rise}} at {{current}}'
+_AMBIENT = ', with an ambient temperature of {{ambient}}'
+# A statement is an evidence-bound clause, never the historic verdict.
+_SEEDS = (
+    ('p01', 'qualification', _QUAL + _SPEC + '.'),
+    ('p02', 'test', _BASE + _SPEC + '.'),
+    ('p03', 'section', _QUAL + ' in accordance with Section {{section}} of AFCI product specification {{specification}}.'),
+    ('p04', 'section_standard', _QUAL + _SPEC + ' for Section {{section}} with testing according to {{test_standard}}.'),
+    ('p05', 'spec_customer', _BASE + _SPEC + ' and ' + _CUSTOMER + '.'),
+    ('p06', 'customer', _BASE + ' to assess conformance to ' + _CUSTOMER + '.'),
+    ('p07', 'temperature', _BASE + ' at an ambient temperature of {{ambient}} in accordance with ' + _CUSTOMER + '.'),
+    ('p08', 'preconditioned', _BASE + ' after {{preconditioning}} in accordance with ' + _CUSTOMER + '.'),
+    ('c01', 'all_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
+    ('c02', 'tested_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
+    ('c03', 'section_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
+    ('c04', 'single_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
+    ('c05', 'tested_pass', 'The samples {{statement}}.'),
+    ('c06', 'measured_airflow', _TEMP + _AMBIENT + ' and airflow below {{airflow_limit}}.'),
+    ('c06-short', 'measured', _TEMP + _AMBIENT + '.'),
+    ('c07', 'post_treatment', 'After {{preconditioning}}, the maximum temperature rise of the {{product}} '
+                               '{{statement}} at {{current}}' + _AMBIENT + '.'),
+    ('c-interim', 'interim', 'As of {{cutoff_date}}, {{statement}}'),
+    ('c-exception', 'exception', '{{statement}}'),
+    ('c-retest', 'retest', 'The results for {{retest_scope}} after {{change}} are presented in Section 6. {{statement}}'),
+    ('p-retest', 'retest', 'This report summarizes the retesting of {{product}} for {{retest_scope}} following {{change}}.'),
+    ('p-interim', 'interim', 'This interim report summarizes the selected tests performed on {{product}} as of {{cutoff_date}}.'),
+)
+
+
+def seed_templates(chapter):
+    prefix = 'p' if chapter == 1 else 'c'
+    return [dict(id='seed-'+code, chapter=chapter, scenario=scenario, version=1,
+                 name=SCENARIOS[scenario] + (' · concise' if code == 'c05' else ''),
+                 text=text, source_title='ConnLab', source_name='', source_sha256='',
+                 conditions=scenario, rows=None, layout=None, preferred=False, uses=0)
+            for code, scenario, text in _SEEDS if code.startswith(prefix) and chapter in (1, 2)]
+
+
+_TOKEN = re.compile(r'\{\{([a-z_]+)\}\}')
+_CUSTOM = re.compile(r"\bcustomer(?:['’]s)?[\s-]+(?:(?:specific|special|additional)\s+)?(?:requirements?|requests?|testing|specifications?|tests?)\b", re.I)
+_CLAUSE = re.compile(r'\b(?:section|clause)\s*(\d+(?:\.\d+)*[a-z]?)\b', re.I)
+_STANDARD = re.compile(r'\b(?:IEC|EIA|ISO|EN|SAE)\s*[\d.-]+(?:\s*[-:]\s*\d+)?\b', re.I)
+_VERDICT = re.compile(r"\b(?:pass(?:ed|es)?|fail(?:ed|s|ure)?|meet(?:s|ing)?|met|conform(?:s|ed)?|complies|compliant|complied|above the limit|below the limit|within (?:the )?limits?|satisf(?:ies|ied)|successfully|not applicable|completed|acceptable|on[\s-]?going|in progress|exceed(?:ed|s)?)\b", re.I)
+_FACT = re.compile(r'(?<![A-Za-z])(?:GS[-\s]|DL-)|\d|°|≤|≥|\[.+?\]|\b(?:TBD|DRAFT|N/A|to be confirmed)\b', re.I)
+
+
+def validate_template(chapter, text, scenario):
+    problems = []
+    if chapter not in (1, 2) or scenario not in (PURPOSE if chapter == 1 else CONCLUSION) | SHARED:
+        return ['Choose a scenario for this chapter.']
+    tokens = set(_TOKEN.findall(text))
+    fixed = _TOKEN.sub(' ', text)
+    if not text.strip() or '{' in fixed or '}' in fixed or tokens - LABELS.keys():
+        problems.append('Enter reusable wording with recognized variables.')
+    if _FACT.search(re.sub(r'\bSection 6\b', '', fixed, flags=re.I)):
+        problems.append('Replace project numbers, conditions or values with variables or exclude them.')
+    if scenario in {'customer','spec_customer','temperature','preconditioned'} and not (
+            {'test_item', 'test_name'} & tokens or re.search(r'temperature rise', fixed, re.I)):
+        problems.append('Use the current test item or test name.')
+    if _VERDICT.search(fixed):
+        problems.append('A verdict or status must come from the current evidence.')
+    if (re.search(r'\b[A-Za-z]*[a-z][A-Z]\w*|\b(?:lot|batch|serial|part\s*(?:number|no\.?))\s+[\w-]+', fixed)
+            or re.search(r'\b(?:[A-Z][a-z]+\s+)+(?:Connector|Housing|Cable|Assembly|Series)\b', fixed)):
+        problems.append('Remove the product, lot or part identifier, or use a project variable.')
+    if chapter == 1 and scenario != 'custom' and 'product' not in tokens:
+        problems.append('Use the current product variable for this project.')
+    if chapter == 1 and scenario in {'qualification','test','section','section_standard'} and _CUSTOM.search(fixed):
+        problems.append('Choose the scenario that includes the customer requirements.')
+    if scenario == 'test' and not {'test_item', 'test_name'} & tokens:
+        problems.append('Use the current test item or test name.')
+    if scenario == 'retest' and not {'retest_scope','change'} <= tokens:
+        problems.append('Include the retested scope and change.')
+    if scenario == 'interim' and 'cutoff_date' not in tokens:
+        problems.append('Include the Interim cut-off date.')
+    if scenario == 'tested_pass' and re.search(r'\ball\b', fixed, re.I):
+        problems.append('Limit the claim to the tested items.')
+    if scenario in {'preconditioned','post_treatment'} and 'preconditioning' not in tokens:
+        problems.append('Include the verified preconditioning.')
+    if chapter == 1 and tokens - {'product','test_item','test_name','specification','section','test_standard',
+                                'preconditioning','ambient','airflow_limit','retest_scope','change','cutoff_date'}:
+        problems.append('Choose only project purpose fields for this chapter.')
+    if chapter == 2 and scenario not in {'custom','measured','measured_airflow'} and 'statement' not in tokens:
+        problems.append('Add the evidence statement variable for this conclusion.')
+    if chapter == 2 and scenario in {'measured', 'measured_airflow'}:
+        required = {'max_rise','current','ambient'} | ({'airflow_limit'} if scenario=='measured_airflow' else set())
+        if not required <= tokens:
+            problems.append('Include the measurement and its current and ambient conditions.')
+    if scenario == 'customer' and 'specification' in tokens:
+        problems.append('Customer-only wording cannot also cite a product specification.')
+    if scenario in {'spec_customer','section','section_standard','qualification','test'} and 'specification' not in tokens:
+        problems.append('Add the specification variable.')
+    if scenario in {'section','section_standard'} and 'section' not in tokens:
+        problems.append('Add the section variable.')
+    if scenario == 'section_standard' and 'test_standard' not in tokens:
+        problems.append('Add the test standard variable.')
+    if scenario in {'customer','spec_customer'} and not _CUSTOM.search(fixed):
+        problems.append('Include the customer requirements in the wording.')
+    return problems
+
+
+def _replace_fields(text, values):
+    grouped = {}
+    for name, value in values.items():
+        if name in LABELS and isinstance(value,str) and value.strip() and value != PENDING:
+            grouped.setdefault(value.strip().casefold(), []).append(name)
+    if not grouped:
+        return text
+    pattern = re.compile(r'(?<![\w{])(?:'+'|'.join(re.escape(key) for key in sorted(grouped,key=len,reverse=True))+r')(?![\w}])', re.I)
+
+    def substitute(match):
+        names = grouped.get(match[0].casefold(), [])
+        if set(names) == {'test_name','test_item'}:
+            names = ['test_item']
+        return '{{'+names[0]+'}}' if len(names)==1 else match[0]
+
+    return pattern.sub(substitute, text)
+
+
+def _infer(chapter, text):
+    low = text.casefold()
+    if 'interim' in low or 'in progress' in low:
+        return 'interim'
+    if 'retest' in low or 're-test' in low:
+        return 'retest'
+    if chapter == 2:
+        if 'temperature rise' in low:
+            if 'after ' in low:
+                return 'post_treatment'
+            return 'measured_airflow' if 'airflow' in low else 'measured'
+        if 'did not' in low or 'failed' in low:
+            return 'exception'
+        if 'section ' in low and 'all test' in low:
+            return 'section_pass'
+        if 'all test' in low:
+            return 'all_pass'
+        if 'tested items' in low or 'completed the test items' in low:
+            return 'tested_pass'
+        return 'single_pass' if 'test item' in low else 'custom'
+    if 'after ' in low and 'temperature rise' in low:
+        return 'preconditioned'
+    if _CUSTOM.search(low):
+        if 'temperature rise' in low and 'ambient' in low:
+            return 'temperature'
+        return 'spec_customer' if 'product specification' in low or '{{specification}}' in low else 'customer'
+    if _CLAUSE.search(low) or '{{section}}' in low:
+        return 'section_standard' if _STANDARD.search(low) or '{{test_standard}}' in low else 'section'
+    if 'qualification' in low:
+        return 'qualification'
+    return 'test' if 'conducted on' in low else 'custom'
+
+
+def _historical(chapter, text, scenario):
+    """Only treat positively recognized report forms as historical candidates."""
+    if re.search(r'product specification\s+customer', text, re.I):
+        return text, ['Customer-specific testing is not a product specification. Check the basis.']
+    if chapter == 1:
+        before = text
+        text = re.sub(r'(?i)(conducted on )(.+?)(?= to (?:assess|evaluate)| in accordance)',
+                      r'\1{{product}}', text)
+        if before == text:
+            return text, ['Check the product and purpose in this historical sentence.']
+        if scenario != 'qualification' and not re.search(r'\bqualification\b',text,re.I):
+            text = re.sub(r'(?i)(summarizes (?:the )?).+?(?= conducted on )',r'\1{{test_item}}',text)
+        text = re.sub(r'(?i)\bGS\s*-\s*[\d-]+\s*(?:\([^)]*\))?', '{{specification}}', text)
+        text = _CLAUSE.sub('Section {{section}}', text)
+        text = _STANDARD.sub('{{test_standard}}', text)
+        if scenario in {'temperature','preconditioned'}:
+            text = re.sub(r'(?i)[\d.]+\s*°C', '{{ambient}}', text)
+            text = re.sub(r'(?i)\d+(?:\.\d+)?\s*m/s', '{{airflow_limit}}', text)
+            text = re.sub(r'(?i)after [^.]+(?=\. Testing)', 'after {{preconditioning}}', text)
+        return text, []
+    if scenario in {'measured','measured_airflow','post_treatment'}:
+        if not re.search(r'\d\s*°C',text,re.I):
+            return text, ['Check the measured value and unit.']
+        candidate = next(t for t in seed_templates(2) if t['scenario']==scenario)
+        return candidate['text'], (['Verify the comparison and preconditioning.'] if scenario=='post_treatment' else [])
+    recognized = re.fullmatch(
+        r'(?is)The (.+?) (?:successfully )?completed (?:all |the )?.*?items?.*? and met the specified requirements'
+        r'( of (?:the )?AFCI product specification\s+GS[-\s].*?)?\.?', text.strip())
+    if not recognized:
+        return text, ['Review historical claims before using this wording.']
+    subject = 'samples' if recognized[1].lower() == 'samples' else '{{product}}'
+    citation = ' of AFCI product specification {{specification}}' if recognized[2] else ''
+    return 'The '+subject+' {{statement}}'+citation+'.', []
+
+
+def preview_template(chapter, text, scenario, values, templates):
+    historical = not values and scenario in ('auto', None, '')
+    if not scenario or scenario == 'auto':
+        scenario = _infer(chapter, text)
+    if scenario not in SCENARIOS:
+        scenario = 'custom'
+    redacted, concerns = _historical(chapter, text, scenario) if historical else (_replace_fields(text, values), [])
+    warnings = concerns + validate_template(chapter, redacted, scenario)
+    result = {'text':redacted, 'name':SCENARIOS[scenario], 'scenario':scenario, 'warnings':warnings}
+    same = [item for item in templates if item.get('scenario') == scenario and item.get('chapter') == chapter]
+    normalize = lambda value: ' '.join(value.split()).casefold()
+    matches = [(SequenceMatcher(None, normalize(redacted), normalize(item['text'])).ratio(), item) for item in same]
+    if matches:
+        ratio, nearest = max(matches, key=lambda pair:pair[0])
+        if ratio >= .72:
+            result['similar'] = nearest
+    return result
+
+def _known(value):
+    value = (value or '').strip()
+    return '' if re.search(r'(?i)to be confirmed|\bTBD\b|^\s*[/—-]\s*$|^N/?A$', value) else value
+
+
+def purpose_facts(report, *, basis_review='', extra=None):
+    item = _known(report.test_description)
+    spec = _known(purpose_specification(report.applicable_specification))
+    product = _known(report.product_name)
+    scope = ' '.join((spec, item))
+    extra = {k:v for k,v in (extra or {}).items() if v}
+    customer = _CUSTOM.search(scope)
+    sections = set(_CLAUSE.findall(scope))
+    standards = set(_STANDARD.findall(scope))
+    spec = _CUSTOM.sub('', spec).strip()
+    spec = re.sub(r'(?i)(?:\b(?:and|plus|with|per|the)\b|[,\s+&;/])+$', '', spec)
+    spec = _CLAUSE.sub('', spec)
+    if re.search(r'\bGS[-\s]',spec,re.I):
+        spec = _STANDARD.sub('',spec)
+    spec = re.sub(r'(?i)(?:\b(?:and|with|for|per|to|according)\b|[,\s+&;/])+$', '', spec)
+    item = re.sub(r'(?i)(?:\b(?:and|with|for|per|to|according)\b|[,\s+&;/])+$','', _CUSTOM.sub('',item))
+    values = dict(product=product, test_item=item, specification=spec,
+                  test_name=re.sub(r'\s+test(?:ing)?$', '', item, flags=re.I), **extra)
+    if len(sections)==1:
+        values['section'] = next(iter(sections))
+    if len(standards)==1:
+        values['test_standard'] = next(iter(standards))
+    values = {key:value for key,value in values.items() if value}
+    scenario = 'test'
+    issue = ''
+    if 'cutoff_date' in extra:
+        scenario = 'interim'
+    elif 'retest_scope' in extra or re.search(r'\bre-?test',item,re.I):
+        scenario = 'retest'
+    elif customer and (sections or standards):
+        issue = 'Check the customer requirements and the specified test clause together.'
+    elif sections:
+        scenario = 'section_standard' if standards else 'section'
+    elif customer and spec:
+        scenario = 'spec_customer'
+    elif customer:
+        scenario = 'customer'
+        if re.search(r't(?:emperature)?[- ]rise',item,re.I):
+            if 'preconditioning' in extra:
+                scenario = 'preconditioned'
+            elif 'ambient' in extra:
+                scenario = 'temperature'
+            elif re.search(r'after |precondition|salt spray',item,re.I):
+                issue = 'Verify the preconditioning record for these samples.'
+    elif re.search(r'\bqualification\b', item,re.I):
+        scenario = 'qualification'
+    if basis_review:
+        issue = str(basis_review)
+    elif scenario == 'retest' and not {'change', 'retest_scope'} <= values.keys():
+        issue = 'Confirm the retest scope and change against the supporting record.'
+    elif not product or not item:
+        issue = 'Confirm the product and test purpose in Basic Information.'
+    elif len(sections)>1 or len(standards)>1 or len(re.findall(r'GS[-\s]',spec,re.I))>1:
+        issue = 'Check the applicable specification, section and test standard.'
+    elif not spec and scenario in {'qualification','test','section','section_standard'}:
+        issue = 'Confirm the product specification or a customer-only requirement.'
+    return {'scenario':scenario,'values':values,'reason':issue}
+
+
+def _render(item, facts):
+    scenario = item['scenario']
+    if facts.get('reason'):
+        return None, facts['reason']
+    if scenario == 'custom' and item['chapter'] == 2 and 'statement' not in facts['values']:
+        return None, 'Select verified conclusion evidence.'
+    if scenario != facts['scenario'] and scenario != 'custom':
+        return None, 'Requires '+SCENARIOS.get(scenario,scenario)+'.'
+    problems = validate_template(item['chapter'], item['text'], scenario)
+    if problems:
+        return None, problems[0]
+    values = facts['values']
+    tokens = set(_TOKEN.findall(item['text']))
+    missing = tokens - values.keys()
+    if missing:
+        return None, 'Confirm '+', '.join(sorted(LABELS[k] for k in missing))+'.'
+    if re.search('AFCI product specification', item['text'], re.I) and not re.match(r'(?:GS[- ]|AFCI\b)',values.get('specification',''),re.I):
+        return None, 'Verify that the current specification is an AFCI product specification.'
+    return _TOKEN.sub(lambda m: values[m[1]], item['text']), ''
+
+
+def choose(facts, templates):
+    """Only rank within one confirmed business meaning, never between competing scopes."""
+    eligible, all_items = [], []
+    for item in templates:
+        if item.get('scenario') not in SCENARIOS:
+            continue
+        body, reason = _render(item, facts)
+        view = {**item, **({'rendered':body} if body else {'reason':reason})}
+        if body and item['scenario'] != 'custom':
+            eligible.append(view)
+        all_items.append(view)
+    result = {**facts, 'templates': all_items}
+    if eligible:
+        # Prefer a full citation when the scope supplies it. A concise approved variant
+        # remains selectable and can be made the local preference.
+        selected = max(eligible, key=lambda item:(bool(item.get('preferred')), item.get('uses') or 0,
+                        (item.get('paired_purposes') or {}).get(facts.get('purpose_scenario'),0),
+                        item.get('last_used') or '', item['id'] != 'seed-c05'))
+        result.update(selected_id=selected['id'],suggestion=selected['rendered'])
+    elif not result.get('reason'):
+        match = next((i for i in all_items if i.get('scenario') == facts['scenario']), None)
+        result['reason'] = (match.get('reason') if match else None) or 'No active wording matches these conditions.'
+    return result

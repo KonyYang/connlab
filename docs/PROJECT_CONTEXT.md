@@ -330,6 +330,10 @@ of insertion and withdrawal force. New report result and verdict fields start em
   The report icon opens this file in Word. Supported chapter edits update it directly.
   Versions are retained outside the approval folder. Word saves refresh clean editors.
   A conflicting editor retains its input until the user resolves the change.
+- [Purpose and Conclusions](operational/report_chapter_wording.md) use one text editor per
+  chapter. Save as template works on a copy of the current unsaved text. It preserves the report
+  draft. Publication uses the prepared Word file, including only results actually applied to
+  that branch. Confirm Chapter 2 separately for the selected scope.
 - Chapter 3 starts from the confirmed sample rows and receipt date. Normal receipt edits and
   figure numbering target recognized wording only. Keep manual text in Report wording and
   record inspection findings only when confirmed. Sample comparisons apply selected changes

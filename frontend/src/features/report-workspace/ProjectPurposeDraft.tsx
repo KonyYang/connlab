@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ApiRequestError } from '../../api/client';
 import { getPurposeDraft, savePurposeDraft, type PurposeDraft } from '../../api/reportPurpose';
 import { PurposeWordingLibrary } from './PurposeWordingLibrary';
+import { WordingText } from './WordingText';
 import './projectPurposeDraft.css';
 
 const purposeLabels:Record<string,string> = {product:'Product',test_item:'Test item',specification:'Specification'};
@@ -44,9 +45,10 @@ function PurposeEditor({ projectId, disabled = false, onDirtyChange, startup }: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
-  const dirty = !!saved && (saved.text !== text || saved.template_id !== templateId);
   const reviewBlank = !!startup && typed && !text.trim();
-  const suggested = !!startup && !text && !saved?.text && !typed;
+  const cleared = saved?.origin === 'cleared' || (!!saved?.revision && !saved.text.trim());
+  const dirty = !!saved && (saved.text !== text || saved.template_id !== templateId || (reviewBlank && !cleared));
+  const suggested = !!startup && !text && !saved?.text && !typed && !cleared;
   const input = suggested ? startup?.info?.suggested_purpose || '' : text;
   const tokens = input.match(/\{\{[^{}\r\n]+\}\}/g) || [];
   const fields = [...new Set(tokens)];
@@ -89,7 +91,7 @@ function PurposeEditor({ projectId, disabled = false, onDirtyChange, startup }: 
       setSaved(result);
       setText(result.text);
       setTemplateId(result.template_id);
-      setTyped(reviewBlank && !explicit);
+      setTyped(false);
       startup?.onSaved();
       return result.revision;
     } catch (cause) {
@@ -104,8 +106,8 @@ function PurposeEditor({ projectId, disabled = false, onDirtyChange, startup }: 
   }
 
   const locked = disabled || busy || !saved;
-  const canSave = dirty || reviewBlank || (suggested && !!input);
-  const display = !dirty && saved?.revision === startup?.info?.purpose_revision
+  const canSave = dirty || (suggested && !!input);
+  const display = !dirty && !cleared && saved?.revision === startup?.info?.purpose_revision
     ? startup?.info?.resolved_purpose || input : input;
   const editor = !startup || editing || !!conflict;
   return <>
@@ -123,10 +125,10 @@ function PurposeEditor({ projectId, disabled = false, onDirtyChange, startup }: 
       {saved && <>
         {!startup && <p>Write the test purpose now. The saved wording will be used when you create the internal Word report.</p>}
         {!editor && <PurposeSummary text={display} pending={tokens.filter(token => pending.includes(token))} />}
-        {reviewBlank && <p role="status">An empty Purpose restores the suggested wording. Review Chapter 1 in Preview and clear its selection to skip the suggestion.</p>}
+        {reviewBlank && <p role="status">Purpose will stay empty until you enter or choose wording.</p>}
         {editor && <>
-          <label>Project Purpose<textarea rows={startup ? 3 : 6} disabled={locked} maxLength={40000} value={input}
-            onChange={event => { setTyped(true); setText(event.target.value); }} /></label>
+          <label>Project Purpose<WordingText rows={startup ? 3 : 6} disabled={locked} maxLength={40000} text={input}
+            onEdit={({start,end,inserted})=>{setTyped(true); setText(input.slice(0,start)+inserted+input.slice(end));}}/></label>
           {pending.length > 0 && <small>Fields to complete · {pending.join(', ')}</small>}
           {resolved.length > 0 && <small>{startup ? 'Available' : 'Confirmed'} project fields · {resolved.map(token => token + ' → ' + fieldValue(token)).join(', ')}</small>}
           <details><summary>Project fields</summary>
@@ -154,7 +156,7 @@ function PurposeEditor({ projectId, disabled = false, onDirtyChange, startup }: 
           }}>Use saved version</button>
         </div>}
         {(editor || dirty) && <button type="button" className={startup ? 'ui-secondary-action' : undefined}
-          disabled={locked || !canSave || !!conflict} onClick={() => void save(true)}>{reviewBlank ? 'Restore suggested Purpose' : 'Save project Purpose'}</button>}
+          disabled={locked || !canSave || !!conflict} onClick={() => void save(true)}>Save project Purpose</button>}
       </>}
     </section>
     {startup?.actions(() => save(false),locked || !!conflict,reviewBlank)}

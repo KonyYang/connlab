@@ -38,6 +38,7 @@ class PurposeView(BaseModel):
     text: str
     template_id: str | None
     confirmed_fields: dict[str, str]
+    origin: str = 'blank'
 
 
 def _draft_view(project_id, draft: PurposeDraft, session: Session) -> PurposeView:
@@ -48,7 +49,8 @@ def _draft_view(project_id, draft: PurposeDraft, session: Session) -> PurposeVie
     values = {key: str(value or "").strip() for key, value in values.items()}
     fields = {"product": values.get("product_description") or values.get("description_pn"),
               "test_item": values.get("test_item"), "specification": purpose_specification(values.get("applicable_specifications"))}
-    return PurposeView(**asdict(draft), confirmed_fields={key: value for key, value in fields.items() if value})
+    origin = "manual" if draft.text.strip() else ("cleared" if draft.revision else "blank")
+    return PurposeView(**asdict(draft), origin=origin, confirmed_fields={key: value for key, value in fields.items() if value})
 
 
 class TemplateInput(BaseModel):

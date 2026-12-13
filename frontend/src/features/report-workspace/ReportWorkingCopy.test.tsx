@@ -252,9 +252,9 @@ it('navigates by the actual Word outline and remembers a custom appendix', async
   const appendix = await within(nav).findByRole('button',{name:'Appendix E · External lab findings'});
   expect(within(nav).queryByRole('button',{name:'Equipment list'})).toBeNull();
   expect(screen.queryByLabelText('Word paragraph or table')).toBeNull();
-  fireEvent.change(screen.getByRole('textbox',{name:'Paragraph 1'}),{target:{value:'Retain this draft.'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Purpose'}),{target:{value:'Retain this draft.'}});
   expect(appendix.matches(':disabled')).toBe(true);
-  fireEvent.change(screen.getByRole('textbox',{name:'Paragraph 1'}),{target:{value:'Assess the selected samples.'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Purpose'}),{target:{value:'Assess the selected samples.'}});
   fireEvent.click(appendix);
   expect(await screen.findByRole('region',{name:'Appendix E · External lab findings content'})).toBeTruthy();
   expect((screen.getByLabelText('Report section') as HTMLSelectElement).value).toBe('extra');
@@ -728,7 +728,7 @@ it.each(['standard','similar'] as const)('starts a new %s copy at Header and fol
   expect(await screen.findByText(/Confirm the Matrix/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Open Purpose'}));
   expect(screen.getByLabelText('Report section')).toHaveProperty('value','goal');
-  fireEvent.change(screen.getByLabelText('Paragraph 1'),{target:{value:'Unsaved wording'}});
+  fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:'Unsaved wording'}});
   expect(screen.getByRole('button',{name:/^3.*Sample description$/})).toHaveProperty('disabled',true);
   view.unmount();
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
@@ -1127,7 +1127,7 @@ it.each(['output','revision','created'])('never applies retained input after a d
   await screen.findByDisplayValue('Different Word');
   expect(screen.queryByDisplayValue('Unfinished')).toBeNull();
   expect(screen.getByRole('button',{name:'Export earlier edits'})).toBeTruthy();
-  expect(screen.getByRole('button',{name:'Import template…'})).toHaveProperty('disabled',true);
+  expect(screen.getByRole('button',{name:'Import Word template…'})).toHaveProperty('disabled',true);
   if (change!=='created') expect(screen.getByRole('button',{name:'Create report'})).toHaveProperty('disabled',true);
 });
 
@@ -1248,7 +1248,7 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   expect(screen.queryByLabelText('Report file actions')).toBeNull();
   const openWord=screen.getByRole('button',{name:'Open report in Word'});
   const fileControls=within(openWord.closest('.report-editor-filename') as HTMLElement).getAllByRole('button');
-  expect(fileControls).toEqual([screen.getByRole('button',{name:'Import template…'}),openWord]);
+  expect(fileControls).toEqual([screen.getByRole('button',{name:'Import Word template…'}),openWord]);
   expect(screen.queryByLabelText('Project information and template')).toBeNull();
   expect(screen.queryByRole('button',{name:'Check chapter consistency'})?.closest('.report-file-options') ?? null)
     .toBe(current ? screen.getByLabelText('More tools').closest('details') : null);
@@ -1385,7 +1385,7 @@ it('opens chapter checks from More tools using only the current internal report'
 it.each(['preparing','current'])('opens advanced sources for a %s report and clears stale selections',async status=>{
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(status==='preparing'?preparingReport():retained);
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  await screen.findByRole('button',{name:'Import template…'});
+  await screen.findByRole('button',{name:'Import Word template…'});
   fireEvent.click(await screen.findByLabelText('More tools'));
   fireEvent.click(screen.getByRole('button',{name:'Advanced import…'}));
   const dialog=within(await screen.findByRole('dialog',{name:'Advanced import'}));
@@ -1409,7 +1409,7 @@ async function advancedStandard() {
 }
 
 function importTemplate() {
-  const button=screen.getByRole('button',{name:'Import template…'});
+  const button=screen.getByRole('button',{name:'Import Word template…'});
   button.focus();
   fireEvent.click(button);
 }
@@ -1451,7 +1451,7 @@ it('prompts for import notes after a historical template and keeps the details i
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   await screen.findByRole('region',{name:'0. Header'});
   expect(screen.queryByRole('button',{name:'Review imported content'})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Import template…'}));
+  fireEvent.click(screen.getByRole('button',{name:'Import Word template…'}));
   fireEvent.click(await screen.findByRole('button',{name:'Review imported content'}));
   expect(within(await screen.findByRole('region',{name:'Report notes'})).getByText('Review imported test methods.')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Review imported content'})).toBeNull();
@@ -1628,13 +1628,13 @@ it('preserves the report on picker cancellation and failed staging, and blocks d
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   await screen.findByDisplayValue('Current text');
   importTemplate();
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Import template…'})).toHaveProperty('disabled',false));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Import Word template…'})).toHaveProperty('disabled',false));
   expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
   importTemplate();
   await screen.findByText(/The report changed outside ConnLab/);
   expect(authoring.pickReportSource).toHaveBeenLastCalledWith('P1',4);
   fireEvent.change(screen.getByDisplayValue('Current text'),{target:{value:'Manual edit'}});
-  expect(screen.getByRole('button',{name:'Import template…'})).toHaveProperty('disabled',true);
+  expect(screen.getByRole('button',{name:'Import Word template…'})).toHaveProperty('disabled',true);
 });
 
 it('restores the previous report from Version history after importing a template',async()=>{

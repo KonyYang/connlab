@@ -462,7 +462,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
         importActions={hasStaleEdits=><ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
-          onClick={event=>void preparation.importTemplate(event.currentTarget,equipmentDraftRaw.current)}>Import template…</ActionButton>}
+          onClick={event=>void preparation.importTemplate(event.currentTarget,equipmentDraftRaw.current)}>Import Word template…</ActionButton>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
         information={preparation.information} showHeader={headerReturn || preparation.headerOutput===workingCopy.output_id}
         showEquipment={preparation.equipmentOutput===workingCopy.output_id} onEquipmentShown={preparation.clearEquipment}

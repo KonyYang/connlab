@@ -1,28 +1,20 @@
 """Read and populate the plain paragraphs between the first two body headings."""
-from copy import deepcopy
 from pathlib import Path
 import re
 from zipfile import BadZipFile, ZipFile
 
 from docx.oxml import parse_xml
 from docx.oxml.ns import qn
-from docx.text.paragraph import Paragraph
+from lxml import etree
 from lxml.etree import XMLSyntaxError
 
 from backend.infrastructure.office.office_protected_document_gateway import (
     OfficeProtectedDocumentError, ProtectedWordPackageGateway,
 )
-
-
-def _accepted_text(paragraph):
-    # Some historical reports still contain tracked changes. Read insertions and
-    # hyperlink labels, skip deletions, and leave the evidence file untouched.
-    nodes = paragraph.xpath(
-        ".//*[self::w:t or self::w:br or self::w:tab]"
-        "[not(ancestor::w:del or ancestor::w:moveFrom or ancestor::w:drawing or ancestor::w:pict)]"
-    )
-    parts = {qn("w:br"): "\n", qn("w:tab"): "\t"}
-    return "".join(parts.get(node.tag, node.text or "") for node in nodes)
+from .report_authoring.narrative import (
+    accepted_text as _accepted_text, apply_narrative, final_blocks, historical_paragraphs,
+    narrative_block, narrative_edits,
+)
 
 
 def _chapter_body(body):
@@ -62,7 +54,11 @@ def read_historical_purpose(path: Path, *, allow_empty=False) -> str:
             if body is None:
                 raise ValueError("The Word document contains no report body.")
             paragraphs, _ = _chapter_body(body)
-            text = "\n".join(_accepted_text(paragraph) for paragraph in paragraphs).strip()
+            blocks = final_blocks([narrative_block(p, str(i), True) for i, p in enumerate(paragraphs)])
+            # Conflict comparison uses the operator's actual wording. Only the
+            # historical wording picker may discard stray punctuation.
+            values = [b['text'] for b in blocks] if allow_empty else historical_paragraphs(blocks)
+            text = "\n".join(values).strip()
     except (BadZipFile, OfficeProtectedDocumentError, XMLSyntaxError, KeyError) as exc:
         raise ValueError("The historical Word document could not be read.") from exc
     if not text and not allow_empty:
@@ -70,26 +66,40 @@ def read_historical_purpose(path: Path, *, allow_empty=False) -> str:
     return text
 
 
-def write_purpose(document, text, set_text):
+def write_purpose(document, text, set_text=None):
+    """Allow structured paragraphs as well as legacy drafts with one line per paragraph.
+
+    Older callers supply a destructive run-rebuilding callback. Keep its argument
+    for compatibility, but use the chapter editor's minimal text diff in both paths.
+    """
+    from .report_authoring.chapters import _heading, _plain, _replace
+
     nodes, end = _chapter_body(document._element.body)
-    structural = (".//w:drawing|.//w:pict|.//w:fldChar|.//w:fldSimple|.//w:sectPr"
-                  "|.//w:object|.//w:ins|.//w:del|.//w:hyperlink")
-    if any(node.xpath(structural) for node in nodes):
+    # Only materialize the affected nodes. python-docx overrides XPath and run
+    # setters, whereas the package writer operates directly on raw lxml elements.
+    staged = etree.Element(qn('w:body'))
+    originals = {}
+    physical = []
+    for i, node in enumerate(nodes):
+        paragraph = etree.fromstring(etree.tostring(node))
+        staged.append(paragraph)
+        originals[str(i)] = node
+        physical.append(narrative_block(paragraph, str(i), _plain(paragraph)))
+    blocks = final_blocks(physical)
+    if any(not b['editable'] and not b.get('layout_spacer') for b in blocks):
         raise ValueError("Purpose contains embedded content. Edit this section in Word.")
-    paragraphs = [Paragraph(node, document._body) for node in nodes]
-    anchor = Paragraph(end, document._body)
-    # Keep blank spacing and pagination between Chapters 1 and 2.
-    while paragraphs and not paragraphs[-1].text.strip():
-        anchor = paragraphs.pop()
-    lines = text.split("\n")
-    while len(paragraphs) < len(lines):
-        if paragraphs:
-            node = deepcopy(paragraphs[-1]._p)
-            anchor._p.addprevious(node)
-            paragraphs.append(Paragraph(node, anchor._parent))
-        else:
-            paragraphs.append(anchor.insert_paragraph_before())
-    for paragraph, line in zip(paragraphs, lines):
-        set_text(paragraph, line)
-    for paragraph in paragraphs[len(lines):]:
-        paragraph._p.getparent().remove(paragraph._p)
+    if isinstance(text, str) and text == '\n'.join(b['text'] for b in blocks):
+        return
+    if not blocks:
+        etree.SubElement(staged, qn('w:p'))
+        blocks = [dict(id='0', kind='paragraph', editable=True, text='')]
+    values = [line.replace('\u2028', '\n') for line in text.split('\n')] if isinstance(text, str) else text
+    edits = narrative_edits(blocks, values)
+    targets = {b['id']: (b, staged[int(b['id'])]) for b in blocks}
+    written, _ = apply_narrative(targets, edits, _replace, _heading)
+    for ident, replacements in written.items():
+        anchor = originals.get(ident, end)
+        for paragraph in replacements:
+            anchor.addprevious(parse_xml(etree.tostring(paragraph)))
+        if anchor is not end:
+            anchor.getparent().remove(anchor)

@@ -23,8 +23,10 @@ class ChapterPatterns:
 
     def list(self, chapter):
         with closing(self._connect()) as db:
-            return [json.loads(row[0]) for row in db.execute(
-                'SELECT payload FROM patterns WHERE chapter=? ORDER BY rowid DESC', (chapter,))]
+            rows = db.execute(
+                'SELECT payload FROM patterns WHERE chapter=? ORDER BY rowid DESC', (chapter,))
+            # The legacy picker cannot evaluate eligibility or protect archived wording.
+            return [item for row in rows if 'series' not in (item := json.loads(row[0]))]
 
     def save(self, pattern):
         return self._insert({**pattern, 'id': _digest(pattern)})

@@ -52,6 +52,7 @@ class BlockEdit(BaseModel):
     sample_grid: SampleGridState | None = None
     pattern_id: str | None = Field(default=None, max_length=160)
     text: Value | None = None
+    paragraphs: list[Value] | None = Field(default=None, max_length=250)
     rows: Rows | None = None
     table_after: Rows | None = None
     layout: Layout | None = None
@@ -59,6 +60,11 @@ class BlockEdit(BaseModel):
     @model_validator(mode='after')
     def check_table(self):
         _shape(self.table_after, self.layout)
+        if self.paragraphs is not None:
+            if self.rows is not None or self.sample_grid is not None or (self.table_after and not self.paragraphs):
+                raise ValueError('Select a paragraph to edit its paragraph boundaries.')
+            if self.text != '\n'.join(self.paragraphs) or '\r' in self.text:
+                raise ValueError('The paragraph structure must match the displayed text.')
         return self
 
 
@@ -68,13 +74,28 @@ class ScopeStep(BaseModel):
     step_token: str = Field(min_length=1, max_length=100)
 
 
+class EvidenceDetails(BaseModel):
+    kind: Literal['interim', 'retest', 'measurement']
+    cutoff_date: str = Field(default='', max_length=10)
+    retest_scope: str = Field(default='', max_length=500)
+    change: str = Field(default='', max_length=500)
+    source_id: str = Field(default='', max_length=160)
+    locator: str = Field(default='', max_length=500)
+    rise_relation: Literal['', '≤', '<'] = ''
+    airflow_limit: str = Field(default='', max_length=40)
+    preconditioning: str = Field(default='', max_length=300)
+    result_id: str = Field(default='', max_length=160)
+
+
 class ConclusionReview(BaseModel):
+    details: EvidenceDetails | None = None
     scope: list[ScopeStep] = Field(min_length=1, max_length=4000)
     source_ids: list[str] = Field(default_factory=list, max_length=100)
     note: Value = ''
 
 
 class ConclusionPreview(BaseModel):
+    details: EvidenceDetails | None = None
     expected_revision: int = Field(ge=0)
     scope: list[ScopeStep] = Field(min_length=1, max_length=4000)
 
@@ -155,7 +176,8 @@ def read_chapters(project_id: str, output_id: str, expected_revision: int,
 def draft_conclusion(project_id: str, output_id: str, request: ConclusionPreview, service=Depends(get_report_authoring_service)):
     try:
         return preview_conclusion(service, project_id, output_id, request.expected_revision,
-                                  [step.model_dump() for step in request.scope])
+                                  [step.model_dump() for step in request.scope],
+                                  request.details.model_dump() if request.details else None)
     except (LookupError, ValueError, OSError, RuntimeError) as exc:
         raise _error(exc) from exc
 

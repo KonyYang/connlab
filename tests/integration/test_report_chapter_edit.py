@@ -325,6 +325,12 @@ def test_reviewed_conclusion_edit_requires_reconfirmation_before_delivery(lab, m
     from tests.integration import test_report_batch_assembly_api as batches
     from tests.integration.test_report_authoring_api import BASE
     from tests.integration.test_report_delivery_api import ready_pair, checked_pair
+    from tests.integration.test_qualification_wording import setup_resistance_steps
+
+    # This case reviews the actual CR readings assembled by ready_pair.
+    with lab['factory']() as session:
+        setup_resistance_steps(session)
+        session.commit()
     upload = batches.upload
 
     def with_conclusion(lab, **values):

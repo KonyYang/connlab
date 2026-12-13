@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReportChapter } from '../../api/reportChapters';
+import { listWording, type WordingContext } from '../../api/reportWording';
+import { ActionBar, ActionButton, IconButton } from '../../components/common/Actions';
+import { applyRange, changedRange, protectedMessage, wordingBody, type Edits } from './wordingBody';
+import { WordingText } from './WordingText';
+import { UseWording } from './UseWording';
+import { SaveWording } from './SaveWording';
+import { WordingManager } from './WordingManager';
+import './wordingChapter.css';
+
+type Props = {
+  chapter:ReportChapter; edits:Edits; projectId:string; outputId:string; revision:number;
+  scoped?:WordingContext; needsPreview:boolean;
+  evidence?:(current:string,editable:boolean,apply:(value:string,pattern?:string)=>void)=>ReactNode;
+  onChange:(edits:Edits)=>void; legacy:ReactNode; disabled:boolean; auto:boolean;
+};
+
+type Undo = {before:Edits; after:Edits; message:string};
+type Panel = 'save'|'use'|'manage';
+
+export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, scoped, evidence, needsPreview}:Props) {
+  const [panel,setPanel] = useState<Panel>();
+  const [updated,setContext] = useState<WordingContext>();
+  const supplied = scoped ?? updated ?? chapter.wording;
+  // Review status takes precedence over the original generator provenance.
+  const reviewed = chapter.review?.status === 'current' || chapter.review?.status === 'stale';
+  const context:WordingContext|undefined = reviewed && supplied && supplied.origin !== 'delivered'
+    ? {...supplied,origin:'confirmed'} : supplied;
+  const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+  const [refreshError,setRefreshError] = useState('');
+  const [loading,setLoading] = useState(false);
+  const [selected,setSelected] = useState<string>();
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const request = useRef(0);
+  useEffect(()=>()=>{request.current++;},[]);
+  const body = wordingBody(chapter.blocks, edits);
+  const original = wordingBody(chapter.blocks,{});
+  const editable = body.parts.find(part=>part.block.kind === 'paragraph' && part.block.editable);
+  const label = chapter.number === 1 ? 'Purpose' : 'Conclusions';
+  const [undo,setUndo] = useState<Undo|undefined>(()=>{
+    if (!context || !editable || body.protected || reviewed) return;
+    const source = context.templates.find(item=>item.id === context.selected_id);
+    const message = 'Draft from '+(source?.name || 'project information')+'.';
+    if (auto) {
+      const id = editable.block.id;
+      // The underlying Word file still contains the original placeholder.
+      // Persist dismissal as an explicit edit even if the text is unchanged.
+      return {before:{[id]:{id,text:editable.block.kind === 'paragraph' ? editable.block.text : ''}},after:edits,message};
+    }
+    if (context.origin !== 'system' || context.previous == null || Object.keys(edits).length ||
+      context.previous === body.text) return;
+    const before = applyRange(body,edits,changedRange(body.text,context.previous));
+    return before ? {before,after:edits,message} : undefined;
+  });
+
+  async function refresh() {
+    const token = ++request.current;
+    setLoading(true); setRefreshError('');
+    try {
+      const next = await listWording(projectId,chapter.number!,outputId,revision);
+      if (token === request.current) setContext(next);
+    } catch (cause) {
+      if (token === request.current) setRefreshError(cause instanceof Error ? cause.message : 'Refresh the template list.');
+    } finally { if (token === request.current) setLoading(false); }
+  }
+  function close() {
+    setPanel(undefined); setError(''); setSelected(undefined);
+    trigger.current?.focus();
+  }
+  function open(next:Panel,target:HTMLButtonElement) {
+    trigger.current = target;
+    setPanel(panel === next ? undefined : next); setError(''); setNotice(''); setSelected(undefined);
+  }
+  function apply(value:string, patternId:string|undefined, message:string) {
+    if (!editable) return;
+    const change = body.protected && value.endsWith('\n'+body.text)
+      ? {start:editable.start,end:editable.start,inserted:value.slice(0,-body.text.length)}
+      : changedRange(body.text,value);
+    const next = applyRange(body,edits,change,patternId);
+    if (!next) { setError(protectedMessage); return; }
+    setUndo({before:edits,after:next,message});
+    onChange(next); close();
+  }
+  if (!body.parts.length) return <p>No paragraphs or tables found in this chapter.</p>;
+  if (panel === 'manage') return <WordingManager projectId={projectId} chapter={chapter.number!}
+    onClose={()=>setPanel('use')} onChange={()=>void refresh()}
+    onPreview={id=>{setSelected(id);setPanel('use');void refresh();}}/>;
+  const source = context?.templates.find(t=>t.id === context.selected_id);
+  return <div className="wording-chapter">
+    {context && editable && <ActionBar label={label+' wording'}>
+      <ActionButton icon="library" disabled={needsPreview} aria-expanded={panel === 'use'}
+        onClick={event=>open('use',event.currentTarget)}>Use template</ActionButton>
+      <ActionButton icon="save" aria-expanded={panel === 'save'} disabled={!body.reusable.trim() || needsPreview}
+        onClick={event=>open('save',event.currentTarget)}>Save as template</ActionButton>
+    </ActionBar>}
+    <WordingText aria-label={label} text={body.text} readOnly={!editable} onEdit={change=>{
+      const next = applyRange(body, edits, change);
+      if (!next) { setError(protectedMessage); return; }
+      if ((auto || context?.origin === 'blank') && !Object.keys(next).length && editable?.block.kind === 'paragraph') {
+        next[editable.block.id] = {id:editable.block.id,text:editable.block.text};
+      }
+      setError(''); setNotice(''); setUndo(undefined);
+      if (panel === 'save') setPanel(undefined);
+      onChange(next);
+    }}/>
+    {error && <p role="alert">{error}</p>}
+    {context?.reason && chapter.number === 1 && <p className="wording-warning">{context.reason}</p>}
+    {context && !needsPreview && panel === 'save' && <SaveWording chapter={chapter.number!} projectId={projectId}
+      text={body.reusable} context={context} close={close}
+      saved={message=>{close();setNotice(message);void refresh();}}/>}
+    {refreshError && <div role="alert">{refreshError}
+      <ActionButton icon="refresh" size="compact" onClick={()=>void refresh()}>Reload templates</ActionButton>
+    </div>}
+    {panel === 'use' && loading && <p role="status">Loading templates…</p>}
+    {context && !needsPreview && panel === 'use' && !refreshError && !loading &&
+      <UseWording current={body.text} original={original.text} context={context}
+        protectedBody={body.protected} selected={selected} disabled={disabled}
+        apply={apply} manage={()=>setPanel('manage')} close={close}/>}
+    {notice && <div role="status" className="wording-row wording-success">{notice}
+      <IconButton label="Dismiss template notice" variant="quiet" icon="close" onClick={()=>setNotice('')}/></div>}
+    {undo?.after === edits && !panel && <div className="wording-row wording-success" role="status">
+      {undo.message}<ActionButton icon="undo" variant="quiet" size="compact" onClick={()=>{
+        onChange(undo.before); setUndo(undefined); setNotice(''); setError('');
+      }}>Undo</ActionButton>
+    </div>}
+    {context && chapter.number === 1 && !panel && context.suggestion && source && !auto &&
+      context.suggestion !== body.text && ['manual','confirmed','delivered'].includes(context.origin) &&
+      <ActionButton icon="columns" variant="quiet" size="compact" onClick={event=>open('use',event.currentTarget)}>
+        Compare suggested wording</ActionButton>}
+    {editable && (!context || panel === 'use') && legacy}
+    {evidence?.(body.text,!!editable && !body.protected,(value,pattern)=>apply(value,pattern,'Applied the reviewed wording.'))}
+  </div>;
+}

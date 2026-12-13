@@ -84,18 +84,20 @@ class ReportAuthoringService:
 
     def coverage(self, project_id):
         from .first_report import preparing
-        from backend.application.report_authoring.coverage import report_coverage
-        from backend.application.report_authoring.llcr_projection import (
-            coverage_results, describe_dataset, word_coverage,
-        )
-
         state, context = self.state(project_id)
         if self.live and state.live is not None:
             self.live.ensure_current(state)
-        errors = {}
         if preparing(state):
             # Matrix only credits evidence written to an actual project report.
             state = self.live.published_state(state)
+        return self.working_coverage(state, context)
+
+    def working_coverage(self, state, context):
+        """Compute against the supplied retained branch, including an unpublished draft."""
+        from .coverage import report_coverage
+        from .llcr_projection import coverage_results, describe_dataset, word_coverage
+        project_id = state.project_id
+        errors = {}
         verified_source_ids = set()
         for result in state.results:
             try:
@@ -1007,7 +1009,8 @@ class ReportAuthoringService:
                 raise ValueError('The saved Word photo positions changed. Reload the chapter and review the images.')
         # Selecting equipment or a new LLCR authority is durable even if its
         # rendered rows are identical. Repeated identical decisions add no version.
-        new_selection = 'sample_links' in evidence or 'sample_grid' in evidence
+        new_selection = ('sample_links' in evidence or 'sample_grid' in evidence or
+                         bool(evidence.get('wording') and evidence.get('target_blocks')))
         if operation == 'equipment_update':
             previous = output
             if 'report_ids' in evidence:
@@ -1043,8 +1046,9 @@ class ReportAuthoringService:
             record['issues'] = [*output['issues'], 'Pagination protection keeps identified Group headings, result-table headers and first rows together; their pagination properties may change, not their text, font or images.']
         from backend.application.report_authoring.word_verdicts import record_written
         record_written(self, state, record, self.assets.path(state.project_id, updated))
-        return self._commit_internal(replace(state, outputs=(*state.outputs, record)), expected_revision,
-                                     before_commit=before_commit)
+        from .wording_workflow import refresh_after_evidence
+        pending = refresh_after_evidence(self, replace(state, outputs=(*state.outputs, record)), context)
+        return self._commit_internal(pending, expected_revision, before_commit=before_commit)
 
     @staticmethod
     def _current_output(state, output_id):

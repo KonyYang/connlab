@@ -8,6 +8,9 @@ from zipfile import ZipFile
 
 from lxml import etree
 
+from .narrative import (
+    accepted_text, apply_narrative, final_blocks, historical_paragraphs, narrative_block, narrative_edits,
+)
 from .sample_photos import SamplePhotos
 from .sample_grid import inspect_grid, write_grid
 from .sample_photo_layout import is_photo_table
@@ -36,7 +39,7 @@ def _id(index, element):
 def _heading(p):
     if p.tag != W + 'p':
         return None
-    value = text(p).strip()
+    value = (accepted_text(p) if p.xpath('.//w:moveFrom | .//w:del', namespaces=NS) else text(p)).strip()
     if not value or len(value) > 120:
         return None
     # A table of contents entry has a tab/field pointing at a page number.
@@ -103,6 +106,8 @@ def _layout(rows):
 
 def _block(node, index, number):
     ident = _id(index, node)
+    if number in (1, 2) and node.tag not in (W+'tbl', W+'sectPr'):
+        return narrative_block(node, ident, _plain(node))
     if node.tag == W + 'p':
         value = _value(node)
         if not value.strip():
@@ -141,6 +146,8 @@ def _directory(body):
             elif node.tag == W+'p' and _plain(node):
                 empty_targets.setdefault(chapters[-1]['id'], _id(index, node))
     for chapter in chapters:
+        if chapter['number'] in (1, 2):
+            chapter['blocks'] = final_blocks(chapter['blocks'])
         if not chapter['blocks'] and chapter['number'] in EDITABLE:
             target = empty_targets.get(chapter['id'], 'after-' + chapter['id'])
             chapter['blocks'].append(dict(id=target, kind='paragraph', text='', editable=True))
@@ -216,6 +223,19 @@ def _new_table(values, layout):
     return tbl
 
 
+def _block_remap(body, originals, written):
+    # Track identity in this XML tree. Equal text in another location isn't an anchor.
+    positions = {node: i for i, node in enumerate(body)}
+    remap = {}
+    for ident, node in originals.items():
+        if ident in written:
+            remap[ident] = [_id(positions[p], p) for p in written[ident]]
+        elif positions.get(node) != int(ident.removeprefix('after-').split('-')[0]):
+            prefix = 'after-' if ident.startswith('after-') else ''
+            remap[ident] = [prefix + _id(positions[node], node)] if node in positions else []
+    return remap
+
+
 class WordChapters:
     def __init__(self, protected=None):
         self.protected = protected or ProtectedWordPackageGateway()
@@ -237,14 +257,24 @@ class WordChapters:
             body = root.find('w:body', NS)
             chapters = _directory(body)
             photos = SamplePhotos(archive, root, chapters) if sample_photos else None
-            track_rows = photos is None and photo_result is not None and any(e.get('rows') for e in edits)
-            paragraphs = root.xpath('//w:p', namespaces=NS) if track_rows else []
             chapter = next((c for c in chapters if c['id'] == chapter_id), None)
             if not chapter or chapter['number'] not in EDITABLE:
                 raise ValueError('Select an editable chapter from the current Word copy.')
+            structured = any(e.get('paragraphs') is not None for e in edits)
+            if structured and chapter['number'] not in (1, 2):
+                raise ValueError('Only Purpose and Conclusions support paragraph boundaries.')
+            structured |= chapter['number'] in (1, 2) and any(
+                e['id'].startswith('after-') and e.get('text') for e in edits)
+            track_structure = structured or any(e.get('rows') or e.get('table_after') for e in edits)
+            track = photos is None and photo_result is not None and track_structure
+            paragraphs = root.xpath('//w:p', namespaces=NS) if track else []
+            if track and structured:
+                originals = {ident: body[int(ident.removeprefix('after-').split('-')[0])]
+                             for c in chapters for b in [c, *c['blocks']]
+                             for ident in b.get('source_ids', [b['id']])}
             blocks = {b['id']: (b, body[int(b['id'].removeprefix('after-').split('-')[0])]) for b in chapter['blocks']}
             seen = set()
-            changed = False
+            written, changed = apply_narrative(blocks, edits, _replace, _heading) if structured else ({}, False)
             for edit in edits:
                 ident = edit['id']
                 if ident not in blocks or ident in seen:
@@ -253,6 +283,13 @@ class WordChapters:
                 block, node = blocks[ident]
                 if not block['editable']:
                     raise ValueError('This block contains protected Word formatting or fields.')
+                if ident in written:
+                    if edit.get('table_after') is not None:
+                        if chapter['number'] != 2 or not written[ident]:
+                            raise ValueError('Choose a conclusion paragraph for the new summary table.')
+                        written[ident][-1].addnext(_new_table(edit['table_after'], edit['layout']))
+                        changed = True
+                    continue
                 if edit.get('sample_grid') is not None or (block.get('sample_grid') and edit.get('rows') is not None):
                     if chapter['number'] != 3 or not block.get('sample_grid') or edit.get('text') is not None or edit.get('table_after') is not None:
                         raise ValueError('Select the current sample table to change its structure.')
@@ -294,6 +331,8 @@ class WordChapters:
                 photo_result['paragraph_remap'] = {
                     str(i): positions.get(p) for i, p in enumerate(paragraphs) if positions.get(p) != i
                 }
+                if structured:
+                    photo_result['block_remap'] = _block_remap(body, originals, written)
             if photos is not None:
                 result = photos.write(chapter_id, sample_photos, seen)
                 parts.update(photos.parts)

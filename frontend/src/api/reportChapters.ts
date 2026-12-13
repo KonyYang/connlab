@@ -1,10 +1,18 @@
 import { requestBlobResponse, requestJson } from './client';
 import type { ReportAuthoringState, ReportMatrixStep } from './reportAuthoring';
+import type { WordingContext } from './reportWording';
 
 export type ScopeStep = Pick<ReportMatrixStep, 'group_id' | 'row_id' | 'step_token'>;
-export type ConclusionReview = { scope: ScopeStep[]; source_ids: string[]; note: string };
+export type ConclusionDetails = {
+  kind?: 'interim'|'retest'|'measurement'; cutoff_date?:string; retest_scope?:string; change?:string;
+  source_id?:string; locator?:string; airflow_limit?:string; preconditioning?:string; result_id?:string; rise_relation?:'≤'|'<';
+};
+export type ConclusionReview = { scope: ScopeStep[]; source_ids: string[]; note: string; details?:ConclusionDetails };
 export type CellLayout = { span: number; merge?: string | null };
-type ParagraphBlock = { id: string; kind: 'paragraph'; text: string; editable: boolean };
+export type ParagraphBlock = {
+  id: string; kind: 'paragraph'; text: string; editable: boolean;
+  structural_editable?: boolean; source_ids?: string[]; layout_spacer?: boolean;
+};
 export type ReportHeaderField = ParagraphBlock & {
   label: string; header_area: 'first' | 'continuation'; header_variant: string; field_key: string;
   linked_field_id?: string; linked_prefix?: string; linked_suffix?: string;
@@ -26,8 +34,9 @@ export type HeaderSources = {
   leader:string; approver:{name:string;title:string}; needs_word_review?:string[];
 };
 export type ReportChapter = { purpose_suggestions?:{label:string; text:string}[]; header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
+  wording?: WordingContext;
   review?: ConclusionReview & {status: 'current' | 'stale' | 'unreviewed'} };
-export type ChapterEdit = { sample_grid?:SampleGridState; id: string; pattern_id?: string; text?: string; rows?: string[][];
+export type ChapterEdit = { sample_grid?:SampleGridState; id: string; pattern_id?: string; text?: string; paragraphs?: string[]; rows?: string[][];
   table_after?: string[][]; layout?: CellLayout[][] };
 export type MethodSource = {
   block_id:string; row:number; columns:number[]; source_name:string; source_sha256:string; source_title:string; source_row:number;
@@ -42,9 +51,9 @@ export function getReportChapters(projectId: string, outputId: string, revision:
   return requestJson<{ chapters: ReportChapter[]; output_id: string; revision: number }>(path(projectId, outputId) + '?expected_revision=' + revision);
 }
 
-export function previewConclusion(projectId: string, outputId: string, expected_revision: number, scope: ScopeStep[]) {
-  return requestJson<{text:string; warnings?:string[]}>(path(projectId, outputId) + '/conclusion-preview', {
-    method: 'POST', body: JSON.stringify({expected_revision, scope}),
+export function previewConclusion(projectId: string, outputId: string, expected_revision: number, scope: ScopeStep[], details?:ConclusionDetails) {
+  return requestJson<{text:string; warnings?:string[]; wording?:WordingContext}>(path(projectId, outputId) + '/conclusion-preview', {
+    method: 'POST', body: JSON.stringify({expected_revision, scope, details}),
   });
 }
 

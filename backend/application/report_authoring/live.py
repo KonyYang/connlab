@@ -285,7 +285,10 @@ class LiveReports:
                 before_commit()
             self.files.publish(path, data, expected, location.history)
 
-        return self.repo.save_with_file(updated, previous.revision, write)
+        saved = self.repo.save_with_file(updated, previous.revision, write)
+        from .wording_workflow import published_wording
+        published_wording(self.service, saved, first=first_report.preparing(previous))
+        return saved
 
     def prepare(self, previous, updated, *, replacing=False, before_commit=None):
         return first_report.remember(self, previous, updated, replacing=replacing, before_commit=before_commit)
