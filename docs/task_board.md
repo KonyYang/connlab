@@ -1334,17 +1334,19 @@
         "route": "sol_build_review_qa",
         "scope": "Report UI only. Reuse pilot controls, preserve all operation conditions and external file mechanisms. Capture isolated before/after evidence and review performance.",
         "scope_paths": [
-          "frontend/src/features/report-workspace",
-          "frontend/src/pages/ProjectReportWorkspacePage.tsx",
-          "frontend/src/components/common/UiIcon.tsx",
+          "DESIGN.json",
           "DESIGN.md",
           "docs/FRONTEND_GUIDE.md",
-          "DESIGN.json"
+          "frontend/src/App.tsx",
+          "frontend/src/components/common/UiIcon.tsx",
+          "frontend/src/features/report-workspace",
+          "frontend/src/features/tools/LegacyPlanningBoundary.tsx",
+          "frontend/src/pages/ProjectReportWorkspacePage.tsx"
         ],
         "risk_reasons": [],
         "activation_head": "74809f79e579e6322ae3649744d4dd09a01dd70b",
         "started_at": "2026-12-13T02:06:30.812847Z",
-        "updated_at": "2026-12-13T02:06:30.812847Z",
+        "updated_at": "2026-12-13T02:19:37.785274Z",
         "checkpoint": null,
         "report": null
       }
