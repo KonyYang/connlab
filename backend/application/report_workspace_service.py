@@ -283,6 +283,9 @@ class ReportWorkspaceService:
                 raise ReportWorkspaceError(
                     "The LLCR dataset is stale for the Active Confirmed Matrix."
                 )
+            from backend.application.matrix_result_intent import llcr_dataset_issue
+            if issue := llcr_dataset_issue(active_matrix, dataset):
+                raise ReportWorkspaceError(issue)
         latest = self._repository.latest_report_revision(command.project_id)
         generated_initial_path: Path | None = None
         target: Path | None = None

@@ -5,6 +5,7 @@ from zipfile import ZipFile
 import re
 import json
 from lxml import etree
+from backend.domain.force_semantics import force_row_verdict
 
 from backend.infrastructure.office.report_authoring.results_document import NS, node, text, _parts, _headers, set_text
 
@@ -22,12 +23,6 @@ def _row(root, result):
     if len(matches) != 1:
         return None
     match = matches[0]
-    direction = result['data']['force_component']
-    force_label = match['test_item']
-    is_unmating = re.search(r'un[\s-]*mating|withdraw|unplug|拔出', force_label, re.I)
-    is_mating = re.search(r'\bmating\b|insert|插入', re.sub(r'un[\s-]*mating', '', force_label, flags=re.I), re.I)
-    if not (is_mating if direction == 'mating' else is_unmating):
-        return None
     table = tables[match['table_index']][0]
     cells = table.findall('w:tr', NS)[match['row_index']].findall('w:tc', NS)
     headers = _headers(table)
@@ -169,13 +164,8 @@ def write_force(protected, source, output, results):
             start.set(W+'name', _marker(result))
             end.set(W+'id', str(bookmark_id))
             anchor.extend([start, end])
-            # Only claim an overall outcome when all required directions are present.
-            applied_names = identity.xpath('.//w:bookmarkStart/@w:name', namespaces=NS)
-            force_markers = [m for m in applied_names if re.fullmatch(r'CL[MU][PF]_[a-f0-9]{32}', m)]
-            overall = 'Fail' if any(m[3] == 'F' for m in force_markers) else 'Pass'
-            required = {'M', 'U'} if re.search(r'\bmating\b.*un[\s/-]*mating', result['target']['test_item'], re.I) else {_marker(result)[2]}
             from backend.infrastructure.office.report_authoring.word_verdicts import write
-            write(comment, overall if required <= {m[2] for m in force_markers} else 'Pending', result.get('profile', {}).get('word_verdict_decision'))
+            write(comment, force_row_verdict(result, results), result.get('profile', {}).get('word_verdict_decision'))
         if settings is not None:
             _persist(settings, manifest)
         buffer = BytesIO()

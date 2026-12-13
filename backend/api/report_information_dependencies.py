@@ -3,6 +3,9 @@ from backend.application.confirmed_matrix_test_record_preview_service import (
     BuildConfirmedMatrixTestRecordPreviewCommand, ConfirmedMatrixTestRecordPreviewService,
 )
 from backend.application.report_authoring.project_information import ProjectInformation
+from backend.application.report_authoring.plan_review import specification_review
+from backend.infrastructure.storage.repositories.records import FileAssetRepository
+from backend.infrastructure.storage.repositories.source_matrix_import import SourceMatrixImportRepository
 from backend.application.test_report_draft_service import project_report_data
 from backend.application.test_report_template_resource import resolve_test_report_template_path
 from backend.domain.report_authoring import ReportAuthoringConflict
@@ -51,10 +54,20 @@ def read_information(session, project_id, context, *, basic_reader, basic_inform
     purpose = ReportPurposeRepository(session).get(project_id)
     report = project_report_data(project_id, context['dl_number'], values, samples, schedule,
                                  context['matrix_id'], groups, purpose)
+    imported = (SourceMatrixImportRepository(session).get_import(current.version.source_import_id)
+                if current and current.version.source_import_id else None)
+    basis_review = specification_review(
+        report.applicable_specification, imported.source_spec_number if imported else None,
+        imported.source_spec_revision if imported else None,
+        (asset.original_name for asset in FileAssetRepository(session).list_by_project(project_id)
+         if asset.source_role == 'supporting_attachment'),
+    )
+    if basis_review:
+        warnings.append(basis_review)
     template_error = None
     try:
         template = resolve_test_report_template_path(ExternalResourceRepository(session))
     except (ValueError, OSError) as exc:
         template, template_error = None, str(exc)
     return ProjectInformation(report, bool(confirmed), template, template_error, tuple(warnings),
-                              schedule=schedule, **header_defaults)
+                              schedule=schedule, basis_review=basis_review, **header_defaults)

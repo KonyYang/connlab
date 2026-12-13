@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Mapping
 
 from backend.application.matrix_step_text_output import (
-    MatrixStepTextOutputOverride, apply_step_text, draft_step_text_lookup,
+    MatrixStepTextOutputOverride, draft_step_text_lookup,
 )
 
 from backend.application.confirmed_matrix_test_record_document_generation_service import (
@@ -27,7 +27,7 @@ from backend.application.confirmed_matrix_test_record_document_generation_servic
 from backend.application.confirmed_matrix_test_record_preview_service import (
     ConfirmedMatrixTestRecordPreviewGroup,
     ConfirmedMatrixTestRecordPreviewStep,
-    _apply_llcr_step_requirement_mapping,
+    project_step_text,
 )
 from backend.application.project_basic_information_output import (
     BasicInformationPreviewSnapshot,
@@ -365,8 +365,7 @@ def _build_preview_groups(
                 )
         steps.sort(key=lambda step: (step.sequence, step.raw_token))
         step_sources.sort(key=lambda item: (item[0], item[1]))
-        _apply_llcr_step_requirement_mapping(steps)
-        steps = [apply_step_text(step, source[2]) for step, source in zip(steps, step_sources, strict=True)]
+        steps = project_step_text(steps, step_sources)
         if not steps:
             continue
         preview_groups.append(

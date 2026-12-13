@@ -9,6 +9,7 @@ import re
 
 import pdfplumber
 from backend.application.mechanical_summary_folder import INFO_FIELDS
+from backend.infrastructure.office.mechanical_summary_excel_copy import copy_instrument_sheet
 
 
 def _text(cell, value):
@@ -260,8 +261,12 @@ def generate_folder_workbook(files: list[tuple[str, bytes]], analysis: dict) -> 
                     path = root / f'source_{index}{Path(section["source"]).suffix}'
                     path.write_bytes(content)
                     source = excel.Workbooks.Open(str(path), UpdateLinks=0, ReadOnly=True, AddToMru=False)
-                    source.Worksheets(section['sheet']).Copy(After=target.Worksheets(target.Worksheets.Count))
-                    source.Close(SaveChanges=False); source = None
+                    try:
+                        copy_instrument_sheet(excel, source.Worksheets(section['sheet']), target)
+                    finally:
+                        # Release the read lock before TemporaryDirectory removes the copy.
+                        source.Close(SaveChanges=False)
+                        source = None
                     sheet = target.Worksheets(target.Worksheets.Count)
                     raw_end = _prepare_original(sheet, section)
                 else:

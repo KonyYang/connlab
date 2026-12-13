@@ -5,7 +5,7 @@ import re
 
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 
-DIRECTION = r'(?:un[\s-]*mating|withdrawal|mating|insertion)'
+DIRECTION = r'(?:un[\s-]*mating|withdraw(?:al)?|mating|insertion)'
 NAME = re.compile(r'\b'+DIRECTION+r'\b', re.I)
 FIELD = re.compile(
     r'\s*(?P<field>(?:(?:maximum|minimum|max\.?|min\.?)\s+)?(?P<name>'+DIRECTION+r')\s+force'

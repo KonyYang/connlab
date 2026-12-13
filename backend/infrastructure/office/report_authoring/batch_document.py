@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 from lxml import etree
 from backend.domain.report_result_semantics import electrical_write_issues
+from backend.domain.force_semantics import force_direction, force_row_verdict
 
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.test_report_document_gateway import TestReportDocumentGateway, llcr_dataset_sha256
@@ -101,6 +102,7 @@ class ReportBatchDocument:
                 if match:
                     used_appendices.add(match.group(1).upper())
             prepared = []
+            selected = [item['result'] for item in results]
             identities = set()
             for item in results:
                 result = item['result']
@@ -139,7 +141,7 @@ class ReportBatchDocument:
                         plan['conflicts'].append(_conflict('invalid_result_target', str(error), result_id))
                         continue
                     entry.update(target=target, current_result=field.value if field is not None else text(cells[1]),
-                        current_comment=text(cells[2]), new_result=summary(result), new_comment=result['outcome'].title(),
+                        current_comment=text(cells[2]), new_result=summary(result), new_comment=force_row_verdict(result, selected),
                         locator_sha256=sha256(b''.join(etree.tostring(c, method='c14n') for c in cells)).hexdigest())
                     prior = next((r for r in prepared if r.get('force_directions') and r['writes'][0] is cells[0]), None)
                     if prior:
@@ -174,6 +176,8 @@ class ReportBatchDocument:
                     new_result=frozen['displayed'],
                     new_comment={'pass': 'Pass', 'fail': 'Fail', 'not_applicable': 'N/A', 'pending': ''}[result['outcome']],
                 )
+                if force_direction(result):
+                    entry['new_comment'] = force_row_verdict(result, selected)
                 # A previously generated region must be explicitly replaced, never duplicated.
                 owned = root.xpath('//w:sdt[w:sdtPr/w:tag/@w:val=$tag]', namespaces=NS,
                     tag='connlab-report-result:' + result_id)

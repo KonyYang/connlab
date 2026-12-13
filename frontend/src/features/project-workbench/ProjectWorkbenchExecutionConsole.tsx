@@ -27,7 +27,7 @@ export function ProjectWorkbenchExecutionConsole({
   const selectedStepToken =
     selectedProjectionToken?.evidenceStep?.token ?? selectedProjectionToken?.rawToken ?? selectedWorkspaceToken?.raw_token ?? null;
   const selectedStepItemLabel =
-    selectedProjectionToken?.testItem ?? selectedWorkspaceToken?.test_item_label ?? null;
+    selectedProjectionToken?.description || selectedProjectionToken?.testItem || selectedWorkspaceToken?.test_item_label || null;
   const stepContextLine =
     hasSelectedStep &&
     selectedGroupLabel &&

@@ -41,13 +41,13 @@ def test_inspect_reads_original_precision_and_maps_stages_to_matrix_steps(tmp_pa
     sheet["B2"], sheet["B3"], sheet["B4"] = Decimal("0.05"), Decimal("0.05"), Decimal("0.05")
     sheet["D10"], sheet["D11"] = Decimal("0.219"), Decimal("0.248")
     sheet["D12"], sheet["D13"] = Decimal("0.220"), Decimal("0.270")
-    workbook["Summary"]["B4"] = "Final LLCR"
-    workbook["Summary"]["C3"] = Decimal("0.111")
-    workbook["Summary"]["D3"] = Decimal("0.222")
-    workbook["Summary"]["E3"] = Decimal("0.1665")
-    workbook["Summary"]["F3"] = Decimal("0.078489")
+    workbook["Summary"]["B4"] = "Final ∆R"
+    workbook["Summary"]["C3"] = Decimal("0.169")
+    workbook["Summary"]["D3"] = Decimal("0.198")
+    workbook["Summary"]["E3"] = Decimal("0.1835")
+    workbook["Summary"]["F3"] = Decimal("0.0205060966544099")
     workbook["Summary"]["C3"].fill = PatternFill("solid", fgColor="FFFACD")
-    for column, value in zip("CDEF", ("0.170", "0.220", "0.195", "0.035355"), strict=True):
+    for column, value in zip("CDEF", ("0.001", "0.022", "0.0115", "0.0148492424049175"), strict=True):
         workbook["Summary"][f"{column}4"] = Decimal(value)
     workbook.save(source)
 
@@ -56,7 +56,7 @@ def test_inspect_reads_original_precision_and_maps_stages_to_matrix_steps(tmp_pa
         projection=projection,
     )
 
-    assert inspection.parser_profile_version == "connlab-llcr-macro-v2"
+    assert inspection.parser_profile_version == "connlab-llcr-macro-v3"
     assert inspection.detected_sheets == ("Summary", "SIG")
     assert inspection.diagnostics == ()
     initial, final = inspection.entries
@@ -86,16 +86,58 @@ def test_inspect_reads_original_precision_and_maps_stages_to_matrix_steps(tmp_pa
     assert final.source_range == "SIG!K12:K13"
     assert [row.stage_label for row in inspection.summary_rows] == [
         "Initial LLCR",
-        "Final LLCR",
+        "Final ∆R",
     ]
     assert inspection.summary_rows[0].group_label == "1"
-    assert inspection.summary_rows[0].summary_min == Decimal("0.111")
-    assert inspection.summary_rows[0].summary_max == Decimal("0.222")
-    assert inspection.summary_rows[0].summary_average == Decimal("0.1665")
-    assert inspection.summary_rows[0].summary_stdev == Decimal("0.078489")
+    assert inspection.summary_rows[0].summary_min == Decimal("0.169")
+    assert inspection.summary_rows[0].summary_max == Decimal("0.198")
+    assert inspection.summary_rows[0].summary_average == Decimal("0.1835")
+    assert abs(inspection.summary_rows[0].summary_stdev - Decimal("0.0205060966544099")) < Decimal("1e-14")
     assert inspection.summary_rows[0].fill_color == "FFFACD"
     assert inspection.summary_rows[0].source_row == 3
-    assert inspection.summary_rows[1].summary_max == Decimal("0.220")
+    assert inspection.summary_rows[1].summary_max == Decimal("0.022")
+
+
+@pytest.mark.parametrize("label,code", [
+    ("Final LLCR", "summary_quantity_unresolved"),
+    ("Final ΔR", "summary_statistics_conflict"),
+])
+def test_new_import_blocks_incompatible_stored_statistics_without_rewriting_workbook(tmp_path, label, code):
+    source = tmp_path / "old-summary.xlsx"
+    projection = _projection()
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=source, projection=projection)
+    workbook = load_workbook(source)
+    sheet = workbook["SIG"]
+    sheet["B2"], sheet["B3"], sheet["B4"] = 0.05, 0.05, 0.05
+    sheet["D10"], sheet["D11"], sheet["D12"], sheet["D13"] = 0.219, 0.248, 0.220, 0.270
+    workbook["Summary"]["B4"] = label
+    for column, value in zip("CDEF", ("0.170", "0.220", "0.195", "0.035355"), strict=True):
+        workbook["Summary"][f"{column}4"] = Decimal(value)
+    workbook.save(source)
+    workbook.close()
+    original = source.read_bytes()
+    inspection = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
+    assert original == source.read_bytes()
+    assert not inspection.entries
+    assert any(d.code == code and d.severity == "blocked" for d in inspection.diagnostics)
+
+
+def test_mixed_point_category_statistics_are_not_silently_combined_into_one_appendix(tmp_path):
+    source = tmp_path / "two-categories.xlsx"
+    projection = _projection()
+    signal = projection.sections[0]
+    power = replace(signal, category_id="p", category_label="Power", record_prefix="PWR")
+    projection = replace(projection, sections=(signal, power))
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=source, projection=projection)
+    workbook = load_workbook(source)
+    for name in ("SIG", "PWR"):
+        sheet = workbook[name]
+        sheet["D10"], sheet["D11"], sheet["D12"], sheet["D13"] = 0.219, 0.248, 0.220, 0.270
+    workbook.save(source)
+    workbook.close()
+    inspection = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
+    assert not inspection.entries
+    assert any(d.code == "multiple_summary_categories" for d in inspection.diagnostics)
 
 
 @pytest.mark.parametrize("label,allowed", [("Final LLCR", False), ("Final R", False),
@@ -122,6 +164,129 @@ def test_summary_without_cache_never_substitutes_delta_for_absolute_resistance(t
         assert not inspection.entries
         assert any(d.code == "summary_quantity_unresolved" and d.severity == "blocked"
                    for d in inspection.diagnostics)
+
+
+@pytest.mark.parametrize("delta_columns", [True, False])
+@pytest.mark.parametrize("follow", ["After ≤ 0.35mΩ", "R ≤ 0.35mΩ", "≤ 0.35mΩ"])
+def test_follow_up_absolute_resistance_controls_excel_and_dataset(tmp_path, follow, delta_columns):
+    source = tmp_path / "absolute.xlsx"
+    requirement = f"Initial ≤ 0.20mΩ; {follow}"
+    projection = replace(
+        _projection(initial_requirement=requirement, final_requirement=requirement),
+        delta_r_enabled=delta_columns,
+    )
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=source, projection=projection)
+    workbook = load_workbook(source)
+    sheet = workbook["SIG"]
+    sheet["B2"], sheet["B3"], sheet["B4"] = 0.05, 0.05, 0.05
+    sheet["D10"], sheet["D11"], sheet["D12"], sheet["D13"] = 0.23, 0.24, 0.45, 0.36
+    workbook.save(source)
+    workbook.close()
+    original = source.read_bytes()
+    inspection = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
+    assert inspection.diagnostics == ()
+    assert source.read_bytes() == original
+    assert workbook["Summary"]["B4"].value == "Final LLCR"
+    assert "MAX(J12:J13)" in sheet["M12" if delta_columns else "L12"].value
+    initial, final = inspection.entries
+    assert initial.provisional_outcome == "pass"
+    assert final.requirement == follow
+    assert final.stage != "delta"
+    assert final.source_range == "SIG!J12:J13"
+    assert final.summary_max == inspection.summary_rows[1].summary_max == Decimal("0.40")
+    assert final.provisional_outcome == "fail"
+
+
+def test_mixed_stages_calculate_change_from_initial_only_and_respect_explicit_labels(tmp_path):
+    source = tmp_path / "mixed.xlsx"
+    projection = _projection()
+    section = projection.sections[0]
+    initial, final = section.stages
+    middle = replace(final, source_step="3", label="After shock", requirement="After ≤ 0.35mΩ")
+    final = replace(final, label="Final", description_is_override=True, requirement="ΔR ≤ 0.17mΩ")
+    projection = replace(projection, sections=(replace(section, stages=(initial, middle, final)),))
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=source, projection=projection)
+    workbook = load_workbook(source)
+    sheet = workbook["SIG"]
+    sheet["D10"], sheet["D11"], sheet["D12"], sheet["D13"] = 0.18, 0.19, 0.34, 0.35
+    sheet["D14"], sheet["D15"] = 0.40, 0.16
+    workbook.save(source)
+    workbook.close()
+    inspection = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
+    assert inspection.diagnostics == ()
+    assert sheet["B14"].value == "Final"
+    assert [s.summary_max for s in inspection.summary_rows] == [
+        Decimal("0.19"), Decimal("0.35"), Decimal("0.22")
+    ]
+    assert inspection.entries[-1].stage == "delta"
+    assert inspection.entries[-1].summary_min == Decimal("-0.03")
+    assert inspection.entries[-1].provisional_outcome == "fail"
+
+
+@pytest.mark.parametrize("case,code", [
+    ("delta-disabled", "stage_not_supported"),
+    ("inconsistent-column", "measurement_columns_conflict"),
+    ("mislabeled", "summary_quantity_unresolved"),
+    ("initial-only", "requirement_not_interpretable"),
+    ("no-baseline", "initial_measurement_missing"),
+    ("megohm", "requirement_not_interpretable"),
+])
+def test_conflicting_or_missing_step_basis_blocks_import(tmp_path, case, code):
+    source = tmp_path / "conflict.xlsx"
+    projection = _projection()
+    if case == "no-baseline":
+        projection = _projection(initial_requirement="ΔR ≤0.20mΩ")
+    elif case == "megohm":
+        projection = _projection(final_requirement="After ≤0.35 MΩ")
+    elif case == "initial-only":
+        projection = _projection(final_requirement="Initial ≤0.20mΩ")
+    if case == "delta-disabled":
+        projection = replace(projection, delta_r_enabled=False)
+    if case == "mislabeled":
+        section = projection.sections[0]
+        initial, final = section.stages
+        final = replace(final, label="Final ΔR", description_is_override=True, requirement="After ≤0.35mΩ")
+        projection = replace(projection, sections=(replace(section, stages=(initial, final)),))
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=source, projection=projection)
+    workbook = load_workbook(source)
+    sheet = workbook["SIG"]
+    if case == "mislabeled":
+        assert sheet["B12"].value == "Final ΔR"  # Retain the conflicting manual wording for review.
+        assert workbook["Summary"]["C4"].value is None
+    if case == "inconsistent-column":
+        sheet["K9"] = "1#"
+    sheet["D10"], sheet["D11"], sheet["D12"], sheet["D13"] = 0.18, 0.19, 0.40, 0.20
+    workbook.save(source)
+    workbook.close()
+    inspection = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
+    assert not inspection.entries
+    assert any(d.code == code and d.severity == "blocked" for d in inspection.diagnostics)
+
+
+@pytest.mark.parametrize("cell,raw,code", [
+    ("A9", "unit:Ω", "measurement_columns_conflict"),
+    ("G9", "unit:MΩ", "measurement_columns_conflict"),
+    ("D10", 0.01, "negative_corrected_resistance"),
+    ("D12", 0.01, "negative_corrected_resistance"),
+    ("A9", "unit:mΩ", ""),
+])
+def test_confirmed_record_units_and_corrected_resistances_must_be_valid(tmp_path, cell, raw, code):
+    source = tmp_path / "readings.xlsx"
+    projection = _projection()
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=source, projection=projection)
+    book = load_workbook(source)
+    sheet = book["SIG"]
+    sheet["B2"], sheet["B3"], sheet["B4"] = 0.05, 0.05, 0.05
+    sheet["D10"], sheet["D11"], sheet["D12"], sheet["D13"] = 0.23, 0.23, 0.20, 0.20
+    sheet[cell] = raw
+    book.save(source)
+    book.close()
+    result = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
+    if code:
+        assert not result.entries
+        assert any(d.code == code and d.severity == "blocked" for d in result.diagnostics)
+    else:
+        assert result.entries[1].summary_max == Decimal("-0.03")
 
 
 def test_final_only_matrix_stage_retains_absolute_quantity_and_final_label(tmp_path) -> None:
@@ -254,6 +419,8 @@ def test_partial_readings_identify_every_missing_sample_and_preserve_later_value
     assert observations["D12"].measurement.raw_value == Decimal("1.21")
     assert observations["D12"].measurement.value is None
     last = observations["E13"]
+    assert last.raw_status == "invalid"
+    assert any(d.code == "negative_corrected_resistance" for d in inspection.diagnostics)
     assert (last.group_label, last.stage_label, last.step_token, last.stage) == (
         "1", "Final LLCR", "4", "delta",
     )
@@ -344,6 +511,32 @@ def test_inspect_selects_initial_and_delta_clauses_from_combined_requirement(tmp
     assert initial.requirement_limit == Decimal("0.25")
     assert final.requirement == "ΔR ≤ 0.17 mΩ"
     assert final.requirement_limit == Decimal("0.17")
+
+
+@pytest.mark.parametrize("requirement,label", [
+    ("After ≤ 0.35mΩ", "Initial"), ("Final ≤ 0.35mΩ", "Initial"), ("R ≤ 0.35mΩ", "After ageing"),
+])
+def test_follow_up_cannot_supply_initial_reference_for_later_delta(tmp_path, requirement, label):
+    source = tmp_path / "no-baseline.xlsx"
+    projection = _projection(initial_requirement=requirement)
+    section = projection.sections[0]
+    first, final = section.stages
+    first = replace(first, label=label, description_is_override=label != "Initial")
+    projection = replace(projection, sections=(replace(section, stages=(first, final)),))
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=source, projection=projection)
+    workbook = load_workbook(source)
+    sheet = workbook["SIG"]
+    sheet["B2"], sheet["B3"], sheet["B4"] = 0.05, 0.05, 0.05
+    sheet["D10"], sheet["D11"], sheet["D12"], sheet["D13"] = 0.219, 0.248, 0.220, 0.270
+    workbook.save(source)
+    workbook.close()
+
+    inspection = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
+    assert not inspection.entries
+    assert any(d.code == "initial_measurement_missing" for d in inspection.diagnostics)
+    assert sheet["L10"].value and workbook["Summary"]["C3"].value
+    assert not sheet["K12"].value and not sheet["L12"].value
+    assert not workbook["Summary"]["C4"].value
 
 
 def test_inspect_blocks_delta_stage_without_delta_requirement(tmp_path) -> None:

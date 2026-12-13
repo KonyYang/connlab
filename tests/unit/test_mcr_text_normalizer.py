@@ -18,6 +18,25 @@ def test_llcr_normalization_compacts_initial_and_delta_r() -> None:
     assert result.requirement == "Initial ≤ 0.25 mΩ; ΔR ≤ 0.17 mΩ"
 
 
+@pytest.mark.parametrize("follow", ["After ≤ 0.35mΩ", "Final ≤ 0.35mΩ", "ΔR ≤ 0.35mΩ", "R ≤ 0.35mΩ"])
+def test_explicit_llcr_pair_survives_normalization(follow):
+    pair = f"Initial ≤ 0.20mΩ; {follow}"
+    result = normalize_condition_requirement(test_item="Contact Resistance (Low Level)", condition=None,
+                                             requirement=pair, source_text=pair)
+    assert result.requirement == pair
+    single = normalize_condition_requirement(test_item="LLCR", condition=None,
+                                             requirement=follow, source_text=follow)
+    assert single.requirement == follow
+
+
+def test_mis_mating_does_not_adopt_nearby_mating_force_limits():
+    normalized = normalize_condition_requirement(
+        test_item="Mis-mating", condition=None, requirement="No damage",
+        source_text="Mating force max 35 N, Un-mating force min 2 N",
+    )
+    assert normalized.requirement == "No damage"
+
+
 def test_llcr_initial_only_normalization() -> None:
     result = normalize_condition_requirement(
         test_item="Contact Resistance (Low Level)",

@@ -1,7 +1,7 @@
 """Matrix evidence coverage, separate from file generation and engineering approval."""
 from collections import Counter
 from dataclasses import asdict
-import re
+from backend.domain.force_semantics import force_direction, force_directions, force_issue, force_row_verdict
 from backend.application.report_authoring.coverage_evidence import evidence_row, measurement, step_evidence
 from backend.domain.electrical_workbook_blocks import step_families
 
@@ -16,9 +16,13 @@ def report_coverage(state, context, *, applied_result_ids, result_errors, projec
     sources = {source.source_id: source for source in getattr(state, 'sources', ())}
     dataset_issues = dataset_issues or {}
     rows = []
+    result_errors = dict(result_errors)
     for step in context["steps"]:
         results = [item for item in (*state.results, *projected_results) if all(
             item["target"][key] == step[key] for key in ("group_id", "row_id", "step_token"))]
+        for item in results:
+            if issue := force_issue(step, item, retained=True):
+                result_errors.setdefault(item['result_id'], issue)
         valid = [item for item in results if item["result_id"] not in result_errors]
         active = [item for item in valid if item["result_id"] in applied]
         # The working copy records the operator's selection. Historical alternatives
@@ -58,8 +62,8 @@ def report_coverage(state, context, *, applied_result_ids, result_errors, projec
         if relevant and all(measurement(r) for r in relevant):
             required = {measurement(r) for r in results if measurement(r) and
                         r.get('matrix_id', context['matrix_id']) == context['matrix_id']}
-            if {'mating','unmating'} & required and re.search(r'\bmating\b.*un[\s/-]*mating', step['test_item'], re.I):
-                required.update({'mating','unmating'})
+            if {'mating', 'unmating'} & required:
+                required.update(force_directions(step['test_item']))
             required.update(step_families(step) & {'ir','dwv'})
             required.update(k for item in valid for k in item.get('profile', {}).get('required_components', []))
             reasons = []
@@ -88,6 +92,8 @@ def report_coverage(state, context, *, applied_result_ids, result_errors, projec
             for difference in word_differences:
                 if not difference.get('resolution'):
                     reasons.append(f"Word differs at {difference['source_cell']}: expected {difference['expected']}; found {difference['actual']}")
+            if not reasons and force_direction(relevant[0]) and force_row_verdict(relevant[0], relevant) == 'Pending':
+                reasons.append('Review incompatible outcomes for the required force directions.')
             status = 'needs_review' if reasons else 'ready'
             if not reasons and all(item['outcome'] == 'not_applicable' for item in relevant):
                 status = 'not_applicable'

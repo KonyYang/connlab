@@ -207,17 +207,11 @@ def test_generates_e3707_draft_without_mutating_approved_template(tmp_path: Path
         "Visual Examination",
         "No detrimental condition",
         "Visual Examination",
-        "No detriment",
-        "Pass",
+        "",
+        "",
     ]
-    assert [cell.text for cell in result_tables[0].rows[2].cells][-2:] == [
-        "Initial ≤_mΩ",
-        "Pass",
-    ]
-    assert [cell.text for cell in result_tables[1].rows[2].cells][-2:] == [
-        "ΔR ≤_mΩ",
-        "Pass",
-    ]
+    assert all([cell.text for cell in row.cells[-2:]] == ["", ""]
+               for table in result_tables for row in table.rows[1:])
     assert "Group 1 Test Results" in paragraphs
     assert "Group 2 Test Results" in paragraphs
 
@@ -1302,7 +1296,7 @@ def test_rejects_template_contract_drift_without_replacing_reserved_output(
     assert output.read_bytes() == b""
 
 
-def test_generates_llcr_stage_descriptions_and_stage_specific_result_shells(
+def test_generates_llcr_stage_descriptions_without_inventing_observations_or_pass(
     tmp_path: Path,
 ) -> None:
     template = _build_template(tmp_path / "E-3707_H.docx")
@@ -1335,21 +1329,14 @@ def test_generates_llcr_stage_descriptions_and_stage_specific_result_shells(
         == ["Step", "Test", "Requirement", "Step Description", "Result", "Comment"]
     )
     assert [row.cells[3].text for row in results.rows[1:]] == [
-        "LLCR",
+        "Initial LLCR",
         "Pe-Durability",
         "After Pe-Durability",
         "Thermal Shock",
         "Final ΔR",
     ]
-    assert results.rows[1].cells[2].text == "Initial ≤0.25mΩ"
-    assert [row.cells[4].text for row in results.rows[1:]] == [
-        "Initial ≤_mΩ",
-        "No damage",
-        "ΔR ≤_mΩ",
-        "No damage",
-        "ΔR ≤_mΩ",
-    ]
-    assert all(row.cells[5].text == "Pass" for row in results.rows[1:])
+    assert results.rows[1].cells[2].text == "≤0.25mΩ"
+    assert all(not cell.text for row in results.rows[1:] for cell in row.cells[4:6])
 
 
 def test_rejects_first_page_header_contract_drift(tmp_path: Path) -> None:

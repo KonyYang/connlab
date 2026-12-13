@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from backend.application.matrix_step_text_output import confirmed_step_text_lookup
+from backend.application.confirmed_matrix_test_record_preview_service import (
+    ConfirmedMatrixTestRecordPreviewError, project_confirmed_matrix,
+)
 from backend.application.runtime_projection_read_only_service import (
     RuntimeProjectionReadOnlyService,
 )
@@ -81,7 +83,17 @@ def _build_input_from_confirmed(
     groups_by_id = {group.confirmed_group_id: group for group in confirmed.groups}
     rows_by_id = {row.confirmed_row_id: row for row in confirmed.rows}
     row_inputs: list[SnapshotMatrixRowInput] = []
-    text_lookup = confirmed_step_text_lookup(confirmed)
+    text_lookup = {}
+    try:
+        preview = project_confirmed_matrix(confirmed)
+    except ConfirmedMatrixTestRecordPreviewError as exc:
+        raise ConfirmedMatrixRuntimeProjectionError(str(exc)) from exc
+    for preview_group in preview.groups:
+        for step in preview_group.steps:
+            if step.description is not None or step.requirement_is_override:
+                text_lookup.setdefault((step.confirmed_group_id, step.confirmed_row_id), {})[
+                    step.sequence, (step.suffix_note or "").strip()
+                ] = step
     for cell in confirmed.cells:
         cell_value = cell.cell_value.strip()
         if not cell_value:
@@ -119,8 +131,9 @@ def _build_input_from_confirmed(
                         condition=(row.condition or "").strip(),
                         requirement=(row.requirement or "").strip() if item.requirement is None else item.requirement,
                     )
-                    for (group_id, row_id, sequence, suffix), item in text_lookup.items()
-                    if group_id == group.confirmed_group_id and row_id == row.confirmed_row_id
+                    for (sequence, suffix), item in text_lookup.get(
+                        (group.confirmed_group_id, row.confirmed_row_id), {}
+                    ).items()
                 },
             )
         )

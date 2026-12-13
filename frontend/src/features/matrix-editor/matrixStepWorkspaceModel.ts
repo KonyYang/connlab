@@ -30,8 +30,6 @@ type PreviewStepNotePayload = {
   sourceItemSectionNote: string | null;
 };
 
-type StepDescriptionFamily = "LLCR" | "CR" | "IR" | "DWV" | "MATING";
-
 type ParsedStepToken = {
   sequence: number;
   rawToken: string;
@@ -120,126 +118,61 @@ export function buildStepTextOverrides(
   return result;
 }
 
-const STEP_DESCRIPTION_FAMILY_ALIASES: Record<StepDescriptionFamily, string[]> = {
-  LLCR: [
-    "llcr",
-    "low level contact resistance",
-    "contact resistance low level",
-    "contact resistance (low level)",
-    "contact resistance at low level signal",
-  ],
-  CR: ["cr", "contact resistance", "contact resistance (power)"],
-  IR: ["ir", "insulation resistance"],
-  DWV: ["dwv", "dielectric withstanding voltage"],
-  MATING: ["mating", "un-mating", "mating/un-mating"],
-};
-
-const STEP_DESCRIPTION_FAMILY_LABELS: Record<StepDescriptionFamily, string> = {
-  LLCR: "LLCR",
-  CR: "CR",
-  IR: "IR",
-  DWV: "DWV",
-  MATING: "Mating/Un-mating",
-};
-
-function normalizeStepItemForMatch(text: string): string {
-  return text.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ");
+function isLlcr(item: string): boolean {
+  const text = item.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  return /\bllcr\b/.test(text) || (text.includes("low level") && text.includes("contact resistance"));
 }
 
-function containsAliasToken(normalizedText: string, alias: string): boolean {
-  const aliasNormalized = normalizeStepItemForMatch(alias);
-  if (aliasNormalized.length === 0) {
-    return false;
+// Mirror the offline projection in backend/domain/step_semantics.py. The original
+// wording is authoritative if a stage cannot be uniquely selected.
+function llcrClause(raw: string, index: number): string | undefined {
+  const clauses = raw.trim()
+    .split(/[;；\n]+|,(?=\s*(?:after\b|final\b|(?:[Δ∆]|delta)?\s*r\b|[≤<]))|\s+(?=(?:after|final)\b)/i)
+    .map(value => value.trim().replace(/\s+/g, " ")).filter(Boolean);
+  if (clauses.length === 2 && /^initial\b/i.test(clauses[0]) &&
+      /^(?:after\b|final\b|(?:[Δ∆]|delta)?\s*r\b|[≤<])/i.test(clauses[1])) {
+    return validClause(clauses[index === 0 ? 0 : 1], index);
   }
-  return ` ${normalizedText} `.includes(` ${aliasNormalized} `);
+  return clauses.length === 1 ? validClause(clauses[0], index) : undefined;
 }
 
-function detectStepDescriptionFamily(testItem: string): StepDescriptionFamily | null {
-  const normalized = normalizeStepItemForMatch(testItem);
-  if (normalized.length === 0) {
-    return null;
-  }
-  const hasContactResistance = containsAliasToken(normalized, "contact resistance");
-  const hasLowLevel = containsAliasToken(normalized, "low level");
-  if (STEP_DESCRIPTION_FAMILY_ALIASES.LLCR.some((alias) => containsAliasToken(normalized, alias))) {
-    return "LLCR";
-  }
-  if (hasContactResistance && hasLowLevel) {
-    return "LLCR";
-  }
-  if (STEP_DESCRIPTION_FAMILY_ALIASES.CR.some((alias) => containsAliasToken(normalized, alias))) {
-    return "CR";
-  }
-  if (STEP_DESCRIPTION_FAMILY_ALIASES.IR.some((alias) => containsAliasToken(normalized, alias))) {
-    return "IR";
-  }
-  if (STEP_DESCRIPTION_FAMILY_ALIASES.DWV.some((alias) => containsAliasToken(normalized, alias))) {
-    return "DWV";
-  }
-  if (STEP_DESCRIPTION_FAMILY_ALIASES.MATING.some((alias) => containsAliasToken(normalized, alias))) {
-    return "MATING";
-  }
-  return null;
+const deltaR = /[Δ∆]\s*r\b|\bdelta\s*r\b/i;
+
+function validClause(clause: string, index: number): string | undefined {
+  if (index && /^initial\b/i.test(clause)) return;
+  const match = clause.match(/^(?:(?:initial|final|after(?:\s+(?:test|testing|treatment|ageing|aging))?)\b[ :,–-]*)?(?:[Δ∆]\s*r|delta\s*r|r|llcr)?[ :,–-]*(?:<=|≤|<)\s*[+-]?(?:\d+(?:\.\d+)?|\.\d+)\s*(.*)$/i);
+  if (!match || !/^[muµμ]?(?:Ω|Ω|[oO][hH][mM][sS]?)$/.test(match[1])) return;
+  return clause;
 }
 
-function trySplitInitialAfterRequirement(rawRequirement: string): { initialPart: string; followPart: string } | null {
-  const normalized = rawRequirement.replace(/\r?\n+/g, " ").trim();
-  if (normalized.length === 0) {
-    return null;
-  }
-  const normalizeInitialPart = (value: string): string => {
-    const trimmed = value.trim().replace(/[;:\s]+$/g, "");
-    const withoutInitial = trimmed.replace(/^initial\b[\s:,-]*/i, "").trim();
-    return withoutInitial.length > 0 ? withoutInitial : trimmed;
-  };
-  const normalizeFollowPart = (value: string): string => {
-    const trimmed = value.trim().replace(/^[;:\s]+/g, "").replace(/[;:\s]+$/g, "");
-    const withoutAfter = trimmed.replace(/^after(?:\s+test)?\b[\s:,-]*/i, "").trim();
-    const normalizedFollow = withoutAfter.replace(/\s+/g, " ");
-    if (/^(?:Δ\s*)?R\s*(?:<=|≤)/i.test(normalizedFollow)) {
-      const right = normalizedFollow.replace(/^(?:Δ\s*)?R\s*/i, "").trim();
-      return `ΔR ${right}`;
+function electricalLabel(item: string): string | undefined {
+  const normalized = item.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  if (/^(ir|insulation resistance)$/.test(normalized)) return "IR";
+  if (/^(dwv|dielectric withstanding voltage)$/.test(normalized)) return "DWV";
+  if (/^(cr|contact resistance( power)?)$/.test(normalized)) return "CR";
+}
+
+function projectLlcrSteps(rows: StepPreviewRow[], overrides: Record<string, StepOutputOverride>) {
+  const stages = rows.filter(row => isLlcr(row.sourceTestItem));
+  stages.forEach((row, index) => {
+    const override = overrides[row.key];
+    const clause = llcrClause(row.sourceRequirement, index);
+    if (override?.requirement === undefined && clause) row.requirementValue = clause;
+    if (override?.description !== undefined) return;
+
+    const firstPhase = index === 0 && row.requirementValue.match(/^\s*(after|final)\b/i);
+    if (firstPhase) row.descriptionValue = firstPhase[1].toLowerCase() === "final" ? "Final LLCR" : "After";
+    else if (stages.length === 1) row.descriptionValue = "LLCR";
+    else if (index === 0) row.descriptionValue = "Initial LLCR";
+    else if (index === stages.length - 1) {
+      const selected = override?.requirement === undefined ? clause : llcrClause(override.requirement, index);
+      row.descriptionValue = selected && deltaR.test(selected) ? "Final ΔR" : "Final LLCR";
+    } else {
+      const previous = rows[rows.indexOf(row) - 1];
+      row.descriptionValue = previous && !isLlcr(previous.sourceTestItem)
+        ? `After ${previous.sourceTestItem}` : "LLCR";
     }
-    if (/^(?:<=|≤)/.test(normalizedFollow)) {
-      return `ΔR ${normalizedFollow}`;
-    }
-    return normalizedFollow;
-  };
-  const semicolonSplit = normalized.match(
-    /^(?<initial>initial\b.*?)[;,]\s*(?<follow>(?:(?:Δ\s*)?R|R)?\s*(?:<=|≤).*)$/i,
-  );
-  if (semicolonSplit?.groups?.initial && semicolonSplit?.groups?.follow) {
-    const initialPart = normalizeInitialPart(semicolonSplit.groups.initial);
-    const followPart = normalizeFollowPart(semicolonSplit.groups.follow);
-    if (initialPart.length > 0 && followPart.length > 0) {
-      return { initialPart, followPart };
-    }
-  }
-  const initialMatch = normalized.match(/initial\b/i);
-  if (!initialMatch) {
-    return null;
-  }
-  const afterMarkerRegex = /\bafter(?:\s+test)?\b\s*:?/i;
-  const afterMatch = afterMarkerRegex.exec(normalized);
-  if (!afterMatch) {
-    return null;
-  }
-  const initialStart = initialMatch.index ?? 0;
-  const afterStart = afterMatch.index ?? -1;
-  if (afterStart <= initialStart) {
-    return null;
-  }
-  const initialPart = normalizeInitialPart(normalized.slice(initialStart, afterStart));
-  const followPart = normalizeFollowPart(normalized.slice(afterStart + afterMatch[0].length));
-  if (!/^initial\b/i.test(initialPart)) {
-    if (!/^(?:<=|≤)/.test(initialPart)) {
-      return null;
-    }
-  }
-  if (followPart.length === 0) {
-    return null;
-  }
-  return { initialPart, followPart };
+  });
 }
 
 export function buildSelectedGroupStepPreviewRows(
@@ -275,7 +208,7 @@ export function buildSelectedGroupStepPreviewRows(
           sourceItemSectionNote: itemSectionMarker ? `Section: ${row.section}` : null,
           sourceStepNote: stepMarker ? `Step ${stepNo}${stepMarker}` : null,
           requirementValue: override?.requirement ?? row.requirement,
-          descriptionValue: override?.description ?? row.item,
+          descriptionValue: override?.description ?? electricalLabel(row.item) ?? row.item,
           rowIndex
         };
       });
@@ -283,71 +216,7 @@ export function buildSelectedGroupStepPreviewRows(
     .sort((left, right) => left.stepNo - right.stepNo || left.rowIndex - right.rowIndex);
   const dedupedBaseRows = baseRows.filter((row, index, allRows) => allRows.findIndex((candidate) => candidate.stepNo === row.stepNo) === index);
 
-  const stepItemByNumber = new Map<number, string>();
-  dedupedBaseRows.forEach((row) => {
-    if (!stepItemByNumber.has(row.stepNo)) {
-      stepItemByNumber.set(row.stepNo, row.sourceTestItem);
-    }
-  });
-
-  const specialFamilyRowIndexes = new Map<StepDescriptionFamily, number[]>();
-  dedupedBaseRows.forEach((row, index) => {
-    const family = detectStepDescriptionFamily(row.sourceTestItem);
-    if (!family) {
-      return;
-    }
-    const indexes = specialFamilyRowIndexes.get(family);
-    if (indexes) {
-      indexes.push(index);
-      return;
-    }
-    specialFamilyRowIndexes.set(family, [index]);
-  });
-
-  specialFamilyRowIndexes.forEach((indexes, family) => {
-    const familyLabel = STEP_DESCRIPTION_FAMILY_LABELS[family];
-    const splitByRowId = new Map<string, { initialPart: string; followPart: string }>();
-    indexes.forEach((rowIndex) => {
-      const row = dedupedBaseRows[rowIndex];
-      const split = trySplitInitialAfterRequirement(row.sourceRequirement);
-      if (split) {
-        splitByRowId.set(row.rowId, split);
-      }
-    });
-    if (indexes.length === 1) {
-      const rowIndex = indexes[0];
-      const row = dedupedBaseRows[rowIndex];
-      if (stepOutputOverrides[row.key]?.description === undefined) {
-        row.descriptionValue = familyLabel;
-      }
-      if (stepOutputOverrides[row.key]?.requirement === undefined) {
-        const split = splitByRowId.get(row.rowId);
-        if (split) {
-          row.requirementValue = split.initialPart;
-        }
-      }
-      return;
-    }
-    indexes.forEach((rowIndex, indexInFamily) => {
-      const row = dedupedBaseRows[rowIndex];
-      const split = splitByRowId.get(row.rowId);
-      if (stepOutputOverrides[row.key]?.description !== undefined) {
-      } else if (indexInFamily === 0) {
-        row.descriptionValue = `Initial ${familyLabel}`;
-      } else if (indexInFamily === indexes.length - 1) {
-        row.descriptionValue = `Final ${familyLabel}`;
-      } else {
-        const previousStepItem = stepItemByNumber.get(row.stepNo - 1)?.trim();
-        row.descriptionValue =
-          previousStepItem && previousStepItem.length > 0 ? `After ${previousStepItem}` : familyLabel;
-      }
-      if (stepOutputOverrides[row.key]?.requirement !== undefined || !split) {
-        return;
-      }
-      row.requirementValue = indexInFamily === 0 ? split.initialPart : split.followPart;
-    });
-  });
-
+  projectLlcrSteps(dedupedBaseRows, stepOutputOverrides);
   return dedupedBaseRows.map(({ rowIndex: _rowIndex, ...row }) => row);
 }
 

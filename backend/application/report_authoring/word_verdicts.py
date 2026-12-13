@@ -1,8 +1,8 @@
 """Compare the adopted Word row's overall engineering verdict independently of its readings."""
 from dataclasses import replace
 import json
-import re
 from hashlib import sha256
+from backend.domain.force_semantics import force_direction, force_issue, force_row_verdict
 from backend.domain.electrical_workbook_blocks import component_key, step_families
 from backend.application.report_authoring.matrix_evidence import invalidated_results, retained_decisions
 from backend.domain.report_authoring import ReportAuthoringConflict
@@ -19,11 +19,13 @@ def row_id(step):
 
 def expected_verdict(results):
     sample = results[0]
+    if any(force_issue(sample['target'], r, retained=True) for r in results):
+        return 'Pending'
+    if force_direction(sample):
+        return force_row_verdict(sample, results)
     family = {r['data'].get('force_component') or component_key(r) for r in results}
     required = set().union(*(r.get('profile', {}).get('required_components', []) for r in results))
     required.update(step_families(sample['target']) & {'ir','dwv'})
-    if {'mating','unmating'} & family and re.search(r'\bmating\b.*un[\s/-]*mating', sample['target']['test_item'], re.I):
-        required.update({'mating','unmating'})
     outcomes = {r['outcome'] for r in results}
     if required - family:
         return 'Pending'
@@ -77,7 +79,7 @@ def reconcile(service, state, path, measurements):
     for step, results in groups.items():
         ids = sorted(r['result_id'] for r in results)
         recorded = next((d for d in reversed(saved) if d['result_id'] == row_id(step) and d['measurement_ids'] == ids), None)
-        expected = recorded['expected'] if recorded else expected_verdict(results)
+        expected = recorded['expected'] if recorded and not force_direction(results[0]) else expected_verdict(results)
         value = actual[step]
         if value.strip().casefold() == expected.casefold():
             continue
@@ -120,6 +122,11 @@ def restore(service, project_id, request):
     if not item or item['actual'] != request['actual']:
         raise ReportAuthoringConflict('The Word verdict changed. Review the current report.')
     representative = next(r for r in state.results if r['result_id'] in item['measurement_ids'])
+    if force_direction(representative):
+        reviewed = [service._confirmed_result(state, context, identifier, include_peers=False)
+                    for identifier in item['measurement_ids']]
+        if expected_verdict(reviewed) != item['expected']:
+            raise ReportAuthoringConflict('The saved force verdict is stale. Review both directions before restoring it.')
     evidence = {**item, 'resolution':'restore_source', 'confirmed_by':request['confirmed_by'], 'reviewed_at':service._now()}
     return service._updated_copy(state, context, output, 'verdict_restore', state.revision,
         lambda source, target: service.result_writer.restore_verdict(source, target, representative, item['actual'], item['expected']),

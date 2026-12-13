@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import type { EditableMatrixRow, GroupColumn } from "./matrixEditorDraftModel";
+import { buildSelectedGroupStepPreviewRows as preview } from "./matrixStepWorkspaceModel";
+
+const group: GroupColumn = { id: "g", name: "Aa", draftGroupId: null, sourceGroupSnapshotId: null,
+  groupKey: "g", isSelected: true, isSourceBacked: false, sampleNote: null };
+
+function row(item: string, requirement: string, token: string): EditableMatrixRow {
+  return { item, requirement, groups: { g: token }, id: item, draftRowId: null, sourceRowSnapshotId: null,
+    isSampleRow: false, section: "", method: "", condition: "", dayExpression: "", initialMethod: "",
+    initialCondition: "", initialRequirement: requirement, detailExtractionStatus: null, detailExtractionNotes: [] };
+}
+
+describe("step intent before Matrix confirmation", () => {
+  it("retains the actual test name and each direction", () => {
+    const items = ["Mis-mating", "Mis mating", "MIS–MATING", "Mating/Withdraw force", "Mating Force", "Un-mating"];
+    const steps = preview(items.map((name, i) => row(name, "Original", String(i+1))), group, {});
+    expect(steps.map(step => step.descriptionValue)).toEqual(items);
+  });
+
+  it.each([
+    ["After ≤ 0.35mΩ", "Final LLCR"], ["R≤ 0.35mΩ", "Final LLCR"], ["≤ 0.35mΩ", "Final LLCR"],
+    ["ΔR ≤ 0.35mΩ", "Final ΔR"], ["∆R ≤ 0.35mΩ", "Final ΔR"], ["Delta R < 350 µΩ", "Final ΔR"],
+  ])("keeps %s distinct from other quantities", (follow, label) => {
+    const rows = [row("Contact Resistance, Low Level (LLCR)", "Initial ≤ 0.20mΩ;    " + follow, "2,4")];
+    const [first, last] = preview(rows, group, {});
+    expect(first.requirementValue).toBe("Initial ≤ 0.20mΩ");
+    expect(last).toMatchObject({ requirementValue: follow, descriptionValue: label });
+    const override = { [last.key]: { requirement: "", description: "Reviewed wording" } };
+    expect(preview(rows, group, override)[1]).toMatchObject({ requirementValue: "", descriptionValue: "Reviewed wording" });
+  });
+
+  it("does not assume the first measured step is an initial reading", () => {
+    const [first] = preview([row("LLCR", "Final ≤ 0.35mΩ", "1")], group, {});
+    expect(first.descriptionValue).toBe("Final LLCR");
+    const raw = "Initial ≤ 0.20mΩ; After change ≤ 0.35mΩ";
+    expect(preview([row("LLCR", raw, "1,2")], group, {})[1].requirementValue).toBe(raw);
+  });
+
+  it.each(["After ≤0.35mΩ or > 0.15 mΩ", "After ≤0.35mΩ (not ΔR)", "After ≤0.35 MΩ"])(
+    "keeps ambiguous or unsupported %s visible", follow => {
+      const raw = "Initial ≤0.20mΩ; " + follow;
+      const last = preview([row("LLCR", raw, "1,2")], group, {})[1];
+      expect(last).toMatchObject({ requirementValue: raw, descriptionValue: "Final LLCR" });
+    });
+
+  it("keeps non-LLCR limits and ambiguous multi-channel limits verbatim", () => {
+    const raw = "Initial ≤ 0.2 mΩ; After ≤ 0.35 mΩ; ΔR ≤ 0.15 mΩ";
+    const steps = preview([row("LLCR", raw, "1,2"), row("IR", "Initial ≥ 10 MΩ; After ≥ 5 MΩ", "3")], group, {});
+    expect(steps.map(s => s.requirementValue)).toEqual([raw, raw, "Initial ≥ 10 MΩ; After ≥ 5 MΩ"]);
+  });
+});

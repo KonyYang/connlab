@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from uuid import uuid4
 from .photo_evidence import active_photos, photo_dependencies
+from backend.application.matrix_result_intent import resistance_issue
+from backend.domain.force_semantics import force_direction, force_directions, force_issue
 import json
 from backend.domain.report_authoring import (
     ReportAuthoringState, ReportSource, ReportMapping, ReportAuthoringConflict,
@@ -485,6 +487,8 @@ class ReportAuthoringService:
             if request.get('package_entry_id'):
                 raise ValueError('Package entries require a retained Tools result package.')
             data = self.results.preview(self.assets.read(project_id, source), source.file_name, request)
+        if request['kind'] in {'cr', 'resistance_stages'} and (issue := resistance_issue(context, target, data)):
+            raise ValueError(issue)
         if semantic:
             if request['outcome'] != 'pending' and (data['missing'] or not data['selection_confirmed']):
                 raise ValueError('Missing measurements or unconfirmed stage/column selections cannot be given a report outcome. Keep the decision pending.')
@@ -504,6 +508,11 @@ class ReportAuthoringService:
         result = {"kind": request["kind"], "source_id": source.source_id, "source_sha256": source.sha256,
             "matrix_id": context["matrix_id"], "target": target, "profile": profile, "data": data,
             "outcome": request["outcome"], "acceptance_reason": request["acceptance_reason"]}
+        if issue := force_issue(target, result):
+            raise ValueError(issue)
+        if direction := force_direction(result):
+            # Scope the ordinary appendix and summary paragraph to this direction, preserving Word notes.
+            result['data'] = {**data, 'workbook_component': direction}
         result["preview_sha256"] = sha256(json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()
         return result
 
@@ -604,12 +613,19 @@ class ReportAuthoringService:
                 evidence_start=request.get('evidence_start'), evidence_end=request.get('evidence_end')),
             revalidate, evidence)
 
-    def _confirmed_result(self, state, context, result_id, verified_source_ids=None):
+    def _confirmed_result(self, state, context, result_id, verified_source_ids=None, *, include_peers=True):
         result = next((item for item in state.results if item['result_id'] == result_id), None)
         if result is None:
             raise LookupError('Confirmed result not found in this project.')
         if result['matrix_id'] != context['matrix_id']:
             raise ReportAuthoringConflict('The result refers to an older Matrix. Review its Group and Step again.')
+        if result['kind'] in {'cr', 'resistance_stages'} and (issue := resistance_issue(context, result['target'], result['data'])):
+            raise ReportAuthoringConflict(issue)
+        if result['kind'] in {'mechanical', 'mechanical_qualitative'}:
+            if result['target'] not in context['steps']:
+                raise ReportAuthoringConflict('The mechanical result no longer matches this Matrix step.')
+            if issue := force_issue(result['target'], result, retained=True):
+                raise ReportAuthoringConflict(issue)
         source = self._source(state, result['source_id'])
         latest = next(item for item in reversed(state.sources) if self._source_family(item) == self._source_family(source))
         if latest.source_id != source.source_id:
@@ -622,6 +638,9 @@ class ReportAuthoringService:
             raise ReportAuthoringConflict('This source is retained, but its applicability to this project is still pending.')
         from backend.domain.electrical_workbook_blocks import component_key
         component = component_key(result)
+        if (include_peers and verified_source_ids is None and force_direction(result)
+                and len(force_directions(result['target']['test_item'])) > 1):
+            result = self._force_with_applied_peers(state, context, result)
         if component.startswith('llcr:'):
             key = tuple(result['target'][k] for k in ('group_id', 'row_id', 'step_token'))
             required = {component_key(peer) for peer in state.results if peer['matrix_id'] == context['matrix_id']
@@ -633,6 +652,23 @@ class ReportAuthoringService:
             from backend.application.report_authoring.word_verdicts import editable_result
             return editable_result(state, result)
         return result
+
+    def _force_with_applied_peers(self, state, context, result):
+        """Only a still-valid adopted peer may contribute to a new overall Word verdict."""
+        applied = set(self.active_result_ids(state))
+        outcomes = {}
+        for peer in state.results:
+            direction = force_direction(peer)
+            if (not direction or peer['result_id'] not in applied or peer['target'] != result['target']
+                    or direction == force_direction(result)):
+                continue
+            try:
+                self._confirmed_result(state, context, peer['result_id'], include_peers=False)
+            except (ValueError, LookupError, OSError):
+                # The stale peer stays visible in coverage and cannot supply a verdict.
+                continue
+            outcomes[direction] = peer['outcome']
+        return {**result, 'profile': {**result.get('profile', {}), 'applied_force_outcomes': outcomes}}
 
     def photo_slots(self, project_id, output_id, expected_revision):
         state, _ = self._editable(project_id, expected_revision)

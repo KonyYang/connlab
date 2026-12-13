@@ -613,8 +613,12 @@ def test_sample_information_import_preserves_unreviewed_project_changes(lab):
     assert updated.json()['outputs'][-1]['evidence']['sample_information']['selected'] == [ids[0]]
 
 
-@pytest.mark.parametrize('role', ['original', 'layout_reference'])
-def test_conclusion_preview_reads_only_the_current_projects_word_results(lab, role):
+@pytest.mark.parametrize('role,observation,legacy', [
+    ('original', 'No detriment', False), ('layout_reference', 'No detriment', False),
+    ('original', 'No detriment', True), ('original', '≤_mΩ', False),
+    ('original', 'SN_1 measured [0.20 mΩ]', True), ('original', '', False),
+])
+def test_conclusion_preview_reads_only_the_current_projects_word_results(lab, role, observation, legacy):
     from tests.integration.test_report_authoring_api import BASE, docx_bytes, upload
 
     client = lab['client']
@@ -622,8 +626,10 @@ def test_conclusion_preview_reads_only_the_current_projects_word_results(lab, ro
     word = Document(BytesIO(docx_bytes('DL-2026-05-001' if role == 'original' else 'DL-2026-05-999')))
     word.add_paragraph('2. CONCLUSIONS')
     word.add_paragraph('Original interim conclusion.')
+    if legacy:
+        word.add_table(rows=1, cols=1).cell(0, 0).text = 'Initial draft - not released'
     word.add_paragraph('6. TEST RESULTS')
-    for step, (result, comment) in zip(steps, [('No detriment', 'Pass'), ('On-going', '/')], strict=True):
+    for step, (result, comment) in zip(steps, [(observation, 'Pass'), ('On-going', '/')], strict=True):
         word.add_paragraph(f"Group {step['group_label']} Test Results")
         table = word.add_table(rows=2, cols=4)
         for cell, header in zip(table.rows[0].cells, ('Step', 'Test', 'Result', 'Comment')):
@@ -648,7 +654,10 @@ def test_conclusion_preview_reads_only_the_current_projects_word_results(lab, ro
     assert preview.is_success, preview.text
     wording = preview.json()['text']
     if role == 'original':
-        assert f"met the requirements: Group {steps[0]['group_label']} / Step {steps[0]['step_token']}." in wording
+        if not observation or observation == '≤_mΩ' or (legacy and observation == 'No detriment'):
+            assert 'met the requirements' not in wording
+        else:
+            assert f"met the requirements: Group {steps[0]['group_label']} / Step {steps[0]['step_token']}." in wording
         assert f"On-going: Group {steps[1]['group_label']} / Step {steps[1]['step_token']}." in wording
     else:
         assert 'awaiting confirmed results' in wording and 'met the requirements' not in wording and 'On-going' not in wording
