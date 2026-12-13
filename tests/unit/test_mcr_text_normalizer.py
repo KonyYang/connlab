@@ -24,6 +24,9 @@ def test_explicit_llcr_pair_survives_normalization(follow):
     result = normalize_condition_requirement(test_item="Contact Resistance (Low Level)", condition=None,
                                              requirement=pair, source_text=pair)
     assert result.requirement == pair
+    single = normalize_condition_requirement(test_item="LLCR", condition=None,
+                                             requirement=follow, source_text=follow)
+    assert single.requirement == follow
 
 
 def test_mis_mating_does_not_adopt_nearby_mating_force_limits():

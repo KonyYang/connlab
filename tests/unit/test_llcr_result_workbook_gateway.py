@@ -228,11 +228,17 @@ def test_mixed_stages_calculate_change_from_initial_only_and_respect_explicit_la
     ("inconsistent-column", "measurement_columns_conflict"),
     ("mislabeled", "summary_quantity_unresolved"),
     ("initial-only", "requirement_not_interpretable"),
+    ("no-baseline", "initial_measurement_missing"),
+    ("megohm", "requirement_not_interpretable"),
 ])
 def test_conflicting_or_missing_step_basis_blocks_import(tmp_path, case, code):
     source = tmp_path / "conflict.xlsx"
     projection = _projection()
-    if case == "initial-only":
+    if case == "no-baseline":
+        projection = _projection(initial_requirement="ΔR ≤0.20mΩ")
+    elif case == "megohm":
+        projection = _projection(final_requirement="After ≤0.35 MΩ")
+    elif case == "initial-only":
         projection = _projection(final_requirement="Initial ≤0.20mΩ")
     if case == "delta-disabled":
         projection = replace(projection, delta_r_enabled=False)
@@ -255,6 +261,32 @@ def test_conflicting_or_missing_step_basis_blocks_import(tmp_path, case, code):
     inspection = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
     assert not inspection.entries
     assert any(d.code == code and d.severity == "blocked" for d in inspection.diagnostics)
+
+
+@pytest.mark.parametrize("cell,raw,code", [
+    ("A9", "unit:Ω", "measurement_columns_conflict"),
+    ("G9", "unit:MΩ", "measurement_columns_conflict"),
+    ("D10", 0.01, "negative_corrected_resistance"),
+    ("D12", 0.01, "negative_corrected_resistance"),
+    ("A9", "unit:mΩ", ""),
+])
+def test_confirmed_record_units_and_corrected_resistances_must_be_valid(tmp_path, cell, raw, code):
+    source = tmp_path / "readings.xlsx"
+    projection = _projection()
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=source, projection=projection)
+    book = load_workbook(source)
+    sheet = book["SIG"]
+    sheet["B2"], sheet["B3"], sheet["B4"] = 0.05, 0.05, 0.05
+    sheet["D10"], sheet["D11"], sheet["D12"], sheet["D13"] = 0.23, 0.23, 0.20, 0.20
+    sheet[cell] = raw
+    book.save(source)
+    book.close()
+    result = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
+    if code:
+        assert not result.entries
+        assert any(d.code == code and d.severity == "blocked" for d in result.diagnostics)
+    else:
+        assert result.entries[1].summary_max == Decimal("-0.03")
 
 
 def test_final_only_matrix_stage_retains_absolute_quantity_and_final_label(tmp_path) -> None:
@@ -387,6 +419,8 @@ def test_partial_readings_identify_every_missing_sample_and_preserve_later_value
     assert observations["D12"].measurement.raw_value == Decimal("1.21")
     assert observations["D12"].measurement.value is None
     last = observations["E13"]
+    assert last.raw_status == "invalid"
+    assert any(d.code == "negative_corrected_resistance" for d in inspection.diagnostics)
     assert (last.group_label, last.stage_label, last.step_token, last.stage) == (
         "1", "Final LLCR", "4", "delta",
     )

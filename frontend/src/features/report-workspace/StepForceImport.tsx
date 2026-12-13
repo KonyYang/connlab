@@ -60,13 +60,13 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
     const data = await post<Preview>("preview", { source_id, expected_revision: revision });
     if (owner.current !== projectId) return;
     setPreview(data); setSelections(Object.fromEntries(data.components.map(c => [c.key, {
-      step: c.candidates.length === 1 ? stepKey(c.candidates[0]) : "", limit: "", include: !c.missing.length }])));
+      step: c.candidates.length === 1 ? stepKey(c.candidates[0]) : "", limit: "", include: !!c.candidates.length && !c.missing.length }])));
   }
   async function confirm() {
     if (!preview) return;
     const rows = preview.components.filter(c => selections[c.key].include).map(c => {
       const selected = selections[c.key];
-      const step = state.context.steps.find(s => stepKey(s) === selected.step);
+      const step = c.candidates.find(s => stepKey(s) === selected.step);
       if (!step || !selected.limit.trim() || !basis.trim()) throw Error("Select a target step and enter the project limit and its source.");
       return { key:c.key, group_id:step.group_id, row_id:step.row_id, step_token:step.step_token,
         limit:selected.limit.trim(), basis:basis.trim(), precision, bounded };
@@ -105,21 +105,22 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
     {preview && <div><table><thead><tr><th>Include</th><th>Stage and raw extreme</th><th>Target step</th><th>Project limit</th></tr></thead>
       <tbody>{preview.components.map(c => <tr key={c.key}>
         <td><input type="checkbox" aria-label={`Include ${c.key}`} checked={selections[c.key]?.include || false}
-          disabled={!!c.missing.length} onChange={e => change(c.key, {include:e.target.checked})}/></td>
+          disabled={!c.candidates.length || !!c.missing.length} onChange={e => change(c.key, {include:e.target.checked})}/></td>
         <td>{c.stage} · {c.direction === "mating" ? "Maximum mating force" : "Minimum un-mating force"} {c.extreme} {c.unit}
           <details><summary>{c.sheet_name}!{c.source_cell} · {c.rows.length} samples</summary>
             {c.rows.map(row => <div key={row.cell}>{row.sample_id} · {row.cell} · {row.value} {c.unit}</div>)}
             {!!c.missing.length && <p>Cells requiring review {c.missing.join(", ")}</p>}</details></td>
-        <td><select aria-label={`${c.key} Target step`} value={selections[c.key]?.step || ""}
+        <td><select disabled={!c.candidates.length} aria-label={`${c.key} Target step`} value={selections[c.key]?.step || ""}
           onChange={e => change(c.key, {step:e.target.value})}><option value="">Select Group / Step</option>
-          {(c.candidates.length ? c.candidates : state.context.steps).map(s => <option key={stepKey(s)} value={stepKey(s)}>{label(s)}</option>)}</select></td>
-        <td><label>{c.direction === "mating" ? "≤" : "≥"} <input size={5} aria-label={`${c.key} limit`}
+          {c.candidates.map(s => <option key={stepKey(s)} value={stepKey(s)}>{label(s)}</option>)}</select>
+          {!c.candidates.length && <p>No matching force step. Check the group and direction.</p>}</td>
+        <td><label>{c.direction === "mating" ? "≤" : "≥"} <input size={5} disabled={!c.candidates.length} aria-label={`${c.key} limit`}
           value={selections[c.key]?.limit || ""} onChange={e => change(c.key, {limit:e.target.value})}/> {c.unit}</label></td>
       </tr>)}</tbody></table>
       <label>Project requirement source <input value={basis} onChange={e => setBasis(e.target.value)}/></label>
       <label>Report decimal places <input type="number" min={0} max={8} value={precision} onChange={e => setPrecision(Number(e.target.value))}/></label>
       <label><input type="checkbox" checked={bounded} onChange={e => setBounded(e.target.checked)}/>Show inclusive bounds (round upper bounds up and lower bounds down)</label>
-      <button type="button" onClick={() => void perform(confirm)}>Confirm selected measurements</button></div>}
+      <button type="button" disabled={!preview.components.some(c => selections[c.key]?.include)} onClick={() => void perform(confirm)}>Confirm selected measurements</button></div>}
     {force.length > 0 && <div>{force.map(r => {
       const id = r.result_id!; const data = r.data as typeof r.data & {display:string; source_cell:string};
       const diff = differences.find(d => d.result_id === id);

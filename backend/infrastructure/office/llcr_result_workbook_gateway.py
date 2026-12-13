@@ -19,7 +19,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from backend.application.confirmed_matrix_llcr_cr_record_projection import (
     LlcrCrRecordProjection,
 )
-from backend.domain.step_semantics import llcr_quantity, llcr_requirement
+from backend.domain.step_semantics import llcr_limit, llcr_quantity
 from backend.infrastructure.office.llcr_cr_record_workbook_layout import (
     has_llcr_reference,
     is_delta_label,
@@ -36,11 +36,6 @@ from backend.domain.result_dataset_models import (
 
 
 PARSER_PROFILE_VERSION = "connlab-llcr-macro-v3"
-_REQUIREMENT = re.compile(
-    r"(?P<comparator><=|≤|<)\s*(?P<limit>[+-]?\d+(?:\.\d+)?)\s*"
-    r"(?P<unit>m(?:ohm|Ω|Ω)|(?:u|µ|μ)(?:ohm|Ω|Ω)|(?:ohm|Ω|Ω))",
-    re.IGNORECASE,
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,7 +269,7 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
         if not _matches_measurement_columns(sheet, corrected_start, max_samples, delta_start):
             diagnostics.append(_diagnostic(
                 "measurement_columns_conflict",
-                f"Sheet {sheet_name} sample, corrected resistance or ΔR columns differ from the confirmed layout.",
+                f"Sheet {sheet_name} units, sample, corrected resistance or ΔR columns differ from the confirmed layout.",
             ))
             continue
         bulk = _bulk_average(sheet)
@@ -313,7 +308,7 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
                         )
                     )
                     break
-                requirement = _parse_requirement(
+                requirement = llcr_limit(
                     stage.requirement,
                     stage_index=stage_index,
                 )
@@ -379,11 +374,22 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
                         raw_status = "present"
                         if measurement.raw_value is None:
                             raw_status = "invalid" if _text(raw_cell.value) else "missing"
+                        elif bulk is not None and measurement.raw_value < bulk:
+                            raw_status = "invalid"
+                            reading_diagnostics.append(_diagnostic(
+                                "negative_corrected_resistance",
+                                f"Negative corrected resistance at {sheet_name}!{raw_cell.coordinate}. "
+                                "Check the raw reading, unit and bulk correction.",
+                                section.group_label, stage.source_step,
+                            ))
                         readings.append(LlcrStageReading(
                             section.group_label, stage.source_step,
                             "delta" if is_delta else "initial",
                             expected_stage_label, measurement, raw_status,
                         ))
+                        # Preserve suspect values only in the diagnostic preview.
+                        if raw_status == "invalid" and measurement.raw_value is not None:
+                            continue
                         if isinstance(measurement, LlcrMeasurement):
                             measurements.append(measurement)
                         elif raw_status != "present" or bulk is not None:
@@ -449,6 +455,10 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
 
 
 def _matches_measurement_columns(sheet, corrected_start, max_samples, delta_start):
+    raw_unit = _text(sheet["A9"].value).replace("Ω", "Ω")
+    calculated_unit = _text(sheet.cell(9, corrected_start - 3).value).replace("Ω", "Ω")
+    if raw_unit not in {"=A1", "unit:mΩ"} or calculated_unit != "unit:mΩ":
+        return False
     for offset in range(max_samples):
         heading = f"{offset + 1}#"
         if any(_text(sheet.cell(9, start + offset).value) != heading for start in (4, corrected_start)):
@@ -624,28 +634,6 @@ def _summary_fill_color(cell) -> str | None:
     if len(color) == 8:
         color = color[-6:]
     return color if re.fullmatch(r"[0-9A-F]{6}", color) else None
-
-
-def _parse_requirement(
-    value: str,
-    *,
-    stage_index: int,
-) -> tuple[str, Decimal, str] | None:
-    display = llcr_requirement(value, stage_index)
-    if display is None:
-        return None
-    match = _REQUIREMENT.search(display)
-    if match is None:
-        return None
-    source_comparator = match.group("comparator")
-    comparator = "<=" if source_comparator in {"<=", "≤"} else "<"
-    limit = Decimal(match.group("limit"))
-    unit = match.group("unit").lower().replace("Ω", "ω").replace("Ω", "ω")
-    if unit.startswith(("u", "µ", "μ")):
-        limit *= Decimal("0.001")
-    elif not unit.startswith("m"):
-        limit *= Decimal("1000")
-    return comparator, limit, display
 
 
 def _bulk_average(sheet) -> Decimal | None:

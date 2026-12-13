@@ -37,6 +37,13 @@ describe("step intent before Matrix confirmation", () => {
     expect(preview([row("LLCR", raw, "1,2")], group, {})[1].requirementValue).toBe(raw);
   });
 
+  it.each(["After ≤0.35mΩ or > 0.15 mΩ", "After ≤0.35mΩ (not ΔR)", "After ≤0.35 MΩ"])(
+    "keeps ambiguous or unsupported %s visible", follow => {
+      const raw = "Initial ≤0.20mΩ; " + follow;
+      const last = preview([row("LLCR", raw, "1,2")], group, {})[1];
+      expect(last).toMatchObject({ requirementValue: raw, descriptionValue: "Final LLCR" });
+    });
+
   it("keeps non-LLCR limits and ambiguous multi-channel limits verbatim", () => {
     const raw = "Initial ≤ 0.2 mΩ; After ≤ 0.35 mΩ; ΔR ≤ 0.15 mΩ";
     const steps = preview([row("LLCR", raw, "1,2"), row("IR", "Initial ≥ 10 MΩ; After ≥ 5 MΩ", "3")], group, {});

@@ -1,5 +1,6 @@
 """Reconcile retained/imported measurements with the active plan, never with a Word label."""
 import re
+from decimal import Decimal
 
 from backend.application.confirmed_matrix_test_record_preview_service import (
     is_llcr_test_item, project_confirmed_matrix,
@@ -47,16 +48,41 @@ def llcr_dataset_issue(matrix, dataset):
         if intent and intent['quantity'] and intent['quantity'] != quantity:
             return (f'Group {entry.group_label} Step {entry.matrix_step_token}: the stored LLCR quantity '
                     'conflicts with the Matrix. Reimport the workbook and confirm absolute R versus ΔR.')
-        if dataset.parser_profile_version in {'connlab-llcr-macro-v1', 'connlab-llcr-macro-v2'}:
-            # Older importers computed changes for all later stages, including
-            # absolute limits. Never promote their cached summary to fresh evidence.
-            for summary in dataset.payload.summary_rows:
-                if (entry.group_label.casefold() == summary.group_label.casefold()
-                        and _stage(entry.stage_label) == _stage(summary.stage_label)
-                        and bool(_DELTA.search(summary.stage_label)) != (entry.stage == 'delta')):
-                    return (f'Group {entry.group_label}: legacy LLCR Summary and result quantities differ. '
-                            'Review and reimport the workbook before updating Word.')
+        if entry.stage == 'initial' and entry.summary_min < 0:
+            return f'Group {entry.group_label}: negative absolute LLCR. Review the readings and bulk correction.'
+    if (dataset.parser_profile_version in {'connlab-llcr-macro-v1', 'connlab-llcr-macro-v2'}
+            and dataset.payload.summary_rows):
+        return _legacy_summary_issue(dataset.payload)
     return None
+
+
+def _legacy_summary_issue(payload):
+    # Old importers trusted cached statistics even when they described another
+    # quantity. Match by group and stage, then reconcile to raw-derived values.
+    remaining = list(payload.summary_rows)
+    for entry in payload.entries:
+        matches = [s for s in remaining if _group(s.group_label) == _group(entry.group_label)
+                   and _stage(s.stage_label) == _stage(entry.stage_label)]
+        if (len(matches) != 1 or bool(_DELTA.search(matches[0].stage_label)) != (entry.stage == 'delta')
+                or not _same_statistics(matches[0], entry)):
+            return (f'Group {entry.group_label} Step {entry.matrix_step_token}: legacy LLCR Summary '
+                    'does not match the result. Review and reimport the workbook before updating Word.')
+        remaining.remove(matches[0])
+    if remaining:
+        return 'The legacy LLCR Summary has unmatched rows. Reimport the workbook before updating Word.'
+    return None
+
+
+def _same_statistics(summary, entry):
+    for field in ('summary_min', 'summary_max', 'summary_average'):
+        expected = getattr(entry, field)
+        if abs(getattr(summary, field) - expected) > max(Decimal("1e-12"), abs(expected) * Decimal("1e-12")):
+            return False
+    return True
+
+
+def _group(label):
+    return re.sub(r'^group\s+', '', label.strip().casefold())
 
 
 _DELTA = re.compile(r'[Δ∆]\s*R|\bdelta\s*r\b', re.I)

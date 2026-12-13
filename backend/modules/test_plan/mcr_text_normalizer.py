@@ -205,11 +205,15 @@ def _normalize_requirement(requirement: str | None) -> str | None:
 
 
 def _normalize_resistance_requirement(source_text: str, current_requirement: str | None) -> str | None:
-    # A symbolic multi-stage instruction is already more precise than the
-    # prose extractor. A single regex match would discard later thresholds.
+    # Preserve explicit stage and quantity labels, including a single ΔR.
+    # The prose extractor below would keep only the first number.
     for candidate in (current_requirement, source_text):
-        if candidate and len(re.findall(r"(?:[≤<]=?)\s*\d", candidate)) > 1:
-            if candidate == current_requirement or re.match(r"^\s*initial\b", candidate, re.I):
+        if not candidate:
+            continue
+        if re.search(r"(?:[≤<]=?)\s*[+-]?[\d.]", candidate):
+            if candidate == current_requirement or re.match(
+                r"^\s*(?:initial\b|final\b|after\b|[Δ∆]|delta\s*r\b|r\b|[≤<])", candidate, re.I
+            ):
                 return _collapse_ws(candidate)
     text = _standardize_units(" ".join(part for part in (source_text, current_requirement) if part))
     initial_match = re.search(

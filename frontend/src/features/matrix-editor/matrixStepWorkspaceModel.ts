@@ -139,12 +139,9 @@ function llcrClause(raw: string, index: number): string | undefined {
 const deltaR = /[Δ∆]\s*r\b|\bdelta\s*r\b/i;
 
 function validClause(clause: string, index: number): string | undefined {
-  const limits = Array.from(clause.matchAll(/(?:<=|≤|<)\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)/g));
-  if (limits.length !== 1 || /\b(change|increase|decrease|difference|variation)\b/i.test(clause)) return;
-  const prefix = clause.slice(0, limits[0].index).replace(/^[ :,–-]+|[ :,–-]+$/g, "");
-  if ((index && /^initial\b/i.test(prefix)) || (!index && deltaR.test(clause))) return;
-  const metric = prefix.replace(/^(initial|after|final)\b/i, "").replace(/^[ :,–-]+|[ :,–-]+$/g, "");
-  if (metric && !/^(?:[Δ∆]\s*r|delta\s*r|r|llcr)$/i.test(metric) && !/^after\b/i.test(prefix)) return;
+  if (index && /^initial\b/i.test(clause)) return;
+  const match = clause.match(/^(?:(?:initial|final|after(?:\s+(?:test|testing|treatment|ageing|aging))?)\b[ :,–-]*)?(?:[Δ∆]\s*r|delta\s*r|r|llcr)?[ :,–-]*(?:<=|≤|<)\s*[+-]?(?:\d+(?:\.\d+)?|\.\d+)\s*(.*)$/i);
+  if (!match || !/^[muµμ]?(?:Ω|Ω|[oO][hH][mM][sS]?)$/.test(match[1])) return;
   return clause;
 }
 

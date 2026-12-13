@@ -77,6 +77,32 @@ def test_old_result_and_manual_mapping_cannot_replace_after_with_delta():
     assert "Reimport" in llcr_dataset_issue(matrix, old)
 
 
+def test_explicit_change_without_an_initial_still_rejects_absolute_results():
+    base = _snapshot()
+    matrix = replace(base, groups=base.groups[:1],
+                     rows=(replace(base.rows[1], requirement="ΔR ≤ 0.35mΩ"),),
+                     cells=(replace(base.cells[1], cell_value="4"),))
+    target = dict(group_id="cmg-1", row_id="cmr-2", step_token="4")
+    context = dict(llcr_intents=llcr_intents(matrix))
+    assert resistance_issue(context, target, dict(rows=[dict(quantity="absolute")]))
+    assert not resistance_issue(context, target, dict(rows=[dict(quantity="delta")]))
+    old = _llcr_dataset()
+    absolute = replace(old.payload.entries[0], confirmed_group_id="cmg-1", confirmed_row_id="cmr-2",
+                       matrix_step_token="4")
+    assert llcr_dataset_issue(matrix, replace(old, payload=LlcrDatasetPayload((absolute,), ())))
+
+
+@pytest.mark.parametrize("version", ["connlab-llcr-macro-v1", "connlab-llcr-macro-v2"])
+def test_legacy_cached_summary_must_match_the_report_readings(version):
+    old = replace(_llcr_dataset(), parser_profile_version=version)
+    entry = old.payload.entries[0]
+    stale = replace(old.payload.summary_rows[0], summary_max=entry.summary_max + 1)
+    assert "Summary" in llcr_dataset_issue(None, replace(old, payload=LlcrDatasetPayload((entry,), (stale,))))
+    matched = replace(stale, group_label="Group 1", summary_max=entry.summary_max, summary_min=entry.summary_min,
+                      summary_average=entry.summary_average)
+    assert not llcr_dataset_issue(None, replace(old, payload=LlcrDatasetPayload((entry,), (matched,))))
+
+
 def test_test_basis_review_never_chooses_an_attachment_as_authority():
     assert not specification_review("GS-12-1234 Rev. 2", "GS-12-1234", "2", [])
     assert "Matrix source" in specification_review("GS-12-1234 Rev. 1", "GS-12-1234", "Rev. 2", [])

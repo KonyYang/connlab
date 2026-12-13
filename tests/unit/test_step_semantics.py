@@ -19,9 +19,11 @@ def test_llcr_stage_and_quantity_are_independent(follow, quantity):
 
 
 @pytest.mark.parametrize("text,index", [
-    ("Initial ≤ 0.20mΩ", 1), ("ΔR ≤ 0.35mΩ", 0), ("", 1),
+    ("Initial ≤ 0.20mΩ", 1), ("", 1),
     ("Initial ≤ 0.20mΩ; After ≤ 0.35mΩ; ΔR ≤ 0.15mΩ", 1),
     ("Power ≤ 0.35mΩ; Signal ≤ 10mΩ", 1),
+    ("After ≤0.35mΩ or > 0.15 mΩ", 1), ("After ≤0.35mΩ (not ΔR)", 1),
+    ("After ≤0.35 MΩ", 1), ("After ≤0.35mΩ unless rejected", 1),
     ("After change ≤ 0.35mΩ", 1), ("After ≤ 0.35mΩ increase", 1),
 ])
 def test_missing_or_ambiguous_llcr_selection_requires_review(text, index):

@@ -1,11 +1,18 @@
 """Matrix resistance intent. A measurement's position never selects its physical quantity."""
 
 import re
+from decimal import Decimal
 from typing import Literal
 
 _DELTA = re.compile(r"(?:[Δ∆]\s*R\b|\bdelta\s*r\b)", re.I)
-_LIMIT = re.compile(r"(?:<=|≤|<)\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
-_PHASE = re.compile(r"^(initial|after|final)\b", re.I)
+# Case matters for SI prefixes. Only a complete, single comparison can be
+# automatically evaluated. Keep comments, mixed units and ranges for review.
+_LIMIT = re.compile(
+    r"(?i:(?:(?:initial|final|after(?:\s+(?:test|testing|treatment|ageing|aging))?)\b[ :,–-]*)?"
+    r"(?:[Δ∆]\s*r|delta\s*r|r|llcr)?[ :,–-]*)"
+    r"(?P<comparator><=|≤|<)\s*(?P<limit>[+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*"
+    r"(?P<prefix>[muµμ]?)(?:Ω|Ω|(?i:ohms?))"
+)
 _SEPARATOR = re.compile(r"[;；\n]+|,(?=\s*(?:after\b|final\b|(?:[Δ∆]|delta)?\s*r\b|[≤<]))"
                         r"|\s+(?=(?:after|final)\b)", re.I)
 
@@ -25,19 +32,19 @@ def llcr_requirement(requirement: str, stage_index: int) -> str | None:
         clause = clauses[0]
     else:
         return None
-    limits = list(_LIMIT.finditer(clause))
-    if len(limits) != 1 or re.search(r"\b(?:change|increase|decrease|difference|variation)\b", clause, re.I):
+    if stage_index and re.match(r"^initial\b", clause, re.I):
         return None
-    prefix = clause[:limits[0].start()].strip(" :,–-")
-    if stage_index and re.match(r"^initial\b", prefix, re.I):
+    return clause if _LIMIT.fullmatch(clause) else None
+
+
+def llcr_limit(requirement: str, stage_index: int) -> tuple[str, Decimal, str] | None:
+    clause = llcr_requirement(requirement, stage_index)
+    if clause is None or not (match := _LIMIT.fullmatch(clause)):
         return None
-    if not stage_index and _DELTA.search(clause):
-        return None
-    metric = _PHASE.sub("", prefix).strip(" :,–-")
-    if metric and not (_DELTA.fullmatch(metric) or re.fullmatch(r"R|LLCR", metric, re.I)
-                       or re.match(r"^after\b", prefix, re.I)):
-        return None
-    return clause
+    comparator = "<" if match["comparator"] == "<" else "<="
+    prefix = match["prefix"]
+    factor = Decimal("0.001") if prefix in {"u", "µ", "μ"} else Decimal(1 if prefix else 1000)
+    return comparator, Decimal(match["limit"]) * factor, clause
 
 
 def llcr_quantity(requirement: str, stage_index: int) -> Literal["absolute", "delta"] | None:
