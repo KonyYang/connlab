@@ -155,6 +155,22 @@ def add_reviewed_results(content: bytes, sections: list[dict], *, remove_placeho
         temporary.cleanup()
 
 
+def copy_instrument_sheet(excel, source_sheet, target) -> None:
+    """Append one evidence sheet in the caller's private DispatchEx instance."""
+    # Excel can silently omit instrument curves even for a whole-sheet copy.
+    expected = source_sheet.Shapes.Count
+    previous = excel.CopyObjectsWithCells
+    try:
+        if expected and not previous:
+            excel.CopyObjectsWithCells = True
+        source_sheet.Copy(After=target.Worksheets(target.Worksheets.Count))
+    finally:
+        if expected and not previous:
+            excel.CopyObjectsWithCells = previous
+    if expected and target.Worksheets(target.Worksheets.Count).Shapes.Count < expected:
+        raise ValueError(f"Excel omitted drawings from {source_sheet.Name}. Review the source and retry.")
+
+
 def copy_instrument_workbooks(files: list[tuple[str, bytes]]) -> bytes:
     if not files or len(files) > 20:
         raise ValueError('Select between 1 and 20 instrument workbooks.')
@@ -185,7 +201,7 @@ def copy_instrument_workbooks(files: list[tuple[str, bytes]]) -> bytes:
                 source = excel.Workbooks.Open(Filename=str(path), UpdateLinks=0, ReadOnly=True, AddToMru=False)
                 try:
                     for sheet_index in range(1, source.Worksheets.Count + 1):
-                        source.Worksheets(sheet_index).Copy(After=target.Worksheets(target.Worksheets.Count))
+                        copy_instrument_sheet(excel, source.Worksheets(sheet_index), target)
                 finally:
                     source.Close(SaveChanges=False)
                     source = None
