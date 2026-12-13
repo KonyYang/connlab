@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { requestBlobResponse, requestJson } from '../../api/client';
 import { getChapterPatterns, saveWordChapter } from '../../api/reportChapters';
@@ -279,4 +279,27 @@ it('adds and removes receipt dates, preserving the actual finding and review not
   await waitFor(()=>expect(changed).toHaveBeenCalled());
   expect(vi.mocked(saveWordChapter).mock.calls[0][4]).toEqual([{id:'date',
     text:'Samples were received on Sep 25, 2026. Retain the supplier note.'}]);
+});
+it('keeps one receipt control next to Samples, preserving multiple dates with a table edit',async()=>{
+  const table=chapter.blocks[1];
+  if(table.kind!=='table') throw new Error('Missing sample table');
+  show({...chapter,blocks:[paragraph('date','Samples were received on Sep 23, 2026. Retain this note.'),
+    {...table,sample_grid:{row_ids:['r1'],columns:[
+      {id:'d',label:'Description',role:'description',width:null,hidden:false},
+      {id:'p',label:'Part #',role:'part',width:null,hidden:false},
+    ]}}]});
+  const bar=within(await screen.findByRole('group',{name:'Sample controls'}));
+  expect(bar.getByRole('heading',{name:'Samples'})).toBeTruthy();
+  expect(bar.getByLabelText('Date received')).toHaveProperty('value','2026-09-23');
+  expect(screen.getAllByRole('group',{name:'Receipt dates'})).toHaveLength(1);
+  fireEvent.click(bar.getByRole('button',{name:'Add date'}));
+  edit('Date received 2','2026-09-25');
+  fireEvent.click(bar.getByRole('button',{name:'Add row'}));
+  edit('Part #, sample 2','A2');
+  save();
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(vi.mocked(saveWordChapter).mock.calls[0][4]).toEqual([
+    {id:'date',text:'Samples were received on Sep 23, 2026 and Sep 25, 2026. Retain this note.'},
+    expect.objectContaining({id:'parts',rows:[['Description','Part #'],['Connector','A1'],['','A2']]}),
+  ]);
 });

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 export type UiIconName =
+  | "undo" | "eye-off" | "column-width" | "insert"
   | "image" | "calendar" | "grip" | "more" | "layout" | "close" | "plus"
   | "arrow-up" | "arrow-down" | "arrow-right"
   | "archive"
@@ -49,6 +50,10 @@ type UiIconProps = {
 };
 
 const PATHS: Record<UiIconName, ReactElement> = {
+  undo: <path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2" />,
+  "eye-off": <path d="M3 3l18 18M9 5.5A12 12 0 0 1 22 12a16 16 0 0 1-3 4M6 6.5A14 14 0 0 0 2 12c4 7 10 8.5 15 5.5M10 10a3 3 0 0 0 4 4" />,
+  "column-width": <path d="M3 5v14M21 5v14M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3" />,
+  insert: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 9v6M9 12h6"/></>,
   image: <><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.7" /><path d="m4 19 6-6 2 2 4-5 5 6"/></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18" /></>,
   grip: <path strokeWidth="3" d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" />,

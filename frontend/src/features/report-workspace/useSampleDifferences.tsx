@@ -29,8 +29,8 @@ export function useSampleDifferences(projectId:string,outputId:string,revision:n
   const label = count ? count + (count === 1 ? ' difference' : ' differences') :
     result === null ? 'Retry comparison' : 'Check sample details';
   const show = enabled && (count || result === null || result?.warnings?.length);
-  const toolbar = show ? <ActionButton icon="refresh" variant="quiet" size="compact" disabled={disabled}
+  const toolbar = show ? <ActionButton icon="refresh" className="sg-difference-link" aria-label={label} variant="quiet" size="compact" disabled={disabled}
     title={disabled ? 'Save or discard edits before comparing with Basic Information' : 'Compare with Basic Information'}
-    onClick={compare}>{label}</ActionButton> : null;
+    onClick={compare}>{count ? <>{count}<span>{count===1?'difference':'differences'}</span></> : label}</ActionButton> : null;
   return {toolbar,differences};
 }
