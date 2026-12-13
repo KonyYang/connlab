@@ -180,17 +180,27 @@ def measurement_facts(state, context, rows):
 
 _QUANTITY = re.compile(r'(?<![\d.])([<≤≥>=]?\s*[+-]?\d+(?:\.\d+)?\s*(?:°\s*C|A|m/s))\b', re.I)
 _AIR = re.compile(r'(?i)\b(?:air[ -]?(?:flow|speed|velocity)|wind speed|still air|m/s)\b')
+_RISE = re.compile(r'(?i)\b(?:temp(?:erature)?[ -]?rise|(?:max(?:imum)?|measured) rise)\b')
 
 
-def check_measured_sentence(text, state, context, rows, details):
+def check_measured_sentence(text, state, context, rows, details, *, product=''):
     """Match observations again on review, including a manually changed short form."""
     extra = {details['result_id']: details} if details.get('kind') == 'measurement' else {}
     targets = [r for r in rows if re.search(r'\b(?:temperature|t)[ -]?rise\b', r.get('test_item',''), re.I)]
+    if product:
+        # A rating in the current product name (e.g. PWR 200A) is not
+        # an additional measured current. Do not remove arbitrary numbers.
+        text = re.sub(r'(?<!\w)' + re.escape(product) + r'(?!\w)', 'product', text, count=1, flags=re.I)
+    numeric_rise = _RISE.search(text) and re.search(
+        r'(?i)\d\s*(?:°\s*[CF]|K|deg(?:ree)?s?\b)|\b(?:rise|was|of|at|is)\s*[<≥≤>]?\s*[+-]?\d', text)
+    air = _AIR.search(text)
     if not targets and not extra:
+        if numeric_rise or (air and re.search(r'\d|still air', text, re.I)):
+            raise ValueError('Select the applied temperature rise result for these measurements and conditions.')
+        return False
+    if not extra and not (air or numeric_rise or re.search(r'°\s*C\b', text, re.I)):
         return False
     claims = list(_QUANTITY.finditer(text))
-    if not extra and not claims and not _AIR.search(text):
-        return False
     values, issues = measurement_facts(state, dict(context, wording_conditions=extra), rows)
     if not values or issues:
         raise ValueError(' '.join(issues) or 'Verify the selected temperature result.')

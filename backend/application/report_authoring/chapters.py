@@ -349,8 +349,10 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         checked = evidence_details(service, state, rows, input_review.get('details'))
         body = ' '.join(value for kind, value in _word_contents(chapter, edits) if kind == 'paragraph')
         from .wording_evidence import matrix_rules
-        rules = matrix_rules(service.read_information(state.project_id, context)) if service.read_information else {}
-        measured = check_review(body, coverage, rows, checked, state, context, rules=rules)
+        info = service.read_information(state.project_id, context) if service.read_information else None
+        measured = check_review(body, coverage, rows, checked, state, context,
+                                rules=matrix_rules(info) if info else {},
+                                product=info.report.product_name if info else '')
         if checked.get('source_id') and checked['source_id'] not in source_ids:
             raise ValueError('Include the current supporting source in this review.')
         if missing and not measured and (not source_ids or not note):

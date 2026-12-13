@@ -18,7 +18,7 @@ def selected_rows(coverage, scope):
     return rows
 
 
-def check_review(text, coverage, rows, details, state, context, *, rules=None):
+def check_review(text, coverage, rows, details, state, context, *, rules=None, product=''):
     """Keep human citations available, but do not attest a known contradiction."""
     if not text.strip() or re.search(r'(?i)^\s*DRAFT\b|\[To be confirmed\]', text):
         raise ValueError('Complete the conclusion before confirming its evidence.')
@@ -32,7 +32,7 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None):
         raise ValueError(reason)
     if qualified and all_claim and (len(rows) < len(coverage['rows']) or 'not_applicable' in outcomes):
         raise ValueError('Limit the conclusion to the tested items in the selected scope.')
-    if 'fail' in outcomes and re.search(r'(?i)\bno failures?\b', text):
+    if 'fail' in outcomes and re.search(r'(?i)\bno (?:failures?|deviations?)\b', text):
         raise ValueError('Address the failed steps before confirming this conclusion.')
     if 'fail' in outcomes and qualified and (all_claim or not re.search(
             r'(?i)\b(?:fail\w*|except\w*|not|deviation\w*)\b', text)):
@@ -42,11 +42,8 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None):
     if qualified and not scoped_pending and any(
             row.get('applied_result_ids') and _outcome(row) == 'pending' for row in rows):
         raise ValueError('Do not assert a pass for unresolved measurements.')
-    if details.get('kind') == 'measurement' or re.search(
-            r'(?i)\b(?:temp(?:erature)?[ -]?rise|maximum rise|air[ -]?flow|wind speed|still air)\b|°\s*C\b', text):
-        from .wording_measurements import check_measured_sentence
-        return check_measured_sentence(text, state, context, rows, details)
-    return False
+    from .wording_measurements import check_measured_sentence
+    return check_measured_sentence(text, state, context, rows, details, product=product)
 
 
 def evidence_details(service, state, rows, details):

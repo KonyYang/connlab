@@ -138,6 +138,19 @@ def test_misassigned_results_cannot_supply_a_pass_even_after_assembly(lab):
     assert denied.status_code == 422 and 'does not match' in denied.text
 
 
+def test_no_temperature_claim_can_be_reviewed_against_resistance_steps(lab):
+    client = lab['client']
+    state = qualification(lab)
+    scope = chapters(client, state)[2]['wording']['scope']
+    for sentence in ('The maximum temperature rise was 99.99 °C at 480.0 A, with an ambient temperature of 60.00 °C.',
+                     'The maximum rise was 23 K.', 'The airflow was below 2 m/s.'):
+        denied = replace_body(client, state, 2, sentence, review=dict(scope=scope, source_ids=[], note=''))
+        assert denied.status_code == 422 and 'temperature' in denied.text
+    saved = ok(replace_body(client, state, 2, 'Contact resistance was evaluated at 25 °C.',
+                            review=dict(scope=scope, source_ids=[], note='')))
+    assert chapters(client, saved)[2]['review']['status'] == 'current'
+
+
 def test_failed_step_is_visible_and_cannot_be_attested_as_pass(lab):
     client = lab['client']
     state = qualification(lab, outcome='fail')

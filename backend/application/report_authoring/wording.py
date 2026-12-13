@@ -99,11 +99,23 @@ _CLAUSE = re.compile(r'\b(?:section|clause)\s*(\d+(?:\.\d+)*[a-z]?)\b', re.I)
 _STANDARD = re.compile(r'\b(?:IEC|EIA|ISO|EN|SAE)\s*[\d.-]+(?:\s*[-:]\s*\d+)?\b', re.I)
 POSITIVE_CLAIM = re.compile(
     r'\b(?:pass(?:ed|es)?|met|meets|successfully|compl(?:y|ies|iant|ied)|conform(?:s|ed)?|'
+    r'in (?:full |complete |strict )?(?:compliance|conformance|conformity)|no deviations?|'
     r'qualified|approved|satisf(?:ies|ied|actory)|acceptable|within (?:the )?limits?|no failures?)\b', re.I)
 _VERDICT = re.compile(
     r'\b(?:fail(?:ed|s|ures?)?|meet(?:ing)?|above the limit|below the limit|not applicable|'
     r'completed|on[\s-]?going|in progress|exceed(?:ed|s)?)\b', re.I)
 _FACT = re.compile(r'(?<![A-Za-z])(?:GS[-\s]|DL-)|\d|°|≤|≥|\[.+?\]|\b(?:TBD|DRAFT|N/A|to be confirmed)\b', re.I)
+
+
+# The result is supplied by the selected evidence. In exceptional and numerical
+# conclusions an open-ended fixed sentence must never supply a second verdict.
+_NEUTRAL = set("""a an the of as on for and or to from with by at in under after following before
+    are is has have been was were be this these that those its their section group step sample samples
+    tested test tests testing items retest retested retesting interim selected results result observed
+    measured recorded specified measurement measurements shown given presented summarized reported
+    below listed described see report details based evidence available scope date up through
+    current ambient temperature rise maximum limit airflow air flow less than highest value values
+    summary condition conditions change changes revised according readings data during applied""".split())
 
 
 def validate_template(chapter, text, scenario):
@@ -126,6 +138,10 @@ def validate_template(chapter, text, scenario):
     if (re.search(r'\b[A-Za-z]*[a-z][A-Z]\w*|\b(?:lot|batch|serial|part\s*(?:number|no\.?))\s+[\w-]+', fixed)
             or re.search(r'\b(?:[A-Z][a-z]+\s+)+(?:Connector|Housing|Cable|Assembly|Series)\b', fixed)):
         problems.append('Remove the product, lot or part identifier, or use a project variable.')
+    if chapter == 2 and scenario in {'exception', 'interim', 'retest', 'measured', 'measured_airflow', 'post_treatment'}:
+        words = set(re.findall(r'[^\W\d_]+', fixed.casefold()))
+        if words - _NEUTRAL:
+            problems.append('Keep only neutral wording. Use the current evidence for outcomes and exceptions.')
     if chapter == 1 and scenario != 'custom' and 'product' not in tokens:
         problems.append('Use the current product variable for this project.')
     if chapter == 1 and scenario in {'qualification','test','section','section_standard'} and _CUSTOM.search(fixed):

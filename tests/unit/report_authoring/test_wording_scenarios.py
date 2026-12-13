@@ -98,6 +98,25 @@ def test_manual_conformance_claim_conflicts_with_a_failed_step(sentence):
         check_review(sentence, dict(rows=rows), rows, {}, SimpleNamespace(results=[]), {})
 
 
+def test_temperature_step_citation_is_not_an_observed_number(measured):
+    from backend.application.report_authoring.wording_scope import check_review
+    state, context, rows = measured
+    rows[0].update(status='needs_review', group_label='A')
+    citation = 'Temperature rise is under review. See Section 6, Group A, Step 10.'
+    assert not check_review(citation, dict(rows=rows), rows, {}, state, context)
+
+
+def test_product_rating_is_not_an_extra_temperature_condition(measured):
+    from backend.application.report_authoring.wording_scope import check_review
+    state, context, rows = measured
+    rows[0].update(status='needs_review', group_label='A')
+    sentence = ('The maximum temperature rise of the PWR 200A was 21.02 °C at 480.0 A, '
+                'with an ambient temperature of 60.00 °C.')
+    assert check_review(sentence, dict(rows=rows), rows, {}, state, context, product='PWR 200A')
+    with pytest.raises(ValueError):
+        check_review(sentence.replace('480.0 A', '200A'), dict(rows=rows), rows, {}, state, context, product='PWR 200A')
+
+
 def test_scoped_basis_and_customer_requirements():
     purpose = purpose_facts(report(applicable_specification='GS-12-5000 (Rev. B) Section 2.3 IEC 60512'))
     assert choose(purpose, seed_templates(1))['selected_id']=='seed-p04'
@@ -191,6 +210,10 @@ def test_verified_airflow_and_upper_bound_keep_operators(measured):
     'All tests are compliant. {{statement}}',
     'No failures were detected. {{statement}}',
     'All tests were satisfactory. {{statement}}',
+    'The {{product}} is in full compliance with all requirements. {{statement}}',
+    'The {{product}} is in conformity with the standard. {{statement}}',
+    'The {{product}} is in conformance. {{statement}}',
+    'No deviations were found. {{statement}}',
 ])
 def test_reject_unverified_claims_and_customer_names_in_exception_templates(sentence):
     assert validate_template(2,sentence,'exception')
