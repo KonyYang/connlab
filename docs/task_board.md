@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,137 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-13T16:41:08.576584Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-13T23:36:05.383641Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
-          "subject": "6bc0428e4f91a6c75042d2909db98c0d9eda3988",
-          "summary": "Purpose and Conclusions now support structured Word editing, reusable versioned wording, incremental folder review and evidence-bound first drafts.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/main.py",
-            "backend/api/routes_report_chapters.py",
-            "backend/api/routes_report_purpose.py",
-            "backend/api/routes_report_wording.py",
-            "backend/application/report_authoring/assembly.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/conclusion_draft.py",
-            "backend/application/report_authoring/live.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/purpose_wording.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/wording.py",
-            "backend/application/report_authoring/wording_evidence.py",
-            "backend/application/report_authoring/wording_measurements.py",
-            "backend/application/report_authoring/wording_scope.py",
-            "backend/application/report_authoring/wording_workflow.py",
-            "backend/application/test_report_draft_service.py",
-            "backend/infrastructure/files/report_chapter_patterns.py",
-            "backend/infrastructure/files/report_wording.py",
-            "backend/infrastructure/files/report_wording_import.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/historical_layout.py",
-            "backend/infrastructure/office/report_authoring/narrative.py",
-            "backend/infrastructure/office/report_authoring/project_word.py",
-            "backend/infrastructure/office/report_authoring/project_word_fields.py",
-            "backend/infrastructure/office/report_authoring/wording_history.py",
-            "backend/infrastructure/office/report_purpose.py",
-            "backend/infrastructure/office/test_report_document_gateway.py",
-            "backend/infrastructure/storage/report_purpose_repository.py",
-            "docs/PROJECT_CONTEXT.md",
-            "docs/operational/report_chapter_wording.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/api/reportPurpose.ts",
-            "frontend/src/api/reportWording.ts",
-            "frontend/src/api/reportWordingLibrary.ts",
-            "frontend/src/features/report-workspace/ChapterPatterns.tsx",
-            "frontend/src/features/report-workspace/ConclusionEvidence.tsx",
-            "frontend/src/features/report-workspace/GenerationPurposeChoice.tsx",
-            "frontend/src/features/report-workspace/ProjectPurposeDraft.test.tsx",
-            "frontend/src/features/report-workspace/ProjectPurposeDraft.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportPreviewSections.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/SaveWording.tsx",
-            "frontend/src/features/report-workspace/UseWording.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx",
-            "frontend/src/features/report-workspace/WordingFields.tsx",
-            "frontend/src/features/report-workspace/WordingImport.tsx",
-            "frontend/src/features/report-workspace/WordingManager.test.tsx",
-            "frontend/src/features/report-workspace/WordingManager.tsx",
-            "frontend/src/features/report-workspace/WordingPreview.tsx",
-            "frontend/src/features/report-workspace/WordingText.tsx",
-            "frontend/src/features/report-workspace/pendingChapter.ts",
-            "frontend/src/features/report-workspace/wordingBody.ts",
-            "frontend/src/features/report-workspace/wordingChapter.css",
-            "frontend/src/features/report-workspace/wordingManager.css",
-            "tests/integration/test_internal_report_generation_api.py",
-            "tests/integration/test_project_report_purpose.py",
-            "tests/integration/test_qualification_wording.py",
-            "tests/integration/test_report_chapter_edit.py",
-            "tests/integration/test_report_delivery_api.py",
-            "tests/integration/test_report_wording_library.py",
-            "tests/unit/report_authoring/test_historical_conclusion_safety.py",
-            "tests/unit/report_authoring/test_word_chapters.py",
-            "tests/unit/report_authoring/test_word_narrative.py",
-            "tests/unit/report_authoring/test_wording.py",
-            "tests/unit/report_authoring/test_wording_library.py",
-            "tests/unit/report_authoring/test_wording_measurements.py",
-            "tests/unit/report_authoring/test_wording_scenarios.py"
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Approved Wording-Review-02 and refinements mapped to P0-P5, preserving authority and human decisions."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-checked Word, library, project facts, preparation, evidence review and UI. Targeted red/green tests, Edge and native Word with isolated samples."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent review passed on 6bc0428e after evidence, temperature and legacy archival fixes. Confirmed archive and protected objects."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent QA on 6bc0428e verified 455 affected tests. Combined 3621 passed, 5 skipped, 0 remaining failures. See QA-6bc0428e/summary.json. Word teardown diagnostics reproduced on pre-integration master, no process left."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Independent preflight verified clean master 571ef382, board-only since 21d5d982, and clean reviewed subject 6bc0428e. All 75 paths match scope and handoff. Reconciled QA XML by case including 83 resolved failures and 5 added cases, unchanged frontend, Word conversion and thermal hashes. Local integration delegated to primary finish."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "6bc0428e4f91a6c75042d2909db98c0d9eda3988",
-            "primary_before": "571ef38290391674f7631f103be26eb96be7c825",
-            "integrated_head": "83f0dd1f7b344a94b69ecd5d2d0d3efd4e202c7c",
-            "recovered": false
-          },
-          "validation": [
-            {
-              "name": "Final affected QA on 6bc0428e: 455 passed incl. all previously failing cases. Combined Python 1966 passed; 4 skipped separately.",
-              "status": "passed"
-            },
-            {
-              "name": "Frontend 1655 passed with 1 optional profile skipped, tsc and Vite built",
-              "status": "passed"
-            },
-            {
-              "name": "Isolated Edge, installed Word conversion, 55 historical copies and 110 chapters, 55 rescan hits with no duplicates, two-group temperature evidence",
-              "status": "passed"
-            }
-          ]
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User requested same-task real-project acceptance and corrections. Edge reproduced stale conclusion evidence on Undo and a 409 preview after setting a template preference.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
