@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 
 export type UiIconName =
   | "archive"
+  | "arrow-left"
   | "bell"
   | "chevron-down"
   | "clock"
@@ -44,6 +45,7 @@ type UiIconProps = {
 };
 
 const PATHS: Record<UiIconName, ReactElement> = {
+  "arrow-left": <path d="M20 12H4m7-7-7 7 7 7" />,
   archive: (
     <>
       <path d="M4 8h16v12H4z" />

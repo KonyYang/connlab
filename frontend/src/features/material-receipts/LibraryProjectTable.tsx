@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useRef } from "react";
 import type { ReferenceProject } from "../../api/referenceLibrary";
 import "./library-project-table.css";
@@ -40,10 +41,10 @@ export function LibraryProjectTable({ projects, selectedKey, onSelect, onResume,
             <td>{title}
               {row.operation_id && row.intake_status !== "completed" && <div className="library-receipt-recovery">
                 <span>Receipt incomplete</span>
-                <button type="button" disabled={receiving} onClick={event => {
+                <ActionButton size="compact" disabled={receiving} onClick={event => {
                   event.stopPropagation();
                   onResume(row.operation_id!);
-                }}>Continue receipt</button>
+                }}>Continue receipt</ActionButton>
               </div>}
             </td>
           </tr>;
@@ -53,9 +54,9 @@ export function LibraryProjectTable({ projects, selectedKey, onSelect, onResume,
     {pageCount > 0 && <footer className="library-project-pager">
       <span>Showing {start + 1}-{start + rows.length} of {projects.length}</span>
       <nav aria-label="Project materials pages">
-        <button type="button" disabled={page === 0} onClick={() => onSelect(projects[start - pageSize].key)}>Prev</button>
+        <ActionButton size="compact" disabled={page === 0} onClick={() => onSelect(projects[start - pageSize].key)}>Prev</ActionButton>
         <span>Page {page + 1} / {pageCount}</span>
-        <button type="button" disabled={page + 1 >= pageCount} onClick={() => onSelect(projects[start + pageSize].key)}>Next</button>
+        <ActionButton size="compact" disabled={page + 1 >= pageCount} onClick={() => onSelect(projects[start + pageSize].key)}>Next</ActionButton>
       </nav>
     </footer>}
   </>;

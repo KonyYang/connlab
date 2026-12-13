@@ -10,6 +10,11 @@ colors:
   border: "#d8e0ea"
   primary: "#1f66d1"
   primary-strong: "#164aa3"
+  action: "#2b56ca"
+  action-hover: "#2147ac"
+  action-paper: "#ffffff"
+  action-muted: "#526071"
+  action-border: "#bcc9dc"
   ready: "#0f8ea8"
   success: "#2f8f68"
   warning: "#9a641c"
@@ -37,11 +42,12 @@ typography:
   label:
     fontFamily: "Aptos, Segoe UI, Microsoft YaHei, system-ui, sans-serif"
     fontSize: "12px"
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.2
-    letterSpacing: "0.08em"
+    letterSpacing: "normal"
 rounded:
   sm: "6px"
+  control: "8px"
   md: "10px"
   lg: "16px"
 spacing:
@@ -53,15 +59,17 @@ spacing:
   xxl: "32px"
 components:
   button-primary:
-    backgroundColor: "{colors.primary-strong}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.md}"
-    padding: "10px 16px"
+    backgroundColor: "{colors.action}"
+    textColor: "{colors.action-paper}"
+    rounded: "{rounded.control}"
+    padding: "0 14px"
+    minHeight: "36px"
   button-secondary:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.action-paper}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.md}"
-    padding: "10px 16px"
+    rounded: "{rounded.control}"
+    padding: "0 14px"
+    minHeight: "36px"
   status-warning:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.warning}"
@@ -93,8 +101,9 @@ The palette is a restrained cool workbench system: pale blue-gray canvas, cold-w
 
 ### Primary
 
-- **Workbench Blue**: Used for current navigation, selected workflow step, and primary actions. It must stay focused on action and selection.
-- **Deep Workbench Blue**: Used for primary button depth and high-confidence actions.
+- Use action blue `#2B56CA` for the main step, with white text and `#2147AC` on hover.
+- Keep shell navigation and unmigrated actions on their existing Workbench Blue palette.
+- Use `#EDF3FF` for selected rows. Retain a visible identifier and programmatic selection.
 
 ### Secondary
 
@@ -118,13 +127,15 @@ The palette is a restrained cool workbench system: pale blue-gray canvas, cold-w
 
 **The State Owns Color Rule.** Color is reserved for current selection, next action, and semantic state. Decorative color blocks are prohibited.
 
-**The No Pure Neutral Rule.** Do not use pure black or pure white. Every neutral is slightly blue-tinted to match the cool workbench atmosphere.
+Use white for controls and dense data on the cool canvas. Use `#172033` for content,
+`#526071` for secondary text, `#DCE3ED` for dividers and `#BCC9DC` for field borders.
+Keep warning text on `#FFF6DF` in `#8A540D` and risk text on `#FFF0EE` in `#AD3834`.
 
 ## 3. Typography
 
 **Display Font:** Aptos, Segoe UI, Microsoft YaHei, system-ui, sans-serif  
 **Body Font:** Aptos, Segoe UI, Microsoft YaHei, system-ui, sans-serif  
-**Label/Mono Font:** Cascadia Code or Consolas for IDs only
+Use tabular numerals for project IDs, counts and dates. Keep the same local sans stack.
 
 **Character:** One pragmatic sans stack keeps the product familiar on Windows. It should support Chinese labels cleanly and keep dense data readable.
 
@@ -132,8 +143,9 @@ The palette is a restrained cool workbench system: pale blue-gray canvas, cold-w
 
 - **Headline** (700, 24px, 1.2): Page titles and major workbench headings.
 - **Title** (700, 18px, 1.25): Panel titles, step titles, and section headers.
-- **Body** (400, 14px, 1.55): Forms, table cells, descriptions, and issue text.
-- **Label** (700, 12px, 1.2): Field labels, table headers, metadata, and badges.
+- Use 14px / 400 for form text and descriptions, 13px / 400 for dense data.
+- Use 12px / 600 for table headers and labels and 600 for identifiers and actions.
+- Keep the compact shell title. Reserve the headline size for standalone pages.
 
 ### Named Rules
 
@@ -154,13 +166,33 @@ ConnLab uses tonal layering and borders first. Shadows may appear only for app s
 
 ## 5. Components
 
-### Buttons
+### Controls for Projects and Library
 
-- **Shape:** Gently rectangular, not pill-like (10px radius).
-- **Primary:** Deep Workbench Blue background with Cold White Surface text, used for the next action only.
-- **Hover / Focus:** Slight tonal shift and visible focus ring. No animated layout movement.
-- **Secondary:** Cold White Surface background, Blue Gray Divider border, Workbench Ink text.
-- **Disabled:** Muted surface with muted text. Disabled buttons must explain why nearby.
+The [shared controls](frontend/src/components/common/Actions.tsx) implement this scale in
+[actions.css](frontend/src/components/common/actions.css). Match `extensions.controls` in
+[DESIGN.json](DESIGN.json) when changing the scale. Dimensions are CSS pixels.
+
+| Action size | Minimum height | Text / weight | Leading icon | Icon gap | Radius | Side padding |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Compact row or pager | 32 | 13 / 600 | 16 | 6 | 6 | 10 |
+| Standard toolbar or form | 36 | 14 / 600 | 18 | 7 | 8 | 14 |
+| Large standalone step | 40 | 14 / 600 | 18 | 8 | 8 | 16 |
+
+- Give each independent group at most one filled primary button. Pair a leading
+  [UiIcon](frontend/src/components/common/UiIcon.tsx) with a verb and object. Reuse
+  the 24-unit grid, 1.8 stroke and current text color. Keep the label visible.
+- Projects uses the book icon for **Open library**. The plus icon and **Receive materials**
+  belong inside Library. Use **Back** with the left arrow and **Refresh** with circular arrows.
+  Keep Search secondary beside the magnifier field. Repeated pager commands can use text alone.
+- Use a bordered white secondary control, quiet actions for repeated tasks, and a neutral
+  trash icon with red hover and keyboard focus. Keep the existing confirmation and recovery path.
+- Use an 8px gap within bars and 12px between related fields or regions. Align outer edges
+  in one line where space allows. Wrap groups before truncating commands. Let full paths wrap.
+- Focus uses a 2px action-blue outline with a 2px offset. Show selection, disabled and pending
+  states without moving controls on hover. Explain blocked actions near the affected content.
+  Keep errors actionable, remove duplicate warnings and keep routine success quiet.
+- For dense tables, keep header height near 40px. Preserve specialized Matrix cells, native
+  sorting controls, file tree disclosure and page-specific keyboard interaction.
 
 ### Chips
 
@@ -177,8 +209,8 @@ ConnLab uses tonal layering and borders first. Shadows may appear only for app s
 
 ### Inputs / Fields
 
-- **Style:** Cold White Surface background, Blue Gray Divider border, 10px radius.
-- **Focus:** Primary accent focus ring and border shift.
+- Match toolbar fields and selects to the 36px standard button with 8px corners and 14px text.
+  Keep visible focus on the outer search field. Provide a persistent accessible name.
 - **Error / Disabled:** Error text paired with border color and helper message.
 
 ### Navigation
@@ -202,15 +234,15 @@ ConnLab uses tonal layering and borders first. Shadows may appear only for app s
 - **Do** use tables or dense rows for project lists.
 - **Do** show precheck issues as business-readable cards.
 - **Do** pair every semantic color with text, not color alone.
-- **Do** keep all file and folder actions behind preview or confirmation.
+- Preserve existing preview, confirmation and recovery steps for file and folder changes.
 - **Do** keep API calls centralized in `frontend/src/api/client.ts`.
 
 ### Don't:
 
-- **Don't** expose Matrix, Report, AI review, permissions, or installer work as active UI.
+- Keep unavailable global destinations disabled. Existing project Matrix and Report workflows remain active.
 - **Don't** use a landing-page hero for workflow screens.
 - **Don't** create a toolbox page full of disconnected buttons.
 - **Don't** show raw backend errors as final user guidance.
 - **Don't** use gradient text, decorative glassmorphism, colored side-stripe cards, or identical icon-card grids.
 - **Don't** require users to understand SQL, API paths, or backend state names.
-- **Don't** claim real email or Word intake is implemented during Phase 5.
+- Keep enabled commands tied to real, supported operations.

@@ -1,3 +1,4 @@
+import { ActionButton, IconButton } from "../../components/common/Actions";
 import { useEffect, useState, type CSSProperties } from "react";
 import { browseReferenceFiles, type BrowseFile, type BrowseResult } from "../../api/referenceLibrary";
 import { UiIcon } from "../../components/common/UiIcon";
@@ -31,7 +32,7 @@ function FolderContents({ directory, depth, ...actions }: DirectoryProps) {
     return () => controller.abort();
   }, [actions.projectKey, directory.relative_path, attempt]);
 
-  if (error) return <div className="material-tree-note" role="alert">{error} <button onClick={() => setAttempt(value => value + 1)}>Retry</button></div>;
+  if (error) return <div className="material-tree-note" role="alert">{error} <ActionButton size="compact" onClick={() => setAttempt(value => value + 1)}>Retry</ActionButton></div>;
   if (!result) return <p className="material-tree-note" role="status">Loading files…</p>;
   return <>
     {result.warnings.map(note => <p className="material-tree-note" key={note} role="status">{note}</p>)}
@@ -70,9 +71,9 @@ function FileRow({file, showPaths, selectedPath, onOpen, onSelect, onOpenContain
         <span className="file-symbol"><UiIcon name="file" /></span>
         <span>{file.name}{showPaths && <small>{file.relative_path}</small>}</span>
       </button>
-      <button type="button" className="material-file-trigger" title="Open containing folder"
-        aria-label={`Open containing folder for ${file.name}`}
-        onClick={() => onOpenContaining(file)}><UiIcon name="folder" /></button>
+      <IconButton variant="quiet" icon="folder" title="Open containing folder"
+        label={`Open containing folder for ${file.name}`}
+        onClick={() => onOpenContaining(file)} />
     </div>
   </li>;
 }

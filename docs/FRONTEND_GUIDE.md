@@ -46,6 +46,41 @@ change reasons, repeated decisions, or independently testable behavior.
 - User-facing errors should be actionable and omit raw stack traces or backend identifiers unless the
   surface is explicitly diagnostic.
 
+## Shared actions and incremental migration
+
+Start with the operator's object, next action, blocking conditions and recovery path. Distinguish
+navigation, reading, writing and removal. Keep availability, business callbacks, file authority
+and confirmation in their existing owners. Follow [DESIGN.md](../DESIGN.md) and
+[the control tokens](../DESIGN.json) for new work.
+
+Use [Actions.tsx](../frontend/src/components/common/Actions.tsx) and
+[UiIcon](../frontend/src/components/common/UiIcon.tsx). A page supplies labels and callbacks.
+
+```tsx
+<ActionBar label="Project list controls">
+  <SearchField label="Search projects" value={query} onChange={e => setQuery(e.target.value)} />
+  <ActionButton variant="primary" icon="library" onClick={openLibrary}>Open library</ActionButton>
+  <IconButton icon="folder" label={openFolderLabel} onClick={openFolder} />
+</ActionBar>
+```
+
+- The default button is secondary and has native `type="button"`. Give only the intended
+  submitter `type="submit"`. Keep cancellation enabled during an active job when supported.
+  Use `busy` for a pending action that must reject repeat clicks. Supply its current text.
+- Choose compact row actions, standard toolbars or large standalone steps. Icon-only buttons
+  need a label naming the target. Keep keyboard focus visible. Use `cl-select` on native
+  filters. Preserve sort, disclosure, link, checkbox and form semantics.
+- [Projects](../frontend/src/pages/ProjectListPage.tsx) demonstrates a top-bar group, live
+  filtering and row actions. [Library](../frontend/src/pages/ReferenceLibraryPage.tsx) keeps
+  draft entry separate from submitted search and reuses result panes while typing.
+- Use [actions.css](../frontend/src/components/common/actions.css) for control styling.
+  Keep layout in the route or feature. Update the matching tokens and examples together.
+  Do not recolor legacy `primary-action` or `secondary-action` globally. Migrate one workflow
+  at a time, check remaining callers before removing styles and retain an untouched comparison page.
+- Keep slow work observable. Separate search, index scan, polling, file reads and receipt.
+  Preserve cancellation, stale response checks, retry and partial results. Do not cache across
+  projects, runtime instances or file versions without an invalidation strategy.
+
 ## Validation
 
 - Test behavior through the narrowest public seam that proves it.
@@ -54,3 +89,20 @@ change reasons, repeated decisions, or independently testable behavior.
   behavior changed; do not require it for behavior already fully proven at a narrower seam.
 - Review for requirement fit, stale async behavior, accessibility, narrow-width operation, direct
   `fetch()` leakage, and accidental business logic in display components.
+
+### Acceptance for a migrated page
+
+1. Capture the same isolated data before and after at 1366 × 768. Check shorter, narrow and wide
+   windows, Windows scaling where available, long mixed-language names, paths and reachable paging.
+   Record full rows visible and any inner scrolling. Compare an adjacent unmigrated route.
+2. Check Tab, Enter, focus return, labels, disabled reasons, busy and duplicate clicks, loading,
+   empty, error, cancel and retry where relevant. Verify no write bypasses existing confirmation.
+   Run focused tests and then the affected project gate, e.g. `.\scripts\run_tests.ps1 -Suite Frontend`
+   from the repository root. Run the tests and build sequentially.
+3. Compare production builds on one machine with fixed data, viewport and cache conditions.
+   Alternate builds, define readiness and record median, P75, slow samples and API counts.
+   Separate route reloads, warm navigation, input response, selector time and file I/O.
+   Aim for 20 or more samples per case. Recheck P75 regressions over 10% under equal conditions.
+   Treat P75 of 100ms for input and 500ms for warm light-page navigation as trial targets.
+4. Report measured scope and limitations, review ownership and rollback. Revert the page and
+   its scoped styles together if needed. Retain shared controls used by other pages.

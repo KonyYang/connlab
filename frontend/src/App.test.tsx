@@ -45,7 +45,8 @@ beforeEach(() => {
 it("opens the library from home and only picks a folder after an explicit library click", async () => {
   window.history.replaceState({}, "", "/");
   const user = userEvent.setup(); render(<App />);
-  await user.click(await screen.findByRole("button", { name: "Receive materials" }));
+  expect(screen.queryByRole("button", { name: "Receive materials" })).toBeNull();
+  await user.click(await screen.findByRole("button", { name: "Open library" }));
   const library = await screen.findByRole("region", { name: "Project materials library" });
   expect(window.location.pathname + window.location.search).toBe("/reference");
   expect(receipts.pickReceiptFolder).not.toHaveBeenCalled();
@@ -115,7 +116,7 @@ it.each(["", "batch-1"])("returns from the library to the Projects list with its
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Back to Projects" }));
   expect(window.location.pathname + window.location.search).toBe(`/projects${suffix}`);
-  await user.click(await screen.findByRole("button", { name: "Receive materials" }));
+  await user.click(await screen.findByRole("button", { name: "Open library" }));
   await screen.findByRole("region", { name: "Project materials library" });
   expect(window.location.pathname).toBe("/reference");
   await user.click(within(screen.getByRole("banner", { name: "Page header" })).getByRole("button", { name: "Back", exact: true }));
@@ -146,7 +147,7 @@ it("opens the unified list from the old Legacy URL and returns there after brows
   expect(await screen.findByRole("button", { name: "Open Manual legacy" })).toBeTruthy();
   expect(window.location.pathname).toBe("/projects");
   expect(screen.queryByRole("region", { name: "Project Workbench" })).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Receive materials" }));
+  await user.click(screen.getByRole("button", { name: "Open library" }));
   expect(await screen.findByRole("region", { name: "Project materials library" })).toBeTruthy();
   expect(window.location.pathname).toBe("/reference");
   expect(receipts.pickReceiptFolder).not.toHaveBeenCalled();

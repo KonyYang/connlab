@@ -1,12 +1,17 @@
 import {runtimeSessionStorage} from "../runtimeEnvironment";
 import {refreshArchive,getArchiveJob,cancelArchiveJob} from "../api/materialReceipts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openReferenceFile, searchReferenceLibrary, type ReferenceProject } from "../api/referenceLibrary";
 import { ReceiveMaterials } from "../features/material-receipts/ReceiveMaterials";
-import { MaterialFiles } from "../features/material-receipts/MaterialFiles";
+import { MaterialFiles as FileBrowser } from "../features/material-receipts/MaterialFiles";
+import { ActionBar, ActionButton, IconButton, SearchField } from "../components/common/Actions";
 import { UiIcon } from "../components/common/UiIcon";
 import "./reference-library.css";
-import { LibraryProjectTable } from "../features/material-receipts/LibraryProjectTable";
+import { LibraryProjectTable as ProjectTable } from "../features/material-receipts/LibraryProjectTable";
+
+// Draft keystrokes do not change the committed query or either result pane.
+const MaterialFiles = memo(FileBrowser);
+const LibraryProjectTable = memo(ProjectTable);
 
 const kinds: Record<string,string> = { application: "Application", plan: "Test plan", record: "Test record", report: "Report", photo: "Photo", other: "Other" };
 const sources: Record<string,string> = { materials: "Materials library folder", projects: "Project default save location" };
@@ -58,8 +63,18 @@ export function ReferenceLibraryPage({ onOpenSettings }: { onOpenSettings?: () =
   }).catch(cause=>{if(live){setProjects([]);setError((cause as Error).message);}}).finally(()=>{if(live)setBusy(false);});
   return()=>{live=false;controller.abort();};
  },[search,source,kind,reload,direct]);
- const visibleProjects=projects.filter(listed);
- const selected=projects.find(row=>row.key===selectedKey) ?? null;
+ const visibleProjects = useMemo(() => projects.filter(listed), [projects]);
+ const selected = useMemo(() => projects.find(row => row.key === selectedKey) ?? null, [projects, selectedKey]);
+ const selectProject = useCallback((key: string) => {
+  pendingSelection.current = "";
+  setDirect("");
+  setSelectedKey(key);
+  setError("");
+ }, []);
+ const resumeReceipt = useCallback((id: string) => {
+  setResumeOperation(id);
+  setReceiving(true);
+ }, []);
  const unavailableLink=Boolean(direct && (!selected || (!selected.available && selected.folder_path && !receiptIncomplete(selected))));
  useEffect(()=>{runtimeSessionStorage.setItem("reference-search",JSON.stringify({query:search,source,kind,project:selectedKey}));},[selectedKey,search,source,kind]);
  const issues=useMemo(()=>Array.from(new Set([...(error?[error]:[]),...scanWarnings,...warnings,...browseWarnings])),[error,scanWarnings,warnings,browseWarnings]);
@@ -101,44 +116,76 @@ export function ReferenceLibraryPage({ onOpenSettings }: { onOpenSettings?: () =
  function received(path:string){pendingSelection.current=path;closeReceipt();setDirect("");setSearch("");setQuery("");setSource("all");setKind("all");void refreshIndex();}
  async function openFolder(){if(!selected)return;setError("");try{await openReferenceFile(selected.key);}catch(cause){setError((cause as Error).message);}}
  return <section className="reference-library" aria-label="Project materials library">
-  <form className="library-search" onSubmit={event=>{event.preventDefault();setDirect("");pendingSelection.current="";setSearch(query);setReload(value=>value+1);void refreshIndex();}}>
-   <div className="library-search-input"><UiIcon name="search"/><input aria-label="Search project materials" placeholder="Project ID, description or filename…" value={query} onChange={event => {
-    const value = event.target.value;
-    setQuery(value);
-    if (!value.trim()) setSearch("");
-   }}/></div>
-   <button className="library-primary" type="submit">Search</button><button className="library-primary" type="button" disabled={receiving} onClick={()=>{setResumeOperation(undefined);setReceiving(true);}}><UiIcon name="new-project"/>Receive materials</button>
-  </form>
+  <ActionBar className="library-controls" label="Library controls">
+   <form className="library-search" onSubmit={event => {
+    event.preventDefault();
+    setDirect("");
+    pendingSelection.current = "";
+    setSearch(query);
+    setReload(value => value + 1);
+    void refreshIndex();
+   }}>
+    <SearchField label="Search project materials" placeholder="ID, sample or file…"
+     title="Search by project ID, sample description or filename."
+     value={query} onChange={event => {
+      const value = event.target.value;
+      setQuery(value);
+      if (!value.trim()) setSearch("");
+     }} />
+    <ActionButton type="submit">Search</ActionButton>
+   </form>
+   <div className="library-filters">
+    <select className="cl-select" aria-label="Source" value={source}
+     onChange={event => { setDirect(""); setSource(event.target.value); }}>
+     <option value="all">All sources</option>
+     {Object.entries(sources).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+    </select>
+    <select className="cl-select" aria-label="Material type" value={kind}
+     onChange={event => { setDirect(""); setKind(event.target.value); }}>
+     <option value="all">All material types</option>
+     {Object.entries(kinds).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+    </select>
+    {(search || source !== "all" || kind !== "all") &&
+     <ActionButton variant="quiet" onClick={() => {
+      setQuery(""); setSearch(""); setSource("all"); setKind("all");
+     }}>Clear filters</ActionButton>}
+   </div>
+   <div className="library-commands">
+    <ActionButton icon={scanning === "working" ? undefined : "refresh"}
+     busy={scanning === "cancellation_requested"}
+     onClick={() => { if (scanning === "working") void cancelScan(); else void refreshIndex(); }}>
+     {scanning === "cancellation_requested" ? "Cancelling scan…" : scanning === "working" ? "Cancel scan" : "Refresh"}
+    </ActionButton>
+    <ActionButton variant="primary" icon="new-project" disabled={receiving}
+     onClick={() => { setResumeOperation(undefined); setReceiving(true); }}>Receive materials</ActionButton>
+   </div>
+  </ActionBar>
   {receiving && <ReceiveMaterials initialOperation={resumeOperation} onClose={closeReceipt} onReceived={received}/>}
-  <div className="library-filters">
-   <label><span className="library-sr-only">Source</span><select value={source} onChange={event=>{setDirect("");setSource(event.target.value);}}><option value="all">All sources</option>{Object.entries(sources).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-   <label><span className="library-sr-only">Material type</span><select value={kind} onChange={event=>{setDirect("");setKind(event.target.value);}}><option value="all">All material types</option>{Object.entries(kinds).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-   {(search || source!=="all" || kind!=="all") && <button onClick={()=>{setQuery("");setSearch("");setSource("all");setKind("all");}}>Clear filters</button>}
-   <button className="library-refresh" disabled={scanning==="cancellation_requested"} onClick={()=>{if(scanning==="working")void cancelScan();else void refreshIndex();}}><UiIcon name="refresh"/>{scanning==="cancellation_requested"?"Cancelling scan…":scanning==="working"?"Cancel scan":"Refresh"}</button>
-  </div>
   {(issues.length>0 || offlineRoot!==null) && <div className="library-issues" role={error || offlineRoot!==null?"alert":"status"}>
    {issues.length>0 && <ul>{issues.map(note=><li key={note}>{note}</li>)}</ul>}
    {offlineRoot && <p>{offlineRoot}</p>}
-   {offlineRoot!==null ? <><button disabled={scanning!=="idle"} onClick={()=>void refreshIndex()}>Retry</button>{onOpenSettings && <button onClick={onOpenSettings}>Open Settings</button>}</> : error && <button onClick={()=>setReload(value=>value+1)}>Retry</button>}
+   {offlineRoot!==null ? <><ActionButton size="compact" disabled={scanning!=="idle"} onClick={()=>void refreshIndex()}>Retry</ActionButton>{onOpenSettings && <ActionButton size="compact" icon="settings" onClick={onOpenSettings}>Open Settings</ActionButton>}</> : error && <ActionButton size="compact" onClick={()=>setReload(value=>value+1)}>Retry</ActionButton>}
   </div>}
   <div className="library-workspace">
    <aside className="library-projects" aria-label="Project materials">
     {busy && <p role="status">Searching…</p>}
     <LibraryProjectTable projects={visibleProjects} selectedKey={selectedKey} receiving={receiving}
-     onSelect={key=>{pendingSelection.current="";setDirect("");setSelectedKey(key);setError("");}}
-     onResume={id=>{setResumeOperation(id);setReceiving(true);}} />
+     onSelect={selectProject} onResume={resumeReceipt} />
     {!busy && !visibleProjects.length && <p className="library-empty">{search?"No matching project materials.":"No materials to show."}</p>}
    </aside>
-   <section className="library-files" aria-label="Selected project materials">{unavailableLink ? (!busy && !error && offlineRoot===null && <div className="library-empty"><p>This material location is unavailable.</p>{selected?.folder_path && <p>{selected.folder_path}</p>}<button disabled={scanning!=="idle"} onClick={()=>void refreshIndex()}>Refresh materials</button></div>) : selected ? <>
+   <section className="library-files" aria-label="Selected project materials">{unavailableLink ? (!busy && !error && offlineRoot===null && <div className="library-empty"><p>This material location is unavailable.</p>{selected?.folder_path && <p>{selected.folder_path}</p>}<ActionButton size="compact" disabled={scanning!=="idle"} onClick={()=>void refreshIndex()}>Refresh materials</ActionButton></div>) : selected ? <>
     <header className="library-project-heading" aria-label="Browsing materials">
      <div className="library-location">
-      <span className="library-location-path" style={{flexBasis: 0}}>{selected.folder_path}</span>
-      <button type="button" aria-label="Open folder" disabled={!selected.available}
+      <span className="library-location-path">{selected.folder_path}</span>
+      <IconButton icon="folder" label="Open folder" disabled={!selected.available}
        title={selected.available ? "Open folder" : selected.folder_path ? "Restore access to the registered folder, then refresh." : "No folder linked."}
-       onClick={() => void openFolder()}><UiIcon name="folder" /></button>
+       onClick={() => void openFolder()} />
      </div>
     </header>
-    {receiptIncomplete(selected) ? <p className="library-empty">Receipt incomplete. Continue receipt to finish copying and registration.</p> : <MaterialFiles key={selected.key} onRefresh={scanning==="idle" ? ()=>void refreshIndex() : undefined} project={selected} query={search} kind={kind} refresh={reload} onError={setError} onWarnings={setBrowseWarnings}/>}
+    {receiptIncomplete(selected) ? <p className="library-empty">Receipt incomplete. Continue receipt to finish copying and registration.</p> :
+     <MaterialFiles key={selected.key} project={selected} query={search} kind={kind} refresh={reload}
+      onRefresh={!selected.available && scanning === "idle" ? () => void refreshIndex() : undefined}
+      onError={setError} onWarnings={setBrowseWarnings} />}
    </> : <div className="library-empty"><UiIcon name="folder"/><p>Select a project to view its materials.</p></div>}</section>
   </div>
  </section>;

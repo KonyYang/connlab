@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useState } from "react";
 import { browseReferenceFiles, openReferenceFile, searchReferenceLibrary, type ReferenceProject, type BrowseFile } from "../../api/referenceLibrary";
 import { MaterialFileList } from "./MaterialFileList";
@@ -24,7 +25,7 @@ export function MaterialFiles({ project, query, kind, refresh, onError, onWarnin
  async function open(file: BrowseFile, containing = false) { onError(""); try { await openReferenceFile(project.key, file.relative_path, containing); } catch (cause) { onError((cause as Error).message); } }
  if (!project.available) return <>{project.folder_path && <div className="library-empty">
   <UiIcon name="folder" /><p>Original material location is unavailable. The entry is retained. Restore access to the registered folder, then refresh.</p>
-  <button disabled={!onRefresh} onClick={onRefresh}>Refresh materials</button>
+  <ActionButton size="compact" disabled={!onRefresh} onClick={onRefresh}>Refresh materials</ActionButton>
  </div>}</>;
  return <>
   <div className="library-file-scroll">
@@ -34,6 +35,6 @@ export function MaterialFiles({ project, query, kind, refresh, onError, onWarnin
     onCollapse={folder => setSelected(file => file?.relative_path.startsWith(folder + "/") ? null : file)} />
   {busy && <p role="status">Loading files…</p>}{!busy && !rows.length && <p className="library-empty">{filtered ? "No matching files in this project." : "This directory contains no files or folders."}</p>}
   </div>
-  {filtered && total > 100 && <div className="library-file-actions"><button disabled={!offset || busy} onClick={() => setOffset(value => Math.max(0,value-100))}>Previous</button><span>{offset + 1}–{Math.min(offset + 100,total)} of {total}</span><button disabled={offset + 100 >= total || busy} onClick={() => setOffset(value => value+100)}>Next</button></div>}
+  {filtered && total > 100 && <div className="library-file-actions"><ActionButton size="compact" disabled={!offset || busy} onClick={() => setOffset(value => Math.max(0,value-100))}>Previous</ActionButton><span>{offset + 1}–{Math.min(offset + 100,total)} of {total}</span><ActionButton size="compact" disabled={offset + 100 >= total || busy} onClick={() => setOffset(value => value+100)}>Next</ActionButton></div>}
  </>;
 }
