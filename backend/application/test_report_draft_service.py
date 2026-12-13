@@ -65,6 +65,7 @@ class TestReportDraftData:
     tested_by: str = ""
     prepared_by: str = ""
     approved_by: str = ""
+    sample_condition: str = ""
 
     __test__ = False
 
@@ -86,6 +87,7 @@ def project_report_data(project_id, report_number, values, sample_rows, schedule
         test_description=_value(values, "test_item"),
         applicable_specification=_value(values, "applicable_specifications"),
         received_samples_date=_value(values, "date_lab_received_samples"),
+        sample_condition=_value(values, "condition_of_samples_when_received"),
         start_test_date=(schedule.test_start_date if schedule else _value(values, "start_test_date")),
         finish_test_date=(schedule.test_complete_date if schedule else _value(values, "finish_test_date")),
         description_part_number=_value(values, "description_pn"),

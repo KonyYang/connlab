@@ -47,25 +47,46 @@ function SampleTable({block,rows,change}: {block:Table; rows:string[][]; change:
 }
 
 const receipt = /\breceived\b|\breceipt\b|\[RECEIVED SAMPLES DATE\]/i;
-const date = /\[RECEIVED SAMPLES DATE\]|\[To be confirmed\]|DDMMMYYYY|\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2}[-/ .]?[a-z]{3,9}[-/ .]?\d{4}|[a-z]{3,9}\s+\d{1,2},?\s+\d{4})\b/gi;
+const date = /\[RECEIVED SAMPLES DATE\]|\[To be confirmed\]|DDMMMYYYY|\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2}[-/ .]?[a-z]{3,9}[-/ .]?\d{4}|[a-z]{3,9}(?:\.\s*|\s+)\d{1,2},?\s+\d{4})\b/gi;
+
+function clearDate(value:string) {
+  if (/^\[|^DDMMMYYYY$/i.test(value)) return true;
+  const ymd = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(value);
+  const mdy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(value);
+  const words = /^([a-z]+)[.\s]+(\d{1,2}),?\s+(\d{4})$/i.exec(value);
+  const dayFirst = /^(\d{1,2})[-/ .]?([a-z]+)[-/ .]?(\d{4})$/i.exec(value);
+  if (mdy && Number(mdy[2]) <= 12 && Number(mdy[1]) !== Number(mdy[2])) return false;
+  const name = (words?.[1] ?? dayFirst?.[2] ?? '').toLowerCase();
+  const monthNames = 'january february march april may june july august september october november december'.split(' ');
+  const month = name ? 1 + monthNames.findIndex(m => m === name || m.slice(0,3) === name) : Number(ymd?.[2] ?? mdy?.[1]);
+  const day = Number(ymd?.[3] ?? mdy?.[2] ?? words?.[2] ?? dayFirst?.[1]);
+  const year = Number(ymd?.[1] ?? mdy?.[3] ?? words?.[3] ?? dayFirst?.[3]);
+  const result = new Date(Date.UTC(year,month-1,day));
+  return result.getUTCFullYear() === year && result.getUTCMonth() === month-1 && result.getUTCDate() === day;
+}
 
 // Replace only a uniquely identifiable receipt token. Other dates may refer to tests or revisions.
 function receiptParts(original:string) {
   const matches = Array.from(original.matchAll(date)).filter(match => {
     const before = original.slice(0,match.index);
     return /^\[RECEIVED SAMPLES DATE\]$/i.test(match[0])
-      || /\b(?:received|receipt)\b[^.!?\n]{0,90}(?:\bon|\bdated?|:)\s*$/i.test(before);
+      || /\b(?:received|receipt)\b[^.!?;,\[\]\d\n]{0,80}(?:\bon|\bdated?|:)\s*$/i.test(before);
   });
-  if (matches.length !== 1) return;
+  if (matches.length !== 1 || !clearDate(matches[0][0])) return;
   const match = matches[0];
   const after = original.slice(match.index! + match[0].length);
-  if (!/^\s*(?:$|[.;!?]|\n)/.test(after)) return;
+  if (!/^\s*(?:$|[.!?]|\n)/.test(after)) return;
   return {before:original.slice(0,match.index),after};
 }
 
+const inspection = 'Prior to testing, the samples were examined at low magnification and judged to be acceptable for testing.';
+
 function Receipt({original,text,change}: {original:string;text:string;change:(next:string) => void}) {
   const [full,setFull] = useState(false);
-  const parts = receiptParts(original);
+  const parts = receiptParts(text) ?? receiptParts(original);
+  const first = parts?.after.match(/^(\s*\.)([\s\S]*)$/);
+  const offerInspection = first && clearDate(text.slice(parts!.before.length,text.length-parts!.after.length))
+    && !/magnification|unacceptable|rejected|damaged/i.test(text);
   const raw = <label>Receipt text<textarea rows={3} value={text} onChange={event => change(event.target.value)} /></label>;
   const canSplit = parts && text.startsWith(parts.before) && text.endsWith(parts.after)
     && text.length >= parts.before.length + parts.after.length;
@@ -75,6 +96,9 @@ function Receipt({original,text,change}: {original:string;text:string;change:(ne
     <label>Date received<input value={text.slice(parts.before.length,text.length-parts.after.length)}
       onChange={event => change(parts.before + event.target.value + parts.after)} /></label>
     <button type="button" className="report-editor-link" onClick={() => setFull(true)}>Edit full receipt text</button>
+    {offerInspection && <button type="button" className="report-editor-link" onClick={() =>
+      change(text.slice(0,text.length-parts.after.length) + first[1] + ' ' + inspection + first[2])}>
+      Record acceptable low-magnification inspection</button>}
     <p>{text}</p>
   </div>;
 }
@@ -85,6 +109,12 @@ export function SampleChapterFields({projectId,outputId,chapter,sources,edits,ed
   const placeholders = new Set(targets.filter(item => item.kind === 'placeholder').map(item => item.id));
   const captions = new Set(targets.filter(item => item.kind === 'insert').map(item => item.id));
   const receipts = chapter.blocks.filter(block => block.kind === 'paragraph' && receipt.test(block.text));
+  const tables = chapter.blocks.filter((block): block is Table => block.kind === 'table'
+    && /^description$/i.test(block.rows[0]?.[0]?.trim() ?? '')
+    && /^(?:part\s*(?:#|number|no\.?)|p\/n)$/i.test(block.rows[0]?.[1]?.trim() ?? ''));
+  const table = tables.length === 1 ? tables[0] : undefined;
+  const samples = table ? (edits[table.id]?.rows ?? table.rows).slice(1)
+    .map((cells,i) => ({row:i+1,part:cells[1]?.trim()})).filter(s => !!s.part) : [];
   const projectPhotos = sources.filter(source => source.role === 'photo');
   let note = 0, caption = 0;
   return <div className="sample-chapter">
@@ -116,10 +146,15 @@ export function SampleChapterFields({projectId,outputId,chapter,sources,edits,ed
     {!chapter.blocks.length && !targets.length && <p>No editable sample content was found in Word.</p>}
     {targets.length > 0 && <section className="sample-photos">
       <h3>Sample photos</h3>
+      {!photos.length && !targets.some(t => t.kind === 'existing') &&
+        <small role="status">No sample photo is embedded. Add a photo or keep this as a draft.</small>}
+      {chapter.sample_reference_warning && (photos.some(p => targets.some(t => t.id === p.target_id && t.kind !== 'existing'))
+        || targets.some(t => t.kind === 'insert' && edits[t.id])) &&
+        <p role="status">{chapter.sample_reference_warning}</p>}
       {targets.some(item => item.editable) && <small>PNG or JPEG · 20 MiB per file · Up to 40 photos and 50 MiB per save</small>}
       {duplicatePhotoNames(photos) && <p role="status">Some photos share a file name. Rename different images before saving. The same image can be used more than once.</p>}
       {targets.map(target => <SamplePhotoField key={target.id} projectId={projectId} outputId={outputId}
-        chapterId={chapter.id} target={target} sources={projectPhotos} drafts={photos} change={changePhotos}
+        chapterId={chapter.id} target={target} samples={samples} sources={projectPhotos} drafts={photos} change={changePhotos}
         textEdited={target.kind === 'placeholder' && !!edits[target.id]} />)}
     </section>}
   </div>;

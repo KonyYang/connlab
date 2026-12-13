@@ -26,3 +26,7 @@
 .sample-photo-draft { align-content: start; }
 .sample-chapter small { color: var(--color-text-muted, #57687d); }
 .sample-original-table { overflow-x: auto; }
+
+.sample-photo-link, .sample-photo-actions { display: flex; align-items: center; gap: 6px 12px; }
+.sample-photo-link input { width: auto; }
+.sample-photo-actions { flex-wrap: wrap; }

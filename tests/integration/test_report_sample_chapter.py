@@ -84,7 +84,8 @@ def test_samples_save_once_and_keep_later_photo_evidence_when_slot_numbers_move(
     receipt = next(b for b in chapter['blocks'] if 'received' in b.get('text', ''))
     edits = [dict(id=receipt['id'], text='Samples received on 02/May/2026.'),
              dict(id=table['id'], rows=[table['rows'][0], ['Plug', 'PN-22']])]
-    photos = [dict(target_id=targets['placeholder'], file_index=0, caption='Plug before testing'),
+    photos = [dict(target_id=targets['placeholder'], file_index=0, caption='Plug before testing',
+                   sample_rows=[{'row': 1, 'part': 'PN-22'}]),
               dict(target_id=targets['insert'], source_id=source['source_id'])]
     files = [('plug.png', png('blue'))]
     updated = ok(save(client, state, chapter, photos, files, edits))
@@ -107,6 +108,11 @@ def test_samples_save_once_and_keep_later_photo_evidence_when_slot_numbers_move(
     assert len([b for b in current['blocks'] if b['kind'] == 'table']) == 1
     existing = [p for p in current['sample_photos'] if p['kind'] == 'existing']
     assert [p['slot_id'] for p in existing] == ['photo-1', 'photo-2']
+    assert existing[0]['sample_rows'] == [{'row': 1, 'part': 'PN-22'}]
+    stale = save(client, updated, current,
+                 [dict(target_id=existing[0]['id'], file_index=0, sample_rows=[dict(row=1, part='PN-Old')])],
+                 [('different.png', png('yellow'))])
+    assert stale.status_code == 409 and 'sample' in stale.text.lower()
     conflict = save(client, updated, current, [dict(target_id=existing[0]['id'], file_index=0)],
                     [('after.png', png('yellow'))])
     assert conflict.status_code == 422 and 'rename' in conflict.text.lower()

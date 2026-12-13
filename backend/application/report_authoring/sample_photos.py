@@ -1,6 +1,7 @@
 """Stage sample images and their sources for one chapter revision."""
 from dataclasses import replace
 from pathlib import Path
+import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict
 from .photo_evidence import active_photos
@@ -20,12 +21,35 @@ def relocate_mapping(mapping, moved):
     return replace(mapping, report_target={**target, 'paragraph': index})
 
 
-def prepare_photos(service, state, context, output, selections, files):
+def _samples(chapter, edits=()):
+    updates = {e['id']: e['rows'] for e in edits if e.get('rows')}
+    tables = [updates.get(b['id'], b['rows']) for b in chapter['blocks'] if b['kind'] == 'table']
+    tables = [t for t in tables if t and len(t[0]) >= 2 and t[0][0].strip().casefold() == 'description'
+              and re.fullmatch(r'part\s*(?:#|number|no\.?)|p/n', t[0][1].strip(), re.I)]
+    if len(tables) != 1:
+        return {}
+    return {n: row for n, row in enumerate(tables[0][1:], 1) if len(row) >= 2 and row[1].strip()}
+
+
+def show_sample_links(chapter, ancestors):
+    active = active_photos(ancestors)
+    rows = _samples(chapter)
+    for target in chapter.get('sample_photos', []):
+        if target.get('slot_id') not in active:
+            continue
+        assignment = active[target['slot_id']][0]
+        if links := assignment.get('sample_rows'):
+            target['sample_rows'] = links
+            target['links_changed'] = [rows.get(link['row']) for link in links] != assignment.get('linked_values')
+
+
+def prepare_photos(service, state, context, output, selections, files, chapter, edits):
     if state.delivery and state.delivery.get('status') != 'completed':
         raise ReportAuthoringConflict('Resume the unfinished report save before changing sample photos.')
     indexes = {item['file_index'] for item in selections if item.get('file_index') is not None}
     if indexes != set(range(len(files))):
         raise ValueError('Match every uploaded photo to a sample location.')
+    rows = _samples(chapter, edits)
     pending = {}
     selected = []
     total = 0
@@ -68,8 +92,14 @@ def prepare_photos(service, state, context, output, selections, files):
             content = service.assets.read(state.project_id, source)
         images.append(dict(target_id=item['target_id'], content=content, caption=item['caption'],
                            group_caption=item['group_caption']))
+        links = item.get('sample_rows', [])
+        if (len({link['row'] for link in links}) != len(links)
+                or any(link['row'] not in rows or rows[link['row']][1].strip() != link['part'] for link in links)):
+            raise ReportAuthoringConflict('The linked sample changed. Check the photo against the sample table.')
         assignments.append(dict(source_id=source.source_id, source_sha256=source.sha256,
-                                target_id=item['target_id'], scope='sample_overview'))
+                                target_id=item['target_id'], scope='sample_overview',
+                                sample_rows=links, linked_values=[rows[link['row']] for link in links],
+                                caption=item['caption'], group_caption=item['group_caption']))
 
     def retain_and_check():
         for _, source in selected:

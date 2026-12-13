@@ -166,3 +166,37 @@ def test_cropped_photo_is_preview_only_and_source_is_unchanged(tmp_path):
     with pytest.raises(ValueError):
         office.apply(src, tmp_path/'out.docx', chapter['id'], [], sample_photos=[item(existing['id'],'blue')])
     assert src.read_bytes() == original
+
+
+@pytest.mark.parametrize('count,reference,titles', [
+    (1, 'Figure 1', ['Figure 1: Sample views']),
+    (2, 'Figures 1&2', ['Figures 1&2: Sample views']),
+    (3, 'Figures 1~3', ['Figures 1~3: Sample views']),
+    (4, 'Figures 1~4', ['Figures 1&2: Sample views', 'Figures 3&4: Mounted']),
+])
+def test_new_photo_groups_build_titles_and_reference_together(tmp_path, count, reference, titles):
+    src, target = tmp_path / 'form.docx', tmp_path / 'samples.docx'
+    lead = 'Details of the submitted samples are given in the table below'
+    doc = Document()
+    doc.add_paragraph('3. SAMPLE DESCRIPTION')
+    doc.add_paragraph(lead + '.')
+    doc.add_paragraph('4. TESTS')
+    doc.add_paragraph('See Figure 5.')
+    doc.save(src)
+    office = WordChapters()
+    chapter = next(c for c in office.inspect(src) if c['number'] == 3)
+    assert 'Figure 5' in chapter['sample_reference_warning']
+    append = chapter['sample_photos'][-1]['id']
+    requests = [item(append, color) for color in ('red','black','blue','green')[:count]]
+    if count == 4:
+        requests[2]['group_caption'] = 'Mounted'
+    office.apply(src, target, chapter['id'], [], sample_photos=requests)
+    output = Document(target)
+    assert [p.text for p in output.paragraphs][1:-2] == [lead + ' and illustrated in ' + reference + '.', *titles]
+    assert len(output.inline_shapes) == count
+    assert len(output.tables) == (count+1)//2
+    assert len(output.tables[-1].columns) == (1 if count % 2 else 2)
+    assert output.paragraphs[-1].text == 'See Figure 5.'
+    if count == 4:
+        with pytest.raises(ValueError, match='Figure 5'):
+            office.apply(src, tmp_path / 'bad.docx', chapter['id'], [], sample_photos=requests+[item(append,'red')])

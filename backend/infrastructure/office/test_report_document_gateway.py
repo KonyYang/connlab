@@ -47,6 +47,9 @@ from backend.infrastructure.office.equipment_report_table import (
     replace_equipment_rows as _replace_equipment_table_rows,
 )
 from backend.infrastructure.office.report_purpose import write_purpose
+from backend.infrastructure.office.report_authoring.sample_content import initialize_samples, repeat_header, sample_values
+from backend.infrastructure.office.report_authoring.sample_mapping import sample_columns
+from backend.infrastructure.office.report_authoring.sample_receipt import receipt_date
 from backend.infrastructure.office.report_authoring.word_headers import (
     header_literal_groups, header_value_cells, replace_header_literal,
 )
@@ -584,7 +587,8 @@ def _fill_header_name(paragraph, confirmed: str, fallback: str) -> None:
 
 def _fill_narrative(document, report: TestReportDraftData) -> None:
     saved_purpose = report.rendered_purpose
-    received_date = _display_date(report.received_samples_date)
+    initialize_samples(document, _set_paragraph_text, report.sample_condition)
+    received_date = receipt_date(report.received_samples_date)
     replacements = {
         "[TEST DESCRIPTION]": report.test_description,
         "[PRODUCT NAME]": report.product_name,
@@ -629,39 +633,13 @@ def _fill_narrative(document, report: TestReportDraftData) -> None:
 
 
 def _fill_sample_table(table: Table, report: TestReportDraftData) -> None:
-    sample_rows = report.sample_rows
-    if not sample_rows:
-        _resize_rows(table, 2)
-        fallback_values = [
-            report.product_name,
-            report.description_part_number,
-            "",
-            "",
-            "",
-            "",
-            "",
-        ]
-        for cell, value in zip(
-            table.rows[1].cells,
-            fallback_values,
-            strict=False,
-        ):
-            _set_cell_text(cell, value)
-        return
-
-    _resize_rows(table, 1 + len(sample_rows))
-    for table_row, sample in zip(table.rows[1:], sample_rows, strict=True):
-        values = [
-            sample.product_name,
-            sample.part_number,
-            sample.lot_or_traceability,
-            sample.material,
-            sample.plating,
-            sample.lubricant,
-            sample.housing_material,
-        ]
-        for cell, value in zip(table_row.cells, values, strict=False):
-            _set_cell_text(cell, value)
+    rows = sample_values(report)
+    columns = sample_columns([cell.text for cell in table.rows[0].cells])
+    _resize_rows(table, 1 + len(rows))
+    repeat_header(table)
+    for table_row, values in zip(table.rows[1:], rows, strict=True):
+        for col, field in columns.items():
+            _set_cell_text(table_row.cells[col], values[field] or "")
 
 
 def _fill_test_description_table(table: Table, report: TestReportDraftData) -> None:

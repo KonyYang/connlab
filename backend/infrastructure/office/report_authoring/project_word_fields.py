@@ -3,6 +3,8 @@ from collections import Counter
 import json
 import re
 
+from docx.oxml.ns import qn
+from docx.table import Table
 from docx.text.paragraph import Paragraph
 from backend.application.report_authoring.header import project_header_fields, report_number_matches, structured_value
 from backend.application.report_authoring.purpose_wording import PENDING, generated_purpose, purpose_specification
@@ -10,15 +12,15 @@ from backend.domain.local_identity import DEFAULT_LAB_TEST_TITLE
 
 from backend.infrastructure.office.report_purpose import _accepted_text, _chapter_body, write_purpose
 from backend.infrastructure.office.test_report_document_gateway import (
-    _display_date, _display_test_date_range,
+    _display_test_date_range,
 )
 from .word_headers import _Headers, header_literal_groups, replace_header_literal
 
-DATE = re.compile(
-    r'\[RECEIVED SAMPLES DATE\]|\[To be confirmed\]|DDMMMYYYY|'
-    r'\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|'
-    r'\d{1,2}[-/ .]?[A-Za-z]{3,9}[-/ .]?\d{4}|'
-    r'[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})\b', re.I)
+from .sample_content import add_sample_row, initialize_samples, repeat_header, sample_paragraphs, sample_values
+from .matrix_sync import _chapters
+from .sample_mapping import sample_columns, sample_key, sample_locations
+from .sample_receipt import receipt_date, receipt_matches
+
 SPEC = re.compile(r'\[GS-XX-XXXX \(Rev.X, DATE\)\]|\bGS[- ]\d[\w.-]*\d'
                   r'(?:\s*\(Rev[^)]*\)|\s+Rev(?:ision)?\.?\s*[\w-]+)?', re.I)
 
@@ -208,26 +210,13 @@ def replace_text(paragraph, value, *, previous=None):
         paragraph.add_run(value)
 
 
-def _sample_paragraphs(document):
-    chapter = None
-    for index, paragraph in enumerate(document.paragraphs, 1):
-        heading = re.match(r'^\s*(\d+)[.)]\s*[A-Za-z]', paragraph.text)
-        if heading:
-            chapter = int(heading.group(1))
-        elif chapter == 3:
-            yield index, paragraph
-
-
 def _discover_fields(text, index, plan):
     fields = []
     for key, pattern in (('product', re.compile(r'\[PRODUCT NAME\]')),
                          ('test', re.compile(r'\[TEST DESCRIPTION\]')), ('standard', SPEC)):
         fields.extend((m.start(), m.end(), key, False) for m in pattern.finditer(text))
     if re.search(r'receiv|receipt', text, re.I):
-        for match in DATE.finditer(text):
-            if match.group() == PENDING and not re.search(
-                    r'(?:receiv\w*|receipt)\b[^.!?;\[\]]{0,80}(?:\bon\s*|:\s*)$', text[:match.start()], re.I):
-                continue
+        for match in receipt_matches(text):
             if not any(start < match.end() and end > match.start() for start, end, *_ in fields):
                 fields.append((*match.span(), 'received', False))
         if not any(key == 'received' for _, _, key, _ in fields):
@@ -248,7 +237,7 @@ def _write_fields(paragraph, index, fields, values, allow_date, plan):
     shift = 0
     for start, end, key, owned in fields:
         old = chosen = text[start:end]
-        proposed = values[key]
+        proposed = receipt_date(values[key], old) if key == 'received' else values[key]
         if (key != 'received' or allow_date) and (proposed or plan.initial):
             ident = 'received' if key == 'received' else f'narrative.{index}.{start}.{key}'
             label = '3. Samples received' if key == 'received' else f'3. Sample description · {key}, paragraph {index}'
@@ -268,21 +257,16 @@ def _write_fields(paragraph, index, fields, values, allow_date, plan):
 
 
 def update_narrative(document, report, plan, *, paragraphs=None):
-    if plan.initial:
-        # The approved form's example inspection is not a finding for a new lot.
-        example = re.compile(r'Prior to\s+testing,\s+the samples were examined at low magnification\s+'
-                             r'and judged to be acceptable for testing\.', re.I)
-        for _, paragraph in _sample_paragraphs(document):
-            match = example.search(paragraph.text)
-            if match:
-                _replace_paragraph(paragraph._p, match.group(), '')
-                plan.advise('3. Sample description · The template inspection statement was removed. '
-                                     'Record the actual sample condition after inspection.')
+    if plan.initial and initialize_samples(document, replace_text, report.sample_condition):
+        plan.advise('3. Sample description · The template inspection statement was removed. '
+                    'Record the actual sample condition after inspection.')
     values = {'product': report.product_name, 'test': report.test_description,
               'standard': report.applicable_specification,
-              'received': _display_date(report.received_samples_date) if report.received_samples_date else ''}
+              'received': report.received_samples_date}
+    if values['received'] and not receipt_date(values['received']):
+        plan.warnings.append('3. Sample description · Check the receipt date in Basic Information.')
     if paragraphs is None:
-        paragraphs = dict(_sample_paragraphs(document))
+        paragraphs = dict(sample_paragraphs(document))
     # Match the entire previous paragraph, even after insertions. Remember the exact
     # spans because several different fields can display the same pending marker.
     visible = {index: _accepted_text(p._p) for index, p in paragraphs.items()}
@@ -302,12 +286,18 @@ def update_narrative(document, report, plan, *, paragraphs=None):
     for index, text in visible.items():
         if index not in located:
             located[index] = _discover_fields(text, index, plan)
+    # Revalidate spans saved by older versions that matched only the last batch.
+    for i, fields in located.items():
+        valid = {m.span() for m in receipt_matches(visible[i])}
+        located[i] = [f for f in fields if f[2] != 'received' or tuple(f[:2]) in valid]
     dates = [i for i, fields in located.items() for _, _, key, _ in fields if key == 'received']
     if len(dates) > 1:
         locations = ', '.join(map(str, sorted(set(dates))))
         plan.warnings.append(f'3. Sample description · Found multiple receipt dates in paragraph(s) {locations}. '
                              'Dates were left unchanged. Check each batch in Word.')
-    elif not dates and values['received']:
+    elif dates and not values['received'] and not plan.initial:
+        plan.warnings.append('3. Samples · No receipt date in Basic Information. The Word text was preserved.')
+    elif not dates and values['received'] and not any('Check the receipt date' in w for w in plan.warnings):
         plan.warnings.append('3. Sample description · Locate the sample receipt date in Word.')
     ambiguous = set(retained)
     for index, paragraph in paragraphs.items():
@@ -333,54 +323,37 @@ def _editable_sample_cell(cell, current):
         len(groups) == 1 and ''.join(t.text or '' for t in groups[0]) == current)
 
 
-def _sample_locations(rows, table, plan):
-    def part_key(value):
-        clean = (value or '').strip().casefold()
-        return '' if clean in {'tbd', PENDING.casefold(), '[part #]', '[part number]'} else clean
-
-    word_parts = [part_key(_sample_text(row.cells[1])) for row in table.rows[1:]]
-    source_parts = [part_key(row[1]) for row in rows]
-    counts = Counter(source_parts)
-    for index, (number, values) in enumerate(zip(source_parts, rows), 1):
-        matches = [i for i, part in enumerate(word_parts, 1) if number and part == number]
-        if number and (counts[number] > 1 or len(matches) > 1):
-            plan.warnings.append(f'3. Sample {index} · Part {values[1]} is repeated. Match the sample and lot manually.')
-        elif matches:
-            yield matches[0], values
-        elif index <= len(word_parts) and word_parts[index - 1]:
-            plan.warnings.append(f'3. Sample {index} · Check part {values[1] or "(missing)"} against the Word sample table.')
-        else:
-            yield index, values
-
-
 def update_samples(document, report, plan, *, tables=None):
-    chapter_only = tables is not None
-    tables = [t for t in (document.tables if tables is None else tables) if t.rows and len(t.columns) >= 2
-              and _sample_text(t.cell(0, 0)).strip().casefold() == 'description'
-              and _sample_text(t.cell(0, 1)).strip().casefold() in ('part #', 'part number', 'part no.', 'p/n')]
+    if tables is None:
+        nodes = _chapters(document.element.body, (3,)).get(3, ())
+        tables = [Table(node, document._body) for node in nodes if node.tag == qn('w:tbl')]
+    tables = [t for t in tables if t.rows and len(t.columns) >= 2
+              and [sample_key(_sample_text(c)) for c in t.rows[0].cells[:2]] == ['description', 'part#']]
     if len(tables) != 1:
         plan.warnings.append('3. Sample description · Select the sample table manually in Word.')
         return
     table = tables[0]
-    aliases = {'lot#': 2, 'lotno': 2, 'lotnumber': 2, 'basematl': 3, 'basematerial': 3,
-               'contactplating': 4, 'plating': 4, 'contactlubricant': 5, 'lubricant': 5,
-               'housingmaterial': 6}
-    columns = {0: 0, 1: 1}
     headings = [_sample_text(cell) for cell in table.rows[0].cells]
-    for j, heading in enumerate(headings[2:], 2):
-        field = aliases.get(re.sub(r"[\s.’']+", '', heading.casefold()))
-        if field is None:
-            plan.warnings.append(f'3. Sample description · Check unrecognized column {j+1} ({heading}) in Word.')
-        else:
-            columns[j] = field
-    rows = [[s.product_name, s.part_number, s.lot_or_traceability, s.material,
-             s.plating, s.lubricant, s.housing_material] for s in report.sample_rows]
-    if not rows:
-        rows = [[report.product_name, report.description_part_number]]
-    locations = _sample_locations(rows, table, plan) if chapter_only else enumerate(rows, 1)
-    for i, values in locations:
+    columns = sample_columns(headings, plan)
+    if 0 not in columns or 1 not in columns or any(len(r.cells) != len(headings) for r in table.rows):
+        plan.warnings.append('3. Sample description · Check the structure of the sample table in Word.')
+        return
+    rows = sample_values(report)
+    if plan.initial:
+        repeat_header(table)
+        for row in reversed(table.rows[len(rows)+1:]):
+            if row._tr.xpath('.//w:drawing|.//w:pict|.//w:sdt|.//w:object|.//w:fldChar|.//w:bookmarkStart|.//w:vMerge'
+                             '|.//w:ins|.//w:del|.//w:tbl') or any(_sample_text(c).strip() for c in row.cells):
+                break
+            table._tbl.remove(row._tr)
+    existing = [[_sample_text(c) for c in r.cells] for r in table.rows[1:]]
+    locations = (((i, v, 'normal') for i, v in enumerate(rows, 1)) if plan.initial
+                 else sample_locations(rows, existing, columns, plan))
+    for i, values, policy in locations:
         label = f'3. Sample {i}'
-        if chapter_only and values[1]:
+        if not plan.initial and values[1] is None:
+            label += f' · Part # {existing[i-1][1].strip()}'
+        elif not plan.initial and values[1]:
             label += f' · Part # {values[1].strip()}'
         for j, field in columns.items():
             if field >= len(values):
@@ -393,11 +366,12 @@ def update_samples(document, report, plan, *, tables=None):
             if cell is not None and not _editable_sample_cell(cell, old):
                 plan.warnings.append(f'{label} · {headings[j]} (column {j+1}) · Review the structured cell in Word.')
                 continue
-            chosen = plan.choose(f'sample.{i}.{j}', f'{label} · {headings[j]}', old, value or '',
-                                 fallback='' if plan.initial else None)
+            chosen = value if policy == 'add' else plan.choose(
+                f'sample.{i}.{j}', f'{label} · {headings[j]}', old, value or '',
+                default=False if policy == 'review' else None, fallback='' if plan.initial else None)
             if chosen != old:
                 while i >= len(table.rows):
-                    table.add_row()
+                    add_sample_row(table)
                 replace_text(table.cell(i, j).paragraphs[0], chosen, previous=old)
     if report.sample_rows and len(table.rows) > len(rows)+1:
         extra = table.rows[len(rows)+1:]

@@ -7,6 +7,7 @@ from lxml import etree
 
 from . import sample_photo_layout as layout
 from .sample_photo_media import prune
+from .sample_figures import figure_groups, reference_warning
 from .photo_slots import NS, RELS, TYPES, _image, _relationship_target, _xml, archive_slot_nodes, photo_occurrences
 
 W = '{' + NS['w'] + '}'
@@ -48,6 +49,7 @@ class SamplePhotos:
         self.root = root
         self.archive = archive
         self.targets = {}
+        self.sections = {}
         self.before = photo_occurrences(root)
         self.paragraphs = root.xpath("//w:p", namespaces=NS)
         self.replaced = set()
@@ -73,6 +75,9 @@ class SamplePhotos:
     def _chapter(self, chapter, body, stop, images):
         targets = self.targets[chapter['id']] = {}
         options = chapter['sample_photos'] = []
+        self.sections[chapter['id']] = (body[_index(chapter['id'])+1:stop], body[stop:])
+        if warning := reference_warning(body[stop:]):
+            chapter['sample_reference_warning'] = warning
         blocks = {_index(b['id']):b for b in chapter['blocks'] if b['kind']=='paragraph'}
 
         def add(ident, kind, label, node, reason=None):
@@ -97,7 +102,7 @@ class SamplePhotos:
                           '|.//w:ins|.//w:del|./w:pPr/w:sectPr', namespaces=NS))
                 add(block['id'], 'placeholder', label, node,
                     'Review this protected placeholder in Word.' if unsafe else None)
-            elif not images[node] and (FIGURE.match(label) or node.xpath(
+            elif label and not images[node] and (FIGURE.match(label) or node.xpath(
                     './w:pPr/w:pStyle[@w:val="Caption"]', namespaces=NS)):
                 add(block['id'], 'insert', label, node)
         if not any(o['kind']=='insert' for o in options):
@@ -163,24 +168,29 @@ class SamplePhotos:
                 continue
             items = groups[ident]
             option, anchor = targets[ident]
-            captions = {r.get('group_caption','').strip() for _,r in items if r.get('group_caption')}
-            if len(captions)>1 or (captions and not ident.startswith('append-')):
-                raise ValueError('Edit the existing figure title in its chapter paragraph.')
+            if ident.startswith('append-'):
+                fresh = not any(t['kind'] in ('existing', 'placeholder') for t, _ in targets.values())
+                batches, numbered = figure_groups(items, *self.sections[chapter_id], fresh)
+            else:
+                if any((r.get('group_caption') or '').strip() for _, r in items):
+                    raise ValueError('Edit the existing figure title in its chapter paragraph.')
+                batches, numbered = [('', items)], False
             if option['kind']=='existing' and len(items)>1:
                 raise ValueError('Select each existing sample photo only once.')
             end = None
             if anchor is None:
                 end = anchor = etree.SubElement(self.root.find('w:body', NS), W+'p')
-            if captions:
-                anchor = layout.add_group(anchor, captions.pop())
-            for index, request in items:
-                rid, size = self._media(request['content'])
-                caption = (request.get('caption') or '').strip()
-                if option['kind']=='existing':
-                    written[index] = self._replace(anchor, rid, size, caption)
-                else:
-                    shape_id += 1
-                    written[index] = layout.insert(anchor, shape_id, rid, size, caption)
+            for title, batch in batches:
+                position = layout.add_group(anchor, title) if title else anchor
+                for ordinal, (index, request) in enumerate(batch, 1):
+                    rid, size = self._media(request['content'])
+                    caption = (request.get('caption') or '').strip()
+                    if option['kind']=='existing':
+                        written[index] = self._replace(position, rid, size, caption)
+                    else:
+                        shape_id += 1
+                        single = numbered and ordinal == len(batch) and ordinal % 2 == 1
+                        written[index] = layout.insert(position, shape_id, rid, size, caption, single=single)
             if option['kind']=='placeholder':
                 anchor.getparent().remove(anchor)
             if end is not None:

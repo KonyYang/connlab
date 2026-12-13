@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  downloadReportArtifact, getReportPhotoImage, type ReportSource, type SamplePhotoDraft, type SamplePhotoTarget,
+  downloadReportArtifact, getReportPhotoImage, type ReportSource, type SamplePhotoDraft, type SamplePhotoTarget, type SampleRowLink,
 } from '../../api/reportAuthoring';
 
 type ImageInput = {file:File} | {url:string} | {projectId:string;outputId:string;slot:string};
@@ -53,17 +53,18 @@ function selectionProblem(drafts: SamplePhotoDraft[]) {
 
 type Props = {
   projectId:string; outputId:string; chapterId:string; target:SamplePhotoTarget; sources:ReportSource[];
-  drafts:SamplePhotoDraft[]; change:(next:SamplePhotoDraft[]) => void; textEdited?:boolean;
+  samples:SampleRowLink[]; drafts:SamplePhotoDraft[]; change:(next:SamplePhotoDraft[]) => void; textEdited?:boolean;
 };
 
-export function SamplePhotoField({projectId,outputId,chapterId,target,sources,drafts,change,textEdited}: Props) {
+export function SamplePhotoField({projectId,outputId,chapterId,target,sources,samples,drafts,change,textEdited}: Props) {
   const [replace,setReplace] = useState(false);
   const [error,setError] = useState('');
   const existing = target.kind === 'existing';
   const items = drafts.filter(item => item.target_id === target.id);
   const group = target.id === 'append-' + chapterId;
+  const links = target.sample_rows ?? [];
   function add(photos: SamplePhotoDraft['photo'][]) {
-    const next = [...drafts,...photos.map(photo => ({target_id:target.id,photo}))];
+    const next = [...drafts,...photos.map(photo => ({target_id:target.id,photo,sample_rows:target.links_changed ? undefined : links}))];
     const issue = selectionProblem(next);
     setError(issue);
     if (!issue && photos.length) change(next);
@@ -71,25 +72,41 @@ export function SamplePhotoField({projectId,outputId,chapterId,target,sources,dr
   function edit(item:SamplePhotoDraft, fields:Partial<SamplePhotoDraft>) {
     change(drafts.map(other => other === item ? {...item,...fields} : other));
   }
+  function move(index:number, step:number) {
+    const a = items[index], b = items[index+step];
+    change(drafts.map(other => other === a ? {...b,group_caption:a.group_caption}
+      : other === b ? {...a,group_caption:b.group_caption} : other));
+  }
   function remove(item:SamplePhotoDraft) {
     const next = drafts.filter(other => other !== item);
-    if (group && item.group_caption && items[1]) {
-      const index = next.indexOf(items[1]);
-      next[index] = {...items[1],group_caption:item.group_caption};
+    const following = items[items.indexOf(item)+1];
+    if (group && item.group_caption && following && !following.group_caption) {
+      const index = next.indexOf(following);
+      next[index] = {...following,group_caption:item.group_caption};
     }
     setError('');
     if (existing) setReplace(false);
     change(next);
   }
-  return <section className="sample-photo" aria-label={target.label}>
+  const canDrop = target.editable && !textEdited && (!existing || (replace && !items.length));
+  return <section className="sample-photo" aria-label={target.label}
+    onDragOver={event => event.preventDefault()} onDrop={event => {
+      event.preventDefault();
+      if (!canDrop) return;
+      const files = Array.from(event.dataTransfer.files);
+      if (existing && files.length !== 1) setError('Drop one replacement file here.');
+      else add(files);
+    }}>
     <h4>{target.label}</h4>
+    {links.length > 0 && <small>{links.map(s => 'Sample ' + s.row + ' · ' + s.part).join(', ')}</small>}
+    {target.links_changed && <p role="alert">Sample details changed. Check this photo against the current table.</p>}
     {existing && target.slot_id && <PhotoPreview image={{projectId,outputId,slot:target.slot_id}} alt={'Current ' + target.label} />}
     {!target.editable ? <p>{target.reason || 'This image can only be edited in Word.'}</p>
       : textEdited ? <p>Restore the placeholder text before adding photos here.</p>
       : existing && !replace && !items.length
         ? <button type="button" className="report-editor-link" onClick={() => setReplace(true)}>Replace {target.label}…</button>
         : (!existing || !items.length) && <div className="sample-photo-pickers">
-          <label>{existing ? 'Replacement file' : 'Local photos'}
+          <label>{existing ? 'Replacement file' : 'Local photos · choose or drop files here'}
             <input aria-label={(existing ? 'Replace ' : 'Add photos to ') + target.label} type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple={!existing} onChange={event => {
               add(Array.from(event.target.files ?? []));
               event.target.value = '';
@@ -117,9 +134,32 @@ export function SamplePhotoField({projectId,outputId,chapterId,target,sources,dr
       const title = name(photo);
       return <div key={index} className="sample-photo-draft">
         <PhotoPreview image={'source_id' in photo ? {url:photo.download_url} : {file:photo}} alt={'Preview ' + title} />
+        {group && index > 0 && <label>Start a new figure at photo {index+1}
+          <input placeholder="Leave blank to continue the group" value={item.group_caption ?? ''}
+            onChange={event => edit(item,{group_caption:event.target.value})} /></label>}
         <label>Caption for {title}<input value={item.caption ?? ''} placeholder={existing ? 'Leave blank to keep the current caption' : 'Optional'}
           onChange={event => edit(item,{caption:event.target.value})} /></label>
-        <button type="button" className="report-editor-link" onClick={() => remove(item)}>Remove {title}</button>
+        {!!samples.length && <details><summary>Link samples ({item.sample_rows?.length ?? 0})</summary>
+          {samples.map(sample => {
+            const selected = item.sample_rows?.some(s => s.row === sample.row && s.part === sample.part) ?? false;
+            const label = 'Sample ' + sample.row + ' · ' + sample.part;
+            return <label className="sample-photo-link" key={sample.row}>
+              <input type="checkbox" aria-label={title+' · '+label} checked={selected}
+                onChange={() => {
+                  const others = (item.sample_rows ?? []).filter(s => s.row !== sample.row);
+                  edit(item,{sample_rows:selected ? others : [...others,sample]});
+                }} />{label}</label>;
+          })}
+        </details>}
+        {item.sample_rows?.some(link => !samples.some(s => s.row === link.row && s.part === link.part)) &&
+          <button type="button" className="report-editor-link" onClick={() => edit(item,{sample_rows:[]})}>Clear outdated sample links</button>}
+        <div className="sample-photo-actions">
+          {index > 0 && <button type="button" className="report-editor-link" aria-label={'Move '+title+' earlier'}
+            onClick={() => move(index,-1)}>Move earlier</button>}
+          {index+1 < items.length && <button type="button" className="report-editor-link" aria-label={'Move '+title+' later'}
+            onClick={() => move(index,1)}>Move later</button>}
+          <button type="button" className="report-editor-link" onClick={() => remove(item)}>Remove {title}</button>
+        </div>
       </div>;
     })}</div>}
   </section>;
