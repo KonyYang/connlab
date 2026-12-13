@@ -1331,14 +1331,14 @@
   "tasks": {
     "TASK_CH3_EDITOR_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\sample-editor-261213\\connlab",
       "branch": "codex/sample-editor-261213",
       "resources": [
         "ch3-browser-261213",
         "ch3-isolated-word-261213"
       ],
-      "integrated_head": null,
+      "integrated_head": "48a35b1a7ba53dbec84045e651197853f2add717",
       "task": {
         "task_id": "TASK_CH3_EDITOR_20261213",
         "summary": "Chapter 3 sample editing, grouping and native Word round trip",
@@ -1367,9 +1367,127 @@
         ],
         "activation_head": "322de9298b984955735cfcfd93e4ac2202f77655",
         "started_at": "2026-12-13T03:41:41.181586Z",
-        "updated_at": "2026-12-13T03:41:41.181586Z",
+        "updated_at": "2026-12-13T04:57:43.630303Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_CH3_EDITOR_20261213",
+          "subject": "c8d1a52de7848edd6cde25d2dc6eb5edcaab24b9",
+          "summary": "Chapter 3 receipt editing, sample grid, photo groups and temporary Word previews. Local acceptance only. Temperature review blocks 11-013 customer conversion on the original and the edited copy.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_chapters.py",
+            "backend/api/sample_grid.py",
+            "backend/api/sample_photo_plan.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/photo_evidence.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/sample_grid.py",
+            "backend/application/report_authoring/sample_photos.py",
+            "backend/application/report_authoring/sample_preview.py",
+            "backend/application/report_authoring/service.py",
+            "backend/infrastructure/office/customer_content_review.py",
+            "backend/infrastructure/office/customer_report_document_gateway.py",
+            "backend/infrastructure/office/report_authoring/chapters.py",
+            "backend/infrastructure/office/report_authoring/project_word_fields.py",
+            "backend/infrastructure/office/report_authoring/sample_grid.py",
+            "backend/infrastructure/office/report_authoring/sample_mapping.py",
+            "backend/infrastructure/office/report_authoring/sample_photo_groups.py",
+            "backend/infrastructure/office/report_authoring/sample_photo_layout.py",
+            "backend/infrastructure/office/report_authoring/sample_photo_numbers.py",
+            "backend/infrastructure/office/report_authoring/sample_photo_sequence.py",
+            "backend/infrastructure/office/report_authoring/sample_photos.py",
+            "backend/infrastructure/office/report_authoring/selective_import.py",
+            "backend/infrastructure/office/word_document_gateway.py",
+            "docs/PROJECT_CONTEXT.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/api/reportChapters.ts",
+            "frontend/src/api/sampleGallery.ts",
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/SampleChapter.test.tsx",
+            "frontend/src/features/report-workspace/SampleChapterFields.tsx",
+            "frontend/src/features/report-workspace/SampleGallery.tsx",
+            "frontend/src/features/report-workspace/SampleGalleryEditor.test.tsx",
+            "frontend/src/features/report-workspace/SampleGalleryPhoto.tsx",
+            "frontend/src/features/report-workspace/SampleGalleryPicker.tsx",
+            "frontend/src/features/report-workspace/SampleGrid.test.tsx",
+            "frontend/src/features/report-workspace/SampleGrid.tsx",
+            "frontend/src/features/report-workspace/SampleGridColumns.tsx",
+            "frontend/src/features/report-workspace/SamplePhotoField.tsx",
+            "frontend/src/features/report-workspace/SamplePreview.tsx",
+            "frontend/src/features/report-workspace/SampleWording.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/pendingChapter.ts",
+            "frontend/src/features/report-workspace/sampleChapter.css",
+            "frontend/src/features/report-workspace/sampleGallery.css",
+            "frontend/src/features/report-workspace/sampleGallery.test.ts",
+            "frontend/src/features/report-workspace/sampleGalleryModel.ts",
+            "frontend/src/features/report-workspace/sampleGrid.css",
+            "frontend/src/features/report-workspace/sampleGridModel.ts",
+            "frontend/src/features/report-workspace/sampleReceipt.test.ts",
+            "frontend/src/features/report-workspace/sampleReceipt.ts",
+            "frontend/src/features/report-workspace/useSampleDifferences.tsx",
+            "tests/integration/test_report_sample_chapter.py",
+            "tests/integration/test_sample_photo_plan_api.py",
+            "tests/unit/report_authoring/test_sample_grid.py",
+            "tests/unit/report_authoring/test_sample_photo_plan.py"
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "note": "Independent plan and case matrix"
+            },
+            "developer": {
+              "status": "passed",
+              "note": "Implemented and checked the requested Chapter 3 scope"
+            },
+            "reviewer": {
+              "status": "passed",
+              "note": "Independent review and verification of six fixes"
+            },
+            "qa": {
+              "status": "passed",
+              "note": "Independent QA passed in-scope sample tests, Chrome and 42 Word/PDF cells. Baseline differences noted in validation."
+            },
+            "integrator": {
+              "status": "passed",
+              "note": "Independent preflight checked both clean trees, parents, 57 reserved paths and evidence."
+            }
+          },
+          "validation": [
+            {
+              "status": "passed",
+              "check": "Chapter 3 and frontend",
+              "summary": "Chapter 3 Python 53 passed. Full non-Office Python 5675 passed, 16 skipped, one baseline header-title failure reproduced on ae59c4e0. Frontend 1606 passed, 1 skipped, typecheck and build passed."
+            },
+            {
+              "status": "passed",
+              "check": "Browser",
+              "summary": "Chrome save / preview / reopen, keyboard and 125% browser scale, 42 PDF cells verified"
+            },
+            {
+              "status": "passed",
+              "check": "Chapter 3",
+              "summary": "Native Word: 6 historical and 6 new, 8 Save As round trips, 46 row pagination, 5 application forms"
+            },
+            {
+              "status": "passed",
+              "check": "Customer Word (Office subset)",
+              "summary": "Customer Word generation on five projects and one edited browser report. Office suite 26/30, four unrelated mechanical Excel image failures reproduced in baseline ae59c4e0."
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "c8d1a52de7848edd6cde25d2dc6eb5edcaab24b9",
+            "primary_before": "ae59c4e09580f8e15c27d4e8f180aa9c3d5f3aa7",
+            "integrated_head": "48a35b1a7ba53dbec84045e651197853f2add717",
+            "recovered": false
+          }
+        }
       }
     }
   }
