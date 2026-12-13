@@ -1338,12 +1338,13 @@
           "frontend/src/pages/ReferenceLibraryPage.test.tsx",
           "frontend/src/pages/ReferenceLibraryPage.tsx",
           "frontend/src/pages/reference-library.css",
-          "frontend/src/project-dashboard.css"
+          "frontend/src/project-dashboard.css",
+          "frontend/src/styles.css"
         ],
         "risk_reasons": [],
         "activation_head": "8e25197b951b0b75be9eecc28266634bc823e479",
         "started_at": "2026-12-13T01:26:06.426356Z",
-        "updated_at": "2026-12-13T01:27:19.758428Z",
+        "updated_at": "2026-12-13T01:33:43.494574Z",
         "checkpoint": null,
         "report": null
       }
