@@ -1355,7 +1355,58 @@
       "closed_at": "2026-12-13T06:25:20.311096Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_WORDING_20261213": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
+      "branch": "codex/wording-261213",
+      "resources": [
+        "report-authoring",
+        "report-word-outputs",
+        "report-wording-templates"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_WORDING_20261213",
+        "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Approved Wording-Review-02 and five refinements P0-P5, local verification using isolated copies. Preserve manual edits, revision history, customer output and evidence review.",
+        "scope_paths": [
+          "backend/api",
+          "backend/application",
+          "backend/domain",
+          "backend/infrastructure/office",
+          "backend/infrastructure/files",
+          "backend/infrastructure/storage",
+          "backend/interfaces",
+          "backend/shared",
+          "frontend/src/api",
+          "frontend/src/features/report-workspace",
+          "frontend/src/components/common",
+          "frontend/src/styles",
+          "tests/unit",
+          "tests/integration",
+          "tests/manual",
+          "tests/fixtures",
+          "docs/operational",
+          "docs/FRONTEND_GUIDE.md",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [
+          "Authoritative Word generation and retained content",
+          "Template provenance and persistence across reports",
+          "Multi-layer scope and evidence safety"
+        ],
+        "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
+        "started_at": "2026-12-13T14:44:33.584772Z",
+        "updated_at": "2026-12-13T14:44:33.584772Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
