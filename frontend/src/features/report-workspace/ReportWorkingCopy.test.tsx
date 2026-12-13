@@ -1263,8 +1263,8 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   await screen.findByDisplayValue('Current wording');
   if (current) {
     const bar=screen.getByRole('button',{name:'Save report'}).closest('footer') as HTMLElement;
-    expect(within(bar).getByRole('button',{name:'Convert to customer report'}).classList.contains('ui-primary-action')).toBe(true);
-    expect(within(bar).getByRole('button',{name:'Review for release…'}).classList.contains('ui-secondary-action')).toBe(true);
+    expect(within(bar).getByRole('button',{name:'Convert to customer report'}).getAttribute('data-variant')).toBe('primary');
+    expect(within(bar).getByRole('button',{name:'Review for release…'}).getAttribute('data-variant')).toBe('secondary');
   } else {
     expect(screen.queryByRole('button',{name:'Convert to customer report'})).toBeNull();
     expect(screen.queryByRole('button',{name:'Review for release…'})).toBeNull();
@@ -1299,7 +1299,7 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   fireEvent.change(picker,{target:{value:previous}});
   fireEvent.change(await screen.findByDisplayValue('Current wording'),{target:{value:'Unsaved wording'}});
   if (current) {
-    expect(screen.getByRole('button',{name:'Save report'}).classList.contains('ui-primary-action')).toBe(true);
+    expect(screen.getByRole('button',{name:'Save report'}).getAttribute('data-variant')).toBe('primary');
     expect(screen.getByRole('button',{name:'Convert to customer report'})).toHaveProperty('disabled',true);
     expect(screen.getByRole('button',{name:'Review for release…'})).toHaveProperty('disabled',true);
     expect(screen.getByText('Save the internal report before continuing.')).toBeTruthy();
@@ -1333,8 +1333,8 @@ it.each([false,true])('emphasizes release review only with a matching customer c
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   const generate=await screen.findByRole('button',{name:'Convert to customer report'});
   const release=screen.getByRole('button',{name:'Review for release…'});
-  expect(generate.classList.contains('ui-primary-action')).toBe(!matches);
-  expect(release.classList.contains('ui-primary-action')).toBe(matches);
+  expect(generate.getAttribute('data-variant') === 'primary').toBe(!matches);
+  expect(release.getAttribute('data-variant') === 'primary').toBe(matches);
   fireEvent.click(release);
   if (matches) expect(await screen.findByText('Customer.docx')).toBeTruthy();
   else expect(screen.getByRole('button',{name:'Download previous customer copy'})).toBeTruthy();

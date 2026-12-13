@@ -1,17 +1,34 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { getProject } from '../../api/client';
+import { getProject, type Project } from '../../api/client';
 import { calculatePlanningFees, fetchLegacyPlanningRecovery, replacePlanningSession, type LegacyPlanningRecovery } from '../../api/toolsPlanning';
 import { buildFeeEvaluationPreviewRows, hydrateFeeEvaluationPreviewEditsFromSavedDraft } from '../fee-evaluation/feeEvaluationPreviewModel';
 
-export function LegacyPlanningBoundary({projectId,children,onTools,onIntake}: {projectId:string;children:ReactNode;onTools:()=>void;onIntake:()=>void}) {
-  const [legacy,setLegacy]=useState<boolean|null>(null);
+type BoundaryProps = {
+  projectId: string;
+  children: ReactNode;
+  renderProject?: (entry: Project) => ReactNode;
+  onTools: () => void;
+  onIntake: () => void;
+};
+
+export function LegacyPlanningBoundary({projectId, children, renderProject, onTools, onIntake}: BoundaryProps) {
+  const [entry, setEntry] = useState<{ id: string; project: Project }>();
+  const checked = entry?.id === projectId ? entry.project : undefined;
+  const legacy = !!checked?.is_legacy_temporary;
   const [recovery,setRecovery]=useState<LegacyPlanningRecovery|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
-  useEffect(()=>{let active=true; setLegacy(null); setError(''); setRecovery(null);
-    void getProject(projectId).then(project=>{if(active) setLegacy(Boolean(project.is_legacy_temporary));},reason=>{if(active)setError(String(reason.message??reason));});
-    return ()=>{active=false;};
-  },[projectId]);
+  useEffect(() => {
+    let active = true;
+    setEntry(undefined);
+    setError('');
+    setRecovery(null);
+    void getProject(projectId).then(
+      value => { if (active) setEntry({ id: projectId, project: value }); },
+      reason => { if (active) setError(String(reason.message ?? reason)); },
+    );
+    return () => { active = false; };
+  }, [projectId]);
   useEffect(()=>{if(!legacy)return; let active=true;
     void fetchLegacyPlanningRecovery(projectId).then(value=>{if(active)setRecovery(value);},reason=>{if(active)setError(String(reason.message??reason));});
     return ()=>{active=false;};
@@ -41,8 +58,8 @@ export function LegacyPlanningBoundary({projectId,children,onTools,onIntake}: {p
     const link=document.createElement('a');link.href=url;link.download=`Retained planning ${projectId}.json`;link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  if(legacy===false)return <>{children}</>;
-  if(legacy===null)return error?<p role="alert">{error}</p>:<p role="status">Loading…</p>;
+  if (checked && !legacy) return <>{renderProject ? renderProject(checked) : children}</>;
+  if (!checked) return error?<p role="alert">{error}</p>:<p role="status">Loading…</p>;
   return <section className="panel" aria-label="Retained temporary materials">
     <h2>Retained temporary work</h2>
     <p>Your original materials and edits are retained. Matrix and Fee planning now live in Tools. To apply an LTR number, import the original email in New Project.</p>

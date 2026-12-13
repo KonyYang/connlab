@@ -81,6 +81,35 @@ Use [Actions.tsx](../frontend/src/components/common/Actions.tsx) and
   Preserve cancellation, stale response checks, retry and partial results. Do not cache across
   projects, runtime instances or file versions without an invalidation strategy.
 
+## Report editor handoff
+
+- [ReportContentEditor](../frontend/src/features/report-workspace/ReportContentEditor.tsx)
+  owns chapter navigation, visible headings, comparison entry, unsaved guards and the footer.
+  Add a chapter editor inside this shell. Keep field rules, Word block identities, local
+  selections and chapter validation inside the chapter. Keep the original save and discard
+  contracts. Never infer overwrite or release permission from a button's color.
+- Use a labeled `ActionBar` for a group. Use `ActionButton` with a leading `UiIcon` for
+  import, reuse and save. Keep a trigger ref for focus after cancellation. Use compact
+  `IconButton` with a target-specific label for repeated row actions. See the
+  [equipment editor](../frontend/src/features/report-workspace/ReportEquipmentEditor.tsx).
+  Use `SearchField` for filtering, as in
+  [Purpose wording](../frontend/src/features/report-workspace/PurposeWordingLibrary.tsx).
+  Search must not dirty a draft. Keep deliberate form submission and native file pickers.
+- The [route rules](../frontend/src/features/report-workspace/reportWorkspaceControls.css)
+  apply to controls and tables inside `.report-workspace-page`. Use a 12px region gap,
+  8px action gap, 13px field labels, 14px inputs and 32px row controls. Preserve native
+  dates, checkboxes and file input semantics. Use table headers with scope, stable row IDs
+  and a named, keyboard-scrollable local overflow region for wide tables. Wrap full file
+  names and let long text grow or scroll inside its field.
+- For future sample dates or photo groups, compose labeled inputs and compact row commands.
+  Keep grouping, numbering, image ownership and validation in the responsible editor.
+  Extract a shared editor only when multiple chapters actually use the same behavior.
+  Keep Tools and body portals outside page selectors. Mark the report-only portal explicitly.
+- Reuse the project read by the route boundary for the same entry only. Re-read on return.
+  Keep report sync, source revision, preferred title and explicit retries authoritative.
+  Measure production builds on the same fixtures, reporting UI readiness, request counts,
+  API times and document I/O separately. Recheck Tools after changing shared code.
+
 ## Validation
 
 - Test behavior through the narrowest public seam that proves it.

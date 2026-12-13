@@ -1,8 +1,8 @@
-import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import type { ComponentPropsWithRef, ComponentPropsWithoutRef, ReactNode } from "react";
 import { UiIcon, type UiIconName } from "./UiIcon";
 import "./actions.css";
 
-type ActionProps = ComponentPropsWithoutRef<"button"> & {
+type ActionProps = ComponentPropsWithRef<"button"> & {
   variant?: "primary" | "secondary" | "quiet" | "risk";
   size?: "compact" | "standard" | "large";
   icon?: UiIconName;

@@ -26,6 +26,8 @@ export type UiIconName =
   | "project-overview"
   | "projects"
   | "refresh"
+  | "save"
+  | "file-export"
   | "search"
   | "settings"
   | "sort-ascending"
@@ -45,6 +47,8 @@ type UiIconProps = {
 };
 
 const PATHS: Record<UiIconName, ReactElement> = {
+  save: <path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 0v6h9V3M7 21v-8h10v8" />,
+  "file-export": <path d="M12 21H5V3h9l5 5v3m-5-8v6h5m-7 7h10m-4-4 4 4-4 4" />,
   "arrow-left": <path d="M20 12H4m7-7-7 7 7 7" />,
   archive: (
     <>

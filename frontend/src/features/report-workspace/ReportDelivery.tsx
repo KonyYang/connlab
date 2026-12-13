@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ConsistencyReview, type ChapterLinks } from './ConsistencyReview';
 import { getReportDelivery, reviewReportConsistency, confirmReportRetainedContent, saveReviewedReports, resumeReviewedReportSave,
@@ -112,7 +113,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       }),true)} />}
     {preview?.issues.some(issue => issue.code === 'conclusion_scope_changed') && chapterLinks?.has(2)
       && !review?.items.some(item => item.chapter === 2) &&
-      <button type="button" disabled={disabled || busy || editingReasons} onClick={chapterLinks.get(2)}>Review Chapter 2 conclusions</button>}
+      <ActionButton icon="reports" size="compact" type="button" disabled={disabled || busy || editingReasons} onClick={chapterLinks.get(2)}>Review Chapter 2 conclusions</ActionButton>}
   </>;
   const retry = <button type="button" className="report-editor-link" disabled={disabled || busy}
     onClick={() => { if (!editingReasons || window.confirm('Refresh checks and discard unrecorded reasons?')) setRefresh(value => value+1); }}>
@@ -169,7 +170,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       <details><summary>Review customer copy pages</summary><ReportVisualPreview projectId={projectId} state={state} outputId={customer.output_id}
         disabled={disabled || busy} beginOperation={beginOperation} onChanged={onChanged} /></details>}
     {preview && operation?.status === 'completed' && <p>Earlier delivery records remain available. Check the current versions before delivery.</p>}
-    {ready && <button ref={saveButton} className="primary-action" type="button" disabled={disabled || busy} onClick={() => setConfirming(true)}>Complete delivery</button>}
+    {ready && <ActionButton icon="reports" variant="primary" ref={saveButton} type="button" disabled={disabled || busy} onClick={() => setConfirming(true)}>Complete delivery</ActionButton>}
     {(error || preview && !ready) && retry}
     {confirming && ready && preview && <div className="report-workspace-dialog-backdrop"><div ref={dialog} className="report-workspace-dialog" role="dialog" aria-modal="true" aria-label="Confirm delivery"
       onKeyDown={event => {
@@ -187,9 +188,9 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       <ul>{preview.workspace?.files.map(file => <li key={file.role}>{file.destination || file.file_name}
         {scope && ' · Interim report'}</li>)}</ul>
       <p>{scope ? 'A separate interim pair will be saved for the selected steps.' : 'The current internal and customer reports will be checked and recorded together.'} This does not submit or approve the report.</p>
-      <button type="button" disabled={busy} onClick={cancelSave}>Cancel</button>
-      <button type="button" disabled={disabled || busy || !customer || !preview.preview_sha256} onClick={() => void run(() => saveReviewedReports(projectId,
-        { ...identity, ...(scope ? { delivery_scope: scope } : {}), customer_output_id: customer!.output_id, preview_sha256: preview.preview_sha256!, confirmed_by: 'Lab User' }))}>Confirm delivery</button>
+      <ActionButton type="button" disabled={busy} onClick={cancelSave}>Cancel</ActionButton>
+      <ActionButton icon="save" variant="primary" type="button" disabled={disabled || busy || !customer || !preview.preview_sha256} onClick={() => void run(() => saveReviewedReports(projectId,
+        { ...identity, ...(scope ? { delivery_scope: scope } : {}), customer_output_id: customer!.output_id, preview_sha256: preview.preview_sha256!, confirmed_by: 'Lab User' }))}>Confirm delivery</ActionButton>
     </div></div>}
     {busy && <p role="status">Saving report review…</p>}{error && <p role="alert">{error}</p>}
     {!busy && (preview || !canConfirmDelivery) && children}

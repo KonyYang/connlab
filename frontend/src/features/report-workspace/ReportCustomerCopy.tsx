@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { checkCustomerReviewCopy, downloadCustomerPart, downloadReportArtifact,
@@ -130,8 +131,8 @@ export function ReportCustomerCopy(props: Props) {
     }
     const checkError = error || delivery?.error;
     return <>
-      <button className="ui-secondary-action" type="button" disabled={unavailable}
-        aria-haspopup="dialog" onClick={event => check(event.currentTarget)}>Check customer report</button>
+      <ActionButton icon="reports" type="button" disabled={unavailable}
+        aria-haspopup="dialog" onClick={event => check(event.currentTarget)}>Check customer report</ActionButton>
       {checkTrigger && createPortal(<ReportDialog title="Customer report check" focusHeading busy={busy}
         returnFocusTarget={checkTrigger} onClose={closeCheck}>
         <div className="report-customer-check-results">
@@ -155,7 +156,7 @@ export function ReportCustomerCopy(props: Props) {
             })} />
           </>}
           {!busy && !checkError && delivery?.preview && !groups.size && <p role="status">Customer report checks passed.</p>}
-          <button className="ui-secondary-action" type="button" disabled={busy} onClick={closeCheck}>Close</button>
+          <ActionButton type="button" disabled={busy} onClick={closeCheck}>Close</ActionButton>
         </div>
       </ReportDialog>, document.body)}
     </>;
@@ -163,7 +164,7 @@ export function ReportCustomerCopy(props: Props) {
   return <section className="report-customer-copy" aria-label="Customer report review">
       <header className="report-customer-copy-header">
         <strong>{customer.file_name}</strong>
-        <button className="report-editor-link" type="button" disabled={disabled || busy} onClick={() => download(customer)}>Export customer report</button>
+        <ActionButton icon="download" size="compact" variant="quiet" type="button" disabled={disabled || busy} onClick={() => download(customer)}>Export customer report</ActionButton>
       </header>
       <ReportDelivery {...props} disabled={disabled || busy} canConfirmDelivery={!!checked && !editingReview}>
         {checked && !editingReview ?

@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useState } from 'react';
 import {
   getChapterPatterns, inspectChapterPatterns, type ChapterBlock, type ChapterEdit, type ChapterPattern, type MethodSource,
@@ -59,8 +60,8 @@ function MethodSelection({items,current,editable,use}: {
         <div><small>Source</small>{candidate.values[c] || '—'}</div>
       </div>)}
       {!available.length && <p>No different values can be copied into editable fields.</p>}
-      <button type="button" className="ui-secondary-action" disabled={!columns.length}
-        onClick={() => use(candidate,columns)}>Use selected fields</button>
+      <ActionButton icon="copy" size="compact" type="button" disabled={!columns.length}
+        onClick={() => use(candidate,columns)}>Use selected fields</ActionButton>
     </>}
   </>;
 }
@@ -122,10 +123,10 @@ export function MethodTable({projectId,block,rows,cells,change}: {
       const test = values[0] || 'Row ' + (r+1);
       return <section key={r} aria-label={test}>
         <div className="method-fields">{values.map((_,c) => field(r,c))}</div>
-        {block.editable_cells[r]?.slice(1).some(Boolean) && <button type="button" className="report-editor-link"
+        {block.editable_cells[r]?.slice(1).some(Boolean) && <ActionButton icon="library" size="compact" variant="quiet" type="button"
           aria-expanded={row === r} disabled={reading} onClick={() => setRow(row === r ? undefined : r)}>
           {row === r ? 'Close source selection' : 'Reuse method for ' + test}
-        </button>}
+        </ActionButton>}
         {row === r && <div className="method-source">
           <label>Word templates or reports<input type="file" accept=".docx" multiple disabled={reading} onChange={event => {
             void inspect(Array.from(event.target.files ?? []));event.target.value = '';

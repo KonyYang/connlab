@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import {useState} from 'react';
 import type {ReportCandidate,ReportSource} from '../../api/reportAuthoring';
 import {ReportDialog} from './ReportDialog';
@@ -60,10 +61,10 @@ export function ReportImport({projectId,template,sources,busy,close,proceed,erro
         'Review the content to include in a new draft. The project Word file stays unchanged until you save or create the report.'}</p>}
       {error && <p role="alert">{error}</p>}
       <div className="report-workspace-action-row">
-        <button type="button" disabled={busy} onClick={close}>Cancel</button>
-        <button type="button" className="ui-primary-action" disabled={busy || !source} onClick={()=>source && proceed(source,mode)}>
+        <ActionButton type="button" disabled={busy} onClick={close}>Cancel</ActionButton>
+        <ActionButton icon="upload" variant="primary" type="button" disabled={busy || !source} onClick={()=>source && proceed(source,mode)}>
           {mode==='fields'?'Compare content':mode==='original'?'Use complete report…':'Review draft'}
-        </button>
+        </ActionButton>
       </div>
     </div>
   </ReportDialog>;

@@ -1,3 +1,4 @@
+import { ActionBar, ActionButton } from "../../components/common/Actions";
 import {useReportLeaveGuard} from './useReportLeaveGuard';
 import {DeliveryRecovery} from './DeliveryRecovery';
 import {useCallback,useEffect,useRef,useState,type ReactElement} from "react";
@@ -391,11 +392,11 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
             </div>);
 
   const commandbar = (
-    <div className="report-workspace-commandbar" aria-label="Report Workspace actions">
+    <ActionBar className="report-workspace-commandbar" label="Report Workspace actions">
       <span className="report-workspace-identity" title={identityLabel}>{identityLabel}</span>
-      <button className="report-workspace-back" onClick={() => leave(onBack)} type="button"
-        aria-label="Back To Workspace" title="Back To Workspace">Back</button>
-    </div>
+      <ActionButton icon="arrow-left" onClick={() => leave(onBack)} type="button"
+        aria-label="Back To Workspace" title="Back To Workspace">Back</ActionButton>
+    </ActionBar>
   );
 
 
@@ -416,25 +417,25 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
   }
   return <section className="report-workspace-page" aria-busy={session.loading}>
     {topBarRoot ? createPortal(commandbar,topBarRoot) : <header className="report-workspace-header"><h1>Report</h1>{commandbar}</header>}
-    {session.loading && <p role="status">Checking project report…</p>}
+    {session.loading && <p className={workingCopy ? "report-refresh" : "report-loading"} role="status">Checking project report…</p>}
     {error && !importing && error !== liveMessage && <ErrorMessage message={error} />}
     {message && <p role="status">{message}</p>}
     {(liveMessage || blocked && !session.loading) && <div className="report-live-notice" role={blocked ? 'alert' : 'status'}>
       <span>{liveMessage || (live?.protected ? 'This report is protected. Follow the project revision process before editing.' : 'Check the project report before continuing.')}</span>
-      {live?.status==='folder' && <button type="button" className="ui-secondary-action" onClick={onBack}>Open project · Folder Actions → Create folder</button>}
-      {blocked && <button type="button" className="report-editor-link" disabled={!!busyAction || session.loading || modal}
-        onClick={() => {setError(null);session.reload();}}>{unsaved ? 'Reload and discard edits…' : 'Check again'}</button>}
+      {live?.status==='folder' && <ActionButton icon="folder" type="button" onClick={onBack}>Open project · Folder Actions → Create folder</ActionButton>}
+      {blocked && <ActionButton icon="refresh" size="compact" type="button" disabled={!!busyAction || session.loading || modal}
+        onClick={() => {setError(null);session.reload();}}>{unsaved ? 'Reload and discard edits…' : 'Check again'}</ActionButton>}
     </div>}
     {(session.notice?.syncFailed && !unsaved || !!authoringState?.delivery && authoringState.delivery.status !== 'completed' && !workingCopy) && <DeliveryRecovery projectId={projectId}
       disabled={unsaved || !!busyAction || session.loading} reload={session.reload}/>}
-    {live?.status==='blocked' && live.versions.length > 0 && <button className="report-editor-link" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</button>}
+    {live?.status==='blocked' && live.versions.length > 0 && <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</ActionButton>}
     {live?.status==='legacy' && <section className="report-entry">
       <h2>Previous report found</h2>
       <p>Continue an existing project file below, or place the previous report in the project folder if no report is there.</p>
-      <button className="ui-primary-action" disabled={locked} onClick={() => void fileAction('migrate')}>Use previous report</button>
-      <button className="report-editor-link" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</button>
+      <ActionButton icon="file" variant="primary" disabled={locked} onClick={() => void fileAction('migrate')}>Use previous report</ActionButton>
+      <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</ActionButton>
     </section>}
-    {loadingError && <p role="alert">{loadingError} <button onClick={() => void refresh()}>Retry measurement data</button></p>}
+    {loadingError && <p role="alert">{loadingError} <ActionButton icon="refresh" onClick={() => void refresh()}>Retry measurement data</ActionButton></p>}
     <input type="file" accept=".docx" ref={wordPicker} hidden aria-label="Choose internal Word report"
       onChange={event => {
         const file=event.currentTarget.files?.[0];event.currentTarget.value='';
@@ -460,8 +461,8 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
         navigationBusy={!!busyAction || session.loading || !!collision} disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
-        importActions={hasStaleEdits=><button type="button" className="ui-secondary-action" disabled={templateImportLocked || hasStaleEdits || !!collision}
-          onClick={event=>void preparation.importTemplate(event.currentTarget,equipmentDraftRaw.current)}>Import template…</button>}
+        importActions={hasStaleEdits=><ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
+          onClick={event=>void preparation.importTemplate(event.currentTarget,equipmentDraftRaw.current)}>Import template…</ActionButton>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
         information={preparation.information} showHeader={headerReturn || preparation.headerOutput===workingCopy.output_id}
         showEquipment={preparation.equipmentOutput===workingCopy.output_id} onEquipmentShown={preparation.clearEquipment}
@@ -482,24 +483,24 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
         </>}
         onOpenReportInWord={outputId => void runAction('open-word',async () => {await openReportOutput(projectId,outputId);return null;})}
         fileActions={<>
-          <button disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</button>
-          <button type="button" disabled={!canChange} onClick={event=>openImport(event.currentTarget)}>Advanced import…</button>
-          {!preparing && <button disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</button>}
-          {!preparing && <button disabled={!canChange} onClick={() => void fileAction('backup')}>Back up report</button>}
-          <button type="button" disabled={!!busyAction || unsaved || !!collision || !workingCopy.artifact}
-            onClick={() => exportDraft(workingCopy.output_id, authoringState.revision)}>Download Draft</button>
+          <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</ActionButton>
+          <ActionButton icon="upload" variant="quiet" size="compact" type="button" disabled={!canChange} onClick={event=>openImport(event.currentTarget)}>Advanced import…</ActionButton>
+          {!preparing && <ActionButton icon="folder" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</ActionButton>}
+          {!preparing && <ActionButton icon="archive" variant="quiet" size="compact" disabled={!canChange} onClick={() => void fileAction('backup')}>Back up report</ActionButton>}
+          <ActionButton icon="download" variant="quiet" size="compact" type="button" disabled={!!busyAction || unsaved || !!collision || !workingCopy.artifact}
+            onClick={() => exportDraft(workingCopy.output_id, authoringState.revision)}>Download Draft</ActionButton>
           {!preparing && customerDraftSource?.parent_output_id === workingCopy.output_id &&
-            <button type="button" disabled={!!busyAction || unsaved || !!collision}
-              onClick={() => exportDraft(customerDraftSource.output_id, authoringState.revision)}>Download customer Draft</button>}
-          {!preparing && <button disabled={locked || dirty} onClick={() => void runAction('download',async () => {
+            <ActionButton icon="download" variant="quiet" size="compact" type="button" disabled={!!busyAction || unsaved || !!collision}
+              onClick={() => exportDraft(customerDraftSource.output_id, authoringState.revision)}>Download customer Draft</ActionButton>}
+          {!preparing && <ActionButton icon="copy" variant="quiet" size="compact" disabled={locked || dirty} onClick={() => void runAction('download',async () => {
             const response=await downloadReportArtifact(workingCopy.download_url);
             if(mounted.current) downloadBlob(response.blob,live?.file_name || workingCopy.file_name);
             return null;
-          })}>Export a copy</button>}
+          })}>Export a copy</ActionButton>}
         </>} />
     </div>}
     {authoringState && canStart && <section className="report-entry report-landing" aria-label="Internal Report">
-      {authoringState.beginError && <p role="alert">{authoringState.beginError} <button type="button" onClick={session.reload}>Retry standard template</button></p>}
+      {authoringState.beginError && <p role="alert">{authoringState.beginError} <ActionButton icon="refresh" type="button" onClick={session.reload}>Retry standard template</ActionButton></p>}
       <ReportStart state={authoringState} preparation={preparation} disabled={locked}
         adoptPrevious={() => void runAction('authoring',async () => {
           const prior=live.legacy_source;
@@ -556,8 +557,8 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
           </label>
           {error ? <ErrorMessage message={error} /> : null}
           <div className="report-workspace-action-row">
-            <button type="button" disabled={pageBusyAction === "equipment-update"}
-              onClick={() => { setEquipmentSourceOpen(false); setEquipmentFile(null); setEquipmentIds(""); }}>Cancel</button>
+            <ActionButton type="button" disabled={pageBusyAction === "equipment-update"}
+              onClick={() => { setEquipmentSourceOpen(false); setEquipmentFile(null); setEquipmentIds(""); }}>Cancel</ActionButton>
             <button type="button" className="primary-action"
               disabled={pageBusyAction === "equipment-update" || (!equipmentFile && !equipmentIds.trim())}
               onClick={handleEquipmentSelection}>
@@ -572,7 +573,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
           {equipmentResult.statistics.unmatched.length ? <p>Equipment IDs not found in the calibration workbook: {equipmentResult.statistics.unmatched.join(", ")}. Use DG-Q-XXXX or DG-L-XXXX with four digits (e.g., DG-Q-0913). If an ID is correct but missing, add it to the workbook.</p> : null}
           {equipmentResult.statistics.incomplete.length ? <p>Incomplete Information: {equipmentResult.statistics.incomplete.join(", ")}. Complete equipment details and calibration dates.</p> : null}
           {equipmentResult.statistics.expired.length ? <p>Expired Calibration: {equipmentResult.statistics.expired.join(", ")}. Confirm calibration status before using these instruments. Calibration due dates are red in the report.</p> : null}
-          <div className="report-workspace-action-row"><button type="button" onClick={() => setEquipmentResult(null)}>Close</button></div>
+          <div className="report-workspace-action-row"><ActionButton type="button" onClick={() => setEquipmentResult(null)}>Close</ActionButton></div>
         </ReportDialog>
       ) : null}
     </section>;
@@ -612,14 +613,14 @@ function ReplaceReportDialog({trigger,busy:writing,name,externalChange,drift,pre
       <p>Saving keeps the latest Word file in Version history and replaces it with your draft. Cancel to keep editing the draft.</p>
       {drift && <p>Project details or the template changed. Continuing uses your current edits. Cancel to compare first.</p>}
       <div className="report-workspace-action-row">
-        <button type="button" className="ui-secondary-action" disabled={busy}
-          onClick={event=>void openPreview(event.currentTarget)}>Preview in Word</button>
+        <ActionButton icon="file" type="button" disabled={busy}
+          onClick={event=>void openPreview(event.currentTarget)}>Preview in Word</ActionButton>
         <small role="status">{opening?'Opening preview…':'Read-only copy of the proposed report.'}</small>
       </div>
       {previewError && <p role="alert">{previewError}</p>}
       <div className="report-workspace-action-row">
-        <button type="button" disabled={busy} onClick={dismiss}>Cancel</button>
-        <button type="button" className="ui-primary-action" style={{maxWidth:'100%',whiteSpace:'normal'}} disabled={busy} onClick={confirm}>Keep previous version and replace</button>
+        <ActionButton type="button" disabled={busy} onClick={dismiss}>Cancel</ActionButton>
+        <ActionButton icon="archive" variant="primary" type="button" style={{maxWidth:'100%',whiteSpace:'normal'}} disabled={busy} onClick={confirm}>Keep previous version and replace</ActionButton>
       </div>
     </div>
   </ReportDialog>;

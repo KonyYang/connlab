@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import {useEffect, useRef, useState, type ReactNode, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {downloadStandaloneCustomerReport, readStandaloneCustomerReportJob, type BlobDownloadResponse, type StandaloneCustomerReportJob} from '../../api/client';
@@ -303,10 +304,17 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     {!busy && !retryStart && !retryOperation && reviewedSource && <button type="button" className="report-editor-link" disabled={disabled}
       onClick={() => void inspect(reviewedSource,true)}>Review customer content…</button>}
   </div>;
-  const actionClass = primary ? 'ui-primary-action' : 'ui-secondary-action';
-  const generateAction = <button type="button" className={tools ? 'primary-action tools-picker-action' : chooseFinishedFile ? 'report-editor-link' : actionClass}
-    disabled={Boolean(disabled || busy || retryStart || retryOperation)} onClick={() => source ? void inspect(source) : pick()}>
-    {tools ? 'Generate Customer Report' : chooseFinishedFile ? 'Create customer copy from a finished Word…' : 'Convert to customer report'}</button>;
+  const generateProps = {
+    disabled: Boolean(disabled || busy || retryStart || retryOperation),
+    onClick: () => source ? void inspect(source) : pick(),
+  };
+  const generateAction = tools || chooseFinishedFile
+    ? <button type="button" className={tools ? 'primary-action tools-picker-action' : 'report-editor-link'} {...generateProps}>
+        {tools ? 'Generate Customer Report' : 'Create customer copy from a finished Word…'}
+      </button>
+    : <ActionButton icon="file-export" variant={primary ? "primary" : "secondary"} busy={busy} {...generateProps}>
+        Convert to customer report
+      </ActionButton>;
   return <>
     {!nativeSelection && <input ref={picker} type="file" accept=".docx" disabled={disabled || busy || !!retryStart || !!retryOperation} hidden aria-label="Select Internal Report" onChange={e => {
       const file = e.target.files?.[0]; e.target.value = ''; if (file) void inspect({kind:'upload',file});

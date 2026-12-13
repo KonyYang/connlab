@@ -1,7 +1,7 @@
 import { ActionButton } from "./components/common/Actions";
 import {getRuntimeEnvironment, storageNamespace} from "./runtimeEnvironment";
 import { LegacyPlanningBoundary } from './features/tools/LegacyPlanningBoundary';
-import { lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps, type ReactElement } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { RouteLoadBoundary } from "./components/layout/RouteLoadBoundary";
 import { FrontendDiagnosticsReporter } from "./components/support/FrontendDiagnosticsReporter";
@@ -50,11 +50,25 @@ const ProjectWorkbenchPage = lazy(() =>
     default: module.ProjectWorkbenchPage,
   }))
 );
-const ProjectReportWorkspacePage = lazy(() =>
-  import("./pages/ProjectReportWorkspacePage").then((module) => ({
-    default: module.ProjectReportWorkspacePage,
-  }))
-);
+type ReportPage = typeof import("./pages/ProjectReportWorkspacePage").ProjectReportWorkspacePage;
+
+// The project check already displayed a loading state. Mount immediately when the
+// route chunk arrives, without a second Suspense fallback between check and sync.
+function ReportRoute(props: ComponentProps<ReportPage>) {
+  const [page, setPage] = useState<{ Page: ReportPage } | { error: unknown }>();
+  useEffect(() => {
+    let active = true;
+    void import("./pages/ProjectReportWorkspacePage").then(
+      module => { if (active) setPage({ Page: module.ProjectReportWorkspacePage }); },
+      error => { if (active) setPage({ error }); },
+    );
+    return () => { active = false; };
+  }, []);
+  if (!page) return <RouteLoadingFallback />;
+  if ("error" in page) throw page.error;
+  return <page.Page {...props} />;
+}
+
 const SettingsPage = lazy(() =>
   import("./pages/SettingsPage").then((module) => ({ default: module.SettingsPage }))
 );
@@ -396,7 +410,24 @@ export default function App(): ReactElement {
         />
       )}
       {isProjectWorkspaceRoute(route) && 'projectId' in route ? <LegacyPlanningBoundary key={route.projectId} projectId={route.projectId}
-        onTools={()=>navigate('/tools?planning=matrix')} onIntake={()=>navigate('/intake')}>
+        onTools={()=>navigate('/tools?planning=matrix')} onIntake={()=>navigate('/intake')}
+        renderProject={route.name === "projectReportWorkspace" ? entryProject => (
+          <ReportRoute entryProject={entryProject}
+            onOpenBasicInformation={() => {
+              window.history.replaceState({
+                ...window.history.state,reportHeaderReturn:route.projectId,connlabRuntimeScope:storageNamespace("history"),
+              },"",window.location.href);
+              navigate(`/projects/${encodeURIComponent(route.projectId)}/basic-information`, {reportOrigin: route.projectId});
+            }}
+            returnToHeader={window.history.state?.reportHeaderReturn === route.projectId && window.history.state?.connlabRuntimeScope === storageNamespace("history")}
+            onHeaderReturned={() => {
+              const {reportHeaderReturn: _, ...historyState} = window.history.state || {};
+              window.history.replaceState(historyState,"",window.location.href);
+            }}
+            projectId={route.projectId}
+            onBackToWorkbench={() => navigate(`/projects/${encodeURIComponent(route.projectId)}`)}
+          />
+        ) : undefined}>
       {route.name === "projectDetail" && (
         <ProjectWorkbenchPage
           projectId={route.projectId}
@@ -454,23 +485,6 @@ export default function App(): ReactElement {
             navigate(`/projects/${encodeURIComponent(route.projectId)}${fromReport ? "/report-workspace" : ""}`,
               fromReport ? {reportHeaderReturn:route.projectId} : {});
           }}
-        />
-      )}
-      {route.name === "projectReportWorkspace" && (
-        <ProjectReportWorkspacePage
-          onOpenBasicInformation={() => {
-            window.history.replaceState({
-              ...window.history.state,reportHeaderReturn:route.projectId,connlabRuntimeScope:storageNamespace("history"),
-            },"",window.location.href);
-            navigate(`/projects/${encodeURIComponent(route.projectId)}/basic-information`, {reportOrigin: route.projectId});
-          }}
-          returnToHeader={window.history.state?.reportHeaderReturn === route.projectId && window.history.state?.connlabRuntimeScope === storageNamespace("history")}
-          onHeaderReturned={() => {
-            const {reportHeaderReturn: _, ...historyState} = window.history.state || {};
-            window.history.replaceState(historyState,"",window.location.href);
-          }}
-          projectId={route.projectId}
-          onBackToWorkbench={() => navigate(`/projects/${encodeURIComponent(route.projectId)}`)}
         />
       )}
       </LegacyPlanningBoundary> : null}

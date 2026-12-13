@@ -166,7 +166,7 @@ ConnLab uses tonal layering and borders first. Shadows may appear only for app s
 
 ## 5. Components
 
-### Controls for Projects and Library
+### Controls for Projects, Library and Report
 
 The [shared controls](frontend/src/components/common/Actions.tsx) implement this scale in
 [actions.css](frontend/src/components/common/actions.css). Match `extensions.controls` in
@@ -181,6 +181,14 @@ The [shared controls](frontend/src/components/common/Actions.tsx) implement this
 - Give each independent group at most one filled primary button. Pair a leading
   [UiIcon](frontend/src/components/common/UiIcon.tsx) with a verb and object. Reuse
   the 24-unit grid, 1.8 stroke and current text color. Keep the label visible.
+- In Report, keep project identity and Back in the shell. Put template, path disclosure
+  and Word files in one row that stacks on small screens. Keep path detail accessible.
+  Chapter numbers and names stay together with `aria-current` on the selected button.
+  Below 761px use the labeled section picker. Pair the visible chapter heading (18px / 600)
+  with its optional compact comparison action.
+- Keep the existing save, convert and release conditions. Use the save disk, export file
+  and review clipboard icons respectively. Indicate the applicable next step with one
+  primary treatment. Unsaved work and blocked actions must remain clear in words.
 - Projects uses the book icon for **Open library**. The plus icon and **Receive materials**
   belong inside Library. Use **Back** with the left arrow and **Refresh** with circular arrows.
   Keep Search secondary beside the magnifier field. Repeated pager commands can use text alone.

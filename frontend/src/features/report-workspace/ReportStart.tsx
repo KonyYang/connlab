@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import { useState } from 'react';
 import { openReportTemplate, type ReportAuthoringState, type ReportProjectInformation } from '../../api/reportAuthoring';
 import { boundResourceUrl } from '../../api/runtime';
@@ -55,7 +56,7 @@ export function ProjectDetails({info,number,disabled,open,update,changed}:{
   const basicInformation = open && <button type="button" className="report-editor-link" disabled={disabled} onClick={open}>
     <UiIcon name="edit" />Basic Information
   </button>;
-  const compare = <button type="button" className="report-editor-link" disabled={disabled} onClick={update}>Update project information…</button>;
+  const compare = <ActionButton icon="refresh" size="compact" variant="quiet" type="button" disabled={disabled} onClick={update}>Update project information…</ActionButton>;
   return <section className="report-start report-start-info report-header-project" aria-label="Project information">
     <header>{basicInformation}{compare}</header>
     {changed && <p role="status">Project information may have changed. Compare it with the report before updating.</p>}
@@ -70,14 +71,14 @@ export function ReportStart({state,preparation,disabled,chooseExisting,adoptPrev
   const prior=state.live?.legacy_source;
   return <div className="report-start">
     {prior && <p>Previous project file · {prior.file_name}{' '}
-      <button type="button" className="ui-secondary-action" disabled={disabled} onClick={adoptPrevious}>Use previous project file</button>{' '}
-      <button type="button" className="report-editor-link" disabled={disabled} onClick={begin}>Use standard template</button>
+      <ActionButton icon="file" type="button" disabled={disabled} onClick={adoptPrevious}>Use previous project file</ActionButton>{' '}
+      <ActionButton icon="templates" variant="quiet" type="button" disabled={disabled} onClick={begin}>Use standard template</ActionButton>
     </p>}
     <h2>Existing project report</h2>
     <p id="expected-ltr">{state.context.dl_number ? 'Expected project LTR: '+state.context.dl_number : 'Register this project’s LTR number before selecting a report.'}</p>
     <ReportCandidates projectId={state.project_id} scope="project" disabled={disabled}
       select={item=>void preparation.continueCandidate(item.candidate_id)}/>
-    <button type="button" className="ui-secondary-action" disabled={disabled || !state.context.dl_number}
-      aria-describedby="expected-ltr" onClick={chooseExisting}>Choose a local Word report…</button>
+    <ActionButton icon="folder" type="button" disabled={disabled || !state.context.dl_number}
+      aria-describedby="expected-ltr" onClick={chooseExisting}>Choose a local Word report…</ActionButton>
   </div>;
 }
