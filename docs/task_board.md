@@ -1322,11 +1322,11 @@
   "tasks": {
     "TASK_UI_REPORT_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui-report-20261213\\connlab",
       "branch": "codex/ui-report-20261213",
       "resources": [],
-      "integrated_head": "13cd17e1d651d8d9211c0d2ec78d18aeee9675ce",
+      "integrated_head": "675cda0debd29ab1f70185831d1f45c4f318f328",
       "task": {
         "task_id": "TASK_UI_REPORT_20261213",
         "summary": "ConnLab UI 第二阶段 Report 工作区设计与性能优化",
@@ -1347,7 +1347,7 @@
         "risk_reasons": [],
         "activation_head": "74809f79e579e6322ae3649744d4dd09a01dd70b",
         "started_at": "2026-12-13T02:06:30.812847Z",
-        "updated_at": "2026-12-13T03:30:16.583479Z",
+        "updated_at": "2026-12-13T03:34:45.907468Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1357,7 +1357,51 @@
           "summary": "用户验收反馈：正文不再重复显示左侧已标明的章节编号和标题，其他设计保留。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_REPORT_20261213",
+          "subject": "f3da902a9bb93e06cb827e8a6c88e4b2a51e5afa",
+          "scope_ok": true,
+          "changed_paths": [
+            "DESIGN.md",
+            "docs/FRONTEND_GUIDE.md",
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "summary": "Report revision: current chapter name remains in navigation or picker, no duplicate editor title row. Comparison actions and accessible heading retained. Design docs and offline Report-Acceptance-Revision.html updated. Prior default-title Word assertion discrepancy unchanged in both original baselines.",
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "32 files, 308 Report / Tools tests, Vite production build and git diff --check."
+            },
+            {
+              "status": "passed",
+              "summary": "Production browser before and after with isolated fixtures. Header first input 253.27 to 203.07px. Chapters 0-8, comparisons 3-5, keyboard focus return, draft, dirty controls, long paths, 1366x768, 1093x614 equivalent, 600/390px widths. Verified 29 embedded images."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "CSS and two design documents. No code, file rules or state changes."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Same-agent review of the revision diff, heading semantics, focus and button placement."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Same-agent targeted tests and browser checks passed. Original API and Word measurements retained without remeasurement for CSS-only revision."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "f3da902a9bb93e06cb827e8a6c88e4b2a51e5afa",
+            "primary_before": "153506d12e359fa9f74d141441880dd7498094ba",
+            "integrated_head": "675cda0debd29ab1f70185831d1f45c4f318f328",
+            "recovered": false
+          }
+        }
       }
     }
   }
