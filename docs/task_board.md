@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_FOUNDATION_20261213",
+    "task_id": "TASK_UI_REPORT_20261213",
     "tier": "standard",
-    "subject": "b0cc604bd7ee02e9cfb47da697963a75282eb89f",
-    "summary": "ConnLab UI 统一设计与性能优化第一阶段",
+    "subject": "f3da902a9bb93e06cb827e8a6c88e4b2a51e5afa",
+    "summary": "ConnLab UI 第二阶段 Report 工作区设计与性能优化",
     "disposition": "completed",
-    "decision_ref": "User accepted Phase 1 on 2026-12-13. Local closure only. Proceed with Report UI.",
-    "closed_at": "2026-12-13T02:06:30.342920Z"
+    "decision_ref": "用户确认关闭第二阶段任务，含标题调整版 f3da902a",
+    "closed_at": "2026-12-13T03:36:00.477264Z"
   },
   "retained_history": [
     {
@@ -1317,94 +1317,18 @@
       "disposition": "completed",
       "decision_ref": "2026-12-13 user confirmation 关闭任务 after Chapter 3 local delivery 26db34ad",
       "closed_at": "2026-12-13T01:22:45.177651Z"
+    },
+    {
+      "task_id": "TASK_UI_FOUNDATION_20261213",
+      "tier": "standard",
+      "subject": "b0cc604bd7ee02e9cfb47da697963a75282eb89f",
+      "summary": "ConnLab UI 统一设计与性能优化第一阶段",
+      "disposition": "completed",
+      "decision_ref": "User accepted Phase 1 on 2026-12-13. Local closure only. Proceed with Report UI.",
+      "closed_at": "2026-12-13T02:06:30.342920Z"
     }
   ],
-  "tasks": {
-    "TASK_UI_REPORT_20261213": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui-report-20261213\\connlab",
-      "branch": "codex/ui-report-20261213",
-      "resources": [],
-      "integrated_head": "675cda0debd29ab1f70185831d1f45c4f318f328",
-      "task": {
-        "task_id": "TASK_UI_REPORT_20261213",
-        "summary": "ConnLab UI 第二阶段 Report 工作区设计与性能优化",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Report UI only. Reuse pilot controls, preserve all operation conditions and external file mechanisms. Capture isolated before/after evidence and review performance.",
-        "scope_paths": [
-          "DESIGN.json",
-          "DESIGN.md",
-          "docs/FRONTEND_GUIDE.md",
-          "frontend/src/App.tsx",
-          "frontend/src/components/common/Actions.tsx",
-          "frontend/src/components/common/UiIcon.tsx",
-          "frontend/src/features/report-workspace",
-          "frontend/src/features/tools/LegacyPlanningBoundary.tsx",
-          "frontend/src/pages/ProjectReportWorkspacePage.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "74809f79e579e6322ae3649744d4dd09a01dd70b",
-        "started_at": "2026-12-13T02:06:30.812847Z",
-        "updated_at": "2026-12-13T03:34:45.907468Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_REPORT_20261213",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户验收反馈：正文不再重复显示左侧已标明的章节编号和标题，其他设计保留。",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_REPORT_20261213",
-          "subject": "f3da902a9bb93e06cb827e8a6c88e4b2a51e5afa",
-          "scope_ok": true,
-          "changed_paths": [
-            "DESIGN.md",
-            "docs/FRONTEND_GUIDE.md",
-            "frontend/src/features/report-workspace/reportContentEditor.css"
-          ],
-          "summary": "Report revision: current chapter name remains in navigation or picker, no duplicate editor title row. Comparison actions and accessible heading retained. Design docs and offline Report-Acceptance-Revision.html updated. Prior default-title Word assertion discrepancy unchanged in both original baselines.",
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "32 files, 308 Report / Tools tests, Vite production build and git diff --check."
-            },
-            {
-              "status": "passed",
-              "summary": "Production browser before and after with isolated fixtures. Header first input 253.27 to 203.07px. Chapters 0-8, comparisons 3-5, keyboard focus return, draft, dirty controls, long paths, 1366x768, 1093x614 equivalent, 600/390px widths. Verified 29 embedded images."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "CSS and two design documents. No code, file rules or state changes."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent review of the revision diff, heading semantics, focus and button placement."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Same-agent targeted tests and browser checks passed. Original API and Word measurements retained without remeasurement for CSS-only revision."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "f3da902a9bb93e06cb827e8a6c88e4b2a51e5afa",
-            "primary_before": "153506d12e359fa9f74d141441880dd7498094ba",
-            "integrated_head": "675cda0debd29ab1f70185831d1f45c4f318f328",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
