@@ -4,7 +4,6 @@
   gap: 12px;
 }
 
-.report-equipment-toolbar,
 .report-equipment-feedback {
   display: flex;
   flex-wrap: wrap;
@@ -12,36 +11,9 @@
   gap: 8px;
 }
 
-.report-equipment-toolbar button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding-block: 8px;
-}
-
-.report-equipment-toolbar button > svg,
-.report-equipment-remove > svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
-
 .report-equipment-toolbar .report-equipment-update,
 .report-equipment-feedback > button {
   margin-inline-start: auto;
-}
-
-.report-equipment-toolbar .report-equipment-update:enabled {
-  border-color: var(--color-primary-strong);
-  background: var(--color-primary-strong);
-  color: #fff;
-}
-
-.report-equipment-toolbar .report-equipment-update:enabled:hover {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
 }
 
 .report-equipment-feedback > small {
@@ -95,7 +67,6 @@
 .report-equipment-flagged { display: flex; align-items: center; gap: 5px; color: var(--color-danger); }
 .report-equipment-flagged > input { flex: 1; }
 
-.report-equipment-remove,
 .report-equipment-issue {
   display: inline-grid;
   flex: none;
@@ -109,9 +80,7 @@
   color: inherit;
 }
 
-.report-equipment-remove:enabled,
 .report-equipment-issue { cursor: pointer; }
-.report-equipment-remove:enabled:hover { background: var(--color-action-secondary-hover); }
 
 .report-equipment-issue {
   width: 16px;

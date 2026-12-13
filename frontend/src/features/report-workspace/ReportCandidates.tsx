@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useRef, useState } from 'react';
 import {
   findReportCandidates, type CandidateFilters, type CandidatePage, type CandidateScope, type ReportCandidate,
@@ -54,7 +55,7 @@ export function ReportCandidates({projectId,scope,disabled,select,currentPath}: 
           setFilters({...filters,[key]:event.target.value});setResult(undefined);setError('');
         }} />
       </label>)}
-      <button type="submit" className="ui-secondary-action" disabled={disabled || busy}>Search library</button>
+      <ActionButton icon="search" type="submit" disabled={disabled || busy}>Search library</ActionButton>
     </form>}
     {busy && <p role="status">Checking Word files…</p>}
     {error && <p role="alert">{error}</p>}
@@ -67,13 +68,13 @@ export function ReportCandidates({projectId,scope,disabled,select,currentPath}: 
         <span>{[item.report_number,item.title].filter(Boolean).join(' · ')}</span>
         <small>{[origins[item.origin],item.relative_path,item.modified_at?.slice(0,16).replace('T',' ')].filter(Boolean).join(' · ')}</small>
       </div>
-      <button type="button" className="ui-secondary-action" disabled={disabled || busy}
+      <ActionButton icon="file" size="compact" type="button" disabled={disabled || busy}
         aria-label={project ? 'Continue with ' + item.relative_path : 'Select ' + item.file_name}
-        onClick={() => select(item)}>{project ? 'Continue' : 'Select'}</button>
+        onClick={() => select(item)}>{project ? 'Continue' : 'Select'}</ActionButton>
     </div>)}
-    {result?.next_offset != null && <button type="button" className="report-editor-link" disabled={disabled || busy}
-      onClick={() => void search(result.next_offset!,filters)}>Search more</button>}
-    {project && !busy && <button type="button" className="report-editor-link" disabled={disabled}
-      onClick={() => void search(0,empty)}>Refresh project files</button>}
+    {result?.next_offset != null && <ActionButton icon="search" variant="quiet" size="compact" type="button" disabled={disabled || busy}
+      onClick={() => void search(result.next_offset!,filters)}>Search more</ActionButton>}
+    {project && !busy && <ActionButton icon="refresh" variant="quiet" size="compact" type="button" disabled={disabled}
+      onClick={() => void search(0,empty)}>Refresh project files</ActionButton>}
   </section>;
 }

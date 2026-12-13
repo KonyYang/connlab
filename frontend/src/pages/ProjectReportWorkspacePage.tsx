@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactElement } from "react";
-import { getProject, getProjectBasicInformation, listProjectLtrs } from "../api/client";
+import { getProject, getProjectBasicInformation, listProjectLtrs, type Project } from "../api/client";
 import { buildProjectIdentityLine } from "../features/projectIdentity";
 import { ReportWorkspace } from "../features/report-workspace/ReportWorkspace";
 import { readStepLink } from "../features/report-workspace/StepReportEvidence";
 import "../workbench.css";
+import "../features/report-workspace/reportWorkspaceControls.css";
 
 type ProjectReportWorkspacePageProps = {
   projectId: string;
+  entryProject?: Project;
   onBackToWorkbench: () => void;
   onOpenBasicInformation?: () => void;
   returnToHeader?: boolean;
@@ -14,7 +16,7 @@ type ProjectReportWorkspacePageProps = {
 };
 
 export function ProjectReportWorkspacePage({
-  projectId,
+  projectId, entryProject,
   onBackToWorkbench, onOpenBasicInformation, returnToHeader, onHeaderReturned,
 }: ProjectReportWorkspacePageProps): ReactElement {
   const [identity, setIdentity] = useState<{ projectId: string; label: string } | null>(null);
@@ -23,7 +25,7 @@ export function ProjectReportWorkspacePage({
     let active = true;
     // Labels must not block report operations when an optional context lookup is unavailable.
     void Promise.allSettled([
-      getProject(projectId),
+      entryProject?.project_id === projectId ? entryProject : getProject(projectId),
       listProjectLtrs(projectId),
       getProjectBasicInformation(projectId),
     ]).then(([projectResult, ltrResult, basicResult]) => {
@@ -47,7 +49,7 @@ export function ProjectReportWorkspacePage({
       setIdentity({ projectId, label });
     });
     return () => { active = false; };
-  }, [projectId]);
+  }, [projectId, entryProject]);
 
   return <ReportWorkspace key={projectId} onOpenBasicInformation={onOpenBasicInformation}
     returnToHeader={returnToHeader} onHeaderReturned={onHeaderReturned}

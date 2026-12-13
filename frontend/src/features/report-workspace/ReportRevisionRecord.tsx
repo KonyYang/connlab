@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useRef, useState } from 'react';
 import { createReportRevision, previewReportRevision, saveInitialReportRevision,
   type InitialReportRevision, type ReportAuthoringState, type ReportRevisionPreview } from '../../api/reportAuthoring';
@@ -162,20 +163,20 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
           {invalidLevel && <p role="status">Enter a version using letters, such as B.</p>}
           {error && <p className="report-revision-error" role="alert">{error}</p>}
           <div className="report-revision-actions">
-            <button type="submit" className="ui-primary-action" disabled={disabled || busy || !canSave}>
+            <ActionButton icon="save" variant="primary" type="submit" disabled={disabled || busy || !canSave}>
               {editingInitial ? 'Save initial record' : 'Save new version'}
-            </button>
-            <button type="button" className="ui-secondary-action" disabled={busy} onClick={() => {
+            </ActionButton>
+            <ActionButton type="button" disabled={busy} onClick={() => {
               const trigger = editingInitial ? editInitialButton : addButton;
               close();
               requestAnimationFrame(() => trigger.current?.focus());
-            }}>Cancel</button>
+            }}>Cancel</ActionButton>
           </div>
         </> : <div className="report-revision-actions">
-          {initial && <button ref={editInitialButton} type="button" className="ui-secondary-action" disabled={disabled || busy}
-            onClick={editInitial}>Edit initial record</button>}
-          {canAddRevision && <button ref={addButton} type="button" className="ui-secondary-action"
-            disabled={disabled || busy || !output?.artifact} onClick={add}>Add revision</button>}
+          {initial && <ActionButton icon="edit" size="compact" ref={editInitialButton} type="button" disabled={disabled || busy}
+            onClick={editInitial}>Edit initial record</ActionButton>}
+          {canAddRevision && <ActionButton icon="new-project" size="compact" ref={addButton} type="button"
+            disabled={disabled || busy || !output?.artifact} onClick={add}>Add revision</ActionButton>}
         </div>}
       </form>}
   </section>;

@@ -1,3 +1,4 @@
+import { ActionButton, SearchField } from "../../components/common/Actions";
 import { useEffect, useState } from 'react';
 import { createPurposeTemplate, getPurposeTemplates, inspectPurposeTemplate, type PurposeSource, type PurposeTemplate } from '../../api/reportPurpose';
 
@@ -87,11 +88,11 @@ export function PurposeWordingLibrary({ text, templateId, disabled, onUse }: Pro
     } finally { setBusy(false); }
   }
   return <div className="purpose-library">
-    {loadError && <div role="alert">{loadError} <button type="button" onClick={() => setLoad(i => i + 1)}>Retry loading wording</button></div>}
+    {loadError && <div role="alert">{loadError} <ActionButton icon="refresh" size="compact" type="button" onClick={() => setLoad(i => i + 1)}>Retry loading wording</ActionButton></div>}
     {!loaded && !loadError && <p role="status">Loading saved wording…</p>}
     {loaded && templates.length === 0 && <p>No saved Purpose wording yet.</p>}
     {templates.length > 0 && <>
-      <label>Find wording<input type="search" value={filter} onChange={event => { setFilter(event.target.value); setSelectedId(''); }} placeholder="Name, report or text" /></label>
+      <div>Find wording<SearchField label="Find wording" value={filter} onChange={event => { setFilter(event.target.value); setSelectedId(''); }} placeholder="Name, report or text" /></div>
       <label>Saved Purpose wording<select value={selectedId} onChange={event => setSelectedId(event.target.value)}>
         <option value="">{matches.length ? 'Select wording to preview' : 'No matching wording'}</option>
         {matches.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -99,9 +100,9 @@ export function PurposeWordingLibrary({ text, templateId, disabled, onUse }: Pro
       {selected && <div className="purpose-wording-preview">
         {selected.source_name && <small>Source report · {selected.source_name}</small>}
         <blockquote>{selected.text}</blockquote>
-        <button type="button" disabled={disabled || busy} onClick={() => onUse(selected)}>
+        <ActionButton icon="copy" size="compact" type="button" disabled={disabled || busy} onClick={() => onUse(selected)}>
           {text ? 'Replace text with this wording' : 'Use this wording'}
-        </button>
+        </ActionButton>
       </div>}
     </>}
     <details><summary>Add reusable wording</summary>
@@ -125,7 +126,7 @@ export function PurposeWordingLibrary({ text, templateId, disabled, onUse }: Pro
           <label>Reusable text<textarea rows={5} maxLength={40000} value={source.text}
             onChange={e => setSource({ ...source, text: e.target.value })} /></label>
           <small>Replace values specific to the source project with field names or editable wording.</small>
-          <button type="button" disabled={!name.trim() || !source.text.trim()} onClick={() => void saveTemplate()}>Save reusable wording</button>
+          <ActionButton icon="save" size="compact" type="button" disabled={!name.trim() || !source.text.trim()} onClick={() => void saveTemplate()}>Save reusable wording</ActionButton>
         </>}
       </fieldset>
     </details>

@@ -1,0 +1,196 @@
+/* This route shares Word fields and dialogs with Tools. Keep overrides inside Report. */
+.report-workspace-commandbar.cl-bar { flex-wrap: nowrap; }
+.report-workspace-commandbar .report-workspace-identity {
+  font-size: var(--cl-body);
+  font-weight: var(--cl-emphasis);
+  color: var(--cl-ink);
+}
+
+.report-workspace-page {
+  --color-border: var(--cl-line);
+  --color-primary: var(--cl-accent);
+  --color-primary-strong: var(--cl-accent-hover);
+  --color-text-muted: var(--cl-muted);
+  --color-surface: var(--cl-paper);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  padding: 0;
+  color: var(--cl-ink);
+  font-size: var(--cl-body);
+  line-height: 1.45;
+}
+.report-workspace-page :where(h3, h4, legend, strong, b) { font-weight: var(--cl-emphasis); }
+.report-workspace-page :is(input, textarea, select, button, summary):focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
+}
+.report-workspace-page :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--cl-accent); }
+.report-workspace-page :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [type="search"]), textarea, select, .report-header-prepared-title) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--cl-control-border);
+  border-radius: 6px;
+  background: var(--cl-paper);
+  color: var(--cl-ink);
+  font-size: var(--cl-body);
+  line-height: 1.4;
+  font-weight: 400;
+}
+.report-workspace-page :is(input:not([type]), input[type="text"], input[type="date"], input[type="number"], select):not(.report-header-prepared-title > select) {
+  min-height: var(--cl-control);
+  padding: 6px 8px;
+}
+.report-workspace-page .report-header-field textarea { min-height: var(--cl-control); padding-block: 7px; }
+.report-workspace-page .report-header-people-grid :is(textarea, .report-header-prepared-title) {
+  font-size: var(--cl-data);
+  min-height: var(--cl-compact);
+  padding-block: 6px;
+}
+.report-workspace-page :is(input, textarea, select):is(:disabled, [readonly]) {
+  border-color: var(--cl-line);
+  background: var(--cl-head);
+  color: var(--cl-muted);
+}
+.report-workspace-page :is(input, textarea, select)[aria-invalid="true"] { border-color: var(--cl-danger); }
+.report-workspace-page :is(.report-header-field > span, .report-header-identity label > span, .report-header-field .report-header-role-title, .method-fields label) {
+  font-size: var(--cl-data);
+  font-weight: var(--cl-emphasis);
+}
+.report-workspace-page .purpose-library .cl-search { display: flex; margin-top: 4px; }
+.report-workspace-page .cl-search > input[type="search"] {
+  border: 0;
+  padding: 0;
+  outline: none;
+}
+.report-workspace-page .report-word-chapter .report-chapter-paragraph textarea { font-size: var(--cl-body); }
+.report-workspace-page .report-chapter-heading button,
+.report-workspace-page .report-editor-detail button.cl-action,
+.report-workspace-page .report-workspace-dialog button.cl-action { max-width: 100%; white-space: normal; }
+.report-workspace-page .report-editor-link { color: var(--cl-accent-hover); font-size: var(--cl-data); }
+.report-workspace-page button.report-editor-link:disabled { color: var(--cl-muted); }
+.report-workspace-page .report-workspace-dialog {
+  border-radius: var(--cl-radius);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  background: var(--cl-paper);
+}
+.report-workspace-page .report-workspace-dialog:has(.report-history-list, .report-import) {
+  width: min(100%, 980px);
+  padding: clamp(12px, 2vw, 20px);
+  gap: var(--cl-inset);
+}
+.report-workspace-page .report-workspace-dialog:has(.report-history-list) { width: min(100%, 860px); }
+.report-workspace-page .report-history-list { margin: 0; }
+.report-workspace-page .report-workspace-dialog:has(.report-history-list) > button { justify-self: end; }
+.report-workspace-page .report-workspace-dialog .report-workspace-action-row { justify-content: flex-end; }
+.report-workspace-page .report-workspace-dialog h2 { font-size: 18px; font-weight: var(--cl-emphasis); }
+.report-workspace-page .report-workspace-dialog .cl-action {
+  min-height: var(--action-height);
+  padding-block: 4px;
+  border-radius: var(--cl-radius);
+  font-weight: var(--cl-emphasis);
+}
+.report-workspace-page .report-workspace-dialog .cl-action[data-size="compact"] { padding-inline: 10px; font-size: var(--cl-data); }
+.report-workspace-page :is(button.ui-secondary-action, button.ui-primary-action, button.primary-action, .report-editor-detail button:not([class])) {
+  min-height: var(--cl-compact);
+  padding: 6px 10px;
+  font: inherit;
+  font-weight: var(--cl-emphasis);
+  font-size: var(--cl-data);
+  border-radius: 6px;
+  white-space: normal;
+}
+.report-workspace-page :is(button.ui-secondary-action, .report-editor-detail button:not([class])) {
+  background: var(--cl-paper);
+  color: var(--cl-ink);
+  border: 1px solid var(--cl-control-border);
+}
+.report-workspace-page :is(button.ui-secondary-action, .report-editor-detail button:not([class])):enabled:hover {
+  color: var(--cl-accent-hover);
+  background: var(--cl-tint);
+  border-color: var(--cl-accent);
+}
+.report-workspace-page :is(button.ui-primary-action, button.primary-action):enabled {
+  background: var(--cl-accent);
+  color: var(--cl-paper);
+  border-color: transparent;
+}
+.report-workspace-page :is(button.ui-primary-action, button.primary-action):enabled:hover { background: var(--cl-accent-hover); }
+.report-workspace-page :is(.ui-primary-action, .primary-action, .ui-secondary-action, .cl-action, .report-editor-detail button:not([class])):disabled {
+  background: var(--cl-head);
+  color: var(--cl-muted);
+  border-color: var(--cl-line);
+  cursor: not-allowed;
+}
+.report-workspace-page :is(.report-editor-detail, .report-workspace-dialog) table {
+  border-collapse: collapse;
+  font-size: var(--cl-data);
+}
+.report-workspace-page :is(.report-editor-detail, .report-workspace-dialog) :is(td, th) {
+  padding: 6px 8px;
+  border: 1px solid var(--cl-line);
+  text-align: start;
+  vertical-align: top;
+}
+.report-workspace-page :is(.report-editor-detail, .report-workspace-dialog) th {
+  color: var(--cl-muted);
+  background: var(--cl-head);
+  font-weight: var(--cl-emphasis);
+}
+.report-workspace-page .report-loading,
+.report-workspace-page .report-refresh,
+.report-workspace-page .report-live-notice,
+.report-workspace-page :is(p, div)[role="alert"] {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--cl-radius);
+  overflow-wrap: anywhere;
+}
+.report-workspace-page .report-loading, .report-workspace-page .report-refresh {
+  background: var(--cl-paper);
+  color: var(--cl-muted);
+}
+.report-workspace-page .report-loading { min-height: 76px; display: flex; align-items: center; }
+.report-workspace-page .report-live-notice {
+  color: var(--cl-warning);
+  background: var(--cl-warning-bg);
+}
+.report-workspace-page :is(p, div)[role="alert"]:not(.report-live-notice) {
+  color: var(--cl-danger);
+  background: var(--cl-danger-bg);
+}
+/* The customer confirmation lives in a body portal shared with Tools. */
+.customer-content-backdrop[data-report-workspace] .customer-content-dialog {
+  background: var(--cl-paper);
+  border-radius: var(--cl-radius);
+  font-size: var(--cl-body);
+}
+.customer-content-backdrop[data-report-workspace] footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--cl-control);
+  padding: 6px 14px;
+  font-size: var(--cl-body);
+  font-weight: var(--cl-emphasis);
+  border-radius: var(--cl-radius);
+  white-space: normal;
+}
+.customer-content-backdrop[data-report-workspace] footer svg { width: 18px; height: 18px; flex: none; }
+.customer-content-backdrop[data-report-workspace] .ui-primary-action:enabled {
+  color: var(--cl-paper);
+  background: var(--cl-accent);
+  border-color: transparent;
+}
+.customer-content-backdrop[data-report-workspace] .ui-primary-action:enabled:hover { background: var(--cl-accent-hover); }
+.report-workspace-page .report-save-bar > [role="alert"] { color: var(--cl-danger); }
+.report-workspace-page .report-save-bar > [role="status"] { color: var(--cl-warning); }
+.report-workspace-page .report-editor-detail :is(textarea, select, input, button, summary) { scroll-margin-block: 10px 112px; }
+@media (max-width: 760px) {
+  .report-workspace-page .report-editor-detail :is(textarea, select, input, button, summary) { scroll-margin-bottom: 180px; }
+  .report-workspace-page .report-save-bar { padding: 6px; }
+  .report-workspace-page .report-save-bar .cl-action { padding-inline: 6px; font-size: var(--cl-data); }
+  .report-workspace-page .report-chapter-heading { min-width: 0; }
+}

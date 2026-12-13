@@ -1,8 +1,8 @@
+import { ActionBar, ActionButton, IconButton } from "../../components/common/Actions";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { getReportEquipmentSeed, inspectReportEquipmentIds, updateWorkingCopyEquipment, type ReportAuthoringState } from '../../api/reportAuthoring';
 import type { ReportChapter } from '../../api/reportChapters';
-import { UiIcon } from '../../components/common/UiIcon';
 import { runtimeLocalStorage as storage } from '../../runtimeEnvironment';
 import './reportEquipmentEditor.css';
 
@@ -370,25 +370,25 @@ export function ReportEquipmentEditor({
   }
 
   return <section className="report-equipment-editor" aria-label="Equipment list" aria-busy={!!busy}>
-    <div className="report-equipment-toolbar">
-      <button className="ui-secondary-action" type="button" disabled={locked || stale} onClick={add}>
-        <span aria-hidden="true">＋</span> Add equipment
-      </button>
-      <button className="ui-secondary-action" type="button" disabled={locked || stale} onClick={() => picker.current?.click()}>
-        <UiIcon name="file"/> Import EquipmentID.docx…
-      </button>
+    <ActionBar label="Equipment actions" className="report-equipment-toolbar">
+      <ActionButton icon="new-project" type="button" disabled={locked || stale} onClick={add}>
+        Add equipment
+      </ActionButton>
+      <ActionButton icon="file" type="button" disabled={locked || stale} onClick={() => picker.current?.click()}>
+        Import EquipmentID.docx…
+      </ActionButton>
       <input type="file" ref={picker} accept=".docx" hidden aria-label="EquipmentID document"
         onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file) void importIds(file);
         }}/>
-      <button className="ui-primary-action report-equipment-update" type="button"
+      <ActionButton icon="refresh" variant="primary" className="report-equipment-update" type="button"
         disabled={!canUpdate}
         onClick={() => void update()}>
         {busy === 'update' ? 'Updating equipment info…' : 'Update equipment info'}
-      </button>
-    </div>
+      </ActionButton>
+    </ActionBar>
     {error && <p role="alert">{error}</p>}
     {!chapter && <p role="status">Loading equipment list…</p>}
     {chapter && !table && <p role="alert">The current Word report has no compatible Chapter 7 equipment table.</p>}
@@ -444,8 +444,8 @@ export function ReportEquipmentEditor({
               </td>;
             })}
             <td className="report-equipment-row-actions">
-              <button className="report-equipment-remove" type="button" aria-label={'Remove equipment, row ' + (index + 1)}
-                disabled={locked || stale} onClick={() => edit(rows.filter(item => item.key !== row.key))}><UiIcon name="trash"/></button>
+              <IconButton icon="trash" variant="risk" label={'Remove equipment, row ' + (index + 1)}
+                disabled={locked || stale} onClick={() => edit(rows.filter(item => item.key !== row.key))} />
             </td>
           </tr>;
         })}

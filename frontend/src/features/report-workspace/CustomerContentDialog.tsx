@@ -1,3 +1,4 @@
+import { UiIcon } from "../../components/common/UiIcon";
 import {useEffect, useId, useRef, useState} from 'react';
 import type {CustomerDecisionField, CustomerDecisions, CustomerDestination, CustomerInspection, CustomerSaveMode} from '../../api/customerContent';
 import './customerContentDialog.css';
@@ -76,7 +77,7 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
     dialog.current?.focus();
     return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
   }, []);
-  return <div className="customer-content-backdrop"><div className={compact ? 'customer-content-dialog customer-content-dialog-compact' : 'customer-content-dialog'} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} ref={dialog}
+  return <div className="customer-content-backdrop" data-report-workspace={projectSave || undefined}><div className={compact ? 'customer-content-dialog customer-content-dialog-compact' : 'customer-content-dialog'} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} ref={dialog}
     onKeyDown={e => {
       if (e.key === 'Escape' && !checkingDestination) onCancel();
       if (e.key !== 'Tab') return;
@@ -128,11 +129,11 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
       <button type="button" className="ui-secondary-action" disabled={checkingDestination} onClick={onCancel}>Cancel</button>
       <button type="button" className={hasExistingReport ? 'ui-secondary-action' : 'ui-primary-action'}
         disabled={unavailable} onClick={() => generateCopy(hasExistingReport ? 'overwrite' : 'save')}>
-        {compact ? saveLabel : 'Generate Word copy'}
+        {projectSave && <UiIcon name="save" />}{compact ? saveLabel : 'Generate Word copy'}
       </button>
       {(localTools || hasExistingReport) && <button type="button" className="ui-primary-action" disabled={unavailable || !hasExistingReport}
         title={destination && !hasExistingReport ? 'No existing customer report in the source folder.' : undefined}
-        onClick={() => generateCopy('archive')}>Keep old copy and replace</button>}
+        onClick={() => generateCopy('archive')}>{projectSave && <UiIcon name="archive" />}Keep old copy and replace</button>}
     </footer>
   </div></div>;
 }

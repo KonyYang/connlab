@@ -6,6 +6,7 @@ import * as authoring from "../../api/reportAuthoring";
 import * as api from "../../api/client";
 import { ReportWorkspace } from "./ReportWorkspace";
 import { AppShell } from "../../components/layout/AppShell";
+import { LegacyPlanningBoundary } from "../tools/LegacyPlanningBoundary";
 import { ProjectReportWorkspacePage } from "../../pages/ProjectReportWorkspacePage";
 
 vi.mock("../../api/client", async () => {
@@ -154,6 +155,32 @@ describe("ReportWorkspace", () => {
     expect(within(actions).queryByRole("button", { name: "Open Project Folder", exact: true })).toBeNull();
     await user.click(back);
     expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("reads project identity once on direct report entry and refreshes it on return", async () => {
+    const project = {
+      project_id: "project-1", project_no: "LAB", product_name: "Connector",
+      sample_description: "First sample", test_item: "Testing", requestor: "Lab User", status: "active",
+    };
+    vi.mocked(api.getProject).mockResolvedValue(project);
+    vi.mocked(api.listProjectLtrs).mockResolvedValue([]);
+    vi.mocked(api.getProjectBasicInformation).mockRejectedValue(new Error("Optional label unavailable"));
+    const page = (report: boolean) => (
+      <LegacyPlanningBoundary key={report ? "report" : "workspace"} projectId="project-1" onTools={vi.fn()} onIntake={vi.fn()}
+        renderProject={report ? entry => <ProjectReportWorkspacePage projectId="project-1"
+          entryProject={entry} onBackToWorkbench={vi.fn()} /> : undefined}>
+        Workspace
+      </LegacyPlanningBoundary>
+    );
+    const view = render(page(true));
+    expect(await screen.findByText(/First sample/)).toBeTruthy();
+    expect(api.getProject).toHaveBeenCalledTimes(1);
+    view.rerender(page(false));
+    expect(await screen.findByText("Workspace")).toBeTruthy();
+    vi.mocked(api.getProject).mockResolvedValue({ ...project, sample_description: "Updated sample" });
+    view.rerender(page(true));
+    expect(await screen.findByText(/Updated sample/)).toBeTruthy();
+    expect(api.getProject).toHaveBeenCalledTimes(3);
   });
 
   it("shows the registered LTR and confirmed Basic Information, not draft or stale project descriptions", async () => {
