@@ -4,10 +4,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
 
+from fastapi.responses import Response
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel, Field, model_validator
 
 from backend.api.dependencies import get_report_authoring_service
+from backend.api.sample_grid import SampleGridState
+from backend.api.sample_photo_plan import PhotoPlan
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.api.routes_report_authoring import _error, _state
 from backend.application.report_authoring.chapters import directory, preview_conclusion, save_chapter
@@ -46,6 +49,7 @@ def _shape(rows, layout):
 
 class BlockEdit(BaseModel):
     id: str = Field(max_length=100)
+    sample_grid: SampleGridState | None = None
     pattern_id: str | None = Field(default=None, max_length=160)
     text: Value | None = None
     rows: Rows | None = None
@@ -115,7 +119,8 @@ class SamplePhoto(BaseModel):
 
 
 class SampleWrite(ChapterWrite):
-    photos: list[SamplePhoto] = Field(min_length=1, max_length=40)
+    photos: list[SamplePhoto] = Field(default_factory=list, max_length=40)
+    photo_plan: PhotoPlan | None = None
 
 
 class Pattern(BaseModel):
@@ -164,22 +169,42 @@ def write_chapter(project_id: str, output_id: str, request: ChapterWrite, servic
         raise _error(exc) from exc
 
 
+def _sample_request(request, files, *, preview=False):
+    change = SampleWrite.model_validate_json(request)
+    if (change.review is not None or (change.photos and change.photo_plan is not None)
+            or (not preview and not change.photos and change.photo_plan is None)
+            or len(files) > (40 if change.photo_plan is not None else len(change.photos))):
+        raise ValueError('Submit only sample edits and their selected images.')
+    uploads = []
+    remaining = MAX_BATCH_BYTES
+    for file in files:
+        content = file.file.read(min(MAX_PHOTO_BYTES, remaining) + 1)
+        if len(content) > min(MAX_PHOTO_BYTES, remaining):
+            raise ValueError('Use photos up to 20 MB each and 50 MB in total.')
+        remaining -= len(content)
+        uploads.append((file.filename or '', content))
+    return change.model_dump(), uploads
+
+
+@router.post('/outputs/{output_id}/chapters/sample-preview')
+def preview_samples(project_id: str, output_id: str, request: str = Form(...),
+                    files: list[UploadFile] = File(default=[]), service=Depends(get_report_authoring_service)):
+    from backend.application.report_authoring.sample_preview import preview_samples_pdf
+    try:
+        change, uploads = _sample_request(request, files, preview=True)
+        content, page = preview_samples_pdf(service, project_id, output_id, change, uploads)
+        return Response(content, media_type='application/pdf', headers={
+            'Cache-Control': 'no-store', 'Content-Disposition': f'inline; filename="Samples-page-{page or 0}.pdf"'})
+    except (LookupError, ValueError, OSError, RuntimeError) as exc:
+        raise _error(exc) from exc
+
+
 @router.post('/outputs/{output_id}/chapters/samples', dependencies=write)
 def write_samples(project_id: str, output_id: str, request: str = Form(...),
                   files: list[UploadFile] = File(default=[]), service=Depends(get_report_authoring_service)):
     try:
-        change = SampleWrite.model_validate_json(request)
-        if change.review is not None or len(files) > len(change.photos):
-            raise ValueError('Submit only sample edits and their selected images.')
-        uploads = []
-        remaining = MAX_BATCH_BYTES
-        for file in files:
-            content = file.file.read(min(MAX_PHOTO_BYTES, remaining) + 1)
-            if len(content) > min(MAX_PHOTO_BYTES, remaining):
-                raise ValueError('Use photos up to 20 MB each and 50 MB in total.')
-            remaining -= len(content)
-            uploads.append((file.filename or '', content))
-        save_chapter(service, project_id, output_id, change.model_dump(), files=uploads)
+        change, uploads = _sample_request(request, files)
+        save_chapter(service, project_id, output_id, change, files=uploads)
         return _state(service, project_id)
     except (LookupError, ValueError, OSError, RuntimeError) as exc:
         raise _error(exc) from exc

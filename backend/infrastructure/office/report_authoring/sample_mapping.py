@@ -2,25 +2,59 @@
 from collections import Counter
 import re
 
+from docx.oxml.ns import qn
+
 from backend.application.report_authoring.purpose_wording import PENDING
 
 _FIELDS = ('description', 'part#', 'lot#', 'basematerial', 'plating', 'lubricant', 'housingmaterial')
-_ALIASES = {'partnumber': 'part#', 'partno': 'part#', 'p/n': 'part#',
-            'lotno': 'lot#', 'lotnumber': 'lot#', 'lotinfo': 'lot#',
-            'basematl': 'basematerial', 'contactbasematerial': 'basematerial',
+_ALIASES = {'part': 'part#', 'partnumber': 'part#', 'partno': 'part#', 'p/n': 'part#',
+            'lot': 'lot#', 'lotno': 'lot#', 'lotnumber': 'lot#', 'lotinfo': 'lot#',
+            'basemat': 'basematerial', 'basematl': 'basematerial', 'contactbasematerial': 'basematerial',
+            'housing': 'housingmaterial', 'housingmat': 'housingmaterial', 'housingmatl': 'housingmaterial',
             'contactplating': 'plating', 'contactlubricant': 'lubricant'}
+ROLES = ('description', 'part', 'lot', 'base', 'plating', 'lubricant', 'housing')
+ROLE_TITLE = 'ConnLab sample columns: '
 _CHILD = re.compile(r'([^\s()]+)\s*\((?:cable|board)\s+connector\s+p/n\s*:\s*[^()]+\)', re.I)
 
 
 def sample_key(value):
-    key = re.sub(r"[\s.’']+", '', value.casefold())
+    key = re.sub(r"[\s.’'#]+", '', value.casefold())
     return _ALIASES.get(key, key)
 
 
-def sample_columns(headings, plan=None):
-    keys = list(map(sample_key, headings))
+def sample_role(label):
+    key = sample_key(label)
+    return ROLES[_FIELDS.index(key)] if key in _FIELDS else 'custom'
+
+
+def sample_roles(labels, title=''):
+    roles = [sample_role(h) for h in labels]
+    if not (title or '').startswith(ROLE_TITLE):
+        return roles
+    stored = title[len(ROLE_TITLE):].split(',')
+    if (len(stored) != len(roles) or not set(stored) <= {*ROLES, 'custom'}
+            or any(new != 'custom' and old != new for new, old in zip(roles, stored))):
+        raise ValueError('The Word sample headings no longer match their roles. Check the column names.')
+    return stored
+
+
+def sample_title(labels, roles):
+    standard = 'custom' not in roles and roles == [sample_role(h) for h in labels]
+    return '' if standard else ROLE_TITLE + ','.join(roles)
+
+
+def table_title(node):
+    caption = node.find(qn('w:tblPr') + '/' + qn('w:tblCaption'))
+    return caption.get(qn('w:val'), '') if caption is not None else ''
+
+
+def sample_columns(headings, plan=None, *, title=''):
+    keys = [_FIELDS[ROLES.index(role)] if role in ROLES else ''
+            for role in sample_roles(headings, title)]
     columns = {}
     for j, key in enumerate(keys):
+        if not key and title.startswith(ROLE_TITLE):
+            continue  # A deliberate custom column has no project equivalent.
         if key not in _FIELDS or keys.count(key) > 1:
             issue = 'ambiguous' if key in _FIELDS else 'unrecognized'
             message = f'3. Sample description · Check {issue} column {j+1} ({headings[j]}) in Word.'
@@ -49,7 +83,8 @@ def sample_locations(rows, existing, columns, plan):
     """Yield row, values and policy (normal, review each field, or add a selected whole row)."""
     parts = [_part(v[1]) for v in rows]
     counts = Counter(parts)
-    word = [_part(v[1]) for v in existing]
+    part_column = next(j for j, role in columns.items() if role == 1)
+    word = [_part(v[part_column]) for v in existing]
     lot_column = next((j for j, k in columns.items() if k == 2), None)
     empty = not any(word)
     populated = any(v.strip() and v.strip() not in (PENDING, 'TBD') for row in existing for v in row)
@@ -74,16 +109,14 @@ def sample_locations(rows, existing, columns, plan):
             old = existing[matches[0]-1]
             lot = _lot(old[lot_column]) if lot_column is not None else ''
             conflict = lot and _lot(values[2]) and lot != _lot(values[2])
-            if _CHILD.fullmatch(values[1].strip()) and values[1].strip() != old[1].strip():
-                plan.warnings.append(f'{label} · Check the component number against {old[1]}.')
+            if _CHILD.fullmatch(values[1].strip()) and values[1].strip() != old[part_column].strip():
+                plan.warnings.append(f'{label} · Check the component number against {old[part_column]}.')
                 conflict = True
             yield matches[0], [values[0], None, *values[2:]], 'review' if conflict else 'normal'
             continue
-        current = existing[index-1][1] if index <= len(existing) else ''
+        current = existing[index-1][part_column] if index <= len(existing) else ''
         if current and _part(current) not in parts:
             plan.warnings.append(f'{label} · Check against Word part {current}. The Word row was preserved.')
-        if len(columns) != len(existing[0]):
-            continue
         display = ' | '.join(values[k] or '' for k in columns.values())
         if plan.choose(f'sample.add.{index}', f'{label} · Add a separate row', '', display, default=False):
             yield next_row, values, 'add'

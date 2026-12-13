@@ -38,6 +38,7 @@ from backend.infrastructure.office.report_authoring.word_headers import (
     _header_parts, _xml, header_literal_groups, replace_header_literal,
 )
 from backend.infrastructure.office.report_authoring.word_copy import NS
+from backend.infrastructure.office.report_authoring.sample_mapping import sample_roles, table_title, ROLE_TITLE
 from backend.shared.office_document_password import OFFICE_DOCUMENT_PASSWORD
 
 
@@ -1198,26 +1199,12 @@ def _normalize_customer_body_typography(
         table.Range.ParagraphFormat.LineSpacingRule = 0
 
 
-def _sample_table_columns(headers: Iterable[str], *, material_required=True) -> dict[str, int]:
-    """Share header recognition between Word conversion and the saved-package audit."""
-    aliases = {
-        "description": "description",
-        "part": "part",
-        "partno": "part",
-        "partnumber": "part",
-        "basemat": "base",
-        "basematl": "base",
-        "basematerial": "base",
-        "contactbasematerial": "base",
-        "housingmat": "housing",
-        "housingmaterial": "housing",
-        "contactplating": "plating",
-    }
+def _sample_table_columns(headers: Iterable[str], *, material_required=True, title="") -> dict[str, int]:
+    """Read the same semantic roles as the authoring and standalone review paths."""
+    roles = sample_roles([_clean_text(h) for h in headers], title)
     columns: dict[str, int] = {}
-    for index, header in enumerate(headers, start=1):
-        key = re.sub(r"[\s.#'’]+", "", _clean_text(header)).casefold()
-        role = aliases.get(key)
-        if role is not None:
+    for index, role in enumerate(roles, start=1):
+        if role in {"description", "part", "base", "housing", "plating"}:
             if role in columns:
                 raise ValueError("Sample description table has ambiguous material columns.")
             columns[role] = index
@@ -1252,12 +1239,13 @@ def _sanitize_sample_table(table, *, reviewed_samples=False) -> bool:
     # Word cannot index Rows(1) on vertically merged tables. Inspect cheap plain
     # text first; the actual column mapping still requires exact recognized headers.
     text = str(table.Range.Text).casefold()
-    if "description" not in text or "part" not in text:
+    title = str(getattr(table, "Title", "") or "")
+    if not title.startswith(ROLE_TITLE) and ("description" not in text or "part" not in text and "p/n" not in text):
         return False
     columns = _sample_table_columns(
         (table.Rows(1).Cells(column).Range.Text
          for column in range(1, int(table.Rows(1).Cells.Count) + 1)),
-        material_required=False,
+        material_required=False, title=title,
     )
     if not columns:
         return False
@@ -1602,7 +1590,7 @@ def _audit_customer_sample_materials(document) -> None:
         table = Table(element, document)
         if not table.rows:
             continue
-        columns = _sample_table_columns(cell.text for cell in table.rows[0].cells)
+        columns = _sample_table_columns((cell.text for cell in table.rows[0].cells), title=table_title(element))
         if not columns:
             continue
         for row in table.rows[1:]:

@@ -28,7 +28,16 @@ def _paragraph(parent, value='', *, group=False):
     _w(props, 'spacing').set(W+'after', '60')
     _w(props, 'jc', 'center')
     if value:
-        _w(_w(p, 'r'), 't').text = value
+        run = _w(p, 'r')
+        if group:
+            # E-3707 does not define a Caption style. Keep its report captions
+            # readable even if the destination Word installation has no such style.
+            fmt = _w(run, 'rPr')
+            _w(fmt, 'rFonts').attrib.update({W+'ascii': 'Arial', W+'hAnsi': 'Arial'})
+            _w(fmt, 'b')
+            _w(fmt, 'sz', 22)
+            _w(fmt, 'u', 'single')
+        _w(run, 't').text = value
     return p
 
 
@@ -106,8 +115,62 @@ def insert(anchor, shape_id, rel_id, size, caption, *, single=False):
 
 def add_group(anchor, caption):
     paragraph = _paragraph(etree.Element('temporary'), caption, group=True)
+    # Some templates inherit keepNext from Caption. End the keep-chain here.
+    keep = etree.Element(W+'keepNext')
+    keep.set(VAL, '0')
+    paragraph.find(W+'pPr').insert(1, keep)
     anchor.addprevious(paragraph)
     return paragraph
+
+
+def row_sizes(count, layout):
+    if layout == 'single':
+        return [1] * count
+    head = int(layout == 'first' or (layout == 'auto' and count % 2))
+    return [1] * head + [2] * ((count-head)//2) + [1] * ((count-head) % 2)
+
+
+def row_cells(anchor, count, layout):
+    # Word coalesces adjacent tables. A half-width leading table would constrain
+    # both following cells to half their intended size and clip the photographs.
+    first = _new_row(anchor, 2)
+    row = first.getparent()
+    if count == 1:
+        row.remove(first.getnext())
+        props = first.find(W+'tcPr')
+        size = props.find(W+'tcW')
+        size.set(W+'w', str(int(size.get(W+'w')) * 2))
+        _w(props, 'gridSpan', 2)
+    props = row.getparent().find(W+'tblPr')
+    _w(props, 'tblDescription', layout)
+    return row.findall(W+'tc')
+
+
+def place(cell, *, shape_id, rid, size, image, label, rows):
+    """Move an existing drawing intact or add a proportionally fitted inline picture."""
+    width = int(cell.find('w:tcPr/w:tcW', NS).get(W+'w'))
+    if cell.find('w:tcPr/w:gridSpan', NS) is not None and rows > 1:
+        width //= 2
+    height = min(2200000, 5150000 // min(rows, 3))
+    cx, cy = fit(size, (max(240, width-300)*635, height))
+    run = _w(cell.find(W+'p'), 'r')
+    if image is None:
+        drawing = _w(run, 'drawing')
+        inline = CT_Inline.new_pic_inline(shape_id, rid, f'Sample {shape_id}', cx, cy)
+        drawing.append(etree.fromstring(etree.tostring(inline)))
+        image = drawing.find('.//a:blip', NS)
+    else:
+        drawing = image.xpath('ancestor::w:drawing[1]', namespaces=NS)[0]
+        run.append(drawing)
+        for extent in (drawing.find('wp:inline/wp:extent', NS), drawing.find('.//pic:spPr/a:xfrm/a:ext', NS)):
+            extent.set('cx', str(cx))
+            extent.set('cy', str(cy))
+    props = drawing.find('wp:inline/wp:docPr', NS)
+    if label:
+        props.set('descr', label)
+    else:
+        props.attrib.pop('descr', None)
+    return image
 
 
 def replace_caption(node, caption):

@@ -13,7 +13,7 @@ from .historical_layout import (
 )
 from .matrix_fields import change_text, editable, protected
 from .matrix_sync import _chapters, _insert_end, _Plan, _summary, sync_matrix
-from .sample_mapping import sample_key as _sample_key
+from .sample_mapping import sample_roles, table_title
 from .project_word_fields import PENDING, replace_text, update_headers, update_narrative, update_samples
 
 
@@ -34,7 +34,11 @@ def _purpose(document, wording, plan):
 
 
 def _simple_table(parts, number, accepts):
-    tables = [t for t in _tables(parts, number) if t.rows and accepts([c.text for c in t.rows[0].cells])]
+    def headings(table):
+        headers = [c.text for c in table.rows[0].cells]
+        return sample_roles(headers, table_title(table._tbl)) if number == 3 else headers
+
+    tables = [t for t in _tables(parts, number) if t.rows and accepts(headings(t))]
     if len(tables) != 1:
         return None
     table = tables[0]
@@ -66,46 +70,46 @@ def startup_samples(old, current, plan):
 
 
 def _samples(old, current, plan, *, matching_only=False):
-    def sample(headers):
-        return (len(headers) >= 2 and _sample_key(headers[0]) == 'description'
-                and _sample_key(headers[1]) in {'part#', 'partnumber', 'partno', 'p/n'})
+    def sample(roles):
+        return roles.count('description') == roles.count('part') == 1
 
     source, target = (_simple_table(parts, 3, sample) for parts in (old, current))
     if source is None or target is None:
         plan.warnings.append('3. Match the sample tables manually in Word.')
         return False
-    headers = [_sample_key(c.text) for c in source.rows[0].cells]
+    headers, roles = [sample_roles([c.text for c in t.rows[0].cells], table_title(t._tbl)) for t in (source, target)]
+    source_part, target_part = headers.index('part'), roles.index('part')
     columns = []
-    for j, header in enumerate(target.rows[0].cells):
-        key = _sample_key(header.text)
-        if key in {'description', 'basematerial', 'plating', 'lubricant', 'housingmaterial'} and headers.count(key) == 1:
-            columns.append((j, headers.index(key), header.text))
+    for j, key in enumerate(roles):
+        if key in {'description', 'base', 'plating', 'lubricant', 'housing'} and headers.count(key) == 1:
+            columns.append((j, headers.index(key), target.rows[0].cells[j].text))
 
-    def label(number, cells):
-        return ' · '.join(x for x in (f'Row {number}', cells[0].text.strip(), cells[1].text.strip()) if x)
+    def label(number, cells, fields):
+        desc, part = (cells[fields.index(key)].text.strip() for key in ('description','part'))
+        return ' · '.join(x for x in (f'Row {number}', desc, part) if x)
 
     # Part numbers disambiguate matching rows. If they differ, require an explicit
     # source choice. The part number and lot themselves stay with the current project.
     rows = [row.cells for row in source.rows[1:]]
-    target_parts = [row.cells[1].text.strip().casefold() for row in target.rows[1:]]
+    target_parts = [row.cells[target_part].text.strip().casefold() for row in target.rows[1:]]
     all_matched = bool(rows) and len(rows) == len(target_parts)
     for i, row in enumerate(target.rows[1:], 1):
         cells = row.cells
-        target_label = label(i, cells)
-        part = cells[1].text.strip().casefold()
-        matches = [(n, old) for n, old in enumerate(rows, 1) if part and old[1].text.strip().casefold() == part]
+        target_label = label(i, cells, roles)
+        part = cells[target_part].text.strip().casefold()
+        matches = [(n, old) for n, old in enumerate(rows, 1) if part and old[source_part].text.strip().casefold() == part]
         if matching_only and (len(matches) != 1 or target_parts.count(part) != 1
                               or part in (PENDING.casefold(), 'tbd', '-', 'n/a', 'na')
-                              or not _readable(matches[0][1][1])):
+                              or not _readable(matches[0][1][source_part])):
             plan.advise(f'3. Sample {i} has no unique matching part number. Choose the source row in Advanced import.')
             all_matched = False
             continue
         for n, old in matches or enumerate(rows, 1):
-            source_label = label(n, old)
+            source_label = label(n, old, headers)
             for j, k, title in columns:
                 if matching_only and cells[j].text.strip() not in ('', PENDING, 'TBD'):
                     continue
-                automatic = matching_only and headers[k] != 'lot#' and reusable_detail(old[k].text)
+                automatic = matching_only and reusable_detail(old[k].text)
                 _choose_cell(plan, f'reuse.sample.{i}.{n}.{j}', f'3. Sample {i} · {title}',
                              cells[j], old[k], automatic=automatic, sample_target=i, sample_source=n,
                              sample_label=source_label, sample_target_label=target_label)

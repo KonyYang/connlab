@@ -1,12 +1,14 @@
 import {runtimeLocalStorage as storage,storageNamespace} from '../../runtimeEnvironment';
 import type {ChapterEdit,ScopeStep} from '../../api/reportChapters';
 import type {SamplePhotoDraft} from '../../api/reportAuthoring';
+import {pendingPhotoPlan,type PhotoPlan} from '../../api/sampleGallery';
 import type {MethodCell} from './MethodTable';
 
 export type PendingChapter = {
   revision:number; output:string; chapter:string; title:string; targetId:string;
   edits:Record<string,ChapterEdit>; methodCells:MethodCell[];
   photos:SamplePhotoDraft[]; missingPhotos:string[];
+  photoPlan?:PhotoPlan;
   review:boolean; scope:ScopeStep[]; sourceIds:string[]; note:string;
 };
 type Snapshot=PendingChapter & {token:string};
@@ -27,7 +29,8 @@ export function readPending(project:string,output:string|undefined,revision:numb
 export function keepPending(project:string,pending:PendingChapter,previous?:string) {
   const files=pending.photos.filter(item=>item.photo instanceof File);
   const token=Date.now()+'-'+(crypto.randomUUID?.() ?? Math.random());
-  const value={...pending,token,photos:pending.photos.filter(item=>!(item.photo instanceof File)),
+  const value={...pending,token,photoPlan:pending.photoPlan && pendingPhotoPlan(pending.photoPlan),
+    photos:pending.photos.filter(item=>!(item.photo instanceof File)),
     missingPhotos:[...pending.missingPhotos,...files.map(item=>(item.photo as File).name)]};
   // A distinct key per snapshot avoids overwriting another tab between a read and a write.
   const key=prefix(project)+token;

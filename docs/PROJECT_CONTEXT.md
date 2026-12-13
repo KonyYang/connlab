@@ -323,6 +323,16 @@ Do not use a dated snapshot as a substitute for the code.
   The report icon opens this file in Word. Supported chapter edits update it directly.
   Versions are retained outside the approval folder. Word saves refresh clean editors.
   A conflicting editor retains its input until the user resolves the change.
+- Chapter 3 starts from the confirmed sample rows and receipt date. Normal receipt edits and
+  figure numbering target recognized wording only. Keep manual text in Report wording and
+  record inspection findings only when confirmed. Sample comparisons apply selected changes
+  to the report only. Keep Description and Part # for matching. Hidden values belong to the
+  internal revision history, outside the visible Word table and customer document.
+- The sample gallery keeps links by sample row and Word photo identity. Preserve annotated
+  Word groups in place. Resolve unsafe reference or layout changes in Word. Preview Word
+  renders a temporary copy including the current chapter edits and seeks the chapter page.
+  Verify reopened Word content, repeated table headers, figure/caption pagination and the
+  prior revision on isolated projects before delivering structural changes.
 - Convert to customer report opens one review for the current saved internal Word. Chapter 3
   sample rows are shown in Word order and start selected. Reopening uses the choices saved for
   the same internal revision. On first save, the customer filename adds -CR to the internal

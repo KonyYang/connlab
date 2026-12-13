@@ -1896,7 +1896,8 @@ it('requests only sample changes when comparing Chapter 3 with Basic Information
   vi.mocked(authoring.previewReportPreparation).mockResolvedValue({source_name:'Internal.docx',preview_sha256:'samples',
     warnings:[],changes:[{id:'sample.1.1',label:'Part number',current:'old',proposed:'new',default:false}]});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button',{name:'Compare with Basic Information'}));
+  expect(screen.queryByRole('button',{name:'Compare with Basic Information'})).toBeNull();
+  fireEvent.click(await screen.findByRole('button',{name:'1 difference'}));
   const request={mode:'update',output_id:'W1',expected_revision:4,scope:'samples'};
   expect(authoring.previewReportPreparation).toHaveBeenCalledWith('P1',request);
   const dialog = within(await screen.findByRole('dialog',{name:'Compare sample information'}));

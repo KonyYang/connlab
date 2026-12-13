@@ -6,7 +6,9 @@ import re
 from lxml import etree
 
 from . import sample_photo_layout as layout
+from .sample_photo_groups import read_groups
 from .sample_photo_media import prune
+from .sample_photo_sequence import replace_groups
 from .sample_figures import figure_groups, reference_warning
 from .photo_slots import NS, RELS, TYPES, _image, _relationship_target, _xml, archive_slot_nodes, photo_occurrences
 
@@ -49,8 +51,10 @@ class SamplePhotos:
         self.root = root
         self.archive = archive
         self.targets = {}
+        self.overviews = {}
         self.sections = {}
         self.before = photo_occurrences(root)
+        self.prior_slots = {}
         self.paragraphs = root.xpath("//w:p", namespaces=NS)
         self.replaced = set()
         self.replaced_ids = set()
@@ -60,6 +64,7 @@ class SamplePhotos:
         images = defaultdict(list)
         if self.before:
             for slot, node, _ in archive_slot_nodes(archive, root):
+                self.prior_slots[node] = slot
                 parent = node
                 while parent is not None and parent.getparent() is not body:
                     parent = parent.getparent()
@@ -108,6 +113,13 @@ class SamplePhotos:
         if not any(o['kind']=='insert' for o in options):
             add('append-'+chapter['id'], 'insert', 'End of Sample description',
                 body[stop] if stop < len(body) else None)
+        try:
+            overview = read_groups(chapter, body, _index(chapter['id'])+1, stop, images, targets)
+        except ValueError as exc:
+            chapter['photo_plan_warning'] = str(exc)
+        else:
+            self.overviews[chapter['id']] = overview
+            chapter['photo_plan'] = overview.public()
 
     def _media(self, content):
         data, size, mime = _image(content, normalize=True)
@@ -147,6 +159,15 @@ class SamplePhotos:
         return node
 
     def write(self, chapter_id, requests, edited):
+        self.rels = _xml(self.archive.read(RELS))
+        self.types = _xml(self.archive.read(TYPES))
+        if isinstance(requests, dict):
+            written = replace_groups(self, chapter_id, requests['groups'], edited)
+        else:
+            written = self._write_targets(chapter_id, requests, edited)
+        return self._result(written)
+
+    def _write_targets(self, chapter_id, requests, edited):
         targets = self.targets.get(chapter_id, {})
         groups = defaultdict(list)
         for index, request in enumerate(requests):
@@ -159,8 +180,6 @@ class SamplePhotos:
             if option['kind']=='placeholder' and ident in edited:
                 raise ValueError('Fill the sample photo placeholder or edit its text separately.')
             groups[ident].append((index, request))
-        self.rels = _xml(self.archive.read(RELS))
-        self.types = _xml(self.archive.read(TYPES))
         shape_id = max((int(v) for v in self.root.xpath('//wp:docPr/@id', namespaces=NS)), default=0)
         written = {}
         for ident in targets:
@@ -195,6 +214,9 @@ class SamplePhotos:
                 anchor.getparent().remove(anchor)
             if end is not None:
                 end.getparent().remove(end)
+        return [written[i] for i in range(len(requests))]
+
+    def _result(self, written):
         self.removed = prune(self.archive, self.root, self.rels, self.types, self.replaced_ids)
         for name, part in ((RELS,self.rels), (TYPES,self.types)):
             if etree.tostring(part) != etree.tostring(_xml(self.archive.read(name))):
@@ -202,5 +224,25 @@ class SamplePhotos:
         after = {node:ident for ident,node in photo_occurrences(self.root).items()}
         positions = {p:i for i,p in enumerate(self.root.xpath('//w:p', namespaces=NS))}
         moved = {str(i):positions.get(p) for i,p in enumerate(self.paragraphs) if positions.get(p) != i}
-        return {'paragraph_remap': moved, 'slot_ids':[after[written[i]] for i in range(len(requests))],
-                'remap':{old:after[node] for old,node in self.before.items() if node not in self.replaced}}
+        result = {'paragraph_remap': moved, 'slot_ids': [after[node] for node in written],
+                  'remap': {old: after[node] for old, node in self.before.items() if node not in self.replaced}}
+        if changes := self._slot_changes():
+            result['slot_changes'] = changes
+        return result
+
+    def _slot_changes(self):
+        # Capture only presentation changes on the same drawing object. Never
+        # substitute hashes, rotation or any other part of the approval snapshot.
+        changes = {}
+        if not self.prior_slots:
+            return changes
+        for current, node, _ in archive_slot_nodes(self.archive, self.root):
+            before = self.prior_slots.get(node)
+            if not before or node in self.replaced:
+                continue
+            delta = {key: [getattr(before, key), getattr(current, key)]
+                     for key in ('width_emu', 'height_emu', 'caption')
+                     if getattr(before, key) != getattr(current, key)}
+            if delta:
+                changes[before.slot_id] = delta
+        return changes

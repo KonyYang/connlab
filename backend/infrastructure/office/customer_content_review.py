@@ -21,6 +21,7 @@ from backend.infrastructure.office.customer_report_document_gateway import (
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.customer_content_temperature import _TEMPERATURE, review_temperature_table
 from backend.infrastructure.office.customer_content_charts import customer_chart_parts
+from backend.infrastructure.office.report_authoring.sample_mapping import table_title
 from backend.infrastructure.office.report_authoring.region_parts import R, remove_replaced_region_parts
 from backend.infrastructure.office.report_authoring.word_headers import _header_parts
 
@@ -135,7 +136,8 @@ def _sample_table(table, index, review, *, sample_section, select_samples=False)
     rows = table.findall(qn("w:tr"))
     if not rows:
         return
-    columns = _sample_table_columns((_text(cell) for cell in _cells(rows[0])), material_required=not sample_section)
+    columns = _sample_table_columns((_text(cell) for cell in _cells(rows[0])), material_required=not sample_section,
+                                    title=table_title(table))
     if not columns:
         return
     for row_index, row in enumerate(rows[1:], 1):

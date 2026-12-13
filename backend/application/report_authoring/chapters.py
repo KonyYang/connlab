@@ -7,7 +7,8 @@ import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
-from backend.application.report_authoring.sample_photos import prepare_photos, show_sample_links
+from .sample_photos import prepare_photos, show_sample_links, record_sample_links, record_sample_photos
+from .sample_grid import restore_grid, record_grid
 from .conclusion_draft import conclusion_draft
 from .purpose_wording import purpose_suggestions
 from .header import apply_header_source, check_header_source, header_view
@@ -207,7 +208,9 @@ def directory(service, project_id, output_id, revision):
                    and any(chapter['number'] in (0, 1) for chapter in chapters) else None)
     for chapter in chapters:
         if chapter['number'] == 3:
-            show_sample_links(chapter, service.document_review._ancestors(state, output))
+            ancestors = list(service.document_review._ancestors(state, output))
+            restore_grid(chapter, ancestors)
+            show_sample_links(chapter, ancestors)
         if chapter['number'] == 0 and information:
             chapter['header'] = header_view(information, chapter)
             if state.live is not None:
@@ -276,7 +279,7 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
             raise ValueError('For a scope without reviewed measurements, cite the supporting report and explain its coverage.')
         record = {'matrix_id': context['matrix_id'], 'scope': scope, 'source_ids': source_ids, 'note': note,
                   'fingerprint': fingerprint, 'word_fingerprint': _word_snapshot(chapter, edits)}
-    photos = request.get('photos', [])
+    photos = request.get('photo_plan') or request.get('photos', [])
     if photos and chapter['number'] != 3:
         raise ValueError('Choose a photo location in Sample description.')
     if not edits and not photos and record is None and not header_token:
@@ -284,6 +287,13 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     evidence = {'chapter': chapter['number'], 'chapter_title': chapter['title'],
                 'target_blocks': [e['id'] for e in edits],
                 'wording_templates': {e['id']:e['pattern_id'] for e in edits if e.get('pattern_id')}}
+    if chapter['number'] == 3:
+        ancestors = list(service.document_review._ancestors(state, output))
+        restore_grid(chapter, ancestors)
+        record_grid(chapter, edits, evidence)
+        record_sample_links(evidence, chapter, edits, ancestors)
+    elif any(edit.get('sample_grid') is not None for edit in edits):
+        raise ValueError('Only Sample description supports sample table changes.')
     if chapter['number'] == 1:
         evidence['purpose_matrix_id'] = context['matrix_id']
     if request.get('method_sources'):
@@ -323,10 +333,7 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
             result = {}
             changed = writer.apply(source, target, chapter['id'], edits,
                                    sample_photos=images, photo_result=result)
-            for assignment, slot_id in zip(assignments, result['slot_ids'], strict=True):
-                assignment['slot_id'] = slot_id
-            evidence.update(assignments=assignments, photo_slot_remap=result['remap'],
-                            paragraph_remap=result['paragraph_remap'])
+            record_sample_photos(evidence, assignments, result)
             retain_and_check()
             return changed
 
@@ -335,6 +342,8 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     if edits:
         revalidate()
         def write(source, target):
+            if chapter['number'] == 3:
+                return writer.apply(source, target, chapter['id'], edits, photo_result=evidence)
             changed = writer.apply(source, target, chapter['id'], edits)
             if changed and information and information.report.groups:
                 from backend.infrastructure.office.report_authoring.matrix_sync import guard_method_edit

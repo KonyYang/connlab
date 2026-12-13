@@ -18,7 +18,7 @@ from .word_headers import _Headers, header_literal_groups, replace_header_litera
 
 from .sample_content import add_sample_row, initialize_samples, repeat_header, sample_paragraphs, sample_values
 from .matrix_sync import _chapters
-from .sample_mapping import sample_columns, sample_key, sample_locations
+from .sample_mapping import sample_columns, sample_roles, sample_locations, table_title
 from .sample_receipt import receipt_date, receipt_matches
 
 SPEC = re.compile(r'\[GS-XX-XXXX \(Rev.X, DATE\)\]|\bGS[- ]\d[\w.-]*\d'
@@ -328,16 +328,18 @@ def update_samples(document, report, plan, *, tables=None):
         nodes = _chapters(document.element.body, (3,)).get(3, ())
         tables = [Table(node, document._body) for node in nodes if node.tag == qn('w:tbl')]
     tables = [t for t in tables if t.rows and len(t.columns) >= 2
-              and [sample_key(_sample_text(c)) for c in t.rows[0].cells[:2]] == ['description', 'part#']]
+              and {'description', 'part'} <= set(sample_roles(
+                  [_sample_text(c) for c in t.rows[0].cells], table_title(t._tbl)))]
     if len(tables) != 1:
         plan.warnings.append('3. Sample description · Select the sample table manually in Word.')
         return
     table = tables[0]
     headings = [_sample_text(cell) for cell in table.rows[0].cells]
-    columns = sample_columns(headings, plan)
-    if 0 not in columns or 1 not in columns or any(len(r.cells) != len(headings) for r in table.rows):
+    columns = sample_columns(headings, plan, title=table_title(table._tbl))
+    if not {0, 1} <= set(columns.values()) or any(len(r.cells) != len(headings) for r in table.rows):
         plan.warnings.append('3. Sample description · Check the structure of the sample table in Word.')
         return
+    part_column = next(j for j, role in columns.items() if role == 1)
     rows = sample_values(report)
     if plan.initial:
         repeat_header(table)
@@ -352,7 +354,7 @@ def update_samples(document, report, plan, *, tables=None):
     for i, values, policy in locations:
         label = f'3. Sample {i}'
         if not plan.initial and values[1] is None:
-            label += f' · Part # {existing[i-1][1].strip()}'
+            label += f' · Part # {existing[i-1][part_column].strip()}'
         elif not plan.initial and values[1]:
             label += f' · Part # {values[1].strip()}'
         for j, field in columns.items():

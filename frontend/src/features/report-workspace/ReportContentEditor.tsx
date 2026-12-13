@@ -23,6 +23,7 @@ import { CustomerReportDownload } from "./CustomerReportDownload";
 import { getReportChapters, saveWordChapter, type ReportChapter } from "../../api/reportChapters";
 import {readPending,clearPending,exportChanges} from "./pendingChapter";
 import { WordChapterEditor, type ChapterHandle } from "./WordChapterEditor";
+import { SamplePreview } from "./SamplePreview";
 import { ReportGroupSteps } from "./ReportGroupSteps";
 import type { ReportIssueSection } from "./ReportIssueActions";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
@@ -329,6 +330,8 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       readOnly={numberCounts.get(7) !== 1}
       disabled={disabled || interruptedSave || !!stale} onDirtyChange={updateDirty} />;
     const editor = <WordChapterEditor key={item.id} {...props} disabled={disabled || !!stale} saveRef={saveRef} chapter={item} onDirtyChange={updateDirty}
+      compareSamples={item.number === 3 ? () => onCompareProject(3) : undefined}
+      compareDisabled={disabled || dirty || interruptedSave || !!stale}
       refreshHeaderSources={item.header ? () => refreshHeaderSources(item) : undefined}
       onChanged={updated => {
         setPending(undefined);
@@ -399,9 +402,14 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
               <small>Internal report{preparing && <> · <b>{replacing?'Draft not saved to Word':'Not created yet'}</b></>}</small>
               <span title={reportFileName}>{reportFileName}</span>
             </div>
+            <ActionBar label="Internal Word actions">
+            {chapter?.number === 3 && !customer && <SamplePreview key={output.output_id+':'+state.revision}
+              disabled={disabled || !!stale || !!toolEdited || !chapterReady || interruptedSave}
+              getEditor={()=>saveRef.current}/>}
             <IconButton icon="file" size="standard" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
               label="Open report in Word" title={replacing?'Use Preview to view your draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
               onClick={() => onOpenReportInWord(output.output_id)} />
+            </ActionBar>
           </div>
           {savedCustomer && <section className="report-editor-document" aria-label="Saved customer report">
             <div className="report-editor-document-name">
@@ -452,9 +460,9 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           aria-label={chapterTitle ?? (section === "progress" || section === "consistency" ? undefined : sections[section])}>
           {chapter && <header className="report-section-heading">
             <h2 ref={heading} tabIndex={-1} className="report-editor-chapter-title">{chapterTitle}</h2>
-            {(chapter?.number === 3 || chapter?.number === 4 || chapter?.number === 5) && <div className="report-chapter-heading">
+            {(chapter?.number === 4 || chapter?.number === 5) && <div className="report-chapter-heading">
               <ActionButton icon="columns" size="compact" type="button"
-                disabled={disabled || dirty || interruptedSave} onClick={() => onCompareProject(chapter.number!)}>{chapter.number === 3 ? 'Compare with Basic Information' : 'Compare with Matrix'}</ActionButton>
+                disabled={disabled || dirty || interruptedSave} onClick={() => onCompareProject(chapter.number!)}>Compare with Matrix</ActionButton>
             </div>}
           </header>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <ActionButton icon="refresh" size="compact" type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</ActionButton></p>}
@@ -491,7 +499,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
       {(preparing || (chapter && !revisionChapter)) && <ActionBar label="Report changes" className="report-save-controls">
         {preparing && dirty && !equipmentChapter && <ActionButton icon="edit" variant="quiet" size="compact" type="button" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></ActionButton>}
-        {preparing && <ActionButton icon="file" type="button" disabled={disabled || !!stale || !!toolEdited || !chapterReady || (equipmentChapter && dirty)}
+        {preparing && chapter?.number !== 3 && <ActionButton icon="file" type="button" disabled={disabled || !!stale || !!toolEdited || !chapterReady || (equipmentChapter && dirty)}
           onClick={event=>void prepare('preview',event.currentTarget)}>Preview</ActionButton>}
         <ActionButton icon={creating ? "file" : "save"} type="button" variant={preparing || canSaveChapter ? 'primary' : 'secondary'}
           disabled={disabled || !!stale || !chapterReady || (preparing ? !!toolEdited || !canWriteDraft || (equipmentChapter && dirty) : !canSaveChapter)}
