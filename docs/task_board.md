@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_CH3_EDITOR_20261213",
-    "tier": "high_risk",
-    "subject": "c8d1a52de7848edd6cde25d2dc6eb5edcaab24b9",
-    "summary": "Chapter 3 sample editing, grouping and native Word round trip",
+    "task_id": "TASK_SAMPLE_SHEET_20261213",
+    "tier": "standard",
+    "subject": "8d35972d2e2a43acd5fcc98eb03fcb50b302ec50",
+    "summary": "Streamline Chapter 3 sample sheet actions and inline receipt dates",
     "disposition": "completed",
-    "decision_ref": "User confirmed closure 2026-12-13: 关闭任务",
-    "closed_at": "2026-12-13T05:04:58.733066Z"
+    "decision_ref": "User confirmed 关闭任务 for TASK_SAMPLE_SHEET_20261213 after local delivery in thread 01a268d3-5adb-79e3-a7fa-673517d57014",
+    "closed_at": "2026-12-13T06:25:20.311096Z"
   },
   "retained_history": [
     {
@@ -1335,99 +1335,18 @@
       "disposition": "completed",
       "decision_ref": "用户确认关闭第二阶段任务，含标题调整版 f3da902a",
       "closed_at": "2026-12-13T03:36:00.477264Z"
+    },
+    {
+      "task_id": "TASK_CH3_EDITOR_20261213",
+      "tier": "high_risk",
+      "subject": "c8d1a52de7848edd6cde25d2dc6eb5edcaab24b9",
+      "summary": "Chapter 3 sample editing, grouping and native Word round trip",
+      "disposition": "completed",
+      "decision_ref": "User confirmed closure 2026-12-13: 关闭任务",
+      "closed_at": "2026-12-13T05:04:58.733066Z"
     }
   ],
-  "tasks": {
-    "TASK_SAMPLE_SHEET_20261213": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\sample-sheet-261213\\connlab",
-      "branch": "codex/sample-sheet-261213",
-      "resources": [],
-      "integrated_head": "89687b089b87c611c42997b20fb5cb01dbe08f1b",
-      "task": {
-        "task_id": "TASK_SAMPLE_SHEET_20261213",
-        "summary": "Streamline Chapter 3 sample sheet actions and inline receipt dates",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Compact sample toolbar, contextual row and column actions and interaction tests. Preserve existing Word save and document protections.",
-        "scope_paths": [
-          "frontend/src/features/report-workspace",
-          "frontend/src/components/common/UiIcon.tsx",
-          "docs/architecture/ConnLab_Live_Report.md"
-        ],
-        "risk_reasons": [],
-        "activation_head": "a5e8918d14e56c885f5e56577c2002f18baa3d7b",
-        "started_at": "2026-12-13T05:21:24.030509Z",
-        "updated_at": "2026-12-13T05:46:22.015534Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_SAMPLE_SHEET_20261213",
-          "subject": "8d35972d2e2a43acd5fcc98eb03fcb50b302ec50",
-          "scope_ok": true,
-          "summary": "Chapter 3 sample sheet with inline receipt dates, contextual row and column editing, keyboard access and guarded undo. Word contract unchanged.",
-          "changed_paths": [
-            "docs/architecture/ConnLab_Live_Report.md",
-            "frontend/src/components/common/UiIcon.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/SampleChapter.test.tsx",
-            "frontend/src/features/report-workspace/SampleChapterFields.tsx",
-            "frontend/src/features/report-workspace/SampleGrid.test.tsx",
-            "frontend/src/features/report-workspace/SampleGrid.tsx",
-            "frontend/src/features/report-workspace/SampleGridColumns.tsx",
-            "frontend/src/features/report-workspace/SampleGridHeaders.tsx",
-            "frontend/src/features/report-workspace/SampleGridMenu.tsx",
-            "frontend/src/features/report-workspace/SampleWording.tsx",
-            "frontend/src/features/report-workspace/sampleChapter.css",
-            "frontend/src/features/report-workspace/sampleGrid.css",
-            "frontend/src/features/report-workspace/sampleGridModel.ts",
-            "frontend/src/features/report-workspace/useSampleDifferences.tsx"
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "note": "Reused the sample sheet model, Word save and receipt handling. Added focused regression cases."
-            },
-            "reviewer": {
-              "status": "passed",
-              "note": "Focused same-agent review of the 15-file diff. Verified protection for hidden fields, sample links, width changes, editing and Word preview."
-            },
-            "qa": {
-              "status": "passed",
-              "note": "Final frontend gate and real Chrome on isolated 07-115A fixtures. Native Word and reopened data verified."
-            }
-          },
-          "validation": [
-            {
-              "check": "Frontend",
-              "status": "passed",
-              "summary": "1614 passed, 1 opt-in Matrix profile skipped. TypeScript and Vite passed."
-            },
-            {
-              "check": "Chrome",
-              "status": "passed",
-              "summary": "390 to 1448 px, 125 percent, 753x821 controls on one line, clipboard, drag, hidden fields, keyboard and undo."
-            },
-            {
-              "check": "Isolated Word round trip",
-              "status": "passed",
-              "summary": "Preview and save returned 200. Reopened 6 samples and 7 columns match all Word cells. First photo retains original parts on rows 1 and 3. Two receipt dates and 31 mm width verified."
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "8d35972d2e2a43acd5fcc98eb03fcb50b302ec50",
-            "primary_before": "a0778ff69774f07a09dd7e4f300bffbe758a915a",
-            "integrated_head": "89687b089b87c611c42997b20fb5cb01dbe08f1b",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
