@@ -1328,7 +1328,51 @@
       "closed_at": "2026-12-13T02:06:30.342920Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_CH3_EDITOR_20261213": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\sample-editor-261213\\connlab",
+      "branch": "codex/sample-editor-261213",
+      "resources": [
+        "ch3-browser-261213",
+        "ch3-isolated-word-261213"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_CH3_EDITOR_20261213",
+        "summary": "Chapter 3 sample editing, grouping and native Word round trip",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Chapter 3 changes only, with guarded Word edits, customer compatibility, UI, tests and offline acceptance.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace",
+          "frontend/src/api",
+          "frontend/src/components/common",
+          "backend/application/report_authoring",
+          "backend/application/customer_report_projection_service.py",
+          "backend/application/customer_report_source_resolver.py",
+          "backend/api",
+          "backend/infrastructure/office",
+          "backend/infrastructure/files/report_authoring_assets.py",
+          "backend/interfaces",
+          "tests/unit",
+          "tests/integration",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/architecture/ConnLab_Live_Report.md",
+          "tests/manual"
+        ],
+        "risk_reasons": [
+          "Structural edits to the authoritative internal Word report, removal and reordering of rows, columns and photo groups."
+        ],
+        "activation_head": "322de9298b984955735cfcfd93e4ac2202f77655",
+        "started_at": "2026-12-13T03:41:41.181586Z",
+        "updated_at": "2026-12-13T03:41:41.181586Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
