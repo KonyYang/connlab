@@ -1304,13 +1304,13 @@
   "tasks": {
     "TASK_SAMPLE_DESCRIPTION_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\sample-description-20261213\\connlab",
       "branch": "codex/sample-description-20261213",
       "resources": [
         "chapter-3-isolated-office"
       ],
-      "integrated_head": null,
+      "integrated_head": "70b2e2d94c6699e2fe892cda4994b705c314551a",
       "task": {
         "task_id": "TASK_SAMPLE_DESCRIPTION_20261213",
         "summary": "Automate Chapter 3 sample descriptions from project facts, preserve existing Word edits and verify sample photographs and customer copies",
@@ -1335,9 +1335,86 @@
         "risk_reasons": [],
         "activation_head": "e0034fef1eba84089cad8e87658bc3ba67b81b81",
         "started_at": "2026-12-12T23:56:55.669671Z",
-        "updated_at": "2026-12-12T23:56:55.669671Z",
+        "updated_at": "2026-12-13T00:29:37.163350Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_SAMPLE_DESCRIPTION_20261213",
+          "subject": "26db34ad7c4af3b39dca2f1b427c9858189c45e8",
+          "summary": "第 3 章 Sample Description 已本地完成。复用已确认资料，保护日期批次和样品范围，支持照片分组、行关联和图注。5 组内外报告通过 Word 打印复核，等待用户验收。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_chapters.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/sample_photos.py",
+            "backend/application/test_report_draft_service.py",
+            "backend/infrastructure/office/report_authoring/historical_layout.py",
+            "backend/infrastructure/office/report_authoring/project_word_fields.py",
+            "backend/infrastructure/office/report_authoring/sample_content.py",
+            "backend/infrastructure/office/report_authoring/sample_figures.py",
+            "backend/infrastructure/office/report_authoring/sample_mapping.py",
+            "backend/infrastructure/office/report_authoring/sample_photo_layout.py",
+            "backend/infrastructure/office/report_authoring/sample_photos.py",
+            "backend/infrastructure/office/report_authoring/sample_receipt.py",
+            "backend/infrastructure/office/report_authoring/selective_import.py",
+            "backend/infrastructure/office/test_report_document_gateway.py",
+            "docs/report_generation_architecture.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/SampleChapter.test.tsx",
+            "frontend/src/features/report-workspace/SampleChapterFields.tsx",
+            "frontend/src/features/report-workspace/SamplePhotoField.tsx",
+            "frontend/src/features/report-workspace/sampleChapter.css",
+            "tests/integration/test_report_sample_chapter.py",
+            "tests/unit/report_authoring/test_sample_automation.py",
+            "tests/unit/report_authoring/test_sample_photos.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "check": "Chapter 3 and affected Python boundaries",
+              "result": "205 passed. One independent chapter 0 title case excluded from targeted pass. The broader run has the same failure as the original baseline."
+            },
+            {
+              "status": "passed",
+              "check": "Vitest and npm build",
+              "result": "1582 passed, 1 skipped at 4 workers. Build passed. Default parallel runs had two different transient UI failures."
+            },
+            {
+              "status": "passed",
+              "check": "Isolated business replay",
+              "result": "23 applications, 55 historical DOCX, 52 single receipts, 3 multi-batch, 173 positions. Unselected 26 internal copies byte-identical. 104 source hashes matched."
+            },
+            {
+              "status": "passed",
+              "check": "Printed Word and UI",
+              "result": "Five internal/customer pairs reopened in Word. All figures and captions on same pages. Browser smoke using isolated chapter component and actual sample data."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Standard task. Covered 3A-D via existing project, authoring and customer paths. Tests failed before implementation and passed after."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Same-agent focused review of exact paths, original protection, stale choices, sample scope, chapter isolation, photo evidence and layout. No independent review claimed."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Chapter 3 acceptance passed. Broader Python run 511 passed, 2 skipped, 1 baseline failure test_report_section_import.py:45 (Chapter 0 role label). Source templates and report originals unchanged."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "26db34ad7c4af3b39dca2f1b427c9858189c45e8",
+            "primary_before": "57d434ae03fc514af12a015d304f30d0c8a64577",
+            "integrated_head": "70b2e2d94c6699e2fe892cda4994b705c314551a",
+            "recovered": false
+          }
+        }
       }
     }
   }
