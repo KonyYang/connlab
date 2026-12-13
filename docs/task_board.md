@@ -1346,7 +1346,51 @@
       "closed_at": "2026-12-13T05:04:58.733066Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3a-261213\\connlab",
+      "branch": "codex/ui3a-261213",
+      "resources": [
+        "report-step-semantics",
+        "ui3a-isolated-qa"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY",
+        "summary": "Unify Matrix step semantics and safeguard report generation, evidence and verdicts (UI phase 3A)",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Preserve original requirements, absolute versus delta LLCR, force directions, empty initial results, detect incompatible sources and legacy outputs in isolated tests. No actual project writes or migration.",
+        "scope_paths": [
+          "backend/application",
+          "backend/api",
+          "backend/domain",
+          "backend/infrastructure/office",
+          "backend/infrastructure/storage",
+          "backend/modules/test_plan",
+          "frontend/src/features/matrix-editor",
+          "frontend/src/features/report-workspace",
+          "frontend/src/features/project-workbench",
+          "frontend/src/api",
+          "tests/unit",
+          "tests/integration",
+          "tests/fixtures",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/operational/ui3a_step_semantics.md"
+        ],
+        "risk_reasons": [
+          "Cross-cutting test acceptance rules and generated Office report content"
+        ],
+        "activation_head": "448d39b8c93183872c55119e8b29c7fade43e9d9",
+        "started_at": "2026-12-13T06:26:29.925099Z",
+        "updated_at": "2026-12-13T06:26:29.925099Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
