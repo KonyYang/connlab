@@ -39,8 +39,12 @@ export function catalogTitle(row: ProjectCatalogRow): string {
 export function selectProjectCatalog(rows: ProjectCatalogRow[], view: CatalogView, search: string): ProjectCatalogRow[] {
   const query = search.trim().toLocaleLowerCase();
   return rows.filter(row => {
-    const rowView = row.kind === "registered" ? registryViewForRow(row.entry.row, row.entry.lifecycle) : row.kind === "managed" && row.member.is_history ? "closed" : "files";
-    if (view !== "all" && view !== rowView) return false;
+    if (view !== "all") {
+      const rowView = row.kind === "registered" ? registryViewForRow(row.entry.row, row.entry.lifecycle)
+        : row.kind === "managed" && row.member.is_history ? "closed" : "files";
+      if (view !== rowView) return false;
+    }
+    if (!query) return true;
     const fields = row.kind === "registered"
       ? [row.entry.row.test_item, row.entry.row.requestor, row.entry.row.notes, registryStatusLabel(row.entry.row, row.entry.lifecycle), registryNextStepLabel(row.entry.row, row.entry.lifecycle), ...row.members.flatMap(member => [member.title, member.folder_path])]
       : row.kind === "managed" ? [row.member.folder_path, row.member.is_history ? "Historical Copy" : "Files Only", ...row.member.warnings]

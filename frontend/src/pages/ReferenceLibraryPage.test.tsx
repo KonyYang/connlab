@@ -23,6 +23,19 @@ beforeEach(() => {
  vi.mocked(api.browseReferenceFiles).mockResolvedValue({ key:project.key, root:project.folder_path, current_directory:"",location_state:"available",items:[file],warnings:[] });
  vi.mocked(api.openReferenceFile).mockResolvedValue({ status:"opened", message:"File opened." });
 });
+it("submits a library search with Enter without starting a receipt", async () => {
+ const user = userEvent.setup();
+ render(<ReferenceLibraryPage />);
+ await screen.findByRole("button", { name: "温升记录.xlsx" });
+ const search = screen.getByRole("searchbox", { name: "Search project materials" });
+ await user.type(search, "PwrBlade{Enter}");
+ await waitFor(() => expect(api.searchReferenceLibrary).toHaveBeenCalledWith(
+   "PwrBlade", "all", "all", "", 0, expect.anything()
+ ));
+ expect(archive.pickReceiptFolder).not.toHaveBeenCalled();
+ expect(document.activeElement).toBe(search);
+});
+
 it("shows projects beside actual managed files and opens the selected file", async () => {
  const user=userEvent.setup(); render(<ReferenceLibraryPage/>);
  const filename=await screen.findByRole("button",{name:"温升记录.xlsx"});
@@ -39,10 +52,10 @@ it("shows projects beside actual managed files and opens the selected file", asy
  expect(folderButton.textContent).toBe("");
  expect(folderButton.title).toBe("Open folder");
  expect(folderButton.previousElementSibling?.textContent).toBe(project.folder_path);
- await act(async()=>{await user.click(folderButton);});
+ await user.click(folderButton);
  expect(api.openReferenceFile).toHaveBeenCalledWith(project.key);
  const before=vi.mocked(api.browseReferenceFiles).mock.calls.length;
- await act(async()=>{await user.click(screen.getByRole("button",{name:"Refresh"}));});
+ await user.click(screen.getByRole("button",{name:"Refresh"}));
  await waitFor(()=>expect(vi.mocked(api.browseReferenceFiles).mock.calls.length).toBeGreaterThan(before));
 });
 it("searches filenames across projects and supports type filtering", async () => {
@@ -52,10 +65,10 @@ it("searches filenames across projects and supports type filtering", async () =>
  const scans=vi.mocked(archive.refreshArchive).mock.calls.length;
  await user.type(screen.getByLabelText("Search project materials"),"PwrBlade 温升");
  expect(archive.refreshArchive).toHaveBeenCalledTimes(scans);
- await act(async()=>{await user.click(screen.getByRole("button",{name:"Search",exact:true}));});
+ await user.click(screen.getByRole("button",{name:"Search",exact:true}));
  await waitFor(()=>expect(api.searchReferenceLibrary).toHaveBeenCalledWith("PwrBlade 温升","all","all",project.key,0,expect.any(AbortSignal)));
  await waitFor(()=>expect(archive.refreshArchive).toHaveBeenCalledTimes(scans+1));
- await act(async()=>{await user.selectOptions(screen.getByLabelText("Material type"),"record");});
+ await user.selectOptions(screen.getByLabelText("Material type"),"record");
  await waitFor(()=>expect(api.searchReferenceLibrary).toHaveBeenCalledWith("PwrBlade 温升","all","record",project.key,0,expect.any(AbortSignal)));
 });
 it.each([false, true])("clears a submitted keyword immediately (with filters: %s)", async withFilters => {
@@ -68,7 +81,7 @@ it.each([false, true])("clears a submitted keyword immediately (with filters: %s
  }));
  render(<ReferenceLibraryPage/>);
  await screen.findByText(extra.number);
- const input = screen.getByRole("textbox", { name: "Search project materials" });
+ const input = screen.getByRole("searchbox", { name: "Search project materials" });
  if (withFilters) {
   await user.selectOptions(screen.getByLabelText("Source"), "materials");
   await user.selectOptions(screen.getByLabelText("Material type"), "report");
@@ -91,7 +104,7 @@ it("accepts Enter even when the previous index query is still loading",async()=>
  vi.mocked(api.searchReferenceLibrary).mockImplementation(async q=>q==="latest"
    ? {projects:[],files:[],total:0,warnings:[]} : new Promise(()=>{}));
  render(<ReferenceLibraryPage/>);
- const input=screen.getByRole("textbox",{name:"Search project materials"});
+ const input=screen.getByRole("searchbox",{name:"Search project materials"});
  await user.type(input,"latest{Enter}");
  expect(await screen.findByText("No matching project materials.")).toBeTruthy();
  expect(archive.refreshArchive).toHaveBeenCalledTimes(2);
@@ -175,7 +188,7 @@ it("keeps incomplete receipts visible and allows search while a scan cancellatio
  expect(await screen.findByRole("button",{name:"Continue receipt"})).toBeTruthy();
  await screen.findByRole("button",{name:"Cancelling scan…"});
  expect(screen.getByRole("button",{name:"Search",exact:true})).not.toHaveProperty("disabled",true);
- await user.type(screen.getByRole("textbox",{name:"Search project materials"}),"old folder");
+ await user.type(screen.getByRole("searchbox",{name:"Search project materials"}),"old folder");
  await user.click(screen.getByRole("button",{name:"Search",exact:true}));
  await waitFor(()=>expect(api.searchReferenceLibrary).toHaveBeenCalledWith("old folder","all","all","",0,expect.any(AbortSignal)));
  view.unmount();
@@ -189,7 +202,7 @@ it("prevents duplicate receipt pickers while leaving library search usable",asyn
  const receive=screen.getByRole("button",{name:"Receive materials"});await user.click(receive);await user.click(receive);
  expect(receive).toHaveProperty("disabled",true);expect(archive.pickReceiptFolder).toHaveBeenCalledOnce();
  expect(screen.queryByRole("dialog")).toBeNull();
- await user.type(screen.getByRole("textbox",{name:"Search project materials"}),"record");
+ await user.type(screen.getByRole("searchbox",{name:"Search project materials"}),"record");
  await user.click(screen.getByRole("button",{name:"Search",exact:true}));
  await waitFor(()=>expect(api.searchReferenceLibrary).toHaveBeenCalledWith("record","all","all","",0,expect.any(AbortSignal)));
  view.unmount();await act(async()=>choose("C:/late"));expect(archive.startArchivePreview).not.toHaveBeenCalled();

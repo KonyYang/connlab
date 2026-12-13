@@ -19,6 +19,7 @@ import { useProjectRegistryManagement } from "../features/projects-registry/useP
 import { EmptyState } from "../components/common/EmptyState";
 import { ErrorMessage } from "../components/common/ErrorMessage";
 import { LoadingState } from "../components/common/LoadingState";
+import { ActionBar, ActionButton, IconButton, SearchField } from "../components/common/Actions";
 import { UiIcon } from "../components/common/UiIcon";
 import {
   registryLifecycleClassName,
@@ -162,7 +163,7 @@ function BusinessProjectListPage({
   }, [lifecycleRows, members, linked, batchId, retainedProjectIds, registryComplete]);
   const viewRows = useMemo(() => selectProjectCatalog(catalogRows, selectedView, ""), [catalogRows, selectedView]);
   const filteredRows = useMemo(
-    () => selectProjectCatalog(viewRows, "all", deferredSearch),
+    () => deferredSearch.trim() ? selectProjectCatalog(viewRows, "all", deferredSearch) : viewRows,
     [deferredSearch, viewRows]
   );
   const sortedRows = useMemo(
@@ -227,42 +228,38 @@ function BusinessProjectListPage({
   }
 
   const registryControls = (
-    <div className="register-toolbar">
-      <div className="registry-tools">
-        <label className="project-search">
-          <span className="registry-control-sr-only">Search projects</span>
-          <span className="project-search-input">
-            <UiIcon name="search" />
-            <input
-              aria-label="Search projects"
-              placeholder="Search projects…"
-              title="Search LTR, title, sample, test item, requestor or folder path."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </span>
-        </label>
-        {area === "active" && <label className="registry-view-select">
-          <span className="registry-control-sr-only">Project view</span>
-          <select
-            aria-label="Project view"
-            value={selectedView}
-            onChange={(event) => setSelectedView(normalizeRegistryView(event.target.value) ?? "all")}
-          >
-            {VIEW_ORDER.map((view) => (
-              <option key={view} value={view}>
-                {VIEW_LABELS[view]}
-              </option>
-            ))}
-          </select>
-        </label>}
-      </div>
+    <ActionBar className="register-toolbar" label="Project list controls">
+      <SearchField
+        label="Search projects"
+        placeholder="Search projects…"
+        title="Search LTR, title, sample, test item, requestor or folder path."
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      {area === "active" && (
+        <select className="cl-select" aria-label="Project view" value={selectedView}
+          onChange={(event) => setSelectedView(normalizeRegistryView(event.target.value) ?? "all")}>
+          {VIEW_ORDER.map((view) => (
+            <option key={view} value={view}>{VIEW_LABELS[view]}</option>
+          ))}
+        </select>
+      )}
       <nav className="project-registry-areas" aria-label="Project management areas">
-        {area === "active" && onImport && <button className="primary-action" type="button" disabled={management.busy} title="Open the project library to review and receive existing materials." onClick={onImport}>Receive materials</button>}
-        {area !== "active" && <button className="registry-area-button ui-secondary-action" type="button" disabled={management.busy} onClick={() => setArea("active")}>Back to Projects</button>}
-        <button className="registry-area-button ui-secondary-action" type="button" aria-pressed={area === "recycle"} disabled={management.busy} onClick={() => setArea("recycle")}>Recycle</button>
+        {area === "active" && onImport && (
+          <ActionButton variant="primary" icon="library" disabled={management.busy}
+            title="Open the project library to review and receive existing materials." onClick={onImport}>
+            Open library
+          </ActionButton>
+        )}
+        {area !== "active" && (
+          <ActionButton icon="arrow-left" disabled={management.busy} onClick={() => setArea("active")}>
+            Back to Projects
+          </ActionButton>
+        )}
+        <ActionButton icon="archive" aria-pressed={area === "recycle"} disabled={management.busy}
+          onClick={() => setArea("recycle")}>Recycle</ActionButton>
       </nav>
-    </div>
+    </ActionBar>
   );
 
   return (
@@ -271,32 +268,30 @@ function BusinessProjectListPage({
         {topBarActionsRoot ? createPortal(registryControls, topBarActionsRoot) : registryControls}
         {management.lastChange && <div className="registry-result-banner" role="status">
           <span>{management.lastChange.display_project_id} {management.lastChange.registry_state === "trash" ? "moved to the recycle bin." : management.lastChange.registry_state === "history" ? "kept in Recycle as a retained record." : "restored to projects."}</span>
-          {management.lastChange.registry_state === "trash" && <button className="row-action" type="button" onClick={() => void management.open(management.lastChange!.project_id, "restore")}>Undo</button>}
-          <button className="row-action" type="button" onClick={management.clearLastChange}>Dismiss</button>
+          {management.lastChange.registry_state === "trash" && <ActionButton size="compact" variant="quiet" onClick={() => void management.open(management.lastChange!.project_id, "restore")}>Undo</ActionButton>}
+          <ActionButton size="compact" variant="quiet" onClick={management.clearLastChange}>Dismiss</ActionButton>
         </div>}
         {lastLtrApplyResult ? (
           <div className="registry-result-banner" role="status" aria-live="polite">
             <div className="registry-result-banner-text">
               <strong>LTR Number applied: {lastLtrApplyResult.ltr_number}</strong>
             </div>
-            <button
-              className="row-action"
-              type="button"
+            <ActionButton size="compact" variant="quiet"
               onClick={() => {
                 clearLastLtrApplyResult();
                 setLastLtrApplyResult(null);
               }}
             >
               Dismiss
-            </button>
+            </ActionButton>
           </div>
         ) : null}
         {area !== "active" ? <ProjectRegistryManagementPanel search={deferredSearch} revision={managedRevision}
           onManage={(id, action) => void management.open(id, action)} onOpenProject={onOpenProject} /> : <>
         {loading && <LoadingState label="Loading project registry..." />}
-        {error && <div><ErrorMessage message={error} /><button className="row-action" type="button" onClick={() => void refreshProjects()}>Retry</button></div>}
-        {batchId && <div className="registry-result-banner" role="status"><span>Showing projects from this import.</span>{onViewAll && <button className="row-action" type="button" onClick={onViewAll}>Show All Projects</button>}</div>}
-        {search && <button className="row-action" type="button" onClick={() => setSearch("")}>Clear Search</button>}
+        {error && <div><ErrorMessage message={error} /><ActionButton size="compact" variant="quiet" onClick={() => void refreshProjects()}>Retry</ActionButton></div>}
+        {batchId && <div className="registry-result-banner" role="status"><span>Showing projects from this import.</span>{onViewAll && <ActionButton size="compact" variant="quiet" onClick={onViewAll}>Show All Projects</ActionButton>}</div>}
+        {search && <ActionButton size="compact" variant="quiet" onClick={() => setSearch("")}>Clear Search</ActionButton>}
         {!loading && lifecycleOverlayErrorCount > 0 ? (
           <div className="registry-result-banner registry-lifecycle-warning" role="status" aria-live="polite">
             <div className="registry-result-banner-text">
@@ -313,7 +308,7 @@ function BusinessProjectListPage({
         {!loading && !error && catalogRows.length === 0 && (
           <EmptyState
             title="No projects yet"
-            message="Use New Project to start a request, or Receive materials to manage existing files in the project library."
+            message="Use New Project to start a request, or Open library to review and receive existing materials."
           />
         )}
         {!loading && !error && catalogRows.length > 0 && viewRows.length === 0 && (
@@ -333,7 +328,7 @@ function BusinessProjectListPage({
             <table className="project-table">
               <thead>
                 <tr>
-                  <th>
+                  <th aria-sort={dateSort ? "none" : projectIdSort === "asc" ? "ascending" : "descending"}>
                     <button
                       className="project-id-sort-button"
                       type="button"
@@ -350,13 +345,20 @@ function BusinessProjectListPage({
                       onClick={toggleProjectIdSort}
                     >
                       <span>Project ID</span>
-                      <UiIcon name={projectIdSort === "asc" ? "sort-ascending" : "sort-descending"} />
+                      {!dateSort && <UiIcon name={projectIdSort === "asc" ? "sort-ascending" : "sort-descending"} />}
                     </button>
                   </th>
                   <th>Sample Description</th>
                   <th className="registry-test-item-column">Test Item</th>
                   <th>Group completion</th>
-                  <th><button className="project-id-sort-button" type="button" onClick={() => setDateSort((value) => value === "asc" ? "desc" : "asc")} aria-label="Sort estimated completion">Estimated completion</button></th>
+                  <th aria-sort={!dateSort ? "none" : dateSort === "asc" ? "ascending" : "descending"}>
+                    <button className="project-id-sort-button" type="button"
+                      onClick={() => setDateSort((value) => value === "asc" ? "desc" : "asc")}
+                      aria-label="Sort estimated completion">
+                      Estimated completion
+                      {dateSort && <UiIcon name={dateSort === "asc" ? "sort-ascending" : "sort-descending"} />}
+                    </button>
+                  </th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -388,24 +390,14 @@ function BusinessProjectListPage({
                     </td>
                     <td className="registry-action-cell" data-label="Action">
                       <div className="project-registry-action-buttons" role="group" aria-label={`Actions for ${row.display_project_id}`}>
-                        <button
-                          className="row-action project-registry-icon-action"
-                          type="button"
-                          aria-label={registryRowActionAriaLabel(row, lifecycle)}
+                        <IconButton icon="workbench" variant="quiet" className="project-registry-icon-action"
+                          label={registryRowActionAriaLabel(row, lifecycle)}
                           title={registryRowActionLabel(row, lifecycle)}
-                          onClick={() => onOpenProject(row.project_id)}
-                        >
-                          <UiIcon name="workbench" />
-                        </button>
-                        {Boolean(lifecycle && (!lifecycle.registry_state || lifecycle.registry_state === "active")) && <button
-                          className="row-action project-registry-icon-action"
-                          type="button"
-                          aria-label={`Delete project ${row.display_project_id}`}
-                          title="Delete project"
-                          onClick={() => void management.open(row.project_id, "trash")}
-                        >
-                          <UiIcon name="trash" />
-                        </button>}
+                          onClick={() => onOpenProject(row.project_id)} />
+                        {Boolean(lifecycle && (!lifecycle.registry_state || lifecycle.registry_state === "active")) && (
+                          <IconButton icon="trash" variant="risk" label={`Delete project ${row.display_project_id}`}
+                            title="Delete project" onClick={() => void management.open(row.project_id, "trash")} />
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -418,23 +410,17 @@ function BusinessProjectListPage({
                 {footerProjectLabel(selectedView)}
               </span>
               <div className="registry-pagination">
-                <button
-                  className="row-action"
-                  disabled={page <= 1}
-                  type="button"
+                <ActionButton size="compact" disabled={page <= 1}
                   onClick={() => setCurrentPage((current) => Math.max(1, current - 1))}
                 >
                   Prev
-                </button>
+                </ActionButton>
                 <span>Page {page} / {pageCount}</span>
-                <button
-                  className="row-action"
-                  disabled={page >= pageCount}
-                  type="button"
+                <ActionButton size="compact" disabled={page >= pageCount}
                   onClick={() => setCurrentPage((current) => Math.min(pageCount, current + 1))}
                 >
                   Next
-                </button>
+                </ActionButton>
               </div>
             </div>
           </div>

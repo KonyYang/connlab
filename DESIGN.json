@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-04-26T00:00:00+08:00",
+  "generatedAt": "2026-12-13T00:00:00+08:00",
   "title": "Design System: ConnLab",
   "extensions": {
     "colorMeta": {
@@ -84,16 +84,87 @@
         "name": "workstation-min",
         "value": "1366px"
       }
-    ]
+    ],
+    "controls": {
+      "source": "frontend/src/components/common/actions.css",
+      "components": "frontend/src/components/common/Actions.tsx",
+      "prefix": "--cl-",
+      "tokens": {
+        "accent": "#2b56ca",
+        "accent-hover": "#2147ac",
+        "tint": "#edf3ff",
+        "paper": "#fff",
+        "ink": "var(--color-ink, #172033)",
+        "muted": "#526071",
+        "line": "#dce3ed",
+        "control-border": "#bcc9dc",
+        "head": "#f5f8fc",
+        "danger": "#ad3834",
+        "danger-bg": "#fff0ee",
+        "warning": "#8a540d",
+        "warning-bg": "#fff6df",
+        "gap": "8px",
+        "inset": "12px",
+        "radius": "8px",
+        "control": "36px",
+        "compact": "32px",
+        "large": "40px",
+        "label": "12px",
+        "data": "13px",
+        "body": "14px",
+        "emphasis": "600"
+      },
+      "density": {
+        "compact": {
+          "height": 32,
+          "fontSize": 13,
+          "icon": 16,
+          "gap": 6,
+          "radius": 6,
+          "paddingInline": 10
+        },
+        "standard": {
+          "height": 36,
+          "fontSize": 14,
+          "icon": 18,
+          "gap": 7,
+          "radius": 8,
+          "paddingInline": 14
+        },
+        "large": {
+          "height": 40,
+          "fontSize": 14,
+          "icon": 18,
+          "gap": 8,
+          "radius": 8,
+          "paddingInline": 16
+        }
+      },
+      "focus": {
+        "width": 2,
+        "offset": 2,
+        "color": "accent"
+      },
+      "variants": [
+        "primary",
+        "secondary",
+        "quiet",
+        "risk"
+      ],
+      "pilotRoutes": [
+        "/projects",
+        "/reference"
+      ]
+    }
   },
   "components": [
     {
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Primary next-action button for the active workflow step.",
-      "html": "<button class=\"ds-btn-primary\">Run precheck</button>",
-      "css": ".ds-btn-primary { background: #164aa3; color: #fbfdff; border: 1px solid #164aa3; border-radius: 10px; padding: 10px 16px; font: 700 14px/1.2 Aptos, Segoe UI, Microsoft YaHei, system-ui, sans-serif; transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-primary:hover { background: #1f66d1; } .ds-btn-primary:focus-visible { outline: 3px solid rgba(31, 102, 209, 0.26); outline-offset: 2px; }"
+      "description": "Static standard button preview. Use ActionButton with the library UiIcon for Open library in Projects.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Open library</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; box-sizing: border-box; background: #2b56ca; color: #fff; border: 1px solid transparent; border-radius: 8px; min-height: 36px; padding: 0 14px; font: 600 14px/1.35 Aptos, Segoe UI, Microsoft YaHei, system-ui, sans-serif; } .ds-btn-primary:hover:enabled { background: #2147ac; } .ds-btn-primary:focus-visible { outline: 2px solid #2b56ca; outline-offset: 2px; } .ds-btn-primary:disabled { background: #f5f8fc; color: #526071; border-color: #dce3ed; }"
     },
     {
       "name": "Status Badge Warning",
@@ -146,7 +217,7 @@
       "Do show precheck issues as business-readable cards."
     ],
     "donts": [
-      "Don't expose Matrix, Report, AI review, permissions, or installer work as active UI.",
+      "Keep unavailable global destinations disabled. Preserve working Matrix and Report flows inside projects.",
       "Don't use a landing-page hero for workflow screens.",
       "Don't create a toolbox page full of disconnected buttons.",
       "Don't show raw backend errors as final user guidance."

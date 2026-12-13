@@ -1,3 +1,4 @@
+import { ActionButton } from "./components/common/Actions";
 import {getRuntimeEnvironment, storageNamespace} from "./runtimeEnvironment";
 import { LegacyPlanningBoundary } from './features/tools/LegacyPlanningBoundary';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
@@ -334,9 +335,9 @@ export default function App(): ReactElement {
       interactionLockedReason={intakeInteractionLockReason ?? undefined}
       topBarTitle={topBarTitle}
       topBarActions={route.name === "reference" ? (
-        <button className="ui-secondary-action" type="button" onClick={backFromReference}>
+        <ActionButton icon="arrow-left" onClick={backFromReference}>
           Back
-        </button>
+        </ActionButton>
       ) : undefined}
       onNavigate={handleShellNavigate}
     >

@@ -78,16 +78,16 @@ describe("ProjectListPage lifecycle registry views", () => {
     expect(onOpenProject).toHaveBeenCalledWith("imported-id");
   });
 
-  it("offers import only in Projects and restores the entry after leaving Recycle", async () => {
+  it("offers library navigation only in Projects and restores the entry after leaving Recycle", async () => {
     mockRows([]);
     const onImport = vi.fn(), user = userEvent.setup();
     render(<ProjectListPage onOpenProject={vi.fn()} onImport={onImport} />);
-    expect(await screen.findByRole("button", { name: "Receive materials" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Open library" })).toBeTruthy();
     await user.click(screen.getByRole("button", {name: "Recycle", exact: true}));
-    expect(screen.queryByRole("button", {name: "Receive materials", exact: true})).toBeNull();
+    expect(screen.queryByRole("button", {name: "Open library", exact: true})).toBeNull();
     expect(screen.getByRole("button", {name: "Back to Projects"})).toBeTruthy();
     await user.click(screen.getByRole("button", {name: "Back to Projects"}));
-    await user.click(await screen.findByRole("button", { name: "Receive materials" }));
+    await user.click(await screen.findByRole("button", { name: "Open library" }));
     expect(onImport).toHaveBeenCalledOnce();
   });
 
@@ -100,7 +100,7 @@ describe("ProjectListPage lifecycle registry views", () => {
     vi.mocked(listLegacyProjects).mockResolvedValue([]);
   });
 
-  it("finds registered, received and linked projects through one homepage search without a Library entry", async () => {
+  it("finds registered, received and linked projects through one homepage search with one library entry", async () => {
     mockRows([registryRow({ requestor: "Ada Operator" })]);
     mockLifecycle({ P1: lifecycle() });
     vi.mocked(libraryApi.listLibraryMembers).mockResolvedValue({ items: [{ member_id: "same-id", project_id: null, ltr_number: "DL-2022-01-001", title: "Received connector", folder_path: "D:/old/received", revision: 1, batch_id: null, snapshot_status: "missing", snapshot_created_at: null, warnings: [], can_continue: false }] });
@@ -112,12 +112,12 @@ describe("ProjectListPage lifecycle registry views", () => {
     expect(screen.getByText("Linked connector")).toBeTruthy();
     expect(screen.getByLabelText("Project view")).toHaveProperty("value", "all");
     expect(screen.queryByRole("button", { name: "Project Library" })).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Receive materials" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Open library" })).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Open Received connector" }));
     await user.click(screen.getByRole("button", { name: "Open Linked connector" }));
     expect(onOpenMember).toHaveBeenCalledWith("same-id");
     expect(onOpenLinked).toHaveBeenCalledWith("same-id");
-    const search = screen.getByRole("textbox", { name: "Search projects" });
+    const search = screen.getByRole("searchbox", { name: "Search projects" });
     await user.type(search, "D:/old/linked");
     expect(screen.getByText("Linked connector")).toBeTruthy();
     expect(screen.queryByText("Received connector")).toBeNull();
@@ -131,7 +131,7 @@ describe("ProjectListPage lifecycle registry views", () => {
     render(<ProjectListPage onOpenProject={vi.fn()} />);
 
     const active = await screen.findByRole("button", { name: "Recycle", exact: true });
-    const search = screen.getByRole("textbox", { name: "Search projects" });
+    const search = screen.getByRole("searchbox", { name: "Search projects" });
     const projectView = screen.getByRole("combobox", { name: "Project view" });
     const toolbar = search.closest(".register-toolbar");
 
