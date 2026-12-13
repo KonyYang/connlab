@@ -1,7 +1,30 @@
 .sample-chapter, .sample-table, .sample-photos, .sample-photo, .sample-photo-draft {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; overflow-wrap: anywhere;
 }
-.sample-chapter { gap: 16px; }
+.sample-chapter { gap: var(--cl-inset, 12px); }
+.sample-chapter > .sample-dates {
+  flex-wrap: wrap; border-bottom: 1px solid var(--cl-line);
+  padding-bottom: var(--cl-inset);
+}
+.sample-dates h3 { padding-right: 12px; }
+.report-workspace-page .sample-day {
+  display: inline-flex; align-items: center; gap: 2px;
+  border: 1px solid var(--cl-control-border); border-radius: var(--cl-radius);
+  background: var(--cl-paper); overflow: visible;
+}
+.report-workspace-page .sample-day input[type=date] {
+  width: 145px; min-height: 32px; border: none; color: var(--cl-ink);
+  font-variant-numeric: tabular-nums;
+}
+.sample-chapter .sample-fixed-note { margin-top: -6px; color: var(--cl-muted); font-size: var(--cl-data); }
+.sample-chapter .sample-wording { padding-top: var(--cl-inset); border-top: 1px solid var(--cl-line); }
+.sample-wording > summary { cursor: pointer; font-size: 16px; font-weight: 600; }
+.sample-wording .sample-paragraph { padding: 8px 0; display: grid; gap: 4px; }
+.sample-wording .sample-paragraph + .sample-paragraph { border-top: 1px solid var(--cl-line); }
+.sample-wording .cl-bar { flex-wrap: wrap; }
+.sample-wording textarea { resize: vertical; }
+.sample-preview-body iframe { width: 100%; height: 64vh; border: 1px solid var(--cl-line); }
+.sample-preview-body .cl-bar { justify-content: space-between; margin-bottom: var(--cl-gap); flex-wrap: wrap; }
 .sample-chapter :is(h3, h4, p) { margin: 0; }
 .sample-chapter :is(p, .sample-grid > div) { white-space: pre-wrap; }
 .sample-chapter label, .sample-table legend { font-weight: 600; }

@@ -4,6 +4,7 @@ import { requestBlobResponse, requestJson } from '../../api/client';
 import { getChapterPatterns, saveWordChapter } from '../../api/reportChapters';
 import type { ReportAuthoringState, SampleChapter } from '../../api/reportAuthoring';
 import { WordChapterEditor } from './WordChapterEditor';
+import { bindRuntime, clearRuntimeBinding } from '../../runtimeEnvironment';
 
 vi.mock('../../api/client', async importActual => ({
   ...await importActual<typeof import('../../api/client')>(), requestBlobResponse:vi.fn(), requestJson:vi.fn(),
@@ -51,15 +52,29 @@ beforeEach(() => {
   vi.mocked(getChapterPatterns).mockResolvedValue([]);
   vi.mocked(saveWordChapter).mockResolvedValue(state);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); clearRuntimeBinding(); vi.unstubAllGlobals(); });
+
+it('keeps the leave warning for local gallery files during preparation', () => {
+  bindRuntime({schema_version:1, environment:'development', instance_id:'pending-files', default_output_paths:{}});
+  const pending = {...state, sources:[], live:{...state.live, status:'preparing'}} as ReportAuthoringState;
+  render(<WordChapterEditor chapter={{...chapter,photo_plan:{groups:[]}}}
+    state={pending} projectId="sample-draft" disabled={false} onChanged={changed} onDirtyChange={dirty}/>);
+  choose('Local sample photos', front);
+  expect(screen.getByText(/Local photo files cannot be restored/)).toBeTruthy();
+  expect(dirty).toHaveBeenLastCalledWith(true,false);
+  fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));
+});
 
 it('edits the receipt in its sentence, named sample cells, notes and figure together through the text save', async () => {
   show();
   await screen.findByAltText('Current Top view');
   expect(screen.getByText('A1')).toBeTruthy();
-  edit('Date received','May 20, 2026');
+  edit('Date received','2026-05-20');
   edit('Description','Receptacle');
+  fireEvent.click(screen.getByText('Report wording'));
+  fireEvent.click(screen.getByRole('button',{name:'Edit Description text 1'}));
   edit('Description text 1','Checked');
+  fireEvent.click(screen.getByRole('button',{name:'Edit Figure caption 1'}));
   edit('Figure caption 1','Figure 1: Incoming samples');
   save();
   await waitFor(() => expect(changed).toHaveBeenCalledWith(state));
@@ -70,11 +85,13 @@ it('edits the receipt in its sentence, named sample cells, notes and figure toge
   ],undefined);
 });
 
-it('keeps ambiguous receipt dates editable as a whole and preserves protected text', async () => {
+it('exposes each dated delivery, keeps manual edits available and preserves protected text', async () => {
   show({...chapter,blocks:[paragraph('date','Samples were received on May 1, 2026 and May 2, 2026.'),
     {...paragraph('locked','Original field'),editable:false}],sample_photos:[]});
-  expect(screen.queryByLabelText('Date received')).toBeNull();
+  expect(screen.getByLabelText('Date received 2')).toHaveProperty('value','2026-05-02');
+  fireEvent.click(screen.getByText('Report wording'));
   expect(screen.getByText('Original field')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Edit Receipt text'}));
   edit('Receipt text','Two shipments received.');
   save();
   await waitFor(() => expect(changed).toHaveBeenCalled());
@@ -90,6 +107,8 @@ it('previews local and retained photos, retries the same combined save, and leav
   choose('Add photos to Figure 1',back);
   edit('Project photo for Figure 1','project');
   edit('Caption for Front.png','Front');
+  fireEvent.click(screen.getByText('Report wording'));
+  fireEvent.click(screen.getByRole('button',{name:'Edit Description text 1'}));
   edit('Description text 1','New note');
   expect(await screen.findByAltText('Preview Side.jpg')).toBeTruthy();
   expect(dirty).toHaveBeenLastCalledWith(true);
@@ -202,7 +221,8 @@ it('reuses selected wording in the intended sample paragraph and keeps its origi
 it('records the inspection explicitly without replacing a dotted date or following note', async () => {
   const line = 'Samples were received at the laboratory on Sep.21, 2026. Keep my note.';
   show({...chapter,blocks:[paragraph('date',line)],sample_photos:[]});
-  expect((screen.getByLabelText('Date received') as HTMLInputElement).value).toBe('Sep.21, 2026');
+  expect((screen.getByLabelText('Date received') as HTMLInputElement).value).toBe('2026-09-21');
+  fireEvent.click(screen.getByText('Report wording'));
   fireEvent.click(screen.getByRole('button',{name:'Record acceptable low-magnification inspection'}));
   save();
   await waitFor(() => expect(changed).toHaveBeenCalledWith(state));
@@ -214,7 +234,7 @@ it('keeps a shared-year receipt intact and saves ordered photos with sample link
   const line = 'Samples were received on Jan. 21, Jan. 22 and May 07, 2026.';
   show({...chapter,blocks:[paragraph('date',line),chapter.blocks[1]],
     sample_photos:[{id:'append-samples',kind:'insert',label:'Sample views',editable:true}]});
-  expect(screen.queryByLabelText('Date received')).toBeNull();
+  expect(screen.getByLabelText('Date received 3')).toHaveProperty('value','2026-05-07');
   expect(screen.getByText(/No sample photo/)).toBeTruthy();
   choose('Add photos to Sample views',front,back,new File(['top'],'Top.png'),new File(['base'],'Base.png'));
   edit('Figure caption','Initial');
@@ -246,4 +266,17 @@ it('accepts a drop on the intended figure and flags later references only for a 
   await screen.findByAltText('Preview Front.png');
   expect(screen.getByText(/Review Figure 3/)).toBeTruthy();
   expect(screen.getByLabelText('Caption for Front.png')).toBeTruthy();
+});
+
+it('adds and removes receipt dates, preserving the actual finding and review note', async () => {
+  show({...chapter,blocks:[paragraph('date','Samples were received on Sep.21, 2026. Retain the supplier note.')],sample_photos:[]});
+  expect(screen.getByText('Report wording').closest('details')?.open).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Add date'}));
+  edit('Date received 2','2026-09-25');
+  fireEvent.click(screen.getByRole('button',{name:'Remove date 1'}));
+  expect(screen.getByLabelText('Date received')).toHaveProperty('value','2026-09-25');
+  save();
+  await waitFor(()=>expect(changed).toHaveBeenCalled());
+  expect(vi.mocked(saveWordChapter).mock.calls[0][4]).toEqual([{id:'date',
+    text:'Samples were received on Sep 25, 2026. Retain the supplier note.'}]);
 });

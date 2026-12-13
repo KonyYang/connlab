@@ -958,11 +958,10 @@ class ReportAuthoringService:
             generate_copy, validate_retained_source, matrix_id=context["matrix_id"], make_current=False)
         content = result.file_path.read_bytes()
         unchanged = changed[0] is False or sha256(content).hexdigest() == artifact.sha256
-        if evidence.get('assignments'):
+        if moved := evidence.get('paragraph_remap'):
             from .sample_photos import relocate_mapping
-            moved = evidence.get('paragraph_remap', {})
-            if moved:
-                state = replace(state, mappings=tuple(relocate_mapping(m, moved) for m in state.mappings))
+            state = replace(state, mappings=tuple(relocate_mapping(m, moved) for m in state.mappings))
+        if evidence.get('assignments'):
             selected_slots = {item['slot_id'] for item in evidence['assignments']}
             slots = self.photos.inspect(result.file_path)
             evidence['applied_photo_slots'] = [slot for slot in slots if slot['slot_id'] in selected_slots]
@@ -970,7 +969,7 @@ class ReportAuthoringService:
                 raise ValueError('The saved Word photo positions changed. Reload the chapter and review the images.')
         # Selecting equipment or a new LLCR authority is durable even if its
         # rendered rows are identical. Repeated identical decisions add no version.
-        new_selection = False
+        new_selection = 'sample_links' in evidence or 'sample_grid' in evidence
         if operation == 'equipment_update':
             previous = output
             if 'report_ids' in evidence:

@@ -57,6 +57,36 @@ def review(client, state):
     return ok(client.get(url(state) + '/document-review', params={'expected_revision': state['revision']}))
 
 
+def test_pending_sample_preview_renders_the_edited_copy_without_committing(lab, monkeypatch):
+    from backend.infrastructure.office.report_authoring.visual_preview import WordReportPreview
+    state = prepare(lab)
+    client = lab['client']
+    chapter = read(client, state)
+    before = client.get(state['outputs'][-1]['download_url']).content
+    note = 'Samples received on May 04, 2026 and May 06, 2026.'
+    seen = []
+
+    def render(self, content, *, review):
+        seen.append(Document(BytesIO(content)))
+        return {'content': b'%PDF-test', 'pages': [
+            {'page': 1, 'text': 'Sample description .... 4'}, {'page': 4, 'text': '3. SAMPLE DESCRIPTION\n' + note}]}
+
+    monkeypatch.setattr(WordReportPreview, 'render', render)
+    request = dict(expected_revision=state['revision'], chapter_id=chapter['id'],
+                   edits=[dict(id=chapter['blocks'][0]['id'], text=note)],
+                   photos=[dict(target_id=next(t['id'] for t in chapter['sample_photos']
+                                               if t['kind']=='placeholder'), file_index=0)])
+    response = client.post(url(state)+'/chapters/sample-preview', data={'request':json.dumps(request)},
+                           files=[('files',('x.png',png('green'),'image/png'))])
+    assert response.status_code == 200, response.text
+    assert 'Samples-page-4.pdf' in response.headers['content-disposition']
+    assert response.content == b'%PDF-test'
+    assert note in [p.text for p in seen[0].paragraphs] and len(seen[0].inline_shapes) == 2
+    assert client.get(state['outputs'][-1]['download_url']).content == before
+    now = ok(client.get(BASE))
+    assert now['revision'] == state['revision'] and now['sources'] == state['sources']
+
+
 def test_samples_save_once_and_keep_later_photo_evidence_when_slot_numbers_move(lab):
     client = lab['client']
     state = prepare(lab)

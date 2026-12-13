@@ -9,6 +9,7 @@ from zipfile import ZipFile
 from lxml import etree
 
 from .sample_photos import SamplePhotos
+from .sample_grid import inspect_grid, write_grid
 from .sample_photo_layout import is_photo_table
 
 from backend.infrastructure.office.equipment_report_table import current_equipment_table_xml
@@ -115,8 +116,11 @@ def _block(node, index, number):
                   and len(c.findall('w:p', NS)) == 1 and _plain(c.find('w:p', NS))
                   and not c.xpath('./w:tcPr/w:vMerge[not(@w:val) or @w:val="continue"]', namespaces=NS)
                   for c in row] for row in rows]
-        return dict(id=ident, kind='table', rows=[[_value(c) for c in row] for row in rows],
-                    layout=_layout(rows), editable_cells=flags, editable=any(any(row) for row in flags))
+        block = dict(id=ident, kind='table', rows=[[_value(c) for c in row] for row in rows],
+                     layout=_layout(rows), editable_cells=flags, editable=any(any(row) for row in flags))
+        if number == 3:
+            inspect_grid(node, block)
+        return block
     return None
 
 
@@ -233,6 +237,8 @@ class WordChapters:
             body = root.find('w:body', NS)
             chapters = _directory(body)
             photos = SamplePhotos(archive, root, chapters) if sample_photos else None
+            track_rows = photos is None and photo_result is not None and any(e.get('rows') for e in edits)
+            paragraphs = root.xpath('//w:p', namespaces=NS) if track_rows else []
             chapter = next((c for c in chapters if c['id'] == chapter_id), None)
             if not chapter or chapter['number'] not in EDITABLE:
                 raise ValueError('Select an editable chapter from the current Word copy.')
@@ -247,6 +253,11 @@ class WordChapters:
                 block, node = blocks[ident]
                 if not block['editable']:
                     raise ValueError('This block contains protected Word formatting or fields.')
+                if edit.get('sample_grid') is not None or (block.get('sample_grid') and edit.get('rows') is not None):
+                    if chapter['number'] != 3 or not block.get('sample_grid') or edit.get('text') is not None or edit.get('table_after') is not None:
+                        raise ValueError('Select the current sample table to change its structure.')
+                    changed |= write_grid(node, block, edit)
+                    continue
                 if ident.startswith('after-'):
                     if not edit.get('text') and not edit.get('table_after'):
                         continue
@@ -278,6 +289,11 @@ class WordChapters:
                             changed |= _value(p) != value
                             _replace(p, value)
             parts = {}
+            if paragraphs:
+                positions = {p: i for i, p in enumerate(root.xpath('//w:p', namespaces=NS))}
+                photo_result['paragraph_remap'] = {
+                    str(i): positions.get(p) for i, p in enumerate(paragraphs) if positions.get(p) != i
+                }
             if photos is not None:
                 result = photos.write(chapter_id, sample_photos, seen)
                 parts.update(photos.parts)

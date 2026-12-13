@@ -442,6 +442,9 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
                         if owned_word:
                             word.Quit()
             finally:
+                # Release the Word and WMI proxies on the preview worker's COM
+                # apartment before uninitializing it (including failed exports).
+                document = word = processes = None
                 pythoncom.CoUninitialize()
 
 

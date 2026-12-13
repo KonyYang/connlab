@@ -1,4 +1,5 @@
 import type { ChapterEdit, ReportChapter } from './reportChapters';
+import { appendPhotoPlan, type PhotoPlan } from './sampleGallery';
 import { requestJson, requestBlobResponse, type EquipmentListOneClickResult } from "./client";
 import type { ReportAssemblyPlan } from './reportAuthoringBatch';
 import type { ReportDeliveryOperation } from './reportAuthoringDelivery';
@@ -377,15 +378,21 @@ export type SamplePhotoTarget = {
   id: string; kind: 'placeholder' | 'existing' | 'insert'; label: string;
   editable: boolean; reason?: string; slot_id?: string;
 };
-export type SampleChapter = ReportChapter & { sample_photos?: SamplePhotoTarget[]; sample_reference_warning?: string };
+export type SampleChapter = ReportChapter & {
+  sample_photos?: SamplePhotoTarget[];
+  sample_reference_warning?: string;
+  photo_plan?: PhotoPlan;
+  photo_plan_warning?: string;
+};
 export type SamplePhotoDraft = {
   sample_rows?: SampleRowLink[];
   target_id: string; photo: File | ReportSource; caption?: string; group_caption?: string;
 };
 
-export function saveSampleChapter(projectId: string, outputId: string, expected_revision: number,
-  chapter_id: string, edits: ChapterEdit[], drafts: SamplePhotoDraft[]) {
+function sampleForm(expected_revision: number, chapter_id: string, edits: ChapterEdit[],
+  drafts: SamplePhotoDraft[], plan?: PhotoPlan) {
   const body = new FormData();
+  if (plan && drafts.length) throw new Error('Choose one set of sample photos.');
   let index = 0;
   const photos = drafts.map(({target_id, photo, caption, group_caption, sample_rows}) => {
     const details = { target_id, sample_rows: sample_rows?.length ? sample_rows : undefined, caption: caption?.trim() || undefined, group_caption: group_caption?.trim() || undefined };
@@ -393,10 +400,21 @@ export function saveSampleChapter(projectId: string, outputId: string, expected_
     body.append('files', photo);
     return { ...details, file_index: index++ };
   });
-  body.set('request', JSON.stringify({expected_revision, chapter_id, edits, photos}));
-  return requestJson<ReportAuthoringState>(base(projectId) + '/outputs/' + encodeURIComponent(outputId) + '/chapters/samples', {
-    method: 'POST', body,
-  });
+  body.set('request', JSON.stringify({expected_revision, chapter_id, edits, photos,
+    photo_plan: plan && appendPhotoPlan(body, plan)}));
+  return body;
+}
+
+export function saveSampleChapter(projectId: string, outputId: string, revision: number,
+  chapter: string, edits: ChapterEdit[], drafts: SamplePhotoDraft[], plan?: PhotoPlan) {
+  return requestJson<ReportAuthoringState>(base(projectId) + '/outputs/' + encodeURIComponent(outputId) + '/chapters/samples',
+    {method: 'POST', body:sampleForm(revision, chapter, edits, drafts, plan)});
+}
+
+export function previewSampleChapter(projectId: string, outputId: string, revision: number,
+  chapter: string, edits: ChapterEdit[], drafts: SamplePhotoDraft[], plan?: PhotoPlan) {
+  return requestBlobResponse(base(projectId) + '/outputs/' + encodeURIComponent(outputId) + '/chapters/sample-preview',
+    {method: 'POST', body:sampleForm(revision, chapter, edits, drafts, plan)});
 }
 
 export const getReportPhotoImage = (projectId: string, outputId: string, slotId: string) =>

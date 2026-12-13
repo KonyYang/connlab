@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
 
 export type UiIconName =
+  | "image" | "calendar" | "grip" | "more" | "layout" | "close" | "plus"
+  | "arrow-up" | "arrow-down" | "arrow-right"
   | "archive"
   | "arrow-left"
   | "bell"
@@ -47,6 +49,16 @@ type UiIconProps = {
 };
 
 const PATHS: Record<UiIconName, ReactElement> = {
+  image: <><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.7" /><path d="m4 19 6-6 2 2 4-5 5 6"/></>,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18" /></>,
+  grip: <path strokeWidth="3" d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" />,
+  more: <path strokeWidth="3" d="M5 12h.01M12 12h.01M19 12h.01" />,
+  layout: <path d="M8 3h8v7H8zM2 14h8v7H2zm12 0h8v7h-8z" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
+  plus: <path d="M5 12h14M12 5v14" />,
+  "arrow-up": <path d="M12 20V4m-7 7 7-7 7 7" />,
+  "arrow-down": <path d="M12 4v16m-7-7 7 7 7-7" />,
+  "arrow-right": <path d="M4 12h16m-7-7 7 7-7 7" />,
   save: <path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 0v6h9V3M7 21v-8h10v8" />,
   "file-export": <path d="M12 21H5V3h9l5 5v3m-5-8v6h5m-7 7h10m-4-4 4 4-4 4" />,
   "arrow-left": <path d="M20 12H4m7-7-7 7 7 7" />,

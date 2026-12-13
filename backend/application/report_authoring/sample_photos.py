@@ -1,10 +1,10 @@
 """Stage sample images and their sources for one chapter revision."""
 from dataclasses import replace
 from pathlib import Path
-import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict
 from .photo_evidence import active_photos
+from .sample_grid import sample_cells, sample_ids, sample_rows
 
 
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
@@ -21,35 +21,124 @@ def relocate_mapping(mapping, moved):
     return replace(mapping, report_target={**target, 'paragraph': index})
 
 
-def _samples(chapter, edits=()):
-    updates = {e['id']: e['rows'] for e in edits if e.get('rows')}
-    tables = [updates.get(b['id'], b['rows']) for b in chapter['blocks'] if b['kind'] == 'table']
-    tables = [t for t in tables if t and len(t[0]) >= 2 and t[0][0].strip().casefold() == 'description'
-              and re.fullmatch(r'part\s*(?:#|number|no\.?)|p/n', t[0][1].strip(), re.I)]
-    if len(tables) != 1:
-        return {}
-    return {n: row for n, row in enumerate(tables[0][1:], 1) if len(row) >= 2 and row[1].strip()}
+def _links(ancestors):
+    """Keep imported Word images linkable without inventing an uploaded source."""
+    links = {}
+    for output in reversed(list(ancestors)):
+        evidence = output.get('evidence', {})
+        if 'photo_slot_remap' in evidence:
+            links = {new: links[old] for old, new in evidence['photo_slot_remap'].items() if old in links}
+        for assignment in evidence.get('assignments', []):
+            links[assignment['slot_id']] = assignment
+        links.update(evidence.get('sample_links', {}))
+    return links
 
 
 def show_sample_links(chapter, ancestors):
-    active = active_photos(ancestors)
-    rows = _samples(chapter)
-    for target in chapter.get('sample_photos', []):
-        if target.get('slot_id') not in active:
-            continue
-        assignment = active[target['slot_id']][0]
+    active = _links(ancestors)
+    rows = sample_rows(chapter)
+    plan = chapter.get('photo_plan', {})
+    group_items = [p for g in plan.get('groups', []) for p in g['photos']]
+    for target in chapter.get('sample_photos', []) + group_items:
+        assignment = active.get(target.get('slot_id'), {})
         if links := assignment.get('sample_rows'):
             target['sample_rows'] = links
             target['links_changed'] = [rows.get(link['row']) for link in links] != assignment.get('linked_values')
 
 
+def record_sample_links(evidence, chapter, edits, ancestors):
+    """A table-only edit must not silently transfer a link to the next row."""
+    if not any(edit.get('sample_grid') for edit in edits):
+        return
+    before = sample_ids(chapter)
+    after = {ident: row for row, ident in sample_ids(chapter, edits).items()}
+    old_rows, new_rows = sample_rows(chapter), sample_rows(chapter, edits)
+    old_cells, new_cells = sample_cells(chapter), sample_cells(chapter, edits)
+    for slot_id, assignment in _links(ancestors).items():
+        old = assignment.get('sample_rows') or []
+        if not old:
+            continue
+        links, values = [], []
+        for link, value in zip(old, assignment['linked_values'], strict=True):
+            index = after.get(before.get(link['row']))
+            if index is not None:
+                links.append({**link, 'row': index})
+                # Preserve a previous warning and flag edits to retained cell values.
+                # Adding, moving or hiding a column alone is not a sample change.
+                prior = old_cells.get(link['row'], {})
+                current = new_cells.get(index, {})
+                same = value == old_rows.get(link['row']) and all(
+                    prior[key] == current[key] for key in prior.keys() & current.keys())
+                values.append(new_rows[index] if same else value)
+        if links != old or values != assignment['linked_values']:
+            evidence.setdefault('sample_links', {})[slot_id] = dict(sample_rows=links, linked_values=values)
+
+
+def _validate_links(item, rows):
+    links = item.get('sample_rows', [])
+    if (len({link['row'] for link in links}) != len(links)
+            or any(link['row'] not in rows or rows[link['row']][1].strip() != link['part'] for link in links)):
+        raise ReportAuthoringConflict('The linked sample changed. Check the photo against the sample table.')
+    return dict(sample_rows=links, linked_values=[rows[link['row']] for link in links])
+
+
+def _prepare_plan(service, state, context, output, plan, files, chapter, edits):
+    if 'photo_plan' not in chapter:
+        raise ValueError('Review the existing photos and labels in Word before changing the layout.')
+    photo_items = [item for group in plan['groups'] for item in group['photos']]
+    retained = {item['slot_id'] for item in photo_items if item.get('slot_id')}
+    replaced = {p['slot_id'] for p in chapter['sample_photos'] if p.get('slot_id')} - retained
+    uploads = [dict(item, target_id=item.get('replaced_slot_id') or f'new-{g}-{i}', group_caption=group['caption'])
+               for g, group in enumerate(plan['groups']) for i, item in enumerate(group['photos'])
+               if not item.get('slot_id')]
+    state, images, assignments, check = _prepare_uploads(
+        service, state, context, output, uploads, files, chapter, edits, replacing=replaced)
+    rows = sample_rows(chapter, edits)
+    generated = iter(zip(images, assignments, strict=True))
+    groups, decisions = [], []
+    for group in plan['groups']:
+        photos = []
+        for item in group['photos']:
+            if item.get('slot_id'):
+                photos.append(item)
+                decisions.append(_validate_links(item, rows))
+            else:
+                image, assignment = next(generated)
+                photos.append({**image, 'replaced_slot_id': item.get('replaced_slot_id')})
+                decisions.append(assignment)
+        groups.append({**group, 'photos': photos})
+    return state, {'groups': groups}, decisions, check
+
+
+def record_sample_photos(evidence, assignments, result):
+    remap = result['remap']
+    links = {remap[s]: value for s, value in evidence.pop('sample_links', {}).items() if s in remap}
+    uploaded = []
+    for assignment, slot_id in zip(assignments, result['slot_ids'], strict=True):
+        if 'source_id' in assignment:
+            uploaded.append({**assignment, 'slot_id': slot_id})
+        else:
+            links[slot_id] = assignment
+    if links:
+        evidence['sample_links'] = links
+    if result.get('slot_changes'):
+        evidence['sample_slot_changes'] = result['slot_changes']
+    evidence.update(assignments=uploaded, photo_slot_remap=remap, paragraph_remap=result['paragraph_remap'])
+
+
 def prepare_photos(service, state, context, output, selections, files, chapter, edits):
     if state.delivery and state.delivery.get('status') != 'completed':
         raise ReportAuthoringConflict('Resume the unfinished report save before changing sample photos.')
+    if isinstance(selections, dict):
+        return _prepare_plan(service, state, context, output, selections, files, chapter, edits)
+    return _prepare_uploads(service, state, context, output, selections, files, chapter, edits)
+
+
+def _prepare_uploads(service, state, context, output, selections, files, chapter, edits, *, replacing=None):
     indexes = {item['file_index'] for item in selections if item.get('file_index') is not None}
     if indexes != set(range(len(files))):
         raise ValueError('Match every uploaded photo to a sample location.')
-    rows = _samples(chapter, edits)
+    rows = sample_rows(chapter, edits)
     pending = {}
     selected = []
     total = 0
@@ -75,7 +164,8 @@ def prepare_photos(service, state, context, output, selections, files, chapter, 
 
     latest = {service._source_family(s): s.source_id for s in state.sources}
     if pending:
-        replacing = {item['target_id'] for item in selections}
+        if replacing is None:
+            replacing = {item['target_id'] for item in selections}
         active = active_photos(service.document_review._ancestors(state, output))
         for slot, (assignment, _, _) in active.items():
             if slot in replacing:
@@ -92,13 +182,9 @@ def prepare_photos(service, state, context, output, selections, files, chapter, 
             content = service.assets.read(state.project_id, source)
         images.append(dict(target_id=item['target_id'], content=content, caption=item['caption'],
                            group_caption=item['group_caption']))
-        links = item.get('sample_rows', [])
-        if (len({link['row'] for link in links}) != len(links)
-                or any(link['row'] not in rows or rows[link['row']][1].strip() != link['part'] for link in links)):
-            raise ReportAuthoringConflict('The linked sample changed. Check the photo against the sample table.')
         assignments.append(dict(source_id=source.source_id, source_sha256=source.sha256,
                                 target_id=item['target_id'], scope='sample_overview',
-                                sample_rows=links, linked_values=[rows[link['row']] for link in links],
+                                **_validate_links(item, rows),
                                 caption=item['caption'], group_caption=item['group_caption']))
 
     def retain_and_check():

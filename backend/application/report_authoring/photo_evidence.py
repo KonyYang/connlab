@@ -11,7 +11,13 @@ def active_photos(ancestors):
             for old, new in evidence['photo_slot_remap'].items():
                 if old in active:
                     assignment, slot, matrix = active[old]
-                    moved[new] = (assignment, {**slot, 'slot_id': new} if slot else None, matrix)
+                    snapshot = {**slot, 'slot_id': new} if slot else None
+                    changes = evidence.get('sample_slot_changes', {}).get(old, {})
+                    if snapshot:
+                        for key in ('width_emu', 'height_emu', 'caption'):
+                            if key in changes and snapshot.get(key) == changes[key][0]:
+                                snapshot[key] = changes[key][1]
+                    moved[new] = (assignment, snapshot, matrix)
             active = moved
         slots = {slot['slot_id']: slot for slot in evidence.get('applied_photo_slots', [])}
         matrix = (evidence.get('photo_plan') or {}).get('matrix_id')

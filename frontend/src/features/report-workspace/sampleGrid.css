@@ -1,0 +1,120 @@
+.sg-editor, .sg-options {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  min-width: 0;
+  gap: var(--cl-gap);
+}
+.report-workspace-page .sample-chapter .sg-toolbar > h3 { margin: 0 auto 0 0; font-size: 18px; }
+.sg-options, .sg-row-controls {
+  background: var(--cl-head);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius);
+  padding: var(--cl-gap);
+}
+.sg-editor .cl-bar { flex-wrap: wrap; }
+.sg-options label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: var(--cl-data);
+}
+.sg-options input[type=checkbox] { width: auto; margin: 0; }
+.sg-options .cl-select, .sg-options input[type=text] { width: min(100%, 180px); }
+.sg-options input[type=number] { width: 84px; }
+.report-workspace-page .sg-options label textarea {
+  min-height: var(--cl-control);
+  width: min(100%, 180px);
+  padding: 6px 8px;
+  resize: vertical;
+}
+.sg-options .cl-bar:first-child > button, .sg-row-controls > button:last-child { margin-inline-start: auto; }
+.sg-scroll {
+  padding: 0;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius);
+}
+.report-workspace-page .sg-editor .sg-scroll table {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.report-workspace-page .sample-chapter .sg-scroll { padding-block: 0; }
+.report-workspace-page .sg-editor .sg-scroll :is(td,th) {
+  position: relative;
+  color: var(--cl-ink);
+  padding: 0;
+  vertical-align: middle;
+  border: 0;
+  border-right: 1px solid var(--cl-line);
+  border-bottom: 1px solid var(--cl-line);
+}
+.report-workspace-page .sg-editor .sg-scroll tr > :last-child { border-right: 0; }
+.report-workspace-page .sg-editor .sg-scroll tbody tr:last-child > * { border-bottom: 0; }
+.report-workspace-page .sg-editor .sg-scroll th { text-align: center; font-size: var(--cl-label); }
+.report-workspace-page .sg-editor .sg-scroll tbody th { font-weight: 400; background: var(--cl-paper); }
+.sg-scroll button.sg-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--cl-compact);
+  gap: 4px;
+  color: inherit;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
+  font: inherit;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.sg-scroll button.sg-trigger svg { width: 14px; height: 14px; flex: none; }
+.sg-scroll tbody button.sg-trigger { padding-inline: 5px; justify-content: center; }
+.sg-scroll tbody button.sg-trigger svg { color: var(--cl-muted); }
+.sg-scroll button.sg-trigger:hover, .sg-scroll button.sg-trigger[aria-expanded=true] {
+  background: var(--cl-tint);
+  color: var(--cl-accent-hover);
+}
+.sg-scroll tr[data-current=true] td,
+.sg-scroll td[data-selected=true], .sg-scroll .sg-difference { background: var(--cl-tint); }
+.sg-scroll .sg-difference::before {
+  position: absolute;
+  content: '';
+  top: 0;
+  right: 0;
+  border-top: 9px solid var(--cl-accent);
+  border-left: 9px solid transparent;
+  pointer-events: none;
+}
+.sg-field { display: grid; grid-template-columns: minmax(0,1fr); }
+.sg-field::after { content: attr(data-value) " "; visibility: hidden; }
+.sg-field::after, .sg-readonly,
+.report-workspace-page .sg-editor .sg-scroll .sg-field textarea {
+  display: block;
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: var(--cl-data);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: var(--cl-compact);
+  padding: 6px 8px;
+  resize: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.report-workspace-page .sg-editor .sg-scroll :is(.sg-field textarea:focus, button.sg-trigger:focus-visible) {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: -2px;
+}

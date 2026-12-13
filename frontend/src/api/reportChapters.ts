@@ -10,8 +10,13 @@ export type ReportHeaderField = ParagraphBlock & {
   linked_field_id?: string; linked_prefix?: string; linked_suffix?: string;
   report_number_alias?:boolean;
 };
+export type SampleColumn = {
+  id:string; label:string; hidden:boolean; width:number | null; values?:string[] | null;
+  role:'description'|'part'|'lot'|'base'|'plating'|'lubricant'|'housing'|'custom';
+};
+export type SampleGridState = { row_ids:string[]; columns:SampleColumn[]; locked?:string; warning?:string };
 export type ChapterBlock = ParagraphBlock | ReportHeaderField |
-  { id: string; editable: boolean; kind: 'table'; rows: string[][]; layout: CellLayout[][]; editable_cells: boolean[][] };
+  { id: string; editable: boolean; kind: 'table'; sample_grid?:SampleGridState; rows: string[][]; layout: CellLayout[][]; editable_cells: boolean[][] };
 export type HeaderSources = {
   source_sha256:string; basic_confirmed:boolean; pending:boolean;
   project:{report_number:string;title:string;requestor:string};
@@ -22,7 +27,7 @@ export type HeaderSources = {
 };
 export type ReportChapter = { purpose_suggestions?:{label:string; text:string}[]; header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
   review?: ConclusionReview & {status: 'current' | 'stale' | 'unreviewed'} };
-export type ChapterEdit = { id: string; pattern_id?: string; text?: string; rows?: string[][];
+export type ChapterEdit = { sample_grid?:SampleGridState; id: string; pattern_id?: string; text?: string; rows?: string[][];
   table_after?: string[][]; layout?: CellLayout[][] };
 export type MethodSource = {
   block_id:string; row:number; columns:number[]; source_name:string; source_sha256:string; source_title:string; source_row:number;

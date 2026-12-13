@@ -398,6 +398,14 @@ class WorkingReportPreparation:
             issues = list(state.outputs[-1]['issues'])
 
         def generate(path, target):
+            if request.mode == 'update' and any(key.startswith('sample.') for key in selected):
+                ancestors = list(service.document_review._ancestors(state, state.outputs[-1]))
+                if any(output.get('evidence', {}).get('sample_grid') for output in ancestors):
+                    from backend.infrastructure.office.report_authoring.chapters import WordChapters
+                    from .sample_grid import carry_reviewed_cells
+                    for chapter in WordChapters().inspect(path):
+                        if chapter['number'] == 3:
+                            carry_reviewed_cells(chapter, ancestors, preview['changes'], selected, evidence)
             result = self.prepare_word(path, template, target, info.report_for_preparation(request.mode),
                                        word_mode, selected, inputs.baseline,
                                        approver=info.approver, prepared_title=info.prepared_title)

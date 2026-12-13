@@ -5,7 +5,7 @@ import {
 
 type ImageInput = {file:File} | {url:string} | {projectId:string;outputId:string;slot:string};
 
-function PhotoPreview({image, alt}: {image:ImageInput;alt:string}) {
+export function PhotoPreview({image, alt}: {image:ImageInput;alt:string}) {
   const file = 'file' in image ? image.file : undefined;
   const url = 'url' in image ? image.url : undefined;
   const {projectId, outputId, slot} = 'slot' in image ? image : {};
@@ -32,14 +32,14 @@ function PhotoPreview({image, alt}: {image:ImageInput;alt:string}) {
     };
   }, [file,url,projectId,outputId,slot,retry]);
   if (failed) return <p role="alert">Could not display {alt}. <button type="button" onClick={() => setRetry(n => n+1)}>Retry preview</button></p>;
-  return src ? <img src={src} alt={alt} onError={() => setFailed(true)} /> : <small>Loading {alt}…</small>;
+  return src ? <img src={src} alt={alt} draggable={false} onError={() => setFailed(true)} /> : <small>Loading {alt}…</small>;
 }
 
 function name(photo: SamplePhotoDraft['photo']) {
   return 'source_id' in photo ? photo.file_name : photo.name;
 }
 
-function selectionProblem(drafts: SamplePhotoDraft[]) {
+export function selectionProblem(drafts: Pick<SamplePhotoDraft, 'photo'>[]) {
   if (drafts.length > 40) return 'Save up to 40 photos at a time.';
   let bytes = 0;
   for (const {photo} of drafts) {
