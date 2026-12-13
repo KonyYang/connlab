@@ -1322,7 +1322,7 @@
   "tasks": {
     "TASK_UI_REPORT_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui-report-20261213\\connlab",
       "branch": "codex/ui-report-20261213",
       "resources": [],
@@ -1347,82 +1347,17 @@
         "risk_reasons": [],
         "activation_head": "74809f79e579e6322ae3649744d4dd09a01dd70b",
         "started_at": "2026-12-13T02:06:30.812847Z",
-        "updated_at": "2026-12-13T02:45:52.911795Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-13T03:30:16.583479Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_REPORT_20261213",
-          "subject": "0a9cd668963fc0496c331fda1b8c18c42f519066",
-          "scope_ok": true,
-          "changed_paths": [
-            "DESIGN.json",
-            "DESIGN.md",
-            "docs/FRONTEND_GUIDE.md",
-            "frontend/src/App.tsx",
-            "frontend/src/components/common/Actions.tsx",
-            "frontend/src/components/common/UiIcon.tsx",
-            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
-            "frontend/src/features/report-workspace/MethodTable.tsx",
-            "frontend/src/features/report-workspace/PurposeWordingLibrary.tsx",
-            "frontend/src/features/report-workspace/ReportCandidates.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportHistory.tsx",
-            "frontend/src/features/report-workspace/ReportImport.tsx",
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportStart.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/reportContentEditor.css",
-            "frontend/src/features/report-workspace/reportEquipmentEditor.css",
-            "frontend/src/features/report-workspace/reportWorkspaceControls.css",
-            "frontend/src/features/tools/LegacyPlanningBoundary.tsx",
-            "frontend/src/pages/ProjectReportWorkspacePage.tsx"
-          ],
-          "summary": "Report shell, controls, chapter navigation, tables, dialogs and faster entry. Shared Tools surface preserved. No new sample business model. Offline Report-Acceptance.html with 27 images. Supplementary Python checks 113 passed, 1 failed on both pre-merge master and topic (default preparer title vs placeholder in test_report_section_import.py:45). No backend or Word rule changes.",
-          "validation": [
-            {
-              "status": "passed",
-              "command": "VITE_MATRIX_PROFILE=1 (process environment), scripts/run_tests.ps1 -Suite Frontend",
-              "summary": "156 files and 1587 tests, TypeScript and production build passed on full rerun. First pass had two failures in intake/receipts, both files passed isolated 39/39, no changes."
-            },
-            {
-              "status": "passed",
-              "summary": "Verified 15 documentation links, 44 matching production assets, git diff --check, all 27 embedded images and 40 paired browser samples. Replayed isolated chapters, states, keyboard, long text and paths, desktop, narrow and equivalent 125% layout. Tools home screenshot and accessibility tree unchanged."
-            },
-            {
-              "status": "passed",
-              "summary": "Before/after FastAPI fixtures and Word COM read-only timing, disposable source and copy hashes unchanged. Identity reads 2 to 1. Frontend replay median 436.75 to 142.2 ms."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Component migration, memoized outline metadata and guarded route entry lookup. Preserved all report operations and file confirmations."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent focused diff review, 298 original handler and disabled attributes checked, preserved duplicate chapter protection, data sources and shared Tools calls."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Same-agent frontend QA passed. Separate Word default-title discrepancy reproduced on both branches, left unchanged. Native Windows 125 percent replaced by equivalent 1093x614 CSS viewport. Awaiting user acceptance."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "0a9cd668963fc0496c331fda1b8c18c42f519066",
-            "primary_before": "2daaa7b385e7c60e3d7d140d210bfbd464dbe316",
-            "integrated_head": "13cd17e1d651d8d9211c0d2ec78d18aeee9675ce",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "用户验收反馈：正文不再重复显示左侧已标明的章节编号和标题，其他设计保留。",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
