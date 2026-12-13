@@ -184,6 +184,9 @@ def _snapshot(service, state, context, scope, source_ids, version=2, *, coverage
         refs.append([ident, source.sha256, latest.source_id])
     if version != 1 and service.read_information:
         info = service.read_information(state.project_id,context)
+        from .wording_evidence import matrix_rules
+        rules = matrix_rules(info)
+        evidence.append([rules.get(key) for key in sorted({_key(step) for step in scope})])
         evidence.append([info.report.product_name,info.report.test_description,
                          info.report.applicable_specification,info.basis_review])
     return _hash([context['matrix_id'], evidence, refs]), missing
@@ -324,6 +327,9 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         edits = apply_header_source(service.read_information(project_id, context), chapter, header_token, edits)
     record = None
     input_review = request.get('review')
+    draft = request.get('draft_scope')
+    if draft and (chapter['number'] != 2 or input_review or not edits):
+        raise ValueError('Save the draft scope with an unreviewed conclusion edit.')
     if input_review is not None:
         if chapter['number'] != 2:
             raise ValueError('Result references belong to Conclusions.')
@@ -342,10 +348,12 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         rows = selected_rows(coverage, scope)
         checked = evidence_details(service, state, rows, input_review.get('details'))
         body = ' '.join(value for kind, value in _word_contents(chapter, edits) if kind == 'paragraph')
-        check_review(body, coverage, rows, checked, state, context)
+        from .wording_evidence import matrix_rules
+        rules = matrix_rules(service.read_information(state.project_id, context)) if service.read_information else {}
+        measured = check_review(body, coverage, rows, checked, state, context, rules=rules)
         if checked.get('source_id') and checked['source_id'] not in source_ids:
             raise ValueError('Include the current supporting source in this review.')
-        if missing and (not source_ids or not note):
+        if missing and not measured and (not source_ids or not note):
             raise ValueError('For a scope without reviewed measurements, cite the supporting report and explain its coverage.')
         record = {'matrix_id': context['matrix_id'], 'scope': scope, 'source_ids': source_ids, 'note': note,
                   'fingerprint': fingerprint, 'fingerprint_version': 2, 'word_fingerprint': _word_snapshot(chapter, edits)}
@@ -369,6 +377,15 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     if chapter['number'] in (1,2) and edits:
         from .wording_workflow import changed_origin
         evidence['wording'] = {str(chapter['number']): changed_origin(chapter,edits,record)}
+    if draft:
+        from .wording_scope import evidence_details, selected_rows
+        coverage = service.working_coverage(state, context)
+        scope = draft['scope']
+        details = evidence_details(service, state, selected_rows(coverage, scope), draft.get('details'))
+        sources = [details['source_id']] if details.get('source_id') else []
+        stamp, _ = _snapshot(service, state, context, scope, sources, coverage=coverage)
+        evidence['wording']['2']['draft_scope'] = dict(
+            scope=scope, details=details, source_ids=sources, fingerprint=stamp)
     if chapter['number'] == 1:
         evidence['purpose_matrix_id'] = context['matrix_id']
     if request.get('method_sources'):

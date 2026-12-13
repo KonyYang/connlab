@@ -2,6 +2,7 @@
 import re
 
 PENDING = '[To be confirmed]'
+UNRESOLVED_PURPOSE = 'This report concerns {{product}}. [To be confirmed]'
 SUGGESTED_PURPOSE = ('This report summarizes the {{test_item}} conducted on {{product}} '
                      'to assess the conformance to AFCI product specification {{specification}}.')
 

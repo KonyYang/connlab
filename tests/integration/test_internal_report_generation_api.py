@@ -101,6 +101,33 @@ def lab(tmp_path, monkeypatch):
     engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+def mock_plain_text_word_boundary(monkeypatch):
+    """Match ReportWriter's sentinel bytes only in this file's archive and location tests."""
+    from backend.infrastructure.office import report_purpose
+    read = report_purpose.read_historical_purpose
+
+    def read_purpose(path, *, allow_empty=False):
+        if path.read_bytes() in {b'operator manual results, equipment and photos',
+                                 b'fresh approved template report', b'new manual edit',
+                                 b'manually updated controlled report'}:
+            return 'This report concerns Latest Connector. [To be confirmed]'
+        return read(path, allow_empty=allow_empty)
+
+    monkeypatch.setattr(report_purpose, 'read_historical_purpose', read_purpose)
+
+
+def test_unreadable_existing_word_blocks_regeneration_and_preserves_original(lab):
+    current, _ = official_report(lab)
+    original = b'invalid Word package'
+    current.write_bytes(original)
+    result = lab['client'].get(BASE + '/generation-preview').json()
+    assert result['status'] == 'blocked'
+    assert any('Word document could not be read' in issue for issue in result['blockers'])
+    assert current.read_bytes() == original
+    assert not lab['writer'].reports
+
+
 def official_report(lab):
     local = lab["root"] / "projects" / "DL-2026-05-001"
     official = local / "Old Connector Qualification Testing"

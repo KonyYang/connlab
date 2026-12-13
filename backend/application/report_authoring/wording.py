@@ -97,7 +97,12 @@ _TOKEN = re.compile(r'\{\{([a-z_]+)\}\}')
 _CUSTOM = re.compile(r"\bcustomer(?:['’]s)?[\s-]+(?:(?:specific|special|additional)\s+)?(?:requirements?|requests?|testing|specifications?|tests?)\b", re.I)
 _CLAUSE = re.compile(r'\b(?:section|clause)\s*(\d+(?:\.\d+)*[a-z]?)\b', re.I)
 _STANDARD = re.compile(r'\b(?:IEC|EIA|ISO|EN|SAE)\s*[\d.-]+(?:\s*[-:]\s*\d+)?\b', re.I)
-_VERDICT = re.compile(r"\b(?:pass(?:ed|es)?|fail(?:ed|s|ure)?|meet(?:s|ing)?|met|conform(?:s|ed)?|complies|compliant|complied|above the limit|below the limit|within (?:the )?limits?|satisf(?:ies|ied)|successfully|not applicable|completed|acceptable|on[\s-]?going|in progress|exceed(?:ed|s)?)\b", re.I)
+POSITIVE_CLAIM = re.compile(
+    r'\b(?:pass(?:ed|es)?|met|meets|successfully|compl(?:y|ies|iant|ied)|conform(?:s|ed)?|'
+    r'qualified|approved|satisf(?:ies|ied|actory)|acceptable|within (?:the )?limits?|no failures?)\b', re.I)
+_VERDICT = re.compile(
+    r'\b(?:fail(?:ed|s|ures?)?|meet(?:ing)?|above the limit|below the limit|not applicable|'
+    r'completed|on[\s-]?going|in progress|exceed(?:ed|s)?)\b', re.I)
 _FACT = re.compile(r'(?<![A-Za-z])(?:GS[-\s]|DL-)|\d|°|≤|≥|\[.+?\]|\b(?:TBD|DRAFT|N/A|to be confirmed)\b', re.I)
 
 
@@ -114,8 +119,10 @@ def validate_template(chapter, text, scenario):
     if scenario in {'customer','spec_customer','temperature','preconditioned'} and not (
             {'test_item', 'test_name'} & tokens or re.search(r'temperature rise', fixed, re.I)):
         problems.append('Use the current test item or test name.')
-    if _VERDICT.search(fixed):
+    if POSITIVE_CLAIM.search(fixed) or _VERDICT.search(fixed):
         problems.append('A verdict or status must come from the current evidence.')
+    if re.search(r'\b(?:customer|client)\b', _CUSTOM.sub('', fixed), re.I):
+        problems.append('Exclude customer names and project-specific references.')
     if (re.search(r'\b[A-Za-z]*[a-z][A-Z]\w*|\b(?:lot|batch|serial|part\s*(?:number|no\.?))\s+[\w-]+', fixed)
             or re.search(r'\b(?:[A-Z][a-z]+\s+)+(?:Connector|Housing|Cable|Assembly|Series)\b', fixed)):
         problems.append('Remove the product, lot or part identifier, or use a project variable.')
@@ -289,12 +296,16 @@ def purpose_facts(report, *, basis_review='', extra=None):
     values = {key:value for key,value in values.items() if value}
     scenario = 'test'
     issue = ''
-    if 'cutoff_date' in extra:
+    if 'cutoff_date' in extra or re.search(r'\binterim\b', scope, re.I):
         scenario = 'interim'
+        if 'cutoff_date' not in extra:
+            issue = 'Confirm the Interim scope and cut-off date.'
     elif 'retest_scope' in extra or re.search(r'\bre-?test',item,re.I):
         scenario = 'retest'
     elif customer and (sections or standards):
         issue = 'Check the customer requirements and the specified test clause together.'
+    elif standards and (not sections or not re.search(r'\bGS[-\s]', spec, re.I)):
+        issue = 'Confirm the product specification, applicable section and separate test standard.'
     elif sections:
         scenario = 'section_standard' if standards else 'section'
     elif customer and spec:

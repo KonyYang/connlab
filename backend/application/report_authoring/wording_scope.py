@@ -2,11 +2,10 @@
 from datetime import date
 import re
 
-from backend.domain.electrical_workbook_blocks import step_families
-from backend.domain.force_semantics import force_directions
+from .wording_evidence import matrix_rules, mismatch
 from .conclusion_draft import _outcome, conclusion_draft
 from .delivery_scope import step_key, STEP_KEYS
-from .wording import choose, purpose_facts
+from .wording import POSITIVE_CLAIM, choose, purpose_facts
 
 
 def selected_rows(coverage, scope):
@@ -19,24 +18,7 @@ def selected_rows(coverage, scope):
     return rows
 
 
-def mismatch(rows):
-    """A checked value is not evidence for a different kind of Matrix test."""
-    for row in rows:
-        name = row.get('test_item', '')
-        expected = step_families({'test_item': name}) | force_directions(name)
-        if re.search(r'\b(?:temperature|t)[- ]?rise\b', name, re.I):
-            expected.update({'temperature', 'linked_temperature'})
-        for item in row.get('evidence', ()):
-            if item['result_id'] not in row.get('applied_result_ids', ()):
-                continue
-            component = item.get('component', '').partition(':')[0]
-            if component in {'cr','llcr','ir','dwv','temperature','linked_temperature','mating','unmating'} and (
-                    component not in expected):
-                return f"Check {name} / Step {row['step_token']}. The applied {component.upper()} result does not match this test."
-    return ''
-
-
-def check_review(text, coverage, rows, details, state, context):
+def check_review(text, coverage, rows, details, state, context, *, rules=None):
     """Keep human citations available, but do not attest a known contradiction."""
     if not text.strip() or re.search(r'(?i)^\s*DRAFT\b|\[To be confirmed\]', text):
         raise ValueError('Complete the conclusion before confirming its evidence.')
@@ -45,11 +27,13 @@ def check_review(text, coverage, rows, details, state, context):
     if omitted_failure:
         raise ValueError('This selection omits a failure. Review the full delivery scope.')
     all_claim = re.search(r'\ball (?:the )?(?:test )?(?:items|tests|steps|requirements)\b', text, re.I)
-    qualified = re.search(r'\b(?:pass(?:ed)?|met|meets|successfully|complied|conform(?:s|ed)?)\b', text, re.I)
-    if qualified and (reason := mismatch(rows)):
+    qualified = POSITIVE_CLAIM.search(text)
+    if qualified and (reason := mismatch(rows, state, rules or {})):
         raise ValueError(reason)
     if qualified and all_claim and (len(rows) < len(coverage['rows']) or 'not_applicable' in outcomes):
         raise ValueError('Limit the conclusion to the tested items in the selected scope.')
+    if 'fail' in outcomes and re.search(r'(?i)\bno failures?\b', text):
+        raise ValueError('Address the failed steps before confirming this conclusion.')
     if 'fail' in outcomes and qualified and (all_claim or not re.search(
             r'(?i)\b(?:fail\w*|except\w*|not|deviation\w*)\b', text)):
         raise ValueError('Address the failed steps before confirming this conclusion.')
@@ -58,21 +42,11 @@ def check_review(text, coverage, rows, details, state, context):
     if qualified and not scoped_pending and any(
             row.get('applied_result_ids') and _outcome(row) == 'pending' for row in rows):
         raise ValueError('Do not assert a pass for unresolved measurements.')
-    if details.get('kind') == 'measurement':
-        from .wording_measurements import measurement_facts
-        extra = {details['result_id']: details}
-        values, issues = measurement_facts(state, dict(context, wording_conditions=extra), rows)
-        if not values or issues:
-            raise ValueError(' '.join(issues) or 'Verify the selected temperature result.')
-        # Keep comparison operators and recorded precision when confirming a
-        # measured sentence, including after an edit or a new source selection.
-        compact = re.sub(r'\s+', '', text)
-        for key in ('max_rise', 'current', 'ambient', 'airflow_limit'):
-            if key not in values or (key == 'airflow_limit' and 'airflow' not in text.lower()):
-                continue
-            value = re.escape(re.sub(r'\s+', '', values[key]))
-            if not re.search(r'(?<![\d.≤<>≥])' + value, compact):
-                raise ValueError('Compare the conclusion with the selected temperature conditions.')
+    if details.get('kind') == 'measurement' or re.search(
+            r'(?i)\b(?:temp(?:erature)?[ -]?rise|maximum rise|air[ -]?flow|wind speed|still air)\b|°\s*C\b', text):
+        from .wording_measurements import check_measured_sentence
+        return check_measured_sentence(text, state, context, rows, details)
+    return False
 
 
 def evidence_details(service, state, rows, details):
@@ -131,14 +105,14 @@ def _claims(rows, full, purpose, outcomes):
     return 'tested_pass', 'successfully completed the tested items and met the specified requirements', ''
 
 
-def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=None):
+def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=None, rules=None):
     rows = selected_rows(coverage,scope)
     selected = [{key:r[key] for key in STEP_KEYS} for r in rows]
     values = dict(purpose['values'])
     facts = dict(scenario='custom', values=values, purpose_scenario=purpose['scenario'], scope=selected)
     if not rows:
         return dict(facts,reason='Confirm the Matrix and apply Section 6 results.')
-    if reason := mismatch(rows):
+    if reason := mismatch(rows, state, rules or {}):
         return dict(facts, reason=reason, mismatched_result=True)
     details = details or {}
     outcomes = [_outcome(row) for row in rows]
@@ -185,7 +159,7 @@ def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=N
 
 def conclusion_options(state, context, info, coverage, templates, *, scope=None, details=None):
     purpose = purpose_facts(info.report, basis_review=info.basis_review)
-    facts = conclusion_facts(state,context,coverage,purpose,scope=scope,details=details)
+    facts = conclusion_facts(state,context,coverage,purpose,scope=scope,details=details,rules=matrix_rules(info))
     if not info.basic_confirmed:
         facts['reason'] = 'Confirm Basic Information before using project values.'
     return choose(facts, templates)

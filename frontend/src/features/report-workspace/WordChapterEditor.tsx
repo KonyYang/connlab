@@ -63,7 +63,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const initialScope = chapter.review?.status === 'current' ? chapter.review.scope :
     chapter.wording?.scope ?? chapter.review?.scope ?? [];
   const [scope, setScope] = useState<ScopeStep[]>(restored?.scope ?? initialScope);
-  const initialDetails = chapter.review?.status === 'current' ? chapter.review.details : undefined;
+  const initialDetails = chapter.review?.status === 'current' ? chapter.review.details : chapter.wording?.details;
   const [details,setDetails] = useState<ConclusionDetails|undefined>(restored ? restored.details : initialDetails);
   const supportingSources = state.sources.filter(source => source.role !== 'layout_reference');
   const eligible = (ids: string[]) => ids.filter(id => supportingSources.some(source => source.source_id === id));
@@ -124,7 +124,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const purpose = chapter.purpose_suggestions?.find(option => option.label === purposeChoice);
   const changedScope = JSON.stringify(scope.map(key).sort()) !== JSON.stringify(initialScope.map(key).sort())
     || JSON.stringify(details) !== JSON.stringify(initialDetails);
-  const needsPreview = !!chapter.wording && changedScope && !suggestion?.wording;
+  const needsPreview = !!chapter.wording && (changedScope || !!chapter.wording.draft_stale) && !suggestion?.wording;
   const confirmation:ConclusionReview = {scope, source_ids:eligible(sourceIds), note};
   if (details?.kind) {
     confirmation.details = details;
@@ -219,9 +219,13 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     setBusy(true); setError('');
     try {
       const sources = methodSources(methodCells,edits);
+      const keepScope = chapter.number === 2 && chapter.wording && !review && !needsPreview && scope.length > 0 &&
+        (changedScope || details || scope.length !== state.context.steps.length);
       const updated = photos.length || photoPlan
         ? await saveSampleChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits), photos, currentPlan())
         : header ? await saveWordChapter(projectId,output.output_id,state.revision,chapter.id,Object.values(edits),undefined,undefined,header.source_sha256)
+        : keepScope ? await saveWordChapter(projectId, output.output_id, state.revision, chapter.id,
+            Object.values(edits), undefined, undefined, undefined, {scope, details})
         : await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
             review ? confirmation : undefined, ...(sources.length ? [sources] : []));
       if (active.current) {

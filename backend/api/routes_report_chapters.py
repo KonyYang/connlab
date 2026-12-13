@@ -87,9 +87,12 @@ class EvidenceDetails(BaseModel):
     result_id: str = Field(default='', max_length=160)
 
 
-class ConclusionReview(BaseModel):
+class ConclusionSelection(BaseModel):
     details: EvidenceDetails | None = None
     scope: list[ScopeStep] = Field(min_length=1, max_length=4000)
+
+
+class ConclusionReview(ConclusionSelection):
     source_ids: list[str] = Field(default_factory=list, max_length=100)
     note: Value = ''
 
@@ -116,6 +119,7 @@ class ChapterWrite(BaseModel):
     chapter_id: str = Field(max_length=100)
     edits: list[BlockEdit] = Field(default_factory=list, max_length=250)
     review: ConclusionReview | None = None
+    draft_scope: ConclusionSelection | None = None
     header_source_sha256: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 

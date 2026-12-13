@@ -1,5 +1,5 @@
 import { requestJson } from './client';
-import { getReportChapters, type ScopeStep } from './reportChapters';
+import { getReportChapters, type ScopeStep, type ConclusionDetails } from './reportChapters';
 import type { ReportCoverage } from './reportAuthoringBatch';
 
 export const scenarioLabels: Record<string, string> = {
@@ -56,6 +56,7 @@ export type WordingTemplate = WordingInput & {
   id:string; version?:number; uses?:number; last_used?:string; rendered?:string; reason?:string;
 };
 export type WordingContext = {
+  draft_stale?:boolean; details?:ConclusionDetails;
   origin:'blank'|'placeholder'|'system'|'manual'|'cleared'|'confirmed'|'delivered';
   values:Record<string,string>; scenario:string; templates:WordingTemplate[];
   suggestion?:string; reason?:string; previous?:string; scope?:ScopeStep[]; selected_id?:string; coverage?:ReportCoverage;

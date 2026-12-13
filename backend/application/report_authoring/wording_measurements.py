@@ -176,3 +176,45 @@ def measurement_facts(state, context, rows):
     except (KeyError, IndexError, TypeError, AttributeError, DecimalException, OverflowError):
         # Previously retained results can predate confirmed column/row selections.
         return {}, ['Check the retained temperature source, sample identities and column selection.']
+
+
+_QUANTITY = re.compile(r'(?<![\d.])([<≤≥>=]?\s*[+-]?\d+(?:\.\d+)?\s*(?:°\s*C|A|m/s))\b', re.I)
+_AIR = re.compile(r'(?i)\b(?:air[ -]?(?:flow|speed|velocity)|wind speed|still air|m/s)\b')
+
+
+def check_measured_sentence(text, state, context, rows, details):
+    """Match observations again on review, including a manually changed short form."""
+    extra = {details['result_id']: details} if details.get('kind') == 'measurement' else {}
+    targets = [r for r in rows if re.search(r'\b(?:temperature|t)[ -]?rise\b', r.get('test_item',''), re.I)]
+    if not targets and not extra:
+        return False
+    claims = list(_QUANTITY.finditer(text))
+    if not extra and not claims and not _AIR.search(text):
+        return False
+    values, issues = measurement_facts(state, dict(context, wording_conditions=extra), rows)
+    if not values or issues:
+        raise ValueError(' '.join(issues) or 'Verify the selected temperature result.')
+    if (not values.get('airflow_limit') and _AIR.search(text)) or (
+            _AIR.search(text) and not re.search(r'(?i)(?:below|less than)\s*\d+(?:\.\d+)?\s*m/s\b', text)):
+        raise ValueError('Verify the strict airflow limit against the current supporting record.')
+    required = [values[k] for k in ('max_rise', 'current', 'ambient')]
+    if _AIR.search(text):
+        required.append(values['airflow_limit'])
+
+    def compact(value):
+        return re.sub(r'\s+', '', value)
+
+    if sorted(compact(m[1]) for m in claims) != sorted(compact(v) for v in required):
+        raise ValueError('Compare the conclusion with the selected temperature readings, precision and units.')
+    temperatures = [m for m in claims if compact(m[1]).endswith('°C')]
+    for index, token in enumerate(temperatures):
+        preceding = text[temperatures[index-1].end() if index else 0:token.start()]
+        following = text[token.end():]
+        if re.search(r'(?i)\b(?:above|below|less than|greater than|at most|under|over)\s*$', preceding):
+            raise ValueError('Keep the verified comparison for the temperature result.')
+        ambient = re.search(r'(?i)\bambient(?: temperature)?(?: of| was| at|:)?\s*$', preceding)
+        if (ambient or re.match(r'(?i)\s*ambient\b', following)) and compact(token[1]) != compact(values['ambient']):
+            raise ValueError('Check the ambient temperature at the measured maximum.')
+    if values.get('preconditioning') and values['preconditioning'].casefold() not in text.casefold():
+        raise ValueError('Check the confirmed preconditioning in the temperature sentence.')
+    return len(rows) == 1

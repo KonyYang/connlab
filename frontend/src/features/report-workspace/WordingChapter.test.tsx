@@ -287,3 +287,14 @@ it('keeps the report unchanged on failed save and requires an explicit version u
   expect(body.value).toBe('Initial.');
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
+
+
+it('keeps a narrower draft scope on edit without confirming a conclusion', async()=>{
+  const state = {...working,context:{...working.context,steps:[step,{...step,group_id:'other'}]}};
+  const {body} = show(conclusion,false,state);
+  const text = rise+' Note.';
+  fireEvent.change(body,{target:{value:text}});
+  click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',
+    [{id:'c',text}],undefined,undefined,undefined,{scope:[target],details:undefined}));
+});

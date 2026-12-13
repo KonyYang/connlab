@@ -9,7 +9,7 @@ from uuid import uuid4
 from backend.application.test_report_draft_service import TestReportDraftData
 from backend.application.project_schedule_output import ConfirmedProjectScheduleSnapshot
 from backend.domain.local_identity import DEFAULT_LAB_TEST_TITLE
-from .purpose_wording import SUGGESTED_PURPOSE, generated_purpose, purpose_specification
+from .purpose_wording import SUGGESTED_PURPOSE, UNRESOLVED_PURPOSE, generated_purpose, purpose_specification
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportAuthoringState, ReportSource
 
 
@@ -75,7 +75,7 @@ class ProjectInformation:
         return {
             **self.startup(checksum), 'template_sha256': checksum,
             'suggested_purpose': ('' if report.purpose_revision and not report.purpose_text.strip()
-                                  else report.suggested_wording or SUGGESTED_PURPOSE),
+                                  else UNRESOLVED_PURPOSE if report.wording_reason else report.suggested_wording or SUGGESTED_PURPOSE),
             'resolved_purpose': generated_purpose(report),
             'fields': [{'label': label, 'value': value} for label, value in fields],
             'template_name': self.template.name if checksum else None,

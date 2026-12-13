@@ -35,8 +35,8 @@ def test_enabled_templates_require_their_own_inputs(item, complete):
 
 
 def row(key, verdict):
-    return dict(group_id='G', row_id=key, step_token=key, group_label='A', test_item='Resistance',
-                applied_result_ids=[key], evidence=[dict(outcome=verdict,result_id=key,status='applied')],
+    return dict(group_id='G', row_id=key, step_token=key, group_label='A', test_item='Contact resistance',
+                applied_result_ids=[key], evidence=[dict(component='cr',outcome=verdict,result_id=key,status='applied')],
                 status='ready' if verdict in ('pass','fail') else 'not_applicable' if verdict=='not_applicable' else 'missing')
 
 
@@ -70,6 +70,32 @@ def test_a_passed_resistance_reading_cannot_qualify_an_unrelated_step(test_item)
     assert test_item in decision['reason']
     adopted['test_item'] = 'Contact resistance'
     assert draft([adopted])['selected_id'] == 'seed-c01'
+
+
+@pytest.mark.parametrize('kind,data', [
+    ('mechanical', {'test_type': 'retention'}),
+    ('mechanical_qualitative', {}),
+    ('electrical', {'rows': [{'measurement': 'ir'}]}),
+    ('unidentified', {}),
+])
+def test_unrelated_evidence_cannot_confirm_a_pass(kind, data):
+    from backend.application.report_authoring.wording_scope import check_review
+    adopted = row('1', 'pass')
+    adopted['evidence'][0]['component'] = kind
+    state = SimpleNamespace(results=[dict(result_id='1', kind=kind, data=data)])
+    coverage = {'rows': [adopted]}
+    facts = conclusion_facts(state, {}, coverage, purpose_facts(report()))
+    assert facts.get('mismatched_result')
+    with pytest.raises(ValueError, match='does not match'):
+        check_review('All tests are compliant.', coverage, [adopted], {}, state, {})
+
+
+@pytest.mark.parametrize('sentence', ['All tests are compliant.', 'No failures were detected.', 'The product is qualified.'])
+def test_manual_conformance_claim_conflicts_with_a_failed_step(sentence):
+    from backend.application.report_authoring.wording_scope import check_review
+    rows = [row('1', 'fail')]
+    with pytest.raises(ValueError, match='failed steps'):
+        check_review(sentence, dict(rows=rows), rows, {}, SimpleNamespace(results=[]), {})
 
 
 def test_scoped_basis_and_customer_requirements():
@@ -126,3 +152,65 @@ def test_preview_edits_only_the_template_and_handles_same_paragraph_removal():
     assert 'lot Z-032' in original
     new = choose(purpose_facts(report()), [dict(second, chapter=1, id='variant')])
     assert new['suggestion']=='Qualification of New housing under GS-12-3344 (Rev. 3).'
+
+
+@pytest.mark.parametrize('edit', [
+    ('21.02 °C','99.99 °C'), ('480.0 A', '220 A'), ('60.00 °C', '40 °C'),
+    ('21.02 °C','≤21.02 °C'), ('21.02 °C','21.02 mV'), ('480.0 A','480 A'),
+    ('60.00 °C', '60.00 °C and airflow below 5 m/s'),
+    ('60.00 °C', '60.00 °C under still air'),
+    ('21.02 °C at 480.0 A, with an ambient temperature of 60.00 °C',
+     '60.00 °C at 480.0 A, with an ambient temperature of 21.02 °C'),
+])
+def test_numeric_review_uses_same_measurements_even_without_airflow(measured, edit):
+    from backend.application.report_authoring.wording_scope import check_review
+    state, context, rows = measured
+    rows[0].update(status='needs_review', group_label='A')
+    sentence = 'The maximum temperature rise was 21.02 °C at 480.0 A, with an ambient temperature of 60.00 °C.'
+    check_review(sentence, dict(rows=rows), rows, {}, state, context)
+    with pytest.raises(ValueError, match='temperature|airflow'):
+        check_review(sentence.replace(*edit), dict(rows=rows), rows, {}, state, context)
+
+
+def test_verified_airflow_and_upper_bound_keep_operators(measured):
+    from backend.application.report_authoring.wording_scope import check_review
+    state, context, rows = measured
+    rows[0].update(status='needs_review', group_label='A')
+    details = dict(kind='measurement',source_id='record',locator='Row 5',result_id='m',
+                   rise_relation='≤',airflow_limit='0.50 m/s')
+    sentence = 'The maximum rise was ≤21.02 °C at 480.0 A, with an ambient temperature of 60.00 °C and airflow below 0.50 m/s.'
+    check_review(sentence,dict(rows=rows),rows,details,state,context)
+    for invalid in (sentence.replace('≤','<'),sentence.replace('below','at'),sentence.replace('0.50','0.51')):
+        with pytest.raises(ValueError):
+            check_review(invalid,dict(rows=rows),rows,details,state,context)
+
+
+@pytest.mark.parametrize('sentence', [
+    'The {{product}} was qualified for delivery. {{statement}}',
+    'The {{product}} {{statement}} for customer ACME.',
+    'All tests are compliant. {{statement}}',
+    'No failures were detected. {{statement}}',
+    'All tests were satisfactory. {{statement}}',
+])
+def test_reject_unverified_claims_and_customer_names_in_exception_templates(sentence):
+    assert validate_template(2,sentence,'exception')
+    assert 'suggestion' not in choose(dict(scenario='exception',values=PROJECT),
+                                     [dict(chapter=2,scenario='exception',text=sentence,id='unsafe')])
+
+
+@pytest.mark.parametrize('fields', [
+    dict(test_description='Interim Qualification Testing'),
+    dict(applicable_specification='GS-12-5000 (Rev. B) and IEC 60512'),
+    dict(applicable_specification='IEC 60512'),
+])
+def test_first_purpose_does_not_fall_back_to_a_false_afci_claim(fields):
+    from backend.application.test_report_draft_service import project_report_data
+    from backend.application.report_authoring.wording_workflow import prepare_report
+    from backend.application.report_authoring.purpose_wording import generated_purpose
+    model = report(**fields)
+    project = project_report_data('P', 'DL-2026-01-001', dict(
+        product_description=model.product_name, test_item=model.test_description,
+        applicable_specifications=model.applicable_specification),[],None,'matrix',(),None)
+    prepared = prepare_report(project)
+    assert prepared.wording_reason and 'AFCI' not in generated_purpose(prepared)
+    assert not draft([row('1','pass')],purpose=purpose_facts(prepared)).get('suggestion')

@@ -59,9 +59,9 @@ export function previewConclusion(projectId: string, outputId: string, expected_
 
 export function saveWordChapter(projectId: string, outputId: string, expected_revision: number, chapter_id: string,
                                 edits: ChapterEdit[], review?: ConclusionReview, method_sources?: MethodSource[],
-                                header_source_sha256?: string) {
+                                header_source_sha256?: string, draft_scope?: Pick<ConclusionReview, 'scope'|'details'>) {
   return requestJson<ReportAuthoringState>(path(projectId, outputId), {
-    method: 'POST', body: JSON.stringify({ expected_revision, chapter_id, edits, review, method_sources, header_source_sha256 }),
+    method: 'POST', body: JSON.stringify({ expected_revision, chapter_id, edits, review, method_sources, header_source_sha256, draft_scope }),
   });
 }
 

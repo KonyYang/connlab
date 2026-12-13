@@ -27,11 +27,11 @@ def prepare_report(report, root=None, basis_review=''):
         return report
     facts = purpose_facts(report, basis_review=basis_review)
     match = choose(facts, templates(root, 1))
-    if facts['reason'] and (facts['values'].get('specification') or basis_review):
+    if match.get('reason'):
         # Do not silently turn a conflict, retest or unresolved special basis
         # into a routine claim against the default product specification.
-        from .purpose_wording import PENDING
-        match['suggestion'] = PENDING
+        from .purpose_wording import PENDING, UNRESOLVED_PURPOSE
+        match['suggestion'] = UNRESOLVED_PURPOSE.replace('{{product}}', facts['values'].get('product', PENDING))
     return replace(report, suggested_wording=match.get('suggestion',''), wording_id=match.get('selected_id',''),
                    wording_reason=match.get('reason',''))
 
@@ -116,6 +116,22 @@ def purpose_conditions(chapters):
     return {k: v for k, v in wording.get('values', {}).items() if k in keys}
 
 
+def _draft_scope(service, state, context, coverage, draft):
+    from .chapters import _snapshot
+    from .wording_scope import selected_rows
+    try:
+        selected_rows(coverage, draft['scope'])
+    except ValueError:
+        return None, None, True
+    try:
+        stamp, _ = _snapshot(service, state, context, draft['scope'], draft['source_ids'], coverage=coverage)
+    except (ValueError, OSError, LookupError):
+        stamp = None
+    if stamp != draft['fingerprint']:
+        return draft['scope'], None, True
+    return draft['scope'], draft.get('details') or None, False
+
+
 def describe(service, state, context, output, chapter, info, *, scope=None, details=None, coverage=None,
              conditions=None):
     number = chapter['number']
@@ -129,15 +145,61 @@ def describe(service, state, context, output, chapter, info, *, scope=None, deta
     else:
         coverage = coverage or service.working_coverage(state,context)
         review = chapter.get('review') or {}
+        stale = False
         if scope is None and review.get('status') == 'current':
             scope = review.get('scope') or None
             details = review.get('details') or None
-        result = conclusion_options(state,context,info,coverage,options,scope=scope,details=details)
+        elif scope is None and entry.get('draft_scope'):
+            scope, details, stale = _draft_scope(service, state, context, coverage, entry['draft_scope'])
+        if stale:
+            result = choose(dict(scenario='custom', values={}, scope=scope or [], draft_stale=True,
+                reason='The project or evidence changed. Preview the scope and conditions again.'), options)
+        else:
+            result = conclusion_options(state, context, info, coverage, options, scope=scope, details=details)
+            if details:
+                result['details'] = details
         result['coverage'] = coverage
     result['origin'] = entry['origin']
     if entry.get('origin')=='system' and 'previous' in entry:
         result['previous'] = entry['previous']
     return result
+
+
+def verify_auto_drafts(service, state, *, first):
+    """Recheck generated statements at publication, including a stored preparation."""
+    if not state.outputs or not service.read_information:
+        return
+    remaining = {'1', '2'}
+    context = info = None
+    for prior in service.document_review._ancestors(state, state.outputs[-1]):
+        evidence = prior.get('evidence', {})
+        if delivered(state, prior) or prior['operation'] == 'external_edit' or evidence.get('restored_output_id'):
+            break
+        if prior.get('conclusion_review') or evidence.get('conclusion_review'):
+            remaining.discard('2')
+        for number, entry in evidence.get('wording', {}).items():
+            if number not in remaining:
+                continue
+            remaining.remove(number)
+            if entry['origin'] != 'system' or not entry.get('template_id'):
+                continue
+            if context is None:
+                context = service.project_context(state.project_id)
+                info = service.read_information(state.project_id, context)
+            options = templates(service.assets.root, int(number))
+            if number == '1':
+                current = choose(purpose_facts(info.report, basis_review=info.basis_review), options)
+            else:
+                coverage = service.working_coverage(state, context)
+                current = conclusion_options(state, context, info, coverage, options)
+            if not info.basic_confirmed or not any(
+                    option['id'] == entry['template_id'] and option.get('rendered') == entry['text']
+                    for option in current['templates']):
+                chapter = 'Purpose' if number == '1' else 'Conclusions'
+                raise ReportAuthoringConflict(
+                    f'Project facts, evidence or wording changed. Review {chapter} before creating the report.')
+        if not first or not remaining:
+            break
 
 
 def published_wording(service, state, *, first=False):

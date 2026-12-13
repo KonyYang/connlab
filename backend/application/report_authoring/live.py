@@ -283,6 +283,8 @@ class LiveReports:
                 raise Conflict('Project information changed. Review the report name again.')
             if before_commit:
                 before_commit()
+            from .wording_workflow import verify_auto_drafts
+            verify_auto_drafts(self.service, updated, first=first_report.preparing(previous))
             self.files.publish(path, data, expected, location.history)
 
         saved = self.repo.save_with_file(updated, previous.revision, write)

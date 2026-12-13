@@ -29,7 +29,7 @@ def setup_resistance_steps(session):
         test_item='Contact resistance', condition='100 A', requirement='≤ 0.60 mΩ'))
 
 
-def qualification(lab, *, adopt=True, outcome='pass', resistance_steps=True):
+def qualification(lab, *, adopt=True, outcome='pass', resistance_steps=True, voltage=50):
     empty(lab)
     with lab['factory']() as session:
         if resistance_steps:
@@ -41,11 +41,19 @@ def qualification(lab, *, adopt=True, outcome='pass', resistance_steps=True):
     state = begin(client)
     for i, _ in enumerate(state['context']['steps']):
         state = ok(upload(lab, role='cr', name=f'CR{i}.csv', revision=state['revision'],
-                          content=f'SN,V,I\nSN1,{(85 if outcome=="fail" else 50)+i},100\n'.encode()))
+                          content=f'SN,V,I\nSN1,{(85 if outcome=="fail" else voltage)+i},100\n'.encode()))
         state = confirm_cr(lab, state, step_index=i, outcome=outcome)
     if adopt:
         state = apply_selected_results(lab, state, [r['result_id'] for r in state['results']])
     return state
+
+
+def test_disputed_pass_cannot_override_an_explicit_matrix_limit(lab):
+    state = qualification(lab, voltage=90)
+    chapter = chapters(lab['client'], state)[2]
+    assert chapter['wording']['origin'] == 'placeholder'
+    assert '0.60 mΩ' in chapter['wording']['reason']
+    assert 'suggestion' not in chapter['wording']
 
 
 def test_preparation_to_first_word_and_reopen(lab):
@@ -203,3 +211,44 @@ def test_interim_matches_scope_and_follows_current_reviewed_cutoff(lab):
     assert reopened[2]['review']['status']=='current'
     assert reopened[1]['wording']['scenario']=='interim'
     assert '2026-10-31' in reopened[1]['wording']['suggestion']
+
+
+def test_unconfirmed_wording_keeps_its_own_scope_without_approving_it(lab):
+    client = lab['client']
+    state = qualification(lab)
+    scope = chapters(client, state)[2]['wording']['scope'][:1]
+    draft_scope = dict(scope=scope, details=dict(kind='interim', cutoff_date='2026-06-12'))
+    interim = ok(client.post(chapter_url(state)+'/conclusion-preview',
+                             json=dict(expected_revision=state['revision'], **draft_scope)))
+    saved = ok(replace_body(client,state,2,interim['text'],draft_scope=draft_scope))
+    result = chapters(client,saved)[2]
+    assert result['review']['status']=='unreviewed'
+    assert result['wording']['scope']==scope
+    assert result['wording']['details']==draft_scope['details']
+    assert result['wording']['suggestion']==interim['text']
+    published = ok(action(client,saved,'create'))
+    assert chapters(client,published)[2]['wording']['scope']==scope
+    with lab['factory']() as session:
+        session.execute(update(ProjectBasicInformationRecordModel).values(
+            values_json=json.dumps({**lab['basic'].values,'product_description':'Changed connector'})))
+        session.commit()
+    stale = chapters(client,published)[2]
+    assert stale['blocks'][0]['text']==interim['text']
+    assert stale['wording']['origin']=='manual'
+    assert stale['wording']['reason'] and not stale['wording'].get('suggestion')
+    assert stale['review']['status']=='unreviewed'
+
+
+def test_replaced_measurement_blocks_stale_system_claim_on_first_publication(lab):
+    client = lab['client']
+    state = qualification(lab)
+    source = ok(upload(lab, role='cr', name='CR0.csv', revision=state['revision'],
+                       content=b'SN,V,I\nSN1,90,100\n'))
+    assert not chapters(client,source)[2]['wording'].get('suggestion')
+    denied = action(client,source,'create')
+    assert denied.status_code == 409 and 'Conclusions' in denied.text
+    assert sync(client)['live']['status'] == 'preparing'
+    # A deliberate correction can then be published as a draft without an old Pass.
+    corrected = ok(replace_body(client,source,2,'Measurements require review.'))
+    published = ok(action(client,corrected,'create'))
+    assert chapters(client,published)[2]['blocks'][0]['text']=='Measurements require review.'
