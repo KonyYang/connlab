@@ -1313,11 +1313,11 @@
   "tasks": {
     "TASK_UI_FOUNDATION_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui-foundation-20261213\\connlab",
       "branch": "codex/ui-foundation-20261213",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "3357c6ba21cfa1a90f98076c205a7d47ab7c0498",
       "task": {
         "task_id": "TASK_UI_FOUNDATION_20261213",
         "summary": "ConnLab UI 统一设计与性能优化第一阶段",
@@ -1346,9 +1346,79 @@
         "risk_reasons": [],
         "activation_head": "8e25197b951b0b75be9eecc28266634bc823e479",
         "started_at": "2026-12-13T01:26:06.426356Z",
-        "updated_at": "2026-12-13T01:44:02.555245Z",
+        "updated_at": "2026-12-13T01:51:25.195918Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_FOUNDATION_20261213",
+          "subject": "b0cc604bd7ee02e9cfb47da697963a75282eb89f",
+          "summary": "Unified opt-in UiIcon controls, Projects and Library layout and feedback, streamlined empty catalog filtering and draft rendering, updated design and frontend guidance. Isolated visual and timing report delivered locally.",
+          "scope_ok": true,
+          "changed_paths": [
+            "DESIGN.json",
+            "DESIGN.md",
+            "docs/FRONTEND_GUIDE.md",
+            "frontend/src/App.test.tsx",
+            "frontend/src/App.tsx",
+            "frontend/src/components/common/Actions.test.tsx",
+            "frontend/src/components/common/Actions.tsx",
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/components/common/actions.css",
+            "frontend/src/features/material-receipts/LibraryProjectTable.tsx",
+            "frontend/src/features/material-receipts/MaterialFileList.tsx",
+            "frontend/src/features/material-receipts/MaterialFiles.tsx",
+            "frontend/src/features/material-receipts/library-project-table.css",
+            "frontend/src/features/material-receipts/material-file-tree.css",
+            "frontend/src/features/projects-registry/ProjectFolderRow.tsx",
+            "frontend/src/features/projects-registry/projectCatalog.test.ts",
+            "frontend/src/features/projects-registry/projectCatalog.ts",
+            "frontend/src/pages/ProjectListPage.test.tsx",
+            "frontend/src/pages/ProjectListPage.tsx",
+            "frontend/src/pages/ReferenceLibraryPage.test.tsx",
+            "frontend/src/pages/ReferenceLibraryPage.tsx",
+            "frontend/src/pages/reference-library.css",
+            "frontend/src/project-dashboard.css",
+            "frontend/src/styles.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "command": "VITE_MATRIX_PROFILE=1 (process environment), scripts/run_tests.ps1 -Suite Frontend",
+              "summary": "156 suites, 1586 passed, TypeScript and Vite production build passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Production UI with synthetic data, 5 widths, search, clear, return, Tools unchanged. 160 route samples, 40 paired 10000-row selector samples. No real backend, Office or drive I/O."
+            },
+            {
+              "status": "passed",
+              "summary": "git diff --cached --check, 11 local links, 23 CSS tokens, 3 sizes and 7 build asset matches."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Standard implementation and focused tests. Shared controls and two pilots, preserved file and confirmation handlers."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Separate same-agent review of actual diff, accessible labels, filter equivalence, navigation, CSS isolation and risk boundaries."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Same-agent QA. Full frontend gate plus browser checks and before/after comparison under isolated fixtures."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b0cc604bd7ee02e9cfb47da697963a75282eb89f",
+            "primary_before": "327793a1f944003c90199f2817afd0bfa94467f2",
+            "integrated_head": "3357c6ba21cfa1a90f98076c205a7d47ab7c0498",
+            "recovered": false
+          }
+        }
       }
     }
   }
