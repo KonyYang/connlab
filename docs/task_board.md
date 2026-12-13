@@ -1310,7 +1310,44 @@
       "closed_at": "2026-12-12T23:54:41.414439Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_FOUNDATION_20261213": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui-foundation-20261213\\connlab",
+      "branch": "codex/ui-foundation-20261213",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_FOUNDATION_20261213",
+        "summary": "ConnLab UI 统一设计与性能优化第一阶段",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Opt-in visual system and shared controls for Projects and Library only. Keep data, operations, confirmations and legacy routes intact. Update design guidance and validate isolated screenshots and performance.",
+        "scope_paths": [
+          "DESIGN.md",
+          "DESIGN.json",
+          "docs/FRONTEND_GUIDE.md",
+          "frontend/src/components/common",
+          "frontend/src/pages/ProjectListPage.tsx",
+          "frontend/src/pages/ProjectListPage.test.tsx",
+          "frontend/src/pages/ReferenceLibraryPage.tsx",
+          "frontend/src/pages/ReferenceLibraryPage.test.tsx",
+          "frontend/src/pages/reference-library.css",
+          "frontend/src/features/material-receipts",
+          "frontend/src/project-dashboard.css",
+          "frontend/src/App.test.tsx",
+          "frontend/src/features/project-dashboard"
+        ],
+        "risk_reasons": [],
+        "activation_head": "8e25197b951b0b75be9eecc28266634bc823e479",
+        "started_at": "2026-12-13T01:26:06.426356Z",
+        "updated_at": "2026-12-13T01:26:06.426356Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
