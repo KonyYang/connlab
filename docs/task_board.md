@@ -1349,7 +1349,7 @@
   "tasks": {
     "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3a-261213\\connlab",
       "branch": "codex/ui3a-261213",
       "resources": [
@@ -1385,124 +1385,17 @@
         ],
         "activation_head": "448d39b8c93183872c55119e8b29c7fade43e9d9",
         "started_at": "2026-12-13T06:26:29.925099Z",
-        "updated_at": "2026-12-13T11:05:33.094176Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-13T11:53:47.637351Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY",
-          "subject": "9348dcc652151a88e1bdd3d5af45a506b328ee8f",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/report_information_dependencies.py",
-            "backend/application/confirmed_matrix_llcr_cr_record_projection.py",
-            "backend/application/confirmed_matrix_runtime_projection_service.py",
-            "backend/application/confirmed_matrix_test_record_preview_service.py",
-            "backend/application/current_report_update_service.py",
-            "backend/application/matrix_editor_test_record_document_generation_service.py",
-            "backend/application/matrix_result_intent.py",
-            "backend/application/report_authoring/consistency.py",
-            "backend/application/report_authoring/coverage.py",
-            "backend/application/report_authoring/electrical_workbooks.py",
-            "backend/application/report_authoring/force_workbook.py",
-            "backend/application/report_authoring/plan_review.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/word_verdicts.py",
-            "backend/application/report_workspace_service.py",
-            "backend/domain/force_semantics.py",
-            "backend/domain/result_dataset_models.py",
-            "backend/domain/step_semantics.py",
-            "backend/infrastructure/office/llcr_cr_record_workbook_layout.py",
-            "backend/infrastructure/office/llcr_cr_specialized_record_workbook_gateway.py",
-            "backend/infrastructure/office/llcr_result_workbook_gateway.py",
-            "backend/infrastructure/office/mechanical_summary_excel_copy.py",
-            "backend/infrastructure/office/mechanical_summary_folder.py",
-            "backend/infrastructure/office/report_authoring/batch_document.py",
-            "backend/infrastructure/office/report_authoring/electrical_components.py",
-            "backend/infrastructure/office/report_authoring/electrical_manual_word.py",
-            "backend/infrastructure/office/report_authoring/force_document.py",
-            "backend/infrastructure/office/report_authoring/force_word_fields.py",
-            "backend/infrastructure/office/report_authoring/interim_scope.py",
-            "backend/infrastructure/office/report_authoring/matrix_sync.py",
-            "backend/infrastructure/office/report_authoring/results_document.py",
-            "backend/infrastructure/office/test_report_document_gateway.py",
-            "backend/modules/test_plan/mcr_text_normalizer.py",
-            "docs/PROJECT_CONTEXT.md",
-            "docs/operational/ui3a_step_semantics.md",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.editing.test.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.lifecycle.test.tsx",
-            "frontend/src/features/matrix-editor/matrixStepSemantics.test.ts",
-            "frontend/src/features/matrix-editor/matrixStepWorkspaceModel.ts",
-            "frontend/src/features/project-workbench/ProjectWorkbenchExecutionConsole.tsx",
-            "frontend/src/features/report-workspace/StepForceImport.test.tsx",
-            "frontend/src/features/report-workspace/StepForceImport.tsx",
-            "tests/integration/test_matrix_editor_test_record_generation_api.py",
-            "tests/integration/test_report_chapter_edit.py",
-            "tests/integration/test_report_section_import.py",
-            "tests/unit/test_confirmed_matrix_test_record_preview_service.py",
-            "tests/unit/test_llcr_cr_specialized_record_workbook_gateway.py",
-            "tests/unit/test_llcr_result_workbook_gateway.py",
-            "tests/unit/test_matrix_editor_llcr_cr_record_projection.py",
-            "tests/unit/test_matrix_step_text_outputs.py",
-            "tests/unit/test_mcr_text_normalizer.py",
-            "tests/unit/test_mechanical_sheet_evidence.py",
-            "tests/unit/test_report_force_semantics.py",
-            "tests/unit/test_step_report_safety.py",
-            "tests/unit/test_step_semantics.py",
-            "tests/unit/test_test_report_document_gateway.py"
-          ],
-          "summary": "Unify Matrix step meaning and LLCR quantities, require compatible force evidence, initialize report results blank, flag mismatched specifications and legacy evidence. No data migration or business file edits.",
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Isolated project revision 6: 13 groups, 24 methods, 49 matrix cells and 61 steps across runtime, Test Record and Chapters 4-6. Four After limits, Mis-mating, empty result/comment, specification hint, Word customer conversion and overwrite refusal verified on copies. All 12 input hashes unchanged."
-            },
-            {
-              "status": "passed",
-              "evidence": "Frontend 1627 passed, 1 optional 80x8 profile passed separately. TypeScript and Vite build passed. Chrome Playwright component smoke with simulated API: Mis-mating, After, keyboard edit and explicit blank preserved. Confirmed view isolated from unsaved change."
-            },
-            {
-              "status": "passed",
-              "evidence": "Non-Office initial 5749 passed, 16 skipped and 5 failed. All five failures cleared by the 42-case rerun on 395580b8 (UTF-8 Windows subprocess environment and 3 test-only changes). No unresolved failures in that run."
-            },
-            {
-              "status": "passed",
-              "evidence": "HEAD 9348dcc6: 36 relevant non-Office checks passed including 4 new cases (combined coverage across full run and reruns: 5758 passed, 16 skipped). All 30 installed Office cases passed, including all 4 previously failing baseline drawing tests. Windows COM/RPC diagnostics and a Starlette deprecation warning logged, exit 0."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent plan scoped Matrix, workbook, evidence and safety checks, including project 001 and baseline protections."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Focused regressions including 0.18 to 0.40 mOhm as After Fail versus delta Pass, Word/Appendix, force directions and legacy evidence. Isolated Excel reproduced loss of report package images on baseline 448d39b8. Temporary per-copy option restoration verified with identical PNG bytes and 16 passing targeted tests."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent review 448d39b8..fb7c98bb and targeted re-review of fixes through 7c41af28. Independent follow-up reviews accepted the test assertions at 395580b8 and the report evidence/cleanup changes at 982e544c and 9348dcc6."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent QA ran non-Office Python, frontend and build. All failures rerun in affected files after fixes. Baseline comparison and final Office 30/30 and 36 affected non-Office checks passed. See qa3a logs at the task checkout."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified clean registered worktrees, 448d39b8 merge base, 8c30c2b6 board-only primary delta, five task commits, exact subject 9348dcc6, 58 reserved paths and test evidence. Serial integration recorded by the primary writer."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "9348dcc652151a88e1bdd3d5af45a506b328ee8f",
-            "primary_before": "8c30c2b6933a02f2a53c507eb7813eafdec8bf5a",
-            "integrated_head": "75dac669ac29e34a66e44f0205bb457735c64b52",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "3A acceptance feedback: verify and correct Word placeholder and bidirectional force suggestions, legacy LLCR sample stdev, and document phase 3 handoff. No closure or push.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
