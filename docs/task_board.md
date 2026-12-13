@@ -1333,6 +1333,8 @@
           "frontend/src/components/common",
           "frontend/src/features/material-receipts",
           "frontend/src/features/projects-registry/ProjectFolderRow.tsx",
+          "frontend/src/features/projects-registry/projectCatalog.test.ts",
+          "frontend/src/features/projects-registry/projectCatalog.ts",
           "frontend/src/pages/ProjectListPage.test.tsx",
           "frontend/src/pages/ProjectListPage.tsx",
           "frontend/src/pages/ReferenceLibraryPage.test.tsx",
@@ -1344,7 +1346,7 @@
         "risk_reasons": [],
         "activation_head": "8e25197b951b0b75be9eecc28266634bc823e479",
         "started_at": "2026-12-13T01:26:06.426356Z",
-        "updated_at": "2026-12-13T01:33:43.494574Z",
+        "updated_at": "2026-12-13T01:44:02.555245Z",
         "checkpoint": null,
         "report": null
       }
