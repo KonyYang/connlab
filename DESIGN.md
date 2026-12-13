@@ -184,8 +184,9 @@ The [shared controls](frontend/src/components/common/Actions.tsx) implement this
 - In Report, keep project identity and Back in the shell. Put template, path disclosure
   and Word files in one row that stacks on small screens. Keep path detail accessible.
   Chapter numbers and names stay together with `aria-current` on the selected button.
-  Below 761px use the labeled section picker. Pair the visible chapter heading (18px / 600)
-  with its optional compact comparison action.
+  Below 761px use the labeled section picker. Show the chapter name once in navigation.
+  Keep the editor heading accessible without reserving a second title row. Align the
+  optional comparison action to the right and retain distinct field and group labels.
 - Keep the existing save, convert and release conditions. Use the save disk, export file
   and review clipboard icons respectively. Indicate the applicable next step with one
   primary treatment. Unsaved work and blocked actions must remain clear in words.
