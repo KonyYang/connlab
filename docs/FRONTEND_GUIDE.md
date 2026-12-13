@@ -84,7 +84,9 @@ Use [Actions.tsx](../frontend/src/components/common/Actions.tsx) and
 ## Report editor handoff
 
 - [ReportContentEditor](../frontend/src/features/report-workspace/ReportContentEditor.tsx)
-  owns chapter navigation, visible headings, comparison entry, unsaved guards and the footer.
+  owns chapter navigation, accessible headings, comparison entry, unsaved guards and the footer.
+  The active navigation item or narrow-screen picker displays the current chapter. Keep the
+  editor heading visually hidden and focusable on return. Omit duplicate titles and dividers.
   Add a chapter editor inside this shell. Keep field rules, Word block identities, local
   selections and chapter validation inside the chapter. Keep the original save and discard
   contracts. Never infer overwrite or release permission from a button's color.
