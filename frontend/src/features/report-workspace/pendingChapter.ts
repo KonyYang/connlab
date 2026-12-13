@@ -1,5 +1,5 @@
 import {runtimeLocalStorage as storage,storageNamespace} from '../../runtimeEnvironment';
-import type {ChapterEdit,ScopeStep} from '../../api/reportChapters';
+import type {ChapterEdit,ConclusionDetails,ScopeStep} from '../../api/reportChapters';
 import type {SamplePhotoDraft} from '../../api/reportAuthoring';
 import {pendingPhotoPlan,type PhotoPlan} from '../../api/sampleGallery';
 import type {MethodCell} from './MethodTable';
@@ -9,7 +9,7 @@ export type PendingChapter = {
   edits:Record<string,ChapterEdit>; methodCells:MethodCell[];
   photos:SamplePhotoDraft[]; missingPhotos:string[];
   photoPlan?:PhotoPlan;
-  review:boolean; scope:ScopeStep[]; sourceIds:string[]; note:string;
+  review:boolean; scope:ScopeStep[]; sourceIds:string[]; note:string; details?:ConclusionDetails;
 };
 type Snapshot=PendingChapter & {token:string};
 const prefix = (project:string) => 'report-pending:'+encodeURIComponent(project)+':';

@@ -373,6 +373,12 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
             values['content'] = stream.getvalue()
         return original_upload(lab, **values)
 
+    from tests.integration.test_qualification_wording import setup_resistance_steps
+    # prepared_results contributes two CR measurements. This test attests
+    # their coverage, so the Matrix must specify those exact measurements.
+    with lab['factory']() as session:
+        setup_resistance_steps(session)
+        session.commit()
     monkeypatch.setattr(batches, 'upload', with_conclusion)
     state, official, local = ready_pair(lab, monkeypatch, first_step_only=True)
     previous = official.read_bytes()

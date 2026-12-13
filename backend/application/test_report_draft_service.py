@@ -66,6 +66,9 @@ class TestReportDraftData:
     prepared_by: str = ""
     approved_by: str = ""
     sample_condition: str = ""
+    suggested_wording: str = ""
+    wording_id: str = ""
+    wording_reason: str = ""
 
     __test__ = False
 
@@ -73,7 +76,7 @@ class TestReportDraftData:
     def rendered_purpose(self) -> str | None:
         if self.reviewed_purpose is not None:
             return self.reviewed_purpose
-        if not self.purpose_text.strip():
+        if not self.purpose_text.strip() and not self.purpose_revision and not self.suggested_wording:
             return None
         return generated_purpose(self)
 
@@ -180,12 +183,14 @@ class TestReportDraftService:
         project_schedule_reader: ConfirmedProjectScheduleReader | None = None,
         writer: TestReportDraftWriter,
         purpose_reader: Callable[[str], ProjectPurpose] | None = None,
+        prepare_wording: Callable[[TestReportDraftData], TestReportDraftData] | None = None,
     ) -> None:
         self._preview_service = preview_service
         self._basic_information = basic_information_reader
         self._project_schedule = project_schedule_reader
         self._writer = writer
         self._purpose_reader = purpose_reader
+        self._prepare_wording = prepare_wording
 
     def generate(
         self,
@@ -264,6 +269,8 @@ class TestReportDraftService:
         report = project_report_data(command.project_id, report_number, values, basic_information.sample_rows,
                                      schedule, preview.confirmed_matrix_id, preview.groups, purpose,
                                      fallback_date=date.today())
+        if self._prepare_wording:
+            report = self._prepare_wording(report)
         if command.publication_mode == "official_current":
             target_dir = Path(command.output_dir)
             file_name = _report_file_name(report, draft=False)

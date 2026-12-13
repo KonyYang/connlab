@@ -36,7 +36,7 @@ def preview(tmp_path, result, comment='Pass', *, item='Visual', requirement='No 
         sha256='hash', created_at='today'))
     service._source.return_value.role = 'original'
     service.assets.path.return_value = path
-    service.coverage.return_value = {'rows': [dict(STEP, test_item=item, status='missing')]}
+    service.working_coverage.return_value = {'rows': [dict(STEP, test_item=item, status='missing')]}
     response = preview_conclusion(service, 'project', 'output', 1, [STEP])
     assert path.read_bytes() == original
     return response

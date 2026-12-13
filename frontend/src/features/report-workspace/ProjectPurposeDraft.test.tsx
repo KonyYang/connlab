@@ -137,3 +137,23 @@ it('shows confirmed project values beside pending placeholders without changing 
   expect(screen.getByLabelText('Project Purpose')).toHaveProperty('value', 'Test {{product}} per {{specification}}.');
   expect(api.savePurposeDraft).not.toHaveBeenCalled();
 });
+
+it('persists clearing a suggested project draft and does not restore it when reopened',async()=>{
+  const startup = {info:{purpose_revision:0,suggested_purpose:'Suggested wording.',resolved_purpose:'Suggested wording.',fields:[]},
+    onSaved:vi.fn(),actions:()=>null};
+  const cleared = {...empty,revision:1};
+  vi.mocked(api.savePurposeDraft).mockResolvedValue(cleared);
+  const view = render(<ProjectPurposeDraft projectId="project" startup={startup}/>);
+  await screen.findByText('Suggested wording.');
+  fireEvent.click(screen.getByRole('button',{name:'Edit Purpose'}));
+  fireEvent.change(screen.getByLabelText('Project Purpose'),{target:{value:''}});
+  fireEvent.click(screen.getByRole('button',{name:'Save project Purpose'}));
+  await screen.findByText('Saved to project');
+  expect(api.savePurposeDraft).toHaveBeenCalledWith('project',{text:'',template_id:null,expected_revision:0});
+  view.unmount();
+  vi.mocked(api.getPurposeDraft).mockResolvedValue(cleared);
+  render(<ProjectPurposeDraft projectId="project" startup={startup}/>);
+  await screen.findByText('Saved to project');
+  fireEvent.click(screen.getByRole('button',{name:'Edit Purpose'}));
+  expect(screen.getByLabelText('Project Purpose')).toHaveProperty('value','');
+});

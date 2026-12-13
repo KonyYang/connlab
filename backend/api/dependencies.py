@@ -878,10 +878,17 @@ def get_confirmed_matrix_test_record_document_generation_service(
 def get_test_report_draft_service(
     session: Session = Depends(get_session),
 ) -> TestReportDraftService:
+    return _draft_service(session)
+
+
+def _draft_service(session: Session, wording_root: Path | None = None) -> TestReportDraftService:
     """Build confirmed-authority E-3707_H report draft generation service."""
     from backend.infrastructure.storage.report_purpose_repository import ReportPurposeRepository
 
+    from backend.application.report_authoring.wording_workflow import prepare_report
+
     return TestReportDraftService(
+        prepare_wording=lambda report: prepare_report(report, wording_root),
         purpose_reader=ReportPurposeRepository(session).get,
         preview_service=ConfirmedMatrixTestRecordPreviewService(
             confirmed_store=ConfirmedMatrixAuthorityRepository(session),
@@ -952,7 +959,7 @@ def get_report_workspace_service(
 
 def _read_internal_report_generation_snapshot(session, settings, project_id):
     from backend.application.internal_report_generation_service import InternalReportGenerationError, InternalReportGenerationSnapshot, PurposeComparison
-    from backend.infrastructure.office.report_purpose import read_historical_purpose
+    from backend.infrastructure.office.report_purpose import PurposeSectionsAbsent, read_historical_purpose
     from backend.application.test_report_draft_service import GenerateTestReportDraftCommand
     from backend.application.test_report_template_resource import resolve_test_report_template_path
     from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
@@ -986,7 +993,7 @@ def _read_internal_report_generation_snapshot(session, settings, project_id):
         history = current.history_root or managed_root / "History" / "Report"
     if current.mode == "managed_draft" and current.file_path is not None:
         history = current.history_root
-    prepared = get_test_report_draft_service(session).prepare(GenerateTestReportDraftCommand(
+    prepared = _draft_service(session, wording_root=settings.data_dir / 'report_authoring_assets').prepare(GenerateTestReportDraftCommand(
         project_id, template, target_dir, "official_current" if workspace is not None else "managed_draft",
     ))
     output_roots = [managed_root]
@@ -1009,6 +1016,7 @@ def _read_internal_report_generation_snapshot(session, settings, project_id):
     signature = sha256(json.dumps(json_value({"basic": basic, "matrix": matrix, "workspace": workspace,
         "workspace_identity": workspace_identity, "template_path": template,
         "template_sha256": files.fingerprint(template),
+        "wording_version": prepared.report.wording_id, "purpose": prepared.report.rendered_purpose,
         "current_file_identity": stable_folder_identity(current.file_path) if current.file_path else None,
         "managed_folder_identity": stable_folder_identity(target_dir) if current.mode == "managed_draft" and target_dir.is_dir() else None,
         "data_root_identity": stable_folder_identity(settings.data_dir) if settings.data_dir.is_dir() else None,
@@ -1018,9 +1026,17 @@ def _read_internal_report_generation_snapshot(session, settings, project_id):
     comparison = None
     draft = prepared.report.rendered_purpose
     if draft is not None and current.status == "ready" and current.file_path:
-        current_word = read_historical_purpose(current.file_path, allow_empty=True)
-        if current_word != draft.strip():
-            comparison = PurposeComparison(current_word=current_word, project_draft=draft)
+        try:
+            current_word = read_historical_purpose(current.file_path, allow_empty=True)
+        except PurposeSectionsAbsent:
+            # Nothing to compare for a system-only suggestion in a legacy
+            # results document. The existing explicit archive gate still applies.
+            report = prepared.report
+            if report.purpose_revision or report.purpose_text.strip() or report.reviewed_purpose is not None:
+                raise
+        else:
+            if current_word != draft.strip():
+                comparison = PurposeComparison(current_word=current_word, project_draft=draft)
     return InternalReportGenerationSnapshot(prepared, current, target_dir, history, mode, signature, comparison)
 
 
@@ -1415,7 +1431,7 @@ def get_internal_report_generation_service(
         workspace_service.register_generated_report(**values)
 
     return InternalReportGenerationService(
-        read_snapshot=read_snapshot, drafts=get_test_report_draft_service(session),
+        read_snapshot=read_snapshot, drafts=_draft_service(session, settings.data_dir / 'report_authoring_assets'),
         files=ReportPublicationGateway(),
         persist=persist,
         staging_root=settings.data_dir / "internal_report_staging",
@@ -1547,7 +1563,8 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
         profile_path = settings.data_dir / 'local_profile.sqlite3'
         profile = LocalProfileStore(profile_path).profile() if profile_path.is_file() else None
         with Session(bind=session.get_bind()) as fresh:
-            return read_information(fresh, project_id, context,
+            from backend.application.report_authoring.wording_workflow import attach_suggestion
+            info = read_information(fresh, project_id, context,
                 basic_reader=get_download_basic_information_reader(fresh),
                 basic_information=get_project_basic_information_service(fresh),
                 schedule_reader=get_project_schedule_output_reader(fresh),
@@ -1557,6 +1574,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
                     ('approver_title', settings.report_approver_title),
                     ('prepared_title', profile.prepared_title if profile else None),
                 ) if value})
+            return attach_suggestion(info, settings.data_dir / 'report_authoring_assets')
 
     service = ReportAuthoringService(repository=ReportAuthoringRepository(session), read_information=information,
         assets=ReportAuthoringAssets(settings.data_dir / "report_authoring_assets"),

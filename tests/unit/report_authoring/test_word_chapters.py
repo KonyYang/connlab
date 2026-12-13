@@ -112,12 +112,13 @@ def test_review_follows_selected_measurements_and_current_word_only():
     rows = [row, dict(**other, status='missing')]
     result = {'result_id':'m','source_sha256':'a','outcome':'pass'}
     chapter = dict(number=2, blocks=[{'kind':'paragraph','id':'p','text':'Qualified within the specified scope.'}])
-    service = SimpleNamespace(coverage=lambda _: {'rows':rows})
+    service = SimpleNamespace(working_coverage=lambda state, context: {'rows':rows}, read_information=None)
     context = dict(matrix_id='m1')
     state = ReportAuthoringState('p1', results=(result,))
     fingerprint, missing = _snapshot(service,state,context,[step],[])
     assert not missing
-    record = dict(scope=[step], source_ids=[], fingerprint=fingerprint, word_fingerprint=_word_snapshot(chapter))
+    record = dict(scope=[step], source_ids=[], fingerprint=fingerprint, fingerprint_version=2,
+                  word_fingerprint=_word_snapshot(chapter))
     output = dict(output_id='w', operation='chapter_update', evidence={'conclusion_review':record})
     state = ReportAuthoringState('p1', results=(result,), outputs=(output,))
     def status(): return conclusion_status(service,state,context,output,chapter)['status']

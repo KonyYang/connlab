@@ -1,0 +1,175 @@
+.wording-chapter { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cl-inset); min-width: 0; }
+.report-word-chapter .wording-chapter textarea.wording-text {
+  width: 100%;
+  min-height: 56px;
+  max-height: max(200px, 55vh);
+  padding: 10px 12px;
+  line-height: 1.6;
+  font-size: 16px;
+  resize: none;
+}
+.wording-chapter .cl-bar { flex-wrap: wrap; }
+.wording-chapter .cl-action[aria-expanded="true"] { color: var(--cl-accent); background: var(--cl-tint); border-color: var(--cl-accent); }
+.wording-panel, .wording-selection, .wording-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--cl-inset);
+  min-width: 0;
+}
+.wording-panel {
+  container: wording / inline-size;
+  margin: 0;
+  padding: clamp(10px, 1.2vw, 16px);
+  background: #f7faff;
+  border: 1px solid var(--cl-control-border);
+  border-radius: var(--cl-radius);
+  overflow-wrap: anywhere;
+  scroll-margin-block: 8px 90px;
+}
+.wording-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cl-gap);
+  min-width: 0;
+}
+.wording-row > :last-child { margin-inline-start: auto; }
+.wording-row > span, .wording-chapter small, .wording-evidence small { font-size: var(--cl-data); color: var(--cl-muted); }
+.wording-row .cl-select { width: auto; max-width: min(22ch, 100%); }
+.wording-chapter .wording-row .cl-search { display: flex; flex: 1 1 220px; min-width: 0; margin: 0; }
+.wording-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: var(--cl-inset);
+}
+.wording-panel label, .wording-list b, .wording-evidence label { font-size: var(--cl-data); font-weight: var(--cl-emphasis); }
+.wording-panel .cl-bar.wording-end { justify-content: end; }
+.wording-panel summary, .wording-evidence summary {
+  font-size: var(--cl-data);
+  font-weight: var(--cl-emphasis);
+  color: var(--cl-muted);
+  cursor: pointer;
+}
+.wording-chapter p, .wording-evidence p { margin: 0; }
+.wording-panel details > :not(summary), .wording-evidence details > :not(summary) { margin-block-start: var(--cl-gap); }
+.wording-preview {
+  padding: 10px 12px;
+  border: 1px solid var(--cl-control-border);
+  border-radius: 6px;
+  background: var(--cl-paper);
+  font-size: 15px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wording-preview[tabindex] { user-select: text; cursor: text; }
+.wording-preview mark {
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: var(--cl-accent-hover);
+  background: var(--cl-tint);
+  font-weight: var(--cl-emphasis);
+}
+.wording-preview mark[data-filled="true"], .wording-difference ins { color: #056850; background: #e5f5f0; }
+.wording-difference {
+  display: grid;
+  gap: var(--cl-gap) var(--cl-inset);
+  grid-template-columns: max-content minmax(0, 1fr);
+  font-size: var(--cl-data);
+  color: var(--cl-muted);
+}
+.wording-difference :is(ins,del) {
+  white-space: pre-wrap;
+  text-decoration: none;
+  padding: 2px 6px;
+  border-radius: 4px;
+  justify-self: start;
+}
+.wording-difference del { color: var(--cl-danger); background: var(--cl-danger-bg); }
+.wording-success { color: #056850; overflow-wrap: anywhere; }
+.wording-warning { background: var(--cl-warning-bg); color: var(--cl-warning); padding: 8px 12px; border-radius: var(--cl-radius); }
+.wording-choices {
+  grid-template-columns: minmax(160px, 35%) minmax(0,1fr);
+  border-top: 1px solid var(--cl-line);
+  padding-top: var(--cl-inset);
+}
+.wording-list {
+  max-height: max(185px, 35vh);
+  overflow-y: auto;
+  padding-inline-end: var(--cl-inset);
+  border-inline-end: 1px solid var(--cl-line);
+}
+.wording-list b { display: block; margin: 6px 4px; color: var(--cl-muted); }
+.wording-option {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cl-ink);
+  text-align: start;
+  white-space: normal;
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.wording-option:hover { background: var(--cl-tint); }
+.wording-option[aria-pressed="true"] {
+  color: var(--cl-accent-hover);
+  border-color: var(--cl-accent);
+  background: var(--cl-tint);
+  font-weight: var(--cl-emphasis);
+}
+.wording-option:focus-visible { outline-offset: -2px; }
+@container wording (max-width: 570px) {
+  .wording-fields, .wording-choices { grid-template-columns: minmax(0,1fr); }
+  .wording-list { max-height: 160px; border-inline-end: 0; border-bottom: 1px solid var(--cl-line); padding: 0 0 var(--cl-gap); }
+}
+.wording-evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cl-inset);
+  border-top: 1px solid var(--cl-line);
+  padding-top: var(--cl-inset);
+}
+.report-word-chapter .wording-evidence input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+}
+.wording-evidence label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-gap);
+}
+.report-word-chapter:has(.wording-chapter) .report-chapter-actions:empty { display: none; }
+.wording-evidence > details > summary { font-size: var(--cl-body); }
+.wording-evidence > details > summary span { margin-left: 1.6em; font-weight: 400; }
+.wording-evidence > label:has(input[type=checkbox]), .wording-scope {
+  display: flex;
+  gap: var(--cl-gap);
+  align-items: center;
+  font-size: var(--cl-body);
+  font-weight: 400;
+}
+.wording-scope { flex-direction: column; align-items: start; }
+.wording-scope label { font-weight: 400; }
+.wording-scope .wording-fields {
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+}
+.wording-scope .wording-fields small { align-self: end; }
+.wording-evidence-table { overflow-x: auto; min-width: 0; }
+.wording-evidence-table table { width: 100%; }
+.wording-evidence-table thead { background: var(--cl-head); }
+.wording-evidence-table :is(td,th) { overflow-wrap: anywhere; min-width: 76px; }
+.wording-evidence-table small { display: block; }
+.wording-evidence .wording-warning { display: grid; gap: var(--cl-inset); }
+.wording-evidence .wording-warning .cl-action { justify-self: end; }
+@media (max-width: 580px) {
+  .wording-evidence > details > summary span { display: block; margin: 4px 0 0 14px; }
+}

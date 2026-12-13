@@ -36,15 +36,34 @@ def _read(service, project_id, output_id, revision):
     return state, context, output, service.assets.path(project_id, source)
 
 
-def preview_conclusion(service, project_id, output_id, revision, scope):
-    state, _, output, path = _read(service, project_id, output_id, revision)
+def preview_conclusion(service, project_id, output_id, revision, scope, details=None):
+    from .wording_scope import evidence_details, selected_rows
+    from .wording_workflow import describe
+    state, context, output, path = _read(service, project_id, output_id, revision)
     base = service._source(state, output['base_source_id'])
     read_word = partial(historical_step_outcomes, path) if base.role == 'original' else None
     warnings = []
-    text = conclusion_draft(service.coverage(project_id)['rows'], scope, read_word_outcomes=read_word,
-                            warnings=warnings)
+    coverage = service.working_coverage(state,context)
+    rows = selected_rows(coverage, scope)
+    checked = evidence_details(service,state,rows,details)
+    text = conclusion_draft(coverage['rows'], scope, read_word_outcomes=read_word, warnings=warnings)
+    options = {}
+    if service.read_information:
+        chapter = next((c for c in WordChapters().inspect(path) if c['number']==2),None)
+        if chapter:
+            info = service.read_information(project_id,context)
+            wording = describe(service,state,context,output,chapter,info,scope=scope,details=checked,coverage=coverage)
+            options['wording'] = wording
+            if wording.get('suggestion'):
+                text = wording['suggestion']
+            elif wording.get('mismatched_result'):
+                text = 'The selected measurements require review against the Matrix.'
+            elif checked or 'omits a failure' in wording.get('reason', ''):
+                raise ValueError(wording.get('reason') or 'Review the selected scope before drafting.')
     service._editable(project_id, revision)
-    return {'text': text, 'warnings': warnings} if warnings else {'text': text}
+    if warnings:
+        options['warnings'] = warnings
+    return {'text': text, **options}
 
 
 def _anchors(output):
@@ -132,20 +151,28 @@ def _review_record(state, output):
     return None
 
 
-def _snapshot(service, state, context, scope, source_ids):
-    coverage = service.coverage(state.project_id)
+def _snapshot(service, state, context, scope, source_ids, version=2, *, coverage=None):
+    coverage = coverage or service.working_coverage(state, context)
     rows = {_key(row): row for row in coverage['rows']}
     results = {r['result_id']: r for r in state.results}
     evidence, missing = [], []
+    receipt = applied_dataset_evidence(state.outputs) or {}
     for step in sorted({_key(step) for step in scope}):
         row = rows.get(step, {})
         applied = row.get('applied_result_ids', [])
-        ids = row.get('usable_result_ids', []) or applied
-        # Source or review selection changes matter even before a new Word copy exists.
-        evidence.append([step, row.get('status'), sorted(ids), sorted(applied),
-                         [_hash(results[i]) for i in sorted(ids) if i in results], row.get('reasons', []),
-                         row.get('word_differences', [])])
-        if row.get('status') not in {'ready', 'not_applicable'}:
+        if version == 1:
+            ids = row.get('usable_result_ids', []) or applied
+            evidence.append([step, row.get('status'), sorted(ids), sorted(applied),
+                             [_hash(results[i]) for i in sorted(ids) if i in results], row.get('reasons', []),
+                             row.get('word_differences', [])])
+        else:
+            # LLCR reconciliation adds location and import metadata to a dataset receipt.
+            # Only the verified dataset identity and content describe the observation.
+            adopted = [_hash(results[i]) if i in results else
+                       _hash([i, receipt.get('dataset_id'), receipt.get('sha256')]) for i in sorted(applied)]
+            evidence.append([step,row.get('status'),adopted,row.get('word_differences',[]),
+                             row.get('test_item'),row.get('requirement')])
+        if row.get('status') not in {'ready', 'not_applicable'} or (version != 1 and not applied):
             missing.append(dict(zip(KEYS, step)))
     refs = []
     for ident in sorted(set(source_ids)):
@@ -155,6 +182,13 @@ def _snapshot(service, state, context, scope, source_ids):
         latest = next(s for s in reversed(state.sources) if service._source_family(s) == service._source_family(source))
         service.assets.read(state.project_id, source)
         refs.append([ident, source.sha256, latest.source_id])
+    if version != 1 and service.read_information:
+        info = service.read_information(state.project_id,context)
+        from .wording_evidence import matrix_rules
+        rules = matrix_rules(info)
+        evidence.append([rules.get(key) for key in sorted({_key(step) for step in scope})])
+        evidence.append([info.report.product_name,info.report.test_description,
+                         info.report.applicable_specification,info.basis_review])
     return _hash([context['matrix_id'], evidence, refs]), missing
 
 
@@ -166,15 +200,31 @@ def _word_contents(chapter, edits=()):
         value = (change.get('text') if block['kind'] == 'paragraph' else change.get('rows'))
         if value is None:
             value = block.get('text', block.get('rows'))
-        if value:
+        if change.get('paragraphs') is not None:
+            contents.extend(('paragraph', p) for p in change['paragraphs'] if p.strip())
+        elif value:
             contents.append((block['kind'], value))
         if change.get('table_after'):
             contents.append(('table', change['table_after']))
     return contents
 
 
-def _word_snapshot(chapter, edits=()):
-    return _hash(_word_contents(chapter, edits))
+def _word_snapshot(chapter, edits=(), version=2):
+    contents = _word_contents(chapter, edits)
+    if version == 1:
+        return _hash(contents)
+    # Normalizing whitespace keeps line wrapping or paragraph formatting out of the review.
+    normalized = []
+    for kind, value in contents:
+        if kind == 'paragraph':
+            value = ' '.join(value.split())
+            if not value:
+                continue
+            if normalized and normalized[-1][0] == 'paragraph':
+                normalized[-1][1] += ' ' + value
+                continue
+        normalized.append([kind, value])
+    return _hash(normalized)
 
 
 def _unfilled(chapter, edits=()):
@@ -194,10 +244,12 @@ def conclusion_status(service, state, context, output, chapter=None):
     if not review:
         return {'status': 'unreviewed', 'scope': [], 'source_ids': [], 'note': '', 'unfilled_fields':fields}
     try:
-        fingerprint, missing = _snapshot(service, state, context, review['scope'], review['source_ids'])
+        fingerprint, missing = _snapshot(service, state, context, review['scope'], review['source_ids'],
+                                         review.get('fingerprint_version',1))
     except (OSError, ValueError, LookupError):
         fingerprint, missing = None, review['scope']
-    same = (not review.get('needs_recheck') and chapter and review.get('word_fingerprint') == _word_snapshot(chapter)
+    same = (not review.get('needs_recheck') and chapter and review.get('word_fingerprint') ==
+            _word_snapshot(chapter, version=review.get('fingerprint_version', 1))
             and review['fingerprint'] == fingerprint)
     return {**review, 'status': 'current' if same else 'stale', 'unfilled_fields':fields,
             'steps_without_reviewed_measurements': missing}
@@ -207,7 +259,7 @@ def directory(service, project_id, output_id, revision):
     state, context, output, path = _read(service, project_id, output_id, revision)
     chapters = WordChapters().inspect(path, header_reader=WordHeaders())
     information = (service.read_information(project_id, context) if service.read_information
-                   and any(chapter['number'] in (0, 1) for chapter in chapters) else None)
+                   and any(chapter['number'] in (0, 1, 2) for chapter in chapters) else None)
     for chapter in chapters:
         if chapter['number'] == 3:
             ancestors = list(service.document_review._ancestors(state, output))
@@ -221,6 +273,9 @@ def directory(service, project_id, output_id, revision):
                         field['editable'] = False
         if chapter['number'] == 2:
             chapter['review'] = conclusion_status(service, state, context, output, chapter)
+        if chapter['number'] == 2 and information:
+            from .wording_workflow import describe
+            chapter['wording'] = describe(service,state,context,output,chapter,information)
         if chapter['number'] == 1:
             if information:
                 original = next((block['text'] for block in chapter['blocks']
@@ -231,6 +286,12 @@ def directory(service, project_id, output_id, revision):
                 if 'purpose_matrix_id' in evidence:
                     chapter['plan_changed'] = evidence['purpose_matrix_id'] != context['matrix_id']
                     break
+    if information:
+        from .wording_workflow import describe, purpose_conditions
+        for chapter in chapters:
+            if chapter['number'] == 1:
+                chapter['wording'] = describe(service, state, context, output, chapter, information,
+                                              conditions=purpose_conditions(chapters))
     from .revision import initial_details
     initial = initial_details(service, state, output, chapters)
     if initial:
@@ -251,6 +312,8 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     if not chapter:
         raise ReportAuthoringConflict('The Word chapter changed. Reload its current contents.')
     edits = request.get('edits', [])
+    if chapter['number'] not in (1,2) and any(e.get('paragraphs') is not None for e in edits):
+        raise ValueError('Natural paragraphs are only available for Purpose and Conclusions.')
     if chapter['number'] == 8 and state.live and (state.live.get('relative_path') or state.live.get('preparing')):
         protected = {block['id'] for block in chapter['blocks'] if is_revision_history_table(block.get('rows'))}
         if any(edit['id'] in protected for edit in edits):
@@ -264,6 +327,9 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         edits = apply_header_source(service.read_information(project_id, context), chapter, header_token, edits)
     record = None
     input_review = request.get('review')
+    draft = request.get('draft_scope')
+    if draft and (chapter['number'] != 2 or input_review or not edits):
+        raise ValueError('Save the draft scope with an unreviewed conclusion edit.')
     if input_review is not None:
         if chapter['number'] != 2:
             raise ValueError('Result references belong to Conclusions.')
@@ -275,12 +341,26 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         if not keys or len(keys) != len(scope) or not keys <= {_key(s) for s in context['steps']}:
             raise ValueError('Choose the current Matrix steps covered by this conclusion.')
         source_ids = list(dict.fromkeys(input_review['source_ids']))
-        fingerprint, missing = _snapshot(service, state, context, scope, source_ids)
+        coverage = service.working_coverage(state, context)
+        fingerprint, missing = _snapshot(service, state, context, scope, source_ids, coverage=coverage)
         note = input_review['note'].strip()
-        if missing and (not source_ids or not note):
+        from .wording_scope import evidence_details, selected_rows, check_review
+        rows = selected_rows(coverage, scope)
+        checked = evidence_details(service, state, rows, input_review.get('details'))
+        body = ' '.join(value for kind, value in _word_contents(chapter, edits) if kind == 'paragraph')
+        from .wording_evidence import matrix_rules
+        info = service.read_information(state.project_id, context) if service.read_information else None
+        measured = check_review(body, coverage, rows, checked, state, context,
+                                rules=matrix_rules(info) if info else {},
+                                product=info.report.product_name if info else '')
+        if checked.get('source_id') and checked['source_id'] not in source_ids:
+            raise ValueError('Include the current supporting source in this review.')
+        if missing and not measured and (not source_ids or not note):
             raise ValueError('For a scope without reviewed measurements, cite the supporting report and explain its coverage.')
         record = {'matrix_id': context['matrix_id'], 'scope': scope, 'source_ids': source_ids, 'note': note,
-                  'fingerprint': fingerprint, 'word_fingerprint': _word_snapshot(chapter, edits)}
+                  'fingerprint': fingerprint, 'fingerprint_version': 2, 'word_fingerprint': _word_snapshot(chapter, edits)}
+        if checked:
+            record['details'] = checked
     photos = request.get('photo_plan') or request.get('photos', [])
     if photos and chapter['number'] != 3:
         raise ValueError('Choose a photo location in Sample description.')
@@ -296,6 +376,18 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         record_sample_links(evidence, chapter, edits, ancestors)
     elif any(edit.get('sample_grid') is not None for edit in edits):
         raise ValueError('Only Sample description supports sample table changes.')
+    if chapter['number'] in (1,2) and edits:
+        from .wording_workflow import changed_origin
+        evidence['wording'] = {str(chapter['number']): changed_origin(chapter,edits,record)}
+    if draft:
+        from .wording_scope import evidence_details, selected_rows
+        coverage = service.working_coverage(state, context)
+        scope = draft['scope']
+        details = evidence_details(service, state, selected_rows(coverage, scope), draft.get('details'))
+        sources = [details['source_id']] if details.get('source_id') else []
+        stamp, _ = _snapshot(service, state, context, scope, sources, coverage=coverage)
+        evidence['wording']['2']['draft_scope'] = dict(
+            scope=scope, details=details, source_ids=sources, fingerprint=stamp)
     if chapter['number'] == 1:
         evidence['purpose_matrix_id'] = context['matrix_id']
     if request.get('method_sources'):
@@ -305,7 +397,7 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     if record is not None:
         evidence['conclusion_review'] = record
     elif chapter['number'] == 2 and edits:
-        evidence['conclusion_edited'] = True
+        evidence['conclusion_edited'] = _word_snapshot(chapter) != _word_snapshot(chapter, edits)
         evidence['unfilled_fields'] = _unfilled(chapter, edits)
 
     information = service.read_information(project_id, context) if chapter['number'] == 5 and service.read_information else None
@@ -344,8 +436,12 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
     if edits:
         revalidate()
         def write(source, target):
-            if chapter['number'] == 3:
-                return writer.apply(source, target, chapter['id'], edits, photo_result=evidence)
+            if chapter['number'] in (1,2,3):
+                changed = writer.apply(source, target, chapter['id'], edits, photo_result=evidence)
+                if record and changed:
+                    actual = next(c for c in writer.inspect(target) if c['number']==2)
+                    record['word_fingerprint'] = _word_snapshot(actual)
+                return changed
             changed = writer.apply(source, target, chapter['id'], edits)
             if changed and information and information.report.groups:
                 from backend.infrastructure.office.report_authoring.matrix_sync import guard_method_edit
@@ -355,6 +451,9 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         updated = service._updated_copy(state, context, output, 'chapter_update', rev,
             write, revalidate, evidence, before_commit=validate_header if header_token else None)
         if updated.revision != rev:
+            if chapter['number'] in (1,2) and updated.live is None:
+                from .wording_workflow import record_selection
+                record_selection(service,updated,evidence['wording_templates'].values())
             return updated
     prior = _review_record(state, output) if record else None
     if record and (not prior or prior.get('needs_recheck') or any(prior.get(k) != v for k, v in record.items())):

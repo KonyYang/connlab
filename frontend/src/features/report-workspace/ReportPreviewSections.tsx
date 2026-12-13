@@ -6,7 +6,7 @@ const chapters = ['Header','Purpose','Conclusions','Sample description','Test de
 function chapterOf(change:ReportChange) {
   if (typeof change.chapter === 'number') return change.chapter;
   if (change.id === 'purpose' || change.id === 'reuse.purpose') return 1;
-  if (change.id === 'reuse.intro' || change.id === 'reuse.summary') return 2;
+  if (change.id === 'conclusions' || change.id === 'reuse.intro' || change.id === 'reuse.summary') return 2;
   if (change.id.startsWith('reuse.method.')) return 5;
   const extra = change.id.match(/^reuse\.extra\.(\d+)\./);
   if (extra) return Number(extra[1]);

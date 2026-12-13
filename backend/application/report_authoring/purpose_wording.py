@@ -2,6 +2,7 @@
 import re
 
 PENDING = '[To be confirmed]'
+UNRESOLVED_PURPOSE = 'This report concerns {{product}}. [To be confirmed]'
 SUGGESTED_PURPOSE = ('This report summarizes the {{test_item}} conducted on {{product}} '
                      'to assess the conformance to AFCI product specification {{specification}}.')
 
@@ -22,6 +23,11 @@ def _fill_purpose(wording, product, test_item, specification):
 
 
 def generated_purpose(report):
+    if not report.purpose_text.strip():
+        if getattr(report, 'purpose_revision', 0):
+            return ''
+        if getattr(report, 'suggested_wording', ''):
+            return report.suggested_wording
     wording = report.purpose_text if report.purpose_text.strip() else SUGGESTED_PURPOSE
     return _fill_purpose(wording, report.product_name, report.test_description,
                          purpose_specification(report.applicable_specification))

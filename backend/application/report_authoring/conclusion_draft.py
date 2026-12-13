@@ -4,6 +4,8 @@ from collections import defaultdict
 from backend.domain.force_semantics import force_directions, force_verdict
 from .delivery_scope import step_key
 
+DRAFT = 'DRAFT — Conclusions will be completed after testing and review.'
+
 
 def _outcome(row):
     ids = set(row.get('applied_result_ids', ()))

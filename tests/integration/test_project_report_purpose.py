@@ -104,6 +104,40 @@ def test_ambiguous_body_headings_and_invalid_files_are_rejected(tmp_path):
         assert problem.value.status_code == 422
 
 
+@pytest.mark.parametrize('headings', [
+    ('6. TEST RESULTS',),
+    ('Review these test results before proceeding.',),
+    ('Unnumbered purpose notes', '6. TEST RESULTS'),
+    ('1. PURPOSE', 'Original text.', '6. TEST RESULTS'),
+    ('1. PURPOSE', '1. PURPOSE', '2. CONCLUSIONS', '6. TEST RESULTS'),
+])
+def test_legacy_results_only_regeneration_still_protects_ambiguous_and_manual_purpose(lab, headings):
+    current, _ = official_report(lab)
+    word = Document()
+    for title in headings:
+        word.add_paragraph(title)
+    word.save(current)
+    before = current.read_bytes()
+    client = lab['client']
+    preview = client.get(BASE + '/generation-preview').json()
+    if headings == ('6. TEST RESULTS',):
+        assert preview['status'] == 'ready' and preview['requires_confirmation']
+        denied = client.post(BASE + '/generate', json={'preview_token': preview['preview_token']})
+        assert denied.status_code == 409
+    else:
+        assert preview['status'] == 'blocked'
+    draft = client.put('/api/projects/P1/report-workspace/purpose',
+                       json={'expected_revision': 0, 'text': 'Manual scope.'})
+    assert draft.is_success
+    assert client.get(BASE + '/generation-preview').json()['status'] == 'blocked'
+    cleared = client.put('/api/projects/P1/report-workspace/purpose',
+                         json={'expected_revision': draft.json()['revision'], 'text': ''})
+    assert cleared.is_success
+    assert client.get(BASE + '/generation-preview').json()['status'] == 'blocked'
+    assert current.read_bytes() == before
+    assert not lab['writer'].reports
+
+
 def test_http_download_uses_fresh_saved_draft_and_detects_current_word_conflict(lab, monkeypatch):
     from backend.api import dependencies
 

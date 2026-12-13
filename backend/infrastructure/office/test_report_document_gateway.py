@@ -34,6 +34,7 @@ from backend.application.confirmed_matrix_test_record_preview_service import (
     llcr_description,
 )
 from backend.application.report_authoring.llcr_projection import dataset_sha256 as llcr_dataset_sha256
+from backend.application.report_authoring.conclusion_draft import DRAFT
 from backend.application.report_authoring.purpose_wording import generated_purpose
 from backend.application.test_report_draft_service import TestReportDraftData
 from backend.domain.llcr_statistics import legacy_summary_issue, llcr_sample_stdev
@@ -618,7 +619,7 @@ def _fill_narrative(document, report: TestReportDraftData) -> None:
         if conclusion_heading_seen and normalized:
             _set_paragraph_text(
                 paragraph,
-                "DRAFT — Conclusions will be completed after testing and review.",
+                DRAFT,
             )
             conclusion_heading_seen = False
             continue

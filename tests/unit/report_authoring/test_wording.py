@@ -1,0 +1,60 @@
+from types import SimpleNamespace
+
+import pytest
+
+from backend.application.report_authoring.wording import (
+    choose, preview_template, purpose_facts, seed_templates, validate_template,
+)
+
+
+def report(**kwargs):
+    return SimpleNamespace(**dict(dict(product_name="New housing", test_description="Qualification testing",
+        applicable_specification="GS-12-3344 (Rev. 3)", purpose_revision=0, purpose_text=""), **kwargs))
+
+
+def test_purpose_stays_in_one_business_class_and_prefers_chosen_variant():
+    options = seed_templates(1)
+    facts = purpose_facts(report())
+    assert facts["scenario"] == "qualification"
+    base = next(t for t in options if t["id"] == "seed-p01")
+    variant = dict(base, id="variant", text=base["text"].replace("summarizes", "documents"), preferred=True)
+    other = dict(next(t for t in options if t["id"] == "seed-p06"), preferred=True, uses=80)
+    result = choose(facts, [dict(base, uses=25), variant, other])
+    assert "documents" in result["suggestion"] and "New housing" in result["suggestion"]
+    assert "GS-12-3344 (Rev. 3)" in result["suggestion"]
+    assert not choose(purpose_facts(report(applicable_specification="")), options).get("suggestion")
+
+
+def test_customer_basis_is_not_decided_by_test_name_or_frequency():
+    customer = report(test_description="Humidity test", applicable_specification="Customer Specific Testing")
+    both = report(test_description="Humidity test", applicable_specification="GS-12-2299 (Rev. 4) and customer’s special requirements")
+    only = choose(purpose_facts(customer), seed_templates(1))
+    with_spec = choose(purpose_facts(both), seed_templates(1))
+    assert only["selected_id"] == "seed-p06" and "AFCI" not in only["suggestion"]
+    assert with_spec["selected_id"] == "seed-p05"
+    assert with_spec["suggestion"].count("GS-12-2299") == 1 and with_spec["suggestion"].count("customer") == 1
+
+
+def test_preview_replaces_project_values_and_exposes_remaining_facts():
+    values = {"product":"A14 connectors","test_item":"humidity testing","specification":"GS-DEMO-A (Rev. 2)"}
+    dirty = ("This report summarizes the humidity testing conducted on A14 connectors to assess "
+             "conformance to AFCI product specification GS-DEMO-A (Rev. 2) for lot L-24.")
+    preview = preview_template(1, dirty, "test", values, [])
+    assert preview["warnings"] and "L-24" in preview["text"]
+    assert "{{product}}" in preview["text"] and "{{specification}}" in preview["text"]
+    safe = preview["text"].replace(" for lot L-24", "")
+    assert not validate_template(1, safe, "test")
+
+
+@pytest.mark.parametrize("unsafe", [
+    "The product passed.", "The samples met the requirements.", "The result was 55 A.",
+    "The {{product}} meets all requirements.", "The {{product}} failed.", "Results for {{unknown}}.",
+])
+def test_fixed_verdict_and_old_values_cannot_be_reused(unsafe):
+    assert validate_template(2, unsafe, "custom")
+
+
+def test_every_starter_is_a_well_formed_template():
+    for chapter in (1, 2):
+        for item in seed_templates(chapter):
+            assert not validate_template(chapter, item["text"], item["scenario"]), item

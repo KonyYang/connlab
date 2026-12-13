@@ -315,7 +315,7 @@ export type ReportResult = {
     tables?: { title: string; row_heading?: string; column_heading?: string; columns: string[];
       samples: string[]; results: string[][]; curves?: string[]; diagonal?: boolean }[];
     rows?: Record<string, string | number | boolean | null | Record<string, string>>[];
-    missing?: boolean; selection_confirmed?: boolean;
+    missing?: boolean; selection_confirmed?: boolean; sample_ids?:string[];
     adoption?: ResultAdoption; excerpt?: string; frozen_chart_count?: number;
     summary?: { min: string; max: string; average: string; stdev: string | null };
     analysis?: { points: { source_row: number | null; current: number; rises: number[]; maximum: number; average: number }[] };

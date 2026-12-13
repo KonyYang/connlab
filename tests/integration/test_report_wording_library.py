@@ -1,0 +1,144 @@
+"""The library is local. No project draft, original Word file or Chapter 6 decision is updated."""
+from hashlib import sha256
+from io import BytesIO
+
+from docx import Document
+
+from tests.integration.test_internal_report_generation_api import lab
+
+
+URL = '/api/projects/P1/report-workspace/authoring/wording'
+NAME = 'DL-2026-11-001 Qualification Report_Rev_A.docx'
+
+
+def history(*, edition='Internal', purpose=None, punctuation=False):
+    doc = Document()
+    heading = 'LABORATORY' if edition == 'Internal' else 'CUSTOMER'
+    doc.sections[0].header.paragraphs[0].text = heading + ' TEST REPORT\nDL-2026-11-001 Rev. A'
+    doc.add_paragraph('1. PURPOSE')
+    doc.add_paragraph(purpose or ('This report summarizes the qualification testing conducted on connector K42 '
+                                  'to assess the conformance to AFCI product specification GS-01-1234 (Rev. 1).'))
+    if punctuation:
+        doc.add_paragraph('.')
+    doc.add_paragraph('2. CONCLUSIONS')
+    doc.add_paragraph('The connector K42 successfully completed the tested items and met the specified '
+                      'requirements of AFCI product specification GS-01-1234 (Rev. 1).')
+    doc.add_paragraph('3. SAMPLE DESCRIPTION')
+    doc.add_paragraph('6. TEST RESULTS')
+    blob = BytesIO()
+    doc.save(blob)
+    return blob.getvalue()
+
+
+def test_save_preview_and_version_routes_leave_project_untouched(lab):
+    client = lab['client']
+    source = {'chapter': 1, 'scenario': 'qualification', 'values': {'product': 'Q41', 'specification': 'GS-01-1234'},
+              'text': 'This report documents qualification testing on Q41 under GS-01-1234.'}
+    response = client.post(URL + '/preview', json=source)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert not result['warnings'] and '{{product}}' in result['text'] and '{{specification}}' in result['text']
+    pattern = dict(chapter=1, name='Short', scenario='qualification', text=result['text'])
+    saved = client.post(URL, json=pattern)
+    assert saved.status_code == 200, saved.text
+    identifier = saved.json()['id']
+    preferred = client.post(f'{URL}/{identifier}/status', json={'chapter': 1, 'action': 'prefer'})
+    assert preferred.json()['preferred']
+    version = dict(pattern, text=result['text'].replace('documents', 'describes'), version_of=identifier)
+    assert client.post(URL, json=version).json()['version'] == 2
+    assert client.post(URL, json=version).status_code == 422
+    assert client.post(URL, json=dict(pattern, text=source['text'])).status_code == 422
+    assert client.post(URL, json=dict(chapter=2, name='All', scenario='all_pass', text='All samples passed.')).status_code == 422
+    assert client.get('/api/projects/P1/report-workspace/purpose').json()['revision'] == 0
+    active = client.get(URL, params={'chapter': 1}).json()
+    assert all(item['id'] != identifier for item in active)
+    assert [item['version'] for item in active if item['preferred']] == [2]
+
+
+def test_folder_import_filters_and_caches_by_content_and_review_is_explicit(lab, monkeypatch):
+    client = lab['client']
+    normal = history()
+    files = [(NAME, normal), ('~$ignore.docx', normal), ('Application Form.docx', normal),
+             ('damaged.docx', b'broken'), (NAME.replace('001 ', '001-CR '), history(edition='Customer')),
+             ('matrix.docx', normal), ('Appendix A.docx', normal), ('Test record.docx', normal)]
+    response = client.post(URL + '/inspect', files=[('files', file) for file in files],
+                           data={'locations': ['2026/project/' + name for name, _ in files]})
+    assert response.status_code == 200, response.text
+    results = response.json()
+    assert sum(bool(r.get('skipped')) for r in results) == 5
+    assert results[3]['error']
+    internal, customer = results[0], results[4]
+    assert internal['label'] == 'DL-2026-11-001 · Internal · Rev A'
+    assert 'Customer' in customer['label']
+    digest = sha256(normal).hexdigest()
+    assert not internal['reused'] and internal['digest'] == digest
+    first, second = internal['chapters']
+    assert '{{product}}' in first['text'] and 'K42' not in first['text']
+    assert '{{statement}}' in second['text'] and 'passed' not in second['text']
+    assert 'K42' in first['original'] and not first['reviewed']
+    before = client.get(URL, params={'chapter': 1}).json()
+    decision = dict(chapter=1, digests=[digest, customer['digest']],
+                    candidate={key: first[key] for key in ('text', 'name', 'scenario')})
+    assert client.post(URL + '/review', json=dict(decision, candidate=dict(
+        decision['candidate'], text='Do not mix this wording.'))).status_code == 422
+    saved = client.post(URL + '/review', json=decision)
+    assert saved.status_code == 200, saved.text
+    item = saved.json()
+    assert item['status'] == 'candidate' and item['uses'] == 0
+    assert client.get(URL, params={'chapter': 1}).json() == before
+    assert client.post(URL + '/review', json=decision).status_code == 422
+    identifier = item['id']
+    for action, expected in (('archive', 'archived'), ('restore', 'candidate'), ('enable', 'available')):
+        result = client.post(f'{URL}/{identifier}/status', json=dict(chapter=1, action=action))
+        assert result.json()['status'] == expected
+    assert len(client.get(URL, params={'chapter': 1}).json()) == len(before) + 1
+
+    def no_parse(*args):
+        raise AssertionError('An unchanged or renamed report must not be parsed again.')
+
+    monkeypatch.setattr('backend.infrastructure.files.report_wording_import.read_history', no_parse)
+    known, changed, invalid = client.post(URL + '/scan', json=[
+        dict(location='Moved/' + NAME, digest=digest), dict(location=NAME, digest='a' * 64),
+        dict(location='../outside.docx', digest=digest)]).json()
+    assert known['reused'] and known['chapters'][0]['reviewed'] and not known['chapters'][1]['reviewed']
+    assert changed is None and invalid['error']
+    cached = client.post(URL + '/inspect', files={'files': (NAME, normal)}, data={'locations': 'Moved/' + NAME})
+    assert cached.json()[0]['reused']
+    entries = client.get(URL + '/manage', params={'chapter': 1}).json()
+    saved_entry = next(e for e in entries if e['id'] == identifier)
+    assert saved_entry['uses'] == 0 and len(saved_entry['sources']) == 2
+    paired = client.post(URL + '/review', json=dict(chapter=2, digests=decision['digests'],
+                         candidate={key: second[key] for key in ('text','name','scenario')}))
+    assert paired.status_code == 200, paired.text
+    conclusion = next(row for row in client.get(URL, params={'chapter': 2}).json() if row['id'] == paired.json()['id'])
+    assert conclusion['paired_purposes'] == {'qualification': 1} and conclusion['uses'] == 0
+    assert {s['location'] for s in saved_entry['sources']} == {'Moved/' + NAME, customer['location']}
+
+
+def test_ambiguous_candidates_and_changed_sources_remain_separate(lab):
+    client = lab['client']
+    files = [(NAME, history()), (NAME, history(punctuation=True))]
+    first, updated = client.post(URL + '/inspect', files=[('files', file) for file in files],
+                                 data={'locations': [NAME, NAME]}).json()
+    assert first['digest'] != updated['digest']
+    chapter = updated['chapters'][0]
+    assert len(chapter['paragraphs']) == 2 and not chapter['original'].endswith('. .')
+    assert any('punctuation' in message for message in chapter['warnings'])
+    decision = dict(chapter=1, digests=[first['digest'], updated['digest']],
+                    candidate={k:chapter[k] for k in ('name', 'text', 'scenario')})
+    assert client.post(URL + '/review', json=decision).status_code == 422
+    assert client.post(URL + '/review', json=dict(decision, digests=[updated['digest']], candidate=None)).status_code == 200
+
+def test_unclassified_history_requires_individual_review(lab):
+    client = lab['client']
+    report = history(purpose='Special project for Acme.')
+    source, = client.post(URL + '/inspect', files={'files': (NAME, report)}, data={'locations': NAME}).json()
+    purpose = source['chapters'][0]
+    assert purpose['warnings'] and purpose['scenario'] == 'custom'
+    selection = dict(chapter=1, digests=[source['digest']],
+                     candidate={key:purpose[key] for key in ('name','scenario','text')})
+    assert client.post(URL + '/review', json=selection).status_code == 422
+    selection['candidate']['text'] = 'Special project for {{product}}.'
+    candidate = client.post(URL + '/review', json=selection).json()
+    assert candidate['status'] == 'candidate' and 'Acme' not in candidate['text']
+    assert all(t['id'] != candidate['id'] for t in client.get(URL, params={'chapter':1}).json())

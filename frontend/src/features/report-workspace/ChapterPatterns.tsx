@@ -3,10 +3,10 @@ import { getChapterPatterns, inspectChapterPatterns, saveChapterPattern, type Ch
 
 type Props = {
   projectId: string; number: number; disabled: boolean; current: ChapterPattern;
-  initiallyOpen?: boolean; testItems: string[]; onUse: (pattern: ChapterPattern) => void;
+  initiallyOpen?: boolean; testItems: string[]; onUse: (pattern: ChapterPattern) => void; tableOnly?:boolean;
 };
 
-export function ChapterPatterns({ projectId, number, current, disabled, testItems, onUse, initiallyOpen }: Props) {
+export function ChapterPatterns({ projectId, number, current, disabled, testItems, onUse, initiallyOpen, tableOnly }: Props) {
   const [items, setItems] = useState<ChapterPattern[]>([]);
   const [candidates, setCandidates] = useState<ChapterPattern[]>([]);
   const [candidate, setCandidate] = useState<ChapterPattern | null>(null);
@@ -26,7 +26,7 @@ export function ChapterPatterns({ projectId, number, current, disabled, testItem
   const words = new Set(testItems.join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2));
   const score = (item: ChapterPattern) => (item.conditions+' '+item.name).toLowerCase()
     .split(/[^\p{L}\p{N}]+/u).filter(w => words.has(w)).length;
-  const filtered = items.filter(item => [item.name, item.conditions, item.source_name, item.text]
+  const filtered = items.filter(item=>!tableOnly || item.rows).filter(item => [item.name, item.conditions, item.source_name, item.text]
     .some(value => value.toLowerCase().includes(search.toLowerCase()))).sort((a,b) => score(b) - score(a));
   async function inspect(files: File[]) {
     setBusy(true); setError(''); setCandidate(null);
@@ -46,7 +46,7 @@ export function ChapterPatterns({ projectId, number, current, disabled, testItem
     } catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
   }
-  return <details open={initiallyOpen}><summary>Reusable wording and summary tables</summary>
+  return <details open={initiallyOpen}><summary>{tableOnly ? 'Summary table layouts' : 'Reusable wording and summary tables'}</summary>
     <fieldset disabled={disabled || busy}>
       <label>Find by wording, report or applicable test<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <label>Saved templates<select value={id} onChange={e => setId(e.target.value)}>
@@ -56,7 +56,7 @@ export function ChapterPatterns({ projectId, number, current, disabled, testItem
       {selected && <section><blockquote>{selected.text}</blockquote>
         <small>{selected.source_name} · {selected.source_title} · {selected.conditions}</small>
         {selected.rows && <p>Summary table · {selected.rows.length} rows</p>}
-        <button type="button" onClick={() => onUse(selected)}>Use in selected paragraph</button>
+        <button type="button" onClick={() => onUse(selected)}>{tableOnly ? 'Add table layout only' : 'Use in selected paragraph'}</button>
       </section>}
       <details><summary>Add a template</summary>
         <label>Historical Word reports<input type="file" accept=".docx" multiple onChange={e => {

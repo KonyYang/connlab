@@ -1,0 +1,61 @@
+from pathlib import Path
+
+import pytest
+
+from backend.infrastructure.files.report_chapter_patterns import ChapterPatterns
+from backend.infrastructure.files.report_wording import WordingLibrary
+
+
+def test_reuse_across_projects_versions_and_preferences(tmp_path: Path):
+    library = WordingLibrary(tmp_path)
+    seed = next(item for item in library.list(1) if item['scenario'] == 'qualification')
+    text = seed['text'].replace('summarizes', 'documents')
+    variant = dict(chapter=1, name='Qualification', text=text, scenario='qualification')
+    first = library.save(variant, project_id='A')
+    duplicate = library.save(dict(variant, text=text.replace(' ', '  ')), project_id='B')
+    assert first['id'] == duplicate['id'] != seed['id']
+    library.change(1, first['id'], 'prefer')
+    for _ in range(2):
+        library.record_use(first['id'], 'A', 'logical-report')
+    second = library.save(dict(variant, text=text.replace('documents', 'describes'),
+                               version_of=first['id']), project_id='B')
+    assert second['version'] == 2 and second['preferred']
+    library.record_use(second['id'], 'A', 'logical-report')
+    library.record_use(second['id'], 'B', 'logical-report')
+    entries = WordingLibrary(tmp_path).manage(1)
+    latest = next(item for item in entries if item['id'] == second['id'])
+    assert latest['uses'] == 2 and latest['last_used']
+    assert {s['label'] for s in latest['sources']} == {'A', 'B'}
+    assert latest['history'][0]['text'] == first['text']
+    with pytest.raises(ValueError, match='changed'):
+        library.save(dict(variant, version_of=first['id']), project_id='C')
+    library.change(1, seed['id'], 'prefer')
+    assert [s['id'] for s in library.list(1) if s['preferred']] == [seed['id']]
+    assert not library.change(1, seed['id'], 'unprefer')['preferred']
+    assert not any(item['preferred'] for item in library.list(1))
+    library.change(1, seed['id'], 'prefer')
+    library.change(1, seed['id'], 'archive')
+    assert all(s['id'] != seed['id'] for s in library.list(1))
+    assert not library.change(1, seed['id'], 'restore')['preferred']
+    latest_seed = next(item for item in library.manage(1) if item['id'] == seed['id'])
+    assert [e['action'] for e in latest_seed['events'][:3]] == ['Restored', 'Archived', 'Set preferred']
+    old_as_variant = library.save(variant, project_id='B')
+    assert old_as_variant['id'] != first['id'] and old_as_variant['uses'] == 0
+    assert old_as_variant['version'] == 1
+    with pytest.raises(ValueError, match='variant'):
+        library.save(dict(variant, scenario='test', text=seed['text'].replace('qualification testing', '{{test_item}}'),
+                          version_of=second['id']), project_id='C')
+
+
+def test_legacy_wording_is_read_only_until_review_and_does_not_duplicate_seeds(tmp_path):
+    patterns = ChapterPatterns(tmp_path)
+    library = WordingLibrary(tmp_path)
+    seed = library.list(1)[0]
+    base = dict(source_sha256='', source_name='Rev A', name='Legacy')
+    patterns.import_early_purpose(dict(base, id='one', text=seed['text']))
+    patterns.import_early_purpose(dict(base, id='two', text='Customer X passed a test.'))
+    assert all(item['id'] not in {'one', 'two'} for item in library.list(1))
+    entries = library.manage(1)
+    assert len([entry for entry in entries if entry['text'] == seed['text']]) == 1
+    assert next(entry for entry in entries if entry['id'] == 'two')['status'] == 'candidate'
+    assert {s['id'] for s in patterns.list(1)} == {'one', 'two'}
