@@ -143,6 +143,7 @@ def test_no_temperature_claim_can_be_reviewed_against_resistance_steps(lab):
     state = qualification(lab)
     scope = chapters(client, state)[2]['wording']['scope']
     for sentence in ('The maximum temperature rise was 99.99 °C at 480.0 A, with an ambient temperature of 60.00 °C.',
+                     'The maximum T-Rise was 99.99 °C at 480.0 A, with an ambient temperature of 60.00 °C.',
                      'The maximum rise was 23 K.', 'The airflow was below 2 m/s.'):
         denied = replace_body(client, state, 2, sentence, review=dict(scope=scope, source_ids=[], note=''))
         assert denied.status_code == 422 and 'temperature' in denied.text

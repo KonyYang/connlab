@@ -6,6 +6,7 @@ import re
 from backend.domain.temperature_data import round_current
 from backend.domain.temperature_rise import Measurement, stable_stage_endpoints
 from .results import decimal
+from .wording_evidence import TEMPERATURE_RISE
 
 
 def _key(row):
@@ -23,7 +24,7 @@ def _selected(state, context, rows):
     row, result = selected[0]
     if result['kind'] == 'linked_temperature':
         raise ValueError('The linked temperature region has no verified sample and source-row mapping. Review it in Word.')
-    targets = [r for r in rows if re.search(r'\b(?:temperature|t)[- ]?rise\b', r.get('test_item', ''), re.I)]
+    targets = [r for r in rows if TEMPERATURE_RISE.search(r.get('test_item', ''))]
     if (len(targets) != 1 or _key(targets[0]) != _key(row)
             or not context.get('matrix_id') or result.get('matrix_id') != context['matrix_id']
             or _key(result['target']) != _key(row)
@@ -180,18 +181,18 @@ def measurement_facts(state, context, rows):
 
 _QUANTITY = re.compile(r'(?<![\d.])([<≤≥>=]?\s*[+-]?\d+(?:\.\d+)?\s*(?:°\s*C|A|m/s))\b', re.I)
 _AIR = re.compile(r'(?i)\b(?:air[ -]?(?:flow|speed|velocity)|wind speed|still air|m/s)\b')
-_RISE = re.compile(r'(?i)\b(?:temp(?:erature)?[ -]?rise|(?:max(?:imum)?|measured) rise)\b')
+_SHORT_RISE = re.compile(r'\b(?:max(?:imum)?|measured) rise\b', re.I)
 
 
 def check_measured_sentence(text, state, context, rows, details, *, product=''):
     """Match observations again on review, including a manually changed short form."""
     extra = {details['result_id']: details} if details.get('kind') == 'measurement' else {}
-    targets = [r for r in rows if re.search(r'\b(?:temperature|t)[ -]?rise\b', r.get('test_item',''), re.I)]
+    targets = [r for r in rows if TEMPERATURE_RISE.search(r.get('test_item', ''))]
     if product:
         # A rating in the current product name (e.g. PWR 200A) is not
         # an additional measured current. Do not remove arbitrary numbers.
         text = re.sub(r'(?<!\w)' + re.escape(product) + r'(?!\w)', 'product', text, count=1, flags=re.I)
-    numeric_rise = _RISE.search(text) and re.search(
+    numeric_rise = (TEMPERATURE_RISE.search(text) or _SHORT_RISE.search(text)) and re.search(
         r'(?i)\d\s*(?:°\s*[CF]|K|deg(?:ree)?s?\b)|\b(?:rise|was|of|at|is)\s*[<≥≤>]?\s*[+-]?\d', text)
     air = _AIR.search(text)
     if not targets and not extra:

@@ -2,7 +2,7 @@
 from datetime import date
 import re
 
-from .wording_evidence import matrix_rules, mismatch
+from .wording_evidence import TEMPERATURE_RISE, matrix_rules, mismatch
 from .conclusion_draft import _outcome, conclusion_draft
 from .delivery_scope import step_key, STEP_KEYS
 from .wording import POSITIVE_CLAIM, choose, purpose_facts
@@ -129,7 +129,7 @@ def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=N
             scenario = 'retest'
             values.update({key: details[key] for key in ('change','retest_scope')})
         return dict(facts,scenario=scenario)
-    if all(re.search(r'\b(?:temperature|t)[- ]?rise\b', row.get('test_item',''),re.I) for row in rows):
+    if all(TEMPERATURE_RISE.search(row.get('test_item', '')) for row in rows):
         from .wording_measurements import measurement_facts
         extra = {details['result_id']:details} if details.get('kind') == 'measurement' else {}
         readings, issues = measurement_facts(state,dict(context, wording_conditions=extra),rows)

@@ -8,6 +8,9 @@ from backend.domain.force_semantics import force_directions, is_mis_mating
 from .delivery_scope import step_key
 
 
+TEMPERATURE_RISE = re.compile(r'\bt(?:emp(?:erature)?)?[- ]?rise\b', re.I)
+
+
 def matrix_rules(info):
     """Use the projected step, including any confirmed override for this group."""
     return {
@@ -19,7 +22,7 @@ def matrix_rules(info):
 
 def _expected(name):
     expected = step_families({'test_item': name}) | force_directions(name)
-    if re.search(r'\b(?:temperature|t)[- ]?rise\b', name, re.I):
+    if TEMPERATURE_RISE.search(name):
         expected.update({'temperature', 'linked_temperature'})
     if re.search(r'\bretention\b|保持力', name, re.I):
         expected.add('retention')
