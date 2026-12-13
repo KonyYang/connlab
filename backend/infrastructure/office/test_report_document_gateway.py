@@ -5,13 +5,11 @@ from __future__ import annotations
 from collections import OrderedDict
 from copy import deepcopy
 from datetime import datetime
-from decimal import Decimal
 from hashlib import sha256
 import os
 from pathlib import Path
 import re
 import shutil
-from statistics import stdev
 import tempfile
 from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
@@ -38,6 +36,7 @@ from backend.application.confirmed_matrix_test_record_preview_service import (
 from backend.application.report_authoring.llcr_projection import dataset_sha256 as llcr_dataset_sha256
 from backend.application.report_authoring.purpose_wording import generated_purpose
 from backend.application.test_report_draft_service import TestReportDraftData
+from backend.domain.llcr_statistics import legacy_summary_issue, llcr_sample_stdev
 from backend.domain.result_dataset_models import (
     LlcrSummaryRow,
     ResultDatasetRevision,
@@ -906,28 +905,9 @@ def _audit_llcr_sync(path: Path, dataset: ResultDatasetRevision) -> None:
 
 
 def _llcr_summary_rows(dataset: ResultDatasetRevision) -> tuple[LlcrSummaryRow, ...]:
+    if issue := legacy_summary_issue(dataset, preserve_v2_label=True):
+        raise ValueError(issue)
     if dataset.payload.summary_rows:
-        if dataset.parser_profile_version == "connlab-llcr-macro-v1":
-            # v1 did not retain whether non-delta-labelled statistics came from
-            # Summary caches or a delta fallback. Never reinterpret that history.
-            def legacy_identity(group: str, stage: str) -> tuple[str, str]:
-                # v1 matched 'Final' and 'Final LLCR' to the same stage.
-                label = re.sub(r"\bLLCR\b", "", stage, flags=re.IGNORECASE)
-                return _report_group_key(group), _normalized(label).casefold()
-
-            delta_stages = {
-                legacy_identity(entry.group_label, entry.stage_label)
-                for entry in dataset.payload.entries if entry.stage == "delta"
-            }
-            if any(
-                legacy_identity(row.group_label, row.stage_label) in delta_stages
-                and not re.search(r"[Δ∆]\s*R|delta\s*r", row.stage_label, re.IGNORECASE)
-                for row in dataset.payload.summary_rows
-            ):
-                raise ValueError(
-                    "Reimport and confirm the LLCR workbook before updating this report: "
-                    "the legacy dataset cannot distinguish absolute Summary values from a ΔR fallback."
-                )
         return dataset.payload.summary_rows
     group_order: list[str] = []
     rows: list[LlcrSummaryRow] = []
@@ -935,7 +915,6 @@ def _llcr_summary_rows(dataset: ResultDatasetRevision) -> tuple[LlcrSummaryRow, 
         group_key = _report_group_key(entry.group_label)
         if group_key not in group_order:
             group_order.append(group_key)
-        values = [measurement.value for measurement in entry.measurements]
         stage_label = entry.stage_label
         if entry.stage == "delta" and not re.search(r"[Δ∆]\s*R|delta\s*r", stage_label, re.IGNORECASE):
             stage_label = ("Final ∆R" if re.fullmatch(r"Final(?:\s+LLCR)?", stage_label, re.IGNORECASE)
@@ -947,7 +926,7 @@ def _llcr_summary_rows(dataset: ResultDatasetRevision) -> tuple[LlcrSummaryRow, 
                 summary_min=entry.summary_min,
                 summary_max=entry.summary_max,
                 summary_average=entry.summary_average,
-                summary_stdev=stdev(values) if len(values) > 1 else Decimal("0"),
+                summary_stdev=llcr_sample_stdev(entry),
                 source_row=source_row,
                 fill_color=(
                     "FFFFCC"

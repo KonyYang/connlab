@@ -40,9 +40,11 @@ def preview_conclusion(service, project_id, output_id, revision, scope):
     state, _, output, path = _read(service, project_id, output_id, revision)
     base = service._source(state, output['base_source_id'])
     read_word = partial(historical_step_outcomes, path) if base.role == 'original' else None
-    text = conclusion_draft(service.coverage(project_id)['rows'], scope, read_word_outcomes=read_word)
+    warnings = []
+    text = conclusion_draft(service.coverage(project_id)['rows'], scope, read_word_outcomes=read_word,
+                            warnings=warnings)
     service._editable(project_id, revision)
-    return {'text': text}
+    return {'text': text, 'warnings': warnings} if warnings else {'text': text}
 
 
 def _anchors(output):

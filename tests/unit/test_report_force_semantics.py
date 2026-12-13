@@ -5,7 +5,8 @@ from io import BytesIO
 from docx import Document
 import pytest
 
-from backend.application.report_authoring.force_adoption import write_selected
+from backend.application.report_authoring.conclusion_draft import conclusion_draft
+from backend.application.report_authoring.force_adoption import keep_word, write_selected
 from backend.application.report_authoring.word_verdicts import expected_verdict, restore
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.infrastructure.office.report_authoring.batch_document import ReportBatchDocument
@@ -77,6 +78,48 @@ def test_inconsistent_direction_outcomes_cannot_be_ready(lab):
     lab.repository.state = replace(lab.repository.state, results=pair)
     assert expected_verdict(pair) == 'Pending'
     assert lab.coverage('project')['rows'][0]['status'] == 'needs_review'
+
+
+def test_deleted_direction_cannot_be_kept_or_supply_a_pass_restoration(lab):
+    first, second = review(lab)[:2]
+    ids = [first['result_id'], second['result_id']]
+    state = write_selected(lab, 'project', write_request(select(lab, report()), result_ids=ids))
+    _, raw = lab.output_content('project', state.outputs[-1]['output_id'])
+    edited = Document(BytesIO(raw))
+    edited.tables[0].cell(1, 2).paragraphs[1].text = ''
+    edited.tables[0].cell(1, 3).text = 'Fail'
+    reopened = select(lab, edited)
+    evidence = reopened.outputs[-1]['evidence']
+    verdict, = evidence['word_verdicts']
+    assert verdict['expected'] == 'Pending'
+    missing = next(item for item in evidence['force_reconciliation'] if item['result_id'] == ids[1])
+    assert missing['actual'] == ''
+    with pytest.raises(ValueError, match='missing'):
+        keep_word(lab, 'project', write_request(reopened, result_id=ids[1], actual='', confirmed_by='Engineer'))
+    verdict.update(expected='Pass')
+    with pytest.raises(ReportAuthoringConflict, match='force'):
+        restore(lab, 'project', write_request(reopened, result_id=verdict['result_id'],
+                                              actual='Fail', confirmed_by='Engineer'))
+    assert lab.repository.state == reopened
+
+
+def test_retained_manual_direction_cannot_auto_grade_a_later_update(lab):
+    first, second = review(lab)[:2]
+    ids = [first['result_id'], second['result_id']]
+    state = write_selected(lab, 'project', write_request(select(lab, report()), result_ids=ids))
+    _, raw = lab.output_content('project', state.outputs[-1]['output_id'])
+    edited = Document(BytesIO(raw))
+    cell = edited.tables[0].cell(1, 2)
+    cell.paragraphs[0].text = 'Maximum mating force: 11.0 kgf'
+    manual = 'Minimum un-mating force: 1.1 kgf'
+    cell.paragraphs[1].text = manual
+    reopened = select(lab, edited)
+    kept = keep_word(lab, 'project', write_request(reopened, result_id=ids[1], actual=manual, confirmed_by='Engineer'))
+    updated = write_selected(lab, 'project', write_request(kept, result_ids=[ids[0]]))
+    _, raw = lab.output_content('project', updated.outputs[-1]['output_id'])
+    doc = Document(BytesIO(raw))
+    assert manual in doc.tables[0].cell(1, 2).text
+    assert doc.tables[0].cell(1, 3).text == 'Pending'
 
 
 def test_mis_mating_keeps_observation_table_without_inheriting_its_pass(lab):
@@ -216,6 +259,17 @@ def test_generic_result_preserves_both_sources_and_rejects_wrong_step(lab, via_t
         assert result.tables[0].cell(1, 3).text == verdict
         row = lab.coverage('project')['rows'][0]
         assert (row['status'] == 'ready') == (verdict == 'Pass')
+        draft = conclusion_draft([row], [row])
+        assert ('met the requirements' in draft) == (verdict == 'Pass')
     assert '107' in result.tables[0].cell(1, 2).text and '310' in result.tables[0].cell(1, 2).text
     assert len(row['applied_result_ids']) == 2
     assert sum(p.text.startswith('Appendix ') for p in result.paragraphs) == 2
+    cell = result.tables[0].cell(1, 2)
+    withdrawal = next(p for p in cell.paragraphs if '310' in p.text)
+    withdrawal._p.getparent().remove(withdrawal._p)
+    result.tables[0].cell(1, 3).text = 'Pending'
+    reopened = select(lab, result)
+    ledger = reopened.outputs[-1]['evidence']
+    missing = next(r for r in ledger['electrical_reconciliation'] if r['direction'] == 'unmating')
+    assert not missing['actual']
+    assert not ledger['word_verdicts']

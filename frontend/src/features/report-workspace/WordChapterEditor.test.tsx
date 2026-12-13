@@ -560,12 +560,16 @@ it('recognises historical Test Items headers and drops provenance only for value
 
 
 it('previews selected evidence before replacing the conclusion or confirming it', async () => {
-  vi.mocked(api.previewConclusion).mockResolvedValue({text:'Group 3 results are awaiting confirmation.'});
+  const warning = 'Review Chapter 6 in Word for Group 3 / Step 4.';
+  vi.mocked(api.previewConclusion).mockResolvedValue({text:'Group 3 results are awaiting confirmation.', warnings:[warning]});
   render(<WordChapterEditor state={state} chapter={chapter} projectId="p" disabled={false} onChanged={vi.fn()} />);
   fireEvent.click(screen.getByText('Evidence supporting this conclusion'));
   fireEvent.click(screen.getByRole('button',{name:'Select all Matrix steps'}));
   fireEvent.click(screen.getByRole('button',{name:'Preview conclusion from selected steps'}));
+  expect((await screen.findByText(warning)).closest('[role="alert"]')).not.toBeNull();
+  expect(screen.getByText(/Referenced test evidence changed/)).toBeTruthy();
   fireEvent.click(await screen.findByRole('button',{name:'Use in selected paragraph'}));
+  expect(screen.queryByText(warning)).toBeNull();
   expect(screen.getByLabelText('Paragraph 1')).toHaveProperty('value','Group 3 results are awaiting confirmation.');
   expect(screen.getByLabelText('Confirm conclusion against selected evidence')).toHaveProperty('checked',false);
   expect(api.saveWordChapter).not.toHaveBeenCalled();

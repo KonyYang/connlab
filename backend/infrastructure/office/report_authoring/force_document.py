@@ -5,7 +5,7 @@ from zipfile import ZipFile
 import re
 import json
 from lxml import etree
-from backend.domain.force_semantics import force_row_verdict
+from backend.domain.force_semantics import force_directions, force_row_verdict
 
 from backend.infrastructure.office.report_authoring.results_document import NS, node, text, _parts, _headers, set_text
 
@@ -108,6 +108,9 @@ def _check(root, results, manifest):
                 actual = field.value if field is not None else text(cell)
             except ValueError:
                 actual = text(cell)
+            # A retained manifest can outlive the paragraph an engineer removed.
+            if (directions := force_directions(actual)) and result['data']['force_component'] not in directions:
+                actual = ''
         data = result['data']
         expected = data['display']
         assessments.append({'result_id': result['result_id'], 'direction': data['force_component'],

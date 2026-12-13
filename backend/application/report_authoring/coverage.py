@@ -92,7 +92,8 @@ def report_coverage(state, context, *, applied_result_ids, result_errors, projec
             for difference in word_differences:
                 if not difference.get('resolution'):
                     reasons.append(f"Word differs at {difference['source_cell']}: expected {difference['expected']}; found {difference['actual']}")
-            if not reasons and force_direction(relevant[0]) and force_row_verdict(relevant[0], relevant) == 'Pending':
+            if (not reasons and force_direction(relevant[0])
+                    and force_row_verdict(relevant[0], relevant, include_peers=False) == 'Pending'):
                 reasons.append('Review incompatible outcomes for the required force directions.')
             status = 'needs_review' if reasons else 'ready'
             if not reasons and all(item['outcome'] == 'not_applicable' for item in relevant):

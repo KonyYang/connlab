@@ -2,7 +2,7 @@
 from dataclasses import replace
 import json
 from hashlib import sha256
-from backend.domain.force_semantics import force_direction, force_issue, force_row_verdict
+from backend.domain.force_semantics import force_direction, force_directions, force_issue, force_row_verdict
 from backend.domain.electrical_workbook_blocks import component_key, step_families
 from backend.application.report_authoring.matrix_evidence import invalidated_results, retained_decisions
 from backend.domain.report_authoring import ReportAuthoringConflict
@@ -21,8 +21,10 @@ def expected_verdict(results):
     sample = results[0]
     if any(force_issue(sample['target'], r, retained=True) for r in results):
         return 'Pending'
+    if len(force_directions(sample['target']['test_item'])) > 1 and not all(map(force_direction, results)):
+        return 'N/A' if len(results) == 1 and sample['outcome'] == 'not_applicable' else 'Pending'
     if force_direction(sample):
-        return force_row_verdict(sample, results)
+        return force_row_verdict(sample, results, include_peers=False)
     family = {r['data'].get('force_component') or component_key(r) for r in results}
     required = set().union(*(r.get('profile', {}).get('required_components', []) for r in results))
     required.update(step_families(sample['target']) & {'ir','dwv'})
@@ -67,6 +69,7 @@ def record_written(service, state, record, path):
 def reconcile(service, state, path, measurements):
     groups = {}
     adopted = {d['result_id'] for d in measurements}
+    changed = {d['result_id'] for d in measurements if not d['matches']}
     for result in state.results:
         if result['result_id'] in adopted:
             groups.setdefault(row_key(result), []).append(result)
@@ -79,10 +82,17 @@ def reconcile(service, state, path, measurements):
     for step, results in groups.items():
         ids = sorted(r['result_id'] for r in results)
         recorded = next((d for d in reversed(saved) if d['result_id'] == row_id(step) and d['measurement_ids'] == ids), None)
-        expected = recorded['expected'] if recorded and not force_direction(results[0]) else expected_verdict(results)
+        force = force_direction(results[0]) or len(force_directions(results[0]['target']['test_item'])) > 1
+        expected = recorded['expected'] if recorded and not force else expected_verdict(results)
         value = actual[step]
         if value.strip().casefold() == expected.casefold():
             continue
+        # A recorded source outcome cannot be offered as a restoration while
+        # either force measurement is missing or has been edited in Word.
+        if force and changed.intersection(ids):
+            expected = 'Pending'
+            if value.strip().casefold() == 'pending':
+                continue
         target = results[0]['target']
         item = {'result_id':row_id(step), 'direction':'verdict', 'target':target, 'measurement_ids':ids,
                 'actual':value, 'expected':expected, 'source_cell':f"Group {target['group_label']} / Step {target['step_token']} / Comment",
@@ -122,10 +132,13 @@ def restore(service, project_id, request):
     if not item or item['actual'] != request['actual']:
         raise ReportAuthoringConflict('The Word verdict changed. Review the current report.')
     representative = next(r for r in state.results if r['result_id'] in item['measurement_ids'])
-    if force_direction(representative):
+    if force_direction(representative) or len(force_directions(representative['target']['test_item'])) > 1:
+        from backend.application.report_authoring.force_adoption import current_differences
         reviewed = [service._confirmed_result(state, context, identifier, include_peers=False)
                     for identifier in item['measurement_ids']]
-        if expected_verdict(reviewed) != item['expected']:
+        changed = set(item['measurement_ids']).intersection(current_differences(state))
+        expected = 'Pending' if changed else expected_verdict(reviewed)
+        if expected != item['expected']:
             raise ReportAuthoringConflict('The saved force verdict is stale. Review both directions before restoring it.')
     evidence = {**item, 'resolution':'restore_source', 'confirmed_by':request['confirmed_by'], 'reviewed_at':service._now()}
     return service._updated_copy(state, context, output, 'verdict_restore', state.revision,

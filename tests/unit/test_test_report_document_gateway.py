@@ -7,6 +7,7 @@ from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 import shutil
+from statistics import mean, stdev
 from time import sleep
 from zipfile import ZipFile
 
@@ -573,9 +574,10 @@ def test_llcr_update_does_not_rebuild_an_incompatible_manual_appendix(tmp_path: 
     gateway = TestReportDocumentGateway()
     initial = tmp_path / "initial.docx"
     source = tmp_path / "approved.docx"
+    report, dataset = _two_stage_llcr()
     gateway.generate(template_path=_build_template(tmp_path / "template.docx"),
-                     output_path=initial, report=_report())
-    gateway.synchronize_llcr_results(source_path=initial, output_path=source, dataset=_llcr_dataset())
+                     output_path=initial, report=report)
+    gateway.synchronize_llcr_results(source_path=initial, output_path=source, dataset=dataset)
     doc = Document(source)
     appendix = _appendix_a_table(doc)
     if mismatch == "stage":
@@ -590,7 +592,7 @@ def test_llcr_update_does_not_rebuild_an_incompatible_manual_appendix(tmp_path: 
     original = source.read_bytes()
     output = tmp_path / "updated.docx"
     with pytest.raises(ValueError, match="Existing Appendix A layout or Group/Stage mapping differs"):
-        gateway.synchronize_llcr_results(source_path=source, output_path=output, dataset=_llcr_dataset())
+        gateway.synchronize_llcr_results(source_path=source, output_path=output, dataset=dataset)
     assert source.read_bytes() == original
     assert not output.exists()
     assert not list(tmp_path.glob(".*.tmp.docx"))
@@ -691,7 +693,8 @@ def test_synchronizes_only_managed_llcr_result_cells_into_a_new_draft(tmp_path: 
     template = _build_template(tmp_path / "E-3707_H.docx")
     source = tmp_path / "revision-1.docx"
     gateway = TestReportDocumentGateway()
-    gateway.generate(template_path=template, output_path=source, report=_report())
+    report, dataset = _two_stage_llcr()
+    gateway.generate(template_path=template, output_path=source, report=report)
     document = Document(source)
     for paragraph in document.paragraphs:
         if "This report summarizes" in paragraph.text:
@@ -707,7 +710,7 @@ def test_synchronizes_only_managed_llcr_result_cells_into_a_new_draft(tmp_path: 
     written = gateway.synchronize_llcr_results(
         source_path=source,
         output_path=output,
-        dataset=_llcr_dataset(),
+        dataset=dataset,
     )
 
     assert written == output
@@ -722,6 +725,7 @@ def test_synchronizes_only_managed_llcr_result_cells_into_a_new_draft(tmp_path: 
     assert result_table.cell(1, 5).text == "Reviewed"
     assert result_table.cell(2, 4).text == "Initial ≤0.198mΩ"
     assert result_table.cell(2, 5).text == "Pass"
+    assert result_table.cell(3, 4).text == "Final ≤0.039mΩ"
     headings = [
         paragraph
         for paragraph in synchronized.paragraphs
@@ -745,7 +749,7 @@ def test_synchronizes_only_managed_llcr_result_cells_into_a_new_draft(tmp_path: 
         "Test Step", "Test Step", "Min", "Max", "Avg", "Stdev"
     ]
     assert [cell.text for cell in appendix.rows[2].cells] == [
-        "Group 1", "Initial LLCR", "0.158", "0.183", "0.168", "0.010"
+        "Group 1", "Initial LLCR", "0.158", "0.198", "0.178", "0.028"
     ]
     assert [cell.text for cell in appendix.rows[3].cells] == [
         "Group 1", "Final LLCR", "0.013", "0.039", "0.028", "0.011"
@@ -791,10 +795,10 @@ def test_llcr_appendix_preserves_source_quantity_label_and_values(tmp_path: Path
     gateway.generate(template_path=_build_template(tmp_path / "template.docx"),
                      output_path=source, report=_report())
     dataset = _llcr_dataset()
-    summary = replace(dataset.payload.summary_rows[-1], stage_label=label,
-                      summary_min=Decimal("0.410"), summary_max=Decimal("0.520"),
-                      summary_average=Decimal("0.465"), summary_stdev=Decimal("0.078"))
-    dataset = replace(dataset, payload=replace(dataset.payload, summary_rows=(summary,)))
+    entry = replace(dataset.payload.entries[0], stage_label=label,
+                    stage="delta" if "∆R" in label else "initial")
+    entry, summary = _llcr_readings(entry, ("0.410", "0.520"))
+    dataset = replace(dataset, payload=LlcrDatasetPayload((entry,), (summary,)))
     output = tmp_path / "updated.docx"
     gateway.synchronize_llcr_results(source_path=source, output_path=output, dataset=dataset)
     assert [c.text for c in _appendix_a_table(Document(output)).rows[2].cells] == [
@@ -819,9 +823,9 @@ def test_llcr_legacy_payload_without_summary_labels_derived_delta_explicitly(tmp
 def test_llcr_updates_approved_appendix_by_group_and_stage_without_rebuilding(tmp_path: Path, header_rows: int) -> None:
     gateway = TestReportDocumentGateway()
     source = tmp_path / "source.docx"
+    report, dataset = _two_stage_llcr()
     gateway.generate(template_path=_build_template(tmp_path / "template.docx"),
-                     output_path=source, report=_report())
-    dataset = _llcr_dataset()
+                     output_path=source, report=report)
     doc = Document(source)
     heading = doc.add_paragraph("Appendix A: Approved LLCR Statistics")
     appendix = doc.add_table(rows=header_rows + 2, cols=6)
@@ -1660,13 +1664,14 @@ def _llcr_dataset() -> ResultDatasetRevision:
         requirement_comparator="<=",
         requirement_limit=Decimal("0.25"),
         requirement_unit="mΩ",
-        measurements=(measurement,),
-        summary_min=Decimal("0.198"),
+        measurements=(measurement, replace(measurement, sample_index=2, value=Decimal("0.158"),
+                                           source_cell="L10", raw_value=Decimal("0.208"), raw_source_cell="E10")),
+        summary_min=Decimal("0.158"),
         summary_max=Decimal("0.198"),
-        summary_average=Decimal("0.198"),
+        summary_average=Decimal("0.178"),
         provisional_outcome="pass",
         confirmed_outcome="pass",
-        source_range="SIG!K10:K10",
+        source_range="SIG!K10:L10",
     )
     return ResultDatasetRevision(
         dataset_id="dataset-1",
@@ -1688,26 +1693,43 @@ def _llcr_dataset() -> ResultDatasetRevision:
                 LlcrSummaryRow(
                     group_label="1",
                     stage_label="Initial LLCR",
-                    summary_min=Decimal("0.158"),
-                    summary_max=Decimal("0.183"),
-                    summary_average=Decimal("0.168"),
-                    summary_stdev=Decimal("0.010"),
+                    summary_min=entry.summary_min,
+                    summary_max=entry.summary_max,
+                    summary_average=entry.summary_average,
+                    summary_stdev=Decimal("0.0282842712474619"),
                     source_row=3,
                     fill_color=None,
-                ),
-                LlcrSummaryRow(
-                    group_label="1",
-                    stage_label="Final LLCR",
-                    summary_min=Decimal("0.013"),
-                    summary_max=Decimal("0.039"),
-                    summary_average=Decimal("0.028"),
-                    summary_stdev=Decimal("0.011"),
-                    source_row=4,
-                    fill_color="FFFFCC",
                 ),
             ),
         ),
     )
+
+
+def _llcr_readings(entry, values, row=3):
+    values = tuple(map(Decimal, values))
+    measurements = tuple(replace(entry.measurements[0], sample_index=i, value=value,
+                                 source_cell=f"K{10 + i}", raw_value=None, raw_source_cell="")
+                         for i, value in enumerate(values, 1))
+    entry = replace(entry, measurements=measurements, summary_min=min(values),
+                    summary_max=max(values), summary_average=mean(values))
+    return entry, LlcrSummaryRow(
+        entry.group_label, entry.stage_label, min(values), max(values), mean(values), stdev(values),
+        source_row=row, fill_color="FFFFCC" if row == 4 else None,
+    )
+
+
+def _two_stage_llcr():
+    # The two-row layout needs a corresponding body target and readings for each row.
+    report, dataset = _report(), _llcr_dataset()
+    group = report.groups[0]
+    step = replace(group.steps[-1], sequence=3, raw_token="3", requirement="Final ≤0.25mΩ")
+    group = replace(group, step_count=3, steps=(*group.steps, step))
+    final = replace(dataset.payload.entries[0], result_id="group-1:row-llcr:3",
+                    matrix_step_sequence=3, matrix_step_token="3", stage_label="Final LLCR",
+                    requirement=step.requirement)
+    final, summary = _llcr_readings(final, ("0.013", "0.021", "0.031", "0.036", "0.039"), row=4)
+    payload = LlcrDatasetPayload((*dataset.payload.entries, final), (*dataset.payload.summary_rows, summary))
+    return replace(report, groups=(group, *report.groups[1:])), replace(dataset, payload=payload)
 
 
 def _result_tables(document):

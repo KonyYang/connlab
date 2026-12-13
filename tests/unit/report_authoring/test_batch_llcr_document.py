@@ -102,7 +102,8 @@ def test_llcr_target_or_legacy_semantics_problem_blocks_during_preview(tmp_path,
         end.addprevious(heading._p); end.addprevious(table._tbl)
     else:
         entry = replace(dataset.payload.entries[0], stage='delta', stage_label='Final LLCR')
-        dataset = replace(dataset, payload=replace(dataset.payload, entries=(entry,)))
+        summary = replace(dataset.payload.summary_rows[0], stage_label='Final LLCR')
+        dataset = replace(dataset, payload=replace(dataset.payload, entries=(entry,), summary_rows=(summary,)))
     document.save(source)
     original = source.read_bytes()
     writer = ReportBatchDocument()
