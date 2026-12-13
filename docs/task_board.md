@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_SAMPLE_DESCRIPTION_20261213",
+    "task_id": "TASK_UI_FOUNDATION_20261213",
     "tier": "standard",
-    "subject": "26db34ad7c4af3b39dca2f1b427c9858189c45e8",
-    "summary": "Automate Chapter 3 sample descriptions from project facts, preserve existing Word edits and verify sample photographs and customer copies",
+    "subject": "b0cc604bd7ee02e9cfb47da697963a75282eb89f",
+    "summary": "ConnLab UI 统一设计与性能优化第一阶段",
     "disposition": "completed",
-    "decision_ref": "2026-12-13 user confirmation 关闭任务 after Chapter 3 local delivery 26db34ad",
-    "closed_at": "2026-12-13T01:22:45.177651Z"
+    "decision_ref": "User accepted Phase 1 on 2026-12-13. Local closure only. Proceed with Report UI.",
+    "closed_at": "2026-12-13T02:06:30.342920Z"
   },
   "retained_history": [
     {
@@ -1308,117 +1308,45 @@
       "disposition": "completed",
       "decision_ref": "User explicitly requested closure of the sole remaining task after reviewing its pending status, customer report temperature table and curve preservation.",
       "closed_at": "2026-12-12T23:54:41.414439Z"
+    },
+    {
+      "task_id": "TASK_SAMPLE_DESCRIPTION_20261213",
+      "tier": "standard",
+      "subject": "26db34ad7c4af3b39dca2f1b427c9858189c45e8",
+      "summary": "Automate Chapter 3 sample descriptions from project facts, preserve existing Word edits and verify sample photographs and customer copies",
+      "disposition": "completed",
+      "decision_ref": "2026-12-13 user confirmation 关闭任务 after Chapter 3 local delivery 26db34ad",
+      "closed_at": "2026-12-13T01:22:45.177651Z"
     }
   ],
   "tasks": {
-    "TASK_UI_FOUNDATION_20261213": {
+    "TASK_UI_REPORT_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui-foundation-20261213\\connlab",
-      "branch": "codex/ui-foundation-20261213",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui-report-20261213\\connlab",
+      "branch": "codex/ui-report-20261213",
       "resources": [],
-      "integrated_head": "3357c6ba21cfa1a90f98076c205a7d47ab7c0498",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UI_FOUNDATION_20261213",
-        "summary": "ConnLab UI 统一设计与性能优化第一阶段",
+        "task_id": "TASK_UI_REPORT_20261213",
+        "summary": "ConnLab UI 第二阶段 Report 工作区设计与性能优化",
         "tier": "standard",
         "route": "sol_build_review_qa",
-        "scope": "Opt-in visual system and shared controls for Projects and Library only. Keep data, operations, confirmations and legacy routes intact. Update design guidance and validate isolated screenshots and performance.",
+        "scope": "Report UI only. Reuse pilot controls, preserve all operation conditions and external file mechanisms. Capture isolated before/after evidence and review performance.",
         "scope_paths": [
-          "DESIGN.json",
+          "frontend/src/features/report-workspace",
+          "frontend/src/pages/ProjectReportWorkspacePage.tsx",
+          "frontend/src/components/common/UiIcon.tsx",
           "DESIGN.md",
           "docs/FRONTEND_GUIDE.md",
-          "frontend/src/App.test.tsx",
-          "frontend/src/App.tsx",
-          "frontend/src/components/common",
-          "frontend/src/features/material-receipts",
-          "frontend/src/features/projects-registry/ProjectFolderRow.tsx",
-          "frontend/src/features/projects-registry/projectCatalog.test.ts",
-          "frontend/src/features/projects-registry/projectCatalog.ts",
-          "frontend/src/pages/ProjectListPage.test.tsx",
-          "frontend/src/pages/ProjectListPage.tsx",
-          "frontend/src/pages/ReferenceLibraryPage.test.tsx",
-          "frontend/src/pages/ReferenceLibraryPage.tsx",
-          "frontend/src/pages/reference-library.css",
-          "frontend/src/project-dashboard.css",
-          "frontend/src/styles.css"
+          "DESIGN.json"
         ],
         "risk_reasons": [],
-        "activation_head": "8e25197b951b0b75be9eecc28266634bc823e479",
-        "started_at": "2026-12-13T01:26:06.426356Z",
-        "updated_at": "2026-12-13T01:51:25.195918Z",
+        "activation_head": "74809f79e579e6322ae3649744d4dd09a01dd70b",
+        "started_at": "2026-12-13T02:06:30.812847Z",
+        "updated_at": "2026-12-13T02:06:30.812847Z",
         "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_FOUNDATION_20261213",
-          "subject": "b0cc604bd7ee02e9cfb47da697963a75282eb89f",
-          "summary": "Unified opt-in UiIcon controls, Projects and Library layout and feedback, streamlined empty catalog filtering and draft rendering, updated design and frontend guidance. Isolated visual and timing report delivered locally.",
-          "scope_ok": true,
-          "changed_paths": [
-            "DESIGN.json",
-            "DESIGN.md",
-            "docs/FRONTEND_GUIDE.md",
-            "frontend/src/App.test.tsx",
-            "frontend/src/App.tsx",
-            "frontend/src/components/common/Actions.test.tsx",
-            "frontend/src/components/common/Actions.tsx",
-            "frontend/src/components/common/UiIcon.tsx",
-            "frontend/src/components/common/actions.css",
-            "frontend/src/features/material-receipts/LibraryProjectTable.tsx",
-            "frontend/src/features/material-receipts/MaterialFileList.tsx",
-            "frontend/src/features/material-receipts/MaterialFiles.tsx",
-            "frontend/src/features/material-receipts/library-project-table.css",
-            "frontend/src/features/material-receipts/material-file-tree.css",
-            "frontend/src/features/projects-registry/ProjectFolderRow.tsx",
-            "frontend/src/features/projects-registry/projectCatalog.test.ts",
-            "frontend/src/features/projects-registry/projectCatalog.ts",
-            "frontend/src/pages/ProjectListPage.test.tsx",
-            "frontend/src/pages/ProjectListPage.tsx",
-            "frontend/src/pages/ReferenceLibraryPage.test.tsx",
-            "frontend/src/pages/ReferenceLibraryPage.tsx",
-            "frontend/src/pages/reference-library.css",
-            "frontend/src/project-dashboard.css",
-            "frontend/src/styles.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "command": "VITE_MATRIX_PROFILE=1 (process environment), scripts/run_tests.ps1 -Suite Frontend",
-              "summary": "156 suites, 1586 passed, TypeScript and Vite production build passed."
-            },
-            {
-              "status": "passed",
-              "summary": "Production UI with synthetic data, 5 widths, search, clear, return, Tools unchanged. 160 route samples, 40 paired 10000-row selector samples. No real backend, Office or drive I/O."
-            },
-            {
-              "status": "passed",
-              "summary": "git diff --cached --check, 11 local links, 23 CSS tokens, 3 sizes and 7 build asset matches."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Standard implementation and focused tests. Shared controls and two pilots, preserved file and confirmation handlers."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Separate same-agent review of actual diff, accessible labels, filter equivalence, navigation, CSS isolation and risk boundaries."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Same-agent QA. Full frontend gate plus browser checks and before/after comparison under isolated fixtures."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b0cc604bd7ee02e9cfb47da697963a75282eb89f",
-            "primary_before": "327793a1f944003c90199f2817afd0bfa94467f2",
-            "integrated_head": "3357c6ba21cfa1a90f98076c205a7d47ab7c0498",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
