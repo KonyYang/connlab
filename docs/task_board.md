@@ -1338,6 +1338,7 @@
           "DESIGN.md",
           "docs/FRONTEND_GUIDE.md",
           "frontend/src/App.tsx",
+          "frontend/src/components/common/Actions.tsx",
           "frontend/src/components/common/UiIcon.tsx",
           "frontend/src/features/report-workspace",
           "frontend/src/features/tools/LegacyPlanningBoundary.tsx",
@@ -1346,7 +1347,7 @@
         "risk_reasons": [],
         "activation_head": "74809f79e579e6322ae3649744d4dd09a01dd70b",
         "started_at": "2026-12-13T02:06:30.812847Z",
-        "updated_at": "2026-12-13T02:19:37.785274Z",
+        "updated_at": "2026-12-13T02:30:18.818598Z",
         "checkpoint": null,
         "report": null
       }
