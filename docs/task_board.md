@@ -1340,11 +1340,11 @@
   "tasks": {
     "TASK_SAMPLE_SHEET_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\sample-sheet-261213\\connlab",
       "branch": "codex/sample-sheet-261213",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "89687b089b87c611c42997b20fb5cb01dbe08f1b",
       "task": {
         "task_id": "TASK_SAMPLE_SHEET_20261213",
         "summary": "Streamline Chapter 3 sample sheet actions and inline receipt dates",
@@ -1359,9 +1359,72 @@
         "risk_reasons": [],
         "activation_head": "a5e8918d14e56c885f5e56577c2002f18baa3d7b",
         "started_at": "2026-12-13T05:21:24.030509Z",
-        "updated_at": "2026-12-13T05:21:24.030509Z",
+        "updated_at": "2026-12-13T05:46:22.015534Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_SAMPLE_SHEET_20261213",
+          "subject": "8d35972d2e2a43acd5fcc98eb03fcb50b302ec50",
+          "scope_ok": true,
+          "summary": "Chapter 3 sample sheet with inline receipt dates, contextual row and column editing, keyboard access and guarded undo. Word contract unchanged.",
+          "changed_paths": [
+            "docs/architecture/ConnLab_Live_Report.md",
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/SampleChapter.test.tsx",
+            "frontend/src/features/report-workspace/SampleChapterFields.tsx",
+            "frontend/src/features/report-workspace/SampleGrid.test.tsx",
+            "frontend/src/features/report-workspace/SampleGrid.tsx",
+            "frontend/src/features/report-workspace/SampleGridColumns.tsx",
+            "frontend/src/features/report-workspace/SampleGridHeaders.tsx",
+            "frontend/src/features/report-workspace/SampleGridMenu.tsx",
+            "frontend/src/features/report-workspace/SampleWording.tsx",
+            "frontend/src/features/report-workspace/sampleChapter.css",
+            "frontend/src/features/report-workspace/sampleGrid.css",
+            "frontend/src/features/report-workspace/sampleGridModel.ts",
+            "frontend/src/features/report-workspace/useSampleDifferences.tsx"
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "note": "Reused the sample sheet model, Word save and receipt handling. Added focused regression cases."
+            },
+            "reviewer": {
+              "status": "passed",
+              "note": "Focused same-agent review of the 15-file diff. Verified protection for hidden fields, sample links, width changes, editing and Word preview."
+            },
+            "qa": {
+              "status": "passed",
+              "note": "Final frontend gate and real Chrome on isolated 07-115A fixtures. Native Word and reopened data verified."
+            }
+          },
+          "validation": [
+            {
+              "check": "Frontend",
+              "status": "passed",
+              "summary": "1614 passed, 1 opt-in Matrix profile skipped. TypeScript and Vite passed."
+            },
+            {
+              "check": "Chrome",
+              "status": "passed",
+              "summary": "390 to 1448 px, 125 percent, 753x821 controls on one line, clipboard, drag, hidden fields, keyboard and undo."
+            },
+            {
+              "check": "Isolated Word round trip",
+              "status": "passed",
+              "summary": "Preview and save returned 200. Reopened 6 samples and 7 columns match all Word cells. First photo retains original parts on rows 1 and 3. Two receipt dates and 31 mm width verified."
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "8d35972d2e2a43acd5fcc98eb03fcb50b302ec50",
+            "primary_before": "a0778ff69774f07a09dd7e4f300bffbe758a915a",
+            "integrated_head": "89687b089b87c611c42997b20fb5cb01dbe08f1b",
+            "recovered": false
+          }
+        }
       }
     }
   }
