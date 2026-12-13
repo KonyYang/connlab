@@ -75,12 +75,13 @@ export function SampleChapterFields(props: Props) {
   const captions = new Set(group?.caption_ids);
   const placeholders = new Set(targets.filter(item => item.kind === 'placeholder').map(item => item.id));
   const notes = paragraphs.filter(b => b.text.trim() === fixedNote && !edits[b.id]);
+  const dates = receipts.map(block => block.editable && <SampleDates key={block.id}
+    text={edits[block.id]?.text ?? block.text} change={text => edit(block.id,{text})} />);
   return <div className="sample-chapter">
-    {receipts.map(block => block.editable && <SampleDates key={block.id}
-      text={edits[block.id]?.text ?? block.text} change={text => edit(block.id,{text})} />)}
+    {!grid && dates}
     {!grid && toolbar}
     {tables.map(block => block.sample_grid
-      ? <SampleGrid key={block.id} block={block} draft={edits[block.id]} change={change=>edit(block.id,change)}
+      ? <SampleGrid key={block.id} block={block} disabled={disabled} dates={block === grid ? dates : undefined} draft={edits[block.id]} change={change=>edit(block.id,change)}
         differences={block === grid ? differences : {}} toolbar={block === grid ? toolbar : undefined}/>
       : <SampleTable key={block.id} block={block} rows={edits[block.id]?.rows ?? block.rows}
         change={rows => edit(block.id,{rows})}/>)}

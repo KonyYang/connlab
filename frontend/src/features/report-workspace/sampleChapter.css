@@ -2,18 +2,14 @@
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; overflow-wrap: anywhere;
 }
 .sample-chapter { gap: var(--cl-inset, 12px); }
-.sample-chapter > .sample-dates {
-  flex-wrap: wrap; border-bottom: 1px solid var(--cl-line);
-  padding-bottom: var(--cl-inset);
-}
-.sample-dates h3 { padding-right: 12px; }
+.sample-date-label { font-size: var(--cl-data); font-weight: var(--cl-emphasis); white-space: nowrap; }
 .report-workspace-page .sample-day {
   display: inline-flex; align-items: center; gap: 2px;
   border: 1px solid var(--cl-control-border); border-radius: var(--cl-radius);
   background: var(--cl-paper); overflow: visible;
 }
-.report-workspace-page .sample-day input[type=date] {
-  width: 145px; min-height: 32px; border: none; color: var(--cl-ink);
+.report-workspace-page .sample-chapter .sample-day input[type=date] {
+  width: 125px; min-height: 30px; padding: 2px 4px 2px 8px; font-size: var(--cl-data); border: none; color: var(--cl-ink);
   font-variant-numeric: tabular-nums;
 }
 .sample-chapter .sample-fixed-note { margin-top: -6px; color: var(--cl-muted); font-size: var(--cl-data); }

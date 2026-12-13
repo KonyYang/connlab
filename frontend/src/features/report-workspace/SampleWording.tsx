@@ -9,7 +9,7 @@ export function SampleDates({text,change}:{text:string;change:(text:string)=>voi
   if (!parts) return null;
   const values = parts.dates.map(item => item.iso);
   return <ActionBar label="Receipt dates" className="sample-dates">
-    <h3>Date received</h3>
+    <span className="sample-date-label">Date received</span>
     {values.map((iso,i) => <div className="sample-day" key={i}>
       <input type="date" aria-label={values.length === 1 ? 'Date received' : 'Date received '+(i+1)}
         value={iso} min="1000-01-01" max="9999-12-31" onChange={event=>{
@@ -19,12 +19,12 @@ export function SampleDates({text,change}:{text:string;change:(text:string)=>voi
       {(iso || values.length>1) && <IconButton variant="quiet" icon="close" label={'Remove date '+(i+1)}
         onClick={()=>change(setDates(parts,values.filter((_,k)=>k!==i)))}/>}
     </div>)}
-    <ActionButton size="compact" icon="plus" variant="quiet" disabled={values.includes('')}
+    <ActionButton size="compact" icon="plus" variant="quiet" title="Add date" aria-label="Add date" disabled={values.includes('')}
       onClick={event=>{
         const bar = event.currentTarget.parentElement;
         change(setDates(parts,[...values,'']));
         requestAnimationFrame(()=>bar?.querySelectorAll('input')[values.length]?.focus());
-      }}>Add date</ActionButton>
+      }}><span>Add date</span></ActionButton>
   </ActionBar>;
 }
 

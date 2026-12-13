@@ -1909,3 +1909,25 @@ it('requests only sample changes when comparing Chapter 3 with Basic Information
     ...request, selected:['sample.1.1'],preview_sha256:'samples',
   }));
 });
+
+it('keeps Preview Word available when setting sample column width in a contextual menu', async () => {
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters:[{
+    id:'samples',number:3,title:'3. Sample description',blocks:[{
+      id:'parts',kind:'table',editable:true,rows:[['Description','Part #'],['Header','H1']],
+      layout:[],editable_cells:[[true,true],[true,true]],sample_grid:{row_ids:['r1'],columns:[
+        {id:'d',label:'Description',width:null,role:'description',hidden:false},
+        {id:'p',label:'Part #',width:null,role:'part',hidden:false},
+      ]},
+    }],
+  }]});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  const heading=await screen.findByRole('button',{name:'Edit Description column'});
+  const preview=screen.getByRole('button',{name:'Preview Word'});
+  expect(preview).toHaveProperty('disabled',false);
+  fireEvent.contextMenu(heading);
+  fireEvent.click(screen.getByRole('menuitem',{name:'Column width…'}));
+  fireEvent.change(screen.getByLabelText('Width (mm)'),{target:{value:'31'}});
+  fireEvent.click(screen.getByRole('button',{name:'Apply'}));
+  expect(preview).toHaveProperty('disabled',false);
+  expect(screen.getByRole('button',{name:'Save report'})).toHaveProperty('disabled',false);
+});

@@ -19,7 +19,7 @@ export function sampleGridProblem(edits:ChapterEdit[]) {
     if (!grid) continue;
     const labels=grid.columns.map(c=>c.label.trim().toLowerCase());
     if (labels.includes('') || new Set(labels).size!==labels.length)
-      return 'Open Columns and give every sample column a distinct, nonempty heading.';
+      return 'Double-click a sample heading to give each column a distinct, nonempty name.';
     const invalid=grid.columns.find(c=>c.width!==null && (!Number.isFinite(c.width) || c.width<5 || c.width>500));
     if (invalid) return 'Set the width of '+invalid.label+' to 5–500 mm or clear it for automatic sizing.';
   }
@@ -71,8 +71,19 @@ export function addColumn(sheet:Sheet, label:string, role:SampleColumn['role']='
   return {columns:[...sheet.columns,col], lines:sheet.lines.map(row => ({...row,cells:[...row.cells,'']}))};
 }
 
-export function addRow(sheet:Sheet):Sheet {
-  return {...sheet, lines:[...sheet.lines,{id:newId(), cells:sheet.columns.map(()=>'')}]};
+export function addRow(sheet:Sheet, at=sheet.lines.length, source?:number):Sheet {
+  // Duplicate hidden cells as well, but photo links belong to the source row only.
+  const cells=source===undefined ? sheet.columns.map(()=>'') : [...sheet.lines[source].cells];
+  const lines=sheet.lines.slice();
+  lines.splice(at,0,{id:newId(),cells});
+  return {...sheet,lines};
+}
+
+export function nextHeading(sheet:Sheet) {
+  const names=sampleLabels(sheet);
+  let n=sheet.columns.length+1;
+  while (names.includes('column '+n)) n++;
+  return 'Column '+n;
 }
 
 export function move<T>(items:T[], from:number, to:number | null) {
@@ -129,10 +140,7 @@ export function pasteRange(sheet:Sheet, at:Cell, data:string[][], canEdit:(r:num
     if (value.length>20000) throw new Error('A pasted cell exceeds 20,000 characters.');
   }));
   for (let k=0;k<extra;k++) {
-    const current = sampleLabels(sheet);
-    let n=sheet.columns.length+1;
-    while (current.includes('column '+n)) n++;
-    sheet=addColumn(sheet,'Column '+n);
+    sheet=addColumn(sheet,nextHeading(sheet));
   }
   while (sheet.lines.length<rowEnd) sheet=addRow(sheet);
   const cols=visibleColumns(sheet).map(c=>sheet.columns.indexOf(c));
