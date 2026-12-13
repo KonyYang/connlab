@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_SAMPLE_SHEET_20261213",
-    "tier": "standard",
-    "subject": "8d35972d2e2a43acd5fcc98eb03fcb50b302ec50",
-    "summary": "Streamline Chapter 3 sample sheet actions and inline receipt dates",
+    "task_id": "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY",
+    "tier": "high_risk",
+    "subject": "f2d7754e745cb761dc3ca61a8669e7ce59316006",
+    "summary": "Unify Matrix step semantics and safeguard report generation, evidence and verdicts (UI phase 3A)",
     "disposition": "completed",
-    "decision_ref": "User confirmed 关闭任务 for TASK_SAMPLE_SHEET_20261213 after local delivery in thread 01a268d3-5adb-79e3-a7fa-673517d57014",
-    "closed_at": "2026-12-13T06:25:20.311096Z"
+    "decision_ref": "用户确认关闭3A任务，按此前要求仅本地关闭，不推送。",
+    "closed_at": "2026-12-13T14:42:12.107337Z"
   },
   "retained_history": [
     {
@@ -1344,144 +1344,18 @@
       "disposition": "completed",
       "decision_ref": "User confirmed closure 2026-12-13: 关闭任务",
       "closed_at": "2026-12-13T05:04:58.733066Z"
+    },
+    {
+      "task_id": "TASK_SAMPLE_SHEET_20261213",
+      "tier": "standard",
+      "subject": "8d35972d2e2a43acd5fcc98eb03fcb50b302ec50",
+      "summary": "Streamline Chapter 3 sample sheet actions and inline receipt dates",
+      "disposition": "completed",
+      "decision_ref": "User confirmed 关闭任务 for TASK_SAMPLE_SHEET_20261213 after local delivery in thread 01a268d3-5adb-79e3-a7fa-673517d57014",
+      "closed_at": "2026-12-13T06:25:20.311096Z"
     }
   ],
-  "tasks": {
-    "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3a-261213\\connlab",
-      "branch": "codex/ui3a-261213",
-      "resources": [
-        "report-step-semantics",
-        "ui3a-isolated-qa"
-      ],
-      "integrated_head": "a0ddab66ddec7b86499460d2505a44ee90d300be",
-      "task": {
-        "task_id": "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY",
-        "summary": "Unify Matrix step semantics and safeguard report generation, evidence and verdicts (UI phase 3A)",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Preserve original requirements, absolute versus delta LLCR, force directions, empty initial results, detect incompatible sources and legacy outputs in isolated tests. No actual project writes or migration.",
-        "scope_paths": [
-          "backend/application",
-          "backend/api",
-          "backend/domain",
-          "backend/infrastructure/office",
-          "backend/infrastructure/storage",
-          "backend/modules/test_plan",
-          "frontend/src/features/matrix-editor",
-          "frontend/src/features/report-workspace",
-          "frontend/src/features/project-workbench",
-          "frontend/src/api",
-          "tests/unit",
-          "tests/integration",
-          "tests/fixtures",
-          "docs/PROJECT_CONTEXT.md",
-          "docs/operational/ui3a_step_semantics.md"
-        ],
-        "risk_reasons": [
-          "Cross-cutting test acceptance rules and generated Office report content"
-        ],
-        "activation_head": "448d39b8c93183872c55119e8b29c7fade43e9d9",
-        "started_at": "2026-12-13T06:26:29.925099Z",
-        "updated_at": "2026-12-13T12:20:16.040189Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY",
-          "stage": "revision",
-          "status": "running",
-          "summary": "3A acceptance feedback: verify and correct Word placeholder and bidirectional force suggestions, legacy LLCR sample stdev, and document phase 3 handoff. No closure or push.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY",
-          "subject": "f2d7754e745cb761dc3ca61a8669e7ce59316006",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/matrix_result_intent.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/conclusion_draft.py",
-            "backend/application/report_authoring/coverage.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/word_verdicts.py",
-            "backend/domain/force_observations.py",
-            "backend/domain/force_semantics.py",
-            "backend/domain/llcr_statistics.py",
-            "backend/infrastructure/office/llcr_result_workbook_gateway.py",
-            "backend/infrastructure/office/report_authoring/electrical_components.py",
-            "backend/infrastructure/office/report_authoring/force_document.py",
-            "backend/infrastructure/office/report_authoring/interim_scope.py",
-            "backend/infrastructure/office/test_report_document_gateway.py",
-            "docs/PROJECT_CONTEXT.md",
-            "docs/operational/ui3a_step_semantics.md",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "tests/integration/test_report_batch_llcr_api.py",
-            "tests/integration/test_report_chapter_edit.py",
-            "tests/unit/report_authoring/test_batch_llcr_document.py",
-            "tests/unit/report_authoring/test_historical_conclusion_safety.py",
-            "tests/unit/test_legacy_llcr_statistics.py",
-            "tests/unit/test_report_force_semantics.py",
-            "tests/unit/test_test_report_document_gateway.py"
-          ],
-          "summary": "3A revision: check incomplete and contradictory original Word observations, paired force evidence including reopen and restore, and v1/v2 LLCR sample statistics before use. Keep warnings separate from draft text. Document Phase 3 handoff.",
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Isolated original DOCX red/green tests: 35 of 48 initial checks failed before the fix including TBD, To be confirmed, and either missing force direction. Four later reopen and restore regressions failed before their fix. All covered in the final QA pass."
-            },
-            {
-              "status": "passed",
-              "evidence": "LLCR: 18 of 22 initial cases failed before correction. Both legacy versions published stale 0.099 in Appendix A on copies. Tests now verify refusal, retained input bytes and history, single sample, sample stdev, rounding and no-cache fallback."
-            },
-            {
-              "status": "passed",
-              "evidence": "Independent QA on f2d7754e: 429 passed in 25 affected pytest files, no skips, 1 Starlette deprecation warning. 38 WordChapterEditor tests and tsc -b plus Vite build passed. Isolated records and files. No desktop Office COM regression run."
-            },
-            {
-              "status": "passed",
-              "evidence": "Headless Chrome, actual WordChapterEditor with isolated preview response from temporary Word file: manual text intact before adoption, warnings outside paragraph, no automatic confirmation. Documentation links, commands and diff checks passed."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent revision plan traced original Word matching, applied force outcomes, legacy LLCR caches and affected entry points."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Reproduced all three findings, added regression coverage, shared limit and statistics checks, protected retained manual changes, documented handoff. Changes confined to reserved paths."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent review of 9348dcc6..f2d7754e after corrections: original DWV observations, paired readings, missing direction on reopen, retained differences and three-decimal LLCR boundary checked. No blocking findings."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent QA verified exact clean subject, 429 backend and 38 frontend checks, typecheck/build and documentation. Evidence in task checkout logs/rev3qa-f2d7754e-{python,vitest,build}.log."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent preflight verified clean worktree and master, reserved 26 paths, common base 9348dcc6, board-only primary changes, review and QA evidence. Local serial integration only."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "f2d7754e745cb761dc3ca61a8669e7ce59316006",
-            "primary_before": "b50cbcf975f6ce3ed8802f9fb025d54d0479695e",
-            "integrated_head": "a0ddab66ddec7b86499460d2505a44ee90d300be",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
