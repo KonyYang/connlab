@@ -318,8 +318,9 @@ Do not use a dated snapshot as a substitute for the code.
 
 ### Test steps and report evidence
 
-[Step semantics and report safety](operational/ui3a_step_semantics.md) covers quantity selection,
-legacy evidence and review. A later LLCR reading can still be absolute. Mis-mating is independent
+[Step semantics and report safety](operational/ui3a_step_semantics.md) covers the three workspaces,
+state ownership, Matrix revision handling, legacy evidence and the proposed 3B–3E sequence.
+A later LLCR reading can still be absolute. Mis-mating is independent
 of insertion and withdrawal force. New report result and verdict fields start empty.
 
 ### Report Workspace presentation

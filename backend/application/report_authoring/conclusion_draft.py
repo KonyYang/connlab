@@ -1,6 +1,7 @@
 """Draft scoped conclusions from applied measurements or the current project report."""
 from collections import defaultdict
 
+from backend.domain.force_semantics import force_directions, force_verdict
 from .delivery_scope import step_key
 
 
@@ -14,6 +15,16 @@ def _outcome(row):
     outcomes = {item['outcome'] for item in applied}
     if not outcomes <= {'pass', 'fail', 'not_applicable'}:
         return 'pending'
+    required = force_directions(row.get('test_item', ''))
+    if len(required) > 1:
+        if (row['status'] == 'not_applicable' and len(applied) == 1
+                and applied[0].get('component') == 'external_reference' and outcomes == {'not_applicable'}):
+            return 'not_applicable'
+        directions = {item.get('component'): item['outcome'] for item in applied}
+        if len(applied) != len(required) or directions.keys() != required:
+            return 'pending'
+        verdict = force_verdict(required, directions)
+        return 'not_applicable' if verdict == 'N/A' else verdict.lower()
     if 'fail' in outcomes:
         return 'fail'
     return 'pass' if 'pass' in outcomes else 'not_applicable'
@@ -25,7 +36,7 @@ def _lacks_result_record(row):
     ))
 
 
-def conclusion_draft(rows, scope, *, read_word_outcomes=None):
+def conclusion_draft(rows, scope, *, read_word_outcomes=None, warnings=None):
     selected = {step_key(step) for step in scope}
     included = [row for row in rows if step_key(row) in selected]
     if not selected or len(selected) != len(scope) or len(included) != len(scope) or {step_key(row) for row in included} != selected:
@@ -36,6 +47,13 @@ def conclusion_draft(rows, scope, *, read_word_outcomes=None):
     for row in included:
         key = step_key(row)
         outcome = word_outcomes.get(key, 'pending') if key in missing else _outcome(row)
+        if warnings is not None and outcome == 'pending' and key in missing and read_word_outcomes:
+            group = row['group_label']
+            label = group if group.lower().startswith('group ') else 'Group ' + group
+            check = ('both force readings, their limits and the verdict' if len(force_directions(row['test_item'])) > 1
+                     else 'the observation and verdict')
+            warnings.append(f"Review Chapter 6 in Word for {label} / Step {row['step_token']}. "
+                            f"Confirm {check} before using the conclusion.")
         groups[outcome][row['group_label']].append(row['step_token'])
     phrases = {'pass': 'met the requirements', 'fail': 'did not meet the requirements',
                'not_applicable': 'were assessed as not applicable', 'ongoing': 'are marked On-going',

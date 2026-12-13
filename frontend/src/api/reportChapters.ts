@@ -43,7 +43,7 @@ export function getReportChapters(projectId: string, outputId: string, revision:
 }
 
 export function previewConclusion(projectId: string, outputId: string, expected_revision: number, scope: ScopeStep[]) {
-  return requestJson<{text:string}>(path(projectId, outputId) + '/conclusion-preview', {
+  return requestJson<{text:string; warnings?:string[]}>(path(projectId, outputId) + '/conclusion-preview', {
     method: 'POST', body: JSON.stringify({expected_revision, scope}),
   });
 }

@@ -4,6 +4,7 @@ from hashlib import sha256
 from zipfile import ZipFile
 from lxml import etree
 from backend.domain.electrical_workbook_blocks import component_key, step_families
+from backend.domain.force_semantics import force_directions
 from backend.infrastructure.office.report_authoring.electrical_manual_word import existing_paragraph, split_dwv_note
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 
@@ -142,13 +143,16 @@ def inspect(protected, path, results):
                     unknown = [p for p in cell.findall('w:p', NS) if not markers(p)]
                     paragraph = unknown[0] if len(unknown) == 1 else None
                 actual = text(paragraph) if paragraph is not None else text(cell)
+                if key in {'mating', 'unmating'} and (directions := force_directions(actual)) and key not in directions:
+                    actual = ''
                 if key == 'dwv' and paragraph is not None:
                     actual = split_dwv_note(actual)[1]
             expected = summary(result)
             def table_values(table):
                 return [[text(cell) for cell in row.findall('w:tc', NS)] for row in table.findall('w:tr', NS)]
             appendix_tables = owned[0].xpath('./w:sdtContent/w:tbl', namespaces=NS) if len(owned) == 1 else []
-            if len(appendix_tables) != 1 or table_values(appendix_tables[0]) != table_values(measurement_table(result)):
+            if (actual or key not in {'mating', 'unmating'}) and (
+                    len(appendix_tables) != 1 or table_values(appendix_tables[0]) != table_values(measurement_table(result))):
                 actual += ' (source appendix differs)'
             data = result['data']
             entries.append({'result_id':rid, 'direction':key, 'expected':expected, 'actual':actual,

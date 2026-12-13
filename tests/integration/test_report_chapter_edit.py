@@ -617,6 +617,7 @@ def test_sample_information_import_preserves_unreviewed_project_changes(lab):
     ('original', 'No detriment', False), ('layout_reference', 'No detriment', False),
     ('original', 'No detriment', True), ('original', '≤_mΩ', False),
     ('original', 'SN_1 measured [0.20 mΩ]', True), ('original', '', False),
+    ('original', 'TBD', False), ('original', 'To be confirmed', False),
 ])
 def test_conclusion_preview_reads_only_the_current_projects_word_results(lab, role, observation, legacy):
     from tests.integration.test_report_authoring_api import BASE, docx_bytes, upload
@@ -654,9 +655,12 @@ def test_conclusion_preview_reads_only_the_current_projects_word_results(lab, ro
     assert preview.is_success, preview.text
     wording = preview.json()['text']
     if role == 'original':
-        if not observation or observation == '≤_mΩ' or (legacy and observation == 'No detriment'):
+        if observation in {'', '≤_mΩ', 'TBD', 'To be confirmed'} or (legacy and observation == 'No detriment'):
             assert 'met the requirements' not in wording
+            assert len(preview.json()['warnings']) == 1
+            assert f"Step {steps[0]['step_token']}." in preview.json()['warnings'][0]
         else:
+            assert not preview.json().get('warnings')
             assert f"met the requirements: Group {steps[0]['group_label']} / Step {steps[0]['step_token']}." in wording
         assert f"On-going: Group {steps[1]['group_label']} / Step {steps[1]['step_token']}." in wording
     else:

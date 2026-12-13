@@ -1,5 +1,6 @@
 """Existing confirmed LLCR datasets join the reviewed batch without being copied or recalculated."""
 from dataclasses import replace
+from decimal import Decimal
 from io import BytesIO
 
 from docx import Document
@@ -48,6 +49,35 @@ def test_current_llcr_is_visible_as_read_only_coverage_not_a_second_result_recor
     assert lab['client'].get(BASE).json()['results'] == []
     with lab['factory']() as session:
         assert ResultDatasetRepository(session).get_dataset(dataset.dataset_id) == dataset
+
+
+@pytest.mark.parametrize("profile", ["connlab-llcr-macro-v1", "connlab-llcr-macro-v2"])
+def test_stale_llcr_stdev_blocks_batch_and_single_update_without_rewriting_history(lab, profile):
+    initial, previous, _ = prepared_llcr_and_cr(lab)
+    entry = previous.payload.entries[0]
+    summary = replace(_dataset("legacy", 2).payload.summary_rows[0],
+                      group_label=entry.group_label, summary_stdev=Decimal("0.099"))
+    stale = replace(previous, dataset_id="legacy", revision=2, parser_profile_version=profile,
+                    payload=replace(previous.payload, summary_rows=(summary,)))
+    with lab["factory"]() as session:
+        ResultDatasetRepository(session).create_dataset(stale)
+        session.commit()
+
+    client = lab["client"]
+    coverage = client.get(BASE + "/coverage").json()
+    assert not coverage["llcr_dataset"]
+    assert "Stdev" in coverage["llcr_unavailable_reason"]
+    batch = preview(lab, initial, stale.dataset_id)
+    assert batch.status_code == 409 and "Stdev" in batch.text
+    single = client.post(BASE + "/working-copy/llcr", json={
+        "expected_revision": initial["revision"], "dataset_revision_id": stale.dataset_id,
+        "expected_sha256": initial["outputs"][-1]["artifact"]["sha256"],
+    })
+    assert single.status_code == 422 and "Stdev" in single.text
+    assert client.get(BASE).json()["outputs"] == initial["outputs"]
+    with lab["factory"]() as session:
+        assert ResultDatasetRepository(session).get_dataset(stale.dataset_id) == stale
+        assert ResultDatasetRepository(session).get_dataset(previous.dataset_id) == previous
 
 
 def prepared_llcr_and_cr(lab, *, outcome='pass', all_steps=False):

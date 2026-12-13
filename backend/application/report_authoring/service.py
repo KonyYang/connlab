@@ -624,8 +624,8 @@ class ReportAuthoringService:
         if result['kind'] in {'mechanical', 'mechanical_qualitative'}:
             if result['target'] not in context['steps']:
                 raise ReportAuthoringConflict('The mechanical result no longer matches this Matrix step.')
-            if issue := force_issue(result['target'], result, retained=True):
-                raise ReportAuthoringConflict(issue)
+        if issue := force_issue(result['target'], result, retained=True):
+            raise ReportAuthoringConflict(issue)
         source = self._source(state, result['source_id'])
         latest = next(item for item in reversed(state.sources) if self._source_family(item) == self._source_family(source))
         if latest.source_id != source.source_id:
@@ -655,7 +655,9 @@ class ReportAuthoringService:
 
     def _force_with_applied_peers(self, state, context, result):
         """Only a still-valid adopted peer may contribute to a new overall Word verdict."""
-        applied = set(self.active_result_ids(state))
+        from backend.application.report_authoring.force_adoption import current_differences
+        # Retaining a manual Word value does not reconfirm the old measurement's grade.
+        applied = set(self.active_result_ids(state)).difference(current_differences(state))
         outcomes = {}
         for peer in state.results:
             direction = force_direction(peer)
@@ -667,7 +669,7 @@ class ReportAuthoringService:
             except (ValueError, LookupError, OSError):
                 # The stale peer stays visible in coverage and cannot supply a verdict.
                 continue
-            outcomes[direction] = peer['outcome']
+            outcomes[direction] = peer['outcome'] if direction not in outcomes else 'pending'
         return {**result, 'profile': {**result.get('profile', {}), 'applied_force_outcomes': outcomes}}
 
     def photo_slots(self, project_id, output_id, expected_revision):

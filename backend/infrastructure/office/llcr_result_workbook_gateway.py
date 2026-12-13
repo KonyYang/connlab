@@ -8,7 +8,7 @@ from pathlib import Path
 import os
 import re
 import shutil
-from statistics import mean, stdev
+from statistics import mean
 from uuid import uuid4
 from zipfile import BadZipFile
 
@@ -19,6 +19,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from backend.application.confirmed_matrix_llcr_cr_record_projection import (
     LlcrCrRecordProjection,
 )
+from backend.domain.llcr_statistics import llcr_sample_stdev, statistic_matches
 from backend.domain.step_semantics import llcr_limit, llcr_quantity
 from backend.infrastructure.office.llcr_cr_record_workbook_layout import (
     has_llcr_reference,
@@ -578,9 +579,8 @@ def _extract_summary_rows(summary, entries: list[LlcrResultEntry], *, values_sum
     matched, diagnostics = _match_summary_rows(summary, entries)
     rows: list[LlcrSummaryRow] = []
     for source_row, group_label, stage_label, entry in matched:
-        values = [measurement.value for measurement in entry.measurements]
         statistics = (entry.summary_min, entry.summary_max, entry.summary_average,
-                      stdev(values) if len(values) > 1 else Decimal("0"))
+                      llcr_sample_stdev(entry))
         conflict = _summary_conflict(values_summary, source_row, statistics)
         if conflict:
             diagnostics.append(_diagnostic(
@@ -613,8 +613,7 @@ def _summary_conflict(values_summary, source_row, statistics):
         if cell.value in (None, ""):
             continue
         cached = _decimal(cell.value)
-        tolerance = max(Decimal("1e-12"), abs(expected) * Decimal("1e-12"))
-        if cached is None or abs(cached - expected) > tolerance:
+        if not statistic_matches(cached, expected):
             return cell.coordinate
     return None
 

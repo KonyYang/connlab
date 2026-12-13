@@ -67,7 +67,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const [notice, setNotice] = useState('');
   const [coverage, setCoverage] = useState<ReportCoverage | null>(null);
   const [purposeChoice, setPurposeChoice] = useState('');
-  const [suggestion, setSuggestion] = useState<{key:string; text:string}>();
+  const [suggestion, setSuggestion] = useState<{key:string; text:string; warnings?:string[]}>();
   const [coverageError, setCoverageError] = useState('');
   useEffect(() => {
     if (chapter.number !== 2) return;
@@ -120,7 +120,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     setBusy(true); setError(''); setSuggestion(undefined);
     try {
       const result = await previewConclusion(projectId, output.output_id, state.revision, scope);
-      if (active.current) setSuggestion({key:suggestionKey, text:result.text});
+      if (active.current) setSuggestion({...result, key:suggestionKey});
     } catch (cause) {
       if (active.current) setError(String(cause));
     } finally {
@@ -311,6 +311,9 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
           {target?.kind === 'paragraph' && target.editable && <>
             <button type="button" disabled={busy || !scope.length} onClick={() => void draftConclusion()}>Preview conclusion from selected steps</button>
             {suggestion?.key === suggestionKey && <div><blockquote>{suggestion.text}</blockquote>
+              {!!suggestion.warnings?.length && <ul role="alert">
+                {suggestion.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
+              </ul>}
               <button type="button" onClick={() => edit(target.id,{text:suggestion.text})}>Use in selected paragraph</button></div>}
           </>}
         </div>

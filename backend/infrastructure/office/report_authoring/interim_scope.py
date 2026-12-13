@@ -2,11 +2,15 @@
 from collections import defaultdict
 from zipfile import ZipFile
 import re
+from unicodedata import normalize
 
 from lxml import etree
 from backend.application.report_authoring.matrix_evidence import word_step
+from backend.domain.force_observations import observed_force_verdict
+from backend.domain.force_semantics import force_directions
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.chapters import W, _heading, _plain, _value
+from backend.infrastructure.office.report_authoring.electrical_manual_word import DWV_OBSERVATION
 from backend.infrastructure.office.report_authoring.results_document import _headers
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 
@@ -55,8 +59,27 @@ _WORD_STATUSES = {
 _UNRESOLVED_RESULT = re.compile(
     r'\b(?:pass(?:ed)?|fail(?:ed)?|pending|on[ -]?going|in progress|incomplete|'
     r'not (?:yet )?(?:completed?|tested|started|determined)|to be tested)\b')
+_PLACEHOLDER = re.compile(
+    r'\b(?:t[\s._‐–—-]*b[\s._‐–—-]*[cd]|to[\s_‐–—-]+be[\s_‐–—-]+'
+    r'(?:confirmed|determined|defined|decided|verified|tested|assigned)|'
+    r'awaiting (?:confirmation|results?)|not (?:yet )?(?:confirmed|available|performed|conducted|measured|recorded)|'
+    r'no (?:results?|data|observations? recorded)|unconfirmed|unknown)\b'
+    r'|待确认|待定|待测|未完成|未测试|未确认|[≤≥=<>]\s*_|_{2,}')
+_DEFECT = (r'(?:failures?|damage[ds]?|detriment|cracks?|cracked|(?:insulation )?breakdowns?|'
+           r'flash[- ]?overs?|arc[- ]?overs?|arcing|defects?|deformation|corrosion|'
+           r'scratches|scratched|fractures?|abnormalities|broken)')
+# A comma can introduce a separate adverse observation. Only consume it as a
+# list separator in the established DWV wording, followed by a clause boundary.
+_ABSENT_DEFECT = re.compile(
+    rf'\b(?:{DWV_OBSERVATION})(?=\s*[,;.]|$)'
+    r'|\b(?:no|without)\s+(?:any )?(?:(?:signs?|evidence) of )?(?:(?:visible|obvious|mechanical|physical)\s+)*'
+    + _DEFECT + r'(?:\s*(?:/|\band\b|\bor\b)\s*' + _DEFECT + r')*\b'
+    r'|\b' + _DEFECT + r' (?:was |were |is |are |did )?not (?:observed|detected|found|present|seen|occur)\b'
+    r'|(?:未见|未发现|未发生|没有|未|无)(?:击穿|闪络|损伤|裂纹|异常)', re.I)
 _ADVERSE_RESULT = re.compile(
-    r'\b(?:failures?|(?:did|does|do) not (?:meet|satisfy|comply)|(?:requirements?|criteria) (?:were |was )?not met)\b')
+    r'\b(?:' + _DEFECT + r'|n\.?g|(?:did|does|do) not (?:meet|satisfy|comply)|not (?:ok|met|acceptable|compliant)|'
+    r'out of (?:spec(?:ification)?|tolerance|range)|below minimum|above maximum|exceeds? (?:the )?limit)\b'
+    r'|不合格|不符合|未通过|超标|击穿|闪络|损伤|裂纹|异常')
 
 
 def _simple_cell_lines(cell):
@@ -65,40 +88,50 @@ def _simple_cell_lines(cell):
             or not all(_plain(p) for p in paragraphs)
             or cell.xpath('.//w:ins | .//w:del | .//w:vanish | .//w:strike | .//w:dstrike', namespaces=NS)):
         return None
-    return [value for p in paragraphs if (value := normalized(_value(p)))]
+    return [value for p in paragraphs for line in _value(p).splitlines() if (value := normalized(line))]
 
 
-def _word_outcome(result_cell, comment_cell):
-    result, comment = _simple_cell_lines(result_cell), _simple_cell_lines(comment_cell)
+def _word_outcome(result, comment):
     if result is None or comment is None or len(comment) > 1:
         return None
     # Old initial drafts could contain a literal Pass next to an empty field
     # or a threshold placeholder. Neither is an observed project result.
-    if any(re.search(r"(?:[≤≥=<>]\s*_|_{2,}|\[(?:to be confirmed|pending|tbd)\])", line)
-           or line == "_" for line in result):
-        return None
-    if not any(line.strip("-–—/ ") for line in result) and comment and comment[0].rstrip('.') in {'pass', 'passed'}:
+    if _PLACEHOLDER.search(normalize('NFKC', ' '.join(result))):
         return None
     statuses = set()
-    comment_status = _WORD_STATUSES.get(comment[0].rstrip('.')) if comment else None
+    observations = []
     for field, lines in (('result', result), ('comment', comment)):
         for line in lines:
-            value = line.rstrip('.').replace('‑', '-')
+            value = normalize('NFKC', line).rstrip('.。').replace('‐', '-')
             if re.fullmatch(r'[-–—/\s]*', value):
                 continue
-            if value in _WORD_STATUSES:
-                statuses.add(_WORD_STATUSES[value])
+            status = value.strip('[]() .!。:;')
+            if status == 'n.a':
+                status = 'n/a'
+            if status in _WORD_STATUSES:
+                statuses.add(_WORD_STATUSES[status])
             elif field == 'comment' or _UNRESOLVED_RESULT.search(value):
                 return None
-            elif comment_status != 'fail' and _ADVERSE_RESULT.search(re.sub(r'\b(?:no|without) failures?\b', '', value)):
-                return None
-    return next(iter(statuses)) if len(statuses) == 1 and 'pending' not in statuses else None
+            else:
+                observations.append(value)
+    if len(statuses) != 1 or 'pending' in statuses:
+        return None
+    outcome = statuses.pop()
+    observed = '; '.join(observations)
+    remaining, absent = _ABSENT_DEFECT.subn(' ', observed)
+    adverse = _ADVERSE_RESULT.search(remaining)
+    if outcome == 'pass' and (not any(c.isalnum() for c in observed) or adverse):
+        return None
+    if outcome == 'fail' and absent and not adverse:
+        return None
+    return outcome
 
 
-def _historical_table_rows(table, *, initial_draft):
+def _historical_table_rows(table):
     headers = _headers(table)
     step_cols = [i for i, h in enumerate(headers) if re.sub(r'[^a-z]', '', h) in {'step', 'stepno', 'no'}]
     item_cols = [i for i, h in enumerate(headers) if h in {'test item', 'test'}]
+    requirement_cols = [i for i, h in enumerate(headers) if h in {'requirement', 'requirements'}]
     if len(step_cols) != 1 or len(item_cols) > 1 or headers.count('result') != 1 or headers.count('comment') != 1:
         return
     for row in table.findall('w:tr', NS)[1:]:
@@ -118,16 +151,26 @@ def _historical_table_rows(table, *, initial_draft):
             item = ' '.join(item)
         else:
             item = ''
-        result = cells[headers.index('result')]
-        outcome = _word_outcome(result, cells[headers.index('comment')])
-        if initial_draft and outcome == 'pass':
-            # The old generator copied the requirement verbatim for many text
-            # tests. Suppress those defaults without discarding distinct manual evidence.
-            observed = normalized(text(result))
-            if observed == 'no detriment' or ('requirement' in headers and
-                    observed == normalized(text(cells[headers.index('requirement')]))):
-                outcome = None
-        yield token, item, outcome
+        limits = _simple_cell_lines(cells[requirement_cols[0]]) if requirement_cols else []
+        if len(requirement_cols) > 1:
+            limits = None
+        yield token, item, (_simple_cell_lines(cells[headers.index('result')]),
+                            _simple_cell_lines(cells[headers.index('comment')]), limits)
+
+
+def _matched_outcome(row, fields, initial_draft):
+    result, comment, limits = fields
+    outcome = _word_outcome(result, comment)
+    if initial_draft and outcome == 'pass':
+        # Old drafts copied the requirement as the observation, without any measurement.
+        observed = ' '.join(result)
+        if limits is None or observed == 'no detriment' or observed == ' '.join(limits):
+            return None
+    required = force_directions(row['test_item'])
+    if len(required) > 1 and outcome in {'pass', 'fail'}:
+        if observed_force_verdict(required, result, limits or []).lower() != outcome:
+            return None
+    return outcome
 
 
 def historical_step_outcomes(path, matrix_rows):
@@ -153,8 +196,8 @@ def historical_step_outcomes(path, matrix_rows):
         if chapter == 6:
             tables = [block] if block.tag == W+'tbl' else block.xpath('./w:sdtContent/w:tbl', namespaces=NS)
             for table in tables:
-                for token, item, outcome in _historical_table_rows(table, initial_draft=initial_draft):
-                    locations[word_step(group, token)].append((item, outcome))
+                for token, item, fields in _historical_table_rows(table):
+                    locations[word_step(group, token)].append((item, fields))
     if chapter_count != 1:
         return {}
 
@@ -171,13 +214,14 @@ def historical_step_outcomes(path, matrix_rows):
             label = next(iter(groups))
         if not label or len(groups.get(label, ())) != 1 or len(records) != 1:
             continue
-        item, outcome = records[0]
+        item, fields = records[0]
         candidates = by_location.get((label, token), ())
         if item:
             candidates = [row for row in candidates if normalized(row['test_item']) == item]
-        if outcome and len(candidates) == 1:
+        if fields and len(candidates) == 1:
             row = candidates[0]
-            outcomes[row['group_id'], row['row_id'], row['step_token']] = outcome
+            if outcome := _matched_outcome(row, fields, initial_draft):
+                outcomes[row['group_id'], row['row_id'], row['step_token']] = outcome
     return outcomes
 
 
