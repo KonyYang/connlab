@@ -191,8 +191,8 @@ def test_preview_maps_llcr_multistep_requirement_with_sorted_step_order() -> Non
     preview = service.build_preview(BuildConfirmedMatrixTestRecordPreviewCommand(project_id="P1"))
     steps = preview.groups[0].steps
     assert [step.raw_token for step in steps] == ["2", "5"]
-    assert steps[0].requirement == "≤ 0.25 mΩ"
-    assert steps[1].requirement == "ΔR ≤ 0.17 mΩ"
+    assert steps[0].requirement == "Initial ≤ 0.25 mΩ"
+    assert steps[1].requirement == "R≤ 0.17 mΩ"
 
 
 def test_preview_maps_llcr_initial_only_without_delta_for_followup_steps() -> None:
@@ -230,7 +230,7 @@ def test_preview_maps_llcr_initial_only_without_delta_for_followup_steps() -> No
 
     preview = service.build_preview(BuildConfirmedMatrixTestRecordPreviewCommand(project_id="P1"))
     steps = preview.groups[0].steps
-    assert steps[0].requirement == "≤ 25 mΩ"
+    assert steps[0].requirement == "Initial ≤ 25 mΩ"
     assert steps[1].requirement == "Initial ≤ 25 mΩ"
 
 

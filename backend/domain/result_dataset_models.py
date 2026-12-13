@@ -57,9 +57,9 @@ class LlcrResultEntry:
     """One Matrix Group/Step LLCR result ready for confirmation.
 
     The retained ``stage`` tag describes the import calculation: ``initial``
-    is the first corrected absolute measurement, ``delta`` a change from it.
-    Chronology belongs to ``stage_label``; a final-only Matrix stage can carry
-    the legacy ``initial`` calculation tag without being an initial test.
+    is the legacy tag for corrected absolute R at any stage, ``delta`` a
+    change from the matching initial reading. Chronology belongs to
+    ``stage_label`` and the Matrix step, including for follow-up absolute R.
     """
 
     result_id: str

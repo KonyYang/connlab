@@ -316,6 +316,12 @@ Do not use a dated snapshot as a substitute for the code.
   Once navigation succeeds, foreground the HWND of that Excel session. Browser downloads and
   Office background processing retain their existing behavior.
 
+### Test steps and report evidence
+
+[Step semantics and report safety](operational/ui3a_step_semantics.md) covers quantity selection,
+legacy evidence and review. A later LLCR reading can still be absolute. Mis-mating is independent
+of insertion and withdrawal force. New report result and verdict fields start empty.
+
 ### Report Workspace presentation
 
 - The registered project's official Word is the current internal report from creation onward.

@@ -83,7 +83,6 @@ class LlcrCrSpecializedRecordWorkbookGateway:
             category_outputs,
             parameter_labels=projection.summary_parameter_labels,
             record_type=projection.record_type,
-            delta_r_enabled=projection.delta_r_enabled,
         )
 
 

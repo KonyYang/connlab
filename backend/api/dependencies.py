@@ -1500,6 +1500,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
     from backend.application.test_report_template_resource import resolve_customer_report_template_path
     from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
     from backend.application.report_authoring.results import ReportResultReader
+    from backend.application.matrix_result_intent import llcr_intents
     from backend.infrastructure.office.report_authoring.linked_region import LinkedReportRegion
     from backend.application.tools_temperature_service import ToolsTemperatureService
     from backend.infrastructure.files.report_delivery_workspace import ReportDeliveryWorkspace
@@ -1519,6 +1520,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
         groups = {item.confirmed_group_id: item.group_label for item in matrix.groups} if matrix else {}
         rows = {item.confirmed_row_id: item.test_item for item in matrix.rows} if matrix else {}
         return {"dl_number": dl_number, "matrix_id": matrix.version.confirmed_matrix_id if matrix else "",
+            "llcr_intents": llcr_intents(matrix),
             "steps": [{"group_id": item.confirmed_group_id, "row_id": item.confirmed_row_id,
                 "group_label": groups[item.confirmed_group_id], "test_item": rows[item.confirmed_row_id],
                 "step_token": str(token.sequence) + (token.suffix_note or "")}

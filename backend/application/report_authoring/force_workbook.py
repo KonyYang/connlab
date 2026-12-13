@@ -7,6 +7,7 @@ import re
 from uuid import uuid4
 
 from backend.application.report_authoring.results import decimal
+from backend.domain.force_semantics import force_directions
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.temperature_data import column_letter
 
@@ -21,7 +22,9 @@ def _value(row, col):
 
 def _direction(label):
     label = re.sub(r'[^a-z]', '', label.casefold())
-    return {'mf': 'mating', 'matingforce': 'mating', 'umf': 'unmating', 'unmatingforce': 'unmating'}.get(label)
+    return {'mf': 'mating', 'matingforce': 'mating', 'insertionforce': 'mating',
+            'umf': 'unmating', 'unmatingforce': 'unmating', 'withdrawforce': 'unmating',
+            'withdrawalforce': 'unmating'}.get(label)
 
 
 def discover(table):
@@ -74,13 +77,9 @@ def discover(table):
 
 
 def choices(component, steps):
-    direction = component['direction']
-    def matches(step):
-        label = step['test_item'].casefold()
-        unmating = re.search(r'un[\s-]*mating|unplug|withdraw|拔出', label)
-        mating = re.search(r'\bmating\b|insert|插入', re.sub(r'un[\s-]*mating', '', label))
-        return bool(unmating if direction == 'unmating' else mating)
-    return [step for step in steps if (not component['group'] or step['group_label'].casefold() == component['group'].casefold()) and matches(step)]
+    return [step for step in steps
+            if (not component['group'] or step['group_label'].casefold() == component['group'].casefold())
+            and component['direction'] in force_directions(step['test_item'])]
 
 
 def decide(component, limit, precision, bounded):
@@ -138,7 +137,7 @@ class ForceWorkbook:
             if not item or item['missing']:
                 raise ValueError('Review missing, duplicated or invalid source measurements.')
             target = next((step for step in context['steps'] if all(step[k] == selection[k] for k in ('group_id','row_id','step_token'))), None)
-            if not target or (item['candidates'] and target not in item['candidates']):
+            if not target or target not in item['candidates']:
                 raise ValueError('Select the Group and Step from the confirmed Matrix.')
             key = (target['group_id'], target['row_id'], target['step_token'], item['direction'])
             if key in seen:

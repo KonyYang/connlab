@@ -95,7 +95,7 @@ def write_measurement_paragraph(cell, paragraph, displayed, *, dwv):
     return paragraph
 
 
-def render(root, result, cell, comment, displayed):
+def render(root, result, cell, comment, displayed, *, force_grade=None):
     from backend.infrastructure.office.report_authoring.results_document import node
     key = component_key(result)
     prefix = _prefix(key)
@@ -113,7 +113,7 @@ def render(root, result, cell, comment, displayed):
     complete = all(any(m.startswith(_prefix(k)) for m in ids) for k in required)
     grade = 'Pending' if not complete else 'Fail' if 'F' in grades else 'Pending' if 'U' in grades else 'Pass' if 'P' in grades else 'N/A'
     from backend.infrastructure.office.report_authoring.word_verdicts import write
-    write(comment, grade, result.get('profile', {}).get('word_verdict_decision'))
+    write(comment, force_grade or grade, result.get('profile', {}).get('word_verdict_decision'))
 
 
 def inspect(protected, path, results):

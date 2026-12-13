@@ -33,6 +33,7 @@ from lxml.etree import XMLSyntaxError, tostring
 
 from backend.application.confirmed_matrix_test_record_preview_service import (
     is_llcr_test_item,
+    llcr_description,
 )
 from backend.application.report_authoring.llcr_projection import dataset_sha256 as llcr_dataset_sha256
 from backend.application.report_authoring.purpose_wording import generated_purpose
@@ -751,26 +752,14 @@ def _fill_result_block(heading: Paragraph, table: Table, group) -> None:
             step_index,
             llcr_indexes,
         )
-        display_requirement = _display_requirement(
-            step.requirement,
-            step_index=step_index,
-            llcr_indexes=llcr_indexes,
-        )
-        result_requirement = _stage_result_requirement(
-            display_requirement,
-            step_index=step_index,
-            llcr_indexes=llcr_indexes,
-        )
-        if getattr(step, "requirement_is_override", False):
-            display_requirement = step.requirement
-            result_requirement = step.requirement
+        # The plan supplies no observation or engineering decision.
         values = (
             step.display_token,
             step.test_item,
-            display_requirement,
+            step.requirement,
             description,
-            _default_result(result_requirement),
-            "Pass",
+            "",
+            "",
         )
         for cell, value in zip(table.rows[row_index].cells, values, strict=True):
             _set_cell_text(cell, value)
@@ -881,8 +870,7 @@ def _llcr_report_result(entry) -> str:
     value = f"{entry.summary_max:.3f}"
     if entry.stage == "delta":
         return f"∆R ≤{value}mΩ"
-    # The legacy 'initial' tag identifies corrected absolute measurements in
-    # the first imported stage, which may be a final-only Matrix measurement.
+    # The legacy "initial" tag means corrected absolute resistance at any stage.
     label = re.sub(r"\s+LLCR$", "", entry.stage_label.strip(), flags=re.IGNORECASE)
     return f"{label} ≤{value}mΩ"
 
@@ -1508,17 +1496,6 @@ def _test_sequence_group_label(value: str) -> str:
     return re.sub(r"^Group\s+", "", value.strip(), flags=re.IGNORECASE)
 
 
-def _default_result(requirement: str) -> str:
-    normalized = _normalized(requirement)
-    if normalized.casefold() == "no detrimental condition":
-        return "No detriment"
-    return re.sub(
-        r"([≤≥])\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)",
-        r"\1_",
-        requirement.strip(),
-    )
-
-
 def _step_description(steps, step_index: int, llcr_indexes: tuple[int, ...]) -> str:
     step = steps[step_index]
     if getattr(step, "description", None) is not None:
@@ -1528,62 +1505,7 @@ def _step_description(steps, step_index: int, llcr_indexes: tuple[int, ...]) -> 
         if step.suffix_note:
             description = f"{description} ({step.suffix_note})"
         return description
-    if len(llcr_indexes) <= 1 or step_index == llcr_indexes[0]:
-        return "LLCR"
-    if step_index == llcr_indexes[-1]:
-        return "Final ΔR"
-    previous = next(
-        (
-            candidate
-            for candidate in reversed(steps[:step_index])
-            if not is_llcr_test_item(candidate.test_item)
-        ),
-        None,
-    )
-    return f"After {previous.test_item}" if previous is not None else "LLCR"
-
-
-def _stage_result_requirement(
-    requirement: str,
-    *,
-    step_index: int,
-    llcr_indexes: tuple[int, ...],
-) -> str:
-    if step_index not in llcr_indexes:
-        return requirement
-    clauses = [
-        clause.strip()
-        for clause in re.split(r"[;；\n]+", requirement)
-        if clause.strip()
-    ]
-    if not clauses:
-        return requirement
-    if step_index == llcr_indexes[0]:
-        return next(
-            (clause for clause in clauses if "initial" in clause.casefold()),
-            clauses[0],
-        )
-    return next(
-        (clause for clause in clauses if "ΔR" in clause or "∆R" in clause),
-        clauses[-1],
-    )
-
-
-def _display_requirement(
-    requirement: str,
-    *,
-    step_index: int,
-    llcr_indexes: tuple[int, ...],
-) -> str:
-    normalized = requirement.strip()
-    if (
-        llcr_indexes
-        and step_index == llcr_indexes[0]
-        and "initial" not in normalized.casefold()
-        and re.match(r"^[≤≥]", normalized)
-    ):
-        return f"Initial {normalized}"
-    return normalized
+    return llcr_description(steps, step_index, llcr_indexes.index(step_index), len(llcr_indexes))
 
 
 def _set_cell_text(cell: _Cell, text: str) -> None:

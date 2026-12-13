@@ -1332,7 +1332,7 @@ describe("MatrixEditorWorkspace editing behavior", () => {
     expect(screen.getByLabelText("Row 1 1")).toBeTruthy();
   });
 
-  it("splits LLCR multi-step requirement into initial and delta-r forms", async () => {
+  it("preserves explicit absolute R and stage labels in the step editor", async () => {
     apiMocks.fetchMatrixEditorSession.mockResolvedValueOnce({
       ...buildSessionSeed(),
       editor_draft: {
@@ -1346,7 +1346,7 @@ describe("MatrixEditorWorkspace editing behavior", () => {
             source_section: "6.1",
             method: "EIA-364-23D",
             condition: "20mV max, 100mA max",
-            requirement: "Initial <= 0.25 m惟; R<= 0.17 m惟",
+            requirement: "Initial <= 0.25 mΩ; R<= 0.17 mΩ",
             is_sample_row: false,
           },
           {
@@ -1357,7 +1357,7 @@ describe("MatrixEditorWorkspace editing behavior", () => {
             source_section: "6.1",
             method: "EIA-364-23D",
             condition: "20mV max, 100mA max",
-            requirement: "Initial <= 0.25 m惟; R<= 0.17 m惟",
+            requirement: "Initial <= 0.25 mΩ; R<= 0.17 mΩ",
             is_sample_row: false,
           },
         ],
@@ -1372,8 +1372,8 @@ describe("MatrixEditorWorkspace editing behavior", () => {
 
     const firstStepRequirement = await screen.findByLabelText("Step 1 requirement");
     const secondStepRequirement = await screen.findByLabelText("Step 2 requirement");
-    expect((firstStepRequirement as HTMLTextAreaElement).value).toBe("<= 0.25 m惟");
-    expect((secondStepRequirement as HTMLTextAreaElement).value).toBe("ΔR <= 0.17 m惟");
+    expect((firstStepRequirement as HTMLTextAreaElement).value).toBe("Initial <= 0.25 mΩ");
+    expect((secondStepRequirement as HTMLTextAreaElement).value).toBe("R<= 0.17 mΩ");
   });
 
   it("restores unchecked source groups after re-entering from Workbench", async () => {

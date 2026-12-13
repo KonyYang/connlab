@@ -66,8 +66,8 @@ def test_gateway_writes_macro_style_llcr_category_and_summary_formulas(tmp_path)
     assert sheet["J10"].value == '=IF(OR(D10="",$B$5=""),"",D10-$B$5)'
     assert sheet["K10"].value == '=IF(J10="","",J10)'
     assert sheet["K12"].value == '=IF(OR(J12="",J10=""),"",J12-J10)'
-    assert sheet["L10"].value == '=IF(COUNT(K10:K11)=0,"",MIN(K10:K11))'
-    assert sheet["O10"].value == '=IF(COUNT(K10:K11)<2,"",STDEV(K10:K11))'
+    assert sheet["L10"].value == '=IF(COUNT(J10:J11)=0,"",MIN(J10:J11))'
+    assert sheet["O10"].value == '=IF(COUNT(J10:J11)<2,"",STDEV(J10:J11))'
     assert sheet["D10"].number_format == "0.0"
     assert sheet["J10"].number_format == "0.0"
     assert sheet["P10"].number_format == "General"
@@ -100,7 +100,7 @@ def test_gateway_suppresses_excel_text_number_warnings_for_sn_identifiers(tmp_pa
     assert '<ignoredError sqref="C10:C13 I10:I13" numberStoredAsText="1"/>' in category_xml
 
 
-def test_llcr_summary_uses_delta_r_for_every_post_initial_stage_when_enabled(tmp_path) -> None:
+def test_llcr_summary_uses_delta_r_for_explicit_intermediate_and_final_changes(tmp_path) -> None:
     source = _projection()
     initial, final = source.sections[0].stages
     after_pre_durability = LlcrCrRecordStage(
@@ -109,7 +109,7 @@ def test_llcr_summary_uses_delta_r_for_every_post_initial_stage_when_enabled(tmp
         "row-2",
         "LLCR",
         "100 mA max",
-        "",
+        "ΔR ≤0.17mΩ",
         None,
     )
     section = replace(
@@ -186,7 +186,7 @@ def test_llcr_category_uses_maximum_group_sample_columns_and_disables_excess_cel
     assert sheet["L14"].value is None
     assert sheet["N14"].value is None
     assert sheet["E14"].fill.fgColor.rgb.endswith("E7E6E6")
-    assert sheet["O14"].value == '=IF(COUNT(M14:M15)=0,"",MIN(M14:M15))'
+    assert sheet["O14"].value == '=IF(COUNT(K14:K15)=0,"",MIN(K14:K15))'
     summary = workbook["Summary"]
     assert summary["A5"].value == "Group 2"
     assert summary["C5"].value == '=IF(\'SIG\'!O14="","",\'SIG\'!O14)'
@@ -258,11 +258,14 @@ def test_llcr_summary_supports_single_measurement_groups_with_one_point(tmp_path
 
 def test_llcr_without_delta_r_summarizes_corrected_measurements(tmp_path) -> None:
     source = _projection()
+    section = source.sections[0]
+    initial, final = section.stages
+    section = replace(section, stages=(initial, replace(final, requirement="After ≤ 0.35 mΩ")))
     output_path = tmp_path / "llcr-without-delta.xlsx"
 
     LlcrCrSpecializedRecordWorkbookGateway().write(
         output_path=output_path,
-        projection=replace(source, delta_r_enabled=False),
+        projection=replace(source, delta_r_enabled=False, sections=(section,)),
     )
 
     workbook = load_workbook(output_path, data_only=False)
@@ -275,6 +278,29 @@ def test_llcr_without_delta_r_summarizes_corrected_measurements(tmp_path) -> Non
     summary = workbook["Summary"]
     assert summary["B4"].value == "Final LLCR"
     assert summary["C3"].value == '=IF(\'SIG\'!K10="","",\'SIG\'!K10)'
+
+
+def test_unresolved_required_quantity_never_selects_a_fallback_statistics_column(tmp_path) -> None:
+    source = _projection()
+    section = source.sections[0]
+    initial, final = section.stages
+    for name, requirement, enabled in [
+        ("unspecified", "", True), ("mixed", "Power ≤1mΩ; Signal ≤5mΩ", True),
+        ("delta-disabled", "ΔR ≤0.17mΩ", False),
+    ]:
+        target = tmp_path / f"{name}.xlsx"
+        section = replace(section, stages=(initial, replace(final, requirement=requirement)))
+        LlcrCrSpecializedRecordWorkbookGateway().write(
+            output_path=target, projection=replace(source, delta_r_enabled=enabled, sections=(section,)),
+        )
+        workbook = load_workbook(target)
+        try:
+            assert workbook["SIG"]["J12"].value  # Raw recording and correction stay available.
+            assert workbook["Summary"]["C3"].value
+            assert not workbook["Summary"]["C4"].value
+            assert not workbook["SIG"]["L12" if enabled else "K12"].value
+        finally:
+            workbook.close()
 
 
 def test_gateway_writes_macro_style_cr_workbook_without_delta_r(tmp_path) -> None:
@@ -349,8 +375,8 @@ def _projection() -> LlcrCrRecordProjection:
         category_label="Signal",
         point_expression="1-2",
         stages=(
-            LlcrCrRecordStage("Initial", "1", "row-1", "LLCR", "100 mA max", "", None),
-            LlcrCrRecordStage("Final", "2", "row-2", "LLCR", "100 mA max", "", None),
+            LlcrCrRecordStage("Initial", "1", "row-1", "LLCR", "100 mA max", "Initial ≤0.25mΩ", None),
+            LlcrCrRecordStage("Final", "2", "row-2", "LLCR", "100 mA max", "ΔR ≤0.17mΩ", None),
         ),
         record_prefix="SIG",
     )

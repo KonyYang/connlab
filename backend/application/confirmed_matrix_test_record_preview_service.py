@@ -13,6 +13,7 @@ from backend.application.confirmed_matrix_step_quantity_projection import (
     build_step_quantity_projection_lookup,
     project_test_record_step_quantity,
 )
+from backend.domain.step_semantics import llcr_quantity, llcr_requirement
 from backend.domain import ConfirmedMatrixGroup, ConfirmedMatrixRow
 from backend.domain import ConfirmedMatrixSnapshot
 from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
@@ -101,37 +102,41 @@ class ConfirmedMatrixTestRecordPreviewService:
                 "Active confirmed matrix not found."
             )
 
-        groups_by_id = {group.confirmed_group_id: group for group in snapshot.groups}
-        rows_by_id = {row.confirmed_row_id: row for row in snapshot.rows}
-        cell_lookup = _build_cell_lookup(snapshot=snapshot, groups_by_id=groups_by_id, rows_by_id=rows_by_id)
-        quantity_lookup = build_step_quantity_projection_lookup(snapshot)
+        return project_confirmed_matrix(snapshot)
 
-        preview_groups: list[ConfirmedMatrixTestRecordPreviewGroup] = []
-        for group in snapshot.groups:
-            steps = _build_group_steps(
-                group=group,
-                snapshot=snapshot,
-                cell_lookup=cell_lookup,
-                quantity_lookup=quantity_lookup,
-            )
-            if not steps:
-                continue
-            preview_groups.append(
-                ConfirmedMatrixTestRecordPreviewGroup(
-                    group_key=group.group_key.strip(),
-                    group_label=group.group_label.strip(),
-                    sample_quantity_expression=_normalize_text(group.sample_quantity_expression),
-                    step_count=len(steps),
-                    steps=tuple(steps),
-                )
-            )
 
-        return ConfirmedMatrixTestRecordPreview(
-            project_id=snapshot.version.project_id,
-            confirmed_matrix_id=snapshot.version.confirmed_matrix_id,
-            preview_status="ready" if preview_groups else "empty",
-            groups=tuple(preview_groups),
+def project_confirmed_matrix(snapshot: ConfirmedMatrixSnapshot) -> ConfirmedMatrixTestRecordPreview:
+    groups_by_id = {group.confirmed_group_id: group for group in snapshot.groups}
+    rows_by_id = {row.confirmed_row_id: row for row in snapshot.rows}
+    cell_lookup = _build_cell_lookup(snapshot=snapshot, groups_by_id=groups_by_id, rows_by_id=rows_by_id)
+    quantity_lookup = build_step_quantity_projection_lookup(snapshot)
+
+    preview_groups: list[ConfirmedMatrixTestRecordPreviewGroup] = []
+    for group in snapshot.groups:
+        steps = _build_group_steps(
+            group=group,
+            snapshot=snapshot,
+            cell_lookup=cell_lookup,
+            quantity_lookup=quantity_lookup,
         )
+        if not steps:
+            continue
+        preview_groups.append(
+            ConfirmedMatrixTestRecordPreviewGroup(
+                group_key=group.group_key.strip(),
+                group_label=group.group_label.strip(),
+                sample_quantity_expression=_normalize_text(group.sample_quantity_expression),
+                step_count=len(steps),
+                steps=tuple(steps),
+            )
+        )
+
+    return ConfirmedMatrixTestRecordPreview(
+        project_id=snapshot.version.project_id,
+        confirmed_matrix_id=snapshot.version.confirmed_matrix_id,
+        preview_status="ready" if preview_groups else "empty",
+        groups=tuple(preview_groups),
+    )
 
 
 def _build_cell_lookup(
@@ -192,37 +197,50 @@ def _build_group_steps(
             )
     steps.sort(key=lambda step: (step.sequence, step.raw_token))
     step_sources.sort(key=lambda item: (item[0], item[1]))
-    _apply_llcr_step_requirement_mapping(steps)
-    return [apply_step_text(step, source[2]) for step, source in zip(steps, step_sources, strict=True)]
+    return project_step_text(steps, step_sources)
 
 
-def _apply_llcr_step_requirement_mapping(steps: list[ConfirmedMatrixTestRecordPreviewStep]) -> None:
+def project_step_text(steps, step_sources) -> list[ConfirmedMatrixTestRecordPreviewStep]:
+    steps = [apply_step_text(step, source[2]) for step, source in zip(steps, step_sources, strict=True)]
     llcr_indexes = [
         index
         for index, step in enumerate(steps)
         if is_llcr_test_item(step.test_item)
     ]
-    if not llcr_indexes:
-        return
-    split = _split_llcr_requirement(steps[llcr_indexes[0]].requirement)
-    if split is None:
-        return
-    initial_value, delta_value = split
-    if initial_value:
-        first_index = llcr_indexes[0]
-        first_step = steps[first_index]
-        steps[first_index] = replace(first_step, requirement=initial_value)
-    if delta_value:
-        for index in llcr_indexes[1:]:
-            step = steps[index]
-            steps[index] = replace(step, requirement=delta_value)
+    for stage_index, index in enumerate(llcr_indexes):
+        step = steps[index]
+        # Resolve this row's own instruction. Other LLCR rows may have different limits.
+        requirement = llcr_requirement(step.requirement, stage_index)
+        steps[index] = replace(
+            step,
+            requirement=step.requirement if step.requirement_is_override else (requirement or step.requirement),
+            description=(step.description if step.description is not None
+                         else llcr_description(steps, index, stage_index, len(llcr_indexes))),
+        )
+    return steps
+
+
+def llcr_description(steps, index: int, stage_index: int, count: int) -> str:
+    step = steps[index]
+    if stage_index == 0:
+        phase = re.match(r"^\s*(after|final)\b", step.requirement, re.I)
+        if phase:
+            return "Final LLCR" if phase[1].lower() == "final" else "After"
+    if count == 1:
+        return "LLCR"
+    if stage_index == 0:
+        return "Initial LLCR"
+    if stage_index == count - 1:
+        return "Final ΔR" if llcr_quantity(step.requirement, stage_index) == "delta" else "Final LLCR"
+    previous = steps[index - 1]
+    return f"After {previous.test_item}" if not is_llcr_test_item(previous.test_item) else "LLCR"
 
 
 def is_llcr_test_item(test_item: str) -> bool:
     normalized = re.sub(r"[^a-z0-9]+", " ", test_item.strip().lower()).strip()
     if not normalized:
         return False
-    if "llcr" in normalized:
+    if "llcr" in normalized.split():
         return True
     if normalized in {
         "contact resistance low level",
@@ -230,25 +248,6 @@ def is_llcr_test_item(test_item: str) -> bool:
     }:
         return True
     return "contact resistance" in normalized and "low level" in normalized
-
-
-def _split_llcr_requirement(requirement: str) -> tuple[str, str | None] | None:
-    normalized = " ".join(requirement.replace("\n", " ").split())
-    if not normalized:
-        return None
-    initial_match = re.search(r"initial\b[\s:,-]*(?P<value>(?:<=|≤)\s*[^;,]+)", normalized, re.IGNORECASE)
-    delta_match = re.search(r"(?:Δ\s*R|delta\s*r|r)\s*(?:<=|≤)\s*(?P<value>[^;,]+)", normalized, re.IGNORECASE)
-    if initial_match:
-        initial = initial_match.group("value").strip()
-    else:
-        initial = ""
-    if delta_match:
-        delta = f"ΔR ≤ {delta_match.group('value').strip()}"
-    else:
-        delta = None
-    if not initial:
-        return None
-    return (initial, delta)
 
 
 def _normalize_text(value: str | None) -> str:

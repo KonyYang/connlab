@@ -50,6 +50,12 @@ def existing_paragraph(result, cell, markers):
         return anchors[0]
     plain = [p for p in paragraphs if not markers(p) and not _protected(p)
              and p.find('.//w:bookmarkStart',NS) is None]
+    if key in {'mating', 'unmating'}:
+        # A legacy reading or mixed paragraph cannot be claimed by an appendix import.
+        from backend.infrastructure.office.report_authoring.force_word_fields import READING
+        if any(READING.search(text(p)) for p in paragraphs if not markers(p)):
+            raise ValueError('Review the existing Word force reading before importing a new result appendix.')
+        return next((p for p in plain if text(p).strip() in {'', '—', '–', '/', 'TBD'}), None)
     metric = result['data'].get('workbook_metric', 'dwv')
     group = key.partition(':')[2]
     # An unlabelled number is assignable only if this row does not combine

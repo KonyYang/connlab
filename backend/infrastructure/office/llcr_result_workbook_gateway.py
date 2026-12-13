@@ -19,6 +19,12 @@ from openpyxl.utils.exceptions import InvalidFileException
 from backend.application.confirmed_matrix_llcr_cr_record_projection import (
     LlcrCrRecordProjection,
 )
+from backend.domain.step_semantics import llcr_quantity, llcr_requirement
+from backend.infrastructure.office.llcr_cr_record_workbook_layout import (
+    has_llcr_reference,
+    is_delta_label,
+    record_stage_label,
+)
 from backend.domain.result_dataset_models import (
     LlcrImportDiagnostic,
     LlcrMeasurement,
@@ -29,7 +35,7 @@ from backend.domain.result_dataset_models import (
 )
 
 
-PARSER_PROFILE_VERSION = "connlab-llcr-macro-v2"
+PARSER_PROFILE_VERSION = "connlab-llcr-macro-v3"
 _REQUIREMENT = re.compile(
     r"(?P<comparator><=|≤|<)\s*(?P<limit>[+-]?\d+(?:\.\d+)?)\s*"
     r"(?P<unit>m(?:ohm|Ω|Ω)|(?:u|µ|μ)(?:ohm|Ω|Ω)|(?:ohm|Ω|Ω))",
@@ -89,7 +95,7 @@ class LlcrResultWorkbookGateway:
                 "The selected file is not a readable ConnLab LLCR .xlsx workbook.",
             )
         try:
-            diagnostics = _validate_workbook_contract(workbook)
+            diagnostics = _validate_workbook_contract(workbook, projection)
             if diagnostics:
                 return LlcrWorkbookInspection(
                     PARSER_PROFILE_VERSION,
@@ -122,7 +128,7 @@ class LlcrResultWorkbookGateway:
                 tuple(workbook.sheetnames),
                 tuple(entries) if not summary_diagnostics else (),
                 tuple(authority_diagnostics + summary_diagnostics),
-                tuple(summary_rows),
+                tuple(summary_rows) if not summary_diagnostics else (),
             )
         finally:
             if values_workbook is not None:
@@ -157,12 +163,22 @@ class LocalLlcrImportSourceStore:
             shutil.rmtree(folder)
 
 
-def _validate_workbook_contract(workbook) -> list[LlcrImportDiagnostic]:
+def _validate_workbook_contract(workbook, projection) -> list[LlcrImportDiagnostic]:
     if "Summary" not in workbook.sheetnames:
         return [_diagnostic("unsupported_workbook_structure", "LLCR Summary sheet is missing.")]
     summary = workbook["Summary"]
     if _text(summary["A1"].value) != "Test Step" or not _text(summary["C1"].value):
         return [_diagnostic("unsupported_workbook_structure", "LLCR Summary headers are not supported.")]
+    categories = {section.category_id or section.record_prefix or section.category_label or "Points"
+                  for section in projection.sections}
+    if len(categories) > 1 or any(_text(summary.cell(1, i).value) for i in range(7, summary.max_column + 1, 4)):
+        # The dedicated dataset has one statistics tuple per step. Never merge
+        # Power/Signal results, or silently treat only the first block as all pins.
+        return [_diagnostic(
+            "multiple_summary_categories",
+            "Summary contains independent measurement categories. Map each category "
+            "and its requirement separately with the electrical workbook import.",
+        )]
     return []
 
 
@@ -255,6 +271,12 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
         max_samples = max(section.sample_count for section in sections)
         corrected_start = (4 + max_samples - 1) + 6
         delta_start = corrected_start + max_samples if projection.delta_r_enabled else None
+        if not _matches_measurement_columns(sheet, corrected_start, max_samples, delta_start):
+            diagnostics.append(_diagnostic(
+                "measurement_columns_conflict",
+                f"Sheet {sheet_name} sample, corrected resistance or ΔR columns differ from the confirmed layout.",
+            ))
+            continue
         bulk = _bulk_average(sheet)
         if bulk is None:
             reading_diagnostics.append(
@@ -270,7 +292,7 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
             initial_values: dict[tuple[int, str], Decimal] = {}
             for stage_index, stage in enumerate(section.stages):
                 stage_start = current_row
-                expected_stage_label = _record_stage_label(stage.label, stage_index)
+                expected_stage_label = record_stage_label(stage, stage_index, "llcr")
                 if stage_index == 0 and _normalized_group(sheet.cell(group_start, 1).value) != _normalized_group(section.group_label):
                     diagnostics.append(
                         _diagnostic(
@@ -306,12 +328,27 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
                     )
                     break
                 measurements: list[LlcrMeasurement] = []
-                output_column_start = corrected_start if stage_index == 0 else delta_start
+                is_delta = llcr_quantity(stage.requirement, stage_index) == "delta"
+                if is_delta and not has_llcr_reference(section):
+                    diagnostics.append(_diagnostic(
+                        "initial_measurement_missing",
+                        "ΔR requires a matching initial reading. A follow-up stage cannot provide the baseline.",
+                        section.group_label, stage.source_step,
+                    ))
+                    break
+                if not is_delta and is_delta_label(expected_stage_label):
+                    diagnostics.append(_diagnostic(
+                        "summary_quantity_unresolved",
+                        "The stage description specifies ΔR but the confirmed requirement specifies absolute R.",
+                        section.group_label, stage.source_step,
+                    ))
+                    break
+                output_column_start = delta_start if is_delta else corrected_start
                 if output_column_start is None:
                     diagnostics.append(
                         _diagnostic(
                             "stage_not_supported",
-                            "A post-initial LLCR stage requires ΔR columns.",
+                            "The confirmed requirement specifies ΔR but this record has no ΔR columns.",
                             section.group_label,
                             stage.source_step,
                         )
@@ -337,14 +374,14 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
                         output_cell = sheet.cell(row, output_column_start + sample_index - 1)
                         measurement = _read_measurement(
                             raw_cell, output_cell, sample_index, point, bulk,
-                            initial_values, initial_stage=stage_index == 0,
+                            initial_values, initial_stage=stage_index == 0, is_delta=is_delta,
                         )
                         raw_status = "present"
                         if measurement.raw_value is None:
                             raw_status = "invalid" if _text(raw_cell.value) else "missing"
                         readings.append(LlcrStageReading(
                             section.group_label, stage.source_step,
-                            "initial" if stage_index == 0 else "delta",
+                            "delta" if is_delta else "initial",
                             expected_stage_label, measurement, raw_status,
                         ))
                         if isinstance(measurement, LlcrMeasurement):
@@ -373,13 +410,15 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
                     {
                         "section": section,
                         "stage": stage,
-                        "stage_index": stage_index,
+                        "stage_label": expected_stage_label,
+                        "is_delta": is_delta,
                         "requirement": requirement,
                         "measurements": [],
                         "ranges": [],
                     },
                 )
-                if accumulator["requirement"] != requirement:
+                if (accumulator["requirement"] != requirement or accumulator["is_delta"] != is_delta
+                        or accumulator["stage_label"] != expected_stage_label):
                     diagnostics.append(
                         _diagnostic(
                             "requirement_conflict",
@@ -409,7 +448,20 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
     return entries, readings, diagnostics
 
 
-def _read_measurement(raw_cell, output_cell, sample_index, point, bulk, initial_values, *, initial_stage):
+def _matches_measurement_columns(sheet, corrected_start, max_samples, delta_start):
+    for offset in range(max_samples):
+        heading = f"{offset + 1}#"
+        if any(_text(sheet.cell(9, start + offset).value) != heading for start in (4, corrected_start)):
+            return False
+        if delta_start is not None:
+            delta = _text(sheet.cell(9, delta_start + offset).value).replace("∆", "Δ")
+            if delta != f"{heading}ΔR":
+                return False
+    statistics = (delta_start or corrected_start) + max_samples
+    return _text(sheet.cell(9, statistics).value) == "Min"
+
+
+def _read_measurement(raw_cell, output_cell, sample_index, point, bulk, initial_values, *, initial_stage, is_delta):
     raw = _decimal(raw_cell.value)
     value = None
     if raw is not None and bulk is not None:
@@ -417,6 +469,7 @@ def _read_measurement(raw_cell, output_cell, sample_index, point, bulk, initial_
         key = (sample_index, point)
         if initial_stage:
             initial_values[key] = corrected
+        if not is_delta:
             value = corrected
         elif key in initial_values:
             value = corrected - initial_values[key]
@@ -431,7 +484,6 @@ def _read_measurement(raw_cell, output_cell, sample_index, point, bulk, initial_
 def _entry_from_accumulator(key, value) -> LlcrResultEntry:
     section = value["section"]
     stage = value["stage"]
-    stage_index = value["stage_index"]
     comparator, limit, display_requirement = value["requirement"]
     measurements = tuple(value["measurements"])
     values = [measurement.value for measurement in measurements]
@@ -446,8 +498,8 @@ def _entry_from_accumulator(key, value) -> LlcrResultEntry:
         confirmed_row_id=stage.confirmed_row_id,
         matrix_step_sequence=_step_sequence(token),
         matrix_step_token=token,
-        stage="initial" if stage_index == 0 else "delta",
-        stage_label=_record_stage_label(stage.label, stage_index),
+        stage="delta" if value["is_delta"] else "initial",
+        stage_label=value["stage_label"],
         requirement=display_requirement,
         requirement_comparator=comparator,
         requirement_limit=limit,
@@ -485,16 +537,25 @@ def _match_summary_rows(summary, entries):
             _summary_stage_key(stage_label),
         )
         candidates = available.get(key, [])
-        if not candidates:
+        if not stage_label or len(candidates) != 1:
             diagnostics.append(
                 _diagnostic(
                     "summary_mapping_conflict",
-                    f"Summary row {source_row} cannot be matched to an LLCR result.",
+                    f"Summary row {source_row} cannot be matched to a unique LLCR result.",
                     _normalized_group(current_group),
                 )
             )
             continue
-        matched.append((source_row, _normalized_group(current_group), stage_label, candidates.pop(0)))
+        entry = candidates.pop()
+        if is_delta_label(stage_label) != (entry.stage == "delta"):
+            diagnostics.append(_diagnostic(
+                "summary_quantity_unresolved",
+                f"Summary row {source_row} differs from the Matrix quantity. Check the source in a copy. "
+                "Absolute resistance and ΔR cannot substitute for each other.",
+                entry.group_label, entry.step_token if isinstance(entry, LlcrStageReading) else entry.matrix_step_token,
+            ))
+            continue
+        matched.append((source_row, _normalized_group(current_group), stage_label, entry))
     if any(available.values()):
         diagnostics.append(_diagnostic(
             "summary_mapping_conflict",
@@ -508,30 +569,17 @@ def _extract_summary_rows(summary, entries: list[LlcrResultEntry], *, values_sum
     rows: list[LlcrSummaryRow] = []
     for source_row, group_label, stage_label, entry in matched:
         values = [measurement.value for measurement in entry.measurements]
-        displayed_statistics = tuple(
-            _decimal(values_summary.cell(source_row, column).value)
-            for column in range(3, 7)
-        )
-        if any(value is None for value in displayed_statistics):
-            summary_is_delta = bool(re.search(r"[Δ∆]\s*R|delta\s*r", stage_label, re.IGNORECASE))
-            if summary_is_delta != (entry.stage == "delta"):
-                diagnostics.append(
-                    _diagnostic(
-                        "summary_quantity_unresolved",
-                        f"Summary row {source_row} has missing statistics and its quantity differs "
-                        "from the computed result. Recalculate and verify the Summary in a copy; "
-                        "absolute resistance and ΔR cannot substitute for each other.",
-                        group_label,
-                    )
-                )
-                continue
-            displayed_statistics = (
-                entry.summary_min,
-                entry.summary_max,
-                entry.summary_average,
-                stdev(values) if len(values) > 1 else Decimal("0"),
-            )
-        summary_min, summary_max, summary_average, summary_stdev = displayed_statistics
+        statistics = (entry.summary_min, entry.summary_max, entry.summary_average,
+                      stdev(values) if len(values) > 1 else Decimal("0"))
+        conflict = _summary_conflict(values_summary, source_row, statistics)
+        if conflict:
+            diagnostics.append(_diagnostic(
+                "summary_statistics_conflict",
+                f"Summary!{conflict} disagrees with the readings. Review and recalculate a workbook copy.",
+                entry.group_label, entry.matrix_step_token,
+            ))
+            continue
+        summary_min, summary_max, summary_average, summary_stdev = statistics
         rows.append(
             LlcrSummaryRow(
                 group_label=group_label,
@@ -545,6 +593,20 @@ def _extract_summary_rows(summary, entries: list[LlcrResultEntry], *, values_sum
             )
         )
     return rows, diagnostics
+
+
+def _summary_conflict(values_summary, source_row, statistics):
+    # An uncalculated formula may lack a cache. Validate every available
+    # statistic, allowing only spreadsheet floating-point noise.
+    for column, expected in enumerate(statistics, 3):
+        cell = values_summary.cell(source_row, column)
+        if cell.value in (None, ""):
+            continue
+        cached = _decimal(cell.value)
+        tolerance = max(Decimal("1e-12"), abs(expected) * Decimal("1e-12"))
+        if cached is None or abs(cached - expected) > tolerance:
+            return cell.coordinate
+    return None
 
 
 def _summary_stage_key(value: str) -> str:
@@ -569,23 +631,10 @@ def _parse_requirement(
     *,
     stage_index: int,
 ) -> tuple[str, Decimal, str] | None:
-    normalized = " ".join(_text(value).replace("；", ";").split())
-    initial_marker = re.search(r"\binitial\b", normalized, re.IGNORECASE)
-    delta_marker = re.search(r"(?:Δ|∆)\s*R|delta\s*r", normalized, re.IGNORECASE)
-    marker = initial_marker if stage_index == 0 else delta_marker
-    if marker is not None:
-        clause_end = normalized.find(";", marker.end())
-        match = _REQUIREMENT.search(
-            normalized,
-            marker.end(),
-            len(normalized) if clause_end < 0 else clause_end,
-        )
-    elif stage_index == 0 and delta_marker is not None:
+    display = llcr_requirement(value, stage_index)
+    if display is None:
         return None
-    elif stage_index > 0 and initial_marker is not None:
-        return None
-    else:
-        match = _REQUIREMENT.search(normalized)
+    match = _REQUIREMENT.search(display)
     if match is None:
         return None
     source_comparator = match.group("comparator")
@@ -596,17 +645,6 @@ def _parse_requirement(
         limit *= Decimal("0.001")
     elif not unit.startswith("m"):
         limit *= Decimal("1000")
-    expression = match.group(0).strip()
-    if stage_index == 0 and marker is not None:
-        display = f"Initial {expression}"
-    elif stage_index > 0 and marker is not None:
-        delta_value = re.sub(r"^(?:<=|≤|<)\s*", "", expression)
-        display_comparator = "≤" if comparator == "<=" else "<"
-        display = f"ΔR {display_comparator} {delta_value}"
-    elif stage_index == 0 and expression.startswith(("≤", "≥")):
-        display = f"Initial {expression}"
-    else:
-        display = expression
     return comparator, limit, display
 
 
@@ -635,15 +673,6 @@ def _section_points(section) -> tuple[str, ...]:
         if row.contact_id not in points:
             points.append(row.contact_id)
     return tuple(points)
-
-
-def _record_stage_label(label: str, stage_index: int) -> str:
-    value = label.strip()
-    if stage_index == 0 and value == "Initial":
-        return "Initial LLCR"
-    if value == "Final":
-        return "Final LLCR"
-    return value
 
 
 def _sheet_name(value: str, used: set[str]) -> str:

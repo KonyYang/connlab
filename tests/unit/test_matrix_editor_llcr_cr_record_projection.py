@@ -38,6 +38,37 @@ def test_current_matrix_editor_draft_sample_quantity_drives_llcr_rows() -> None:
     assert projection.sections[0].sample_count == 5
     assert len(projection.sections[0].rows) == 10
     assert [stage.source_step for stage in projection.sections[0].stages] == ["2", "6"]
+    assert [stage.requirement for stage in projection.sections[0].stages] == [
+        "Initial <= 0.25 mOhm", "delta R <= 0.17 mOhm",
+    ]
+
+
+def test_llcr_one_step_keeps_neutral_description_unless_a_stage_is_explicit() -> None:
+    for requirement, label in [("≤0.25mΩ", "LLCR"), ("Final ≤0.25mΩ", "Final"),
+                               ("After ≤ 0.35 mΩ", "After"), ("Initial ≤0.20mΩ", "Initial")]:
+        projection = build_matrix_editor_llcr_cr_record_projection(
+            project_id="draft-stage", record_type="llcr",
+            groups=(MatrixEditorLlcrCrRecordGroupInput("g", "1", "3"),),
+            rows=(MatrixEditorLlcrCrRecordRowInput("LLCR", requirement=requirement, group_values={"g": "5"}),),
+            point_profile=_point_profile(),
+        )
+        [stage] = projection.sections[0].stages
+        assert stage.label == label
+        assert stage.requirement == requirement
+
+
+def test_first_of_multiple_llcr_steps_keeps_explicit_follow_up_phase() -> None:
+    for phase in ("After", "Final"):
+        projection = build_matrix_editor_llcr_cr_record_projection(
+            project_id="project-1", record_type="llcr",
+            groups=(MatrixEditorLlcrCrRecordGroupInput("g", "1", "2"),),
+            rows=(
+                MatrixEditorLlcrCrRecordRowInput("LLCR", requirement=f"{phase} ≤ 0.35mΩ", group_values={"g": "2"}),
+                MatrixEditorLlcrCrRecordRowInput("LLCR", requirement="ΔR ≤ 0.10mΩ", group_values={"g": "4"}),
+            ),
+            point_profile=_point_profile(),
+        )
+        assert projection.sections[0].stages[0].label == phase
 
 
 def test_current_matrix_editor_draft_accepts_footnoted_sample_quantity() -> None:

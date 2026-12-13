@@ -301,9 +301,6 @@ def _fresh_result(anchors, group):
     table = deepcopy(anchors.result_table._tbl)
     gateway._fill_result_block(Paragraph(heading, anchors.result_heading._parent),
                                Table(table, anchors.result_table._parent), group)
-    for row in table.tr_lst[1:]:
-        for cell in row.tc_lst[-2:]:
-            gateway._set_paragraph_text(Paragraph(cell.p_lst[0], anchors.result_table), "")
     return heading, table
 
 

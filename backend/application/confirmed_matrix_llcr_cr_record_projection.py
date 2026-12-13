@@ -11,6 +11,7 @@ import re
 from backend.application.matrix_step_text_output import confirmed_step_text_lookup
 
 from backend.domain import ConfirmedMatrixSnapshot, ConfirmedMatrixStepQuantity
+from backend.domain.step_semantics import llcr_requirement
 from backend.application.contact_point_profile_expression import (
     ContactPointExpressionError,
     parse_point_expression,
@@ -572,6 +573,17 @@ def _point_profile_stages(
             quantity.confirmed_group_id, quantity.confirmed_row_id,
             quantity.step_sequence, (quantity.step_suffix_note or "").strip(),
         ))
+        requirement = str(getattr(row, "requirement", "") or "").strip()
+        if override is not None and override.requirement is not None:
+            requirement = override.requirement
+        elif record_type == "llcr":
+            requirement = llcr_requirement(requirement, index) or requirement
+        if record_type == "llcr" and index == 0:
+            phase = re.match(r"^(initial|final|after)\b", requirement.strip(), re.IGNORECASE)
+            if phase:
+                label = phase.group(1).title()
+            elif len(matching) == 1:
+                label = "LLCR"
         if override is not None and override.description is not None:
             label = override.description
         stages.append(
@@ -582,8 +594,7 @@ def _point_profile_stages(
                 confirmed_row_id=quantity.confirmed_row_id,
                 test_item=str(getattr(row, "test_item", "") or "").strip(),
                 condition=str(getattr(row, "condition", "") or "").strip(),
-                requirement=override.requirement if override is not None and override.requirement is not None
-                else str(getattr(row, "requirement", "") or "").strip(),
+                requirement=requirement,
                 test_current_ampere=(
                     _test_current_ampere(str(getattr(row, "condition", "") or ""))
                     if record_type == "cr"
@@ -612,7 +623,7 @@ def matrix_record_type(row, quantity: ConfirmedMatrixStepQuantity) -> str | None
     text_value = re.sub(
         r"[^A-Z0-9]+", " ", str(getattr(row, "test_item", "") or "").upper()
     ).strip()
-    if "LLCR" in text_value or (
+    if "LLCR" in text_value.split() or (
         "CONTACT RESISTANCE" in text_value and "LOW LEVEL" in text_value
     ):
         return "llcr"

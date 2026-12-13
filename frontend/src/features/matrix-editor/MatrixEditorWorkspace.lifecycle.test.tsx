@@ -78,7 +78,7 @@ describe("MatrixEditorWorkspace save, cancel, and confirm lifecycle", () => {
     expect(screen.getByLabelText("Step 2 description")).toHaveProperty("value", "Final LLCR");
     fireEvent.click(screen.getByLabelText("Include group 2").closest("th")!);
     expect(screen.getByLabelText("Step 1 description")).toHaveProperty("value", "Initial LLCR");
-    expect(screen.getByLabelText("Step 1 requirement")).toHaveProperty("value", "<= 0.25 mΩ");
+    expect(screen.getByLabelText("Step 1 requirement")).toHaveProperty("value", "Initial <= 0.25 mΩ");
     await waitFor(() => expect(apiMocks.saveMatrixEditorSessionDraft).toHaveBeenCalledTimes(1),
       { timeout: 1600 });
     expect(apiMocks.saveMatrixEditorSessionDraft.mock.calls[0][1].step_text_overrides).toEqual([{

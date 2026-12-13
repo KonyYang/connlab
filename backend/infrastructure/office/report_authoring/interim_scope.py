@@ -72,6 +72,13 @@ def _word_outcome(result_cell, comment_cell):
     result, comment = _simple_cell_lines(result_cell), _simple_cell_lines(comment_cell)
     if result is None or comment is None or len(comment) > 1:
         return None
+    # Old initial drafts could contain a literal Pass next to an empty field
+    # or a threshold placeholder. Neither is an observed project result.
+    if any(re.search(r"(?:[≤≥=<>]\s*_|_{2,}|\[(?:to be confirmed|pending|tbd)\])", line)
+           or line == "_" for line in result):
+        return None
+    if not any(line.strip("-–—/ ") for line in result) and comment and comment[0].rstrip('.') in {'pass', 'passed'}:
+        return None
     statuses = set()
     comment_status = _WORD_STATUSES.get(comment[0].rstrip('.')) if comment else None
     for field, lines in (('result', result), ('comment', comment)):
@@ -88,7 +95,7 @@ def _word_outcome(result_cell, comment_cell):
     return next(iter(statuses)) if len(statuses) == 1 and 'pending' not in statuses else None
 
 
-def _historical_table_rows(table):
+def _historical_table_rows(table, *, initial_draft):
     headers = _headers(table)
     step_cols = [i for i, h in enumerate(headers) if re.sub(r'[^a-z]', '', h) in {'step', 'stepno', 'no'}]
     item_cols = [i for i, h in enumerate(headers) if h in {'test item', 'test'}]
@@ -111,7 +118,16 @@ def _historical_table_rows(table):
             item = ' '.join(item)
         else:
             item = ''
-        yield token, item, _word_outcome(cells[headers.index('result')], cells[headers.index('comment')])
+        result = cells[headers.index('result')]
+        outcome = _word_outcome(result, cells[headers.index('comment')])
+        if initial_draft and outcome == 'pass':
+            # The old generator copied the requirement verbatim for many text
+            # tests. Suppress those defaults without discarding distinct manual evidence.
+            observed = normalized(text(result))
+            if observed == 'no detriment' or ('requirement' in headers and
+                    observed == normalized(text(cells[headers.index('requirement')]))):
+                outcome = None
+        yield token, item, outcome
 
 
 def historical_step_outcomes(path, matrix_rows):
@@ -119,7 +135,10 @@ def historical_step_outcomes(path, matrix_rows):
     chapter, group, chapter_count = None, '', 0
     named_groups = False
     locations = defaultdict(list)
-    for block in _document_body(path):
+    body = _document_body(path)
+    initial_draft = any(normalized(text(p)) == 'initial draft - not released'
+                        for p in body.iter(W+'p'))
+    for block in body:
         if block.tag == W+'p':
             title = text(block).strip()
             group_heading = _GROUP_HEADING.match(title)
@@ -134,7 +153,7 @@ def historical_step_outcomes(path, matrix_rows):
         if chapter == 6:
             tables = [block] if block.tag == W+'tbl' else block.xpath('./w:sdtContent/w:tbl', namespaces=NS)
             for table in tables:
-                for token, item, outcome in _historical_table_rows(table):
+                for token, item, outcome in _historical_table_rows(table, initial_draft=initial_draft):
                     locations[word_step(group, token)].append((item, outcome))
     if chapter_count != 1:
         return {}

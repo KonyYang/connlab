@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 from lxml import etree
 from backend.domain.report_result_semantics import electrical_write_issues
+from backend.domain.force_semantics import force_direction, force_directions, force_issue, force_row_verdict
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 from backend.infrastructure.office.report_authoring.region_parts import remove_replaced_region_parts, R
@@ -79,7 +80,11 @@ def _parts(root, result):
     from backend.infrastructure.office.report_authoring.electrical_result_layout import single_group_result_rows, compatible_result_row
     if not result_rows:
         result_rows.extend(single_group_result_rows(root, result, tables))
-    result_rows = [row for row in result_rows if compatible_result_row(result, row['test_item'])]
+    result_rows = [row for row in result_rows if compatible_result_row(result, row['test_item'])
+                   and not force_issue(row, result) and not force_issue(result['target'], result, retained=True)]
+    if force_direction(result):
+        required = force_directions(result['target']['test_item'])
+        result_rows = [row for row in result_rows if force_directions(row['test_item']) == required]
     return tables, result_rows, appendix_tables
 
 
@@ -181,7 +186,10 @@ class ReportResultsDocument:
                     if overlaps(first, second, lambda a,b: a is b or a in b.iterancestors() or b in a.iterancestors()):
                         raise ValueError('Batch result targets overlap; review the mappings before writing.')
             removed_ids = set()
+            selected = [item['result'] for item in prepared]
             for item in prepared:
+                if force_direction(item['result']):
+                    item['force_grade'] = force_row_verdict(item['result'], selected)
                 removed_ids.update(apply_prepared_result(root, item))
             pagination_groups = protect_table_starts(root,
                 target_tables=None if paginate_all_groups else {item['table'] for item in prepared})
@@ -257,13 +265,13 @@ def prepare_result_update(root, result, *, result_table, result_row, appendix_ta
     dwv = workbook_metric == 'dwv' or (result['kind'] == 'electrical' and not workbook_metric
         and any(row.get('measurement') == 'dwv' for row in result['data']['rows']))
     paragraph = None
-    if workbook_metric or dwv:
+    if workbook_metric or dwv or force_direction(result):
         from backend.infrastructure.office.report_authoring.electrical_manual_word import existing_paragraph
         cell = cells[headers.index('result')]
         paragraph = existing_paragraph(result, cell, markers)
         if dwv:
             displayed = preview_dwv_cell(cell, paragraph, measurement)
-    if workbook_metric:
+    if workbook_metric or force_direction(result):
         from backend.infrastructure.office.report_authoring.word_verdicts import validate
         validate(cells[headers.index('comment')])
     appendix_table, previous_title = existing_appendix(root, result, cells[headers.index('result')], tables, appendix_table)
@@ -299,7 +307,8 @@ def apply_prepared_result(root, prepared):
     from backend.domain.electrical_workbook_blocks import component_key
     if component_key(result):
         from backend.infrastructure.office.report_authoring.electrical_components import render
-        render(root, result, cells[headers.index('result')], cells[headers.index('comment')], summary(result))
+        render(root, result, cells[headers.index('result')], cells[headers.index('comment')], summary(result),
+               force_grade=prepared.get('force_grade'))
     else:
         cell = cells[headers.index('result')]
         if prepared['dwv']:

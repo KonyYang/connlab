@@ -74,6 +74,9 @@ def compare(state, output, path, information, scope, chapters):
                                f'Multiple Chapter {number} headings found. Resolve the duplicate sections in Word.'))
     template_hash = None
     if information:
+        if getattr(information, 'basis_review', ''):
+            items.append(_item('specification-basis', 1, information.basis_review,
+                               information.report.applicable_specification, blocking=False))
         template = information.template if structured else None
         try:
             if template:

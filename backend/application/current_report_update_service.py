@@ -379,6 +379,9 @@ class CurrentReportUpdateService:
             raise CurrentReportUpdateError(
                 "The LLCR result dataset is stale for the Active Confirmed Matrix."
             )
+        from backend.application.matrix_result_intent import llcr_dataset_issue
+        if issue := llcr_dataset_issue(matrix, dataset):
+            raise CurrentReportUpdateError(issue)
         return dataset
 
     def _resolve_current_report(

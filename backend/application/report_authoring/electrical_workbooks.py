@@ -177,6 +177,10 @@ def confirm(service, project_id, request, read_workbook):
             raise ValueError(f"{b['sheet_name']}!{b['anchor']}: explain the confirmed source-to-step assignment.")
         outcome = choice['outcome']
         data = b['data']
+        if b['kind'] == 'resistance_stages':
+            from backend.application.matrix_result_intent import resistance_issue
+            if issue := resistance_issue(context, target, data):
+                raise ValueError(issue)
         observed_cell = choice.get('breakdown_cell','')
         if observed_cell:
             observed = b['breakdown_sources'].get(observed_cell)

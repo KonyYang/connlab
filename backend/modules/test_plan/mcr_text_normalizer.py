@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+from backend.domain.force_semantics import is_mis_mating
+
 
 @dataclass(frozen=True, slots=True)
 class McrNormalizationResult:
@@ -203,6 +205,12 @@ def _normalize_requirement(requirement: str | None) -> str | None:
 
 
 def _normalize_resistance_requirement(source_text: str, current_requirement: str | None) -> str | None:
+    # A symbolic multi-stage instruction is already more precise than the
+    # prose extractor. A single regex match would discard later thresholds.
+    for candidate in (current_requirement, source_text):
+        if candidate and len(re.findall(r"(?:[≤<]=?)\s*\d", candidate)) > 1:
+            if candidate == current_requirement or re.match(r"^\s*initial\b", candidate, re.I):
+                return _collapse_ws(candidate)
     text = _standardize_units(" ".join(part for part in (source_text, current_requirement) if part))
     initial_match = re.search(
         r"(?:shall\s+not\s+exceed|must\s+not\s+exceed|<=|≤|max(?:imum)?\.?)\s*"
@@ -364,6 +372,8 @@ def _family(test_item: str | None, source_text: str) -> str:
     text = _collapse_ws((test_item or "").lower())
     source = _collapse_ws(source_text.lower())
     combined = f"{text} {source}".strip()
+    if is_mis_mating(text):
+        return "other"
     if _normalize_family_label(test_item) in EMPTY_ONLY_NO_DAMAGE_REQUIREMENT_FAMILIES:
         return "other"
     if _is_llcr_family(text=text, combined=combined):

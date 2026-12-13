@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+
+from backend.domain.step_semantics import llcr_quantity
 
 LLCR_CR_RECORD_LAYOUT_V1 = {
     "summary_sheet": "Record Summary",
@@ -240,13 +244,11 @@ def write_macro_style_contact_resistance_category_sheet(
         points = _section_points(section)
         group_start = current_row
         initial_corrected_rows: list[int] = []
+        has_reference = delta_start is not None and has_llcr_reference(section)
         for stage_index, stage in enumerate(section.stages):
             stage_start = current_row
             stage_end = stage_start + len(points) - 1
-            stage_label = _record_stage_label(
-                stage.label, stage_index, record_type,
-                explicit=getattr(stage, "description_is_override", False),
-            )
+            stage_label = record_stage_label(stage, stage_index, record_type)
             sheet.cell(stage_start, 2, stage_label)
             sheet.cell(stage_start, calculated_step, stage_label)
             _merge_vertical(sheet, stage_start, stage_end, 2)
@@ -281,7 +283,7 @@ def write_macro_style_contact_resistance_category_sheet(
                             f'{raw_address}-$B$5)'
                         )
                     sheet.cell(row, corrected_column, corrected_formula)
-                    if delta_start is not None:
+                    if has_reference:
                         delta_column = delta_start + sample_index - 1
                         if stage_index == 0:
                             formula = f'=IF({corrected_address}="","",{corrected_address})'
@@ -296,7 +298,16 @@ def write_macro_style_contact_resistance_category_sheet(
                             )
                         sheet.cell(row, delta_column, formula)
 
-            source_start = delta_start if delta_start is not None else corrected_start
+            # ΔR columns are optional workbook capacity, not the acceptance rule.
+            # Leave unsupported statistics blank so a raw record can still be filled.
+            quantity = llcr_quantity(stage.requirement, stage_index) if record_type == "llcr" else "absolute"
+            source_start = delta_start if quantity == "delta" else corrected_start
+            for column in range(environment_start, environment_start + 3):
+                _merge_vertical(sheet, stage_start, stage_end, column)
+            if (quantity is None or source_start is None or (quantity == "delta" and not has_reference)
+                    or (record_type == "llcr" and quantity == "absolute" and is_delta_label(stage_label))):
+                current_row = stage_end + 1
+                continue
             source_end = source_start + section.sample_count - 1
             source_range = (
                 f"{get_column_letter(source_start)}{stage_start}:"
@@ -311,8 +322,6 @@ def write_macro_style_contact_resistance_category_sheet(
             for offset, formula in enumerate(formulas):
                 column = stats_start + offset
                 sheet.cell(stage_start, column, formula)
-                _merge_vertical(sheet, stage_start, stage_end, column)
-            for column in range(environment_start, environment_start + 3):
                 _merge_vertical(sheet, stage_start, stage_end, column)
             stats_cells[(section.confirmed_group_id, stage_index)] = (
                 stage_start,
@@ -346,7 +355,6 @@ def write_macro_style_contact_resistance_summary(
     *,
     parameter_labels: tuple[str, ...],
     record_type: str,
-    delta_r_enabled: bool,
 ) -> None:
     """Write the VBA-style cross-category LLCR/CR statistics summary."""
     category_outputs = tuple(category_outputs)
@@ -354,7 +362,6 @@ def write_macro_style_contact_resistance_summary(
         return
     if record_type not in {"llcr", "cr"}:
         raise ValueError("Macro-style summary type must be llcr or cr.")
-    delta_r_enabled = record_type == "llcr" and delta_r_enabled
     canonical_sections = category_outputs[0][1]
     sheet.merge_cells(start_row=1, start_column=1, end_row=2, end_column=2)
     sheet.cell(1, 1, "Test Step")
@@ -376,14 +383,7 @@ def write_macro_style_contact_resistance_summary(
     for section in canonical_sections:
         group_start = row
         for stage_index, stage in enumerate(section.stages):
-            sheet.cell(row, 2, _summary_stage_label(
-                stage.label,
-                stage_index,
-                len(section.stages),
-                delta_r_enabled,
-                record_type,
-                explicit=getattr(stage, "description_is_override", False),
-            ))
+            sheet.cell(row, 2, _summary_stage_label(stage, stage_index, record_type))
             for category_index, (
                 sheet_name,
                 _sections,
@@ -621,10 +621,22 @@ def _first_test_current(sections) -> float | None:
     return None
 
 
-def _record_stage_label(label: str, stage_index: int, record_type: str, *, explicit: bool = False) -> str:
-    if explicit:
-        return label
-    value = label.strip()
+def has_llcr_reference(section) -> bool:
+    """An explicitly post-test reading cannot supply an initial value for ΔR."""
+    if not section.stages:
+        return False
+    first = section.stages[0]
+    return (
+        llcr_quantity(first.requirement, 0) == "absolute"
+        and not is_delta_label(first.label)
+        and not any(re.match(r"^\s*(?:after|final)\b", value, re.I) for value in (first.label, first.requirement))
+    )
+
+
+def record_stage_label(stage, stage_index: int, record_type: str) -> str:
+    if stage.description_is_override:
+        return stage.label.strip()
+    value = stage.label.strip()
     if stage_index == 0 and value == "Initial":
         return f"Initial {record_type.upper()}"
     if value == "Final":
@@ -632,20 +644,17 @@ def _record_stage_label(label: str, stage_index: int, record_type: str, *, expli
     return value
 
 
-def _summary_stage_label(
-    label: str,
-    stage_index: int,
-    stage_count: int,
-    delta_r_enabled: bool,
-    record_type: str,
-    *, explicit: bool = False,
-) -> str:
-    if explicit:
-        return label
-    record_label = _record_stage_label(label, stage_index, record_type)
-    if not delta_r_enabled or stage_index == 0:
+def is_delta_label(label: str) -> bool:
+    return bool(re.search(r"[Δ∆]\s*R\b|\bdelta\s*r\b", label, re.IGNORECASE))
+
+
+def _summary_stage_label(stage, stage_index: int, record_type: str) -> str:
+    record_label = record_stage_label(stage, stage_index, record_type)
+    if record_type != "llcr" or llcr_quantity(stage.requirement, stage_index) != "delta":
         return record_label
-    if stage_index == stage_count - 1 and label.strip() == "Final":
+    if is_delta_label(record_label):
+        return record_label
+    if stage.label.strip() == "Final":
         return "Final ∆R"
     return f"∆R {record_label}"
 
