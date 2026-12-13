@@ -1337,7 +1337,34 @@
       "closed_at": "2026-12-13T03:36:00.477264Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_SAMPLE_SHEET_20261213": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\sample-sheet-261213\\connlab",
+      "branch": "codex/sample-sheet-261213",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_SAMPLE_SHEET_20261213",
+        "summary": "Streamline Chapter 3 sample sheet actions and inline receipt dates",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Compact sample toolbar, contextual row and column actions and interaction tests. Preserve existing Word save and document protections.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace",
+          "frontend/src/components/common/UiIcon.tsx",
+          "docs/architecture/ConnLab_Live_Report.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "a5e8918d14e56c885f5e56577c2002f18baa3d7b",
+        "started_at": "2026-12-13T05:21:24.030509Z",
+        "updated_at": "2026-12-13T05:21:24.030509Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
