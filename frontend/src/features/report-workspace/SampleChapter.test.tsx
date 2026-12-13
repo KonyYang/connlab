@@ -4,6 +4,7 @@ import { requestBlobResponse, requestJson } from '../../api/client';
 import { getChapterPatterns, saveWordChapter } from '../../api/reportChapters';
 import type { ReportAuthoringState, SampleChapter } from '../../api/reportAuthoring';
 import { WordChapterEditor } from './WordChapterEditor';
+import { bindRuntime, clearRuntimeBinding } from '../../runtimeEnvironment';
 
 vi.mock('../../api/client', async importActual => ({
   ...await importActual<typeof import('../../api/client')>(), requestBlobResponse:vi.fn(), requestJson:vi.fn(),
@@ -51,7 +52,18 @@ beforeEach(() => {
   vi.mocked(getChapterPatterns).mockResolvedValue([]);
   vi.mocked(saveWordChapter).mockResolvedValue(state);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); clearRuntimeBinding(); vi.unstubAllGlobals(); });
+
+it('keeps the leave warning for local gallery files during preparation', () => {
+  bindRuntime({schema_version:1, environment:'development', instance_id:'pending-files', default_output_paths:{}});
+  const pending = {...state, sources:[], live:{...state.live, status:'preparing'}} as ReportAuthoringState;
+  render(<WordChapterEditor chapter={{...chapter,photo_plan:{groups:[]}}}
+    state={pending} projectId="sample-draft" disabled={false} onChanged={changed} onDirtyChange={dirty}/>);
+  choose('Local sample photos', front);
+  expect(screen.getByText(/Local photo files cannot be restored/)).toBeTruthy();
+  expect(dirty).toHaveBeenLastCalledWith(true,false);
+  fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));
+});
 
 it('edits the receipt in its sentence, named sample cells, notes and figure together through the text save', async () => {
   show();

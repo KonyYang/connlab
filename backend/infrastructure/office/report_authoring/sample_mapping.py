@@ -1,5 +1,6 @@
 """Reconcile a project's confirmed rows with the display scope of one Word table."""
 from collections import Counter
+from hashlib import sha256
 import re
 
 from docx.oxml.ns import qn
@@ -27,12 +28,21 @@ def sample_role(label):
     return ROLES[_FIELDS.index(key)] if key in _FIELDS else 'custom'
 
 
+def _header_signature(labels):
+    # COM appends a cell marker and may convert a line break to a space.
+    names = [re.sub(r'[\s\x07]+', '', name).casefold().replace('’', "'") for name in labels]
+    if len(names) != len(set(names)):
+        raise ValueError('Use distinct Word sample headings so material columns can be verified.')
+    return sha256('\0'.join(names).encode('utf-8')).hexdigest()[:32]
+
+
 def sample_roles(labels, title=''):
     roles = [sample_role(h) for h in labels]
     if not (title or '').startswith(ROLE_TITLE):
         return roles
-    stored = title[len(ROLE_TITLE):].split(',')
-    if (len(stored) != len(roles) or not set(stored) <= {*ROLES, 'custom'}
+    raw, _, signature = title[len(ROLE_TITLE):].partition('|')
+    stored = raw.split(',')
+    if (signature != _header_signature(labels) or len(stored) != len(roles) or not set(stored) <= {*ROLES, 'custom'}
             or any(new != 'custom' and old != new for new, old in zip(roles, stored))):
         raise ValueError('The Word sample headings no longer match their roles. Check the column names.')
     return stored
@@ -40,7 +50,7 @@ def sample_roles(labels, title=''):
 
 def sample_title(labels, roles):
     standard = 'custom' not in roles and roles == [sample_role(h) for h in labels]
-    return '' if standard else ROLE_TITLE + ','.join(roles)
+    return '' if standard else ROLE_TITLE + ','.join(roles) + '|' + _header_signature(labels)
 
 
 def table_title(node):

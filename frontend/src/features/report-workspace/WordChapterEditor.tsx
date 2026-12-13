@@ -54,6 +54,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const [edits, setEdits] = useState<Record<string, ChapterEdit>>(restored?.edits ?? {});
   const [photos, setPhotos] = useState<SamplePhotoDraft[]>(restored?.photos ?? []);
   const [photoPlan, setPhotoPlan] = useState<PhotoPlan|undefined>(restored?.photoPlan);
+  const hasLocalFiles = photos.some(item=>item.photo instanceof File)
+    || !!photoPlan?.groups.some(group=>group.photos.some(photo=>!!photo.file));
   const [review, setReview] = useState(restored?.review ?? false);
   const [scope, setScope] = useState<ScopeStep[]>(restored?.scope ?? chapter.review?.scope ?? []);
   const supportingSources = state.sources.filter(source => source.role !== 'layout_reference');
@@ -84,10 +86,10 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       if (dirty) snapshot.current=keepPending(projectId,{revision:state.revision,output:output.output_id,chapter:chapter.id,title:chapter.title,targetId,
         edits,methodCells,photos,photoPlan,missingPhotos,review,scope,sourceIds,note},snapshot.current);
       else discardPending();
-      dirtyCallback.current?.(dirty,dirty && !photos.some(item=>item.photo instanceof File));
+      dirtyCallback.current?.(dirty,dirty && !hasLocalFiles);
       setStorageError(false);
     } catch { dirtyCallback.current?.(dirty);setStorageError(true); }
-  },[preparing,output,projectId,state.revision,chapter.id,chapter.title,targetId,dirty,edits,methodCells,photos,photoPlan,missingPhotos,review,scope,sourceIds,note]);
+  },[preparing,output,projectId,state.revision,chapter.id,chapter.title,targetId,dirty,edits,methodCells,photos,photoPlan,missingPhotos,review,scope,sourceIds,note,hasLocalFiles]);
   useLayoutEffect(() => { active.current = true; return () => { active.current = false; dirtyCallback.current?.(false); }; }, []);
   const isHeader = chapter.number === 0;
   const header=isHeader?chapter.header:undefined;
@@ -220,7 +222,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   }
   return <section className="report-word-chapter" aria-label={chapter.title + ' content'}>
     {storageError && <p role="alert">This browser cannot retain edits. Keep changes before leaving.</p>}
-    {preparing && photos.some(item=>item.photo instanceof File) && <p>Keep changes before leaving. Local photo files cannot be restored by the browser.</p>}
+    {preparing && hasLocalFiles && <p>Keep changes before leaving. Local photo files cannot be restored by the browser.</p>}
     {!!missingPhotos.length && <p role="alert">Reselect these local photos and check their captions: {missingPhotos.join(', ')}.{' '}
       <button type="button" onClick={()=>{setMissingPhotos([]);setError('');}}>Continue with the current photo selection</button></p>}
     {pendingFields.length > 0 && <p role="status">Fields to complete · {pendingFields.join(', ')}</p>}

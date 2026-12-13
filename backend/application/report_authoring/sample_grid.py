@@ -62,6 +62,33 @@ def restore_grid(chapter, ancestors):
     block['sample_grid'] = state
 
 
+def carry_reviewed_cells(chapter, ancestors, changes, selected, evidence):
+    """Cell-only imports preserve row identity, even when correcting a Lot.
+
+    Project only proven substitutions on the exact Word rows. On reopen, the
+    signature must still match or restore_grid will check the identities again.
+    """
+    restore_grid(chapter, ancestors)
+    block = _table(chapter)
+    if not block or block['sample_grid'].get('warning'):
+        return
+    grid = block['sample_grid']
+    rows = deepcopy(block['rows'])
+    applied = False
+    for change in changes:
+        for field in change.get('fields') or [change]:
+            match = re.fullmatch(r'sample\.(\d+)\.(\d+)', field['id'])
+            if not match or not {field['id'], change['id']} & selected:
+                continue
+            i, j = map(int, match.groups())
+            if not 0 < i < len(rows) or j >= len(rows[i]) or rows[i][j] != field['current']:
+                return
+            rows[i][j] = field['proposed']
+            applied = True
+    if applied:
+        evidence['sample_grid'] = dict(state=grid, signature=_signature(rows), identity=_identity(rows, grid))
+
+
 def record_grid(chapter, edits, evidence):
     """Keep hidden cells off the Word package, including its customer projection."""
     block = _table(chapter)

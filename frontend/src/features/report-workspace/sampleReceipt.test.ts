@@ -28,6 +28,7 @@ it('expands a shared year only on explicit change and keeps uncertain dates manu
 it('only previews automatic figure references for known leads', () => {
   const standard = 'Details of the submitted samples are given in the table below';
   expect(previewLead(standard+'.',1,3)).toBe(standard+' and illustrated in Figures 1~3.');
+  expect(previewLead(standard+'. Keep this.',1,2)).toBe(standard+' and illustrated in Figures 1&2. Keep this.');
   expect(previewLead(standard+' and illustrated in Figures 1~3.',1,0)).toBe(standard+'.');
   expect(previewLead('Keep Figure 2 for the client.',1,4)).toBe('Keep Figure 2 for the client.');
 });

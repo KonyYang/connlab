@@ -74,6 +74,25 @@ def test_groups_number_and_fit_without_cropping_or_losing_later_references(tmp_p
     assert read_photo_slot(target, f'photo-{count + 1}')[0] == image('purple')
 
 
+def test_reference_update_keeps_external_specification_and_edited_suffix(tmp_path):
+    src, target = tmp_path/'a.docx', tmp_path/'b.docx'
+    _base(src)
+    doc = Document(src)
+    doc.add_paragraph('Figure 1 of EIA-364-xx. See Figure 1. IEC 60512, Figure 7.')
+    doc.save(src)
+    office = WordChapters()
+    chapter = office.inspect(src)[0]
+    edit = dict(id=chapter['blocks'][0]['id'], text=LEAD + '. Supplied by the customer.')
+    office.apply(src, target, chapter['id'], [edit], sample_photos={'groups': [_group(['red', 'blue'])]})
+    saved = Document(target)
+    assert saved.paragraphs[1].text == LEAD + ' and illustrated in Figures 1&2. Supplied by the customer.'
+    assert saved.paragraphs[-1].text == 'Figure 1 of EIA-364-xx. See Figure 3. IEC 60512, Figure 7.'
+    doc.add_paragraph('Refer to Figure 2a and 2b.')
+    doc.save(src)
+    with pytest.raises(ValueError, match='special figure'):
+        office.apply(src, tmp_path/'c.docx', chapter['id'], [], sample_photos={'groups': [_group(['red'])]})
+
+
 def test_existing_slots_are_reordered_replaced_removed_and_renumbered(tmp_path):
     src, first, second, final = (tmp_path/name for name in ['a.docx', 'b.docx', 'c.docx', 'd.docx'])
     _base(src)

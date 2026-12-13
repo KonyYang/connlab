@@ -48,7 +48,7 @@ export function SampleWording({blocks,edits,edit,plan,wording}:Props) {
       {blocks.map(block=>{
         const draft = edits[block.id];
         const raw = draft?.text ?? block.text;
-        const text = count !== undefined && !draft ? previewLead(raw,plan?.start ?? 1,count) : raw;
+        const text = count !== undefined ? previewLead(raw,plan?.start ?? 1,count,block.text) : raw;
         const isReceipt = receiptLine.test(block.text);
         const isCaption = /^\s*(?:fig(?:ure)?\.?|图)\s*\d/i.test(block.text);
         const label = isReceipt ? 'Receipt text' : isCaption ? 'Figure caption '+(++caption)
@@ -59,7 +59,7 @@ export function SampleWording({blocks,edits,edit,plan,wording}:Props) {
           && !/magnification|unacceptable|rejected|damaged|inspection|not acceptable/i.test(text);
         const editing = block.editable && (manual===block.id || (isReceipt && !parts));
         return <div key={block.id} className="sample-paragraph">
-          {editing ? <label>{label}<textarea rows={isCaption ? 1 : 3} value={text}
+          {editing ? <label>{label}<textarea rows={isCaption ? 1 : 3} value={raw}
             onChange={event=>change(event.target.value)} /></label> : <p className="sample-preserved">{text}</p>}
           {block.editable && <ActionBar label={label+' actions'}>
             {(!isReceipt || parts) && <ActionButton icon={editing?'file':'edit'} variant="quiet" size="compact"

@@ -71,6 +71,24 @@ def _paragraphs(nodes):
         yield from node.xpath('self::w:p | .//w:p', namespaces=NS)
 
 
+_STANDARD = r'(?:EIA|IEC|ISO|ASTM|DIN|SAE|JIS|MIL|IEEE|UL|GB/T|EN|ANSI|USCAR)[\s/-]*\d'
+_EXTERNAL_AFTER = re.compile(
+    r'\s+(?:of|from|in|per)\s+(?:the\s+)?(?:' + _STANDARD
+    + r'|(?:customer\s+)?(?:specification|standard|drawing)\b)', re.I)
+_EXTERNAL_BEFORE = re.compile(_STANDARD + r'[\w ./–-]*[,，:]\s*$', re.I)
+_COMPLEX = re.compile(r'^(?:[a-z]|\s*\([a-z0-9]\)|\s*(?:,|/|[~～–&-]|and|to)\s*\d+|\.\d+)', re.I)
+
+
+def _reference(match, numbering):
+    value = match.string
+    suffix = value[match.end():]
+    if _EXTERNAL_AFTER.match(suffix) or _EXTERNAL_BEFORE.search(value[:match.start()]):
+        return match[0]
+    if _COMPLEX.match(suffix):
+        raise ValueError(f'Check this special figure reference in Word: {value[:90]}')
+    return numbering.reference(match)
+
+
 def _mixed_reference(p, numbering):
     """A caption can share its paragraph with drawings or abandoned moves.
 
@@ -81,12 +99,11 @@ def _mixed_reference(p, numbering):
     value = ''.join(t.text or '' for t in tokens)
     replacements = []
     for match in _REFERENCE.finditer(value):
-        after = numbering.reference(match)
+        after = _reference(match, numbering)
         if after == match[0]:
             continue
         updated = _REFERENCE.fullmatch(after)
-        if (updated is None or p.xpath('.//w:fldChar|.//w:fldSimple|.//w:instrText|.//w:sdt', namespaces=NS)
-                or re.match(r'\s*(?:,|/|[~～–&-]|and)\s*\d+|\.\d+', value[match.end():], re.I)):
+        if updated is None or p.xpath('.//w:fldChar|.//w:fldSimple|.//w:instrText|.//w:sdt', namespaces=NS):
             raise ValueError(f'Check the protected figure reference in Word: {value[:90]}')
         for number in ('first', 'last'):
             if match[number] and updated[number] != match[number]:
@@ -108,7 +125,7 @@ def _mixed_reference(p, numbering):
             offset = end
 
 
-def _rewrite(p, numbering, *, sample=False):
+def _rewrite(p, numbering, *, sample=False, edited=False):
     # Reuse the chapter writer: only the changed characters get new Word runs.
     from .chapters import _plain, _replace, _value
     if not sample and not _REFERENCE.search(''.join(p.itertext())):
@@ -118,15 +135,20 @@ def _rewrite(p, numbering, *, sample=False):
         return
     value = _value(p)
     lead = _LEAD.search(value) if sample else None
+    if edited:
+        # A custom reference is authored against the new figures. Only expand
+        # the original standard sentence if the author kept it in this save.
+        if not lead:
+            return
+        if lead['first'] and (int(lead['first']) != numbering.start or
+                int(lead['last'] or lead['first']) != numbering.start + numbering.old - 1):
+            return
     if lead:
         changed = value[:lead.start()] + numbering.lead(lead) + value[lead.end():]
     else:
         if not _REFERENCE.search(value):
             return
-        if any(re.match(r'\s*(?:,|/|[~～–&-]|and)\s*\d+|\.\d+', value[m.end():], re.I)
-               for m in _REFERENCE.finditer(value)):
-            raise ValueError(f'Check this special figure reference in Word: {value[:90]}')
-        changed = _REFERENCE.sub(numbering.reference, value)
+        changed = _REFERENCE.sub(lambda match: _reference(match, numbering), value)
     if changed != value:
         if not _plain(p):
             raise ValueError(f'Check the protected figure reference in Word: {value[:90]}')
@@ -141,10 +163,10 @@ def renumber(original, groups, sections, edited):
         return
     nodes, following = sections
     for node in nodes:
-        if original.body_ids.get(node) in original.ids | edited:
+        if original.body_ids.get(node) in original.ids:
             continue
         if node.tag == '{' + NS['w'] + '}p':
-            _rewrite(node, numbering, sample=True)
+            _rewrite(node, numbering, sample=True, edited=original.body_ids.get(node) in edited)
     for p in _paragraphs(following):
         if p.xpath('ancestor::w:moveFrom|ancestor::w:del', namespaces=NS):
             continue

@@ -84,9 +84,11 @@ export function receiptProblem(changes:{text?:string}[]) {
   return '';
 }
 
-export function previewLead(text:string, start:number, count:number) {
-  const prior = /illustrated in Figures?\s+(\d+)(?:[&~](\d+))?\./i.exec(text);
-  if (prior && Number(prior[1]) === start && Number(prior[2] ?? prior[1]) === start+count-1) return text;
-  return text.replace(/^(\s*Details of the submitted samples are given in the table below)(?: and illustrated in Figures?\s+\d+(?:[&~]\d+)?)?\.(\s*)$/i,
-    (_,lead,space) => lead+(count ? ' and illustrated in '+figureLabel(start,count) : '')+'.'+space);
+export function previewLead(text:string, start:number, count:number, original=text) {
+  const pattern = /(Details of the submitted samples are given in the table below)(?: and illustrated in Figures?\s+(\d+)(?:\s*(?:[&~～–-]|and|to)\s*(\d+))?)?\./i;
+  return text.replace(pattern, (sentence,lead,first,last) => {
+    if (original !== text && first && original.match(pattern)?.[0] !== sentence) return sentence;
+    if (first && Number(first) === start && Number(last ?? first) === start+count-1) return sentence;
+    return lead+(count ? ' and illustrated in '+figureLabel(start,count) : '')+'.';
+  });
 }

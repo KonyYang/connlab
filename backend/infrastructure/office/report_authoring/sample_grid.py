@@ -51,7 +51,10 @@ def inspect_grid(node, block):
     if (not all(all(row) for row in flags)
             or any(c.tag not in {W+'tblPr', W+'tblGrid', W+'tr'} for c in node)
             or any(c.tag not in {W+'trPr', W+'tblPrEx', W+'tc'} for r in rows for c in r)
-            or next(node.iter(W+'bookmarkStart', W+'bookmarkEnd', W+'commentRangeStart', W+'hMerge'), None) is not None):
+            or next(node.iter(W+'bookmarkStart', W+'bookmarkEnd', W+'commentRangeStart', W+'hMerge',
+                              W+'ins', W+'del', W+'cellIns', W+'cellDel', W+'cellMerge'), None) is not None
+            or any(tag.startswith((W+'moveFrom', W+'moveTo')) or tag.endswith('Change')
+                   for tag in (element.tag for element in node.iter()) if isinstance(tag, str))):
         grid['locked'] = 'This table contains protected Word content. Edit plain cells here or change its structure in Word.'
     block.update(sample_grid=grid, rows=values, editable_cells=flags, editable=any(any(r) for r in flags))
 
@@ -71,7 +74,11 @@ def _cell_from(source):
             if change.tag.endswith('Change') or change.tag in {W+'numPr', W+'ins', W+'del'}:
                 change.getparent().remove(change)
         parent.append(clone)
-    _ensure(cell, 'p')
+    paragraph = _ensure(cell, 'p')
+    # A new text token must sit in the styled run, not in a bare sibling.
+    run = paragraph.find(W+'r')
+    if run is not None:
+        _ensure(run, 't')
     return cell
 
 

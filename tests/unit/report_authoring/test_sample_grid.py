@@ -98,6 +98,55 @@ def test_reordered_aliases_still_compare_and_redact_customer_materials(tmp_path)
     assert table.cell(1, 4).text == 'High Temperature Resin'
 
 
+def test_external_reorder_cannot_silently_turn_a_private_material_into_a_custom_column(tmp_path):
+    from backend.infrastructure.office.customer_content_review import inspect_document
+    from backend.infrastructure.office.customer_report_document_gateway import _audit_customer_sample_materials
+    src, chapter, block = fixture(tmp_path)
+    grid = deepcopy(block['sample_grid'])
+    grid['columns'][3]['label'] = 'Alloy'
+    grid['columns'].append(dict(id='notes', role='custom', label='Notes', width=None))
+    rows = [row+[''] for row in block['rows']]
+    rows[0][3], rows[0][-1] = 'Alloy', 'Notes'
+    out = tmp_path/'aliased.docx'
+    WordChapters().apply(src, out, chapter, [dict(id=block['id'], rows=rows, sample_grid=grid)])
+    assert len(inspect_document(out, select_samples=True)['samples']) == 2
+    doc = Document(out)
+    for row in doc.tables[0].rows:
+        cells = row._tr.tc_lst
+        a, b = cells[3], cells[-1]
+        a.addnext(b)
+        row._tr.append(a)
+    moved = tmp_path/'rearranged.docx'
+    doc.save(moved)
+    with pytest.raises(ValueError, match='headings'):
+        inspect_document(moved, select_samples=True)
+    with pytest.raises(ValueError, match='headings'):
+        _audit_customer_sample_materials(doc)
+
+
+def test_structural_edits_cannot_drop_deleted_word_runs(tmp_path):
+    from docx.oxml import OxmlElement
+    src, chapter, _ = fixture(tmp_path)
+    doc = Document(src)
+    removed = OxmlElement('w:del')
+    run = OxmlElement('w:r')
+    old = OxmlElement('w:delText')
+    old.text = 'Old Lot'
+    run.append(old)
+    removed.append(run)
+    doc.tables[0].cell(1, 2).paragraphs[0]._p.append(removed)
+    doc.save(src)
+    block = WordChapters().inspect(src)[0]['blocks'][0]
+    assert block['sample_grid']['locked']
+    assert block['editable_cells'][2][1]
+    state = deepcopy(block['sample_grid'])
+    state['columns'][2].update(hidden=True, values=['LOT-A','LOT-B'])
+    rows = [row[:2]+row[3:] for row in block['rows']]
+    with pytest.raises(ValueError, match='protected'):
+        WordChapters().apply(src, tmp_path/'edit.docx', chapter, [
+            dict(id=block['id'], rows=rows, sample_grid=state)])
+
+
 def test_hidden_values_restore_only_to_bound_rows_and_stay_out_of_word(tmp_path):
     from backend.application.report_authoring.sample_grid import restore_grid, record_grid, sample_rows, sample_ids
     src, chapter, block = fixture(tmp_path)
@@ -138,6 +187,34 @@ def test_shape_or_role_change_cannot_bypass_structural_checks(tmp_path):
     with pytest.raises(ValueError, match='structure'):
         WordChapters().apply(src, tmp_path/'bad2.docx', chapter,
                              [dict(id=merged['id'],rows=block['rows'],sample_grid=grid)])
+
+
+def test_reviewed_lot_change_preserves_hidden_values_without_guessing_external_edits(tmp_path):
+    from backend.application.report_authoring.sample_grid import carry_reviewed_cells, restore_grid, record_grid
+    src, chapter, block = fixture(tmp_path)
+    state = deepcopy(block['sample_grid'])
+    rows = deepcopy(block['rows'])
+    hidden = [row.pop(5) for row in rows]
+    state['columns'][5].update(hidden=True, values=hidden[1:])
+    edits = [dict(id=block['id'], rows=rows, sample_grid=state)]
+    prior = {}
+    record_grid({'blocks':[block]}, edits, prior)
+    path = tmp_path/'hidden.docx'
+    office = WordChapters()
+    office.apply(src, path, chapter, edits)
+    current = office.inspect(path)[0]
+    decision = dict(id='sample.1.2', current='LOT-A', proposed='LOT-QA')
+    evidence = {}
+    carry_reviewed_cells(current, [{'evidence':prior}], [decision], {'sample.1.2'}, evidence)
+    rows[1][2] = 'LOT-QA'
+    target = tmp_path/'reviewed.docx'
+    office.apply(path, target, current['id'], [dict(id=current['blocks'][0]['id'], rows=rows)])
+    reopened = office.inspect(target)[0]
+    restore_grid(reopened, [{'evidence':evidence}])
+    assert reopened['blocks'][0]['sample_grid']['columns'][5]['values'] == ['LCP','LCP']
+    external = office.inspect(target)[0]
+    restore_grid(external, [{'evidence':prior}])
+    assert external['blocks'][0]['sample_grid']['warning']
 
 
 def test_grid_only_edits_can_restore_hidden_column_after_reopen(tmp_path):
