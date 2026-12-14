@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,75 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T23:22:57.729605Z",
+        "updated_at": "2026-12-14T23:25:49.744686Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "Remove the routine Purpose draft export link and retain recovery access when editing is blocked",
+          "summary": "Remove unsaved report draft TXT export from chapter editing and conflict recovery",
           "requires_user": false
         },
-        "report": {
-          "version": 1,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx"
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "1d1b363bf83edcbaa0f9e4659d6a79bf0b792e1c",
-            "primary_before": "8bc2a9c05d5fa49cee5eea077b0f106acb34c782",
-            "integrated_head": "6351b2c02130d2be96ebce40e28415935a1751be",
-            "recovered": false
-          },
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Two report workspace files committed. Regression, tests, and build verified."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent focused review passed on the final changes."
-            },
-            "planner": {
-              "status": "passed",
-              "summary": "Scoped removal to the routine Purpose export action and preserved recovery."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent Edge QA passed against the final build in an isolated project."
-            }
-          },
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "subject": "1d1b363bf83edcbaa0f9e4659d6a79bf0b792e1c",
-          "schema": "connlab.sol-task-report",
-          "summary": "Hide the routine Purpose draft export link while preserving recovery access for blocked or unretained drafts.",
-          "validation": [
-            {
-              "summary": "177 targeted frontend tests passed, including recovery export during a Word conflict. The regression was reproduced before the change.",
-              "status": "passed",
-              "evidence": "Purpose-Delivery-13/frontend-tests.log, Purpose-Delivery-13/before.log"
-            },
-            {
-              "summary": "Vite production build ProjectReportWorkspacePage-CUS1Ww2O.js.",
-              "status": "passed",
-              "evidence": "Purpose-Delivery-13/build.log"
-            },
-            {
-              "summary": "Independent isolated Edge QA verified ordinary template and manual drafts omit Export, reload retains drafts, and Undo and Discard keep their recovery behavior. Zero Word writes or page errors.",
-              "status": "passed",
-              "evidence": "Purpose-Delivery-13/purpose-export-trace.json"
-            }
-          ],
-          "scope_ok": true
-        }
+        "report": null
       }
     }
   }
