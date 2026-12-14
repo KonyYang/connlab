@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1366,7 +1366,7 @@
         "report-word-outputs",
         "report-wording-templates"
       ],
-      "integrated_head": "83f0dd1f7b344a94b69ecd5d2d0d3efd4e202c7c",
+      "integrated_head": "07738bac923d017fa09450649072bc92680be3b8",
       "task": {
         "task_id": "TASK_REPORT_WORDING_20261213",
         "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
@@ -1401,7 +1401,7 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-13T23:36:05.383641Z",
+        "updated_at": "2026-12-14T00:49:03.511337Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1411,7 +1411,100 @@
           "summary": "User requested same-task real-project acceptance and corrections. Edge reproduced stale conclusion evidence on Undo and a 409 preview after setting a template preference.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_WORDING_20261213",
+          "subject": "497a2d611bb5c81fd9a69d4fd442dd1b6468a9a1",
+          "summary": "Purpose accepts editable drafts even with a disputed test basis. Formal review checks Word variables, sources and evidence. Revised wording, undo, failure and scope handling rechecked against the approved UI and isolated reports.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/project_registry_access_guard.py",
+            "backend/api/report_information_dependencies.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/conclusion_draft.py",
+            "backend/application/report_authoring/consistency.py",
+            "backend/application/report_authoring/delivery.py",
+            "backend/application/report_authoring/plan_review.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/wording.py",
+            "backend/application/report_authoring/wording_scope.py",
+            "backend/application/report_authoring/wording_workflow.py",
+            "docs/operational/report_chapter_wording.md",
+            "frontend/src/api/reportAuthoringDelivery.test.ts",
+            "frontend/src/api/reportAuthoringDelivery.ts",
+            "frontend/src/api/reportWording.ts",
+            "frontend/src/features/report-workspace/ConclusionEvidence.tsx",
+            "frontend/src/features/report-workspace/ConsistencyReview.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
+            "frontend/src/features/report-workspace/SaveWording.tsx",
+            "frontend/src/features/report-workspace/UseWording.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
+            "frontend/src/features/report-workspace/WordingChapter.tsx",
+            "frontend/src/features/report-workspace/WordingPreview.tsx",
+            "frontend/src/features/report-workspace/WordingText.tsx",
+            "frontend/src/features/report-workspace/wordingChapter.css",
+            "tests/integration/test_purpose_conflict.py",
+            "tests/integration/test_qualification_wording.py",
+            "tests/integration/test_report_delivery_api.py",
+            "tests/integration/test_report_wording_library.py",
+            "tests/unit/report_authoring/test_wording.py",
+            "tests/unit/report_authoring/test_wording_failure_review.py",
+            "tests/unit/report_authoring/test_wording_scenarios.py",
+            "tests/unit/test_scoped_report_delivery.py",
+            "tests/unit/test_step_report_safety.py"
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Independent planner mapped 12 UI scenarios, six isolated business replays and draft vs formal basis controls to the existing task."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented on the registered revision branch. Reproduced failures first, checked real Edge and Word, 16 case outputs / 189 PDF pages, two conflicting draft copies and no changes to the source corpus."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent review rechecked scope, evidence, Word and UI, followed by 7 edition cases and 4 citation cases. Final fixture-only delta at 497a2d61 uses actual customer inspection without relaxing assertions."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent final QA by latest affected file: Python 778 passed and 2 optional local data skips, including 12 scoped tests after fixture repair. Vitest 359 and tsc/Vite passed. Office 2 passed with COM shutdown diagnostics and no leftover Word process."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Independent Integrator verified clean master 3d1b1693, clean 497a2d61, board-only primary since 6bc0428e, exact 36 paths in scope. Checked QA file reconciliation including 12 scoped tests, 16 case outputs and two conflict drafts. Local merge by V2 writer."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "497a2d611bb5c81fd9a69d4fd442dd1b6468a9a1",
+            "primary_before": "3d1b1693f1e2572e562b9fdbcbef3e0015351070",
+            "integrated_head": "07738bac923d017fa09450649072bc92680be3b8",
+            "recovered": false
+          },
+          "validation": [
+            {
+              "name": "Edge 12 approved scenes, isolated folder scan/rescan, conflict apply/undo, retained and manually resolved variables, Word + release review",
+              "status": "passed"
+            },
+            {
+              "name": "Six isolated projects, 16 real outputs compared after replays, 189 pages via Word plus 6 conflict example pages. Four customer conversions; two correctly denied. Complete routine qualification remains covered by controlled inputs only.",
+              "status": "passed"
+            },
+            {
+              "name": "UI 359 passed, TypeScript and production Vite build, 2 installed Office checks passed with Word COM cleanup diagnostics.",
+              "status": "passed"
+            },
+            {
+              "name": "Latest affected Python by file: 778 passed, 2 skipped. Final test-only change retested all 12 scoped delivery cases. QA/final-summary.json and repeat-comparison.json in Wording-Real-Review.",
+              "status": "passed"
+            }
+          ]
+        }
       }
     }
   }
