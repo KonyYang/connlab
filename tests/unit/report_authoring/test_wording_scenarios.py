@@ -46,6 +46,17 @@ def draft(rows, *, scope=None, details=None, purpose=None):
     return choose(facts, seed_templates(2))
 
 
+def test_scoped_pass_identifies_the_adopted_steps_in_the_word_sentence():
+    first, second, missing = row('1', 'pass'), row('3', 'pass'), row('7', 'pending')
+    second['group_label'] = 'Group B'
+    later = row('10', 'pass')
+    selected = draft([second, later, first, missing], scope=[first, second, later])['suggestion']
+    assert 'Group A / Step 1, Step 10; Group B / Step 3' in selected
+    assert 'Step 7' not in selected and 'all test items' not in selected
+    whole = draft([first, second])['suggestion']
+    assert 'all test items' in whole and 'Group A' not in whole
+
+
 def test_mixed_scope_failures_and_missing_steps_never_become_blanket_passes():
     passed, failed, missing, na = [row(str(i),v) for i,v in enumerate(('pass','fail','pending','not_applicable'))]
     assert not draft([passed,missing]).get('suggestion')

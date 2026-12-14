@@ -29,6 +29,7 @@ class ProjectInformation:
     approver_title: str = 'Lab Manager'
     prepared_title: str = DEFAULT_LAB_TEST_TITLE
     basis_review: str = ""
+    matrix_basis_conflict: bool = False
 
     @property
     def approver(self):

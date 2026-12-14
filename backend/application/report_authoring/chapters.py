@@ -227,11 +227,16 @@ def _word_snapshot(chapter, edits=(), version=2):
     return _hash(normalized)
 
 
+def unfilled_variables(text):
+    # Also catch a partially deleted tag left by a manual edit.
+    return set(re.findall(r'\{\{[^{}]*\}\}|\{\{|\}\}', text))
+
+
 def _unfilled(chapter, edits=()):
     contents = _word_contents(chapter, edits)
     values = [text for kind, value in contents for text in
               ([value] if kind == 'paragraph' else [cell for row in value for cell in row])]
-    return sorted({field for value in values for field in re.findall(r'\{\{[^{}]*\}\}', value)})
+    return sorted({field for value in values for field in unfilled_variables(value)})
 
 
 def conclusion_status(service, state, context, output, chapter=None):

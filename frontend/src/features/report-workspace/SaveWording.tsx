@@ -4,12 +4,12 @@ import {
   type WordingContext, type WordingPreview as Preview,
 } from '../../api/reportWording';
 import { ActionBar, ActionButton, IconButton } from '../../components/common/Actions';
-import { WordingDifference, WordingPreview, templateParts, type SelectionRange } from './WordingPreview';
+import { WordingDifference, WordingPreview, projectIdentifier, templateParts, type SelectionRange } from './WordingPreview';
 import { WordingText } from './WordingText';
 
 type Props = {
   chapter:number; projectId:string; text:string; context:WordingContext;
-  close:()=>void; saved:(message:string)=>void;
+  close:()=>void; saved:(message:string)=>void; useExisting:(id:string)=>void;
 };
 
 function errorMessage(cause:unknown) {
@@ -27,7 +27,39 @@ function removeRange(text:string, range:SelectionRange) {
   return text.slice(0,start) + text.slice(end);
 }
 
-export function SaveWording({chapter,projectId,text,context,close,saved}:Props) {
+function reviewMessages(text:string, warnings:string[]) {
+  const identifiers = [...new Set(Array.from(text.matchAll(projectIdentifier),match=>match[1]))];
+  const details = /^(Replace project numbers|Remove the product, lot or part identifier)/;
+  const highlight = !!identifiers.length && warnings.some(message=>details.test(message));
+  const messages = [...new Set(warnings)];
+  if (!highlight) return {messages,highlight};
+  return {highlight,messages:[
+    'Check project-specific details including '+identifiers.join(', ')+'. Exclude them or replace them with variables.',
+    ...messages.filter(message=>!details.test(message)),
+  ]};
+}
+
+function TemplatePreview({values,content,highlight,select,exclude}:{
+  values:WordingContext['values']; content:string; highlight:boolean; select:(range:SelectionRange)=>void; exclude:(range:SelectionRange)=>void;
+}) {
+  const paragraphs = content.split('\n');
+  if (paragraphs.length === 1) return <WordingPreview text={content} values={values} highlightIds={highlight} onSelect={select}/>;
+  let offset = 0;
+  return <div className="wording-paragraphs" role="group" aria-label="Reusable wording">
+    {paragraphs.map((text,i)=>{
+      const start = offset, end = start + text.length;
+      offset = end+1;
+      return <div className="wording-paragraph" key={i}>
+        <WordingPreview text={text} values={values} highlightIds={highlight} selectionLabel={'Reusable paragraph '+(i+1)} onSelect={range=>
+          select({start:start+range.start,end:start+range.end})}/>
+        {text.trim() && <ActionButton icon="close" size="compact" onClick={()=>exclude({start,end})}>
+          Exclude paragraph {i+1}</ActionButton>}
+      </div>;
+    })}
+  </div>;
+}
+
+export function SaveWording({chapter,projectId,text,context,close,saved,useExisting}:Props) {
   const [request,setRequest] = useState({text, scenario:context.scenario});
   const [result,setResult] = useState<Preview>();
   const [name,setName] = useState<string>();
@@ -61,6 +93,7 @@ export function SaveWording({chapter,projectId,text,context,close,saved}:Props) 
     if (result) setResult({...result,text:value,scenario});
   }
   const content = result?.text ?? '';
+  const {messages,highlight} = reviewMessages(content,result?.warnings ?? []);
   const selected = !!selection && selection.end > selection.start;
   const variables = templateParts(content).filter(part=>part.key);
   const similar = !checking && result?.similar;
@@ -117,11 +150,11 @@ export function SaveWording({chapter,projectId,text,context,close,saved}:Props) 
         const input = e.currentTarget;
         setSelection({start:input.selectionStart,end:input.selectionEnd});
       }} onEdit={({start,end,inserted})=>insert(inserted,{start,end})}/> :
-        <WordingPreview text={content} values={context.values} onSelect={setSelection}/>}
+        <TemplatePreview values={context.values} content={content} select={setSelection} highlight={highlight}
+          exclude={range=>check(removeRange(content,range),result.scenario)}/>}
       {selected && <small>Selection · {content.slice(selection!.start,selection!.end)}</small>}
       {!checking && !!result.warnings.length && <div role="alert">
-        {result.warnings.map(message=><p key={message}>{message}</p>)}
-        Select the project detail in the preview to exclude it or replace it with a variable.
+        {messages.map(message=><p key={message}>{message}</p>)}
       </div>}
       {variant && <details open><summary>Similar template · {similar.name} · v{similar.version ?? 1}</summary>
         <WordingDifference before={similar.text} after={content}/>
@@ -143,6 +176,9 @@ export function SaveWording({chapter,projectId,text,context,close,saved}:Props) 
       onClick={()=>check(request.text,request.scenario,false)}>Retry</ActionButton></div>}
     {version && variant && <p>Update {similar.name} for future reports? Earlier versions remain available.</p>}
     <ActionBar label="Save template actions" className="wording-end">
+      {variant && !version && context.templates.some(item=>item.id === similar.id && item.text === similar.text) &&
+        <ActionButton icon="library" variant="quiet" onClick={()=>useExisting(similar.id)}>
+          Use existing v{similar.version ?? 1}</ActionButton>}
       <ActionButton onClick={()=>version ? setVersion(false) : close()}>Cancel</ActionButton>
       {variant && !version && <ActionButton icon="clock" disabled={locked} onClick={()=>setVersion(true)}>
         Save as version {(similar.version ?? 1)+1}…</ActionButton>}

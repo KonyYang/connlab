@@ -10,7 +10,7 @@ from zipfile import BadZipFile
 from lxml.etree import XMLSyntaxError
 
 from .delivery_scope import resolve_delivery_scope, step_key
-from .chapters import conclusion_status
+from .chapters import conclusion_status, unfilled_variables
 from .interim_output import prepare_interim_preview, retained_interim_preview
 from . import consistency
 from backend.infrastructure.office.customer_content_review import is_internal_report
@@ -130,8 +130,8 @@ class ReportDelivery:
         issues = []
         for region in review['regions']:
             text = ' '.join(region['text'].casefold().split())
-            for marker in markers:
-                if marker.casefold() in text:
+            for marker in (*markers, *sorted(unfilled_variables(region['text']))):
+                if ' '.join(marker.casefold().split()) in text:
                     issues.append({'code': 'content_incomplete', 'location': region['region_id'],
                         'message': f"Replace the unfilled report placeholder '{marker}' in {region['kind']} ({region['region_id']}) before delivery. Retained-content confirmation cannot waive it."})
         return issues
@@ -202,15 +202,13 @@ class ReportDelivery:
             issue('scope_review_required', 'Check that the conclusions of both reviewed Word files match the selected Interim scope.')
         path = service.assets.path(project_id, ReportSource(**output['artifact']))
         chapters = WordChapters().inspect(path)
-        comparison = consistency.compare(state, output, path, information, scope, [c['number'] for c in chapters])
+        comparison = consistency.compare(state, output, path, information, scope, chapters)
         if any(i['blocking'] or not i['reason'] for i in comparison['items']):
             issue('report_consistency', 'Resolve report differences or explain equivalent wording before delivery.')
         chapter_two = next((c for c in chapters if c['number'] == 2), {})
         conclusion = conclusion_status(service, state, context, output, chapter_two)
         if chapter_two and conclusion['status'] == 'unreviewed':
             issue('conclusion_scope_changed', 'Confirm Chapter 2 against the evidence for the selected steps.')
-        if conclusion.get('unfilled_fields'):
-            issue('content_incomplete', 'Complete the Chapter 2 fields before delivery: ' + ', '.join(conclusion['unfilled_fields']))
         if conclusion['status'] != 'unreviewed' and (conclusion['status'] != 'current'
                 or {step_key(step) for step in conclusion['scope']} != {step_key(step) for step in scope['steps']}):
             issue('conclusion_scope_changed', 'Review Chapter 2 against the evidence and steps selected for this delivery.')
@@ -245,7 +243,14 @@ class ReportDelivery:
         if not customer:
             issue('customer_copy_required', 'Generate and review the matching customer report.')
         else:
-            service.assets.read(project_id, ReportSource(**customer['artifact']))
+            customer_source = ReportSource(**customer['artifact'])
+            service.assets.read(project_id, customer_source)
+            customer_path = service.assets.path(project_id, customer_source)
+            for region in service.document_review.inspector.inspect(customer_path)['regions']:
+                fields = unfilled_variables(region['text'])
+                if fields:
+                    issue('content_incomplete', f"Customer Word ({region['region_id']}): complete "
+                          + ', '.join(sorted(fields)) + ' before delivery.')
             audit = customer.get('audit') or {}
             fingerprint = service._review_context_sha256(state, context, service._llcr_review_context(state, context))
             if not audit.get('passed') or audit.get('output_sha256') != customer['artifact']['sha256'] or audit.get('review_context_sha256') != fingerprint:

@@ -3,13 +3,25 @@ from types import SimpleNamespace
 import pytest
 
 from backend.application.report_authoring.wording import (
-    choose, preview_template, purpose_facts, seed_templates, validate_template,
+    choose, preview_template, purpose_drafts, purpose_facts, seed_templates, validate_template,
 )
 
 
 def report(**kwargs):
     return SimpleNamespace(**dict(dict(product_name="New housing", test_description="Qualification testing",
         applicable_specification="GS-12-3344 (Rev. 3)", purpose_revision=0, purpose_text=""), **kwargs))
+
+
+def test_missing_test_does_not_discard_independently_confirmed_project_values():
+    facts = purpose_facts(report(test_description=''))
+    context = choose(facts, seed_templates(1))
+    purpose_drafts(context, confirmed=True, basis_review='')
+    draft = next(t['draft'] for t in context['templates'] if t['id'] == 'seed-p02')
+    assert '{{test_item}}' in draft and 'New housing' in draft and 'GS-12-3344 (Rev. 3)' in draft
+    assert not context.get('selected_id') and not context.get('suggestion')
+    purpose_drafts(context, confirmed=False, basis_review='')
+    item = next(t for t in context['templates'] if t['id'] == 'seed-p02')
+    assert item['draft'] == item['text']
 
 
 def test_purpose_stays_in_one_business_class_and_prefers_chosen_variant():
@@ -33,6 +45,27 @@ def test_customer_basis_is_not_decided_by_test_name_or_frequency():
     assert only["selected_id"] == "seed-p06" and "AFCI" not in only["suggestion"]
     assert with_spec["selected_id"] == "seed-p05"
     assert with_spec["suggestion"].count("GS-12-2299") == 1 and with_spec["suggestion"].count("customer") == 1
+
+
+@pytest.mark.parametrize("clause", ["", " Section 1.5"])
+def test_named_request_specification_does_not_assume_afci_or_qualification(clause):
+    spec = "HW Power Connector Requirements Specification V1.6"
+    facts = purpose_facts(report(test_description="Humidity test", applicable_specification=spec + clause))
+    result = choose(facts, seed_templates(1))
+    sentence = result["suggestion"]
+    assert "Humidity test" in sentence and spec in sentence and sentence.count("1.5") == bool(clause)
+    assert "AFCI" not in sentence and "qualification" not in sentence
+    for missing in ("see attached", "Specification TBD", "customer to confirm"):
+        data = purpose_facts(report(test_description="Humidity test", applicable_specification=missing + clause))
+        assert not choose(data, seed_templates(1)).get("suggestion")
+
+
+@pytest.mark.parametrize("spec", ["See attached specification 1", "see attached", "Specification 3 pending"])
+def test_placeholder_basis_cannot_return_through_a_preferred_version(spec):
+    item = next(t for t in seed_templates(1) if t['id'] == 'seed-p-named')
+    facts = purpose_facts(report(test_description="Humidity test", applicable_specification=spec))
+    assert not choose(facts, [item, dict(item, id='revision', preferred=True)]).get("suggestion")
+    assert facts["reason"]
 
 
 def test_preview_replaces_project_values_and_exposes_remaining_facts():

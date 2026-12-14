@@ -67,6 +67,8 @@ _SEEDS = (
     ('p06', 'customer', _BASE + ' to assess conformance to ' + _CUSTOMER + '.'),
     ('p07', 'temperature', _BASE + ' at an ambient temperature of {{ambient}} in accordance with ' + _CUSTOMER + '.'),
     ('p08', 'preconditioned', _BASE + ' after {{preconditioning}} in accordance with ' + _CUSTOMER + '.'),
+    ('p-named', 'test', _BASE + ' in accordance with {{specification}}.'),
+    ('p-clause', 'section', _BASE + ' in accordance with Section {{section}} of {{specification}}.'),
     ('c01', 'all_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
     ('c02', 'tested_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
     ('c03', 'section_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
@@ -87,7 +89,8 @@ _SEEDS = (
 def seed_templates(chapter):
     prefix = 'p' if chapter == 1 else 'c'
     return [dict(id='seed-'+code, chapter=chapter, scenario=scenario, version=1,
-                 name=SCENARIOS[scenario] + (' · concise' if code == 'c05' else ''),
+                 name=SCENARIOS[scenario] + {'c05': ' · concise', 'p-named': ' · named specification',
+                                             'p-clause': ' · named specification'}.get(code, ''),
                  text=text, source_title='ConnLab', source_name='', source_sha256='',
                  conditions=scenario, rows=None, layout=None, preferred=False, uses=0)
             for code, scenario, text in _SEEDS if code.startswith(prefix) and chapter in (1, 2)]
@@ -287,6 +290,17 @@ def _known(value):
     return '' if re.search(r'(?i)to be confirmed|\bTBD\b|^\s*[/—-]\s*$|^N/?A$', value) else value
 
 
+def _named_basis_issue(spec):
+    if re.match(r'(?:GS[- ]|AFCI\b)', spec, re.I):
+        return ''
+    # Apply this to the project facts, including user-edited template versions.
+    if (re.search(r'\b(?:attach\w*|TBD|pending|confirm|unspecified)\b', spec, re.I)
+            or not re.search(r'\b\w+\s+specification\b', spec, re.I)
+            or not re.search(r'\b(?:v(?:er(?:sion)?)?|rev(?:ision)?)\.?\s*\d+', spec, re.I)):
+        return 'Confirm the applicable specification name and revision.'
+    return ''
+
+
 def purpose_facts(report, *, basis_review='', extra=None):
     item = _known(report.test_description)
     spec = _known(purpose_specification(report.applicable_specification))
@@ -347,6 +361,8 @@ def purpose_facts(report, *, basis_review='', extra=None):
         issue = 'Check the applicable specification, section and test standard.'
     elif not spec and scenario in {'qualification','test','section','section_standard'}:
         issue = 'Confirm the product specification or a customer-only requirement.'
+    elif not issue and scenario in {'test', 'section'}:
+        issue = _named_basis_issue(spec)
     return {'scenario':scenario,'values':values,'reason':issue}
 
 
@@ -366,9 +382,34 @@ def _render(item, facts):
     missing = tokens - values.keys()
     if missing:
         return None, 'Confirm '+', '.join(sorted(LABELS[k] for k in missing))+'.'
-    if re.search('AFCI product specification', item['text'], re.I) and not re.match(r'(?:GS[- ]|AFCI\b)',values.get('specification',''),re.I):
+    spec = values.get('specification', '')
+    afci = re.match(r'(?:GS[- ]|AFCI\b)', spec, re.I)
+    if scenario in {'test', 'section'} and (issue := _named_basis_issue(spec)):
+        return None, issue
+    if re.search('AFCI product specification', item['text'], re.I) and not afci:
         return None, 'Verify that the current specification is an AFCI product specification.'
     return _TOKEN.sub(lambda m: values[m[1]], item['text']), ''
+
+
+def purpose_drafts(context, *, confirmed, basis_review):
+    """Offer a manual draft without making it eligible to prefill the report."""
+    context['basis_review'] = bool(basis_review)
+    values = dict(context['values']) if confirmed else {}
+    spec = values.get('specification', '')
+    if basis_review:
+        # A disputed basis can also change the applicable clause and standard.
+        for field in ('specification', 'section', 'test_standard'):
+            values.pop(field, None)
+    elif len(re.findall(r'GS[-\s]', spec, re.I)) > 1 or _named_basis_issue(spec):
+        values.pop('specification', None)
+    for option in context['templates']:
+        if option.get('rendered') or validate_template(1, option['text'], option['scenario']):
+            continue
+        fields = values.copy()
+        if ('AFCI product specification' in option['text']
+                and not re.match(r'(?:GS[- ]|AFCI\b)', fields.get('specification', ''), re.I)):
+            fields.pop('specification', None)
+        option['draft'] = _TOKEN.sub(lambda m: fields.get(m[1], m[0]), option['text'])
 
 
 def choose(facts, templates):

@@ -146,6 +146,7 @@ it('previews current values, keeps an explanation, prevents duplicate insertion 
   const {body} = show({...purpose,wording:facts});
   const note = 'Only lot B-07 is included.';
   fireEvent.change(body,{target:{value:note}});
+  body.setSelectionRange(5,13,'backward');
   click('Use template');
   expect(screen.getByText('B24')).toBeTruthy();
   click('Insert before my text');
@@ -154,10 +155,77 @@ it('previews current values, keeps an explanation, prevents duplicate insertion 
   expect(screen.getByText(/already in the chapter/)).toBeTruthy();
   click('Close template selection'); click('Undo');
   expect(body.value).toBe(note);
+  expect(document.activeElement).toBe(body);
+  expect([body.selectionStart,body.selectionEnd,body.selectionDirection]).toEqual([5,13,'backward']);
   click('Use template'); click('Insert before my text'); click('Save chapter');
   await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
     {id:'one',text:template.rendered+'\n'+note,paragraphs:[template.rendered,note],pattern_id:template.id},
   ],undefined));
+});
+
+it('highlights a lot and excludes or restores its whole paragraph including the soft break only in the template',async()=>{
+  const {body,dirty} = show({...purpose,wording:facts});
+  const note = 'Only samples from lot L-24 were tested.\u2028Retain the witness set.';
+  const entered = template.rendered+'\n'+note.replace('\u2028','\n');
+  fireEvent.change(body,{target:{value:template.rendered+'\nOnly samples from lot L-24 were tested.'}});
+  fireEvent.keyDown(body,{key:'Enter',shiftKey:true});
+  fireEvent.change(body,{target:{value:body.value+'\n'}});
+  fireEvent.change(body,{target:{value:entered}});
+  vi.mocked(previewWording).mockImplementation(async (_,input)=>({...template,
+    text:input.text.replace(template.rendered,template.text),warnings:input.text.includes('L-24') ? [
+      'Replace project numbers, conditions or values with variables or exclude them.',
+      'Remove the product, lot or part identifier, or use a project variable.',
+    ]:[]}));
+  click('Save as template');
+  expect((await screen.findByText('L-24')).tagName).toBe('MARK');
+  expect(screen.getByRole('alert').textContent).toMatch(/L-24/);
+  expect(button('Save template')).toHaveProperty('disabled',true);
+  click('Exclude paragraph 2');
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(vi.mocked(previewWording).mock.lastCall![1].text).toBe(template.text);
+  click('Restore');
+  await screen.findByRole('alert');
+  expect(vi.mocked(previewWording).mock.lastCall![1].text).toBe(template.text+'\n'+note);
+  expect(body.value).toBe(entered);
+  expect(dirty).toHaveBeenLastCalledWith(true);
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('opens the exact similar version for preview without writing the template or replacing the manual text',async()=>{
+  const existing = {...template,id:'earlier',name:'Earlier variant',version:3,text:'Verify {{product}} to {{specification}}.',
+    rendered:'Verify B24 to GS-B.'};
+  const {body} = show({...purpose,wording:{...facts,templates:[template,existing]}});
+  const manual = 'Verify B24 according to GS-B.';
+  fireEvent.change(body,{target:{value:manual}});
+  vi.mocked(previewWording).mockResolvedValue({...template,text:'Verify {{product}} according to {{specification}}.',
+    warnings:[],similar:existing});
+  click('Save as template');
+  fireEvent.click(await screen.findByRole('button',{name:'Use existing v3'}));
+  expect(button('Earlier variant').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('B24')).toBeTruthy();
+  expect(body.value).toBe(manual);
+  expect(saveWording).not.toHaveBeenCalled();
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('keeps an existing manual note once when inserting wording or switching to another variant',()=>{
+  const note='Samples from lot B-07 only.';
+  const other={...template,id:'other',name:'Variant',text:'Verify {{product}} to {{specification}}.\n'+note,
+    rendered:'Verify B24 to GS-B.\n'+note};
+  const {body} = show({...purpose,wording:{...facts,templates:[template,other]}});
+  fireEvent.change(body,{target:{value:note}});
+  click('Use template');click('Variant');
+  expect(screen.queryByRole('button',{name:'Review replacement'})).toBeNull();
+  click('Insert before my text');
+  expect(body.value).toBe(other.rendered);
+  expect(document.activeElement).toBe(body);
+  click('Undo');
+  click('Use template');click('Insert before my text');
+  expect(body.value).toBe(template.rendered+'\n'+note);
+  click('Use template');click('Variant');click('Replace system wording');
+  expect(body.value).toBe(other.rendered);
+  click('Undo');
+  expect(body.value).toBe(template.rendered+'\n'+note);
 });
 
 it.each(['manual','confirmed','delivered'] as const)('requires review to replace %s text and resets confirmation after typing',origin=>{
@@ -191,6 +259,73 @@ it('keeps a deliberate blank and only inserts on an explicit request',()=>{
   expect(body.value).toBe(template.rendered);
 });
 
+const basisReason = 'Basic Information lists 手动阀. Project attachment names suggest GS-12-1941.';
+const pendingTemplate = {...template,rendered:undefined,draft:'Check B24 to {{specification}}.',reason:basisReason};
+const conflict:WordingContext = {scenario:'qualification',origin:'manual',reason:basisReason,basis_review:true,
+  values:{product:'B24',specification:'手动阀'},templates:[pendingTemplate]};
+
+it('inserts a pending draft without choosing a specification, keeps the original text and allows save and reopen',async()=>{
+  const {body,view} = show({...purpose,wording:conflict});
+  const note = 'Only samples from lot B-07.';
+  fireEvent.change(body,{target:{value:note}});
+  click('Use template'); click('Qualification');
+  expect(screen.getAllByText(basisReason)).toHaveLength(1);
+  expect(screen.getByRole('textbox',{name:'Specification'})).toHaveProperty('value','');
+  click('Insert before my text');
+  const expected = pendingTemplate.draft+'\n'+note;
+  expect(body.value).toBe(expected);
+  expect(screen.getByText(/Fields to complete/).textContent).toContain('{{specification}}');
+  click('Undo');
+  expect(body.value).toBe(note);
+  click('Use template'); click('Insert before my text'); click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
+    {id:'one',text:expected,paragraphs:[pendingTemplate.draft,note],pattern_id:template.id},
+  ],undefined));
+  view.unmount();
+  const reopened = show({...purpose,wording:conflict,blocks:[paragraph('one',pendingTemplate.draft),paragraph('two',note)]});
+  expect(reopened.body.value).toBe(expected);
+  fireEvent.change(reopened.body,{target:{value:expected.replace('}}','}')}});
+  expect(screen.getByText(/Fields to complete/).textContent).toContain('{{');
+  fireEvent.change(reopened.body,{target:{value:expected.replace('{{specification}}','GS-123 Rev A')}});
+  expect(screen.queryByText(/Fields to complete/)).toBeNull();
+  expect(screen.getByText(basisReason)).toBeTruthy();
+});
+
+it('previews manual draft values, requires a fresh comparison after a change and preserves unsaved work on undo',()=>{
+  const {body,dirty} = show({...purpose,wording:conflict});
+  click('Use template');
+  const field = screen.getByRole('textbox',{name:'Specification'});
+  fireEvent.change(field,{target:{value:'GS-14 Rev A'}});
+  expect(dirty).toHaveBeenLastCalledWith(false);
+  click('Review replacement');
+  expect(screen.getByText('Proposed').nextElementSibling?.textContent).toContain('GS-14 Rev A');
+  fireEvent.change(field,{target:{value:'GS-14 Rev B'}});
+  expect(screen.queryByRole('button',{name:'Replace entire chapter'})).toBeNull();
+  fireEvent.change(body,{target:{value:'Manual correction.'}});
+  click('Review replacement'); click('Replace entire chapter');
+  expect(body.value).toBe('Check B24 to GS-14 Rev B.');
+  click('Undo');
+  expect(body.value).toBe('Manual correction.');
+  expect(conflict.values.specification).toBe('手动阀');
+  expect(saveWording).not.toHaveBeenCalled();
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('links the saved Purpose to basis checks and keeps a deliberately blank chapter blank until application',()=>{
+  const check = vi.fn();
+  const chapter = {...purpose,blocks:[paragraph('one','')],wording:{...conflict,origin:'cleared' as const}};
+  render(<WordChapterEditor chapter={chapter} state={state} disabled={false}
+    projectId="p" onChanged={vi.fn()} checkBasis={check}/>);
+  click('Check test basis');
+  expect(check).toHaveBeenCalledOnce();
+  const body = screen.getByRole('textbox',{name:'Purpose'});
+  click('Use template');
+  expect(body).toHaveProperty('value','');
+  click('Apply template');
+  expect(body).toHaveProperty('value',pendingTemplate.draft);
+  expect(button('Check test basis')).toHaveProperty('disabled',true);
+});
+
 const target = {group_id:'group-a',row_id:'rise',step_token:'3'};
 const step = {...target,group_label:'A',test_item:'Temperature rise'};
 const rise = 'The maximum rise was 18.60 °C at 320 A with an ambient temperature of 50 °C.';
@@ -208,6 +343,96 @@ const riseFacts:WordingContext = {origin:'system',scenario:'measured',values:{ma
 const conclusion:ReportChapter = {id:'c2',number:2,title:'Conclusions',blocks:[paragraph('c',rise)],wording:riseFacts};
 const confirm = 'Confirm conclusion against selected evidence';
 const draft = 'Preview conclusion from selected steps';
+
+it('keeps scope selection open through zero and undoes the applied evidence along with the wording',async()=>{
+  const alternate = {...target,group_id:'group-b',step_token:'4'};
+  const another = {...step,...alternate,group_label:'B'};
+  const coverage = {...riseFacts.coverage!,rows:[...riseFacts.coverage!.rows,
+    {...riseFacts.coverage!.rows[0],...another,applied_result_ids:['second']}]};
+  const {body} = show({...conclusion,wording:{...riseFacts,coverage}},false,
+    {...working,context:{...working.context,steps:[step,another]}});
+  const next = 'The maximum rise was 29.32 °C at 540 A with an ambient temperature of 70 °C.';
+  vi.mocked(previewConclusion).mockResolvedValue({text:next,wording:{...riseFacts,scope:[alternate],coverage,
+    values:{max_rise:'29.32 °C',current:'540 A',ambient:'70 °C'},suggestion:next}});
+  const section=screen.getByText('Scope and special conditions');
+  fireEvent.click(section);
+  const first=screen.getByLabelText('A · 3 · Temperature rise');
+  const second=screen.getByLabelText('B · 4 · Temperature rise');
+  fireEvent.click(first);
+  fireEvent.click(second);
+  expect(section.closest('details')?.open).toBe(true);
+  click(draft);
+  fireEvent.click(await screen.findByRole('button',{name:'Use revision'}));
+  expect(body.value).toBe(next);
+  expect(screen.getByText('29.32 °C')).toBeTruthy();
+  click('Undo');
+  expect(body.value).toBe(rise);
+  expect(first).toHaveProperty('checked',true);
+  expect(second).toHaveProperty('checked',false);
+  expect(screen.getByText('18.60 °C')).toBeTruthy();
+  expect(screen.queryByText('29.32 °C')).toBeNull();
+  fireEvent.click(screen.getByLabelText(confirm));
+  click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[],
+    {scope:[target],source_ids:[],note:''}));
+});
+
+it('restores the last applied interim cut-off and preserves unsaved edits after a second revision',async()=>{
+  const {body} = show(conclusion,false,working);
+  fireEvent.click(screen.getByText('Scope and special conditions'));
+  fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'interim'}});
+  async function revise(date:string) {
+    fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:date}});
+    const text = 'As of '+date+', testing was in progress.';
+    vi.mocked(previewConclusion).mockResolvedValue({text,wording:{...riseFacts,scenario:'interim',suggestion:text}});
+    click(draft);
+    fireEvent.click(await screen.findByRole('button',{name:'Use revision'}));
+  }
+  await revise('2026-12-11');
+  const manual = body.value+' Laboratory note.';
+  fireEvent.change(body,{target:{value:manual}});
+  await revise('2026-12-12');
+  click('Undo');
+  expect(body.value).toBe(manual);
+  expect(screen.getByLabelText('Cut-off date')).toHaveProperty('value','2026-12-11');
+  expect(screen.getByLabelText(confirm)).toHaveProperty('checked',false);
+});
+
+it('keeps unverified Chapter 2 claims unavailable even if a draft is supplied',async()=>{
+  const item = {...pendingTemplate,chapter:2,scenario:'all_pass',name:'All passed',draft:'All tests passed.'};
+  const {body} = show({...conclusion,wording:{...riseFacts,templates:[item],reason:'Confirm the evidence.'}},false,working);
+  click('Use template'); fireEvent.click(await screen.findByRole('button',{name:'All passed'}));
+  expect(screen.queryByRole('button',{name:'Replace system wording'})).toBeNull();
+  expect(screen.queryByRole('group',{name:'Apply template'})).toBeNull();
+  expect(body.value).not.toContain('All tests passed.');
+});
+
+it('limits the evidence summary to applicable steps',()=>{
+  const rows = riseFacts.coverage!.rows.map((row,i)=>i===0 ? {...row,status:'not_applicable' as const} : row);
+  show({...conclusion,wording:{...riseFacts,scenario:'tested_pass',
+    coverage:{...riseFacts.coverage!,rows}}},false,working);
+  expect(screen.getByText(/All applicable items passed/)).toBeTruthy();
+  expect(screen.queryByText(/All selected items passed/)).toBeNull();
+});
+
+it('calls out failed steps next to a manual conclusion and keeps one editable revision',()=>{
+  const text = 'Group A / Step 3 did not meet the requirements.';
+  const failed = {...riseFacts.coverage!.rows[0],evidence:[{result_id:'actual',component:'external_reference',
+    source:'Current file',locator:'1',outcome:'fail',status:'applied' as const,reason:''}]};
+  const original = 'The results are in Section 6.';
+  const {body} = show({...conclusion,blocks:[paragraph('c',original)],
+    wording:{...riseFacts,origin:'manual',scenario:'exception',values:{},suggestion:text,
+      coverage:{...riseFacts.coverage!,rows:[failed]}}},false,working);
+  expect(screen.getByText(/Review the failed step/).textContent).toContain('A / 3');
+  expect(screen.getByText('Replacing entire conclusion').nextElementSibling?.textContent).toBe(original);
+  expect(screen.getAllByText(text)).toHaveLength(1);
+  expect(body.value).toBe(original);
+  click('Use revision');
+  expect(body.value).toBe(text);
+  expect(screen.queryByText(/Review the failed step/)).toBeNull();
+  click('Undo');
+  expect(body.value).toBe(original);
+});
 
 it.each(['current','stale'] as const)('keeps reviewed text even if the automatic source remains after a %s review',status=>{
   const {body} = show({...conclusion,blocks:[paragraph('c','Previously reviewed text.')],

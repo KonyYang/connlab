@@ -2,7 +2,8 @@
 import re
 
 _CODE = re.compile(r"(?<![A-Z0-9])GS[- ]\d+[- ]\d+[A-Z]?(?![A-Z0-9])", re.I)
-_REV = re.compile(r"\brev(?:ision)?[. :_-]*([a-z0-9]+)", re.I)
+# Word and application forms also use "GS-12-2113_Rev3" and dotted editions.
+_REV = re.compile(r"(?<![a-z0-9])rev(?:ision)?[. :_-]*([a-z0-9]+(?:\.[a-z0-9]+)*)", re.I)
 
 
 def _codes(text):

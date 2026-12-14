@@ -2,7 +2,10 @@
 from collections import Counter
 from hashlib import sha256
 
+from .chapters import _unfilled
 from .matrix_evidence import word_step
+from .purpose_wording import PENDING
+from .wording_workflow import text_of
 from .project_information import digest, last_sync
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.infrastructure.office.report_authoring.project_word import prepare_word
@@ -64,19 +67,44 @@ def _differences(plan, scope):
             yield _item('layout-' + digest(issue), issue['chapter'], issue['message'])
 
 
-def compare(state, output, path, information, scope, chapters):
+def _wording_checks(sections, information):
+    for section in sections:
+        number = section['number']
+        if number not in (1, 2):
+            continue
+        missing = _unfilled(section)
+        current = text_of(section)
+        if number == 1 and PENDING.casefold() in current.casefold():
+            missing.append(PENDING)
+        if missing:
+            yield _item(f'unfilled-{number}', number, f'Complete the Chapter {number} fields before delivery.',
+                        ', '.join(missing))
+        if number == 1 and getattr(information, 'basis_review', ''):
+            # A filename is a hint. A contradictory Matrix number or revision
+            # needs reconciliation at source, not a wording-equivalence waiver.
+            hard = information.matrix_basis_conflict
+            label = ('Resolve the specification mismatch in Basic Information or the Matrix.'
+                     if hard else 'Check the test basis against the original documents.')
+            if missing and not hard:
+                label = 'Complete the Purpose fields before recording the test basis.'
+            yield _item('specification-basis', 1, label, current, information.basis_review,
+                        blocking=hard or bool(missing))
+
+
+def compare(state, output, path, information, scope, sections):
+    chapters = [section['number'] for section in sections]
     previous = last_sync(state)
     structured = bool(previous.get('template') or set(chapters).intersection({4, 5}))
-    items, notices = [], []
+    items, notices = list(_wording_checks(sections, information)), []
     for number, count in Counter(chapters).items():
         if number in range(1, 9) and count > 1:
             items.append(_item(f'duplicate-{number}', number,
                                f'Multiple Chapter {number} headings found. Resolve the duplicate sections in Word.'))
     template_hash = None
     if information:
-        if getattr(information, 'basis_review', ''):
-            items.append(_item('specification-basis', 1, information.basis_review,
-                               information.report.applicable_specification, blocking=False))
+        if information.basis_review and 1 not in chapters:
+            items.append(_item('specification-basis', 1, 'Locate Chapter 1 and verify the test basis.',
+                               proposed=information.basis_review))
         template = information.template if structured else None
         try:
             if template:
@@ -87,7 +115,8 @@ def compare(state, output, path, information, scope, chapters):
                 raise ReportAuthoringConflict('The approved template changed during comparison. Check again.')
             if structured:
                 notices.extend(plan['field_warnings'])
-                items.extend(_differences(plan, scope))
+                items.extend(i for i in _differences(plan, scope)
+                             if not (information.basis_review and i['id'] == 'purpose' and not i['blocking']))
                 for number in (1, 2, 3, 4, 5, 6):
                     if number not in chapters:
                         items.append(_item(f'missing-{number}', number, f'Locate or restore Chapter {number} in Word.'))

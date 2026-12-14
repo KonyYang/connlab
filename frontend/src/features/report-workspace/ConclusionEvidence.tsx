@@ -30,6 +30,13 @@ function outcomes(row:Row, state:ReportAuthoringState) {
   return [...new Set(values.filter(Boolean))].join(', ') || '—';
 }
 
+function ResultLabel({value}:{value:string}) {
+  if (!/^(pass|fail)$/i.test(value)) return <>{value}</>;
+  return <span className="wording-outcome" data-result={value.toLowerCase()}>
+    {value.charAt(0).toUpperCase()+value.slice(1).toLowerCase()}
+  </span>;
+}
+
 function EvidenceTable({rows,state,context}:{rows:Row[];state:ReportAuthoringState;context?:WordingContext}) {
   const values = context?.values;
   const measured = !!values?.max_rise && rows.length === 1;
@@ -45,7 +52,7 @@ function EvidenceTable({rows,state,context}:{rows:Row[];state:ReportAuthoringSta
         <th scope="row">{row.group_label} / {row.step_token}</th><td>{row.test_item}</td>
         {measured ? <><td><b>{values.max_rise}</b></td><td>{values.current || '—'}</td>
           <td>{values.ambient || '—'}</td><td>{values.airflow_limit || '—'}</td></>
-          : <td>{outcomes(row,state)}</td>}
+          : <td><ResultLabel value={outcomes(row,state)}/></td>}
         <td>{row.applied_result_ids.length ? 'Applied' : row.status.replaceAll('_',' ')}
           {!!row.reasons.length && <small>{row.reasons.join(' ')}</small>}</td>
       </tr>)}</tbody>
@@ -110,13 +117,17 @@ export function ConclusionEvidence(props:Props) {
   const context = proposal?.wording ?? (!props.pending ? chapter.wording : undefined);
   const advanced = !!chapter.wording;
   const sources = state.sources.filter(source=>source.role !== 'layout_reference');
+  const failed = rows.filter(row=>/fail/i.test(outcomes(row,state)));
   const exceptional = !!context?.reason || chapter.review?.status === 'stale' ||
     ['interim','exception','retest','measured','measured_airflow','post_treatment'].includes(context?.scenario ?? '') ||
-    rows.some(row=>row.status === 'needs_review' || row.status === 'missing' || /fail/i.test(outcomes(row,state)));
+    failed.length > 0 || rows.some(row=>row.status === 'needs_review' || row.status === 'missing');
   const [expanded,setExpanded] = useState(advanced && (exceptional || !scope.length));
+  const [scopeExpanded,setScopeExpanded] = useState(!scope.length || !!details);
   const draft = context?.reason || (advanced && !context && props.pending) ? undefined :
     proposal?.text ?? (advanced && exceptional ? context?.suggestion : undefined);
-  const summary = context?.scenario === 'all_pass' || context?.scenario === 'tested_pass' ? 'All selected items passed' :
+  const passedSummary = rows.some(row=>row.status === 'not_applicable')
+    ? 'All applicable items passed' : 'All selected items passed';
+  const summary = context?.scenario === 'all_pass' || context?.scenario === 'tested_pass' ? passedSummary :
     context?.scenario === 'interim' ? 'Interim' : context?.values.max_rise ? 'Measured temperature rise' : '';
   const evidence = <>
     {coverageError && <p role="status">{coverageError}</p>}
@@ -148,13 +159,21 @@ export function ConclusionEvidence(props:Props) {
       <summary>{advanced ? <>Section 6 evidence <span>{scope.length} of {steps.length} steps in scope{summary && ' · '+summary}</span></>
         : 'Evidence supporting this conclusion'}</summary>
       {evidence}
-      {advanced ? <details open={(!scope.length || !!details) || undefined}><summary>Scope and special conditions</summary>{controls}</details>
+      {advanced ? <details open={scopeExpanded} onToggle={event=>setScopeExpanded(event.currentTarget.open)}>
+        <summary>Scope and special conditions</summary>{controls}</details>
         : controls}
       {!!proposal?.warnings?.length && <ul role="alert">
         {proposal.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul>}
       {props.editable && draft && draft !== current && <div className="wording-warning">
-        <p>{displayText(draft)}</p>
-        {advanced && current && <WordingDifference before={current} after={draft}/>}
+        {advanced && !!failed.length && <strong role="alert">
+          Review the failed {failed.length === 1 ? 'step' : 'steps'} before confirming · {failed.map(row=>row.group_label+' / '+row.step_token).join(', ')}
+        </strong>}
+        {advanced && current && !!failed.length && <div className="wording-difference">
+          <span>Replacing entire conclusion</span><del>{displayText(current)}</del>
+          <span>Proposed</span><ins>{displayText(draft)}</ins>
+        </div>}
+        {(!advanced || !current || !failed.length) && <p>{displayText(draft)}</p>}
+        {advanced && current && !failed.length && <WordingDifference before={current} after={draft}/>}
         <ActionButton icon="copy" size="compact" onClick={()=>props.apply(draft,context?.selected_id)}>
           {advanced ? 'Use revision' : 'Use in selected paragraph'}</ActionButton>
       </div>}

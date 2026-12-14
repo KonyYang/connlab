@@ -56,9 +56,10 @@ def read_information(session, project_id, context, *, basic_reader, basic_inform
                                  context['matrix_id'], groups, purpose)
     imported = (SourceMatrixImportRepository(session).get_import(current.version.source_import_id)
                 if current and current.version.source_import_id else None)
-    basis_review = specification_review(
-        report.applicable_specification, imported.source_spec_number if imported else None,
-        imported.source_spec_revision if imported else None,
+    matrix_conflict = imported and specification_review(
+        report.applicable_specification, imported.source_spec_number, imported.source_spec_revision, ())
+    basis_review = matrix_conflict or specification_review(
+        report.applicable_specification, None, None,
         (asset.original_name for asset in FileAssetRepository(session).list_by_project(project_id)
          if asset.source_role == 'supporting_attachment'),
     )
@@ -70,4 +71,5 @@ def read_information(session, project_id, context, *, basic_reader, basic_inform
     except (ValueError, OSError) as exc:
         template, template_error = None, str(exc)
     return ProjectInformation(report, bool(confirmed), template, template_error, tuple(warnings),
-                              schedule=schedule, basis_review=basis_review, **header_defaults)
+                              schedule=schedule, basis_review=basis_review,
+                              matrix_basis_conflict=bool(matrix_conflict), **header_defaults)

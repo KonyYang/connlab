@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { variableLabels } from '../../api/reportWording';
 import { changedRange, displayText } from './wordingBody';
 
@@ -20,10 +20,26 @@ export function templateParts(text:string) {
 
 type Props = {
   text:string; values?:Record<string,string>; rendered?:string;
-  onSelect?:(range:SelectionRange)=>void;
+  onSelect?:(range:SelectionRange)=>void; highlightIds?:boolean; selectionLabel?:string;
 };
 
-export function WordingPreview({text,values,rendered,onSelect}:Props) {
+export const projectIdentifier = /\b(?:lot|batch|serial|part(?:[ \t]+(?:number|no\.?))?)[ \t]+([\w-]*\d[\w-]*)\b/gi;
+
+// Keep the displayed text identical so the selection offsets below still
+// point at the original template, including ranges crossing a highlight.
+function highlightedText(text:string) {
+  const result:ReactNode[] = [];
+  let start=0;
+  for (const match of text.matchAll(projectIdentifier)) {
+    const end=match.index!+match[0].length;
+    result.push(displayText(text.slice(start,end-match[1].length)),
+      <mark key={end} className="wording-identifier">{match[1]}</mark>);
+    start=end;
+  }
+  return [...result,displayText(text.slice(start))];
+}
+
+export function WordingPreview({text,values,rendered,onSelect,highlightIds,selectionLabel}:Props) {
   const ref = useRef<HTMLDivElement>(null);
   const parts = templateParts(text);
   // Never reconstruct a decision or change a unit to produce highlighting.
@@ -56,9 +72,9 @@ export function WordingPreview({text,values,rendered,onSelect}:Props) {
     onSelect({start:offset(left,false),end:offset(right,true)});
   }
   return <div className="wording-preview" ref={ref} onMouseUp={readRange} onKeyUp={readRange}
-    aria-label={onSelect ? 'Reusable wording' : undefined} tabIndex={onSelect ? 0 : undefined}>
+    aria-label={onSelect ? selectionLabel ?? 'Reusable wording' : undefined} tabIndex={onSelect ? 0 : undefined}>
     {parts.map(p => p.key ? <mark key={p.start} data-filled={!!rendered} title={values?.[p.key]}>
-      {rendered ? values?.[p.key] : p.value}</mark> : displayText(p.value))}
+      {rendered ? values?.[p.key] : p.value}</mark> : highlightIds ? highlightedText(p.value) : displayText(p.value))}
   </div>;
 }
 

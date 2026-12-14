@@ -26,12 +26,26 @@
 - [温升](../../backend/application/report_authoring/wording_measurements.py) 用同工步、样品范围和稳定实测行取最大值、电流及环境温度。相同极值但工况不同时应拆开核对。支持有依据的上界与严格低于某值的风速，缺少风速采用无风速短句。预处理须能对应同组更早的 Matrix 工步及工程师确认的实际记录。不能用历史数值、拟合辅助点、限值或仅链接的图片推导结论。没有工程判定的实测值不能推出合格。
 - [本机措辞库](../../backend/infrastructure/files/report_wording.py) 延用数据目录下的 `report_authoring_assets/chapter-patterns.sqlite3`，新增版本、来源、使用和扫描记录。库含本机选择的历史正文。按实验室数据要求保管，停用时归档模板，迁移或恢复前按 SQLite 一致性备份要求处理本机库。库内不保存报告文件本体。
 
+## 复核范围与另存
+
+- 整章预览可排除一整段，也可以在一段中选择项目专属文字。检查标记出的批次、料号和变量。选择已有版本只打开项目预览，保留未保存的报告原文。保存模板不保存报告。
+- 具名专项规范可按本项目核实的名称、版本和单一条款生成 Purpose。没有依据时保留待核对状态。仅确认客户要求时不能从相似报告添加产品规范。
+- 仅对部分工步作符合性结论时，自动句列出实际采用的组和步。核对未覆盖项及异常。撤销恢复对应正文与证据范围。失败工步必须在结论中说明，文字检查无法代替工程审核。没有原始测量的外部引用不能自动推导温升值。
+- 试验记录与规范版本、交付范围或条件不一致时，先核对权威来源。导入结果前确认样品、量纲、工况和判据。程序不自动推断两份历史文件之间的优先级。
+
+## 规范待核对时编辑 Purpose
+
+- 从 Use template 选择措辞。已核实的项目值会带入预览。Specification 等未确认项可在预览输入，留空会将 `{{specification}}` 写入可编辑正文。对比后替换或在人工文字前插入，保存前可撤销。保存报告不会更新 Basic Information，也不会改写模板。
+- Check test basis 在保存后打开章节核对。先填完字段，再对照原始申请、规范及适用版本。附件名只作提示，核对后记录本报告采用的依据、来源和理由。内容、核对范围或依据改变时须重新检查。Basic Information 与导入 Matrix 的号码、版本存在实质冲突时需更正源资料。不能用等价措辞说明消除冲突。
+- 正式及 Interim 交付检查实际 Word。内外版仍有模板变量时不得交付，保留原文的说明不豁免缺项。第 2 章的证据要求继续适用，特别核对异常句列出的工步和当前结果是否一致。
+
 ## 复验
 
 仅使用隔离数据库、项目目录及业务文件副本。可从仓库根目录运行以下聚焦测试。
 
 ```powershell
 py -m pytest tests/integration/test_qualification_wording.py tests/integration/test_report_wording_library.py
+py -m pytest tests/integration/test_purpose_conflict.py tests/integration/test_report_delivery_api.py
 py -m pytest tests/unit/report_authoring -k "wording or narrative"
 ```
 

@@ -30,6 +30,20 @@ def history(*, edition='Internal', purpose=None, punctuation=False):
     return blob.getvalue()
 
 
+def test_wording_preview_may_overlap_a_project_write_but_changes_cannot(lab):
+    from backend.infrastructure.files.generation_journal import GenerationJournal
+
+    journal = GenerationJournal(lab['settings'].data_dir / 'project_folder_generation')
+    with journal.lock('P1'):
+        response = lab['client'].post(URL + '/preview', json={'chapter': 1, 'text': 'Qualification test.'})
+        assert response.status_code == 200, response.text
+        blocked = lab['client'].post(URL, json={
+            'chapter': 1, 'name': 'New', 'text': 'Qualification test.', 'scenario': 'qualification',
+        })
+        assert blocked.status_code == 409
+        assert 'already running' in blocked.text
+
+
 def test_save_preview_and_version_routes_leave_project_untouched(lab):
     client = lab['client']
     source = {'chapter': 1, 'scenario': 'qualification', 'values': {'product': 'Q41', 'specification': 'GS-01-1234'},

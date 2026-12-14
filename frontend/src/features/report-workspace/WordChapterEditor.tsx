@@ -23,7 +23,7 @@ export type ChapterHandle = {discardPending:()=>void;save:()=>Promise<ReportAuth
 type Props = { saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean,retained?:boolean) => void;
   beginOperation?: () => (() => void) | null; refreshHeaderSources?: () => Promise<boolean>;
-  compareSamples?:()=>void; compareDisabled?:boolean; viewResults?:()=>void };
+  compareSamples?:()=>void; compareDisabled?:boolean; viewResults?:()=>void; checkBasis?:()=>void };
 
 function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boolean[][];
   onChange: (rows: string[][]) => void }) {
@@ -33,7 +33,7 @@ function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boole
         line.map((value,j) => j === c ? e.target.value : value) : line))} />}</td>)}</tr>)}</tbody></table></div>;
 }
 
-function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, refreshHeaderSources, compareSamples, compareDisabled, viewResults }: Props) {
+function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, refreshHeaderSources, compareSamples, compareDisabled, viewResults, checkBasis }: Props) {
   const output = state.outputs.at(-1);
   const preparing = state.live?.status === 'preparing';
   const [restored] = useState(() => {
@@ -75,6 +75,23 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const [coverage, setCoverage] = useState<ReportCoverage | null>(chapter.wording?.coverage ?? null);
   const [purposeChoice, setPurposeChoice] = useState('');
   const [suggestion, setSuggestion] = useState<Awaited<ReturnType<typeof previewConclusion>>>();
+  // Changes in the scope picker are only a preview. Undo must restore the
+  // evidence behind the previous text, even after consecutive revisions.
+  const appliedEvidence = useRef({scope,details,suggestion});
+  function applyEvidence() {
+    const previous = appliedEvidence.current;
+    appliedEvidence.current = {scope,details,suggestion};
+    return () => {
+      appliedEvidence.current = previous;
+      setScope(previous.scope);
+      setDetails(previous.details);
+      setSuggestion(previous.suggestion);
+    };
+  }
+  const errorMessage = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(()=>{
+    if (chapter.number === 2 && error) errorMessage.current?.scrollIntoView?.({block:'center'});
+  },[chapter.number,error]);
   const [coverageError, setCoverageError] = useState('');
   useEffect(() => {
     if (chapter.number !== 2 || chapter.wording?.coverage) return;
@@ -249,8 +266,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const currentRows = currentTable && (edits[currentTable.id]?.rows ?? currentTable.rows);
   const pendingFields = [...new Set(chapter.blocks.flatMap(block => {
     const edit = edits[block.id];
-    const values = block.kind === 'paragraph' ? [edit?.text ?? block.text] : (edit?.rows ?? block.rows).flat();
-    return [...values, ...(edit?.table_after?.flat() ?? [])].flatMap(value => value.match(/\{\{[^{}]*\}\}/g) ?? []);
+    const values = block.kind === 'paragraph' ? edit?.paragraphs ?? [edit?.text ?? block.text] : (edit?.rows ?? block.rows).flat();
+    return [...values, ...(edit?.table_after?.flat() ?? [])].flatMap(value => value.match(/\{\{[^{}]*\}\}|\{\{|\}\}/g) ?? []);
   }))];
   const pattern = { name:text.slice(0,64), conditions:'', chapter:chapter.number || 0, text,
     source_name: output?.file_name || '', source_sha256: output?.artifact?.sha256 || '', source_title:chapter.title,
@@ -271,7 +288,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     {pendingFields.length > 0 && <p role="status">Fields to complete · {pendingFields.join(', ')}</p>}
     {chapter.plan_changed && <p role="alert">The Matrix changed after this Purpose was written. Review its scope.</p>}
     {chapter.review?.status === 'stale' && <p role="alert">Referenced test evidence changed. Review the conclusion and its scope.</p>}
-    {chapter.review?.status === 'current' && !dirty && !changedScope && <p>Conclusion reviewed against {chapter.review.scope.length} Matrix steps.</p>}
+    {chapter.review?.status === 'current' && !dirty && !changedScope &&
+      <p>Conclusion reviewed against {chapter.review.scope.length} Matrix {chapter.review.scope.length === 1 ? 'step' : 'steps'}.</p>}
     {earlierCustomerCopy && <p role="status">The existing customer copy uses an earlier internal report. Generate a new customer copy to include the current header.</p>}
     <fieldset disabled={disabled || busy}>
       {isHeader ? <WordHeaderFields key={headerReset} blocks={choices} edits={edits} onEdit={edit} header={header}
@@ -293,7 +311,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       {wording ? <>
         <WordingChapter chapter={chapter} projectId={projectId} outputId={output?.output_id ?? ''} revision={state.revision}
           edits={edits} disabled={disabled || busy} auto={!!automatic}
-          scoped={suggestion?.wording} needsPreview={needsPreview}
+          scoped={suggestion?.wording} needsPreview={needsPreview} checkBasis={checkBasis}
+          applyEvidence={chapter.number === 2 && chapter.wording ? applyEvidence : undefined}
           onChange={next=>{setEdits(next); setReview(false); setNotice(''); setError(''); if (!chapter.wording) setSuggestion(undefined);}}
           evidence={chapter.number === 2 ? (current,editable,apply)=>
             <ConclusionEvidence state={state} projectId={projectId} chapter={chapter} current={current}
@@ -366,6 +385,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       {(header?.pending || choices.some(b => b.editable) || chapter.number === 2 || chapter.sample_photos?.some(item => item.editable)) && <div className="report-chapter-actions">
         {dirty && <button type="button" className="report-editor-link" onClick={() => {
           setEdits({}); setMethodCells([]); setPhotos([]); setPhotoPlan(undefined); setMissingPhotos([]); setReview(false); setScope(initialScope);setDetails(initialDetails);setSuggestion(undefined);
+          appliedEvidence.current = {scope:initialScope,details:initialDetails,suggestion:undefined};
           setSourceIds(eligible(chapter.review?.source_ids ?? [])); setNote(chapter.review?.note ?? '');
           if (isHeader) setHeaderReset(value=>value+1);
           setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
@@ -376,7 +396,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     </fieldset>
     {dirty && <button className="report-editor-link" type="button" onClick={exportEdits}
       title="Save entered text and photo references. Original photo files are separate.">Export unsaved edits as text</button>}
-    {notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}{error && <p ref={errorMessage} role="alert">{error}</p>}
   </section>;
 }
 

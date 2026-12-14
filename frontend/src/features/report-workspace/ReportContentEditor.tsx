@@ -331,6 +331,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       disabled={disabled || interruptedSave || !!stale} onDirtyChange={updateDirty} />;
     const editor = <WordChapterEditor key={item.id} {...props} disabled={disabled || !!stale} saveRef={saveRef} chapter={item} onDirtyChange={updateDirty}
       compareSamples={item.number === 3 ? () => onCompareProject(3) : undefined}
+      checkBasis={item.number === 1 && canCheckChapters ? () => choose("consistency") : undefined}
       viewResults={item.number === 2 && canNavigate ? chapterLinks.get(6) : undefined}
       compareDisabled={disabled || dirty || interruptedSave || !!stale}
       refreshHeaderSources={item.header ? () => refreshHeaderSources(item) : undefined}
