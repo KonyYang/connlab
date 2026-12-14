@@ -59,3 +59,19 @@ def test_legacy_wording_is_read_only_until_review_and_does_not_duplicate_seeds(t
     assert len([entry for entry in entries if entry['text'] == seed['text']]) == 1
     assert next(entry for entry in entries if entry['id'] == 'two')['status'] == 'candidate'
     assert {s['id'] for s in patterns.list(1)} == {'one', 'two'}
+
+
+def test_early_purpose_templates_are_searchable_as_sources_without_promotion(tmp_path):
+    from backend.infrastructure.files.report_wording_import import WordingImport
+
+    patterns = ChapterPatterns(tmp_path)
+    library = WordingLibrary(tmp_path)
+    patterns.import_early_purpose(dict(id='early', name='Qualification',
+        text='This report summarizes the qualification testing conducted on OldProduct '
+             'to assess conformance to AFCI product specification GS-12-2101.',
+        source_name='DL-2026-10-002 historical report Rev_A.docx', source_sha256=''))
+    active = library.list(1)
+    historical, = WordingImport(library).purposes()
+    assert historical['project'] == 'DL-2026-10-002' and historical['revision'] == 'A'
+    assert 'OldProduct' in historical['original'] and 'OldProduct' not in historical['text']
+    assert library.list(1) == active

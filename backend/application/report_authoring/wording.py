@@ -238,7 +238,7 @@ def _historical(chapter, text, scenario):
         return text, ['Customer-specific testing is not a product specification. Check the basis.']
     if chapter == 1:
         before = text
-        text = re.sub(r'(?i)(conducted on )(.+?)(?= to (?:assess|evaluate)| in accordance)',
+        text = re.sub(r'(?i)(conducted on )(.+?)(?= to (?:assess|evaluate)| at (?:an )?ambient temperature| after | in accordance)',
                       r'\1{{product}}', text)
         if before == text:
             return text, ['Check the product and purpose in this historical sentence.']
@@ -250,7 +250,7 @@ def _historical(chapter, text, scenario):
         if scenario in {'temperature','preconditioned'}:
             text = re.sub(r'(?i)[\d.]+\s*°C', '{{ambient}}', text)
             text = re.sub(r'(?i)\d+(?:\.\d+)?\s*m/s', '{{airflow_limit}}', text)
-            text = re.sub(r'(?i)after [^.]+(?=\. Testing)', 'after {{preconditioning}}', text)
+            text = re.sub(r'(?i)after .+?(?= in accordance|\. Testing)', 'after {{preconditioning}}', text)
         return text, []
     if scenario in {'measured','measured_airflow','post_treatment'}:
         if not re.search(r'\d\s*°C',text,re.I):
@@ -269,6 +269,11 @@ def _historical(chapter, text, scenario):
 
 def preview_template(chapter, text, scenario, values, templates):
     historical = not values and scenario in ('auto', None, '')
+    if chapter == 1 and not historical:
+        fields = {name.casefold(): '{{' + key + '}}' for key, name in LABELS.items()}
+        fields['temperature rise test'] = '{{test_item}}'
+        fields['test subject'] = '{{test_name}}'
+        text = re.sub(r'\[Enter ([a-z -]+)\]', lambda m: fields.get(m[1].casefold(), m[0]), text, flags=re.I)
     if not scenario or scenario == 'auto':
         scenario = _infer(chapter, text)
     if scenario not in SCENARIOS:
@@ -312,7 +317,7 @@ def purpose_facts(report, *, basis_review='', extra=None):
     standards = set(_STANDARD.findall(scope))
     spec = _CUSTOM.sub('', spec).strip()
     spec = re.sub(r'(?i)(?:\b(?:and|plus|with|per|the)\b|[,\s+&;/])+$', '', spec)
-    spec = _CLAUSE.sub('', spec)
+    spec = re.sub(r'\(\s*\)', '', _CLAUSE.sub('', spec)).strip()
     if re.search(r'\bGS[-\s]',spec,re.I):
         spec = _STANDARD.sub('',spec)
     spec = re.sub(r'(?i)(?:\b(?:and|with|for|per|to|according)\b|[,\s+&;/])+$', '', spec)
@@ -391,6 +396,27 @@ def _render(item, facts):
     return _TOKEN.sub(lambda m: values[m[1]], item['text']), ''
 
 
+def _history_values(values, scenario, basis_review):
+    """A historical phrase may require a narrower condition than a generic template field."""
+    available = dict(values)
+    test = values.get('test_item', '')
+    if re.search(r'\b(?:temperature|t)[\s-]*rise\b|温升', test, re.I):
+        available.update(thermal_test=test, thermal_subject='temperature rise')
+    if basis_review:
+        return available
+    if scenario in {'temperature', 'preconditioned', 'customer'}:
+        available['customer_basis'] = _CUSTOMER
+    spec = values.get('specification', '')
+    if (not re.match(r'(?:GS[- ]|AFCI\b)', spec, re.I)
+            or 'section' in values or 'test_standard' in values):
+        return available
+    if scenario in {'test', 'qualification'}:
+        available['general_specification'] = spec
+    elif scenario == 'spec_customer':
+        available.update(combined_specification=spec, combined_customer_basis=_CUSTOMER)
+    return available
+
+
 def purpose_drafts(context, *, confirmed, basis_review):
     """Offer a manual draft without making it eligible to prefill the report."""
     context['basis_review'] = bool(basis_review)
@@ -402,6 +428,7 @@ def purpose_drafts(context, *, confirmed, basis_review):
             values.pop(field, None)
     elif len(re.findall(r'GS[-\s]', spec, re.I)) > 1 or _named_basis_issue(spec):
         values.pop('specification', None)
+    context['draft_values'] = _history_values(values, context['scenario'], basis_review) if confirmed else {}
     for option in context['templates']:
         if option.get('rendered') or validate_template(1, option['text'], option['scenario']):
             continue

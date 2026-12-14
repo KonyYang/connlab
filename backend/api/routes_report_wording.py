@@ -10,9 +10,10 @@ from backend.api.dependencies import get_report_authoring_service
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.api.routes_report_authoring import _error
 from backend.api.routes_report_purpose import get_patterns
+from backend.api.routes_report_candidates import candidates
 from backend.application.report_authoring.wording import preview_template
 from backend.infrastructure.files.report_wording import WordingLibrary
-from backend.infrastructure.files.report_wording_import import WordingImport
+from backend.infrastructure.files.report_wording_import import WordingImport, inspect_purpose
 
 router = APIRouter(prefix='/api/projects/{project_id}/report-workspace/authoring/wording')
 logger = logging.getLogger(__name__)
@@ -68,6 +69,25 @@ def library(project_id: str, service=Depends(get_report_authoring_service)):
 @router.get('')
 def active(chapter: int = Query(ge=1, le=2), store: WordingLibrary = Depends(library)):
     return store.list(chapter)
+
+
+@router.get('/history')
+def history(store: WordingLibrary = Depends(library)):
+    return WordingImport(store).purposes()
+
+
+@router.get('/history/index')
+def indexed_purposes(project_id: str, query: str = Query('', max_length=256),
+                     offset: int = Query(0, ge=0), service=Depends(candidates)):
+    try:
+        return service.purposes(project_id, query, offset)
+    except (LookupError, ValueError, OSError, sqlite3.Error) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/history/inspect')
+def temporary_purpose(file: UploadFile = File(...), _store: WordingLibrary = Depends(library)):
+    return inspect_purpose(file.filename or '', file.file.read(50 * 1024 * 1024 + 1))
 
 
 @router.get('/manage')

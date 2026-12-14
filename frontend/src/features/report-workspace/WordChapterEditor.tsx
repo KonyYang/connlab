@@ -1,3 +1,4 @@
+import { readablePurpose } from './purposeSearch';
 import { WordingChapter } from './WordingChapter';
 import { ConclusionEvidence, stepKey as key } from './ConclusionEvidence';
 import { initialWording } from './wordingBody';
@@ -267,7 +268,10 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const pendingFields = [...new Set(chapter.blocks.flatMap(block => {
     const edit = edits[block.id];
     const values = block.kind === 'paragraph' ? edit?.paragraphs ?? [edit?.text ?? block.text] : (edit?.rows ?? block.rows).flat();
-    return [...values, ...(edit?.table_after?.flat() ?? [])].flatMap(value => value.match(/\{\{[^{}]*\}\}|\{\{|\}\}/g) ?? []);
+    return [...values, ...(edit?.table_after?.flat() ?? [])].flatMap(value => chapter.number===1
+      ? Array.from(readablePurpose(value).matchAll(/(?:\[\s*Enter\s+|\bEnter\s+(?=[\w -]+\]))([\w -]+)|\{\{|\}\}/gi),m=>
+        m[1] ? m[1][0].toUpperCase()+m[1].slice(1).trimEnd() : 'Unfinished field')
+      : value.match(/\{\{[^{}]*\}\}|\{\{|\}\}/g) ?? []);
   }))];
   const pattern = { name:text.slice(0,64), conditions:'', chapter:chapter.number || 0, text,
     source_name: output?.file_name || '', source_sha256: output?.artifact?.sha256 || '', source_title:chapter.title,

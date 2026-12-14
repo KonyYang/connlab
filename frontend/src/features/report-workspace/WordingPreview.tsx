@@ -7,7 +7,7 @@ export type SelectionRange = {start:number; end:number};
 export function templateParts(text:string) {
   const parts:{value:string; key?:string; start:number; end:number}[] = [];
   let start = 0;
-  for (const match of text.matchAll(/\{\{([a-z_]+)\}\}/gi)) {
+  for (const match of text.matchAll(/\{\{([a-z_][a-z_0-9]*)\}\}/gi)) {
     const index = match.index!;
     if (index > start) parts.push({value:text.slice(start,index),start,end:index});
     const key = match[1];

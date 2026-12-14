@@ -6,6 +6,7 @@ import {
 import { ActionBar, ActionButton, IconButton } from '../../components/common/Actions';
 import { WordingDifference, WordingPreview, projectIdentifier, templateParts, type SelectionRange } from './WordingPreview';
 import { WordingText } from './WordingText';
+import './saveWording.css';
 
 type Props = {
   chapter:number; projectId:string; text:string; context:WordingContext;
@@ -59,7 +60,30 @@ function TemplatePreview({values,content,highlight,select,exclude}:{
   </div>;
 }
 
+// Keep labels readable even when editing a template. A range touching a
+// variable replaces that variable as a whole, never part of its storage key.
+function editorContent(text:string, purpose:boolean) {
+  if (!purpose) return {text, range:(start:number,end:number)=>({start,end})};
+  const parts = templateParts(text).map(part=>({...part, label:part.key ? '['+part.value+']' : part.value}));
+  function offset(index:number, right:boolean) {
+    for (const part of parts) {
+      if (index === 0) return part.start;
+      if (index < part.label.length) {
+        return part.key ? (right ? part.end : part.start) : part.start + index;
+      }
+      index -= part.label.length;
+    }
+    return text.length;
+  }
+  return {
+    text:parts.map(part=>part.label).join(''),
+    range:(start:number,end:number)=>({start:offset(start,false),end:offset(end,start !== end)}),
+  };
+}
+
 export function SaveWording({chapter,projectId,text,context,close,saved,useExisting}:Props) {
+  const purpose = chapter === 1;
+  const [advanced,setAdvanced] = useState(false);
   const [request,setRequest] = useState({text, scenario:context.scenario});
   const [result,setResult] = useState<Preview>();
   const [name,setName] = useState<string>();
@@ -68,7 +92,7 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
   const [busy,setBusy] = useState(false);
   const [version,setVersion] = useState(false);
   const [edit,setEdit] = useState(false);
-  const [previous,setPrevious] = useState<string[]>([]);
+  const [previous,setPrevious] = useState<{text:string; excluded:boolean}[]>([]);
   const [selection,setSelection] = useState<SelectionRange>();
   const panel = useRef<HTMLFieldSetElement>(null);
   const active = useRef(true);
@@ -86,13 +110,15 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
     return ()=>{live = false; window.clearTimeout(timer);};
   },[projectId,chapter,request,context.values,previous.length]);
 
-  function check(value:string, scenario:string, remember=true) {
+  function check(value:string, scenario:string, remember=true, excluded=false) {
     setError(''); setVersion(false); setChecking(true); setSelection(undefined);
-    if (result && remember && result.text !== value) setPrevious(list=>[...list,result.text]);
+    if (result && remember && result.text !== value) setPrevious(list=>[...list,{text:result.text,excluded}]);
     setRequest({text:value,scenario});
     if (result) setResult({...result,text:value,scenario});
   }
   const content = result?.text ?? '';
+  const fields = purpose ? context.draft_values ?? context.values : context.values;
+  const editable = editorContent(content,purpose);
   const {messages,highlight} = reviewMessages(content,result?.warnings ?? []);
   const selected = !!selection && selection.end > selection.start;
   const variables = templateParts(content).filter(part=>part.key);
@@ -118,41 +144,60 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
       if (active.current) { setBusy(false); setError(errorMessage(reason)); }
     }
   }
+  function exclude(range:SelectionRange) {
+    check(removeRange(content,range),result!.scenario,true,true);
+  }
   const options = Object.entries(variableLabels).map(([key,label])=><option key={key} value={key}>{label}</option>);
-  return <fieldset ref={panel} className="wording-panel" disabled={busy} aria-label="Save as template">
+  const nameField = <label className={purpose?'save-purpose-name':undefined}>
+    {purpose?'Template name':'Name'}
+    <input aria-label="Name" type="text" maxLength={200} value={title} onChange={event=>setName(event.target.value)}/>
+  </label>;
+  const conditions = result && <label>Requires
+    <select className="cl-select" value={result.scenario} onChange={event=>check(content,event.target.value)}>
+      {scenariosFor(chapter).map(key=><option key={key} value={key}>{scenarioLabels[key]}</option>)}
+    </select>
+  </label>;
+  const addVariable = <select className="cl-select" aria-label="Add variable" value=""
+    onChange={e=>insert('{{'+e.target.value+'}}')}>
+    <option value="" disabled>{selected?'Replace with variable':'Add variable'}</option>{options}
+  </select>;
+  const editButton = <ActionButton size="compact" icon="edit" variant="quiet"
+    onClick={()=>{setEdit(!edit); setSelection(undefined);}}>{edit?'Preview':'Edit wording'}</ActionButton>;
+  const restore = result && previous.length > 0 && <ActionButton size="compact" variant="quiet" icon="undo" onClick={()=>{
+    check(previous.at(-1)!.text,result.scenario,false); setPrevious(list=>list.slice(0,-1));
+  }}>Restore</ActionButton>;
+  const sources = variables.map((part,index)=><div className="wording-row" key={part.start}>
+    <select className="cl-select" aria-label={'Variable '+(index+1)} value={part.key}
+      onChange={e=>insert('{{'+e.target.value+'}}',part)}>{options}</select>
+    <span>{fields[part.key!] || 'Unavailable in this project'}</span>
+  </div>);
+  return <fieldset ref={panel} className={'wording-panel'+(purpose?' save-purpose':'')} disabled={busy} aria-label="Save as template">
     <div className="wording-row">
-      <strong>Save as template</strong><span>Entire {chapter === 1 ? 'Purpose' : 'Conclusions'}</span>
+      {purpose ? result && nameField : <><strong>Save as template</strong><span>Entire Conclusions</span></>}
       <IconButton icon="close" label="Close template preview" variant="quiet" onClick={close}/>
     </div>
     {result && <>
-      <div className="wording-fields">
-        <label>Name<input type="text" maxLength={200} value={title} onChange={event=>setName(event.target.value)}/></label>
-        <label>Requires<select value={result.scenario} onChange={event=>check(content,event.target.value)}>
-          {scenariosFor(chapter).map(key=><option key={key} value={key}>{scenarioLabels[key]}</option>)}
-        </select></label>
-      </div>
+      {!purpose && <div className="wording-fields">{nameField}{conditions}</div>}
       <div className="wording-row">
-        <b>Reusable wording</b>
-        <ActionBar label="Edit reusable wording">
-          {selected && <ActionButton size="compact" icon="close"
-            onClick={()=>check(removeRange(content,selection!),result.scenario)}>Exclude from template</ActionButton>}
-          {!!previous.length && <ActionButton size="compact" variant="quiet" icon="undo" onClick={()=>{
-            check(previous.at(-1)!,result.scenario,false); setPrevious(list=>list.slice(0,-1));
-          }}>Restore</ActionButton>}
-          <ActionButton size="compact" icon="edit" variant="quiet" onClick={()=>{setEdit(!edit); setSelection(undefined);}}>
-            {edit?'Preview':'Edit wording'}</ActionButton>
-          <select className="cl-select" aria-label="Add variable" value="" onChange={e=>insert('{{'+e.target.value+'}}')}>
-            <option value="" disabled>{selected?'Replace with variable':'Add variable'}</option>{options}
-          </select>
-        </ActionBar>
+        <b>{purpose?'Template preview':'Reusable wording'}</b>
+        {(selected || !purpose) && <ActionBar label="Edit reusable wording">
+          {selected && <ActionButton size="compact" icon="close" variant={purpose?'quiet':'secondary'}
+            onClick={()=>exclude(selection!)}>{purpose?'Exclude selection':'Exclude from template'}</ActionButton>}
+          {!purpose && <>{restore}{editButton}</>}
+          {addVariable}
+        </ActionBar>}
       </div>
-      {edit ? <WordingText text={content} aria-label="Edit reusable wording" onSelect={e=>{
+      {edit ? <WordingText text={editable.text} aria-label="Edit reusable wording" onSelect={e=>{
         const input = e.currentTarget;
-        setSelection({start:input.selectionStart,end:input.selectionEnd});
-      }} onEdit={({start,end,inserted})=>insert(inserted,{start,end})}/> :
-        <TemplatePreview values={context.values} content={content} select={setSelection} highlight={highlight}
-          exclude={range=>check(removeRange(content,range),result.scenario)}/>}
-      {selected && <small>Selection · {content.slice(selection!.start,selection!.end)}</small>}
+        setSelection(editable.range(input.selectionStart,input.selectionEnd));
+      }} onEdit={({start,end,inserted})=>insert(inserted,editable.range(start,end))}/> :
+        <TemplatePreview values={fields} content={content} select={setSelection} highlight={highlight} exclude={exclude}/>}
+      {purpose && (selected || restore) && <div className="save-purpose-feedback">
+        {selected ? <small>Exclude or replace this selection in the template only.</small>
+          : previous.at(-1)?.excluded && <small>Excluded from template only.</small>}
+        {restore}
+      </div>}
+      {!purpose && selected && <small>Selection · {content.slice(selection!.start,selection!.end)}</small>}
       {!checking && !!result.warnings.length && <div role="alert">
         {messages.map(message=><p key={message}>{message}</p>)}
       </div>}
@@ -161,26 +206,28 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
         <details><summary>Previous wording</summary><WordingPreview text={similar.text}/></details>
       </details>}
       {identical && <small>This wording already exists. Saving links the source without making a duplicate.</small>}
-      <details>
+      {purpose ? advanced && <div className="save-purpose-options">
+        <div className="wording-row">{conditions}{editButton}{!selected && addVariable}</div>
+        {sources}
+      </div> : <details>
         <summary>Variable sources ({variables.length}) and options</summary>
-        {variables.map((part,index)=><div className="wording-row" key={part.start}>
-          <select className="cl-select" aria-label={'Variable '+(index+1)} value={part.key}
-            onChange={e=>insert('{{'+e.target.value+'}}',part)}>{options}</select>
-          <span>{context.values[part.key!] || 'Unavailable in this project'}</span>
-        </div>)}
+        {sources}
         <small>Variables use current project information and applied Section 6 results. Select text to change only the template.</small>
-      </details>
+      </details>}
     </>}
     {checking && <small role="status">Checking wording…</small>}
     {error && <div role="alert">{error} <ActionButton size="compact" icon="refresh"
       onClick={()=>check(request.text,request.scenario,false)}>Retry</ActionButton></div>}
     {version && variant && <p>Update {similar.name} for future reports? Earlier versions remain available.</p>}
     <ActionBar label="Save template actions" className="wording-end">
-      {variant && !version && context.templates.some(item=>item.id === similar.id && item.text === similar.text) &&
+      {purpose && result && <ActionButton icon="chevron-down" variant="quiet" aria-expanded={advanced}
+        onClick={()=>{setAdvanced(!advanced); if (advanced) {setEdit(false); setSelection(undefined);}}}>
+        Advanced options</ActionButton>}
+      {variant && !version && (!purpose || advanced) && context.templates.some(item=>item.id === similar.id && item.text === similar.text) &&
         <ActionButton icon="library" variant="quiet" onClick={()=>useExisting(similar.id)}>
           Use existing v{similar.version ?? 1}</ActionButton>}
       <ActionButton onClick={()=>version ? setVersion(false) : close()}>Cancel</ActionButton>
-      {variant && !version && <ActionButton icon="clock" disabled={locked} onClick={()=>setVersion(true)}>
+      {variant && !version && (!purpose || advanced) && <ActionButton icon="clock" disabled={locked} onClick={()=>setVersion(true)}>
         Save as version {(similar.version ?? 1)+1}…</ActionButton>}
       <ActionButton variant="primary" icon="save" disabled={locked} busy={busy} onClick={()=>void submit()}>
         {busy ? 'Saving…' : version && variant ? 'Confirm update' : variant ? 'Save as variant' : 'Save template'}

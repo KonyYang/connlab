@@ -53,10 +53,10 @@ export type WordingInput = {
   chapter:number; name:string; text:string; scenario:string; version_of?:string; preferred?:boolean;
 };
 export type WordingTemplate = WordingInput & {
-  id:string; version?:number; uses?:number; last_used?:string; rendered?:string; draft?:string; reason?:string;
+  id:string; version?:number; source_labels?:string[]; uses?:number; last_used?:string; rendered?:string; draft?:string; reason?:string;
 };
 export type WordingContext = {
-  draft_stale?:boolean; details?:ConclusionDetails; basis_review?:boolean;
+  draft_values?:Record<string,string>; draft_stale?:boolean; details?:ConclusionDetails; basis_review?:boolean;
   origin:'blank'|'placeholder'|'system'|'manual'|'cleared'|'confirmed'|'delivered';
   values:Record<string,string>; scenario:string; templates:WordingTemplate[];
   suggestion?:string; reason?:string; previous?:string; scope?:ScopeStep[]; selected_id?:string; coverage?:ReportCoverage;
@@ -75,4 +75,22 @@ export function previewWording(projectId:string, input:{ chapter:number; text:st
 }
 export function saveWording(projectId:string, input:WordingInput) {
   return requestJson<WordingTemplate>(endpoint(projectId), {method:'POST', body:JSON.stringify(input)});
+}
+
+export type PurposeHistory = {
+  id:string; project:string; title?:string; edition:string; revision:string; location:string;
+  original:string; text:string; scenario:string; warnings:string[];
+};
+export function findPurposeHistory(projectId:string, signal:AbortSignal) {
+  return requestJson<PurposeHistory[]>(endpoint(projectId)+'/history',{signal});
+}
+export function indexPurposeHistory(projectId:string, query:string, offset:number, signal:AbortSignal) {
+  const parameters = new URLSearchParams({query,offset:String(offset)});
+  return requestJson<{items:PurposeHistory[]; next_offset:number|null; total:number; skipped:number}>(
+    endpoint(projectId)+'/history/index?'+parameters,{signal});
+}
+export function inspectPurposeHistory(projectId:string, file:File, signal:AbortSignal) {
+  const body = new FormData();
+  body.append('file',file);
+  return requestJson<PurposeHistory>(endpoint(projectId)+'/history/inspect',{method:'POST',body,signal});
 }

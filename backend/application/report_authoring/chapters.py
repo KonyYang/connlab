@@ -229,7 +229,7 @@ def _word_snapshot(chapter, edits=(), version=2):
 
 def unfilled_variables(text):
     # Also catch a partially deleted tag left by a manual edit.
-    return set(re.findall(r'\{\{[^{}]*\}\}|\{\{|\}\}', text))
+    return set(re.findall(r'\{\{[^{}]*\}\}|\{\{|\}\}|\[\s*Enter\b[^\[\]\n]*\]?|\bEnter\s+[\w -]+\]', text, re.I))
 
 
 def _unfilled(chapter, edits=()):

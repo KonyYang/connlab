@@ -107,12 +107,20 @@ class WordingLibrary(ChapterPatterns):
                                      if c['chapter'] == chapter), None)
                     source.update(location=row['location'], original=original)
                 sources[row['series']].append(source)
+        labels = defaultdict(list)
+        if chapter == 1 and not details:
+            for series, label, location in db.execute("""
+                    SELECT series, label, location FROM wording_source
+                    LEFT JOIN wording_scan ON digest=source"""):
+                labels[series].extend(value for value in (label, location) if value)
         states = {r['series']: r for r in db.execute('SELECT * FROM wording_series WHERE chapter=?', (chapter,))}
         usage = {r[0]: r[1:] for r in db.execute('SELECT series,count(*),max(used_at) FROM wording_use GROUP BY series')}
         pairs = self._pairs(db) if chapter == 2 else {}
         entries = []
         for series, rows in versions.items():
             entry = rows[-1]
+            if labels.get(series):
+                entry = dict(entry, source_labels=list(dict.fromkeys(labels[series])))
             state = states.get(series)
             uses, last = usage.get(series, (0, ''))
             status = state['status'] if state else ('candidate' if entry.get('legacy') else 'available')
