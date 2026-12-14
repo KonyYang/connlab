@@ -1,16 +1,19 @@
 """Resumable report import. A scan never promotes historic text into an active template."""
 from hashlib import sha256
 import json
+import logging
 from pathlib import PurePosixPath
 import re
 
 from backend.application.report_authoring.wording import preview_template
 from backend.infrastructure.office.report_authoring.wording_history import read_history, PROJECT
+from backend.application.report_authoring.purpose_history import historical_purpose, NON_REPORT
 from .report_wording import _key
 
 
+logger = logging.getLogger(__name__)
 PARSER = 1
-EXCLUDED = re.compile(r'(?:application[ _-]*form|appendi[xc]|test[ _-]*records?|matrix|申请表|测试记录|附录)', re.I)
+REVISION = re.compile(r'(?<![A-Z0-9])Rev(?:ision)?[._\s-]*([A-Z0-9]{1,3})(?![A-Z0-9])', re.I)
 
 
 def report_name(location):
@@ -19,7 +22,7 @@ def report_name(location):
         raise ValueError('Choose a file or folder with a relative file name.')
     name = PurePosixPath(location).name
     if (not name.casefold().endswith('.docx') or len(name) > 255 or name.startswith('~')
-            or EXCLUDED.search(name)):
+            or NON_REPORT.search(name)):
         return ''
     return name
 
@@ -27,7 +30,7 @@ def report_name(location):
 def _identify(payload, name):
     warnings = []
     project = PROJECT.search(name)
-    rev = re.search(r'(?<![A-Z0-9])Rev(?:ision)?[._\s-]*([A-Z0-9]{1,3})(?![A-Z0-9])', name, re.I)
+    rev = REVISION.search(name)
     project_id = project[0].upper() if project else ''
     revision = rev[1].upper() if rev else ''
     if not project_id or not payload['project'] or project_id != payload['project']:
@@ -76,9 +79,80 @@ def _result(row, location, decisions):
     return dict(digest=row['digest'], location=location, label=label, chapters=payload['chapters'])
 
 
+def _purpose_view(payload, location, digest):
+    name = report_name(location)
+    if not name or not payload or payload.get('skipped'):
+        return None
+    purpose = next((item for item in payload['chapters'] if item['chapter'] == 1), None)
+    if not purpose or not purpose['original'].strip():
+        return None
+    _, issues = _identify(payload, name)
+    proposal = historical_purpose(purpose['original'])
+    proposal['warnings'].extend(issues)
+    proposal['warnings'].extend(note for note in purpose.get('warnings', [])
+                                if note.startswith(('Protected content', 'Check the source report headings')))
+    project = PROJECT.search(name)
+    revision = REVISION.search(name)
+    return dict(id='history:' + digest[:40], location=location, original=purpose['original'],
+                project=payload['project'] or (project[0].upper() if project else ''),
+                edition=payload['edition'],
+                revision=payload['revision'] or (revision[1].upper() if revision else ''), **proposal)
+
+
+def inspect_purpose(location, content):
+    """Temporary lookup and indexed previews never retain the supplied file or promote wording."""
+    if not report_name(location) or not 0 < len(content) <= 50 * 1024 * 1024:
+        raise ValueError('Choose a Word test report (.docx) up to 50 MB.')
+    try:
+        payload = read_history(content)
+    except Exception as exc:
+        # DOCX packages are supplied by the operator, and each package reader
+        # has a different exception family for unreadable or protected parts.
+        logger.info('Cannot inspect Purpose in %r', location, exc_info=True)
+        raise ValueError('Cannot read this Word report. Check the selected file.') from exc
+    view = _purpose_view(payload, location, sha256(content).hexdigest())
+    if not view:
+        raise ValueError('Choose a test report with a readable Purpose chapter.')
+    return view
+
+
+def _legacy_purpose(row):
+    if row.get('rows') or row.get('series') or not row.get('text', '').strip():
+        return None
+    source = row.get('source_name') or row.get('name') or 'Earlier wording'
+    number, revision = PROJECT.search(source), REVISION.search(source)
+    return dict(id='history:' + sha256(row['id'].encode()).hexdigest()[:40],
+                project=number[0].upper() if number else '', edition='',
+                revision=revision[1].upper() if revision else '', location=source,
+                title=row.get('name', ''), original=row['text'], **historical_purpose(row['text']))
+
+
 class WordingImport:
     def __init__(self, library):
         self.library = library
+
+    def purposes(self):
+        """Read previously selected sources, including scans still awaiting template review."""
+        if not self.library.path.is_file():
+            return []
+        items = []
+        with self.library.transaction() as db:
+            scans = db.execute('SELECT * FROM wording_scan WHERE parser=? ORDER BY rowid DESC', (PARSER,))
+            for row in scans:
+                try:
+                    item = _purpose_view(json.loads(row['payload']), row['location'], row['digest'])
+                    if item:
+                        items.append(item)
+                except (LookupError, ValueError, TypeError, AttributeError):
+                    logger.warning('Skipping an unreadable Purpose source %s', row['digest'], exc_info=True)
+            for row in db.execute('SELECT id,payload FROM patterns WHERE chapter=1 ORDER BY rowid DESC'):
+                try:
+                    item = _legacy_purpose(json.loads(row['payload']))
+                    if item:
+                        items.append(item)
+                except (LookupError, ValueError, TypeError, AttributeError):
+                    logger.warning('Skipping unreadable legacy wording %s', row['id'], exc_info=True)
+        return items
 
     def lookup(self, digest, location):
         if not report_name(location):

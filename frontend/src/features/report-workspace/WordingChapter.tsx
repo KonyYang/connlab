@@ -4,6 +4,8 @@ import { listWording, type WordingContext } from '../../api/reportWording';
 import { ActionBar, ActionButton, IconButton } from '../../components/common/Actions';
 import { applyRange, changedRange, protectedMessage, wordingBody, type Edits } from './wordingBody';
 import { WordingText } from './WordingText';
+import { FindPurpose } from './FindPurpose';
+import { readablePurpose } from './purposeSearch';
 import { UseWording } from './UseWording';
 import { SaveWording } from './SaveWording';
 import { WordingManager } from './WordingManager';
@@ -33,6 +35,8 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   const [notice,setNotice] = useState('');
   const [refreshError,setRefreshError] = useState('');
   const [loading,setLoading] = useState(false);
+  const [comparison,setComparison] = useState<string>();
+  const purpose = chapter.number === 1;
   const [selected,setSelected] = useState<string>();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -47,8 +51,12 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   },[edits]);
   const request = useRef(0);
   useEffect(()=>()=>{request.current++;},[]);
-  const body = wordingBody(chapter.blocks, edits);
-  const original = wordingBody(chapter.blocks,{});
+  // Legacy drafts may still have internal tokens. Translate each paragraph before
+  // computing offsets so edits and soft breaks still refer to the correct Word block.
+  const blocks = purpose ? chapter.blocks.map(block=>block.kind==='paragraph' && block.editable ?
+    {...block,text:readablePurpose(block.text)} : block) : chapter.blocks;
+  const body = wordingBody(blocks, edits);
+  const original = wordingBody(blocks,{});
   const editable = body.parts.find(part=>part.block.kind === 'paragraph' && part.block.editable);
   const label = chapter.number === 1 ? 'Purpose' : 'Conclusions';
   const [undo,setUndo] = useState<Undo|undefined>(()=>{
@@ -95,7 +103,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     const field = editor.current;
     const selection:Selection|undefined = field
       ? [field.selectionStart,field.selectionEnd,field.selectionDirection] : undefined;
-    const caret = generatedPrefix?.length ?? change.start+change.inserted.length;
+    const caret = generatedPrefix?.length ?? (purpose ? value.length : change.start+change.inserted.length);
     restoreSelection.current = [caret,caret,'none'];
     setUndo({before:edits,after:next,message,selection,generatedPrefix,restoreEvidence:applyEvidence?.()});
     onChange(next); close();
@@ -104,21 +112,24 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   if (panel === 'manage') return <WordingManager projectId={projectId} chapter={chapter.number!}
     onClose={()=>setPanel('use')} onChange={()=>void refresh()}
     onPreview={id=>{setSelected(id);setPanel('use');void refresh();}}/>;
-  const source = context?.templates.find(t=>t.id === context.selected_id);
+  const Picker = purpose ? FindPurpose : UseWording;
+  const canUndo = undo && (undo.after === edits || (purpose && body.text === wordingBody(blocks,undo.after).text));
+  const generated = auto && undo?.after === edits && !undo.selection && purpose;
   return <div className="wording-chapter">
     {context && editable && <ActionBar label={label+' wording'}>
-      <ActionButton icon="library" disabled={needsPreview} aria-expanded={panel === 'use'}
-        onClick={event=>open('use',event.currentTarget)}>Use template</ActionButton>
+      <ActionButton icon={purpose ? 'search' : 'library'} disabled={needsPreview} aria-expanded={panel === 'use'}
+        onClick={event=>open('use',event.currentTarget)}>{purpose ? 'Find wording' : 'Use template'}</ActionButton>
       <ActionButton icon="save" aria-expanded={panel === 'save'} disabled={!body.reusable.trim() || needsPreview}
         onClick={event=>open('save',event.currentTarget)}>Save as template</ActionButton>
+      {comparison && <small className="purpose-edited">Edited by you</small>}
     </ActionBar>}
-    <WordingText ref={editor} aria-label={label} text={body.text} readOnly={!editable} onEdit={change=>{
+    <WordingText highlightChanges={comparison} purpose={purpose} ref={editor} aria-label={label} text={body.text} readOnly={!editable} onEdit={change=>{
       const next = applyRange(body, edits, change);
       if (!next) { setError(protectedMessage); return; }
       if ((auto || context?.origin === 'blank') && !Object.keys(next).length && editable?.block.kind === 'paragraph') {
         next[editable.block.id] = {id:editable.block.id,text:editable.block.text};
       }
-      setError(''); setNotice(''); setUndo(undefined);
+      setError(''); setNotice(''); if (!purpose) setUndo(undefined);
       if (panel === 'save') setPanel(undefined);
       onChange(next);
     }}/>
@@ -137,23 +148,21 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     </div>}
     {panel === 'use' && loading && <p role="status">Loading templates…</p>}
     {context && !needsPreview && panel === 'use' && !refreshError && !loading &&
-      <UseWording current={body.text} original={original.text} context={context}
+      <Picker projectId={projectId} compare={setComparison} current={body.text}
+        original={generated ? body.text : original.text} context={generated ? {...context,origin:'system'} : context}
         generatedPrefix={undo?.after === edits ? undo.generatedPrefix : undefined}
         protectedBody={body.protected} selected={selected} disabled={disabled}
         apply={apply} manage={()=>setPanel('manage')} close={close}/>}
     {notice && <div role="status" className="wording-row wording-success">{notice}
       <IconButton label="Dismiss template notice" variant="quiet" icon="close" onClick={()=>setNotice('')}/></div>}
-    {undo?.after === edits && !panel && <div className="wording-row wording-success" role="status">
+    {undo && canUndo && !panel && <div className="wording-row wording-success" role="status">
       {undo.message}<ActionButton icon="undo" variant="quiet" size="compact" onClick={()=>{
         restoreSelection.current = undo.selection ?? [0,0,'none'];
         undo.restoreEvidence?.();
         onChange(undo.before); setUndo(undefined); setNotice(''); setError('');
       }}>Undo</ActionButton>
     </div>}
-    {context && chapter.number === 1 && !panel && context.suggestion && source && !auto && undo?.after !== edits &&
-      context.suggestion !== body.text && ['manual','confirmed','delivered'].includes(context.origin) &&
-      <ActionButton icon="columns" variant="quiet" size="compact" onClick={event=>open('use',event.currentTarget)}>
-        Compare suggested wording</ActionButton>}
+
     {editable && (!context || panel === 'use') && legacy}
     {evidence?.(body.text,!!editable && !body.protected,(value,pattern)=>apply(value,pattern,'Applied the reviewed wording.'))}
   </div>;

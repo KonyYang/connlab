@@ -91,3 +91,12 @@ def test_every_starter_is_a_well_formed_template():
     for chapter in (1, 2):
         for item in seed_templates(chapter):
             assert not validate_template(chapter, item["text"], item["scenario"]), item
+
+def test_manual_history_never_uses_disputed_or_unconfirmed_fields():
+    facts = purpose_facts(report(applicable_specification="GS-12-3456 Section 1.2"))
+    ctx = choose(facts, seed_templates(1))
+    purpose_drafts(ctx, confirmed=True, basis_review="Verify the conflict.")
+    assert ctx['draft_values'] == dict(product='New housing', test_item='Qualification testing',
+                                       test_name='Qualification')
+    purpose_drafts(ctx, confirmed=False, basis_review="")
+    assert ctx['draft_values'] == {}

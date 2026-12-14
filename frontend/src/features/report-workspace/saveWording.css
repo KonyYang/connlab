@@ -1,0 +1,43 @@
+.report-word-chapter .save-purpose label.save-purpose-name {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 330px);
+  align-items: center;
+  flex: 1;
+  gap: var(--cl-inset);
+  font-size: var(--cl-body);
+}
+.report-word-chapter .save-purpose label.save-purpose-name input {
+  width: 100%;
+  min-height: var(--cl-control);
+  font-size: var(--cl-body);
+  font-weight: 400;
+}
+.save-purpose .wording-row > b:only-child { margin-inline-start: 0; }
+.save-purpose .save-purpose-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cl-gap);
+}
+.save-purpose-options {
+  display: grid;
+  gap: var(--cl-gap);
+  padding-block-start: var(--cl-inset);
+  border-block-start: 1px solid var(--cl-line);
+}
+.save-purpose .save-purpose-options .wording-row { justify-content: start; }
+.save-purpose .save-purpose-options .wording-row > :last-child { margin-inline-start: 0; }
+.save-purpose .save-purpose-options label { flex: 1 1 220px; }
+.save-purpose .save-purpose-options label select.cl-select { max-width: 100%; }
+.save-purpose .wording-end {
+  border-block-start: 1px solid var(--cl-line);
+  padding-block-start: var(--cl-inset);
+}
+.save-purpose .wording-end .cl-action[aria-expanded="true"] svg { transform: rotate(180deg); }
+@container wording (max-width: 420px) {
+  .report-word-chapter .save-purpose label.save-purpose-name {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .save-purpose .wording-end .cl-action[aria-expanded] { flex-basis: 100%; justify-content: start; }
+}

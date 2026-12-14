@@ -7,21 +7,28 @@ import re
 from unicodedata import normalize
 
 from backend.application.report_authoring.inventory import describe_candidate
+from backend.application.report_authoring.purpose_history import NON_REPORT
 from backend.domain.report_authoring import ReportAuthoringConflict
 
 
 _CHANGED = 'The report or its location changed. Search again and select the current file.'
 _EXCLUDED = re.compile(
-    r'(?:^|[^a-z0-9])(?:customer|external report|history|archive[s]?|backup[s]?|bak|obsolete|superseded|'
-    r'tmp|trash|recycle|old versions?|interim reports?)(?:$|[^a-z0-9])|客户|客戶|备份|備份|历史|歷史|作废|旧版|临时', re.I)
+    r'(?:^|[^a-z0-9])(?:history|archive[s]?|backup[s]?|bak|obsolete|superseded|'
+    r'tmp|trash|recycle|old versions?|interim reports?)(?:$|[^a-z0-9])|备份|備份|历史|歷史|作废|旧版|临时', re.I)
+_CUSTOMER = re.compile(r'(?:^|[^a-z0-9])(?:customer|external report)(?:$|[^a-z0-9])|客户|客戶', re.I)
 
 
-def _eligible(relative):
+def _excluded(path, for_purpose):
+    return _EXCLUDED.search(path) or (not for_purpose and _CUSTOMER.search(path))
+
+
+def _eligible(relative, *, for_purpose=False):
     path = PurePosixPath(relative)
     return (path.suffix.casefold() == '.docx' and not path.name.startswith(('~', '.'))
             and describe_candidate(relative)['status'] == 'candidate'
-            and not _EXCLUDED.search(relative)
-            and not re.search(r'-CR(?:[^a-z0-9]|$)|_CR\.docx$', path.name, re.I))
+            and not _excluded(relative, for_purpose)
+            and (for_purpose or not re.search(r'-CR(?:[^a-z0-9]|$)|_CR\.docx$', path.name, re.I))
+            and (not for_purpose or not NON_REPORT.search(path.name)))
 
 
 def _digest(*parts):
@@ -38,7 +45,7 @@ class ReportCandidates:
         self.catalog = catalog
         self.word = word
 
-    def _entries(self, project_id, scope):
+    def _entries(self, project_id, scope, *, for_purpose=False):
         rows, warnings = [], []
         if scope == 'project':
             scan = self.authoring.inventory.scan(project_id)
@@ -55,11 +62,11 @@ class ReportCandidates:
                 if not entry.get('indexed_available'):
                     continue
                 folder = entry['folder_path']
-                if PureWindowsPath(folder).name.casefold() == 'temp' or _EXCLUDED.search(PureWindowsPath(folder).name):
+                if PureWindowsPath(folder).name.casefold() == 'temp' or _excluded(PureWindowsPath(folder).name, for_purpose):
                     continue
                 for item in self.catalog.indexed_files(entry['key']):
                     relative = item['relative_path']
-                    if _eligible(relative):
+                    if _eligible(relative, for_purpose=for_purpose):
                         rows.append(dict(origin=entry['source'], relative=relative, title=entry['title'] or '',
                                          number=entry['number'] or '', root=folder, key=entry['key']))
             if not rows:
@@ -67,6 +74,31 @@ class ReportCandidates:
         for row in rows:
             row['id'] = _digest(project_id, scope, row['origin'], row.get('key'), row['root'], row['relative'])
         return rows, warnings
+
+    def purposes(self, project_id, query, offset):
+        """Rank metadata first. The client also searches the extracted body and translated terms."""
+        self.authoring.project_context(project_id)
+        rows, _ = self._entries(project_id, 'library', for_purpose=True)
+        terms = [_compact(term) for term in query.split()]
+
+        def priority(row):
+            label = ' '.join((row['number'], row['title'], row['relative']))
+            indexed = _compact(re.sub(r'\bt[ -]?rise\b', 'temperature rise', label, flags=re.I))
+            return (sum(term not in indexed for term in terms), 'report' not in indexed,
+                    row['relative'].casefold(), row['id'])
+
+        rows.sort(key=priority)
+        items, skipped = [], 0
+        page = rows[offset:offset + 12]
+        for row in page:
+            try:
+                item = self.word.purpose(row['root'], row['relative'])
+                items.append(dict(item, title=row['title']))
+            except (OSError, ValueError):
+                skipped += 1
+        cursor = offset + len(page)
+        return dict(items=items, total=len(rows), skipped=skipped,
+                    next_offset=cursor if cursor < len(rows) else None)
 
     def _inspect(self, project_id, row, *, need_text=False, fresh=False):
         relative = row['relative']

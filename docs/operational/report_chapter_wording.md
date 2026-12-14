@@ -5,9 +5,16 @@
 1. 确认 Basic Information、适用测试依据和 Matrix。新建报告时，系统在准备副本中填写 Purpose。没有可核实结果时，Conclusions 保留草稿提示。
 2. 把核对过的结果写入第 6 章。完整资格项目的已采用结果均支持合格、依据明确时，准备副本会填入结论。首次创建项目 Word 直接采用该副本。生成预览、可用但未写入的测量、历史报告均不能提供合格依据。公开覆盖率在真正创建前仍指向已发布报告。
 3. 每章使用单个正文框。Enter 分段，Shift+Enter 段内换行。可编辑的 Word 区域才允许拆分、粘贴和合并。遇到书签、修订、字段等受保护结构，按提示在原 Word 中处理，再刷新报告。外部编辑后的来源按人工内容保护。
-4. 用 **Save as template** 从当前整章另存，包括未保存的文字。先看变量和适用条件。可仅在预览里移除某个批次、备注或整段，也可将同段中的选区改为变量。普通另存只需再点保存。不能让文字中的产品、客户名称、条件或结果随模板进入下一项目，保存前检查未识别的自由文本。
-5. 用 **Use template** 搜索并查看本项目取值。已有系统句可替换，附加说明可保留，人工正文需要明确选择插入或比较后替换。用 Undo 撤销本次套用。**Save report** 只保存正文及相应复核记录。**Import Word template** 继续负责整份 Word。
+4. 用 **Save as template** 从当前整章另存，包括未保存的文字。先看名称和预览。分类、变量映射及相似模板的版本管理在 Advanced options 中。可仅在预览里移除某个批次、备注或整段，也可将同段中的选区改为变量。普通另存只需再点保存。不能让文字中的产品、客户名称、条件或结果随模板进入下一项目，保存前检查未识别的自由文本。
+5. Purpose 用 **Find wording** 搜索，Conclusions 保留 **Use template**。已有系统句可替换，附加说明可保留，人工正文需要明确选择插入或比较后替换。用 Undo 撤销本次套用。**Save report** 只保存正文及相应复核记录。**Import Word template** 继续负责整份 Word。
 6. 常规结论核对范围与实际第 6 章。遇到指定条款、N/A、失败、在测、复测或纯数值时检查展开的证据。改变范围或条件后重新预览。只保存草稿时，已采用的工步范围及附加条件会随正文保留，不代表工程师已确认结论或报告已交付。
+
+## 第 1 章查找、套用、修改
+
+1. 点 **Find wording**，输入项目号、产品、规范、文件名、测试类型或原句关键词，例如 `CPI 500 温升`。All 合并模板与旧报告，Recommended 按当前用途筛选。Related 表示由命中报告关联的同类模板。它不证明该模板源于该项目。
+2. 选中历史报告后看本项目预览。用 View original 查旧文和文件名。相同项目、修订、原句的无警告副本合并展示，风速、依据等不同的措辞分列。切回前后，Apply 都使用当前项目的预览。附加菜单可在现有正文前后插入。
+3. 已核实的值在预览中标绿。不能安全判断的内容须按本项目依据手填或暂留。旧产品、批号、日期、测试工况和结论不能直接作为本项目事实。实测环境温度不能证明客户指定了升温条件。用鼠标点击正文中的待填项可选中整项。
+4. 历史查找包含已扫描的报告和已配置的可用项目索引，均无需先保存为模板。索引按元数据优先排序，每次最多检查 12 份，正文搜索可用 Search more reports 继续。From Word file… 只临时读取一份结构可辨的 DOCX（最多 50 MiB），不导入、不启用。需要长期保留时再通过管理页扫描。
 
 ## 历史积累
 
@@ -35,7 +42,7 @@
 
 ## 规范待核对时编辑 Purpose
 
-- 从 Use template 选择措辞。已核实的项目值会带入预览。Specification 等未确认项可在预览输入，留空会将 `{{specification}}` 写入可编辑正文。对比后替换或在人工文字前插入，保存前可撤销。保存报告不会更新 Basic Information，也不会改写模板。
+- 从 Find wording 选择措辞。已核实的项目值会带入预览。Specification 等未确认项可在预览输入，留空会将 `[Enter specification]` 写入可编辑正文。对比后替换或在人工文字前插入，保存前可撤销。保存报告不会更新 Basic Information，也不会改写模板。
 - Check test basis 在保存后打开章节核对。先填完字段，再对照原始申请、规范及适用版本。附件名只作提示，核对后记录本报告采用的依据、来源和理由。内容、核对范围或依据改变时须重新检查。Basic Information 与导入 Matrix 的号码、版本存在实质冲突时需更正源资料。不能用等价措辞说明消除冲突。
 - 正式及 Interim 交付检查实际 Word。内外版仍有模板变量时不得交付，保留原文的说明不豁免缺项。第 2 章的证据要求继续适用，特别核对异常句列出的工步和当前结果是否一致。
 
@@ -46,7 +53,7 @@
 ```powershell
 py -m pytest tests/integration/test_qualification_wording.py tests/integration/test_report_wording_library.py
 py -m pytest tests/integration/test_purpose_conflict.py tests/integration/test_report_delivery_api.py
-py -m pytest tests/unit/report_authoring -k "wording or narrative"
+py -m pytest tests/unit/report_authoring -k "wording or narrative or purpose_history"
 ```
 
 核对首版资格报告不需要手输两章，未采用、类型不符或失败的结果不产生全部合格。对照两个项目的产品、试验与规范，旧项目专属内容残留应为零。验证撤销、主动清空、再次打开、客户转换、Word 自然段和软换行，以及相同目录复扫零重复。真实 Word 和浏览器检查应分别验证输出文件和编辑操作。

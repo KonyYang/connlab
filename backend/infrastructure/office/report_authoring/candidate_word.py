@@ -13,9 +13,11 @@ from lxml.etree import XMLSyntaxError
 
 from backend.infrastructure.files.report_authoring_assets import inspect_upload, readable_word_bytes
 from backend.infrastructure.project_library.material_paths import checked_material_path
+from backend.infrastructure.files.report_wording_import import inspect_purpose
 
 
 _CACHE = OrderedDict()
+_PURPOSES = OrderedDict()
 _LOCK = Lock()
 _LIMIT = 50 * 1024 * 1024
 
@@ -63,6 +65,21 @@ class CandidateWord:
         if after != opened or len(content) != version[2] or self.version(folder, relative)[0] != version:
             raise ValueError('The indexed report changed.')
         return content
+
+    def purpose(self, folder, relative):
+        """Use only the configured index and validate every cached source against its file version."""
+        version, _ = self.version(folder, relative)
+        key = (folder, relative, version)
+        with _LOCK:
+            if key in _PURPOSES:
+                _PURPOSES.move_to_end(key)
+                return _PURPOSES[key]
+        view = inspect_purpose(relative, self.read(folder, relative, version))
+        with _LOCK:
+            _PURPOSES[key] = view
+            while len(_PURPOSES) > 256:
+                _PURPOSES.popitem(last=False)
+        return view
 
     @staticmethod
     def inspect(key, name, read, *, need_text=False, fresh=False):

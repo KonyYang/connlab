@@ -5,6 +5,7 @@ from io import BytesIO
 from docx import Document
 
 from tests.integration.test_internal_report_generation_api import lab
+from tests.integration.test_report_candidates import discovery
 
 
 URL = '/api/projects/P1/report-workspace/authoring/wording'
@@ -105,7 +106,10 @@ def test_folder_import_filters_and_caches_by_content_and_review_is_explicit(lab,
     for action, expected in (('archive', 'archived'), ('restore', 'candidate'), ('enable', 'available')):
         result = client.post(f'{URL}/{identifier}/status', json=dict(chapter=1, action=action))
         assert result.json()['status'] == expected
-    assert len(client.get(URL, params={'chapter': 1}).json()) == len(before) + 1
+    active = client.get(URL, params={'chapter': 1}).json()
+    assert len(active) == len(before) + 1
+    labels = next(item['source_labels'] for item in active if item['id'] == identifier)
+    assert '2026/project/' + NAME in labels and internal['label'] in labels
 
     def no_parse(*args):
         raise AssertionError('An unchanged or renamed report must not be parsed again.')
@@ -156,3 +160,53 @@ def test_unclassified_history_requires_individual_review(lab):
     candidate = client.post(URL + '/review', json=selection).json()
     assert candidate['status'] == 'candidate' and 'Acme' not in candidate['text']
     assert all(t['id'] != candidate['id'] for t in client.get(URL, params={'chapter':1}).json())
+
+
+def test_find_wording_includes_unreviewed_sources_but_temporary_inspection_is_read_only(lab):
+    client = lab['client']
+    before = client.get(URL, params={'chapter': 1}).json()
+    report = history(purpose=(
+        'This report summarizes the temperature rise testing conducted on CPI 500 connectors '
+        'to evaluate the temperature rise at 60 °C elevated ambient temperature '
+        'with airflow lower than 0.5m/s. Testing was performed in accordance with the customer’s special requirements.'))
+    inspected = client.post(URL + '/history/inspect', files={'file': (NAME, report)})
+    assert inspected.status_code == 200, inspected.text
+    row = inspected.json()
+    assert row['project'] == 'DL-2026-11-001' and row['edition'] == 'Internal' and row['revision'] == 'A'
+    assert row['id'] == 'history:' + sha256(report).hexdigest()[:40]
+    assert 'CPI 500' in row['original'] and '60 °C' in row['original']
+    assert row['text'] == (
+        'This report summarizes the {{thermal_test}} conducted on {{product}} '
+        'to evaluate the {{thermal_subject}} at an ambient temperature of {{ambient}} '
+        'with airflow lower than {{airflow_limit}}. Testing was performed in accordance with {{customer_basis}}.')
+    assert client.get(URL + '/history').json() == []
+    assert client.post(URL + '/history/inspect', files={'file': (NAME, b'broken')}).status_code == 422
+    assert client.post(URL + '/history/inspect', files={'file': ('Test record.docx', report)}).status_code == 422
+    assert client.post(URL + '/inspect', files={'files': (NAME, report)}, data={'locations': NAME}).is_success
+    assert client.get(URL + '/history').json() == [row]
+    assert client.get(URL, params={'chapter': 1}).json() == before
+
+
+def test_find_wording_reads_only_indexed_copies_including_customer_reports(lab, discovery):
+    client, root, index = discovery
+    folder = root / 'report folder'
+    folder.mkdir()
+    for i in range(14):
+        (folder / f'other {i}.docx').write_bytes(history())
+    path = folder / 'DL-2026-11-001-CR CPI 500 Report_Customer_Rev_A.docx'
+    path.write_bytes(history(edition='Customer'))
+    (folder / 'CPI 500 corrupt.docx').write_bytes(b'broken')
+    (folder / 'CPI 500 Application Form.docx').write_bytes(history())
+    index(folder)
+    (folder / 'CPI 500 Not indexed.docx').write_bytes(history())
+    first = client.get(URL + '/history/index', params={'query': 'CPI 500 温升'}).json()
+    assert first['total'] == 16 and first['skipped'] == 1 and first['next_offset'] == 12
+    selected = first['items'][0]
+    assert selected['edition'] == 'Customer' and selected['location'] == path.name
+    assert str(root) not in str(first)
+    last = client.get(URL + '/history/index', params={'query': 'CPI 500 温升', 'offset': 12}).json()
+    assert last['next_offset'] is None and len(last['items']) == 4
+    path.write_bytes(history(purpose='Special testing for OldProduct.'))
+    changed = client.get(URL + '/history/index', params={'query': 'CPI 500 温升'}).json()['items'][0]
+    assert changed['id'] != selected['id'] and 'OldProduct' not in changed['text']
+    assert client.get(URL + '/history').json() == []
