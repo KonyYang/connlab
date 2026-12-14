@@ -22,7 +22,7 @@ import { currentCustomerCopy } from "./reportWorkspaceModel";
 import { CustomerReportDownload } from "./CustomerReportDownload";
 import { getReportChapters, saveWordChapter, type ReportChapter } from "../../api/reportChapters";
 import {purposeSessionKey} from "./purposeSession";
-import {readPending,clearPending,exportChanges} from "./pendingChapter";
+import {readPending,clearPending} from "./pendingChapter";
 import { WordChapterEditor, type ChapterHandle } from "./WordChapterEditor";
 import { SamplePreview } from "./SamplePreview";
 import { ReportGroupSteps } from "./ReportGroupSteps";
@@ -463,8 +463,7 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
         </div>
       </div>
     </header>
-    {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Export them before continuing.{!stale.purposeKey && ' Local photo files must be reselected.'}
-      <ActionButton icon="download" size="compact" onClick={()=>exportChanges(stale)}>Export earlier edits</ActionButton>
+    {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Discard them to edit this version.{!stale.purposeKey && ' Local photo files must be reselected.'}
       <button onClick={()=>{if(window.confirm('Discard these earlier edits?')){clearPending(projectId,stale.token);setPending(readPending(projectId,output.output_id,state.revision));}}}>Discard earlier edits…</button>
     </div>}
     {!customer && preparing && state.live?.legacy_source && <p className="report-live-notice">
