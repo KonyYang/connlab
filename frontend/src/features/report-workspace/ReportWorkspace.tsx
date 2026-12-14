@@ -146,7 +146,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
 
   const interruptedSave = !!authoringState?.delivery && authoringState.delivery.status !== 'completed';
   const preparationLocked = dirty || locked || interruptedSave;
-  const templateImportLocked = locked || interruptedSave || revisionEditing || toolEdited || (dirty && !(equipmentEdited && retained));
+  const templateImportLocked = held || locked || interruptedSave || revisionEditing || toolEdited || (dirty && !(equipmentEdited && retained));
   const preparation = useReportPreparation(projectId,authoringState,preparationLocked,beginAuthoringOperation,acceptAuthoringState,setError,closeImport,templateImportLocked);
   const reviewing = !!preparation.review;
   useEffect(() => setPollPaused(reviewing),[reviewing]);

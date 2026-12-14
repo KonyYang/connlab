@@ -1943,8 +1943,11 @@ function purposeOutline() {
     wording:{origin:'manual',scenario:'qualification',templates:[{id:'q',chapter:1,scenario:'qualification',
       name:'Qualification',text:'Test {{product}} to {{specification}}.'}],values:{product:'Example'},draft_values:{product:'Example'}},
   };
+  const rows=[['Item','Manufacturer','ID Number','Last Cal.','Cal. Due'],['Gauge','Maker','DG-Q-0148','','']];
   vi.mocked(getReportChapters).mockResolvedValue({revision:4,output_id:'W1',chapters:[
     {id:'head',number:0,title:'0. Header',blocks:[]},chapter,
+    {id:'eq',number:7,title:'7. EQUIPMENTS',blocks:[{id:'equipment-table',kind:'table',editable:true,rows,
+      layout:rows.map(row=>row.map(()=>({span:1}))),editable_cells:rows.map(row=>row.map(()=>true))}]},
     {id:'extra',number:null,title:'Appendix B',blocks:[{id:'z',kind:'paragraph',editable:true,text:'Appendix wording.'}]},
   ]});
   sessionStorage.clear();
@@ -2039,4 +2042,66 @@ it('protects the active Purpose when no local snapshot could be retained',async(
     expect(saveWordChapter).not.toHaveBeenCalled();
   } finally {save.mockRestore();}
   await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+});
+
+it('allows inspecting retained equipment with a parked Purpose without unlocking Word replacement',async()=>{
+  purposeOutline();
+  const workspace=()=>render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const view=workspace();
+  fireEvent.click(await screen.findByRole('button',{name:'7. Equipment'}));
+  fireEvent.click(await screen.findByRole('button',{name:/Add equipment/i}));
+  fireEvent.change(document.activeElement!,{target:{value:'DG-Q-0286'}});
+  const canImport=()=>!screen.getByRole('button',{name:'Import Word template…'}).matches(':disabled');
+  expect(canImport()).toBe(true);
+  view.unmount();
+  runtimeLocalStorage.setItem('report-section:P1:base','goal');
+  workspace();
+  fireEvent.change(await screen.findByLabelText('Purpose'),{target:{value:'Check both drafts.'}});
+  fireEvent.click(screen.getByRole('button',{name:'7. Equipment'}));
+  expect(await screen.findByDisplayValue('DG-Q-0286')).toBeTruthy();
+  expect(canImport()).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Return to unsaved Purpose'}));
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Check both drafts.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+  sessionStorage.clear();
+});
+
+it('resumes each tab’s own prepared Purpose even when another tab edits the same output',async()=>{
+  purposeOutline();
+  vi.mocked(authoring.getReportAuthoring).mockResolvedValue({...retained,live:{...live,status:'preparing'}});
+  const mount=async(text?:string)=>{
+    const view=render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
+    await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+    if (text) fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:text}});
+    return view;
+  };
+  const snapshot=()=>Object.entries(sessionStorage);
+  function useTab(saved:string[][]){
+    sessionStorage.clear();
+    for (const [key,value] of saved) sessionStorage.setItem(key,value);
+  }
+  const a=await mount('Project note in A');
+  fireEvent.click(screen.getByRole('button',{name:'0. Header'}));
+  a.unmount();
+  const first=snapshot();
+  useTab([]);
+  const b=await mount('Other wording from B');
+  b.unmount();
+  const second=snapshot();
+  useTab(first);
+  const back=await mount();
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Project note in A');
+  fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));
+  fireEvent.click(screen.getByRole('button',{name:'0. Header'}));
+  fireEvent.click(screen.getByRole('button',{name:'1. Purpose'}));
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Saved words.');
+  back.unmount();
+  useTab(second);
+  await mount();
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Other wording from B');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+  sessionStorage.clear();
 });
