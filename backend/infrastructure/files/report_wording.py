@@ -233,10 +233,13 @@ class WordingLibrary(ChapterPatterns):
             db.execute('INSERT INTO wording_event(series,action) VALUES (?,?)',
                        (item['series'], 'Set preferred' if item['preferred'] else 'Preference cleared'))
         self._state(db, item)
-        for source_id, label in sources:
-            db.execute('INSERT OR IGNORE INTO wording_source VALUES (?,?,?,?)',
-                       (item['series'], source_id, item['id'], label))
+        self._associate_sources(db, item, sources)
         return self._summary(item)
+
+    @staticmethod
+    def _associate_sources(db, item, sources):
+        db.executemany('INSERT OR IGNORE INTO wording_source VALUES (?,?,?,?)',
+                       ((item['series'], source_id, item['id'], label) for source_id, label in sources))
 
     def record_use(self, template_id, project_id, report_key):
         if not template_id or not report_key:

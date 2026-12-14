@@ -46,18 +46,18 @@ function reviewMessages(text:string, warnings:string[]) {
   ]};
 }
 
-function TemplatePreview({values,content,highlight,select,exclude}:{
-  values:WordingContext['values']; content:string; highlight:boolean; select:(range:SelectionRange)=>void; exclude:(range:SelectionRange)=>void;
+function TemplatePreview({values,content,highlight,select,exclude,purpose}:{
+  values:WordingContext['values']; content:string; highlight:boolean; purpose:boolean; select:(range:SelectionRange)=>void; exclude:(range:SelectionRange)=>void;
 }) {
   const paragraphs = content.split('\n');
-  if (paragraphs.length === 1) return <WordingPreview text={content} values={values} highlightIds={highlight} onSelect={select}/>;
+  if (paragraphs.length === 1) return <WordingPreview text={content} purposeFields={purpose} values={values} highlightIds={highlight} onSelect={select}/>;
   let offset = 0;
   return <div className="wording-paragraphs" role="group" aria-label="Reusable wording">
     {paragraphs.map((text,i)=>{
       const start = offset, end = start + text.length;
       offset = end+1;
       return <div className="wording-paragraph" key={i}>
-        <WordingPreview text={text} values={values} highlightIds={highlight} selectionLabel={'Reusable paragraph '+(i+1)} onSelect={range=>
+        <WordingPreview text={text} purposeFields={purpose} values={values} highlightIds={highlight} selectionLabel={'Reusable paragraph '+(i+1)} onSelect={range=>
           select({start:start+range.start,end:start+range.end})}/>
         {text.trim() && <ActionButton icon="close" size="compact" onClick={()=>exclude({start,end})}>
           Exclude paragraph {i+1}</ActionButton>}
@@ -199,7 +199,7 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
         const input = e.currentTarget;
         setSelection(editable.range(input.selectionStart,input.selectionEnd));
       }} onEdit={({start,end,inserted})=>insert(inserted,editable.range(start,end))}/> :
-        <TemplatePreview values={fields} content={content} select={setSelection} highlight={highlight} exclude={exclude}/>}
+        <TemplatePreview purpose={purpose} values={fields} content={content} select={setSelection} highlight={highlight} exclude={exclude}/>}
       {purpose && (selected || restore) && <div className="save-purpose-feedback">
         {selected ? <small>Exclude or replace this selection in the template only.</small>
           : previous.at(-1)?.excluded && <small>Excluded from template only.</small>}
@@ -211,7 +211,7 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
       </div>}
       {variant && <details open><summary>Similar template · {similar.name} · v{similar.version ?? 1}</summary>
         <WordingDifference before={similar.text} after={content}/>
-        <details><summary>Previous wording</summary><WordingPreview text={similar.text}/></details>
+        <details><summary>Previous wording</summary><WordingPreview text={similar.text} purposeFields={purpose}/></details>
       </details>}
       {identical && <small>This wording already exists. Saving links the source without making a duplicate.</small>}
       {purpose ? advanced && <div className="save-purpose-options">

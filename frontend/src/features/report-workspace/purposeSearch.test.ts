@@ -1,48 +1,46 @@
 import { describe, expect, it } from 'vitest';
-import type { PurposeHistory, WordingContext, WordingTemplate } from '../../api/reportWording';
-import { choiceCaption, composePurpose, purposeChoices, purposeHighlights, purposeNeedsAmbientConfirmation, type Choice } from './purposeSearch';
+import type { WordingContext, WordingTemplate } from '../../api/reportWording';
+import { composePurpose, purposeChoices, purposeHighlights, purposeNeedsAmbientConfirmation, readablePurpose } from './purposeSearch';
 
-const oldThermal = 'This report summarizes the temperature rise testing conducted on CPI 500 Connectors to evaluate the temperature rise at 60 °C elevated ambient temperature, in accordance with the customer’s special requirements.';
-const pattern = 'This report summarizes the {{thermal_test}} conducted on {{product}} to evaluate the {{thermal_subject}} at an ambient temperature of {{ambient}}, in accordance with {{customer_basis}}.';
-const source:PurposeHistory = {
-  id:'internal',project:'DL-2026-11-001',edition:'Internal',revision:'A',
-  location:'DL-2026-11-001 CPI 500 Connectors Temperature Rise Testing Report.docx',
-  original:oldThermal,text:pattern,scenario:'temperature',warnings:[],
-};
-const choice:Choice = {
-  id:source.id,name:source.project,chapter:1,scenario:'temperature',text:source.text,source,
-};
-const currentValues = {product:'CPI-450 Board and Cable Connector',test_item:'Qualification test',specification:'GS-12-2182 REV2',section:'9.7',ambient:'27.962 °C'};
-const context:WordingContext = {origin:'system',values:currentValues,draft_values:currentValues,scenario:'section',templates:[]};
+const base = 'This report summarizes the {{test_item}} conducted on {{product}}';
+const customer:WordingTemplate = {id:'customer',name:'Customer requirements only',chapter:1,scenario:'customer',
+  text:base+' to assess conformance to the customer’s special requirements.'};
+const qualified:WordingTemplate = {id:'qualification',name:'Qualification',chapter:1,scenario:'qualification',
+  text:base+' to assess conformance to AFCI product specification {{specification}}.'};
+const temperature:WordingTemplate = {id:'temperature',name:'Thermal test',chapter:1,scenario:'temperature',
+  text:base+' at an ambient temperature of {{ambient}} in accordance with the customer’s special requirements.'};
+const currentValues = {product:'CPI-450 Board and Cable Connector',test_item:'Qualification test',
+  specification:'GS-12-2182 REV2',section:'9.7',ambient:'27.962 °C'};
+const context:WordingContext = {origin:'system',values:currentValues,draft_values:currentValues,scenario:'customer',templates:[]};
 
-describe('Purpose search',()=>{
-  it('ranks exact report numbers ahead of template matches and similarly numbered reports',()=>{
-    const template:WordingTemplate = {id:'preferred',chapter:1,name:'11-001',text:'Wording',scenario:'section',preferred:true};
-    const other = {...source,id:'other',project:'DL-2026-11-001A',location:'DL-2026-11-001A.docx'};
-    const rows = purposeChoices({...context,templates:[template],selected_id:template.id},[other,source],'All','11-001');
-    expect(rows[0].item.id).toBe(source.id);
+describe('Purpose template search',()=>{
+  it('lists only Purpose templates and places the selected and appropriate preferred templates first with an empty query',()=>{
+    const best = {...customer,id:'preferred',preferred:true};
+    const unrelated = {...qualified,uses:100,preferred:true};
+    const saved = {...context,templates:[unrelated,best,customer,{...qualified,id:'conclusion',chapter:2}],selected_id:customer.id};
+    expect(purposeChoices(saved,'').map(row=>row.item.id)).toEqual(['customer','preferred','qualification']);
+    expect(purposeChoices({...saved,selected_id:undefined},'').map(row=>row.item.id)).toEqual(['preferred','customer','qualification']);
   });
 
-  it('prioritizes the current product and test and exposes real edition differences',()=>{
-    const customer = {...source,id:'customer',edition:'Customer',location:'DL-2026-11-001-CR.docx',
-      original:source.original.replace(', in accordance',' with airflow lower than 0.5m/s, in accordance')};
-    const identical = {...customer,id:'copy',original:source.original};
-    const otherProduct = {...source,id:'other',project:'DL-2026-11-099',scenario:'section',
-      location:'DL-2026-11-099 CPI 5000 Temperature rise.docx',original:source.original.replace('CPI 500','CPI 5000')};
-    const values={product:'CPI-500 Connector',test_item:'Temperature rise test'};
-    const rows = purposeChoices({...context,values,draft_values:values},[otherProduct,source,customer,identical],'All','温升');
-    expect(rows.map(row=>row.item.id)).toEqual(['internal','customer','other']);
-    expect(rows[1].detail).toContain('Airflow < 0.5 m/s');
-    expect(choiceCaption(rows[0].item)).toBe('Internal + Customer · Rev A');
-    expect(choiceCaption(rows[1].item)).toBe('Customer · Rev A');
+  it('finds the template by a linked past report number and keeps the matching source visible',()=>{
+    const seed = {...temperature,id:'linked',source_labels:['D:\\Reports\\DL-2026-11-001 CPI 500 Temperature Rise.docx']};
+    const similar = {...temperature,id:'similar',source_labels:['DL-2026-11-001A.docx']};
+    const saved = {...context,templates:[similar,customer,seed]};
+    const first = purposeChoices(saved,'11-001')[0];
+    expect(first.item.id).toBe('linked');
+    expect(first.summary).toBe('DL-2026-11-001 CPI 500 Temperature Rise.docx');
+    expect(purposeChoices(saved,'CPI 500 温升').map(row=>row.item.id)).toEqual(['linked']);
+    expect(purposeChoices(saved,'11-999')).toEqual([]);
   });
 
-  it('keeps ambient temperature and airflow attached to their own source labels',()=>{
-    const original = 'The temperature rise was 48 °C at 60 °C elevated ambient temperature. Ram speed was 2 m/s and airflow was below 0.5 m/s.';
-    const [row] = purposeChoices(context,[{...source,original}],'All','11-001');
-    expect(row.detail).toBe('Elevated ambient 60 °C · Airflow < 0.5 m/s');
-    const [uncertain] = purposeChoices(context,[{...source,original:'The temperature rise was 48 °C and ram speed was 2 m/s.'}],'All','11-001');
-    expect(uncertain.detail).toBeUndefined();
+  it('matches a template name, test scenario, confirmed rendered text, wording and field labels',()=>{
+    const scoped = {...qualified,rendered:'Qualification test to GS-12-2182 REV2, on CPI-450.'};
+    const saved = {...context,templates:[customer,scoped,temperature],selected_id:customer.id};
+    expect(purposeChoices(saved,'Qualification')[0].item.id).toBe(qualified.id);
+    expect(purposeChoices(saved,'GS-12-2182')[0].item.id).toBe(qualified.id);
+    expect(purposeChoices(saved,'温升').map(row=>row.item.id)).toEqual([temperature.id]);
+    expect(purposeChoices(saved,'ambient temperature').map(row=>row.item.id)).toEqual([temperature.id]);
+    expect(purposeChoices(saved,'special requirements').map(row=>row.item.id)).toEqual([customer.id,temperature.id]);
   });
 
   it('highlights visible equivalents without modifying case, spacing or unrelated model numbers',()=>{
@@ -53,51 +51,66 @@ describe('Purpose search',()=>{
   });
 });
 
-describe('Purpose preview',()=>{
-  it('reuses confirmed current product, measured ambient and scoped specification instead of old facts',()=>{
-    const draft = composePurpose(choice,context,{});
-    expect(draft.text).toEqual('This report summarizes the temperature rise testing conducted on CPI-450 Board and Cable Connector to evaluate the temperature rise at a measured ambient temperature of 27.962 °C, in accordance with Section 9.7 of AFCI product specification GS-12-2182 REV2.');
-    expect(draft.parts.find(part=>part.value==='27.962 °C')?.source).toBe('Measured ambient temperature at peak · Section 6');
+describe('Purpose template preview',()=>{
+  it('keeps fixed customer wording and marks confirmed test and product values with their source',()=>{
+    const draft = composePurpose(customer,context,{});
+    expect(draft.text).toBe('This report summarizes the Qualification test conducted on CPI-450 Board and Cable Connector to assess conformance to the customer’s special requirements.');
+    expect(draft.parts.filter(part=>part.filled)).toEqual([
+      {label:'Test item',value:'Qualification test',filled:true,source:'Basic Information'},
+      {label:'Product',value:'CPI-450 Board and Cable Connector',filled:true,source:'Basic Information'},
+    ]);
     expect(draft.pending).toBe(false);
   });
 
-  it('keeps a prescribed temperature and disputed basis editable and never fills either from a different type of evidence',()=>{
-    const item = {...choice,text:choice.text.replace('at an ambient temperature of','at no more than')};
-    const draft = composePurpose(item,{...context,basis_review:true},{});
-    expect(draft.text).toContain('at no more than [Enter specified ambient temperature]');
-    expect(draft.text).toContain('[Enter customer requirements]');
-    expect(draft.text).not.toMatch(/27\.962|GS-12-2182|60 °C/);
-    expect(draft.notes[0]).toContain('Measured ambient temperature at peak · Section 6 · 27.962 °C');
-    expect(draft.pending).toBe(true);
+  it('assembles each field from its trusted record even when a leftover draft rendering differs',()=>{
+    const draft = composePurpose({...qualified,draft:'Testing old product to GS-old.'},context,{});
+    expect(draft.text).toContain('CPI-450 Board and Cable Connector');
+    expect(draft.text).not.toMatch(/old product|GS-old/);
+    expect(draft.parts.find(part=>part.label==='Specification')).toMatchObject({source:'Basic Information',value:'GS-12-2182 REV2'});
   });
 
-  it('keeps a prescribed temperature open even when the saved template preview already contains a measurement',()=>{
-    const template = {...choice,source:undefined,text:'Testing {{product}} at a prescribed ambient temperature of {{ambient}}.',
+  it('asks for conflicting basis and fills it only from the manually edited preview',()=>{
+    const conflict = {...context,basis_review:true};
+    const draft = composePurpose(qualified,conflict,{});
+    expect(draft.parts.find(part=>part.key==='specification')).toMatchObject({label:'Specification',value:'[Enter specification]'});
+    expect(draft.text).toContain('CPI-450 Board and Cable Connector');
+    expect(draft.text).not.toContain('GS-12-2182');
+    expect(draft.pending).toBe(true);
+    const manual = composePurpose(qualified,conflict,{specification:'GS-12-9001 Rev A'});
+    expect(manual.text).toContain('GS-12-9001 Rev A');
+    expect(manual.pending).toBe(false);
+    expect(conflict.values.specification).toBe('GS-12-2182 REV2');
+  });
+
+  it('uses the applied measured temperature for a neutral measurement and identifies its Section 6 source',()=>{
+    const draft = composePurpose(temperature,context,{});
+    expect(draft.text).toContain('at a measured ambient temperature of 27.962 °C');
+    expect(draft.parts.find(part=>part.label==='Ambient temperature')).toMatchObject({
+      value:'27.962 °C',source:'Measured ambient temperature at peak · Section 6',
+    });
+    expect(draft.pending).toBe(false);
+  });
+
+  it('keeps prescribed temperature open even when an eligible render already contains a measurement',()=>{
+    const template = {...temperature,text:'Testing {{product}} at a prescribed ambient temperature of {{ambient}}.',
       rendered:'Testing CPI-450 Board and Cable Connector at a prescribed ambient temperature of 27.962 °C.'};
-    const withSelection = {...context,templates:[template],selected_id:template.id};
-    expect(purposeNeedsAmbientConfirmation(withSelection)).toBe(true);
-    expect(purposeNeedsAmbientConfirmation({...withSelection,templates:[{...template,text:pattern}]})).toBe(false);
-    expect(purposeNeedsAmbientConfirmation({...withSelection,templates:[{...template,
+    const selected = {...context,templates:[template],selected_id:template.id};
+    expect(purposeNeedsAmbientConfirmation(selected)).toBe(true);
+    expect(purposeNeedsAmbientConfirmation({...selected,templates:[temperature]})).toBe(false);
+    expect(purposeNeedsAmbientConfirmation({...selected,templates:[{...template,
       text:'Maintain the chamber at an ambient temperature of {{ambient}}.'}]})).toBe(true);
-    const draft = composePurpose(template,context,{});
+    const draft = composePurpose(template,selected,{});
     expect(draft.text).toContain('at a prescribed ambient temperature of [Enter specified ambient temperature]');
     expect(draft.text).not.toContain('27.962 °C');
     expect(draft.pending).toBe(true);
     expect(draft.notes[0]).toContain('Measured ambient temperature at peak · Section 6 · 27.962 °C');
   });
 
-  it('links a manually entered thermal name to its subject and clears filled prompts',()=>{
-    const customerDraft = {...context,draft_values:{product:'Current',customer_basis:'the customer’s special requirements'}};
-    const draft = composePurpose(choice,customerDraft,{thermal_test:'Temperature rise testing',ambient:'58 °C'});
-    expect(draft.text).toContain('to evaluate the Temperature rise at an ambient temperature of 58 °C');
-    expect(draft.pending).toBe(false);
-    expect(draft.parts.find(part=>part.key==='ambient')?.filled).toBe(true);
-  });
-
-  it('does not infer project facts from unsaved Basic Information or a search for historical thermal reports',()=>{
-    const draft = composePurpose(choice,{...context,draft_values:undefined},{});
-    expect(draft.text).toContain('[Enter product]');
-    expect(draft.text).toContain('[Enter temperature rise test]');
-    expect(draft.text).not.toMatch(/CPI|GS-12|60 °C|27\.962/);
+  it('leaves fields open when Basic Information has not been confirmed and keeps legacy draft fields readable',()=>{
+    const draft = composePurpose({...customer,rendered:'Contains CPI-450 from an earlier preview.'},{...context,draft_values:{}},{});
+    expect(draft.text).toContain('[Enter test item] conducted on [Enter product]');
+    expect(draft.text).not.toContain('CPI-450');
+    expect(draft.pending).toBe(true);
+    expect(readablePurpose('{{thermal_test}} under {{general_specification}}')).toBe('[Enter temperature rise test] under [Enter specification]');
   });
 });
