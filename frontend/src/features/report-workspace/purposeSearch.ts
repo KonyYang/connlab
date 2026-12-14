@@ -125,5 +125,5 @@ export function composePurpose(item:WordingTemplate,context:WordingContext,manua
     const prompt = 'Enter '+label.toLowerCase();
     return {value:entered || '['+prompt+']',key,filled:!!entered,label,prompt};
   });
-  return {parts,text:parts.map(part=>part.value).join(''),pending:parts.some(part=>part.key && !part.filled),notes};
+  return {parts,text:parts.map(part=>part.value).join(''),notes};
 }

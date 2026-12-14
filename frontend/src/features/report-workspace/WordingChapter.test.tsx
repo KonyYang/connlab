@@ -206,6 +206,7 @@ it('replaces the entire draft in one click, restores the original selection, and
   expect(body.value).toBe(template.rendered);
   expect(document.activeElement).toBe(body);
   expect(button('Replace Purpose')).toHaveProperty('disabled',true);
+  expect(screen.queryByText('This wording is already in Purpose.')).toBeNull();
   expect(saveWordChapter).not.toHaveBeenCalled();
   expect(header.getByRole('status').textContent).toContain('Replaced Purpose with Qualification.');
   fireEvent.click(header.getByRole('button',{name:'Undo'}));
@@ -408,7 +409,10 @@ it('allows replacement with an editable unresolved field, Undo, save and reopen'
   fireEvent.change(body,{target:{value:note}});
   click('Qualification');
   expect(screen.getAllByText(basisReason)).toHaveLength(1);
-  expect(screen.getByRole('textbox',{name:'Specification'})).toHaveProperty('value','');
+  const specification = screen.getByRole('textbox',{name:'Specification'});
+  expect(specification).toHaveProperty('value','');
+  expect(specification).toHaveProperty('placeholder','Enter specification');
+  expect(screen.queryByText(/Fill the marked fields/)).toBeNull();
   click('Replace Purpose');
   const placeholder = 'Check B24 to [Enter specification].';
   const expected = placeholder;
