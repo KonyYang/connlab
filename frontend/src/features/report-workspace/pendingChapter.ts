@@ -79,11 +79,3 @@ export function clearPending(project:string,token?:string) {
   }
   storage.removeItem(prefix(project)+token);
 }
-export function exportChanges(values:unknown) {
-  const file = new Blob([JSON.stringify(values,(_key,value) => value instanceof File ? value.name : value,2)],{type:'text/plain;charset=utf-8'});
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = 'Unsaved chapter changes.txt';
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(link.href),1000);
-}

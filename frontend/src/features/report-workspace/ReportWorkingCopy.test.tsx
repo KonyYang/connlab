@@ -770,7 +770,7 @@ it('keeps unsaved edits through Word locks, conflicts, cancellation and failed r
   vi.mocked(authoring.getLiveStatus).mockResolvedValue({revision:4,status:'changed',message:''});
   fireEvent.focus(window);
   const reload=await screen.findByText('Reload and discard edits…');
-  expect(screen.getByText('Export unsaved edits as text').matches(':disabled')).toBe(false);
+  expect(screen.queryByRole('button',{name:'Export unsaved edits as text'})).toBeNull();
   const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValue(true);
   try {
     fireEvent.click(reload);
@@ -1126,7 +1126,8 @@ it.each(['output','revision','created'])('never applies retained input after a d
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   await screen.findByDisplayValue('Different Word');
   expect(screen.queryByDisplayValue('Unfinished')).toBeNull();
-  expect(screen.getByRole('button',{name:'Export earlier edits'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Discard earlier edits…'})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Export earlier edits'})).toBeNull();
   expect(screen.getByRole('button',{name:'Import Word template…'})).toHaveProperty('disabled',true);
   if (change!=='created') expect(screen.getByRole('button',{name:'Create report'})).toHaveProperty('disabled',true);
 });
@@ -1984,7 +1985,7 @@ it.each(['current','preparing'] as const)('keeps inline Purpose through chapter,
   sessionStorage.clear();
 });
 
-it('separates a parked Purpose from a different Word revision and offers recovery',async()=>{
+it('keeps a parked Purpose from a different Word revision until explicit discard',async()=>{
   purposeOutline();
   const view=render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
@@ -1993,7 +1994,14 @@ it('separates a parked Purpose from a different Word revision and offers recover
   view.unmount();
   vi.mocked(authoring.getReportAuthoring).mockResolvedValue({...retained,revision:8});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
-  expect(await screen.findByRole('button',{name:'Export earlier edits'})).toBeTruthy();
+  const discard = await screen.findByRole('button',{name:'Discard earlier edits…'});
+  expect(screen.queryByRole('button',{name:'Export earlier edits'})).toBeNull();
+  const confirm = vi.spyOn(window,'confirm').mockReturnValue(false);
+  try {
+    fireEvent.click(discard);
+    expect(confirm).toHaveBeenCalledWith('Discard these earlier edits?');
+    expect(screen.getByRole('button',{name:'Discard earlier edits…'})).toBe(discard);
+  } finally { confirm.mockRestore(); }
   fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
   expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Saved words.');
   expect(saveWordChapter).not.toHaveBeenCalled();

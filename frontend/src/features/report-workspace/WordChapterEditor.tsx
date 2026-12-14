@@ -4,7 +4,7 @@ import { WordingChapter } from './WordingChapter';
 import { ConclusionEvidence, stepKey as key } from './ConclusionEvidence';
 import { displayText, initialWording } from './wordingBody';
 import { isMethodTable, MethodTable, methodSources, type MethodCell } from './MethodTable';
-import {clearPending,exportChanges,keepPending,readPending} from './pendingChapter';
+import {clearPending,keepPending,readPending} from './pendingChapter';
 import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { saveSampleChapter, previewSampleChapter, type ReportAuthoringState, type SampleChapter, type SamplePhotoDraft } from '../../api/reportAuthoring';
 import { alignPhotoPlan, type PhotoPlan } from '../../api/sampleGallery';
@@ -303,11 +303,6 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       if (r===0 && /^(test condition|maximum t-rise|calculated current|unit|sample|result|revision|date)$/i.test(cell.trim())) return cell.trim();
       return '{{r' + (r+1) + '_c' + (c+1) + '}}';
     })) ?? null, layout:currentTable?.layout ?? null };
-  function exportEdits() {
-    const values = {chapter:chapter.title,changes:Object.values(edits),methodCells,photos,photoPlan,review,scope,sourceIds,note,details};
-    exportChanges(values);
-  }
-
   function renderChapterActions(undoRestoresSaved = false) {
     const canDiscard = dirty && (!undoRestoresSaved || otherChanges);
     const hasActions = header?.pending || choices.some(b => b.editable) || chapter.number === 2 ||
@@ -340,7 +335,6 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       {renderChapterActions(undoRestoresSaved)}
     </>;
   }
-  const showExport = dirty && (chapter.number !== 1 || disabled || storageError || failed);
   return <section className="report-word-chapter" aria-label={chapter.title + ' content'}>
     {(storageError || failed) && <p role="alert">This browser cannot retain edits. Save or copy your changes before leaving.</p>}
     {preparing && hasLocalFiles && <p>Keep changes before leaving. Local photo files cannot be restored by the browser.</p>}
@@ -436,8 +430,6 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       </>}
       {!wording && renderChapterActions()}
     </fieldset>
-    {showExport && <button className="report-editor-link" type="button" onClick={exportEdits}
-      title="Save entered text and photo references. Original photo files are separate.">Export unsaved edits as text</button>}
     {notice && <p role="status">{notice}</p>}{error && <p ref={errorMessage} role="alert">{error}</p>}
   </section>;
 }
