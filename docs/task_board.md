@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1366,7 +1366,7 @@
         "report-word-outputs",
         "report-wording-templates"
       ],
-      "integrated_head": "d7a29d84e475bcba8552331a577d763a5ba8326a",
+      "integrated_head": "c485ac07f45090e61329c889c4be0f8852e057b6",
       "task": {
         "task_id": "TASK_REPORT_WORDING_20261213",
         "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
@@ -1401,7 +1401,7 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T22:48:41.155600Z",
+        "updated_at": "2026-12-14T22:50:56.111416Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1411,7 +1411,57 @@
           "summary": "Remove analogous duplicated Purpose preview reminders",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_WORDING_20261213",
+          "subject": "d37cc7664157f35845dc89463809d6355be8fb39",
+          "summary": "Remove duplicate Purpose preview reminders for inline pending fields and identical wording while retaining meaningful warnings and replacement guards.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/FindPurpose.tsx",
+            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
+            "frontend/src/features/report-workspace/purposeSearch.test.ts",
+            "frontend/src/features/report-workspace/purposeSearch.ts"
+          ],
+          "validation": [
+            {
+              "check": "Focused frontend suites and production build",
+              "status": "passed",
+              "detail": "103 tests passed across four affected suites and the Vite build passed. Purpose-Delivery-10/preview-reminders-tests.log and preview-reminders-build.log."
+            },
+            {
+              "check": "Isolated Microsoft Edge report workflow",
+              "status": "passed",
+              "detail": "Final production chunk BqOxa534 passed three checks on isolated DL-2026-09-031. Confirmed inline pending marker, meaningful warning, unapplied edit status, identical replacement guard and Undo remain, with zero Word chapter writes or page errors. Purpose-Delivery-09/preview-hints/trace.json and two screenshots."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "d37cc7664157f35845dc89463809d6355be8fb39",
+            "primary_before": "1a40ca06931cfbda632b914215269c4aa4541890",
+            "integrated_head": "c485ac07f45090e61329c889c4be0f8852e057b6",
+            "recovered": false
+          }
+        }
       }
     }
   }
