@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,96 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T16:09:35.558567Z",
+        "updated_at": "2026-12-14T22:42:48.575888Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "Purpose template row actions and one edit/save dialog",
+          "summary": "Remove redundant summary for fields already marked inline in Purpose",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "subject": "9328a9d226b2482333fa4d226eaa346fe9227f8e",
-          "summary": "Move Purpose template edit and remove actions to each row, share the template editing dialog, and retain archive recovery and historical import in the report tools.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_report_wording.py",
-            "backend/application/report_authoring/wording.py",
-            "backend/infrastructure/files/report_wording.py",
-            "frontend/src/api/reportWording.ts",
-            "frontend/src/api/reportWordingLibrary.ts",
-            "frontend/src/features/report-workspace/ArchivedPurposeTemplates.tsx",
-            "frontend/src/features/report-workspace/FindPurpose.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/SaveWording.test.tsx",
-            "frontend/src/features/report-workspace/SaveWording.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx",
-            "frontend/src/features/report-workspace/WordingImport.tsx",
-            "frontend/src/features/report-workspace/WordingManager.test.tsx",
-            "frontend/src/features/report-workspace/WordingManager.tsx",
-            "frontend/src/features/report-workspace/WordingText.tsx",
-            "frontend/src/features/report-workspace/findPurpose.css",
-            "frontend/src/features/report-workspace/saveWording.css",
-            "frontend/src/features/report-workspace/wordingManager.css",
-            "tests/integration/test_report_wording_library.py",
-            "tests/unit/report_authoring/test_wording_library.py"
-          ],
-          "validation": [
-            {
-              "check": "Final full frontend suite",
-              "status": "passed",
-              "detail": "1701 passed, 1 skipped on the reviewed subject. Purpose-Delivery-09/frontend-final-suite.log."
-            },
-            {
-              "check": "Final focused frontend and production build",
-              "status": "passed",
-              "detail": "101 affected tests passed and production TypeScript/Vite build passed. Purpose-Delivery-09/import-guard-tests.log and final-build.log."
-            },
-            {
-              "check": "Focused Python wording suites",
-              "status": "passed",
-              "detail": "121 tests passed as verified by the lead agent, including wording library and report API coverage."
-            },
-            {
-              "check": "Isolated Microsoft Edge report and candidate workflows",
-              "status": "passed",
-              "detail": "8 main and 3 candidate checks passed, with no Word chapter writes. Purpose-Delivery-09/验收记录.md, trace.json and candidate-trace.json."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "9328a9d226b2482333fa4d226eaa346fe9227f8e",
-            "primary_before": "cedce99de3e59bb811f093be0c09cea497ae6c1f",
-            "integrated_head": "91f985bd6c9dc0ecee8ffe598f2746a313a0f210",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
