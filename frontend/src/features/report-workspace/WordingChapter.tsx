@@ -1,13 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { ReportChapter } from '../../api/reportChapters';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { ChapterBlock, ReportChapter } from '../../api/reportChapters';
 import { listWording, type WordingContext, type WordingTemplate } from '../../api/reportWording';
 import { ActionBar, ActionButton, IconButton } from '../../components/common/Actions';
-import { applyRange, changedRange, protectedMessage, wordingBody, type Edits } from './wordingBody';
+import { applyRange, changedRange, protectedMessage, wordingBody, type Body, type Edits } from './wordingBody';
 import { WordingText } from './WordingText';
 import { FindPurpose } from './FindPurpose';
 import { readablePurpose } from './purposeSearch';
 import { UseWording } from './UseWording';
-import { usePurposeField } from './purposeSession';
+import { PurposeSession, usePurposeField } from './purposeSession';
 import { SaveWording, type TemplateDraft } from './SaveWording';
 import { WordingManager } from './WordingManager';
 import './wordingChapter.css';
@@ -22,11 +22,27 @@ type Props = {
 };
 
 type Selection = [number,number,HTMLTextAreaElement['selectionDirection']];
-type Undo = {automatic?:boolean; before:Edits; after:Edits; message:string; selection?:Selection; restoreEvidence?:()=>void; generatedPrefix?:string};
+type Undo = {automatic?:boolean; templateReplacement?:true; before:Edits; after:Edits; message:string;
+  selection?:Selection; restoreEvidence?:()=>void; generatedPrefix?:string};
 type Panel = 'save'|'use'|'manage';
+
+function sameEdits(left:Edits, right:Edits) {
+  // A reopened chapter loads the edit and Undo snapshots separately.
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
+}
+
+function isRecordedTemplateDraft(blocks:ChapterBlock[], saved:Body, edits:Edits, previews:unknown) {
+  const patternId = Object.values(edits).find(edit=>edit.pattern_id)?.pattern_id;
+  if (!patternId || !previews || typeof previews !== 'object' || !Object.hasOwn(previews,patternId)) return false;
+  const text = (previews as Record<string, unknown>)[patternId];
+  if (typeof text !== 'string' || wordingBody(blocks,edits).text !== text) return false;
+  const replay = applyRange(saved,{},changedRange(saved.text,text),patternId);
+  return !!replay && sameEdits(edits,replay);
+}
 
 export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, scoped, evidence, applyEvidence, needsPreview, checkBasis, renderFooter}:Props) {
   const purpose = chapter.number === 1;
+  const session = useContext(PurposeSession);
   const [draft,setDraft] = usePurposeField<TemplateDraft|undefined>('templateDraft',undefined);
   const [templateToEdit,setTemplateToEdit] = useState(draft?.target);
   const [panel,setPanel] = useState<Panel|undefined>(draft ? 'save' : undefined);
@@ -62,7 +78,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   const original = wordingBody(blocks,{});
   const editable = body.parts.find(part=>part.block.kind === 'paragraph' && part.block.editable);
   const label = chapter.number === 1 ? 'Purpose' : 'Conclusions';
-  const [undo,setUndo] = usePurposeField<Undo|undefined>('wordingUndo',()=>{
+  const [storedUndo,setUndo] = usePurposeField<Undo|undefined>('wordingUndo',()=>{
     if (!context || !editable || body.protected || reviewed) return;
     const source = context.templates.find(item=>item.id === context.selected_id);
     const message = 'Draft from '+(source?.name || 'project information')+'.';
@@ -77,6 +93,15 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     const before = applyRange(body,edits,changedRange(body.text,context.previous));
     return before ? {before,after:edits,message} : undefined;
   });
+  const exactPurposeUndo = purpose && !!storedUndo && sameEdits(storedUndo.after,edits);
+  const templateUndo = exactPurposeUndo && storedUndo && !storedUndo.automatic &&
+    (storedUndo.templateReplacement || Object.values(storedUndo.after).some(edit=>edit.pattern_id))
+    ? storedUndo : undefined;
+  // Older drafts kept only the preceding edit. Recover a saved baseline only
+  // when replaying a recorded full-chapter template explains that entire edit.
+  const undo = templateUndo && !templateUndo.templateReplacement &&
+    isRecordedTemplateDraft(blocks,original,templateUndo.before,session?.fields.appliedPreview)
+    ? {...templateUndo,before:{},selection:undefined} : storedUndo;
 
   async function refresh() {
     const token = ++request.current;
@@ -118,7 +143,14 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       ? [field.selectionStart,field.selectionEnd,field.selectionDirection] : undefined;
     const caret = generatedPrefix?.length ?? (purpose ? value.length : change.start+change.inserted.length);
     restoreSelection.current = [caret,caret,'none'];
-    setUndo({before:edits,after:next,message,selection,generatedPrefix,restoreEvidence:applyEvidence?.()});
+    const trial = templateUndo ? undo : undefined;
+    const replacement:Undo = {
+      before:trial?.before ?? edits, after:next, message,
+      selection:trial ? trial.selection : selection,
+      templateReplacement:purpose ? true : undefined,
+      generatedPrefix, restoreEvidence:applyEvidence?.(),
+    };
+    setUndo(trial && sameEdits(replacement.before,next) ? undefined : replacement);
     onChange(next); close();
     return true;
   }
@@ -142,9 +174,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     selected, disabled, apply, manage:()=>setPanel('manage'), close,
   } : undefined;
   const visibleUndo = canUndo && !panel ? undo : undefined;
-  // Retained edits and Undo are read separately after reopening the chapter.
-  const undoRestoresSaved = purpose && !!visibleUndo && !Object.keys(visibleUndo.before).length &&
-    (visibleUndo.after === edits || JSON.stringify(visibleUndo.after) === JSON.stringify(edits));
+  const undoRestoresSaved = exactPurposeUndo && !!visibleUndo && !Object.keys(visibleUndo.before).length;
   const undoNotice = visibleUndo && <div className="wording-row wording-success" role="status">
     {visibleUndo.message}<ActionButton icon="undo" variant="quiet" size="compact" onClick={()=>{
       restoreSelection.current = visibleUndo.selection ?? [0,0,'none'];
