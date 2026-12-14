@@ -20,7 +20,7 @@ export function templateParts(text:string) {
 
 type Props = {
   text:string; values?:Record<string,string>; rendered?:string;
-  onSelect?:(range:SelectionRange)=>void; highlightIds?:boolean; selectionLabel?:string;
+  onSelect?:(range:SelectionRange)=>void; highlightIds?:boolean; selectionLabel?:string; purposeFields?:boolean;
 };
 
 export const projectIdentifier = /\b(?:lot|batch|serial|part(?:[ \t]+(?:number|no\.?))?)[ \t]+([\w-]*\d[\w-]*)\b/gi;
@@ -39,7 +39,7 @@ function highlightedText(text:string) {
   return [...result,displayText(text.slice(start))];
 }
 
-export function WordingPreview({text,values,rendered,onSelect,highlightIds,selectionLabel}:Props) {
+export function WordingPreview({text,values,rendered,onSelect,highlightIds,selectionLabel,purposeFields}:Props) {
   const ref = useRef<HTMLDivElement>(null);
   const parts = templateParts(text);
   // Never reconstruct a decision or change a unit to produce highlighting.
@@ -73,7 +73,7 @@ export function WordingPreview({text,values,rendered,onSelect,highlightIds,selec
   }
   return <div className="wording-preview" ref={ref} onMouseUp={readRange} onKeyUp={readRange}
     aria-label={onSelect ? selectionLabel ?? 'Reusable wording' : undefined} tabIndex={onSelect ? 0 : undefined}>
-    {parts.map(p => p.key ? <mark key={p.start} data-filled={!!rendered} title={values?.[p.key]}>
+    {parts.map(p => p.key ? <mark key={p.start} data-filled={!!rendered || (purposeFields && Object.hasOwn(variableLabels,p.key))} title={values?.[p.key]}>
       {rendered ? values?.[p.key] : p.value}</mark> : highlightIds ? highlightedText(p.value) : displayText(p.value))}
   </div>;
 }

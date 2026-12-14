@@ -42,7 +42,7 @@ function Provenance({item}:{item:LibraryItem}) {
       {item.events?.map((event,index)=><p key={index}>{event.action} · {event.when} UTC</p>)}
       {item.history.map(old=><details key={old.id}>
         <summary>v{old.version} · {old.name} · {scenarioLabels[old.scenario]}</summary>
-        <WordingPreview text={old.text}/>
+        <WordingPreview text={old.text} purposeFields={item.chapter===1}/>
         <WordingDifference before={old.text} after={item.text}/>
       </details>)}
     </details>
@@ -152,7 +152,7 @@ export function WordingManager({projectId,chapter,onClose,onChange,onPreview}:Pr
                 {...draft,chapter:section,version_of:item.id}))}>Save as version {item.version+1}</ActionButton>
             </ActionBar>
           </> : <>
-            <WordingPreview text={item.text}/>
+            <WordingPreview text={item.text} purposeFields={item.chapter===1}/>
             <Provenance item={item}/>
             {item.legacy && item.status === 'candidate' && <p>Check this earlier template for project details. Edit it to confirm the scenario and variables.</p>}
             <ActionBar label="Manage selected template">

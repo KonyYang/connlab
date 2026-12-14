@@ -31,6 +31,6 @@ export function WordingFields({chapter,draft,change,disabled}:EditorProps) {
       <option value="" disabled>Insert variable…</option>
       {Object.entries(variableLabels).map(([key,value])=><option key={key} value={key}>{value}</option>)}
     </select>
-    <WordingPreview text={draft.text}/>
+    <WordingPreview text={draft.text} purposeFields={chapter===1}/>
   </div>;
 }

@@ -1,14 +1,14 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../../api/runtime.testHelpers';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { previewConclusion, saveWordChapter, type ReportChapter } from '../../api/reportChapters';
-import { indexPurposeHistory, findPurposeHistory, inspectPurposeHistory, listWording, previewWording, saveWording, type WordingContext } from '../../api/reportWording';
+import { listWording, previewWording, saveWording, type WordingContext } from '../../api/reportWording';
 import { WordChapterEditor } from './WordChapterEditor';
 
 vi.mock('../../api/reportWording', async ()=>({
   ...await vi.importActual<typeof import('../../api/reportWording')>('../../api/reportWording'),
-  indexPurposeHistory:vi.fn(async()=>({items:[],next_offset:null,skipped:0,total:0})), findPurposeHistory:vi.fn(async()=>[]), inspectPurposeHistory:vi.fn(), listWording:vi.fn(), previewWording:vi.fn(), saveWording:vi.fn(),
+  listWording:vi.fn(), previewWording:vi.fn(), saveWording:vi.fn(),
 }));
 vi.mock('../../api/reportChapters', () => ({saveWordChapter: vi.fn(), previewConclusion:vi.fn(), getChapterPatterns: async () => []}));
 vi.mock('../../api/reportAuthoringBatch', () => ({getReportCoverage: async () => ({rows: []})}));
@@ -88,23 +88,40 @@ const facts:WordingContext = {origin:'manual',scenario:'qualification',selected_
   values:{product:'B24',specification:'GS-B'},suggestion:template.rendered};
 function button(name:string) { return screen.getByRole('button',{name}); }
 function click(name:string) { fireEvent.click(button(name)); }
-const finderReady=()=>screen.findByRole('region',{name:'Find wording'});
+const finderReady=()=>screen.findByRole('region',{name:'Purpose templates'});
 
 it('shows the complete finder with the editor without moving focus or making a change', async()=>{
   const {body,dirty}=show({...purpose,wording:facts});
-  expect(screen.queryByRole('button',{name:'Find wording'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Purpose templates'})).toBeNull();
   expect(screen.queryByRole('button',{name:'Close wording search'})).toBeNull();
-  expect(screen.getByRole('region',{name:'Find wording'})).toBeTruthy();
-  expect(screen.getByRole('searchbox',{name:'Search wording'})).toBeTruthy();
+  expect(screen.getByRole('region',{name:'Purpose templates'})).toBeTruthy();
+  expect(screen.getByRole('searchbox',{name:'Search templates'})).toBeTruthy();
   expect(within(screen.getByRole('group',{name:'Purpose text'})).getByRole('button',{name:'Save as template'})).toBeTruthy();
-  expect(body.getAttribute('aria-describedby')).toBe('purpose-save-hint');
   expect(button('Qualification').getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByText('Preview for this project')).toBeTruthy();
-  expect(button('Apply to Purpose')).toHaveProperty('disabled',false);
+  expect(screen.queryByRole('group',{name:'Filter wording'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'More apply options'})).toBeNull();
+  expect(screen.queryByText('Save report keeps this text.')).toBeNull();
+  expect(screen.queryByText('Basic Information')).toBeNull();
+  expect(screen.queryByText('Review before replacing your edits.')).toBeNull();
+  const field = within(screen.getByRole('region',{name:'Current project preview'})).getByText('B24');
+  expect(field.tagName).toBe('MARK');
+  expect(field.title).toContain('Basic Information');
+  expect(button('Replace Purpose')).toHaveProperty('disabled',false);
   expect(document.activeElement).toBe(document.body);
   expect(body.value).toBe('Initial.');
-  await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+  await finderReady();
   expect(dirty).toHaveBeenLastCalledWith(false);
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('flags a different test basis without blocking an explicit draft replacement',()=>{
+  const customer = {...template,scenario:'customer',name:'Customer requirements only',
+    text:'Check {{product}} against the customer’s special requirements.',rendered:undefined};
+  const {body} = show({...purpose,wording:{...facts,templates:[customer],draft_values:{product:'B24'}}});
+  expect(screen.getByText(/Customer requirements only.*Check the test basis/)).toBeTruthy();
+  click('Replace Purpose');
+  expect(body.value).toBe('Check B24 against the customer’s special requirements.');
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
@@ -162,22 +179,23 @@ it('excludes a phrase inside a paragraph, restores the selection and replaces it
   expect(saveWording).not.toHaveBeenCalled();
 });
 
-it('previews current values, keeps an explanation, prevents duplicate insertion and offers undo', async () => {
+it('replaces the entire draft in one click, restores the original selection, and writes only on save',async()=>{
   const {body} = show({...purpose,wording:facts});
   const note = 'Only lot B-07 is included.';
   fireEvent.change(body,{target:{value:note}});
   body.setSelectionRange(5,13,'backward');
-  expect(screen.getByText('B24')).toBeTruthy();
-  click('Apply to Purpose');
-  expect(body.value).toBe(template.rendered+'\n'+note);
-  expect(screen.getByText(/already in the chapter/)).toBeTruthy();
+  click('Replace Purpose');
+  expect(body.value).toBe(template.rendered);
+  expect(document.activeElement).toBe(body);
+  expect(button('Replace Purpose')).toHaveProperty('disabled',true);
+  expect(saveWordChapter).not.toHaveBeenCalled();
   click('Undo');
   expect(body.value).toBe(note);
   expect(document.activeElement).toBe(body);
   expect([body.selectionStart,body.selectionEnd,body.selectionDirection]).toEqual([5,13,'backward']);
-  click('Apply to Purpose'); click('Save chapter');
+  click('Replace Purpose'); click('Save chapter');
   await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
-    {id:'one',text:template.rendered+'\n'+note,paragraphs:[template.rendered,note],pattern_id:template.id},
+    {id:'one',text:template.rendered,pattern_id:template.id},
   ],undefined));
 });
 
@@ -220,7 +238,7 @@ it('opens the exact similar version for preview without writing the template or 
   click('Save as template');
   fireEvent.click(await screen.findByRole('button',{name:'Advanced options'}));
   click('Use existing v3');
-  await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+  await finderReady();
   expect(button('Earlier variant').getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByText('B24')).toBeTruthy();
   expect(body.value).toBe(manual);
@@ -228,37 +246,25 @@ it('opens the exact similar version for preview without writing the template or 
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
-it('keeps an existing manual note once when inserting wording or switching to another variant',async()=>{
-  const note='Samples from lot B-07 only.';
-  const other={...template,id:'other',name:'Variant',text:'Verify {{product}} to {{specification}}.\n'+note,
-    rendered:'Verify B24 to GS-B.\n'+note};
-  const {body} = show({...purpose,wording:{...facts,templates:[template,other]}});
-  await finderReady();
-  fireEvent.change(body,{target:{value:note}});
-  click('Variant');
-  expect(screen.queryByRole('button',{name:'Review replacement'})).toBeNull();
-  click('Apply to Purpose');
-  expect(body.value).toBe(other.rendered);
-  expect(document.activeElement).toBe(body);
-  click('Undo');
-  click('Qualification');click('Apply to Purpose');
-  expect(body.value).toBe(template.rendered+'\n'+note);
-  click('Variant');click('Apply to Purpose');
-  expect(body.value).toBe(other.rendered);
-  click('Undo');
-  expect(body.value).toBe(template.rendered+'\n'+note);
+it('blocks whole replacement when Purpose contains protected Word content',()=>{
+  const {body,dirty} = show({...purpose,wording:facts,blocks:[
+    paragraph('one','Editable.'),paragraph('two','Protected object',false),
+  ]});
+  expect(button('Replace Purpose')).toHaveProperty('disabled',true);
+  expect(screen.getByText(/Purpose contains protected Word content/)).toBeTruthy();
+  click('Replace Purpose');
+  expect(body.value).toBe('Editable.\nProtected object');
+  expect(dirty).toHaveBeenLastCalledWith(false);
+  expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
-it.each(['manual','confirmed','delivered'] as const)('requires review to replace %s text and resets confirmation after typing',async origin=>{
+it.each(['manual','confirmed','delivered'] as const)('changes %s wording only on explicit replacement and can undo it',async origin=>{
   const {body} = show({...purpose,wording:{...facts,origin}});
   await finderReady();
-  expect(body.value).toBe('Initial.');
-  click('Apply to Purpose');
-  expect(body.value).toBe('Initial.');
   fireEvent.change(body,{target:{value:'Author correction.'}});
-  expect(screen.queryByRole('button',{name:'Replace text'})).toBeNull();
-  click('Apply to Purpose'); click('Replace text');
+  click('Replace Purpose');
   expect(body.value).toBe(template.rendered);
+  expect(screen.queryByRole('button',{name:'Replace text'})).toBeNull();
   click('Undo');
   expect(body.value).toBe('Author correction.');
 });
@@ -286,7 +292,7 @@ it('leaves a saved template’s required temperature open on first editor entry'
   const temperature = screen.getByRole('textbox',{name:'Specified ambient temperature'});
   expect(temperature).toHaveProperty('value','');
   fireEvent.change(temperature,{target:{value:'50 °C'}});
-  click('Apply to Purpose');
+  click('Replace Purpose');
   expect(body.value).toBe('Test B24 at a specified ambient temperature of 50 °C.');
 });
 
@@ -312,8 +318,10 @@ it('restores Undo for an untouched automatic Purpose but never treats a manual r
   await finderReady();
   expect(fourth.body.value).toBe('Handwritten scope.');
   expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
-  click('Apply to Purpose');
-  expect(button('Replace text')).toBeTruthy();
+  expect(fourth.body.value).toBe('Handwritten scope.');
+  click('Replace Purpose');
+  expect(fourth.body.value).toBe(template.rendered);
+  click('Undo');
   expect(fourth.body.value).toBe('Handwritten scope.');
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
@@ -329,44 +337,46 @@ it('protects a manual edit to prefilled wording after switching away and back',a
   await finderReady();
   expect(second.body.value).toBe('Scope specified by the customer.');
   expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
-  click('Apply to Purpose');
-  expect(button('Replace text')).toBeTruthy();
+  expect(second.body.value).toBe('Scope specified by the customer.');
+  click('Replace Purpose');
+  expect(second.body.value).toBe(template.rendered);
+  click('Undo');
   expect(second.body.value).toBe('Scope specified by the customer.');
 });
 
-it('keeps a deliberate blank and only inserts on an explicit request',async()=>{
+it('keeps a deliberate blank until explicit replacement',async()=>{
   const {body} = show({...purpose,blocks:[paragraph('one','')],wording:{...facts,origin:'cleared'}});
   await finderReady();
   expect(body.value).toBe('');
-  click('Apply to Purpose');
+  click('Replace Purpose');
   expect(body.value).toBe(template.rendered);
 });
 
 const basisReason = 'Basic Information lists 手动阀. Project attachment names suggest GS-12-1941.';
 const pendingTemplate = {...template,rendered:undefined,draft:'Check B24 to {{specification}}.',reason:basisReason};
 const conflict:WordingContext = {scenario:'qualification',origin:'manual',reason:basisReason,basis_review:true,
-  values:{product:'B24',specification:'手动阀'},templates:[pendingTemplate]};
+  values:{product:'B24',specification:'手动阀'},draft_values:{product:'B24'},templates:[pendingTemplate]};
 
-it('inserts a pending draft without choosing a specification, keeps the original text and allows save and reopen',async()=>{
+it('allows replacement with an editable unresolved field, Undo, save and reopen',async()=>{
   const {body,view} = show({...purpose,wording:conflict});
   const note = 'Only samples from lot B-07.';
   fireEvent.change(body,{target:{value:note}});
   click('Qualification');
   expect(screen.getAllByText(basisReason)).toHaveLength(1);
   expect(screen.getByRole('textbox',{name:'Specification'})).toHaveProperty('value','');
-  click('Apply to Purpose');
+  click('Replace Purpose');
   const placeholder = 'Check B24 to [Enter specification].';
-  const expected = placeholder+'\n'+note;
+  const expected = placeholder;
   expect(body.value).toBe(expected);
   expect(screen.getByText(/Fields to complete/).textContent).toContain('Specification');
   click('Undo');
   expect(body.value).toBe(note);
-  click('Apply to Purpose'); click('Save chapter');
+  click('Replace Purpose'); click('Save chapter');
   await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
-    {id:'one',text:expected,paragraphs:[placeholder,note],pattern_id:template.id},
+    {id:'one',text:expected,pattern_id:template.id},
   ],undefined));
   view.unmount();
-  const reopened = show({...purpose,wording:conflict,blocks:[paragraph('one',placeholder),paragraph('two',note)]});
+  const reopened = show({...purpose,wording:conflict,blocks:[paragraph('one',placeholder)]});
   await finderReady();
   expect(reopened.body.value).toBe(expected);
   fireEvent.change(reopened.body,{target:{value:expected.replace(']','')}});
@@ -376,7 +386,7 @@ it('inserts a pending draft without choosing a specification, keeps the original
   expect(screen.getByText(basisReason)).toBeTruthy();
 });
 
-it('previews manual draft values, requires a fresh comparison after a change and preserves unsaved work on undo',async()=>{
+it('uses the latest manual preview value on one click and preserves unsaved work on Undo',async()=>{
   const {body,dirty} = show({...purpose,wording:conflict});
   await finderReady();
   const field = screen.getByRole('textbox',{name:'Specification'});
@@ -384,12 +394,12 @@ it('previews manual draft values, requires a fresh comparison after a change and
   expect(dirty).toHaveBeenLastCalledWith(false);
   expect(screen.getByText('Preview changes not applied.')).toBeTruthy();
   expect(field.getAttribute('data-complete')).toBe('true');
-  click('Apply to Purpose');
+  click('Replace Purpose');
   expect(screen.getByRole('textbox',{name:'Specification'})).toHaveProperty('value','GS-14 Rev A');
   fireEvent.change(field,{target:{value:'GS-14 Rev B'}});
   expect(screen.queryByRole('button',{name:'Replace text'})).toBeNull();
   fireEvent.change(body,{target:{value:'Manual correction.'}});
-  click('Apply to Purpose'); click('Replace text');
+  click('Replace Purpose');
   expect(body.value).toBe('Check B24 to GS-14 Rev B.');
   expect(screen.queryByText('Preview changes not applied.')).toBeNull();
   click('Undo');
@@ -403,7 +413,7 @@ it('saves the edited Purpose even when the preview contains a later unapplied ch
   const {body} = show({...purpose,wording:{...conflict,origin:'placeholder'}});
   const specification = screen.getByRole('textbox',{name:'Specification'});
   fireEvent.change(specification,{target:{value:'GS-14 Rev A'}});
-  click('Apply to Purpose');
+  click('Replace Purpose');
   expect(document.activeElement).toBe(body);
   expect(button('Undo')).toBeTruthy();
   const exact = 'Check B24 to GS-14 Rev A. Include Group C step 2.';
@@ -427,80 +437,26 @@ it('links the saved Purpose to basis checks and keeps a deliberately blank chapt
   expect(check).toHaveBeenCalledOnce();
   const body = screen.getByRole('textbox',{name:'Purpose'});
   expect(body).toHaveProperty('value','');
-  click('Apply to Purpose');
+  click('Replace Purpose');
   expect(body).toHaveProperty('value','Check B24 to [Enter specification].');
   expect(button('Check test basis')).toHaveProperty('disabled',true);
 });
 
-const historical = {id:'history:'+'a'.repeat(40),project:'DL-2026-11-001',edition:'Internal',revision:'A',
-  location:'2026/CPI 500 Temperature rise report.docx',scenario:'temperature',warnings:[],
-  original:'Testing CPI 500 at 60 °C.',text:'Testing {{product}} at an ambient temperature of {{ambient}}.'};
-
-it('finds an unpromoted Word source alongside templates and applies only current values from either view',async()=>{
-  vi.mocked(findPurposeHistory).mockResolvedValueOnce([historical]);
-  const shared = {...template,scenario:'temperature',name:'Temperature rise',source_labels:[historical.location]};
-  const {body} = show({...purpose,wording:{...facts,origin:'system',suggestion:undefined,
-    draft_values:{product:'B24',ambient:'55 °C'},templates:[shared]}});
-  const search = screen.getByRole('searchbox');
-  expect(document.activeElement).not.toBe(search);
-  fireEvent.change(search,{target:{value:'CPI 500 温升'}});
-  fireEvent.click(await screen.findByRole('button',{name:/DL-2026-11-001/}));
-  expect(button('Temperature rise')).toBeTruthy();
-  expect(screen.getByText('55 °C')).toBeTruthy();
-  fireEvent.click(screen.getByText('Historical original',{selector:'summary'}));
-  const original = screen.getByRole('region',{name:'Historical original'});
-  expect(original.textContent).toBe(historical.original);
-  expect(original.tabIndex).toBe(0);
-  expect(within(screen.getByRole('list',{name:'Project sources'})).getByText(/Measured ambient temperature.*Section 6/)).toBeTruthy();
-  expect(within(screen.getByRole('region',{name:'Current project preview'})).getByText('55 °C')).toBeTruthy();
+it('finds a saved template by a linked report while keeping the project preview separate',async()=>{
+  const linked = {...template,id:'linked',name:'Linked qualification',source_labels:['DL-2026-11-001 CPI 500 Report.docx']};
+  const {body,view} = show({...purpose,wording:{...facts,templates:[linked]}});
+  const search = screen.getByRole('searchbox',{name:'Search templates'});
+  fireEvent.change(search,{target:{value:'11-001'}});
+  expect(button('Linked qualification').getAttribute('aria-pressed')).toBe('true');
   expect(body.value).toBe('Initial.');
-  click('Apply to Purpose');
-  expect(body.value).toBe('Testing B24 at a measured ambient temperature of 55 °C.');
-  fireEvent.change(body,{target:{value:'Edited manually.'}});
-  expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
-  fireEvent.change(body,{target:{value:'Testing B24 at a measured ambient temperature of 55 °C.'}});
-  expect(document.activeElement).toBe(body);
-  expect(screen.getByRole('searchbox')).toHaveProperty('value','CPI 500 温升');
-  expect(saveWording).not.toHaveBeenCalled();
-  click('Undo');
-  expect(body.value).toBe('Initial.');
-});
-
-it('keeps the selected Word source, filter and local values when returning, but requires a fresh replacement decision', async()=>{
-  const chapter={...purpose,wording:{...facts,draft_values:{product:'New'}}};
-  vi.mocked(inspectPurposeHistory).mockResolvedValueOnce(historical);
-  const first=show(chapter);
-  fireEvent.change(screen.getByLabelText('Read Word file'),{target:{files:[new File(['copy'],'Copy.docx')]}});
-  await screen.findByRole('button',{name:/11-001/});
-  click('History');
-  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'CPI 500 温升'}});
-  fireEvent.change(screen.getByLabelText('Ambient temperature'),{target:{value:'36 °C'}});
-  fireEvent.click(screen.getByText('Historical original',{selector:'summary'}));
-  first.view.unmount();
-  const second=show(chapter);
-  expect(screen.getByRole('searchbox')).toHaveProperty('value','CPI 500 温升');
-  expect(button('History').getAttribute('aria-pressed')).toBe('true');
-  expect(await screen.findByText(historical.original,{selector:'div'})).toBeTruthy();
-  fireEvent.click(screen.getByText('Historical original',{selector:'summary'}));
-  expect(screen.getByLabelText('Ambient temperature')).toHaveProperty('value','36 °C');
-  click('Apply to Purpose');
-  expect(button('Replace text')).toBeTruthy();
-  second.view.unmount();
-  const third=show(chapter);
-  await finderReady();
-  expect(screen.queryByRole('button',{name:'Replace text'})).toBeNull();
-  expect(third.body.value).toBe('Initial.');
-  click('Apply to Purpose'); click('Replace text');
-  expect(third.body.value).toBe('Testing New at an ambient temperature of 36 °C.');
-  expect(screen.getByRole('searchbox')).toBeTruthy();
-  third.view.unmount();
-  const fourth=show(chapter);
-  await finderReady();
-  expect(fourth.body.value).toBe('Testing New at an ambient temperature of 36 °C.');
-  click('Undo');
-  expect(fourth.body.value).toBe('Initial.');
-  expect(saveWordChapter).not.toHaveBeenCalled();
-  expect(inspectPurposeHistory).toHaveBeenCalledOnce();
+  expect(screen.getByText('B24').closest('mark')).toBeTruthy();
+  view.unmount();
+  const restored = show({...purpose,wording:{...facts,templates:[linked]}});
+  expect(screen.getByRole('searchbox',{name:'Search templates'})).toHaveProperty('value','11-001');
+  expect(restored.body.value).toBe('Initial.');
+  fireEvent.change(screen.getByRole('searchbox',{name:'Search templates'}),{target:{value:'09-999'}});
+  expect(screen.getByText('No matching templates.')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Replace Purpose'})).toBeNull();
 });
 
 it('restores an unsaved template draft on return but discards it on explicit Cancel',async()=>{
@@ -519,86 +475,6 @@ it('restores an unsaved template draft on return but discards it on explicit Can
   expect(await screen.findByLabelText('Name')).toHaveProperty('value','Qualification');
   expect(saveWording).not.toHaveBeenCalled();
   expect(saveWordChapter).not.toHaveBeenCalled();
-});
-
-it('reads a one-off Word file without registering it, preserving manual text when appended',async()=>{
-  vi.mocked(inspectPurposeHistory).mockResolvedValueOnce({...historical,text:'Testing {{product}} to {{specification}}.'});
-  const {body} = show({...purpose,wording:{...conflict,draft_values:{product:'B24'}}});
-  fireEvent.change(screen.getByLabelText('Read Word file'),{target:{files:[new File(['copy'],'Copy.docx')]}});
-  await screen.findByRole('button',{name:/DL-2026-11-001/});
-  click('More apply options'); click('Append after');
-  expect(body.value).toBe('Initial.\nTesting B24 to [Enter specification].');
-  expect(saveWording).not.toHaveBeenCalled();
-  click('Undo');
-  expect(body.value).toBe('Initial.');
-});
-
-it('keeps template search usable when historical reading fails and distinguishes tests from filenames',async()=>{
-  vi.mocked(findPurposeHistory).mockRejectedValueOnce(new Error('Could not read history.'));
-  show({...purpose,wording:facts});
-  await screen.findByText(/Could not read history/);
-  click('Templates');
-  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'资格'}});
-  expect(button('Qualification')).toBeTruthy();
-  click('History');
-  expect(screen.queryByRole('button',{name:'Qualification'})).toBeNull();
-});
-
-it('keeps different conditions apart and exposes identical editions together in the original view',async()=>{
-  const customer = {...historical,id:'second',edition:'Customer',location:'CPI 500-CR.docx'};
-  const air = {...customer,id:'third',location:'Airflow-CR.docx',text:historical.text.slice(0,-1)+', with airflow lower than {{airflow_limit}}.',
-    original:historical.original+' Airflow 0.5 m/s.'};
-  vi.mocked(findPurposeHistory).mockResolvedValueOnce([air,customer,historical]);
-  const {body} = show({...purpose,wording:{...facts,origin:'manual',draft_values:{product:'New',ambient:'35 °C'}}});
-  click('History');
-  fireEvent.click(await screen.findByRole('button',{name:/11-001 · Internal/}));
-  expect(screen.getAllByRole('button',{name:/11-001/})).toHaveLength(2);
-  fireEvent.click(screen.getByText('Historical original',{selector:'summary'}));
-  expect(screen.getByText(/Same wording · CPI 500-CR/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:/11-001-CR/}));
-  expect(screen.getByRole('textbox',{name:'Airflow limit'})).toHaveProperty('value','');
-  click('Apply to Purpose');click('Replace text');
-  expect(body.value).toBe('Testing New at a measured ambient temperature of 35 °C, with airflow lower than [Enter airflow limit].');
-});
-
-it('keeps manually entered text if an earlier mixed search resolves while switching to save',async()=>{
-  vi.mocked(previewWording).mockResolvedValue({...template,warnings:[]});
-  let finish!:(items:typeof historical[])=>void;
-  vi.mocked(findPurposeHistory).mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
-  const {body}=show({...purpose,wording:facts});
-  fireEvent.change(body,{target:{value:'Manually edited.'}});
-  click('Save as template');
-  await act(async()=>finish([historical]));
-  expect(body.value).toBe('Manually edited.');
-  expect(screen.queryByRole('searchbox')).toBeNull();
-});
-
-it('keeps the original selection and manually filled temperature when a duplicate internal copy arrives',async()=>{
-  const customer = {...historical,id:'second',edition:'Customer',location:'CPI 500-CR.docx'};
-  vi.mocked(findPurposeHistory).mockResolvedValueOnce([customer]);
-  let finish!:(data:Awaited<ReturnType<typeof indexPurposeHistory>>)=>void;
-  vi.mocked(indexPurposeHistory).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
-  const {body}=show({...purpose,wording:{...facts,origin:'manual',draft_values:{product:'New'}}});
-  click('History');
-  fireEvent.change(await screen.findByLabelText('Ambient temperature'),{target:{value:'33 °C'}});
-  click('Apply to Purpose');
-  await waitFor(()=>expect(finish).toBeTruthy());
-  await act(async()=>finish({items:[historical],total:1,skipped:0,next_offset:null}));
-  click('Replace text');
-  expect(body.value).toBe('Testing New at an ambient temperature of 33 °C.');
-  expect(screen.getByText(/Applied from DL-2026-11-001-CR/)).toBeTruthy();
-});
-
-it('ignores a temporary file that finishes reading after a more recent search',async()=>{
-  let finish!:(row:typeof historical)=>void;
-  vi.mocked(inspectPurposeHistory).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
-  show({...purpose,wording:facts});
-  fireEvent.change(screen.getByLabelText('Read Word file'),{target:{files:[new File(['copy'],'Copy.docx')]}});
-  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'qualification'}});
-  await act(async()=>finish(historical));
-  expect(screen.getByRole('searchbox')).toHaveProperty('value','qualification');
-  expect(button('Qualification').getAttribute('aria-pressed')).toBe('true');
-  expect(button('Apply to Purpose')).toHaveProperty('disabled',false);
 });
 
 const target = {group_id:'group-a',row_id:'rise',step_token:'3'};

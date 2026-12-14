@@ -163,8 +163,7 @@ class WordingImport:
                 return None
             if location != row['location']:
                 db.execute('UPDATE wording_scan SET location=? WHERE digest=?', (location, digest))
-            decisions = {r[0] for r in db.execute('SELECT chapter FROM wording_decision WHERE digest=?', (digest,))}
-            return dict(_result(row, location, decisions), reused=True)
+            return self._scan_result(db, row, location, reused=True)
 
     def inspect(self, location, content):
         if not content or len(content) > 50 * 1024 * 1024:
@@ -182,7 +181,28 @@ class WordingImport:
         with self.library.transaction(write=True) as db:
             db.execute('INSERT OR REPLACE INTO wording_scan VALUES (?,?,?,?)',
                        (digest, PARSER, location, serialized))
-        return dict(_result(dict(digest=digest, payload=serialized), location, set()), reused=False)
+            return self._scan_result(db, dict(digest=digest, payload=serialized), location, reused=False)
+
+    def _scan_result(self, db, row, location, *, reused):
+        digest = row['digest']
+        decisions = {r[0] for r in db.execute('SELECT chapter FROM wording_decision WHERE digest=?', (digest,))}
+        report = _result(row, location, decisions)
+        purpose = next((chapter for chapter in report.get('chapters', ()) if chapter['chapter'] == 1), None)
+        if purpose and not purpose['reviewed'] and not purpose['warnings']:
+            match = self._matching_available_purpose(db, purpose)
+            if match:
+                self.library._associate_sources(db, match, [(digest, report['label'])])
+                db.execute('INSERT INTO wording_decision VALUES (?,?,?)', (digest, 1, match['id']))
+                purpose['reviewed'] = True
+                report['purpose_linked'] = True
+        return dict(report, reused=reused)
+
+    def _matching_available_purpose(self, db, purpose):
+        scenario, wording = purpose['scenario'], _key(purpose)
+        matches = [item for item in self.library._entries(db, 1)
+                   if item['status'] == 'available' and not item.get('legacy')
+                   and item['scenario'] == scenario and _key(item) == wording]
+        return matches[0] if len(matches) == 1 else None
 
     def review(self, chapter, digests, pattern):
         """Only identical, unflagged proposals may be reviewed together."""

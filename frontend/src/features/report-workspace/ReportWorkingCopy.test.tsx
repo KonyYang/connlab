@@ -1932,11 +1932,6 @@ it('keeps Preview Word available when setting sample column width in a contextua
   expect(screen.getByRole('button',{name:'Save report'})).toHaveProperty('disabled',false);
 });
 
-vi.mock('../../api/reportWording',async()=>({
-  ...await vi.importActual<typeof import('../../api/reportWording')>('../../api/reportWording'),
-  indexPurposeHistory:async()=>({items:[],skipped:0,next_offset:null,total:0}), findPurposeHistory:async()=>[],
-}));
-
 function purposeOutline() {
   const chapter:ReportChapter = {
     id:'goal',title:'1. Purpose',number:1,blocks:[{id:'a',kind:'paragraph',editable:true,text:'Saved words.'}],
@@ -1961,7 +1956,7 @@ it.each(['current','preparing'] as const)('keeps inline Purpose through chapter,
   let view=page();
   const chapter=()=>screen.findByRole('button',{name:'1. Purpose'});
   fireEvent.click(await chapter());
-  const search=screen.getByRole('searchbox',{name:'Search wording'});
+  const search=screen.getByRole('searchbox',{name:'Search templates'});
   fireEvent.change(search,{target:{value:'qual'}});
   fireEvent.change(screen.getByLabelText('Specification'),{target:{value:'GS-123'}});
   fireEvent.change(screen.getByRole('textbox',{name:'Purpose'}),{target:{value:'Do not lose this.'}});
@@ -1978,7 +1973,7 @@ it.each(['current','preparing'] as const)('keeps inline Purpose through chapter,
   view.unmount();
   view=page();
   expect(await screen.findByLabelText('Purpose')).toHaveProperty('value','Do not lose this.');
-  expect(screen.getByLabelText('Search wording')).toHaveProperty('value','qual');
+  expect(screen.getByLabelText('Search templates')).toHaveProperty('value','qual');
   expect(screen.getByLabelText('Specification')).toHaveProperty('value','GS-123');
   expect(saveWordChapter).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));

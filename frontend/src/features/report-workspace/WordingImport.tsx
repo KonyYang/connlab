@@ -50,6 +50,7 @@ export function WordingImport({projectId, onChange, back}:Props) {
   const [busy,setBusy] = useState(false);
   useEffect(()=>()=>controller.current?.abort(),[]);
   const reports = progress?.reports ?? [];
+  const linked = reports.filter(report=>report.purpose_linked).length;
   const all = reports.flatMap(report=>report.chapters.map(source=>({report,source})));
   const pending = all.filter(e=>!e.source.reviewed && !reviewed.includes(ids(e)) && (!chapter || chapter===e.source.chapter));
   const groups = reviewGroups(pending);
@@ -63,9 +64,17 @@ export function WordingImport({projectId, onChange, back}:Props) {
     const scan = new AbortController();
     controller.current = scan;
     setScanning(true); setError(''); setReviewed([]); setSelected('');
-    try { await scanReports(projectId,files,scan.signal,setProgress); }
-    catch (e) { if (!scan.signal.aborted) setError(e instanceof Error ? e.message : 'Retry scanning reports.'); }
-    finally { setScanning(false); }
+    let linkedPurpose = false;
+    try {
+      await scanReports(projectId,files,scan.signal,next=>{
+        linkedPurpose ||= next.reports.some(report=>report.purpose_linked);
+        setProgress(next);
+      });
+    } catch (e) { if (!scan.signal.aborted) setError(e instanceof Error ? e.message : 'Retry scanning reports.'); }
+    finally {
+      setScanning(false);
+      if (linkedPurpose && !scan.signal.aborted) onChange();
+    }
   }
   async function review(skip=false) {
     setBusy(true); setError('');
@@ -98,7 +107,8 @@ export function WordingImport({projectId, onChange, back}:Props) {
           <option value={0}>Purpose + Conclusions</option><option value={1}>Purpose</option><option value={2}>Conclusions</option>
         </select>
       </ActionBar>
-      <small>{reports.filter(r=>r.reused).length} unchanged · {progress.skipped} skipped · {pending.length} to review</small>
+      <small>{reports.filter(r=>r.reused).length} unchanged · {progress.skipped} skipped · {pending.length} to review
+        {linked > 0 && ' · '+linked+' linked to existing Purpose templates'}</small>
       {progress.failures.length>0 && <details><summary role="alert">{progress.failures.length} files could not be read</summary>
         {progress.failures.map((f,i)=><p key={i}>{f}</p>)}</details>}
     </>}
@@ -122,7 +132,7 @@ export function WordingImport({projectId, onChange, back}:Props) {
           {group.slice(1).map(other=><HistoryText key={ids(other)} entry={other}/>)}</details>}
         <strong>Reusable text · {scenarioLabels[entry.source.scenario]}</strong>
         {draft ? <WordingFields chapter={entry.source.chapter} draft={draft} change={setDraft} disabled={busy}/>
-          : <WordingPreview text={entry.source.text}/>}
+          : <WordingPreview text={entry.source.text} purposeFields={entry.source.chapter === 1}/>}
         <small>Matching templates gain a source. New candidates require review before use.</small>
         <ActionBar label="Review extracted wording">
           {draft ? <ActionButton icon="close" disabled={busy} onClick={()=>{setDraft(undefined);setError('');}}>Cancel</ActionButton> : <>

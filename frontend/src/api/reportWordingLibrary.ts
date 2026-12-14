@@ -5,7 +5,9 @@ type Paragraph = { id:string; text:string };
 export type ChapterSource = Pick<WordingInput,'chapter'|'text'|'name'|'scenario'> & {
   original:string; warnings:string[]; paragraphs:Paragraph[]; reviewed:boolean;
 };
-export type ReportSource = { digest:string; location:string; label:string; chapters:ChapterSource[]; reused:boolean };
+export type ReportSource = {
+  digest:string; location:string; label:string; chapters:ChapterSource[]; reused:boolean; purpose_linked?:boolean;
+};
 export type LibraryItem = WordingTemplate & {
   version:number; uses:number; last_used:string; legacy?:boolean;
   status:'available'|'candidate'|'archived'; history:WordingTemplate[];

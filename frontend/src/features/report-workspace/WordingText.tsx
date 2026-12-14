@@ -1,25 +1,20 @@
 import { useImperativeHandle, useLayoutEffect, useRef, type Ref, type TextareaHTMLAttributes } from 'react';
-import { changedRange, displayText, typedRange } from './wordingBody';
+import { displayText, typedRange } from './wordingBody';
 
 type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'|'value'> & {
   text:string;
   purpose?:boolean;
-  highlightChanges?:string;
   ref?:Ref<HTMLTextAreaElement>;
-  onEdit:(change:ReturnType<typeof changedRange>)=>void;
+  onEdit:(change:ReturnType<typeof typedRange>)=>void;
 };
 
 const pending = /\[Enter [^\]\n]+\]/g;
 
-function highlights(text:string, replacement?:string) {
-  if (replacement) {
-    const {start,end} = changedRange(text,replacement);
-    return <>{text.slice(0,start)}<mark>{text.slice(start,end)}</mark>{text.slice(end)}</>;
-  }
+function highlights(text:string) {
   return text.split(/(\[Enter [^\]\n]+\])/g).map((piece,i)=>i%2 ? <mark key={i}>{piece}</mark> : piece);
 }
 
-export function WordingText({text, onEdit, ref, purpose, highlightChanges, ...props}:Props) {
+export function WordingText({text, onEdit, ref, purpose, ...props}:Props) {
   const mirror = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref,()=>field.current!,[]);
@@ -72,8 +67,8 @@ export function WordingText({text, onEdit, ref, purpose, highlightChanges, ...pr
     }}/>;
   if (!purpose) return control;
   return <div className="purpose-body">
-    <div className="purpose-marks" ref={mirror} aria-hidden="true" data-compare={!!highlightChanges}>
-      {highlights(visible,highlightChanges && displayText(highlightChanges))}
+    <div className="purpose-marks" ref={mirror} aria-hidden="true">
+      {highlights(visible)}
     </div>
     {control}
   </div>;

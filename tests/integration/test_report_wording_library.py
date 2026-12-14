@@ -12,10 +12,10 @@ URL = '/api/projects/P1/report-workspace/authoring/wording'
 NAME = 'DL-2026-11-001 Qualification Report_Rev_A.docx'
 
 
-def history(*, edition='Internal', purpose=None, punctuation=False):
+def history(*, edition='Internal', purpose=None, punctuation=False, project='DL-2026-11-001'):
     doc = Document()
     heading = 'LABORATORY' if edition == 'Internal' else 'CUSTOMER'
-    doc.sections[0].header.paragraphs[0].text = heading + ' TEST REPORT\nDL-2026-11-001 Rev. A'
+    doc.sections[0].header.paragraphs[0].text = heading + ' TEST REPORT\n' + project + ' Rev. A'
     doc.add_paragraph('1. PURPOSE')
     doc.add_paragraph(purpose or ('This report summarizes the qualification testing conducted on connector K42 '
                                   'to assess the conformance to AFCI product specification GS-01-1234 (Rev. 1).'))
@@ -131,6 +131,55 @@ def test_folder_import_filters_and_caches_by_content_and_review_is_explicit(lab,
     conclusion = next(row for row in client.get(URL, params={'chapter': 2}).json() if row['id'] == paired.json()['id'])
     assert conclusion['paired_purposes'] == {'qualification': 1} and conclusion['uses'] == 0
     assert {s['location'] for s in saved_entry['sources']} == {'Moved/' + NAME, customer['location']}
+
+
+def scan_one(client, project, *, name=None):
+    filename = name or NAME.replace('DL-2026-11-001', project)
+    contents = history(project=project)
+    result = client.post(URL + '/inspect', files={'files': (filename, contents)}, data={'locations': filename})
+    assert result.status_code == 200, result.text
+    return result.json()[0]
+
+
+def test_import_links_exact_available_purpose_on_cached_and_fresh_scans(lab):
+    client = lab['client']
+    pending = scan_one(client, 'DL-2026-11-001')
+    skipped = scan_one(client, 'DL-2026-11-002')
+    assert not pending['chapters'][0]['reviewed']
+    assert client.post(URL + '/review', json=dict(chapter=1, digests=[skipped['digest']], candidate=None)).is_success
+
+    proposal = pending['chapters'][0]
+    pattern = {key: proposal[key] for key in ('chapter', 'text', 'scenario')}
+    saved = client.post(URL, json=dict(pattern, name='Reviewed qualification')).json()
+    template_url = f"{URL}/{saved['id']}/status"
+    assert client.post(template_url, json=dict(chapter=1, action='prefer')).is_success
+
+    cached = client.post(URL + '/scan', json=[dict(location=NAME, digest=pending['digest'])]).json()[0]
+    fresh = scan_one(client, 'DL-2026-11-003')
+    assert cached['reused'] and not fresh['reused']
+    for result in (cached, fresh):
+        assert result['purpose_linked'] and result['chapters'][0]['reviewed']
+        assert not result['chapters'][1]['reviewed']
+        rescanned = client.post(URL + '/scan', json=[
+            dict(location=result['location'], digest=result['digest'])
+        ]).json()[0]
+        assert rescanned['chapters'][0]['reviewed'] and not rescanned.get('purpose_linked')
+
+    questionable = scan_one(client, 'DL-2026-11-004',
+                            name=NAME.replace('001 ', '004-CR '))
+    assert questionable['chapters'][0]['warnings'] and not questionable['chapters'][0]['reviewed']
+    assert client.post(URL + '/scan', json=[dict(location=skipped['location'], digest=skipped['digest'])]).json()[0][
+        'chapters'][0]['reviewed']
+    current = next(t for t in client.get(URL, params={'chapter': 1}).json() if t['id'] == saved['id'])
+    assert current['version'] == saved['version'] and current['text'] == saved['text']
+    assert current['name'] == saved['name'] and current['uses'] == 0 and current['preferred']
+    assert cached['label'] in current['source_labels'] and fresh['label'] in current['source_labels']
+    assert skipped['label'] not in current['source_labels'] and questionable['label'] not in current['source_labels']
+    assert client.get('/api/projects/P1/report-workspace/purpose').json()['revision'] == 0
+
+    assert client.post(template_url, json=dict(chapter=1, action='archive')).is_success
+    archived = scan_one(client, 'DL-2026-11-005')
+    assert not archived['chapters'][0]['reviewed'] and not archived.get('purpose_linked')
 
 
 def test_ambiguous_candidates_and_changed_sources_remain_separate(lab):

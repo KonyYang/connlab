@@ -86,6 +86,24 @@ it('uses relative names, uploads only new Word reports and groups clean matching
   expect(screen.getByText(/0 to review/)).toBeTruthy();
 });
 
+it('refreshes the template search when a scan links an exact source and queues other wording for review',async()=>{
+  vi.stubGlobal('crypto',{});
+  const {view,onChange} = open();
+  fireEvent.click(await screen.findByRole('button',{name:/Import reports/}));
+  const files = view.container.querySelector<HTMLInputElement>('input[accept=".docx"]')!;
+  const linked = {...first,reused:false,purpose_linked:true,chapters:[{...section,reviewed:true}]};
+  const pending = {...first,reused:false,digest:'b'.repeat(64),location:'New Report.docx',
+    label:'DL-2026-07-011 · Internal · Rev A'};
+  request.mockResolvedValueOnce([linked,pending]);
+  fireEvent.change(files,{target:{files:[fakeFile('Old Report.docx'),fakeFile('New Report.docx')]}});
+  await screen.findByText(/1 linked to existing Purpose templates/);
+  expect(screen.getByText(/1 to review/)).toBeTruthy();
+  expect(screen.queryByRole('button',{name:/DL-2025-07-010/})).toBeNull();
+  expect(screen.getByRole('button',{name:/DL-2026-07-011/})).toBeTruthy();
+  await waitFor(()=>expect(onChange).toHaveBeenCalledOnce());
+  expect(request.mock.calls.some(([url])=>url.endsWith('/review'))).toBe(false);
+});
+
 it('reports an unreadable file and continues after a full 20-report batch',async ()=>{
   vi.stubGlobal('crypto',{});
   const files = Array.from({length:21},(_,n)=>fakeFile('Report '+n+'.docx'));

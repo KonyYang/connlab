@@ -37,7 +37,6 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   const [notice,setNotice] = useState('');
   const [refreshError,setRefreshError] = useState('');
   const [loading,setLoading] = useState(false);
-  const [comparison,setComparison] = useState<string>();
   const purpose = chapter.number === 1;
   const [selected,setSelected] = useState<string>();
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -101,7 +100,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     setPanel(purpose ? undefined : 'use');
   }
   function apply(value:string, patternId:string|undefined, message:string, generatedPrefix?:string) {
-    if (!editable) return false;
+    if (!editable || (purpose && body.protected)) return false;
     const change = body.protected && value.endsWith('\n'+body.text)
       ? {start:editable.start,end:editable.start,inserted:value.slice(0,-body.text.length)}
       : changedRange(body.text,value);
@@ -118,7 +117,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   }
   if (!body.parts.length) return <p>No paragraphs or tables found in this chapter.</p>;
   if (panel === 'manage') return <WordingManager projectId={projectId} chapter={chapter.number!}
-    onClose={()=>selectTemplate()} onChange={()=>void refresh()}
+    onClose={()=>{selectTemplate();if (purpose) void refresh();}} onChange={()=>void refresh()}
     onPreview={id=>{selectTemplate(id);void refresh();}}/>;
   const finding = purpose ? panel !== 'save' : panel === 'use';
   const saveTemplate = <ActionButton icon="save" aria-expanded={panel === 'save'} disabled={!body.reusable.trim() || needsPreview}
@@ -138,15 +137,10 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       {saveTemplate}
     </ActionBar>}
     {purpose && <ActionBar label="Purpose text" className="purpose-editor-actions">
-      <div>
-        <strong>Purpose text</strong>
-        <small id="purpose-save-hint">Save report keeps this text.</small>
-      </div>
+      <strong>Purpose text</strong>
       {context && editable && saveTemplate}
     </ActionBar>}
-    {comparison && <small className="purpose-edited">Edited by you</small>}
-    <WordingText highlightChanges={comparison} purpose={purpose} ref={editor} aria-label={label}
-      aria-describedby={purpose ? "purpose-save-hint" : undefined} text={body.text} readOnly={!editable} onEdit={change=>{
+    <WordingText purpose={purpose} ref={editor} aria-label={label} text={body.text} readOnly={!editable} onEdit={change=>{
       const next = applyRange(body, edits, change);
       if (!next) { setError(protectedMessage); return; }
       if ((auto || context?.origin === 'blank') && !Object.keys(next).length && editable?.block.kind === 'paragraph') {
@@ -181,7 +175,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
 
     {finding && loading && <p role="status">Loading templates…</p>}
     {picker &&
-      (purpose ? <FindPurpose {...picker} projectId={projectId} compare={setComparison}/> :
+      (purpose ? <FindPurpose {...picker}/> :
         <UseWording {...picker}/>)}
     {editable && (!context || finding) && legacy}
     {evidence?.(body.text,!!editable && !body.protected,(value,pattern)=>apply(value,pattern,'Applied the reviewed wording.'))}
