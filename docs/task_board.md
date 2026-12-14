@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,67 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T22:47:31.804193Z",
+        "updated_at": "2026-12-14T22:48:41.155600Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "Remove redundant summary for fields already marked inline in Purpose",
+          "summary": "Remove analogous duplicated Purpose preview reminders",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "subject": "43ad7c01a91e84bebe12a8d84dd40238fc06bde9",
-          "summary": "Show each pending Purpose field once. Retain the fallback reminder for missing or malformed inline markers.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingText.tsx",
-            "frontend/src/features/report-workspace/purposeSearch.ts"
-          ],
-          "validation": [
-            {
-              "check": "Focused frontend suites and production build",
-              "status": "passed",
-              "detail": "103 tests passed in four affected suites and the Vite build passed. Purpose-Delivery-10/frontend-tests.log and build.log."
-            },
-            {
-              "check": "Isolated Microsoft Edge report workflow",
-              "status": "passed",
-              "detail": "Final production chunk DE5MjqOR passed four checks on the isolated DL-2026-09-031 copy, covering complete, damaged, repaired and mixed markers with zero Word chapter writes. Purpose-Delivery-09/field-hint/trace.json and three screenshots."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "43ad7c01a91e84bebe12a8d84dd40238fc06bde9",
-            "primary_before": "1a1ea2cfec59ab5bc1dbf4ab1a0494db2a270ce9",
-            "integrated_head": "d7a29d84e475bcba8552331a577d763a5ba8326a",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
