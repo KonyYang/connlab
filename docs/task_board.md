@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,76 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T23:17:26.636931Z",
+        "updated_at": "2026-12-14T23:20:31.943955Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "Hide redundant Purpose Discard edits when visible Undo restores the saved chapter",
+          "summary": "Remove the routine Purpose draft export link and retain recovery access when editing is blocked",
           "requires_user": false
         },
-        "report": {
-          "scope_ok": true,
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "361d70a636591bdab6c4967e08b3bea006697585",
-            "primary_before": "4814e7bdf9e2cd57ff58b5322a5a6b9622b029cb",
-            "integrated_head": "190efff7e275faf144bc483d3ae4088a03a92127",
-            "recovered": false
-          },
-          "roles": {
-            "qa": {
-              "summary": "Independent Edge QA passed on an isolated fixture.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "Independent focused review of the final changes passed.",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "Three scoped frontend files committed. Tests and build passed.",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence.",
-              "status": "passed"
-            },
-            "planner": {
-              "summary": "Scoped the removal to redundant Purpose actions while preserving draft recovery.",
-              "status": "passed"
-            }
-          },
-          "changed_paths": [
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx"
-          ],
-          "schema": "connlab.sol-task-report",
-          "subject": "361d70a636591bdab6c4967e08b3bea006697585",
-          "summary": "Keep only Undo for a sole Purpose replacement when it restores the saved chapter. Preserve Discard edits when it restores a different state.",
-          "version": 1,
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "validation": [
-            {
-              "evidence": "Purpose-Delivery-12/frontend-tests.log, Purpose-Delivery-12/before.log",
-              "status": "passed",
-              "summary": "194 targeted frontend tests on the verified edit, with regression reproduction before the change."
-            },
-            {
-              "evidence": "Purpose-Delivery-12/build.log",
-              "status": "passed",
-              "summary": "Vite production build ProjectReportWorkspacePage-CC6_ng1_.js."
-            },
-            {
-              "evidence": "Purpose-Delivery-12/undo-discard-trace.json",
-              "status": "passed",
-              "summary": "Independent isolated Edge QA on the validated build covered sole replacement, reload and Undo, distinguishing Undo from Discard when a prior manual draft exists, and direct Discard. Zero Word writes or page errors."
-            }
-          ]
-        }
+        "report": null
       }
     }
   }
