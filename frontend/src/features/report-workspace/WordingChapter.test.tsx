@@ -413,7 +413,8 @@ it('allows replacement with an editable unresolved field, Undo, save and reopen'
   const placeholder = 'Check B24 to [Enter specification].';
   const expected = placeholder;
   expect(body.value).toBe(expected);
-  expect(screen.getByText(/Fields to complete/).textContent).toContain('Specification');
+  expect(screen.getByText('[Enter specification]',{selector:'mark'})).toBeTruthy();
+  expect(screen.queryByText(/Fields to complete/)).toBeNull();
   click('Undo');
   expect(body.value).toBe(note);
   click('Replace Purpose'); click('Save chapter');
@@ -424,8 +425,13 @@ it('allows replacement with an editable unresolved field, Undo, save and reopen'
   const reopened = show({...purpose,wording:conflict,blocks:[paragraph('one',placeholder)]});
   await finderReady();
   expect(reopened.body.value).toBe(expected);
+  expect(screen.getByText('[Enter specification]',{selector:'mark'})).toBeTruthy();
+  expect(screen.queryByText(/Fields to complete/)).toBeNull();
   fireEvent.change(reopened.body,{target:{value:expected.replace(']','')}});
   expect(screen.getByText(/Fields to complete/).textContent).toContain('Specification');
+  fireEvent.change(reopened.body,{target:{value:'[Enter preconditioning; see [Enter specification].'}});
+  expect(screen.getByText('[Enter specification]',{selector:'mark'})).toBeTruthy();
+  expect(screen.getByText(/Fields to complete/).textContent).toBe('Fields to complete · Preconditioning');
   fireEvent.change(reopened.body,{target:{value:expected.replace('[Enter specification]','GS-123 Rev A')}});
   expect(screen.queryByText(/Fields to complete/)).toBeNull();
   expect(screen.getByText(basisReason)).toBeTruthy();

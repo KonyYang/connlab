@@ -1,8 +1,8 @@
-import { purposeNeedsAmbientConfirmation, readablePurpose } from './purposeSearch';
+import { inlinePurposeField, purposeNeedsAmbientConfirmation, readablePurpose } from './purposeSearch';
 import { PurposeSession, purposeSessionKey, usePurposeSession } from './purposeSession';
 import { WordingChapter } from './WordingChapter';
 import { ConclusionEvidence, stepKey as key } from './ConclusionEvidence';
-import { initialWording } from './wordingBody';
+import { displayText, initialWording } from './wordingBody';
 import { isMethodTable, MethodTable, methodSources, type MethodCell } from './MethodTable';
 import {clearPending,exportChanges,keepPending,readPending} from './pendingChapter';
 import { useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
@@ -283,7 +283,13 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const currentRows = currentTable && (edits[currentTable.id]?.rows ?? currentTable.rows);
   const pendingFields = [...new Set(chapter.blocks.flatMap(block => {
     const edit = edits[block.id];
-    const values = block.kind === 'paragraph' ? edit?.paragraphs ?? [edit?.text ?? block.text] : (edit?.rows ?? block.rows).flat();
+    let values = block.kind === 'paragraph' ? edit?.paragraphs ?? [edit?.text ?? block.text] : (edit?.rows ?? block.rows).flat();
+    if (chapter.number === 1 && block.kind === 'paragraph' && block.editable) {
+      // The Purpose editor already marks these fields at the point of editing.
+      // Keep the summary for damaged placeholders and content outside that editor.
+      const edited = edit?.paragraphs !== undefined || edit?.text !== undefined;
+      values = values.map(value=>displayText(edited ? value : readablePurpose(value)).replace(inlinePurposeField,' '));
+    }
     return [...values, ...(edit?.table_after?.flat() ?? [])].flatMap(value => chapter.number===1
       ? Array.from(readablePurpose(value).matchAll(/(?:\[\s*Enter\s+|\bEnter\s+(?=[\w -]+\]))([\w -]+)|\{\{|\}\}/gi),m=>
         m[1] ? m[1][0].toUpperCase()+m[1].slice(1).trimEnd() : 'Unfinished field')

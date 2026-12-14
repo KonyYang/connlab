@@ -1,5 +1,6 @@
 import { useImperativeHandle, useLayoutEffect, useRef, type Ref, type TextareaHTMLAttributes } from 'react';
 import { displayText, typedRange } from './wordingBody';
+import { inlinePurposeField } from './purposeSearch';
 
 type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'|'value'> & {
   text:string;
@@ -9,10 +10,8 @@ type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'|'value
   onEdit:(change:ReturnType<typeof typedRange>)=>void;
 };
 
-const pending = /\[Enter [^\]\n]+\]/g;
-
 function highlights(text:string) {
-  return text.split(/(\[Enter [^\]\n]+\])/g).map((piece,i)=>i%2 ? <mark key={i}>{piece}</mark> : piece);
+  return text.split(inlinePurposeField).map((piece,i)=>i%2 ? <mark key={i}>{piece}</mark> : piece);
 }
 
 function templateHighlights(text:string, marks:NonNullable<Props['templateMarks']>) {
@@ -67,7 +66,7 @@ export function WordingText({text, onEdit, ref, purpose, templateMarks, ...props
     onClick={event=>{
       const area=event.currentTarget;
       if (!purpose || area.selectionStart!==area.selectionEnd) return;
-      for (const match of visible.matchAll(pending)) {
+      for (const match of visible.matchAll(inlinePurposeField)) {
         if (area.selectionStart>=match.index! && area.selectionStart<match.index!+match[0].length) {
           area.setSelectionRange(match.index!,match.index!+match[0].length);
           break;

@@ -11,6 +11,8 @@ export const fieldName = (key:string) => Object.hasOwn(variableLabels,key) ? var
 export const promptFor = (key:string) => 'Enter '+fieldName(key).toLowerCase();
 export const readablePurpose = (text:string) => text.replace(/\{\{([a-z_0-9]+)\}\}/gi,(_,key)=>'['+promptFor(key)+']');
 
+export const inlinePurposeField = /(\[Enter [^\[\]\n]+\])/g;
+
 const thermalTest = /温升|\bt(?:emperature)?[\s-]*rise\b/i;
 const aliases = [
   [thermalTest,'temperature rise'], [/资格|鉴定/,'qualification'], [/接触电阻/,'contact resistance'],
