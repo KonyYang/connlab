@@ -98,7 +98,9 @@ it('shows the complete finder with the editor without moving focus or making a c
   expect(screen.getByRole('searchbox',{name:'Search templates'})).toBeTruthy();
   expect(within(screen.getByRole('group',{name:'Purpose text'})).getByRole('button',{name:'Save as template'})).toBeTruthy();
   expect(button('Qualification').getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByText('Preview for this project')).toBeTruthy();
+  expect(screen.queryByText('Preview for this project')).toBeNull();
+  expect(screen.queryByText('Search templates')).toBeNull();
+  expect(screen.queryByRole('navigation',{name:'Template pagination'})).toBeNull();
   expect(screen.queryByRole('group',{name:'Filter wording'})).toBeNull();
   expect(screen.queryByRole('button',{name:'More apply options'})).toBeNull();
   expect(screen.queryByText('Save report keeps this text.')).toBeNull();
@@ -227,10 +229,11 @@ it('highlights a lot and excludes or restores its whole paragraph including the 
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
-it('opens the exact similar version for preview without writing the template or replacing the manual text',async()=>{
+it('opens the exact similar version on its page without writing or replacing the manual text',async()=>{
   const existing = {...template,id:'earlier',name:'Earlier variant',version:3,text:'Verify {{product}} to {{specification}}.',
     rendered:'Verify B24 to GS-B.'};
-  const {body} = show({...purpose,wording:{...facts,templates:[template,existing]}});
+  const library = Array.from({length:7},(_,i)=>({...template,id:'alternative-'+i,name:'Alternate '+i}));
+  const {body} = show({...purpose,wording:{...facts,templates:[template,...library,existing]}});
   const manual = 'Verify B24 according to GS-B.';
   fireEvent.change(body,{target:{value:manual}});
   vi.mocked(previewWording).mockResolvedValue({...template,text:'Verify {{product}} according to {{specification}}.',
@@ -239,6 +242,7 @@ it('opens the exact similar version for preview without writing the template or 
   fireEvent.click(await screen.findByRole('button',{name:'Advanced options'}));
   click('Use existing v3');
   await finderReady();
+  expect(screen.getByText('Page 3 / 3')).toBeTruthy();
   expect(button('Earlier variant').getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByText('B24')).toBeTruthy();
   expect(body.value).toBe(manual);
@@ -457,6 +461,49 @@ it('finds a saved template by a linked report while keeping the project preview 
   fireEvent.change(screen.getByRole('searchbox',{name:'Search templates'}),{target:{value:'09-999'}});
   expect(screen.getByText('No matching templates.')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Replace Purpose'})).toBeNull();
+});
+
+it('pages through saved templates without changing the pending preview or writing Word',async()=>{
+  const templates = Array.from({length:10},(_,i)=>({...template,id:'tpl-'+(i+1),
+    name:'Example wording '+(i+1),text:'Test '+(i+1)+' uses {{product}} to {{specification}}.',rendered:undefined}));
+  const wording = {...facts,templates,selected_id:'tpl-1',draft_values:{product:'B24'}};
+  const chapter = {...purpose,wording};
+  const first = show(chapter);
+  const pager = ()=>within(screen.getByRole('navigation',{name:'Template pagination'}));
+  const prev = ()=>pager().getByRole('button',{name:'Prev'});
+  const next = ()=>pager().getByRole('button',{name:'Next'});
+  const spec = ()=>within(screen.getByRole('region',{name:'Current project preview'})).getByRole('textbox',{name:'Specification'});
+  expect(pager().getByText('Showing 1–4 of 10')).toBeTruthy();
+  expect(prev()).toHaveProperty('disabled',true);
+  fireEvent.change(spec(),{target:{value:'GS-12 Rev A'}});
+  fireEvent.click(next());
+  expect(pager().getByText('Showing 5–8 of 10')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Example wording 1',exact:true})).toBeNull();
+  expect(spec()).toHaveProperty('value','GS-12 Rev A');
+  expect(first.body.value).toBe('Initial.');
+  fireEvent.click(next());
+  expect(pager().getByText('Showing 9–10 of 10')).toBeTruthy();
+  expect(next()).toHaveProperty('disabled',true);
+  first.view.unmount();
+
+  const second = show(chapter);
+  expect(pager().getByText('Page 3 / 3')).toBeTruthy();
+  expect(spec()).toHaveProperty('value','GS-12 Rev A');
+  fireEvent.click(next());
+  expect(pager().getByText('Page 3 / 3')).toBeTruthy();
+  fireEvent.click(prev());
+  fireEvent.click(screen.getByRole('button',{name:'Example wording 5',exact:true}));
+  expect(spec()).toHaveProperty('value','');
+  expect(screen.getByRole('button',{name:'Example wording 5',exact:true}).getAttribute('aria-pressed')).toBe('true');
+  const search = screen.getByRole('searchbox',{name:'Search templates'});
+  fireEvent.change(search,{target:{value:'Example wording'}});
+  expect(pager().getByText('Page 1 / 3')).toBeTruthy();
+  expect(spec()).toHaveProperty('value','GS-12 Rev A');
+  fireEvent.change(search,{target:{value:'Example wording 10'}});
+  expect(screen.queryByRole('navigation',{name:'Template pagination'})).toBeNull();
+  expect(button('Example wording 10').getAttribute('aria-pressed')).toBe('true');
+  expect(second.body.value).toBe('Initial.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
 it('restores an unsaved template draft on return but discards it on explicit Cancel',async()=>{

@@ -39,15 +39,21 @@
   border-radius:0;
   padding:var(--cl-inset) 0 0;
 }
-.purpose-find > * + * {margin-block-start:var(--cl-gap)}
-.purpose-find .purpose-search .cl-search {flex:1 1 17rem;padding-inline:9px}
+.purpose-columns {display:flex;flex-wrap:wrap;gap:var(--cl-inset)}
+.purpose-catalog {
+  display:flex;flex-direction:column;gap:var(--cl-gap);
+  flex:42 1 240px;min-inline-size:min(100%,240px);
+}
+.purpose-find .purpose-search .cl-search {display:flex;width:100%;padding-inline:9px}
 .report-word-chapter .purpose-search .cl-search input[type=search] {
   flex:1;width:0;min-width:0;background:transparent;border:0;padding:4px 0;box-shadow:none;
 }
 .purpose-results.wording-list {
-  display:flex;flex-direction:column;max-height:clamp(132px,24vh,228px);
+  display:flex;flex-direction:column;max-height:none;overflow:visible;
   padding:0;border:1px solid var(--cl-line);border-radius:var(--cl-radius);
 }
+/* Keep pagination steady when the last page has fewer rows. */
+.purpose-results[data-paged=true] {min-block-size:14rem}
 .purpose-results .wording-option {
   flex:none;display:grid;align-items:start;grid-template-columns:18px minmax(0,1fr);
   gap:2px 8px;padding:7px 9px;line-height:1.35;overflow-wrap:anywhere;
@@ -60,14 +66,17 @@
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .purpose-results mark {color:inherit;background:var(--cl-warning-bg);border-radius:2px}
+.purpose-pager,.purpose-page-controls {display:flex;align-items:center;gap:var(--cl-gap)}
+.purpose-pager {justify-content:space-between;flex-wrap:wrap;font-size:var(--cl-data);color:var(--cl-muted)}
+.purpose-page-controls {margin-inline-start:auto;white-space:nowrap}
 .purpose-selection {
-  display:flex;flex-direction:column;gap:var(--cl-gap);min-width:0;
-  padding-block-start:var(--cl-gap);border-block-start:1px solid var(--cl-line);
-  scroll-margin-block:70px 112px;
+  display:flex;flex-direction:column;gap:var(--cl-gap);
+  flex:58 1 330px;min-inline-size:min(100%,330px);
 }
 .purpose-selection .purpose-caution {color:var(--cl-warning)}
-.purpose-preview-heading > strong {margin-inline-end:auto}
-.purpose-selection .purpose-preview {font-size:16px}
+.purpose-selection .purpose-preview {flex:1;font-size:16px}
+.purpose-template-actions {margin-block-start:var(--cl-inset)}
+.purpose-template-actions > .cl-action:only-child {margin-inline-start:0}
 .purpose-preview mark {box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .report-word-chapter .wording-chapter .purpose-preview input[type=text] {
   display:inline-block;vertical-align:baseline;max-width:100%;height:26px;min-height:26px;padding:0 6px;
@@ -81,6 +90,4 @@
 .wording-row.wording-success .cl-action:has(.ui-icon):not(.cl-icon-action) {margin-inline-start:0}
 @media (max-width:680px) {
   .purpose-selection .purpose-preview {font-size:15px;padding:8px 10px}
-  .purpose-search > strong {flex-basis:100%}
-  .purpose-selection {scroll-margin-block-end:172px}
 }
