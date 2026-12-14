@@ -1,4 +1,4 @@
-import { readablePurpose } from './purposeSearch';
+import { purposeNeedsAmbientConfirmation, readablePurpose } from './purposeSearch';
 import { PurposeSession, purposeSessionKey, usePurposeSession } from './purposeSession';
 import { WordingChapter } from './WordingChapter';
 import { ConclusionEvidence, stepKey as key } from './ConclusionEvidence';
@@ -65,6 +65,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     chapter.number === 5 && block.kind === 'table' && block.editable && isMethodTable(block))?.id || choices.find(b => b.editable)?.id || choices[0]?.id || '');
   const [automatic] = useState(()=>{
     if (restored) return restored.automaticPurpose ? restored.edits : undefined;
+    if (chapter.number===1 && purposeNeedsAmbientConfirmation(chapter.wording)) return;
     if (!disabled && (chapter.number===1 || chapter.number===2)) return initialWording(chapter);
   });
   const [edits, setEdits] = useState<Record<string, ChapterEdit>>(restored?.edits ?? automatic ?? {});
