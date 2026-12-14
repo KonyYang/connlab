@@ -59,7 +59,7 @@ describe('Purpose template preview',()=>{
       {label:'Test item',value:'Qualification test',filled:true,source:'Basic Information'},
       {label:'Product',value:'CPI-450 Board and Cable Connector',filled:true,source:'Basic Information'},
     ]);
-    expect(draft.pending).toBe(false);
+    expect(draft.parts.some(part=>part.key && !part.filled)).toBe(false);
   });
 
   it('assembles each field from its trusted record even when a leftover draft rendering differs',()=>{
@@ -75,10 +75,10 @@ describe('Purpose template preview',()=>{
     expect(draft.parts.find(part=>part.key==='specification')).toMatchObject({label:'Specification',value:'[Enter specification]'});
     expect(draft.text).toContain('CPI-450 Board and Cable Connector');
     expect(draft.text).not.toContain('GS-12-2182');
-    expect(draft.pending).toBe(true);
+    expect(draft.parts.some(part=>part.key && !part.filled)).toBe(true);
     const manual = composePurpose(qualified,conflict,{specification:'GS-12-9001 Rev A'});
     expect(manual.text).toContain('GS-12-9001 Rev A');
-    expect(manual.pending).toBe(false);
+    expect(manual.parts.some(part=>part.key && !part.filled)).toBe(false);
     expect(conflict.values.specification).toBe('GS-12-2182 REV2');
   });
 
@@ -88,7 +88,7 @@ describe('Purpose template preview',()=>{
     expect(draft.parts.find(part=>part.label==='Ambient temperature')).toMatchObject({
       value:'27.962 °C',source:'Measured ambient temperature at peak · Section 6',
     });
-    expect(draft.pending).toBe(false);
+    expect(draft.parts.some(part=>part.key && !part.filled)).toBe(false);
   });
 
   it('keeps prescribed temperature open even when an eligible render already contains a measurement',()=>{
@@ -102,7 +102,7 @@ describe('Purpose template preview',()=>{
     const draft = composePurpose(template,selected,{});
     expect(draft.text).toContain('at a prescribed ambient temperature of [Enter specified ambient temperature]');
     expect(draft.text).not.toContain('27.962 °C');
-    expect(draft.pending).toBe(true);
+    expect(draft.parts.some(part=>part.key && !part.filled)).toBe(true);
     expect(draft.notes[0]).toContain('Measured ambient temperature at peak · Section 6 · 27.962 °C');
   });
 
@@ -110,7 +110,7 @@ describe('Purpose template preview',()=>{
     const draft = composePurpose({...customer,rendered:'Contains CPI-450 from an earlier preview.'},{...context,draft_values:{}},{});
     expect(draft.text).toContain('[Enter test item] conducted on [Enter product]');
     expect(draft.text).not.toContain('CPI-450');
-    expect(draft.pending).toBe(true);
+    expect(draft.parts.some(part=>part.key && !part.filled)).toBe(true);
     expect(readablePurpose('{{thermal_test}} under {{general_specification}}')).toBe('[Enter temperature rise test] under [Enter specification]');
   });
 });

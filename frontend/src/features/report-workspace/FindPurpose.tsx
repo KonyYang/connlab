@@ -79,8 +79,7 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
   const draft = selected && composePurpose(selected,context,fields);
   const previewEdited = !!selected && !!draft && Object.keys(fields).length>0 &&
     current!==draft.text && draft.text!==(applied[selected.id] ?? composePurpose(selected,context,{}).text);
-  const blocked = protectedBody ? 'Purpose contains protected Word content. Edit the available text in the report.' :
-    draft?.text === current ? 'This wording is already in Purpose.' : '';
+  const canReplace = !disabled && !busy && !protectedBody && !!draft?.text.trim() && draft.text !== current;
 
   async function changeAvailability(item:WordingTemplate,action:'archive'|'undo_archive') {
     setError('');setBusy(true);
@@ -96,7 +95,7 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
   }
 
   function replace() {
-    if (disabled || blocked || !selected || !draft?.text.trim()) return;
+    if (!canReplace || !selected || !draft) return;
     if (apply(draft.text,selected.id,'Replaced Purpose with '+selected.name+'.')) {
       setApplied({...applied,[selected.id]:draft.text});
     }
@@ -144,9 +143,9 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
           This template is for {otherScenario}. Check the test basis for this project.
         </small>}
         {draft.notes.map(note=><small key={note}>{note}</small>)}
-        {(blocked || previewEdited || draft.pending) && <small role="status">
+        {(protectedBody || previewEdited) && <small role="status">
           {previewEdited && <strong>Preview changes not applied. </strong>}
-          {blocked || (draft.pending ? 'Fill the marked fields here or after replacing Purpose.' : '')}
+          {protectedBody && 'Purpose contains protected Word content. Edit the available text in the report.'}
         </small>}
       </div>}
     </div>
@@ -157,7 +156,7 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
           onClick={()=>void changeAvailability(lastRemoved,'undo_archive')}>Undo removal</ActionButton>
       </div>}
       {error && <span role="alert">{error}</span>}
-      {selected && draft && <ActionButton variant="primary" disabled={disabled || busy || !!blocked || !draft.text.trim()}
+      {selected && draft && <ActionButton variant="primary" disabled={!canReplace}
         onClick={replace}>Replace Purpose</ActionButton>}
     </div>
   </div>;
