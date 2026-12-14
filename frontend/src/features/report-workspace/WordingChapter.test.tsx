@@ -331,6 +331,14 @@ it('restores the last applied interim cut-off and preserves unsaved edits after 
   expect(screen.getByLabelText(confirm)).toHaveProperty('checked',false);
 });
 
+it('limits the evidence summary to applicable steps',()=>{
+  const rows = riseFacts.coverage!.rows.map((row,i)=>i===0 ? {...row,status:'not_applicable' as const} : row);
+  show({...conclusion,wording:{...riseFacts,scenario:'tested_pass',
+    coverage:{...riseFacts.coverage!,rows}}},false,working);
+  expect(screen.getByText(/All applicable items passed/)).toBeTruthy();
+  expect(screen.queryByText(/All selected items passed/)).toBeNull();
+});
+
 it('calls out failed steps next to a manual conclusion and keeps one editable revision',()=>{
   const text = 'Group A / Step 3 did not meet the requirements.';
   const failed = {...riseFacts.coverage!.rows[0],evidence:[{result_id:'actual',component:'external_reference',
@@ -340,6 +348,7 @@ it('calls out failed steps next to a manual conclusion and keeps one editable re
     wording:{...riseFacts,origin:'manual',scenario:'exception',values:{},suggestion:text,
       coverage:{...riseFacts.coverage!,rows:[failed]}}},false,working);
   expect(screen.getByText(/Review the failed step/).textContent).toContain('A / 3');
+  expect(screen.getByText('Replacing entire conclusion').nextElementSibling?.textContent).toBe(original);
   expect(screen.getAllByText(text)).toHaveLength(1);
   expect(body.value).toBe(original);
   click('Use revision');

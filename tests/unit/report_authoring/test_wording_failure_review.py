@@ -7,6 +7,17 @@ from backend.application.report_authoring.wording_scope import check_review
 from tests.unit.report_authoring.test_wording_scenarios import draft, row
 
 
+def test_scoped_word_sentence_follows_the_adopted_steps():
+    left, right = row('2', 'pass'), row('4', 'pass')
+    rows = [left, right]
+    text = draft(rows, scope=[left])['suggestion']
+    state = SimpleNamespace(results=[])
+    check_review(text, dict(rows=rows), [left], {}, state, {})
+    for new_scope in ([right], rows):
+        with pytest.raises(ValueError, match='scope'):
+            check_review(text, dict(rows=rows), new_scope, {}, state, {})
+
+
 def review(text, rows):
     return check_review(text, dict(rows=rows), rows, {}, SimpleNamespace(results=[]), {})
 
@@ -20,6 +31,10 @@ def review(text, rows):
     'Step 1 passed. No exception was observed.',
     'There were no test failures.',
     'All tests passed. Step 2 failed.',
+    'All tested items passed. No evidence of failure was found.',
+    'No samples have failed.',
+    'No evidence of failure was observed.',
+    'All tested items passed. Step 2 failed.',
 ])
 def test_cannot_confirm_a_summary_that_omits_or_denies_a_failure(text):
     with pytest.raises(ValueError, match='failed steps'):
@@ -33,6 +48,7 @@ def test_cannot_confirm_a_summary_that_omits_or_denies_a_failure(text):
     'Step 1 passed. Step 2 exceeded the upper limit.',
     'The results for Step 2 were non-compliant.',
     'Step 2 did not pass.',
+    'Step 1 passed. Step 2 did not meet requirements. No deviations from test procedures were recorded.',
     '接触电阻测试不合格。',
 ])
 def test_explicit_manual_failure_wording_is_kept(text):

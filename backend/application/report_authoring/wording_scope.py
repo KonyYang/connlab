@@ -11,9 +11,11 @@ from .wording import POSITIVE_CLAIM, choose, purpose_facts
 # This is a guard at confirmation only. A neutral citation, a denial, or
 # “not” in an unrelated sentence cannot disclose an applied failure.
 _DENIES_FAILURE = re.compile(
-    r'\b(?:no (?:test )?(?:failures?|deviations?|exceptions?|non[- ]?conform\w*)|'
-    r'no (?:tests?|steps?|items?|samples?) failed|not fail(?:ed|ing)?|without (?:any )?failures?)\b|'
-    r'无(?:任何)?(?:失败|不合格)|未(?:发现|出现)(?:失败|不合格)', re.I)
+    r'\b(?:no (?:evidence (?:of|for) (?:a )?)?(?:test )?(?:failures?|exceptions?|non[- ]?conform\w*|'
+    r'deviations?(?! from (?:the )?(?:test )?(?:method|procedure)s?))|'
+    r'no (?:tests?|steps?|items?|samples?) (?:have |had |has )?failed|not fail(?:ed|ing)?|'
+    r'without (?:any )?failures?)\b|无(?:任何)?(?:失败|不合格)|未(?:发现|出现)(?:失败|不合格)', re.I)
+_SCOPED_ITEMS = re.compile(r'\btested items\s*\((Group [^()]+ / Step [^()]+)\)', re.I)
 _DISCLOSES_FAILURE = re.compile(
     r'\b(?:fail(?:ed|s|ures?)?|not (?:meet|met|pass|passed|comply|compliant|conform|satisfied|acceptable)|'
     r'non[- ]?(?:compli\w*|conform\w*)|out(?:side| of) (?:the )?(?:limits?|specification|tolerance)|'
@@ -39,7 +41,12 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
     omitted_failure = any(_outcome(row) == 'fail' for row in coverage['rows'] if row not in rows)
     if omitted_failure:
         raise ValueError('This selection omits a failure. Review the full delivery scope.')
-    all_claim = re.search(r'\ball (?:the )?(?:test )?(?:items|tests|steps|requirements)\b', text, re.I)
+    # A preview does not adopt the new scope. Check the explicit Word citation
+    # again if the user changed the selection before confirming the old draft.
+    for citation in _SCOPED_ITEMS.findall(text):
+        if citation.casefold() != _passed_locations(rows, outcomes).casefold():
+            raise ValueError('The cited steps differ from the selected scope. Review the conclusion and its evidence.')
+    all_claim = re.search(r'\ball (?:the )?(?:test(?:ed)? )?(?:items|tests|steps|samples|requirements)\b', text, re.I)
     qualified = POSITIVE_CLAIM.search(text)
     if qualified and (reason := mismatch(rows, state, rules or {})):
         raise ValueError(reason)
@@ -100,6 +107,15 @@ def _natural_order(label):
                  for part in re.split(r'(\d+)', label))
 
 
+def _passed_locations(rows, outcomes):
+    groups = {}
+    for row, verdict in zip(rows, outcomes):
+        if verdict == 'pass':
+            groups.setdefault(row['group_label'], []).append(row['step_token'])
+    return step_locations({label: sorted(groups[label], key=_natural_order)
+                           for label in sorted(groups, key=_natural_order)})
+
+
 def _claims(rows, full, purpose, outcomes):
     if 'pending' in outcomes:
         return 'custom', '', 'Check missing, changed or conflicting Section 6 results before claiming conformance.'
@@ -107,12 +123,7 @@ def _claims(rows, full, purpose, outcomes):
         return 'custom', '', 'No applicable step has a confirmed pass.'
     if not full:
         # A reader of the Word file cannot see the editor's scope selector.
-        groups = {}
-        for row, verdict in zip(rows, outcomes):
-            if verdict == 'pass':
-                groups.setdefault(row['group_label'], []).append(row['step_token'])
-        scope = step_locations({label: sorted(groups[label], key=_natural_order)
-                                for label in sorted(groups, key=_natural_order)})
+        scope = _passed_locations(rows, outcomes)
         return 'tested_pass', f'successfully completed the tested items ({scope}) and met the specified requirements', ''
     if 'not_applicable' in outcomes or purpose['scenario'] in {'customer','spec_customer'}:
         return 'tested_pass', 'successfully completed the tested items and met the specified requirements', ''

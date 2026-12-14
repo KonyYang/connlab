@@ -48,6 +48,14 @@ def test_named_request_specification_does_not_assume_afci_or_qualification(claus
         assert not choose(data, seed_templates(1)).get("suggestion")
 
 
+@pytest.mark.parametrize("spec", ["See attached specification 1", "see attached", "Specification 3 pending"])
+def test_placeholder_basis_cannot_return_through_a_preferred_version(spec):
+    item = next(t for t in seed_templates(1) if t['id'] == 'seed-p-named')
+    facts = purpose_facts(report(test_description="Humidity test", applicable_specification=spec))
+    assert not choose(facts, [item, dict(item, id='revision', preferred=True)]).get("suggestion")
+    assert facts["reason"]
+
+
 def test_preview_replaces_project_values_and_exposes_remaining_facts():
     values = {"product":"A14 connectors","test_item":"humidity testing","specification":"GS-DEMO-A (Rev. 2)"}
     dirty = ("This report summarizes the humidity testing conducted on A14 connectors to assess "

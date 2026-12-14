@@ -290,6 +290,17 @@ def _known(value):
     return '' if re.search(r'(?i)to be confirmed|\bTBD\b|^\s*[/—-]\s*$|^N/?A$', value) else value
 
 
+def _named_basis_issue(spec):
+    if re.match(r'(?:GS[- ]|AFCI\b)', spec, re.I):
+        return ''
+    # Apply this to the project facts, including user-edited template versions.
+    if (re.search(r'\b(?:attach\w*|TBD|pending|confirm|unspecified)\b', spec, re.I)
+            or not re.search(r'\b\w+\s+specification\b', spec, re.I)
+            or not re.search(r'\b(?:v(?:er(?:sion)?)?|rev(?:ision)?)\.?\s*\d+', spec, re.I)):
+        return 'Confirm the applicable specification name and revision.'
+    return ''
+
+
 def purpose_facts(report, *, basis_review='', extra=None):
     item = _known(report.test_description)
     spec = _known(purpose_specification(report.applicable_specification))
@@ -350,6 +361,8 @@ def purpose_facts(report, *, basis_review='', extra=None):
         issue = 'Check the applicable specification, section and test standard.'
     elif not spec and scenario in {'qualification','test','section','section_standard'}:
         issue = 'Confirm the product specification or a customer-only requirement.'
+    elif not issue and scenario in {'test', 'section'}:
+        issue = _named_basis_issue(spec)
     return {'scenario':scenario,'values':values,'reason':issue}
 
 
@@ -371,12 +384,8 @@ def _render(item, facts):
         return None, 'Confirm '+', '.join(sorted(LABELS[k] for k in missing))+'.'
     spec = values.get('specification', '')
     afci = re.match(r'(?:GS[- ]|AFCI\b)', spec, re.I)
-    if item.get('id') in {'seed-p-named', 'seed-p-clause'} and not afci:
-        # A request may name its own specification. A reference to an attachment
-        # alone does not identify the document or the version to be cited.
-        if (not re.search(r'\b\w+\s+specification\b', spec, re.I) or not re.search(r'\d', spec)
-                or re.search(r'\b(?:TBD|pending|confirm|unspecified)\b', spec, re.I)):
-            return None, 'Confirm the applicable specification name and revision.'
+    if scenario in {'test', 'section'} and (issue := _named_basis_issue(spec)):
+        return None, issue
     if re.search('AFCI product specification', item['text'], re.I) and not afci:
         return None, 'Verify that the current specification is an AFCI product specification.'
     return _TOKEN.sub(lambda m: values[m[1]], item['text']), ''

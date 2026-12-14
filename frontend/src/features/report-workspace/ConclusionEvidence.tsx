@@ -125,7 +125,9 @@ export function ConclusionEvidence(props:Props) {
   const [scopeExpanded,setScopeExpanded] = useState(!scope.length || !!details);
   const draft = context?.reason || (advanced && !context && props.pending) ? undefined :
     proposal?.text ?? (advanced && exceptional ? context?.suggestion : undefined);
-  const summary = context?.scenario === 'all_pass' || context?.scenario === 'tested_pass' ? 'All selected items passed' :
+  const passedSummary = rows.some(row=>row.status === 'not_applicable')
+    ? 'All applicable items passed' : 'All selected items passed';
+  const summary = context?.scenario === 'all_pass' || context?.scenario === 'tested_pass' ? passedSummary :
     context?.scenario === 'interim' ? 'Interim' : context?.values.max_rise ? 'Measured temperature rise' : '';
   const evidence = <>
     {coverageError && <p role="status">{coverageError}</p>}
@@ -166,7 +168,11 @@ export function ConclusionEvidence(props:Props) {
         {advanced && !!failed.length && <strong role="alert">
           Review the failed {failed.length === 1 ? 'step' : 'steps'} before confirming · {failed.map(row=>row.group_label+' / '+row.step_token).join(', ')}
         </strong>}
-        <p>{displayText(draft)}</p>
+        {advanced && current && !!failed.length && <div className="wording-difference">
+          <span>Replacing entire conclusion</span><del>{displayText(current)}</del>
+          <span>Proposed</span><ins>{displayText(draft)}</ins>
+        </div>}
+        {(!advanced || !current || !failed.length) && <p>{displayText(draft)}</p>}
         {advanced && current && !failed.length && <WordingDifference before={current} after={draft}/>}
         <ActionButton icon="copy" size="compact" onClick={()=>props.apply(draft,context?.selected_id)}>
           {advanced ? 'Use revision' : 'Use in selected paragraph'}</ActionButton>
