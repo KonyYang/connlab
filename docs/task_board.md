@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1366,7 +1366,7 @@
         "report-word-outputs",
         "report-wording-templates"
       ],
-      "integrated_head": "c485ac07f45090e61329c889c4be0f8852e057b6",
+      "integrated_head": "5394c103f64da2dd164792aa5a910f442fbae387",
       "task": {
         "task_id": "TASK_REPORT_WORDING_20261213",
         "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
@@ -1401,7 +1401,7 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T23:01:34.109173Z",
+        "updated_at": "2026-12-14T23:08:54.316734Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1411,7 +1411,65 @@
           "summary": "Widen the Purpose template list, size the preview to content and align replace with pagination",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "3f6532b0c14d186a5b0ae5ab2b97b78ae859ec92",
+            "primary_before": "6920b34ab7cb36802d279922485ded5233155f2a",
+            "integrated_head": "5394c103f64da2dd164792aa5a910f442fbae387",
+            "recovered": false
+          },
+          "validation": [
+            {
+              "evidence": "Purpose-Delivery-11/frontend-tests.log",
+              "summary": "103 targeted frontend tests on the verified edit.",
+              "status": "passed"
+            },
+            {
+              "evidence": "Purpose-Delivery-11/build.log",
+              "summary": "Vite production build ProjectReportWorkspacePage-CCdPwb7o.js.",
+              "status": "passed"
+            },
+            {
+              "evidence": "Purpose-Delivery-11/layout-trace.json",
+              "summary": "Independent isolated Edge QA on the validated production build. Desktop borders and footer buttons align, narrow layouts stack without overflow, key interactions work, and there were zero Word writes or page errors.",
+              "status": "passed"
+            }
+          ],
+          "summary": "Widen Purpose templates and align the preview bottom with the results list, with pagination and replacement on a shared footer.",
+          "version": 1,
+          "schema": "connlab.sol-task-report",
+          "subject": "3f6532b0c14d186a5b0ae5ab2b97b78ae859ec92",
+          "scope_ok": true,
+          "roles": {
+            "qa": {
+              "summary": "Independent Edge QA passed on the isolated DL-2026-09-031 fixture.",
+              "status": "passed"
+            },
+            "reviewer": {
+              "summary": "Independent focused review of the final changes passed.",
+              "status": "passed"
+            },
+            "planner": {
+              "summary": "User clarified the alignment goal for the current scoped adjustment.",
+              "status": "passed"
+            },
+            "integrator": {
+              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence.",
+              "status": "passed"
+            },
+            "developer": {
+              "summary": "Two scoped frontend files committed. Tests and build passed.",
+              "status": "passed"
+            }
+          },
+          "task_id": "TASK_REPORT_WORDING_20261213",
+          "changed_paths": [
+            "frontend/src/features/report-workspace/FindPurpose.tsx",
+            "frontend/src/features/report-workspace/findPurpose.css"
+          ]
+        }
       }
     }
   }
