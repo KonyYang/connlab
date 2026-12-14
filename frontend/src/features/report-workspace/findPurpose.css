@@ -49,10 +49,10 @@
   border-radius:0;
   padding:var(--cl-inset) 0 0;
 }
-.purpose-columns {display:flex;flex-wrap:wrap;gap:var(--cl-inset)}
+.purpose-columns {display:flex;flex-wrap:wrap;align-items:stretch;gap:var(--cl-inset)}
 .purpose-catalog {
   display:flex;flex-direction:column;gap:var(--cl-gap);
-  flex:42 1 240px;min-inline-size:min(100%,240px);
+  flex:3 1 0;min-inline-size:min(100%,280px);
 }
 .purpose-find .purpose-search .cl-search {display:flex;width:100%;padding-inline:9px}
 .report-word-chapter .purpose-search .cl-search input[type=search] {
@@ -60,7 +60,7 @@
 }
 .purpose-results.wording-list {
   display:flex;flex-direction:column;max-height:none;overflow:visible;
-  padding:0;border:1px solid var(--cl-line);border-radius:var(--cl-radius);
+  flex-grow:1;padding:0;border:1px solid var(--cl-line);border-radius:var(--cl-radius);
 }
 /* Keep pagination steady when the last page has fewer rows. */
 .purpose-results[data-paged=true] {min-block-size:14rem}
@@ -96,12 +96,20 @@
 .purpose-page-controls {margin-inline-start:auto;white-space:nowrap}
 .purpose-selection {
   display:flex;flex-direction:column;gap:var(--cl-gap);
-  flex:58 1 330px;min-inline-size:min(100%,330px);
+  flex:2 1 0;min-inline-size:min(100%,240px);
 }
 .purpose-selection .purpose-caution {color:var(--cl-warning)}
-.purpose-selection .purpose-preview {flex:1;font-size:16px}
-.purpose-template-actions {margin-block-start:var(--cl-inset)}
-.purpose-template-actions > .cl-action:last-child {margin-inline-start:auto}
+.purpose-selection .purpose-preview {flex-grow:1;font-size:16px}
+.purpose-preview > small {display:block;margin-block-start:var(--cl-gap)}
+.purpose-template-actions {
+  display:flex;align-items:center;flex-wrap:wrap;gap:var(--cl-gap);
+  margin-block-start:var(--cl-gap);
+}
+.purpose-template-actions .purpose-pager {
+  flex:0 1 calc((100% - var(--cl-inset)) * .6);
+}
+.purpose-template-actions > .cl-action {margin-inline-start:auto}
+.purpose-template-feedback {display:grid;gap:var(--cl-gap);margin-block-start:var(--cl-gap)}
 .purpose-preview mark {box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .report-word-chapter .wording-chapter .purpose-preview input[type=text] {
   display:inline-block;vertical-align:baseline;max-width:100%;height:26px;min-height:26px;padding:0 6px;
@@ -115,4 +123,5 @@
 .wording-row.wording-success .cl-action:has(.ui-icon):not(.cl-icon-action) {margin-inline-start:0}
 @media (max-width:680px) {
   .purpose-selection .purpose-preview {font-size:15px;padding:8px 10px}
+  .purpose-template-actions .purpose-pager {flex:1 1 auto}
 }
