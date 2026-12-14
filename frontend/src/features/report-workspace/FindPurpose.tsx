@@ -21,21 +21,24 @@ function Highlight({text,query}:{text:string;query:string}):ReactNode {
   return purposeHighlights(text,query).map((part,i)=>part.match ? <mark key={i}>{part.text}</mark> : part.text);
 }
 
-function ProjectPreview({draft,fields,change}:{
-  draft:Draft; fields:Record<string,string>; change:(key:string,value:string)=>void;
+function ProjectPreview({draft,fields,change,children}:{
+  draft:Draft; fields:Record<string,string>; change:(key:string,value:string)=>void; children?:ReactNode;
 }) {
   return <div className="wording-preview purpose-preview" role="region" aria-label="Current project preview">
-    {draft.parts.map((part,i)=>{
-      if (!part.key) return part.filled
-        ? <mark key={i} data-filled="true" title={[part.label,part.source].filter(Boolean).join(' · ')}>{part.value}</mark>
-        : displayText(part.value);
-      const key = part.key;
-      const label = part.label ?? fieldName(key);
-      const prompt = part.prompt ?? promptFor(key);
-      return <input key={i} type="text" aria-label={label} placeholder={prompt} value={fields[key] ?? ''}
-        data-complete={!!fields[key]?.trim()} size={Math.min(48,Math.max(12,prompt.length,part.value.length)+1)}
-        onChange={event=>change(key,event.target.value)}/>;
-    })}
+    <div>
+      {draft.parts.map((part,i)=>{
+        if (!part.key) return part.filled
+          ? <mark key={i} data-filled="true" title={[part.label,part.source].filter(Boolean).join(' · ')}>{part.value}</mark>
+          : displayText(part.value);
+        const key = part.key;
+        const label = part.label ?? fieldName(key);
+        const prompt = part.prompt ?? promptFor(key);
+        return <input key={i} type="text" aria-label={label} placeholder={prompt} value={fields[key] ?? ''}
+          data-complete={!!fields[key]?.trim()} size={Math.min(48,Math.max(12,prompt.length,part.value.length)+1)}
+          onChange={event=>change(key,event.target.value)}/>;
+      })}
+    </div>
+    {children}
   </div>;
 }
 
@@ -125,39 +128,42 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
             </div>
           </div>)}
         </div> : <p role="status">No matching templates.</p>}
-        {pages>1 && <nav className="purpose-pager" aria-label="Template pagination">
-          <span role="status">Showing {start+1}–{start+pageRows.length} of {rows.length}</span>
-          <div className="purpose-page-controls">
-            <ActionButton size="compact" disabled={page===1} onClick={()=>setPage(page-1)}>Prev</ActionButton>
-            <span>Page {page} / {pages}</span>
-            <ActionButton size="compact" disabled={page===pages} onClick={()=>setPage(page+1)}>Next</ActionButton>
-          </div>
-        </nav>}
       </div>
       {selected && draft && <div className="purpose-selection">
         <ProjectPreview draft={draft} fields={fields} change={(key,value)=>{
           setId(selected.id);
           setManual({...manual,[selected.id]:{...fields,[key]:value}});
-        }}/>
-        {otherScenario && <small className="purpose-caution">
-          This template is for {otherScenario}. Check the test basis for this project.
-        </small>}
-        {draft.notes.map(note=><small key={note}>{note}</small>)}
-        {(protectedBody || previewEdited) && <small role="status">
-          {previewEdited && <strong>Preview changes not applied. </strong>}
-          {protectedBody && 'Purpose contains protected Word content. Edit the available text in the report.'}
-        </small>}
+        }}>
+          {otherScenario && <small className="purpose-caution">
+            This template is for {otherScenario}. Check the test basis for this project.
+          </small>}
+          {draft.notes.map(note=><small key={note}>{note}</small>)}
+          {(protectedBody || previewEdited) && <small role="status">
+            {previewEdited && <strong>Preview changes not applied. </strong>}
+            {protectedBody && 'Purpose contains protected Word content. Edit the available text in the report.'}
+          </small>}
+        </ProjectPreview>
       </div>}
     </div>
-    <div className="wording-row purpose-template-actions">
+    {draft && <div className="purpose-template-actions">
+      {pages>1 && <nav className="purpose-pager" aria-label="Template pagination">
+        <span role="status">Showing {start+1}–{start+pageRows.length} of {rows.length}</span>
+        <div className="purpose-page-controls">
+          <ActionButton size="compact" disabled={page===1} onClick={()=>setPage(page-1)}>Prev</ActionButton>
+          <span>Page {page} / {pages}</span>
+          <ActionButton size="compact" disabled={page===pages} onClick={()=>setPage(page+1)}>Next</ActionButton>
+        </div>
+      </nav>}
+      <ActionButton variant="primary" size="compact" disabled={!canReplace}
+        onClick={replace}>Replace Purpose</ActionButton>
+    </div>}
+    {(lastRemoved || error) && <div className="purpose-template-feedback">
       {lastRemoved && <div role="status" className="wording-row wording-success">
         {lastRemoved.name} removed.
         <ActionButton icon="undo" variant="quiet" size="compact" disabled={busy || libraryBusy}
           onClick={()=>void changeAvailability(lastRemoved,'undo_archive')}>Undo removal</ActionButton>
       </div>}
       {error && <span role="alert">{error}</span>}
-      {selected && draft && <ActionButton variant="primary" disabled={!canReplace}
-        onClick={replace}>Replace Purpose</ActionButton>}
-    </div>
+    </div>}
   </div>;
 }
