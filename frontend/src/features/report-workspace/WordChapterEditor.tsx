@@ -340,6 +340,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       {renderChapterActions(undoRestoresSaved)}
     </>;
   }
+  const showExport = dirty && (chapter.number !== 1 || disabled || storageError || failed);
   return <section className="report-word-chapter" aria-label={chapter.title + ' content'}>
     {(storageError || failed) && <p role="alert">This browser cannot retain edits. Save or copy your changes before leaving.</p>}
     {preparing && hasLocalFiles && <p>Keep changes before leaving. Local photo files cannot be restored by the browser.</p>}
@@ -435,7 +436,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       </>}
       {!wording && renderChapterActions()}
     </fieldset>
-    {dirty && <button className="report-editor-link" type="button" onClick={exportEdits}
+    {showExport && <button className="report-editor-link" type="button" onClick={exportEdits}
       title="Save entered text and photo references. Original photo files are separate.">Export unsaved edits as text</button>}
     {notice && <p role="status">{notice}</p>}{error && <p ref={errorMessage} role="alert">{error}</p>}
   </section>;
