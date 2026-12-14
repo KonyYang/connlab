@@ -18,13 +18,14 @@ type Props = {
   applyEvidence?:()=>()=>void;
   evidence?:(current:string,editable:boolean,apply:(value:string,pattern?:string)=>void)=>ReactNode;
   onChange:(edits:Edits)=>void; legacy:ReactNode; disabled:boolean; auto:boolean;
+  renderFooter:(undoRestoresSaved:boolean)=>ReactNode;
 };
 
 type Selection = [number,number,HTMLTextAreaElement['selectionDirection']];
 type Undo = {automatic?:boolean; before:Edits; after:Edits; message:string; selection?:Selection; restoreEvidence?:()=>void; generatedPrefix?:string};
 type Panel = 'save'|'use'|'manage';
 
-export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, scoped, evidence, applyEvidence, needsPreview, checkBasis}:Props) {
+export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, scoped, evidence, applyEvidence, needsPreview, checkBasis, renderFooter}:Props) {
   const purpose = chapter.number === 1;
   const [draft,setDraft] = usePurposeField<TemplateDraft|undefined>('templateDraft',undefined);
   const [templateToEdit,setTemplateToEdit] = useState(draft?.target);
@@ -121,10 +122,13 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     onChange(next); close();
     return true;
   }
-  if (!body.parts.length) return <p>No paragraphs or tables found in this chapter.</p>;
-  if (panel === 'manage') return <WordingManager projectId={projectId} chapter={chapter.number!}
-    onClose={()=>{selectTemplate();if (purpose) void refresh();}} onChange={()=>void refresh()}
-    onPreview={id=>{selectTemplate(id);void refresh();}}/>;
+  if (!body.parts.length) return <><p>No paragraphs or tables found in this chapter.</p>{renderFooter(false)}</>;
+  if (panel === 'manage') return <>
+    <WordingManager projectId={projectId} chapter={chapter.number!}
+      onClose={()=>{selectTemplate();if (purpose) void refresh();}} onChange={()=>void refresh()}
+      onPreview={id=>{selectTemplate(id);void refresh();}}/>
+    {renderFooter(false)}
+  </>;
   const finding = purpose || panel === 'use';
   const saveTemplate = <ActionButton icon="save" aria-expanded={panel === 'save'} aria-haspopup={purpose ? 'dialog' : undefined}
     disabled={(!purpose && !body.reusable.trim()) || needsPreview}
@@ -137,14 +141,18 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     generatedPrefix:canUndo ? undo?.generatedPrefix : undefined, protectedBody:body.protected,
     selected, disabled, apply, manage:()=>setPanel('manage'), close,
   } : undefined;
-  const undoNotice = undo && canUndo && !panel && <div className="wording-row wording-success" role="status">
-    {undo.message}<ActionButton icon="undo" variant="quiet" size="compact" onClick={()=>{
-      restoreSelection.current = undo.selection ?? [0,0,'none'];
-      undo.restoreEvidence?.();
-      onChange(undo.before); setUndo(undefined); setNotice(''); setError('');
+  const visibleUndo = canUndo && !panel ? undo : undefined;
+  // Retained edits and Undo are read separately after reopening the chapter.
+  const undoRestoresSaved = purpose && !!visibleUndo && !Object.keys(visibleUndo.before).length &&
+    (visibleUndo.after === edits || JSON.stringify(visibleUndo.after) === JSON.stringify(edits));
+  const undoNotice = visibleUndo && <div className="wording-row wording-success" role="status">
+    {visibleUndo.message}<ActionButton icon="undo" variant="quiet" size="compact" onClick={()=>{
+      restoreSelection.current = visibleUndo.selection ?? [0,0,'none'];
+      visibleUndo.restoreEvidence?.();
+      onChange(visibleUndo.before); setUndo(undefined); setNotice(''); setError('');
     }}>Undo</ActionButton>
   </div>;
-  return <div className="wording-chapter">
+  const editorContent = <div className="wording-chapter">
     {context && editable && !purpose && <ActionBar label={label+' wording'}>
       <ActionButton icon="library" disabled={needsPreview} aria-expanded={panel === 'use'}
         onClick={event=>open('use',event.currentTarget)}>Use template</ActionButton>
@@ -196,4 +204,5 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     {editable && (!context || (finding && panel !== 'save')) && legacy}
     {evidence?.(body.text,!!editable && !body.protected,(value,pattern)=>apply(value,pattern,'Applied the reviewed wording.'))}
   </div>;
+  return <>{editorContent}{renderFooter(undoRestoresSaved)}</>;
 }
