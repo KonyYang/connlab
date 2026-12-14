@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,107 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T13:40:07.582421Z",
+        "updated_at": "2026-12-14T14:27:57.992856Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "用户批准 Purpose 简化方案。模板库搜索和单列预览、绑定字段绿色标记、唯一整段替换与撤销，历史导入归模板管理。",
+          "summary": "用户批准 Purpose 双栏布局和项目列表式分页，左侧搜索与模板，右侧无标题预览，管理和替换同行。",
           "requires_user": false
         },
-        "report": {
-          "subject": "7ffc919b13d14b4d251643ab93b3a0e95e8706e2",
-          "validation": [
-            {
-              "kind": "frontend",
-              "exact_subject": "Targeted runtime 153 passed, plus production build and browser/Word. Full runtime 1697 passed and one skipped immediately before an erased TypeScript-only correction.",
-              "evidence": "Tests  1697 passed | 1 skipped (1698)",
-              "log": "frontend.log",
-              "status": "passed"
-            },
-            {
-              "kind": "backend",
-              "evidence": "230 passed, 1 warning in 49.63s",
-              "log": "backend.log",
-              "status": "passed"
-            },
-            {
-              "report_writes": 1,
-              "status": "passed",
-              "kind": "isolated-browser-word",
-              "viewports": [
-                1366,
-                964,
-                753,
-                480
-              ],
-              "page_count": 12,
-              "sha256": "3978392c59d7d7a825ef851fd5505a58fe410f734b80e0a5827bed657be7eea1"
-            }
-          ],
-          "version": 1,
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "changed_paths": [
-            "backend/infrastructure/files/report_wording.py",
-            "backend/infrastructure/files/report_wording_import.py",
-            "docs/operational/report_chapter_wording.md",
-            "frontend/src/api/reportWordingLibrary.ts",
-            "frontend/src/features/report-workspace/FindPurpose.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/SaveWording.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx",
-            "frontend/src/features/report-workspace/WordingFields.tsx",
-            "frontend/src/features/report-workspace/WordingImport.tsx",
-            "frontend/src/features/report-workspace/WordingManager.test.tsx",
-            "frontend/src/features/report-workspace/WordingManager.tsx",
-            "frontend/src/features/report-workspace/WordingPreview.tsx",
-            "frontend/src/features/report-workspace/WordingText.tsx",
-            "frontend/src/features/report-workspace/findPurpose.css",
-            "frontend/src/features/report-workspace/purposeSearch.test.ts",
-            "frontend/src/features/report-workspace/purposeSearch.ts",
-            "frontend/src/features/report-workspace/usePurposeHistory.ts",
-            "tests/integration/test_report_wording_library.py"
-          ],
-          "roles": {
-            "reviewer": {
-              "evidence": "Independent review approved the exact delta, existing evidence protections, and scoped import behavior.",
-              "subject": "7ffc919b13d14b4d251643ab93b3a0e95e8706e2",
-              "status": "passed"
-            },
-            "planner": {
-              "evidence": "Independent planning reviewed replacement safety, existing Word/template flows and test criteria.",
-              "status": "passed"
-            },
-            "qa": {
-              "evidence": "Purpose-Delivery-06/QA/final-summary.json",
-              "subject": "7ffc919b13d14b4d251643ab93b3a0e95e8706e2",
-              "status": "passed"
-            },
-            "integrator": {
-              "evidence": "Exact task subject, clean worktrees, code-neutral primary, and verified report checksum before local merge.",
-              "subject": "7ffc919b13d14b4d251643ab93b3a0e95e8706e2",
-              "status": "passed"
-            },
-            "developer": {
-              "evidence": "Targeted UI and management regression, formula/context safety, and import tests passed.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "7ffc919b13d14b4d251643ab93b3a0e95e8706e2",
-            "primary_before": "dc32c726d9f8468e1ae417799f3ec3ba049a5441",
-            "integrated_head": "c0832aedb916e23d93441fad61d59e17368dc309",
-            "recovered": false
-          },
-          "summary": "Purpose uses saved-template search in one column, with green bound fields, explicit one-step replacement, immediate Undo, and managed Word source import.",
-          "scope_ok": true,
-          "schema": "connlab.sol-task-report"
-        }
+        "report": null
       }
     }
   }
