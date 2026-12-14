@@ -65,6 +65,7 @@
   padding-block-start:var(--cl-gap);border-block-start:1px solid var(--cl-line);
   scroll-margin-block:70px 112px;
 }
+.purpose-selection .purpose-caution {color:var(--cl-warning)}
 .purpose-preview-heading > strong {margin-inline-end:auto}
 .purpose-selection .purpose-preview {font-size:16px}
 .purpose-preview mark {box-decoration-break:clone;-webkit-box-decoration-break:clone}

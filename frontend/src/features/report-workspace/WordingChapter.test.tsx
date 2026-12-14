@@ -115,6 +115,16 @@ it('shows the complete finder with the editor without moving focus or making a c
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
+it('flags a different test basis without blocking an explicit draft replacement',()=>{
+  const customer = {...template,scenario:'customer',name:'Customer requirements only',
+    text:'Check {{product}} against the customer’s special requirements.',rendered:undefined};
+  const {body} = show({...purpose,wording:{...facts,templates:[customer],draft_values:{product:'B24'}}});
+  expect(screen.getByText(/Customer requirements only.*Check the test basis/)).toBeTruthy();
+  click('Replace Purpose');
+  expect(body.value).toBe('Check B24 against the customer’s special requirements.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
 it('uses the entire unsaved chapter in two clicks, without changing the draft or saving a report', async () => {
   const {body,dirty} = show({...purpose,wording:facts});
   const entered = 'Check B24 to GS-B.\nInclude all groups.';

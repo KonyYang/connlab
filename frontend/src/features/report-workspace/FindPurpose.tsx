@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import type { WordingContext } from '../../api/reportWording';
+import { scenarioLabels, type WordingContext } from '../../api/reportWording';
 import { ActionButton, SearchField } from '../../components/common/Actions';
 import { UiIcon } from '../../components/common/UiIcon';
 import { composePurpose, fieldName, promptFor, purposeChoices, purposeHighlights } from './purposeSearch';
@@ -23,7 +23,7 @@ function ProjectPreview({draft,fields,change}:{
   return <div className="wording-preview purpose-preview" role="region" aria-label="Current project preview">
     {draft.parts.map((part,i)=>{
       if (!part.key) return part.filled
-        ? <mark key={i} data-filled="true" title={part.source}>{part.value}</mark>
+        ? <mark key={i} data-filled="true" title={[part.label,part.source].filter(Boolean).join(' · ')}>{part.value}</mark>
         : displayText(part.value);
       const key = part.key;
       const label = part.label ?? fieldName(key);
@@ -50,6 +50,8 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
   const rows = useMemo(()=>purposeChoices(context,query),[context,query]);
   const selected = rows.find(row=>row.item.id===id)?.item ?? rows[0]?.item;
   const fields = selected && manual[selected.id] || {};
+  const otherScenario = selected && selected.scenario!=='custom' && selected.scenario!==context.scenario &&
+    !context.basis_review && scenarioLabels[selected.scenario];
   const draft = selected && composePurpose(selected,context,fields);
   const previewEdited = !!selected && !!draft && Object.keys(fields).length>0 &&
     current!==draft.text && draft.text!==(applied[selected.id] ?? composePurpose(selected,context,{}).text);
@@ -91,6 +93,9 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
         setId(selected.id);
         setManual({...manual,[selected.id]:{...fields,[key]:value}});
       }}/>
+      {otherScenario && <small className="purpose-caution">
+        This template is for {otherScenario}. Check the test basis for this project.
+      </small>}
       {draft.notes.map(note=><small key={note}>{note}</small>)}
       {(blocked || previewEdited || draft.pending) && <small role="status">
         {previewEdited && <strong>Preview changes not applied. </strong>}
