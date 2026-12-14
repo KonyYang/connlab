@@ -184,6 +184,7 @@ it('excludes a phrase inside a paragraph, restores the selection and replaces it
 it('replaces the entire draft in one click, restores the original selection, and writes only on save',async()=>{
   const {body} = show({...purpose,wording:facts});
   const note = 'Only lot B-07 is included.';
+  const header = within(screen.getByRole('group',{name:'Purpose text'}));
   fireEvent.change(body,{target:{value:note}});
   body.setSelectionRange(5,13,'backward');
   click('Replace Purpose');
@@ -191,7 +192,9 @@ it('replaces the entire draft in one click, restores the original selection, and
   expect(document.activeElement).toBe(body);
   expect(button('Replace Purpose')).toHaveProperty('disabled',true);
   expect(saveWordChapter).not.toHaveBeenCalled();
-  click('Undo');
+  expect(header.getByRole('status').textContent).toContain('Replaced Purpose with Qualification.');
+  fireEvent.click(header.getByRole('button',{name:'Undo'}));
+  expect(header.queryByRole('status')).toBeNull();
   expect(body.value).toBe(note);
   expect(document.activeElement).toBe(body);
   expect([body.selectionStart,body.selectionEnd,body.selectionDirection]).toEqual([5,13,'backward']);

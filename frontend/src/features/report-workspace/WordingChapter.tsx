@@ -130,6 +130,13 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     generatedPrefix:canUndo ? undo?.generatedPrefix : undefined, protectedBody:body.protected,
     selected, disabled, apply, manage:()=>setPanel('manage'), close,
   } : undefined;
+  const undoNotice = undo && canUndo && !panel && <div className="wording-row wording-success" role="status">
+    {undo.message}<ActionButton icon="undo" variant="quiet" size="compact" onClick={()=>{
+      restoreSelection.current = undo.selection ?? [0,0,'none'];
+      undo.restoreEvidence?.();
+      onChange(undo.before); setUndo(undefined); setNotice(''); setError('');
+    }}>Undo</ActionButton>
+  </div>;
   return <div className="wording-chapter">
     {context && editable && !purpose && <ActionBar label={label+' wording'}>
       <ActionButton icon="library" disabled={needsPreview} aria-expanded={panel === 'use'}
@@ -137,7 +144,10 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       {saveTemplate}
     </ActionBar>}
     {purpose && <ActionBar label="Purpose text" className="purpose-editor-actions">
-      <strong>Purpose text</strong>
+      <div className="purpose-editor-heading">
+        <strong>Purpose text</strong>
+        {undoNotice}
+      </div>
       {context && editable && saveTemplate}
     </ActionBar>}
     <WordingText purpose={purpose} ref={editor} aria-label={label} text={body.text} readOnly={!editable} onEdit={change=>{
@@ -165,13 +175,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     </div>}
     {notice && <div role="status" className="wording-row wording-success">{notice}
       <IconButton label="Dismiss template notice" variant="quiet" icon="close" onClick={()=>setNotice('')}/></div>}
-    {undo && canUndo && !panel && <div className="wording-row wording-success" role="status">
-      {undo.message}<ActionButton icon="undo" variant="quiet" size="compact" onClick={()=>{
-        restoreSelection.current = undo.selection ?? [0,0,'none'];
-        undo.restoreEvidence?.();
-        onChange(undo.before); setUndo(undefined); setNotice(''); setError('');
-      }}>Undo</ActionButton>
-    </div>}
+    {!purpose && undoNotice}
 
     {finding && loading && <p role="status">Loading templates…</p>}
     {picker &&

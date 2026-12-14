@@ -29,6 +29,16 @@
   gap:var(--cl-gap);
   min-width:0;
 }
+.purpose-editor-heading {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:var(--cl-gap);
+  min-inline-size:0;
+}
+.purpose-editor-heading > strong {white-space:nowrap}
+.purpose-editor-heading > .wording-success {min-inline-size:0}
+.purpose-editor-actions > .cl-action {margin-inline-start:auto}
 /* Containment can hide children in Edge when Undo removes the status above this panel. */
 .wording-panel.purpose-find {
   container:none;
