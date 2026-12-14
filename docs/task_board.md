@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1366,7 +1366,7 @@
         "report-word-outputs",
         "report-wording-templates"
       ],
-      "integrated_head": "fcc50565bdffbfb3ab031f557f5ad29bbec5ac80",
+      "integrated_head": "1b728ca5c87a5d768edd4da07cb432a6723a7aa0",
       "task": {
         "task_id": "TASK_REPORT_WORDING_20261213",
         "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
@@ -1401,7 +1401,7 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T06:28:23.537574Z",
+        "updated_at": "2026-12-14T06:54:16.608963Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1411,7 +1411,73 @@
           "summary": "验收反馈：第 1 章措辞查找和预览默认同页展示，编辑时跨章节及左侧主页面导航保留草稿，禁止切页自动写 Word。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_WORDING_20261213",
+          "subject": "089df28a101ce21bc6fd9cdc572f875b7e25fca2",
+          "summary": "Show Purpose search, results and Apply inline. Keep the working text, search, variable edits, undo and template draft through chapter and sidebar navigation without saving to Word on a switch. Protect conflicting drafts and separate prepared copies by tab.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/operational/report_chapter_wording.md",
+            "frontend/src/features/report-workspace/FindPurpose.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/SaveWording.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
+            "frontend/src/features/report-workspace/WordingChapter.tsx",
+            "frontend/src/features/report-workspace/findPurpose.css",
+            "frontend/src/features/report-workspace/pendingChapter.ts",
+            "frontend/src/features/report-workspace/purposeSession.ts",
+            "frontend/src/features/report-workspace/usePurposeHistory.ts"
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Independent planner traced both navigation paths and the preservation boundaries for unsaved text and working state."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented inline Purpose and session preservation on the revision branch with failing tests first. Exercised isolated project copies, two tabs and an explicit save on 09-031."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent review of 55e08a5e identified whole-template replacement with equipment and Purpose drafts, and a prepared-copy collision between tabs. Re-review approved 089df28a after both fixes."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent QA on clean 089df28a passed the full frontend suite (1690, one opt-in Matrix profile skipped), TypeScript and Vite build, and an isolated 11-001 Edge run at 3 widths with 16 captures. No backend or Office suite in this frontend-only QA pass."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Independent integrator verified clean registered subject and primary 96e3e872, merge base f6e99e1d, board-only primary delta, 13 in-scope paths, QA logs, browser traces and 09-031 Word hash for local V2 integration."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "089df28a101ce21bc6fd9cdc572f875b7e25fca2",
+            "primary_before": "96e3e872cb7d2d811b58d6747efc04f79c9790f1",
+            "integrated_head": "1b728ca5c87a5d768edd4da07cb432a6723a7aa0",
+            "recovered": false
+          },
+          "validation": [
+            {
+              "name": "Purpose-Delivery-04/QA/final-summary.json, frontend.log and browser.log. 164 Vitest files passed, one optional Matrix profile skipped. TypeScript and production build passed.",
+              "status": "passed"
+            },
+            {
+              "name": "Isolated 11-001 Edge at 480, 753 and 1366 px. Inline search, preview, edit, Apply, explicit replacement, Undo, section and sidebar navigation, template title, discard and no unintended report or template write. 16 captures and no errors in audit/trace.json.",
+              "status": "passed"
+            },
+            {
+              "name": "Developer checks in independent/trace.json and project031/trace.json. Two-tab navigation succeeded after project synchronization. Explicit 09-031 save matched the artifact hash in word-check.json and both chapters were present in the 12-page Word export.",
+              "status": "passed"
+            }
+          ]
+        }
       }
     }
   }
