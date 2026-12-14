@@ -16,6 +16,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict, ReportAutho
 from backend.infrastructure.files.report_delivery_receipt import ReportDeliveryReceipts
 from backend.infrastructure.files.report_delivery_workspace import ReportDeliveryWorkspace
 from backend.infrastructure.files.report_publication_gateway import ReportPublicationGateway
+from backend.infrastructure.office.report_authoring.document_review import ReportDocumentInspector
 from backend.infrastructure.official_workspace_manifest import OfficialWorkspaceManifest, OfficialWorkspaceManifestGateway
 
 
@@ -34,7 +35,7 @@ class ReviewedAuthoring:
         self.current_coverage = {'matrix_id': 'M1', 'rows': self.rows, 'pending_mappings': []}
         self.document_review = SimpleNamespace(inspect=lambda *_: {'regions': [], 'numbering': {'ready': True},
             'findings': [], 'base_role': 'layout_reference', 'complete': True, 'review_sha256': '1' * 64},
-            _ancestors=lambda state, report: [report])
+            inspector=ReportDocumentInspector(), _ancestors=lambda state, report: [report])
         self.new_pair('group 6a')
 
     def new_pair(self, wording, revision_row=('A', 'All', 'Initial draft - not released', '')):
@@ -167,6 +168,20 @@ def request(authoring, scope):
     return {'expected_revision': state.revision, 'output_id': state.outputs[-1]['output_id'],
         'output_sha256': state.outputs[-1]['artifact']['sha256'], 'customer_output_id': state.customer_outputs[-1]['output_id'],
         'delivery_scope': scope, 'confirmed_by': 'QA'}
+
+
+def test_interim_rechecks_template_fields_even_with_upstream_reviews(tmp_path):
+    authoring = ReviewedAuthoring(tmp_path)
+    authoring.new_pair('group 6a {{specification}}')
+    files = ReportPublicationGateway()
+    workspace, local = registered_workspace(tmp_path / 'projects', files)
+    service = ReportDelivery(authoring, workspace, ReportDeliveryReceipts(tmp_path / 'receipts'), files)
+    req = request(authoring, selection(authoring))
+    preview = service.preview('P1', req)
+    assert not preview['can_save']
+    assert any('Customer Word' in item['message'] and '{{specification}}' in item['message']
+               for item in preview['issues'])
+    assert not (local / 'Interim Reports').exists()
 
 
 def test_two_interims_final_and_resume_keep_verified_pairs(tmp_path, monkeypatch):
