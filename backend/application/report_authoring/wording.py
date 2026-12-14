@@ -199,8 +199,9 @@ def _replace_fields(text, values):
     return pattern.sub(substitute, text)
 
 
-def _infer(chapter, text):
+def _infer(chapter, text, *, placeholders=None):
     low = text.casefold()
+    tokens = set(_TOKEN.findall(placeholders if placeholders is not None else text))
     if 'interim' in low or 'in progress' in low:
         return 'interim'
     if 'retest' in low or 're-test' in low:
@@ -224,9 +225,9 @@ def _infer(chapter, text):
     if _CUSTOM.search(low):
         if 'temperature rise' in low and 'ambient' in low:
             return 'temperature'
-        return 'spec_customer' if 'product specification' in low or '{{specification}}' in low else 'customer'
-    if _CLAUSE.search(low) or '{{section}}' in low:
-        return 'section_standard' if _STANDARD.search(low) or '{{test_standard}}' in low else 'section'
+        return 'spec_customer' if 'product specification' in low or 'specification' in tokens else 'customer'
+    if _CLAUSE.search(low) or 'section' in tokens:
+        return 'section_standard' if _STANDARD.search(low) or 'test_standard' in tokens else 'section'
     if 'qualification' in low:
         return 'qualification'
     return 'test' if 'conducted on' in low else 'custom'
@@ -274,11 +275,21 @@ def preview_template(chapter, text, scenario, values, templates):
         fields['temperature rise test'] = '{{test_item}}'
         fields['test subject'] = '{{test_name}}'
         text = re.sub(r'\[Enter ([a-z -]+)\]', lambda m: fields.get(m[1].casefold(), m[0]), text, flags=re.I)
+    # Project values identify the template fields. Keep the original trial wording
+    # for distinguishing qualification, temperature rise, interim and retest.
+    redacted = None if historical else _replace_fields(text, values)
     if not scenario or scenario == 'auto':
-        scenario = _infer(chapter, text)
+        kind = text
+        if chapter == 1 and not historical:
+            kind = re.sub(r'\{\{(test_item|test_name)\}\}',
+                          lambda match: values.get(match[1]) or match[0], text)
+        scenario = _infer(chapter, kind, placeholders=redacted if chapter == 1 else None)
     if scenario not in SCENARIOS:
         scenario = 'custom'
-    redacted, concerns = _historical(chapter, text, scenario) if historical else (_replace_fields(text, values), [])
+    if historical:
+        redacted, concerns = _historical(chapter, text, scenario)
+    else:
+        concerns = []
     warnings = concerns + validate_template(chapter, redacted, scenario)
     result = {'text':redacted, 'name':SCENARIOS[scenario], 'scenario':scenario, 'warnings':warnings}
     same = [item for item in templates if item.get('scenario') == scenario and item.get('chapter') == chapter]

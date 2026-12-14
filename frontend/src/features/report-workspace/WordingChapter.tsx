@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ReportChapter } from '../../api/reportChapters';
-import { listWording, type WordingContext } from '../../api/reportWording';
+import { listWording, type WordingContext, type WordingTemplate } from '../../api/reportWording';
 import { ActionBar, ActionButton, IconButton } from '../../components/common/Actions';
 import { applyRange, changedRange, protectedMessage, wordingBody, type Edits } from './wordingBody';
 import { WordingText } from './WordingText';
@@ -25,7 +25,9 @@ type Undo = {automatic?:boolean; before:Edits; after:Edits; message:string; sele
 type Panel = 'save'|'use'|'manage';
 
 export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, scoped, evidence, applyEvidence, needsPreview, checkBasis}:Props) {
+  const purpose = chapter.number === 1;
   const [draft,setDraft] = usePurposeField<TemplateDraft|undefined>('templateDraft',undefined);
+  const [templateToEdit,setTemplateToEdit] = useState(draft?.target);
   const [panel,setPanel] = useState<Panel|undefined>(draft ? 'save' : undefined);
   const [updated,setContext] = useState<WordingContext>();
   const supplied = scoped ?? updated ?? chapter.wording;
@@ -37,7 +39,6 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   const [notice,setNotice] = useState('');
   const [refreshError,setRefreshError] = useState('');
   const [loading,setLoading] = useState(false);
-  const purpose = chapter.number === 1;
   const [selected,setSelected] = useState<string>();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -87,12 +88,17 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     } finally { if (token === request.current) setLoading(false); }
   }
   function close() {
-    setPanel(undefined); setError(''); setSelected(undefined); setDraft(undefined);
+    setPanel(undefined); setError(''); setSelected(undefined); setDraft(undefined); setTemplateToEdit(undefined);
     if (!purpose) trigger.current?.focus();
   }
   function open(next:Panel,target:HTMLButtonElement) {
     trigger.current = target;
+    setTemplateToEdit(undefined);
     setPanel(panel === next ? undefined : next); setError(''); setNotice(''); setSelected(undefined); setDraft(undefined);
+  }
+  function editTemplate(template:WordingTemplate,target:HTMLButtonElement) {
+    open('save',target);
+    setTemplateToEdit(template);
   }
   function selectTemplate(id?:string) {
     setDraft(undefined);
@@ -119,12 +125,13 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   if (panel === 'manage') return <WordingManager projectId={projectId} chapter={chapter.number!}
     onClose={()=>{selectTemplate();if (purpose) void refresh();}} onChange={()=>void refresh()}
     onPreview={id=>{selectTemplate(id);void refresh();}}/>;
-  const finding = purpose ? panel !== 'save' : panel === 'use';
-  const saveTemplate = <ActionButton icon="save" aria-expanded={panel === 'save'} disabled={!body.reusable.trim() || needsPreview}
+  const finding = purpose || panel === 'use';
+  const saveTemplate = <ActionButton icon="save" aria-expanded={panel === 'save'} aria-haspopup={purpose ? 'dialog' : undefined}
+    disabled={(!purpose && !body.reusable.trim()) || needsPreview}
     onClick={event=>open('save',event.currentTarget)}>Save as template</ActionButton>;
   const canUndo = undo && (undo.after === edits || (purpose && body.text === wordingBody(blocks,undo.after).text));
   const generated = purpose && canUndo && undo?.automatic;
-  const picker = context && !needsPreview && editable && finding && !refreshError && !loading ? {
+  const picker = context && !needsPreview && editable && finding && (purpose || (!refreshError && !loading)) ? {
     current:body.text, original:generated ? body.text : original.text,
     context:generated ? {...context,origin:'system' as const} : context,
     generatedPrefix:canUndo ? undo?.generatedPrefix : undefined, protectedBody:body.protected,
@@ -168,8 +175,12 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     </div>}
     {context && !needsPreview && panel === 'save' && <SaveWording chapter={chapter.number!} projectId={projectId}
       text={body.reusable} context={context} close={close}
-      draft={draft} onDraft={purpose ? setDraft : undefined} useExisting={selectTemplate}
-      saved={message=>{close();setNotice(message);void refresh();}}/>}
+      draft={draft} onDraft={purpose ? setDraft : undefined} target={templateToEdit}
+      returnFocusTarget={trigger.current} useExisting={selectTemplate} saved={(message,saved)=>{
+        close();setNotice(message);
+        if (purpose && templateToEdit) setSelected(saved.id);
+        void refresh();
+      }}/>}
     {refreshError && <div role="alert">{refreshError}
       <ActionButton icon="refresh" size="compact" onClick={()=>void refresh()}>Reload templates</ActionButton>
     </div>}
@@ -177,11 +188,12 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       <IconButton label="Dismiss template notice" variant="quiet" icon="close" onClick={()=>setNotice('')}/></div>}
     {!purpose && undoNotice}
 
-    {finding && loading && <p role="status">Loading templates…</p>}
+    {!purpose && finding && loading && <p role="status">Loading templates…</p>}
     {picker &&
-      (purpose ? <FindPurpose {...picker}/> :
+      (purpose ? <FindPurpose {...picker} projectId={projectId} edit={editTemplate} refresh={refresh}
+        libraryBusy={loading || panel === 'save'}/> :
         <UseWording {...picker}/>)}
-    {editable && (!context || finding) && legacy}
+    {editable && (!context || (finding && panel !== 'save')) && legacy}
     {evidence?.(body.text,!!editable && !body.protected,(value,pattern)=>apply(value,pattern,'Applied the reviewed wording.'))}
   </div>;
 }

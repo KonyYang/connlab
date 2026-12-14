@@ -31,11 +31,14 @@ import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
 import { StepForceImport } from "./StepForceImport";
 import { ReportRevisionRecord } from "./ReportRevisionRecord";
 import type { StepLink } from "./StepReportEvidence";
+import { WordingImport } from "./WordingImport";
+import { ArchivedPurposeTemplates } from "./ArchivedPurposeTemplates";
 import "./reportContentEditor.css";
 
 const sections = {
   llcr: "LLCR results", equipment: "Equipment list", photos: "Photos", results: "Test results",
   facts: "Project information", sources: "Sources and decisions", batch: "Batch updates", review: "Document review",
+  wordingImport: "Import wording from reports", archivedPurpose: "Archived Purpose templates",
   progress: "Report progress", consistency: "Check chapter consistency", template: "Template information", notes: "Report notes",
 };
 type Section = keyof typeof sections;
@@ -87,7 +90,7 @@ type Props = {
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
   saveRef:RefObject<ChapterHandle|null>; importActions:(hasStaleEdits:boolean)=>ReactNode; toolEdited?:boolean;
   onPrepareAction?:(action:'preview'|'create',current:ReportAuthoringState,trigger:HTMLButtonElement)=>void;
-  fileActions: ReactNode; onOpenReportInWord: (outputId: string) => void; leaveTool:()=>boolean; step?: StepLink | null;
+  fileActions: ReactNode; onOpenReportInWord: (outputId: string) => void; leaveTool:()=>boolean; clearToolEdits?:()=>void; step?: StepLink | null;
   navigationBusy?:boolean;
   onFinderError?:(failed:boolean)=>void;
   onHeldPurpose?:(draft?:{token:string;purposeKey:string})=>void;
@@ -105,7 +108,7 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -115,7 +118,7 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
   const canCheckChapters = !preparing && !interruptedSave && !!output.artifact;
   const hasNotes = output.issues.length > 0;
   const moreTools: Section[] = ["progress", ...(canCheckChapters ? ["consistency" as const] : []),
-    "template", ...(hasNotes ? ["notes" as const] : []), "sources", "batch", "review"];
+    "template", ...(!interruptedSave ? ["wordingImport" as const, "archivedPurpose" as const] : []), ...(hasNotes ? ["notes" as const] : []), "sources", "batch", "review"];
   const canWriteDraft = replacing ? !!state.live?.can_create && !!state.live.creation_replace_sha256 : state.live?.can_create!==false;
   const [pending,setPending]=useState(()=>readPending(projectId,output.output_id,state.revision));
   useEffect(()=>setPending(readPending(projectId,output.output_id,state.revision)),[projectId,output.output_id,state.revision,preparing]);
@@ -313,6 +316,9 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
       case "sources": return <ReportAuthoringPanel projectId={projectId} sharedState={state} onReuseReport={onReuseReport} disabled={disabled || dirty || interruptedSave} onOperationStart={beginOperation} onChanged={onChanged} />;
       case "batch": return <ReportBatchPreparation {...props} />;
       case "review": return <ReportDocumentReview {...props} />;
+      case "wordingImport": return <WordingImport backLabel="Back to Purpose" projectId={projectId} onCandidateDone={clearToolEdits} onChange={()=>setAttempt(value=>value+1)}
+        back={()=>void choose(chapters.find(item=>item.number===1)?.id ?? "template")}/>;
+      case "archivedPurpose": return <ArchivedPurposeTemplates projectId={projectId} changed={()=>setAttempt(value=>value+1)}/>;
       case "progress": return <ReportProgress state={state} info={information} chapters={chapters}
         disabled={disabled || !canNavigate || interruptedSave} choose={choose} />;
       case "consistency": return <ReportDelivery {...toolProps} chapterLinks={chapterLinks} onOpenSection={openReviewSection} consistencyOnly />;

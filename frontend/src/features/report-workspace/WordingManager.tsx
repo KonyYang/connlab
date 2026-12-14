@@ -50,7 +50,7 @@ function Provenance({item}:{item:LibraryItem}) {
 }
 
 export function WordingManager({projectId,chapter,onClose,onChange,onPreview}:Props) {
-  const [section,setSection] = useState(chapter);
+  const section = chapter;
   const [items,setItems] = useState<LibraryItem[]>([]);
   const [query,setQuery] = useState('');
   const [scenario,setScenario] = useState('');
@@ -106,10 +106,6 @@ export function WordingManager({projectId,chapter,onClose,onChange,onPreview}:Pr
     <div className="wm-filters">
       <SearchField label="Search name, wording or source" placeholder="Search name, wording or source" disabled={locked}
         value={query} onChange={e=>setQuery(e.target.value)}/>
-      <select aria-label="Template chapter" disabled={locked} value={section}
-        onChange={e=>{setSection(Number(e.target.value)); setScenario('');}}>
-        <option value={1}>1. Purpose</option><option value={2}>2. Conclusions</option>
-      </select>
       <select aria-label="Filter by scenario" disabled={locked} value={scenario} onChange={e=>setScenario(e.target.value)}>
         <option value="">All scenarios</option>
         {scenariosFor(section).map(key=><option value={key} key={key}>{scenarioLabels[key]}</option>)}

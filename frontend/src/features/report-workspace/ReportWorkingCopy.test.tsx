@@ -1276,7 +1276,7 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
     'Version history','Advanced import…',...(current?['Show in folder','Back up report']:[]),
     'Download Draft',...(current?['Export a copy']:[]),
     'Report progress',...(current?['Check chapter consistency']:[]),'Template information',
-    'Sources and decisions','Batch updates','Document review',
+    'Import wording from reports','Archived Purpose templates','Sources and decisions','Batch updates','Document review',
   ]);
   fireEvent.click(menu.getByRole('button',{name:'Version history'}));
   const history=await screen.findByRole('dialog',{name:'Version history'});

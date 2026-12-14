@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   previewWording, saveWording, scenarioLabels, scenariosFor, variableLabels,
-  type WordingContext, type WordingPreview as Preview,
+  type WordingContext, type WordingPreview as Preview, type WordingTemplate,
 } from '../../api/reportWording';
 import { ActionBar, ActionButton, IconButton } from '../../components/common/Actions';
 import { WordingDifference, WordingPreview, projectIdentifier, templateParts, type SelectionRange } from './WordingPreview';
+import { ReportDialog } from './ReportDialog';
 import { WordingText } from './WordingText';
 import './saveWording.css';
 
 export type TemplateDraft = {
-  request:{text:string;scenario:string}; name?:string; advanced:boolean; edit:boolean;
-  previous:{text:string;excluded:boolean}[];
+  request:{text:string;scenario:string}; name?:string; target?:WordingTemplate;
+  previous:{text:string}[];
 };
 
 type Props = {
   draft?:TemplateDraft; onDraft?:(draft:TemplateDraft)=>void;
   chapter:number; projectId:string; text:string; context:WordingContext;
-  close:()=>void; saved:(message:string)=>void; useExisting:(id:string)=>void;
+  close:()=>void; saved:(message:string,template:WordingTemplate)=>void; useExisting:(id:string)=>void;
+  target?:WordingTemplate; returnFocusTarget?:HTMLElement|null;
 };
 
 function errorMessage(cause:unknown) {
@@ -69,7 +71,7 @@ function TemplatePreview({values,content,highlight,select,exclude,purpose}:{
 // Keep labels readable even when editing a template. A range touching a
 // variable replaces that variable as a whole, never part of its storage key.
 function editorContent(text:string, purpose:boolean) {
-  if (!purpose) return {text, range:(start:number,end:number)=>({start,end})};
+  if (!purpose) return {text, marks:undefined, range:(start:number,end:number)=>({start,end})};
   const parts = templateParts(text).map(part=>({...part, label:part.key ? '['+part.value+']' : part.value}));
   function offset(index:number, right:boolean) {
     for (const part of parts) {
@@ -81,51 +83,71 @@ function editorContent(text:string, purpose:boolean) {
     }
     return text.length;
   }
+  let position = 0;
+  const marks = parts.flatMap(part=>{
+    const start = position;
+    position += part.label.length;
+    return part.key ? [{start,end:position}] : [];
+  });
   return {
-    text:parts.map(part=>part.label).join(''),
+    marks, text:parts.map(part=>part.label).join(''),
     range:(start:number,end:number)=>({start:offset(start,false),end:offset(end,start !== end)}),
   };
 }
 
-export function SaveWording({chapter,projectId,text,context,close,saved,useExisting,draft,onDraft}:Props) {
+const purposeVariables = ['product','test_item','specification','section','test_standard','test_name',
+  'preconditioning','ambient','airflow_limit','cutoff_date','retest_scope','change'];
+
+export function SaveWording({chapter,projectId,text,context,close,saved,useExisting,draft,onDraft,target,returnFocusTarget}:Props) {
   const purpose = chapter === 1;
-  const [advanced,setAdvanced] = useState(draft?.advanced ?? false);
-  const [request,setRequest] = useState(draft?.request ?? {text, scenario:context.scenario});
+  const source = draft?.target ?? target;
+  const purposeScenario = source?.scenario ?? (Object.keys(context.values).length ? 'auto' : 'custom');
+  const [request,setRequest] = useState(draft?.request ?? {
+    text:source?.text ?? text, scenario:purpose ? purposeScenario : context.scenario,
+  });
   const [result,setResult] = useState<Preview>();
-  const [name,setName] = useState(draft?.name);
+  const [name,setName] = useState(draft?.name ?? source?.name);
   const [error,setError] = useState('');
   const [checking,setChecking] = useState(true);
   const [busy,setBusy] = useState(false);
   const [version,setVersion] = useState(false);
-  const [edit,setEdit] = useState(draft?.edit ?? false);
+  const [edit,setEdit] = useState(false);
   const [previous,setPrevious] = useState(draft?.previous ?? []);
   const [selection,setSelection] = useState<SelectionRange>();
   // Resume only the editable inputs. Refresh the preview and require a fresh version choice.
-  useEffect(()=>{onDraft?.({request,name,advanced,edit,previous});},[onDraft,request,name,advanced,edit,previous]);
+  useEffect(()=>{
+    onDraft?.({request,name,target:source,previous});
+  },[onDraft,request,name,source,previous]);
   const panel = useRef<HTMLFieldSetElement>(null);
   const active = useRef(true);
   useEffect(()=>{active.current = true; return ()=>{active.current=false;};},[]);
   const ready = !!result;
   useEffect(()=>{if (ready) panel.current?.scrollIntoView?.({block:'nearest'});},[ready]);
   useEffect(()=>{
+    if (purpose && !request.text.trim()) {
+      setChecking(false);
+      setResult(undefined);
+      return;
+    }
     let live = true;
     const timer = window.setTimeout(()=>{
-      previewWording(projectId,{chapter,...request,values:context.values}).then(data=>{
+      const values = purpose && source ? {} : context.values;
+      previewWording(projectId,{chapter,...request,values}).then(data=>{
         if (live) setResult(data);
       }).catch(reason=>{if (live) setError(errorMessage(reason));})
         .finally(()=>{if (live) setChecking(false);});
     },previous.length ? 200 : 0);
     return ()=>{live = false; window.clearTimeout(timer);};
-  },[projectId,chapter,request,context.values,previous.length]);
+  },[projectId,chapter,request,context.values,previous.length,purpose,source]);
 
-  function check(value:string, scenario:string, remember=true, excluded=false) {
+  function check(value:string, scenario:string, remember=true) {
     setError(''); setVersion(false); setChecking(true); setSelection(undefined);
-    if (result && remember && result.text !== value) setPrevious(list=>[...list,{text:result.text,excluded}]);
-    setRequest({text:value,scenario});
-    if (result) setResult({...result,text:value,scenario});
+    if (result && remember && result.text !== value) setPrevious(list=>purpose ? [{text:result.text}] : [...list,{text:result.text}]);
+    setRequest({text:value,scenario:purpose ? purposeScenario : scenario});
+    if (result) setResult({...result,text:value});
   }
-  const content = result?.text ?? '';
-  const fields = purpose ? context.draft_values ?? context.values : context.values;
+  const content = result?.text ?? request.text;
+  const fields = context.values;
   const editable = editorContent(content,purpose);
   const {messages,highlight} = reviewMessages(content,result?.warnings ?? []);
   const selected = !!selection && selection.end > selection.start;
@@ -143,21 +165,22 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
     if (!result || locked) return;
     setBusy(true); setError('');
     try {
-      await saveWording(projectId,{chapter,name:title.trim(),scenario:result.scenario,text:content,
-        ...(version && variant ? {version_of:similar.id} : {})});
+      const versionOf = source?.id ?? (version && variant ? similar.id : undefined);
+      const template = await saveWording(projectId,{chapter,name:title.trim(),scenario:result.scenario,text:content,
+        ...(versionOf ? {version_of:versionOf} : {})});
       const count = content.split('\n').filter(value=>value.trim()).length;
-      if (active.current) saved(identical ? 'Linked this report to the existing template.'
-        : 'Template saved with '+count+(count===1 ? ' paragraph.' : ' paragraphs.')+' Report text unchanged.');
+      if (active.current) saved(source ? 'Template updated.' : identical ? 'Linked this report to the existing template.'
+        : 'Template saved with '+count+(count===1 ? ' paragraph.' : ' paragraphs.'),template);
     } catch (reason) {
       if (active.current) { setBusy(false); setError(errorMessage(reason)); }
     }
   }
   function exclude(range:SelectionRange) {
-    check(removeRange(content,range),result!.scenario,true,true);
+    check(removeRange(content,range),result!.scenario);
   }
   const options = Object.entries(variableLabels).map(([key,label])=><option key={key} value={key}>{label}</option>);
-  const nameField = <label className={purpose?'save-purpose-name':undefined}>
-    {purpose?'Template name':'Name'}
+  const nameField = <label>
+    Name
     <input aria-label="Name" type="text" maxLength={200} value={title} onChange={event=>setName(event.target.value)}/>
   </label>;
   const conditions = result && <label>Requires
@@ -179,63 +202,89 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
       onChange={e=>insert('{{'+e.target.value+'}}',part)}>{options}</select>
     <span>{fields[part.key!] || 'Unavailable in this project'}</span>
   </div>);
-  return <fieldset ref={panel} className={'wording-panel'+(purpose?' save-purpose':'')} disabled={busy} aria-label="Save as template">
+  if (purpose) return <ReportDialog title={source ? 'Edit template' : 'Save as template'} busy={busy}
+    onClose={close} returnFocusTarget={returnFocusTarget ?? null} focusHeading>
+    <fieldset className="purpose-template-editor" disabled={busy}>
+      {nameField}
+      <div>
+        <strong>Wording</strong>
+        <WordingText text={editable.text} templateMarks={editable.marks} aria-label="Wording"
+          onSelect={event=>{
+            const input = event.currentTarget;
+            setSelection(editable.range(input.selectionStart,input.selectionEnd));
+          }}
+          onEdit={({start,end,inserted})=>{
+            const range = editable.range(start,end);
+            const next = content.slice(0,range.start)+inserted+content.slice(range.end);
+            check(next,result?.scenario ?? request.scenario);
+          }}/>
+      </div>
+      <ActionBar label="Edit wording" className="purpose-variable-tools">
+        <select className="cl-select" aria-label="Set replacement field" value="" disabled={!selected || !result}
+          onChange={event=>insert('{{'+event.target.value+'}}')}>
+          <option value="" disabled>Set replacement field</option>
+          {purposeVariables.map(key=><option key={key} value={key}>{variableLabels[key]}</option>)}
+        </select>
+        {restore}
+      </ActionBar>
+      {checking && !result && <small role="status">Preparing template…</small>}
+      {!checking && messages.length>0 && <p role="alert">{messages.join(' ')}</p>}
+      {error && <div role="alert">{error} <ActionButton size="compact" icon="refresh"
+        onClick={()=>check(request.text,request.scenario,false)}>Retry check</ActionButton></div>}
+      <ActionBar label="Save template actions" className="purpose-template-dialog-actions">
+        <ActionButton onClick={close}>Cancel</ActionButton>
+        <ActionButton variant="primary" icon="save" disabled={locked} busy={busy} onClick={()=>void submit()}>
+          Save template
+        </ActionButton>
+      </ActionBar>
+    </fieldset>
+  </ReportDialog>;
+
+  return <fieldset ref={panel} className="wording-panel" disabled={busy} aria-label="Save as template">
     <div className="wording-row">
-      {purpose ? result && nameField : <><strong>Save as template</strong><span>Entire Conclusions</span></>}
+      <strong>Save as template</strong><span>Entire Conclusions</span>
       <IconButton icon="close" label="Close template preview" variant="quiet" onClick={close}/>
     </div>
     {result && <>
-      {!purpose && <div className="wording-fields">{nameField}{conditions}</div>}
+      <div className="wording-fields">{nameField}{conditions}</div>
       <div className="wording-row">
-        <b>{purpose?'Template preview':'Reusable wording'}</b>
-        {(selected || !purpose) && <ActionBar label="Edit reusable wording">
-          {selected && <ActionButton size="compact" icon="close" variant={purpose?'quiet':'secondary'}
-            onClick={()=>exclude(selection!)}>{purpose?'Exclude selection':'Exclude from template'}</ActionButton>}
-          {!purpose && <>{restore}{editButton}</>}
-          {addVariable}
-        </ActionBar>}
+        <b>Reusable wording</b>
+        <ActionBar label="Edit reusable wording">
+          {selected && <ActionButton size="compact" icon="close"
+            onClick={()=>exclude(selection!)}>Exclude from template</ActionButton>}
+          {restore}{editButton}{addVariable}
+        </ActionBar>
       </div>
       {edit ? <WordingText text={editable.text} aria-label="Edit reusable wording" onSelect={e=>{
         const input = e.currentTarget;
         setSelection(editable.range(input.selectionStart,input.selectionEnd));
       }} onEdit={({start,end,inserted})=>insert(inserted,editable.range(start,end))}/> :
         <TemplatePreview purpose={purpose} values={fields} content={content} select={setSelection} highlight={highlight} exclude={exclude}/>}
-      {purpose && (selected || restore) && <div className="save-purpose-feedback">
-        {selected ? <small>Exclude or replace this selection in the template only.</small>
-          : previous.at(-1)?.excluded && <small>Excluded from template only.</small>}
-        {restore}
-      </div>}
-      {!purpose && selected && <small>Selection · {content.slice(selection!.start,selection!.end)}</small>}
+      {selected && <small>Selection · {content.slice(selection!.start,selection!.end)}</small>}
       {!checking && !!result.warnings.length && <div role="alert">
         {messages.map(message=><p key={message}>{message}</p>)}
       </div>}
       {variant && <details open><summary>Similar template · {similar.name} · v{similar.version ?? 1}</summary>
         <WordingDifference before={similar.text} after={content}/>
-        <details><summary>Previous wording</summary><WordingPreview text={similar.text} purposeFields={purpose}/></details>
+        <details><summary>Previous wording</summary><WordingPreview text={similar.text} /></details>
       </details>}
       {identical && <small>This wording already exists. Saving links the source without making a duplicate.</small>}
-      {purpose ? advanced && <div className="save-purpose-options">
-        <div className="wording-row">{conditions}{editButton}{!selected && addVariable}</div>
-        {sources}
-      </div> : <details>
+      <details>
         <summary>Variable sources ({variables.length}) and options</summary>
         {sources}
         <small>Variables use current project information and applied Section 6 results. Select text to change only the template.</small>
-      </details>}
+      </details>
     </>}
     {checking && <small role="status">Checking wording…</small>}
     {error && <div role="alert">{error} <ActionButton size="compact" icon="refresh"
       onClick={()=>check(request.text,request.scenario,false)}>Retry</ActionButton></div>}
     {version && variant && <p>Update {similar.name} for future reports? Earlier versions remain available.</p>}
     <ActionBar label="Save template actions" className="wording-end">
-      {purpose && result && <ActionButton icon="chevron-down" variant="quiet" aria-expanded={advanced}
-        onClick={()=>{setAdvanced(!advanced); if (advanced) {setEdit(false); setSelection(undefined);}}}>
-        Advanced options</ActionButton>}
-      {variant && !version && (!purpose || advanced) && context.templates.some(item=>item.id === similar.id && item.text === similar.text) &&
+      {variant && !version && context.templates.some(item=>item.id === similar.id && item.text === similar.text) &&
         <ActionButton icon="library" variant="quiet" onClick={()=>useExisting(similar.id)}>
           Use existing v{similar.version ?? 1}</ActionButton>}
       <ActionButton onClick={()=>version ? setVersion(false) : close()}>Cancel</ActionButton>
-      {variant && !version && (!purpose || advanced) && <ActionButton icon="clock" disabled={locked} onClick={()=>setVersion(true)}>
+      {variant && !version && <ActionButton icon="clock" disabled={locked} onClick={()=>setVersion(true)}>
         Save as version {(similar.version ?? 1)+1}…</ActionButton>}
       <ActionButton variant="primary" icon="save" disabled={locked} busy={busy} onClick={()=>void submit()}>
         {busy ? 'Saving…' : version && variant ? 'Confirm update' : variant ? 'Save as variant' : 'Save template'}

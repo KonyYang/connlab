@@ -4,6 +4,7 @@ import { displayText, typedRange } from './wordingBody';
 type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'|'value'> & {
   text:string;
   purpose?:boolean;
+  templateMarks?:{start:number;end:number}[];
   ref?:Ref<HTMLTextAreaElement>;
   onEdit:(change:ReturnType<typeof typedRange>)=>void;
 };
@@ -14,7 +15,17 @@ function highlights(text:string) {
   return text.split(/(\[Enter [^\]\n]+\])/g).map((piece,i)=>i%2 ? <mark key={i}>{piece}</mark> : piece);
 }
 
-export function WordingText({text, onEdit, ref, purpose, ...props}:Props) {
+function templateHighlights(text:string, marks:NonNullable<Props['templateMarks']>) {
+  let start = 0;
+  const highlighted = marks.map(mark=>{
+    const before = text.slice(start,mark.start);
+    start = mark.end;
+    return <span key={mark.start}>{before}<mark>{text.slice(mark.start,mark.end)}</mark></span>;
+  });
+  return <>{highlighted}{text.slice(start)}{'\n'}</>;
+}
+
+export function WordingText({text, onEdit, ref, purpose, templateMarks, ...props}:Props) {
   const mirror = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref,()=>field.current!,[]);
@@ -24,6 +35,10 @@ export function WordingText({text, onEdit, ref, purpose, ...props}:Props) {
     const resize = () => {
       area.style.height = 'auto';
       area.style.height = (area.scrollHeight + 2) + 'px';
+      if (templateMarks && mirror.current) {
+        // Match the usable text width when a long template needs a scrollbar.
+        mirror.current.style.inlineSize = (area.clientWidth + 2) + 'px';
+      }
     };
     resize();
     if (typeof ResizeObserver === 'undefined') return;
@@ -44,7 +59,7 @@ export function WordingText({text, onEdit, ref, purpose, ...props}:Props) {
       observer.disconnect();
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
-  },[text]);
+  },[text,templateMarks]);
   const visible = displayText(text);
   const control = <textarea ref={field} rows={2} className="wording-text" title="Enter for a paragraph · Shift+Enter for a line break"
     {...props} value={visible}
@@ -65,10 +80,10 @@ export function WordingText({text, onEdit, ref, purpose, ...props}:Props) {
       onEdit(typedRange(text, e.currentTarget.value, e.currentTarget.selectionStart, soft.current));
       soft.current = false;
     }}/>;
-  if (!purpose) return control;
-  return <div className="purpose-body">
+  if (!purpose && !templateMarks) return control;
+  return <div className={templateMarks ? "purpose-body purpose-template-text" : "purpose-body"}>
     <div className="purpose-marks" ref={mirror} aria-hidden="true">
-      {highlights(visible)}
+      {templateMarks ? templateHighlights(visible,templateMarks) : highlights(visible)}
     </div>
     {control}
   </div>;

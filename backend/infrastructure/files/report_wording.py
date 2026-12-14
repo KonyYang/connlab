@@ -171,11 +171,22 @@ class WordingLibrary(ChapterPatterns):
     def change(self, chapter, identifier, action):
         with self.transaction(write=True) as db:
             item = self._current(self._entries(db, chapter, details=True), identifier)
+            label = {'prefer':'Set preferred', 'unprefer':'Preference cleared', 'archive':'Archived',
+                     'enable':'Made available', 'restore':'Restored', 'undo_archive':'Restored'}.get(action)
             if action == 'archive' and item['status'] != 'archived':
+                if item['preferred']:
+                    label = 'Archived preferred'
                 item.update(status='archived', preferred=False, was_candidate=item['status'] == 'candidate')
-            elif action == 'restore' and item['status'] == 'archived':
-                # Never promote an unreviewed source on restore.
-                item.update(status='candidate' if item['was_candidate'] else 'available')
+            elif action in ('restore', 'undo_archive') and item['status'] == 'archived':
+                # Never promote an unreviewed source or replace a newly chosen preference.
+                item['status'] = 'candidate' if item['was_candidate'] else 'available'
+                if (action == 'undo_archive' and item['status'] == 'available'
+                        and item['events'] and item['events'][0]['action'] == 'Archived preferred'):
+                    preferred = db.execute(
+                        "SELECT 1 FROM wording_series WHERE chapter=? AND scenario=? AND status='available' AND preferred=1",
+                        (chapter, item['scenario']),
+                    ).fetchone()
+                    item['preferred'] = preferred is None
             elif action == 'enable' and item['status'] == 'candidate' and not item.get('legacy'):
                 _check(item)
                 item.update(status='available')
@@ -184,8 +195,6 @@ class WordingLibrary(ChapterPatterns):
             else:
                 raise ValueError('Review this template before changing its availability.')
             self._state(db, item)
-            label = {'prefer':'Set preferred', 'unprefer':'Preference cleared', 'archive':'Archived',
-                     'enable':'Made available', 'restore':'Restored'}[action]
             db.execute('INSERT INTO wording_event(series,action) VALUES (?,?)', (item['series'], label))
             return self._summary(item)
 
@@ -210,7 +219,8 @@ class WordingLibrary(ChapterPatterns):
         if duplicate and previous and duplicate['id'] != current:
             raise ValueError('This wording already exists in another series. Use that template instead.')
         if duplicate and duplicate['status'] == 'archived' and not candidate:
-            raise ValueError('This wording is archived. Restore it in Wording templates.')
+            place = 'Archived Purpose templates under More tools' if chapter == 1 else 'Wording templates'
+            raise ValueError(f'This wording is archived. Restore it in {place}.')
         if duplicate and (not previous or (duplicate['name'], duplicate['text']) == (pattern['name'], pattern['text'])):
             item = duplicate
             if not candidate:

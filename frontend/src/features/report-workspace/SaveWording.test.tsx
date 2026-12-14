@@ -19,26 +19,19 @@ function show(chapter:number, context:WordingContext, wording:string) {
     close={vi.fn()} saved={vi.fn()} useExisting={vi.fn()}/>);
 }
 
-it('starts with a compact Purpose preview and keeps variable identities through readable template edits', async()=>{
-  show(1,{origin:'manual',scenario:'qualification',templates:[],
-    values:{product:'B24',specification:'Unconfirmed source'},draft_values:{product:'B24'}},
-  'Check {{product}} to {{specification}}.');
-  const advanced = await screen.findByRole('button',{name:'Advanced options'});
-  expect(screen.queryByRole('combobox')).toBeNull();
-  expect(screen.queryByRole('button',{name:'Exclude selection'})).toBeNull();
-  expect(screen.getByLabelText('Reusable wording').textContent).toBe('Check Product to Specification.');
-  fireEvent.click(advanced);
-  expect(screen.getByText('Unavailable in this project')).toBeTruthy();
-  expect(screen.queryByText('Unconfirmed source')).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Edit wording'}));
-  const field = screen.getByRole('textbox',{name:'Edit reusable wording'});
-  expect(field).toHaveProperty('value','Check [Product] to [Specification].');
+it('shows green field labels directly in the Purpose editor and preserves their identities when editing', async()=>{
+  show(1,{origin:'manual',scenario:'qualification',templates:[],values:{product:'B24',specification:'GS-B'}},
+    'Check {{product}} to {{specification}}.');
+  const field = await screen.findByRole('textbox',{name:'Wording'});
+  await waitFor(()=>expect(field).toHaveProperty('value','Check [Product] to [Specification].'));
+  expect(screen.getByText('[Specification]').tagName).toBe('MARK');
+  expect(screen.queryByRole('button',{name:'Advanced options'})).toBeNull();
   fireEvent.change(field,{target:{value:'Verify [Product] to [Specification].'}});
   const save = screen.getByRole('button',{name:'Save template'});
   await waitFor(()=>expect(save).toHaveProperty('disabled',false));
   fireEvent.click(save);
   await waitFor(()=>expect(saveWording).toHaveBeenCalledWith('current',{
-    chapter:1, name:'My wording', scenario:'qualification', text:'Verify {{product}} to {{specification}}.',
+    chapter:1, name:'My wording', scenario:'auto', text:'Verify {{product}} to {{specification}}.',
   }));
 });
 

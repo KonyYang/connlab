@@ -5,7 +5,7 @@ import { ActionBar, ActionButton } from '../../components/common/Actions';
 import { WordingFields, type EditorProps } from './WordingFields';
 import { WordingPreview } from './WordingPreview';
 
-type Props = {projectId:string; onChange:()=>void; back:()=>void};
+type Props = {projectId:string; onChange:()=>void; back:()=>void; backLabel?:string; onCandidateDone?:()=>void};
 type Entry = {report:ReportSource; source:ChapterSource};
 const ids = (entry:Entry) => entry.report.digest + ':' + entry.source.chapter;
 const label = (chapter:number) => chapter===1 ? '1. Purpose':'2. Conclusions';
@@ -36,7 +36,7 @@ function HistoryText({entry}:{entry:Entry}) {
   </>;
 }
 
-export function WordingImport({projectId, onChange, back}:Props) {
+export function WordingImport({projectId, onChange, back, backLabel='Templates', onCandidateDone}:Props) {
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
   const controller = useRef<AbortController|null>(null);
@@ -84,6 +84,7 @@ export function WordingImport({projectId, onChange, back}:Props) {
       await reviewSource(projectId,chapter,batch.map(e=>e.report.digest),skip ? null : draft ?? {text,name,scenario});
       setReviewed(previous=>[...previous,...batch.map(ids)]);
       setDraft(undefined);
+      if (draft) onCandidateDone?.();
       if (!skip) onChange();
     } catch (e) { setError(e instanceof Error ? e.message : 'Retry reviewing the source.'); }
     finally { setBusy(false); }
@@ -91,12 +92,12 @@ export function WordingImport({projectId, onChange, back}:Props) {
   return <section className="wm" aria-label="Import from Word reports">
     <ActionBar label="Choose Word reports">
       <strong>Import from Word reports</strong>
-      <input type="file" multiple hidden accept=".docx" ref={files} onChange={e=>void inspect(e.target)}/>
-      <input type="file" multiple hidden {...{webkitdirectory:''}} ref={folder} onChange={e=>void inspect(e.target)}/>
+      <input type="file" multiple hidden data-wording-scan aria-label="Reports to scan" accept=".docx" ref={files} onChange={e=>void inspect(e.target)}/>
+      <input type="file" multiple hidden data-wording-scan aria-label="Report folder to scan" {...{webkitdirectory:''}} ref={folder} onChange={e=>void inspect(e.target)}/>
       <ActionButton icon="plus" disabled={locked} onClick={()=>files.current?.click()}>Add files…</ActionButton>
       <ActionButton icon="folder" disabled={locked} onClick={()=>folder.current?.click()}>Import folder</ActionButton>
       {scanning ? <ActionButton icon="close" onClick={()=>controller.current?.abort()}>Stop scan</ActionButton> :
-        <ActionButton icon="arrow-left" disabled={locked} onClick={back}>Templates</ActionButton>}
+        <ActionButton icon="arrow-left" disabled={locked} onClick={back}>{backLabel}</ActionButton>}
     </ActionBar>
     {!progress && <p>Choose Word reports or a folder. Only the selected reports’ chapter text and source details are retained locally for review.</p>}
     {progress && <>
@@ -135,7 +136,7 @@ export function WordingImport({projectId, onChange, back}:Props) {
           : <WordingPreview text={entry.source.text} purposeFields={entry.source.chapter === 1}/>}
         <small>Matching templates gain a source. New candidates require review before use.</small>
         <ActionBar label="Review extracted wording">
-          {draft ? <ActionButton icon="close" disabled={busy} onClick={()=>{setDraft(undefined);setError('');}}>Cancel</ActionButton> : <>
+          {draft ? <ActionButton icon="close" disabled={busy} onClick={()=>{setDraft(undefined);setError('');onCandidateDone?.();}}>Cancel</ActionButton> : <>
             <ActionButton icon="arrow-right" disabled={locked} onClick={()=>void review(true)}>Skip source</ActionButton>
             <ActionButton icon="edit" disabled={locked} onClick={()=>setDraft({
               text:entry.source.text,name:entry.source.name,scenario:entry.source.scenario
