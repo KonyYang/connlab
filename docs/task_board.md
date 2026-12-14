@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,99 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T04:41:08.244823Z",
+        "updated_at": "2026-12-14T06:28:23.537574Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "用户批准第 1 章 Purpose 第三版设计，同任务实施历史原句与模板统一查找、套用、编辑和简化另存，使用隔离副本验收，不关闭不推送。",
+          "summary": "验收反馈：第 1 章措辞查找和预览默认同页展示，编辑时跨章节及左侧主页面导航保留草稿，禁止切页自动写 Word。",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "subject": "f6e99e1dbd1abc6c74e782620ff0a0fae3cdfbbb",
-          "summary": "Purpose v3 combines historical Word and templates, previews current values, protects manual text on Apply, and saves reusable wording independently. Keep unresolved fields in drafts and check actual Word before release.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_report_wording.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/purpose_history.py",
-            "backend/application/report_authoring/report_candidates.py",
-            "backend/application/report_authoring/wording.py",
-            "backend/infrastructure/files/report_wording.py",
-            "backend/infrastructure/files/report_wording_import.py",
-            "backend/infrastructure/office/report_authoring/candidate_word.py",
-            "docs/operational/report_chapter_wording.md",
-            "frontend/src/api/reportWording.ts",
-            "frontend/src/features/report-workspace/FindPurpose.tsx",
-            "frontend/src/features/report-workspace/SaveWording.test.tsx",
-            "frontend/src/features/report-workspace/SaveWording.tsx",
-            "frontend/src/features/report-workspace/UseWording.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx",
-            "frontend/src/features/report-workspace/WordingPreview.tsx",
-            "frontend/src/features/report-workspace/WordingText.tsx",
-            "frontend/src/features/report-workspace/findPurpose.css",
-            "frontend/src/features/report-workspace/purposeSearch.ts",
-            "frontend/src/features/report-workspace/saveWording.css",
-            "frontend/src/features/report-workspace/usePurposeHistory.ts",
-            "frontend/src/features/report-workspace/wordingPlan.ts",
-            "tests/integration/test_report_delivery_api.py",
-            "tests/integration/test_report_wording_library.py",
-            "tests/unit/report_authoring/test_purpose_history.py",
-            "tests/unit/report_authoring/test_wording.py",
-            "tests/unit/report_authoring/test_wording_library.py"
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Independent planner scoped the approved v3 unified search, safe read-only history, preview and edit, simple save and isolated acceptance."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented v3 on the existing revision branch with failing tests first. Replayed 09-031 and 11-001 from isolated inputs and checked actual Word, draft conflicts and 09-031 customer conversion."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent reviewer found three issues at 0a897a22. Re-review at f6e99e1d passed after fixing late search responses, malformed placeholders and environmental or preconditioning clause preservation."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent QA on clean f6e99e1d passed 368 Vitest, tsc/Vite, 823 Python and Edge with 13 captures. Two optional local workbook skips and one Office test excluded. No blanket release authorization."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Independent integrator checked clean registered branch, clean master e6d13605, merge-base 497a2d61, board-only primary delta, 29 scoped paths, QA logs, actual output hashes and browser traces. V2 writer local merge."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "f6e99e1dbd1abc6c74e782620ff0a0fae3cdfbbb",
-            "primary_before": "e6d13605470a09563e3a769a5a6ea7a972c77a67",
-            "integrated_head": "fcc50565bdffbfb3ab031f557f5ad29bbec5ac80",
-            "recovered": false
-          },
-          "validation": [
-            {
-              "name": "Purpose-Delivery-03/QA/final-summary.json and logs: 36 Vitest files, 368 passed, TypeScript and production build passed, 823 backend tests passed (2 optional skips, 1 Office exclusion).",
-              "status": "passed"
-            },
-            {
-              "name": "Edge mixed search, historical basis variants, cross-project substitution, Undo, keyboard and manual text protection in 4 widths. 13 final captures and no HTTP or page errors.",
-              "status": "passed"
-            },
-            {
-              "name": "20 input copies matched the research ledger. Two real project replays, 09-031 customer conversion, two isolated specification conflict scenarios. Word checks for 5 files and 31 PDF pages, including matching first two chapters. No production delivery.",
-              "status": "passed"
-            }
-          ]
-        }
+        "report": null
       }
     }
   }
