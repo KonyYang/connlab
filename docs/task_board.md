@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,72 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T15:06:41.503624Z",
+        "updated_at": "2026-12-14T15:46:37.784167Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "Purpose 替换反馈及 Undo 移到正文标题后的同行区域。",
+          "summary": "Purpose template row actions and one edit/save dialog",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "subject": "bc20f47edbf3f3d3152aeb8c629392cbe886d92f",
-          "summary": "Move Purpose replacement feedback and Undo into the editor title row. Allow the header controls to wrap at narrow widths.",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/operational/report_chapter_wording.md",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx",
-            "frontend/src/features/report-workspace/findPurpose.css"
-          ],
-          "validation": [
-            {
-              "check": "Focused frontend suites at the reviewed commit",
-              "status": "passed",
-              "detail": "138 tests passed. See Purpose-Delivery-08/QA/frontend-targeted.log."
-            },
-            {
-              "check": "TypeScript and production frontend build",
-              "status": "passed",
-              "detail": "See Purpose-Delivery-08/QA/frontend-build.log."
-            },
-            {
-              "check": "Isolated Edge report editor at 1034 px and 480 px",
-              "status": "passed",
-              "detail": "Measured title and status alignment, safe narrow wrapping, restored exact text and caret, and zero chapter writes. See Purpose-Delivery-08/QA/final-summary.json and project031/trace.json."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "bc20f47edbf3f3d3152aeb8c629392cbe886d92f",
-            "primary_before": "35184ec6632190a0db24071499a92978480e7601",
-            "integrated_head": "b7bb795cb547211b854e612d386d4a00b3d60c73",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
