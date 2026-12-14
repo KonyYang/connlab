@@ -117,7 +117,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const active = useRef(true);
   const dirtyCallback = useRef(onDirtyChange);
   dirtyCallback.current = onDirtyChange;
-  const dirty = !!Object.keys(edits).length || photos.length > 0 || !!photoPlan || review || missingPhotos.length > 0;
+  const otherChanges = photos.length > 0 || !!photoPlan || review || missingPhotos.length > 0;
+  const dirty = !!Object.keys(edits).length || otherChanges;
   useLayoutEffect(() => {
     if ((!preparing && !purposeKey) || !output) {dirtyCallback.current?.(dirty);return;}
     try {
@@ -306,6 +307,39 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     const values = {chapter:chapter.title,changes:Object.values(edits),methodCells,photos,photoPlan,review,scope,sourceIds,note,details};
     exportChanges(values);
   }
+
+  function renderChapterActions(undoRestoresSaved = false) {
+    const canDiscard = dirty && (!undoRestoresSaved || otherChanges);
+    const hasActions = header?.pending || choices.some(b => b.editable) || chapter.number === 2 ||
+      chapter.sample_photos?.some(item => item.editable);
+    if (!hasActions || (wording && !canDiscard && saveRef)) return null;
+    return <div className="report-chapter-actions">
+        {canDiscard && <button type="button" className="report-editor-link" onClick={() => {
+          setEdits({}); setMethodCells([]); setPhotos([]); setPhotoPlan(undefined); setMissingPhotos([]); setReview(false); setScope(initialScope);setDetails(initialDetails);setSuggestion(undefined);
+          appliedEvidence.current = {scope:initialScope,details:initialDetails,suggestion:undefined};
+          setSourceIds(eligible(chapter.review?.source_ids ?? [])); setNote(chapter.review?.note ?? '');
+          session?.reset();
+          if (isHeader || session) setEditorReset(value=>value+1);
+          setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
+        }}>Discard edits</button>}
+        {!saveRef && <button type="button" className="ui-primary-action" disabled={(!dirty && !header?.pending) || headerBlocked || (review && (scope.length === 0 || pendingFields.length > 0 || needsPreview))}
+          onClick={() => void save()}>{isHeader ? 'Save header' : 'Save chapter'}</button>}
+    </div>;
+  }
+  function renderWordingFooter(undoRestoresSaved:boolean) {
+    return <>
+      {choices.map(block => {
+        const edited = edits[block.id];
+        if (block.kind === 'table') return <fieldset key={block.id} disabled={!block.editable}>
+          <CellEditor rows={edited?.rows ?? block.rows} flags={block.editable ? block.editable_cells : block.rows.map(row=>row.map(()=>false))}
+            onChange={rows=>edit(block.id,{rows})} />
+        </fieldset>;
+        return edited?.table_after && <div key={block.id}><h4>New summary table</h4>
+          <CellEditor rows={edited.table_after} onChange={rows=>edit(block.id,{table_after:rows})} /></div>;
+      })}
+      {renderChapterActions(undoRestoresSaved)}
+    </>;
+  }
   return <section className="report-word-chapter" aria-label={chapter.title + ' content'}>
     {(storageError || failed) && <p role="alert">This browser cannot retain edits. Save or copy your changes before leaving.</p>}
     {preparing && hasLocalFiles && <p>Keep changes before leaving. Local photo files cannot be restored by the browser.</p>}
@@ -337,7 +371,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       {wording ? <>
         <PurposeSession.Provider value={session}><WordingChapter key={editorReset} chapter={chapter} projectId={projectId} outputId={output?.output_id ?? ''} revision={state.revision}
           edits={edits} disabled={disabled || busy} auto={!!automatic}
-          scoped={suggestion?.wording} needsPreview={needsPreview} checkBasis={checkBasis}
+          scoped={suggestion?.wording} needsPreview={needsPreview} checkBasis={checkBasis} renderFooter={renderWordingFooter}
           applyEvidence={chapter.number === 2 && chapter.wording ? applyEvidence : undefined}
           onChange={next=>{setEdits(next); setReview(false); setNotice(''); setError(''); if (!chapter.wording) setSuggestion(undefined);}}
           evidence={chapter.number === 2 ? (current,editable,apply)=>
@@ -371,15 +405,6 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
             testItems={steps.filter(s => !selected.size || selected.has(key(s))).map(s => s.test_item)}
             disabled={disabled || busy} onUse={applyPattern} />}
           </>} /></PurposeSession.Provider>
-        {choices.map(block => {
-          const edited = edits[block.id];
-          if (block.kind === 'table') return <fieldset key={block.id} disabled={!block.editable}>
-            <CellEditor rows={edited?.rows ?? block.rows} flags={block.editable ? block.editable_cells : block.rows.map(row=>row.map(()=>false))}
-              onChange={rows=>edit(block.id,{rows})} />
-          </fieldset>;
-          return edited?.table_after && <div key={block.id}><h4>New summary table</h4>
-            <CellEditor rows={edited.table_after} onChange={rows=>edit(block.id,{table_after:rows})} /></div>;
-        })}
       </> : <>
       {choices.length > 1 && <label>Word paragraph or table<select value={targetId} onChange={e => setTargetId(e.target.value)}>
         {choices.map((b,i) => <option key={b.id} value={b.id}>{i+1}. {b.kind === 'paragraph' ? b.text.slice(0,90) || 'Empty paragraph' : 'Table · ' + b.rows.length + ' rows · ' + (b.rows[0] ?? []).slice(0,3).join(' / ')}</option>)}
@@ -408,18 +433,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
             {row.map((value,j) => <td key={j}>{value}</td>)}</tr>)}</tbody></table></div>}
       </details>}
       </>}
-      {(header?.pending || choices.some(b => b.editable) || chapter.number === 2 || chapter.sample_photos?.some(item => item.editable)) && <div className="report-chapter-actions">
-        {dirty && <button type="button" className="report-editor-link" onClick={() => {
-          setEdits({}); setMethodCells([]); setPhotos([]); setPhotoPlan(undefined); setMissingPhotos([]); setReview(false); setScope(initialScope);setDetails(initialDetails);setSuggestion(undefined);
-          appliedEvidence.current = {scope:initialScope,details:initialDetails,suggestion:undefined};
-          setSourceIds(eligible(chapter.review?.source_ids ?? [])); setNote(chapter.review?.note ?? '');
-          session?.reset();
-          if (isHeader || session) setEditorReset(value=>value+1);
-          setError(''); setNotice(isHeader ? 'Header edits discarded.' : 'Chapter edits discarded.');
-        }}>Discard edits</button>}
-        {!saveRef && <button type="button" className="ui-primary-action" disabled={(!dirty && !header?.pending) || headerBlocked || (review && (scope.length === 0 || pendingFields.length > 0 || needsPreview))}
-          onClick={() => void save()}>{isHeader ? 'Save header' : 'Save chapter'}</button>}
-      </div>}
+      {!wording && renderChapterActions()}
     </fieldset>
     {dirty && <button className="report-editor-link" type="button" onClick={exportEdits}
       title="Save entered text and photo references. Original photo files are separate.">Export unsaved edits as text</button>}

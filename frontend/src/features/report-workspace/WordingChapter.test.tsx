@@ -196,6 +196,25 @@ it('can create a plain wording template with an empty Purpose',async()=>{
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
+it('shows only Undo for a sole Purpose replacement, including a restored draft',()=>{
+  const chapter = {...purpose,wording:facts};
+  const {view,body} = show(chapter);
+  click('Replace Purpose');
+  expect(body.value).toBe(template.rendered);
+  expect(button('Undo')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Discard edits'})).toBeNull();
+  expect(button('Export unsaved edits as text')).toBeTruthy();
+  view.unmount();
+
+  const reopened = show(chapter);
+  expect(reopened.body.value).toBe(template.rendered);
+  expect(screen.queryByRole('button',{name:'Discard edits'})).toBeNull();
+  click('Undo');
+  expect(reopened.body.value).toBe('Initial.');
+  expect(reopened.dirty).toHaveBeenLastCalledWith(false);
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
 it('replaces the entire draft in one click, restores the original selection, and writes only on save',async()=>{
   const {body} = show({...purpose,wording:facts});
   const note = 'Only lot B-07 is included.';
@@ -209,6 +228,7 @@ it('replaces the entire draft in one click, restores the original selection, and
   expect(screen.queryByText('This wording is already in Purpose.')).toBeNull();
   expect(saveWordChapter).not.toHaveBeenCalled();
   expect(header.getByRole('status').textContent).toContain('Replaced Purpose with Qualification.');
+  expect(button('Discard edits')).toBeTruthy();
   fireEvent.click(header.getByRole('button',{name:'Undo'}));
   expect(header.queryByRole('status')).toBeNull();
   expect(body.value).toBe(note);
