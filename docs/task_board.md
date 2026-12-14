@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,78 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T08:36:15.367015Z",
+        "updated_at": "2026-12-14T13:21:28.778996Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "Purpose 第四版验收反馈：明确正文与应用，项目资料和来源提示，改进历史搜索及同屏原文。",
+          "summary": "用户批准 Purpose 简化方案。模板库搜索和单列预览、绑定字段绿色标记、唯一整段替换与撤销，历史导入归模板管理。",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "validation": [
-            {
-              "status": "passed",
-              "name": "Purpose-Delivery-05/QA/final-summary.json, frontend-flex-run.log, frontend-targeted-final.log and frontend-final-build.log. Full preceding regression passed 1701 Vitest cases, with 1 optional check skipped. Final CSS revision passed the focused tests, typecheck and build."
-            },
-            {
-              "status": "passed",
-              "name": "Purpose-Delivery-05/project031/trace.json. The isolated Edge scenario verified report matches and editions, selectable original, approved source values, Apply and Undo, preview separation, section and main navigation, responsive controls and one explicit save."
-            },
-            {
-              "status": "passed",
-              "name": "Purpose-Delivery-05/word-check.json. The saved 09-031 Word copy matches SHA256 10928ebb66388e7b043827c0802d17169ab6f239c8c0a4fd75a3ad27d706ee66 and the 12-page local Word export verifies both chapter bodies."
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "83d89efe158ed9af87fe4c7935d50749cc4f6f9d",
-            "primary_before": "361ef31eef7c747ca0bdca7855cb8a55128d8a88",
-            "integrated_head": "320255b27ba261109397979e2e6a3ba8a6074e69",
-            "recovered": false
-          },
-          "version": 1,
-          "roles": {
-            "developer": {
-              "summary": "Implemented the four approved frontend changes. Purpose and Report worktree targeted checks passed 150 tests, and the final Edge query-container layout fix was isolated with controlled viewport and post-Undo probes.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Independent QA on 83d89efe158ed9af87fe4c7935d50749cc4f6f9d passed the focused checks, TypeScript, production build and isolated 09-031/11-001 Edge and Word. The complete preceding frontend regression passed 1701 cases with 1 optional check skipped; only Purpose CSS changed for the final responsive correction.",
-              "status": "passed"
-            },
-            "planner": {
-              "summary": "Independent planner inspected current frontend and backend, the two isolated historical projects, and the source and preservation boundaries for Purpose.",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Verified the permitted eight paths, clean registered worktree, clean primary at 361ef31eef7c747ca0bdca7855cb8a55128d8a88, board-only primary delta, exact reviewed subject, QA evidence, and archived Word SHA256.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "Independent reviewer approved 83d89efe158ed9af87fe4c7935d50749cc4f6f9d after confirming ambient-source distinctions, safe history conditions, accessible version choices and the Undo layout correction.",
-              "status": "passed"
-            }
-          },
-          "subject": "83d89efe158ed9af87fe4c7935d50749cc4f6f9d",
-          "scope_ok": true,
-          "summary": "Clarify which Purpose text is saved, distinguish measured data from specified conditions, rank and highlight historical matches, and keep historical wording visible alongside the current preview. Preserve the working editor and Undo across the tested report flow.",
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "changed_paths": [
-            "docs/operational/report_chapter_wording.md",
-            "frontend/src/features/report-workspace/FindPurpose.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx",
-            "frontend/src/features/report-workspace/findPurpose.css",
-            "frontend/src/features/report-workspace/purposeSearch.test.ts",
-            "frontend/src/features/report-workspace/purposeSearch.ts"
-          ]
-        }
+        "report": null
       }
     }
   }
