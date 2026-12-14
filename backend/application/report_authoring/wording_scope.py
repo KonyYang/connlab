@@ -3,9 +3,22 @@ from datetime import date
 import re
 
 from .wording_evidence import TEMPERATURE_RISE, matrix_rules, mismatch
-from .conclusion_draft import _outcome, conclusion_draft
+from .conclusion_draft import _outcome, conclusion_draft, step_locations
 from .delivery_scope import step_key, STEP_KEYS
 from .wording import POSITIVE_CLAIM, choose, purpose_facts
+
+
+# This is a guard at confirmation only. A neutral citation, a denial, or
+# “not” in an unrelated sentence cannot disclose an applied failure.
+_DENIES_FAILURE = re.compile(
+    r'\b(?:no (?:test )?(?:failures?|deviations?|exceptions?|non[- ]?conform\w*)|'
+    r'no (?:tests?|steps?|items?|samples?) failed|not fail(?:ed|ing)?|without (?:any )?failures?)\b|'
+    r'无(?:任何)?(?:失败|不合格)|未(?:发现|出现)(?:失败|不合格)', re.I)
+_DISCLOSES_FAILURE = re.compile(
+    r'\b(?:fail(?:ed|s|ures?)?|not (?:meet|met|pass|passed|comply|compliant|conform|satisfied|acceptable)|'
+    r'non[- ]?(?:compli\w*|conform\w*)|out(?:side| of) (?:the )?(?:limits?|specification|tolerance)|'
+    r'exceed(?:s|ed)? (?:the )?(?:upper |specified |maximum )?limits?)\b|'
+    r'不合格|失败|未通过|未满足|不符合|超(?:出)?限', re.I)
 
 
 def selected_rows(coverage, scope):
@@ -32,11 +45,11 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
         raise ValueError(reason)
     if qualified and all_claim and (len(rows) < len(coverage['rows']) or 'not_applicable' in outcomes):
         raise ValueError('Limit the conclusion to the tested items in the selected scope.')
-    if 'fail' in outcomes and re.search(r'(?i)\bno (?:failures?|deviations?)\b', text):
-        raise ValueError('Address the failed steps before confirming this conclusion.')
-    if 'fail' in outcomes and qualified and (all_claim or not re.search(
-            r'(?i)\b(?:fail\w*|except\w*|not|deviation\w*)\b', text)):
-        raise ValueError('Address the failed steps before confirming this conclusion.')
+    if 'fail' in outcomes and (
+            (qualified and all_claim) or _DENIES_FAILURE.search(text) or not _DISCLOSES_FAILURE.search(text)):
+        steps = ', '.join(f"{row['group_label']} / {row['step_token']}"
+                          for row, outcome in zip(rows, outcomes) if outcome == 'fail')
+        raise ValueError(f'Address the failed steps ({steps}) before confirming this conclusion.')
     scoped_pending = ('pass' in outcomes and not all_claim and
                       re.search(r'\b(?:awaiting|pending|ongoing|in progress)\b', text, re.I))
     if qualified and not scoped_pending and any(
@@ -82,12 +95,26 @@ def evidence_details(service, state, rows, details):
             {'kind','source_id','locator','result_id','airflow_limit','preconditioning','rise_relation'}}
 
 
+def _natural_order(label):
+    return tuple((len(part.lstrip('0')), part.lstrip('0')) if part.isdigit() else (0, part.casefold())
+                 for part in re.split(r'(\d+)', label))
+
+
 def _claims(rows, full, purpose, outcomes):
     if 'pending' in outcomes:
         return 'custom', '', 'Check missing, changed or conflicting Section 6 results before claiming conformance.'
     if 'pass' not in outcomes:
         return 'custom', '', 'No applicable step has a confirmed pass.'
-    if not full or 'not_applicable' in outcomes or purpose['scenario'] in {'customer','spec_customer'}:
+    if not full:
+        # A reader of the Word file cannot see the editor's scope selector.
+        groups = {}
+        for row, verdict in zip(rows, outcomes):
+            if verdict == 'pass':
+                groups.setdefault(row['group_label'], []).append(row['step_token'])
+        scope = step_locations({label: sorted(groups[label], key=_natural_order)
+                                for label in sorted(groups, key=_natural_order)})
+        return 'tested_pass', f'successfully completed the tested items ({scope}) and met the specified requirements', ''
+    if 'not_applicable' in outcomes or purpose['scenario'] in {'customer','spec_customer'}:
         return 'tested_pass', 'successfully completed the tested items and met the specified requirements', ''
     if purpose['scenario'] in {'section','section_standard'}:
         section = purpose['values'].get('section')

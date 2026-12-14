@@ -1,13 +1,15 @@
-import { useLayoutEffect, useRef, type TextareaHTMLAttributes } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, type Ref, type TextareaHTMLAttributes } from 'react';
 import { displayText, typedRange, type changedRange } from './wordingBody';
 
 type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'|'value'> & {
   text:string;
+  ref?:Ref<HTMLTextAreaElement>;
   onEdit:(change:ReturnType<typeof changedRange>)=>void;
 };
 
-export function WordingText({text, onEdit, ...props}:Props) {
+export function WordingText({text, onEdit, ref, ...props}:Props) {
   const field = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref,()=>field.current!,[]);
   const soft = useRef(false);
   useLayoutEffect(() => {
     const area = field.current!;

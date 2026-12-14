@@ -35,6 +35,19 @@ def test_customer_basis_is_not_decided_by_test_name_or_frequency():
     assert with_spec["suggestion"].count("GS-12-2299") == 1 and with_spec["suggestion"].count("customer") == 1
 
 
+@pytest.mark.parametrize("clause", ["", " Section 1.5"])
+def test_named_request_specification_does_not_assume_afci_or_qualification(clause):
+    spec = "HW Power Connector Requirements Specification V1.6"
+    facts = purpose_facts(report(test_description="Humidity test", applicable_specification=spec + clause))
+    result = choose(facts, seed_templates(1))
+    sentence = result["suggestion"]
+    assert "Humidity test" in sentence and spec in sentence and sentence.count("1.5") == bool(clause)
+    assert "AFCI" not in sentence and "qualification" not in sentence
+    for missing in ("see attached", "Specification TBD", "customer to confirm"):
+        data = purpose_facts(report(test_description="Humidity test", applicable_specification=missing + clause))
+        assert not choose(data, seed_templates(1)).get("suggestion")
+
+
 def test_preview_replaces_project_values_and_exposes_remaining_facts():
     values = {"product":"A14 connectors","test_item":"humidity testing","specification":"GS-DEMO-A (Rev. 2)"}
     dirty = ("This report summarizes the humidity testing conducted on A14 connectors to assess "

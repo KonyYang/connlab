@@ -1,0 +1,48 @@
+"""A confirmed conclusion must disclose failures, including in an Interim scope."""
+from types import SimpleNamespace
+
+import pytest
+
+from backend.application.report_authoring.wording_scope import check_review
+from tests.unit.report_authoring.test_wording_scenarios import draft, row
+
+
+def review(text, rows):
+    return check_review(text, dict(rows=rows), rows, {}, SimpleNamespace(results=[]), {})
+
+
+@pytest.mark.parametrize('text', [
+    'The available results are reported in Section 6.',
+    'As of 2026-12-12, qualification testing was in progress.',
+    'No failures were detected.',
+    'The test did not fail.',
+    'All tested items passed. Step 2 is still under review.',
+    'Step 1 passed. No exception was observed.',
+    'There were no test failures.',
+    'All tests passed. Step 2 failed.',
+])
+def test_cannot_confirm_a_summary_that_omits_or_denies_a_failure(text):
+    with pytest.raises(ValueError, match='failed steps'):
+        review(text, [row('1','pass'),row('2','fail')])
+
+
+@pytest.mark.parametrize('text', [
+    'Contact resistance did not meet the specification.',
+    'The contact resistance test failed.',
+    'The specification was not met for Step 2.',
+    'Step 1 passed. Step 2 exceeded the upper limit.',
+    'The results for Step 2 were non-compliant.',
+    'Step 2 did not pass.',
+    '接触电阻测试不合格。',
+])
+def test_explicit_manual_failure_wording_is_kept(text):
+    review(text, [row('1','pass'),row('2','fail')])
+
+
+@pytest.mark.parametrize('details', [
+    {}, {'kind':'interim','cutoff_date':'2026-12-12'},
+    {'kind':'retest','retest_scope':'A','change':'contact replacement'},
+])
+def test_generated_exception_can_still_be_reviewed(details):
+    rows = [row('1','pass'),row('2','fail'),row('3','pending')]
+    review(draft(rows, details=details)['suggestion'],rows)

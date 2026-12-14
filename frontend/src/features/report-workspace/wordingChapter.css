@@ -7,6 +7,7 @@
   line-height: 1.6;
   font-size: 16px;
   resize: none;
+  scroll-margin-block: 70px 84px;
 }
 .wording-chapter .cl-bar { flex-wrap: wrap; }
 .wording-chapter .cl-action[aria-expanded="true"] { color: var(--cl-accent); background: var(--cl-tint); border-color: var(--cl-accent); }
@@ -72,6 +73,13 @@
   font-weight: var(--cl-emphasis);
 }
 .wording-preview mark[data-filled="true"], .wording-difference ins { color: #056850; background: #e5f5f0; }
+.wording-preview mark.wording-identifier { background: var(--cl-warning-bg); color: var(--cl-warning); }
+.wording-paragraphs { background: var(--cl-paper); border: 1px solid var(--cl-control-border); border-radius: 6px; }
+.wording-paragraph { display: flex; align-items: center; flex-wrap: wrap; padding-inline-end: var(--cl-gap); }
+.wording-paragraph .wording-preview { flex: 1 1 300px; min-width: 0; border: none; }
+.wording-paragraph .cl-action { margin: 4px 0 4px auto; }
+.wording-paragraph + .wording-paragraph { border-top: 1px solid var(--cl-line); }
+.wording-panel .wording-end .cl-action[data-variant="quiet"]:first-child { margin-inline-end: auto; }
 .wording-difference {
   display: grid;
   gap: var(--cl-gap) var(--cl-inset);
@@ -168,6 +176,15 @@
 .wording-evidence-table thead { background: var(--cl-head); }
 .wording-evidence-table :is(td,th) { overflow-wrap: anywhere; min-width: 76px; }
 .wording-evidence-table small { display: block; }
+.wording-outcome {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-weight: var(--cl-emphasis);
+  background: #e5f5f0;
+  color: #056850;
+}
+.wording-outcome[data-result="fail"] { background: var(--cl-danger-bg); color: var(--cl-danger); }
 .wording-evidence .wording-warning { display: grid; gap: var(--cl-inset); }
 .wording-evidence .wording-warning .cl-action { justify-self: end; }
 @media (max-width: 580px) {

@@ -38,6 +38,14 @@ def _lacks_result_record(row):
     ))
 
 
+def step_locations(groups):
+    locations = []
+    for group, tokens in groups.items():
+        label = group if group.lower().startswith('group ') else 'Group ' + group
+        locations.append(f"{label} / " + ', '.join('Step ' + token for token in tokens))
+    return '; '.join(locations)
+
+
 def conclusion_draft(rows, scope, *, read_word_outcomes=None, warnings=None):
     selected = {step_key(step) for step in scope}
     included = [row for row in rows if step_key(row) in selected]
@@ -64,9 +72,5 @@ def conclusion_draft(rows, scope, *, read_word_outcomes=None, warnings=None):
     for outcome, phrase in phrases.items():
         if outcome not in groups:
             continue
-        locations = []
-        for group, tokens in groups[outcome].items():
-            label = group if group.lower().startswith('group ') else 'Group ' + group
-            locations.append(f"{label} / " + ', '.join('Step ' + token for token in tokens))
-        sentences.append(f"The following steps {phrase}: " + '; '.join(locations) + '.')
+        sentences.append(f"The following steps {phrase}: " + step_locations(groups[outcome]) + '.')
     return ' '.join(sentences)

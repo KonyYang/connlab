@@ -67,6 +67,8 @@ _SEEDS = (
     ('p06', 'customer', _BASE + ' to assess conformance to ' + _CUSTOMER + '.'),
     ('p07', 'temperature', _BASE + ' at an ambient temperature of {{ambient}} in accordance with ' + _CUSTOMER + '.'),
     ('p08', 'preconditioned', _BASE + ' after {{preconditioning}} in accordance with ' + _CUSTOMER + '.'),
+    ('p-named', 'test', _BASE + ' in accordance with {{specification}}.'),
+    ('p-clause', 'section', _BASE + ' in accordance with Section {{section}} of {{specification}}.'),
     ('c01', 'all_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
     ('c02', 'tested_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
     ('c03', 'section_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
@@ -87,7 +89,8 @@ _SEEDS = (
 def seed_templates(chapter):
     prefix = 'p' if chapter == 1 else 'c'
     return [dict(id='seed-'+code, chapter=chapter, scenario=scenario, version=1,
-                 name=SCENARIOS[scenario] + (' · concise' if code == 'c05' else ''),
+                 name=SCENARIOS[scenario] + {'c05': ' · concise', 'p-named': ' · named specification',
+                                             'p-clause': ' · named specification'}.get(code, ''),
                  text=text, source_title='ConnLab', source_name='', source_sha256='',
                  conditions=scenario, rows=None, layout=None, preferred=False, uses=0)
             for code, scenario, text in _SEEDS if code.startswith(prefix) and chapter in (1, 2)]
@@ -366,7 +369,15 @@ def _render(item, facts):
     missing = tokens - values.keys()
     if missing:
         return None, 'Confirm '+', '.join(sorted(LABELS[k] for k in missing))+'.'
-    if re.search('AFCI product specification', item['text'], re.I) and not re.match(r'(?:GS[- ]|AFCI\b)',values.get('specification',''),re.I):
+    spec = values.get('specification', '')
+    afci = re.match(r'(?:GS[- ]|AFCI\b)', spec, re.I)
+    if item.get('id') in {'seed-p-named', 'seed-p-clause'} and not afci:
+        # A request may name its own specification. A reference to an attachment
+        # alone does not identify the document or the version to be cited.
+        if (not re.search(r'\b\w+\s+specification\b', spec, re.I) or not re.search(r'\d', spec)
+                or re.search(r'\b(?:TBD|pending|confirm|unspecified)\b', spec, re.I)):
+            return None, 'Confirm the applicable specification name and revision.'
+    if re.search('AFCI product specification', item['text'], re.I) and not afci:
         return None, 'Verify that the current specification is an AFCI product specification.'
     return _TOKEN.sub(lambda m: values[m[1]], item['text']), ''
 

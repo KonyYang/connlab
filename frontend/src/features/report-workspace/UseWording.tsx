@@ -6,13 +6,30 @@ import { WordingDifference, WordingPreview } from './WordingPreview';
 
 type Props = {
   context:WordingContext; current:string; original:string; protectedBody:boolean;
-  selected?:string; disabled:boolean;
-  apply:(text:string, patternId:string, message:string)=>void; manage:()=>void; close:()=>void;
+  selected?:string; disabled:boolean; generatedPrefix?:string;
+  apply:(text:string, patternId:string, message:string, generatedPrefix?:string)=>void; manage:()=>void; close:()=>void;
 };
 
 const normalized = (text:string)=>text.trim().replace(/\s+/g,' ').toLowerCase();
 
-function planFor(item:WordingTemplate, {context,current,original,protectedBody}:Props) {
+// A template may already include a paragraph the author wants to keep.
+// Remove only the generated duplicate, never the author's text or breaks.
+function beforeNote(next:string, note:string) {
+  const kept = new Set(note.split('\n').map(normalized).filter(Boolean));
+  const prefix = next.split('\n').filter(line=>!kept.has(normalized(line))).join('\n');
+  return {value:prefix+note,prefix};
+}
+
+function isNote(text:string) {
+  return /^(?:only\b|notes?\b|retain\b|remarks?\b|(?:the )?samples? from (?:lot|batch)\b|(?:lot|batch|scope)\s*[:#]|备注|说明|仅限)/i.test(text.trim());
+}
+
+type Plan = {blocked:string} | {
+  label:string; value:string; message:string; help?:string; prefix?:string;
+  insert?:boolean; review?:boolean; insertion?:ReturnType<typeof beforeNote>;
+};
+
+function planFor(item:WordingTemplate, {context,current,original,protectedBody,generatedPrefix}:Props):Plan {
   const next = item.rendered ?? '';
   if (context.reason) return {blocked:context.reason};
   if (!next || item.reason) return {blocked:item.reason || 'Check project information before using this wording.'};
@@ -21,17 +38,22 @@ function planFor(item:WordingTemplate, {context,current,original,protectedBody}:
   if (!protectedBody && (!current.trim() || (clean && context.origin === 'placeholder'))) {
     return {label:'Apply template', value:next, message:'Template applied.'};
   }
-  const known = clean && context.origin === 'system' ? original :
+  const known = generatedPrefix && current.startsWith(generatedPrefix) ? generatedPrefix :
+    clean && context.origin === 'system' ? original :
     context.origin === 'system' && current.startsWith(original) && /\s/.test(current.charAt(original.length)) ? original : '';
   if (known && !protectedBody) {
     const note = current.slice(known.length);
-    return {label:'Replace system wording', value:next+note, message:'System wording replaced.',
+    const replacement = beforeNote(next,note);
+    if (!replacement.prefix.trim() || replacement.value === current) return {blocked:'This wording is already in the chapter.'};
+    return {label:'Replace system wording', ...replacement, message:'System wording replaced.',
       help:note ? 'Your additional text will remain.' : 'Only the generated wording will change.'};
   }
-  if (!protectedBody && !/^(?:only\b|note\b|retain\b|remark\b|备注)/i.test(current.trim())) {
-    return {label:'Review replacement', value:next, review:true, message:'Chapter wording replaced.'};
+  const insertion = beforeNote(next,'\n'+current);
+  if (!insertion.prefix.trim()) return {blocked:'This wording is already in the chapter.'};
+  if (!protectedBody && !isNote(current)) {
+    return {label:'Review replacement', value:next, review:true, insertion, message:'Chapter wording replaced.'};
   }
-  return {label:'Insert before my text',value:next+'\n'+current,message:'Inserted before your existing text.',
+  return {label:'Insert before my text',...insertion,message:'Inserted before your existing text.',
     help:protectedBody ? 'Insert at the first editable paragraph. Protected Word content will stay in place.'
       : 'Your existing text will stay below the new wording.', insert:true};
 }
@@ -81,7 +103,7 @@ export function UseWording(props:Props) {
       <div className="wording-selection">
         <strong>Preview for this project</strong>
         <WordingPreview text={selected.text} values={context.values} rendered={selected.rendered}/>
-        {plan.blocked ? <p role="status">{plan.blocked}</p> : <>
+        {'blocked' in plan ? <p role="status">{plan.blocked}</p> : <>
           {reviewing ? <>
             <WordingDifference before={current} after={selected.rendered!}/>
             <p>This replaces the entire chapter, including your manual changes.</p>
@@ -90,14 +112,14 @@ export function UseWording(props:Props) {
             {reviewing && <ActionButton onClick={()=>setConfirm(undefined)}>Cancel</ActionButton>}
             {!reviewing && plan.insert && !protectedBody &&
               <ActionButton variant="quiet" onClick={replace}>Replace all instead…</ActionButton>}
-            {!reviewing && plan.review && <ActionButton icon="plus" disabled={disabled}
-              onClick={()=>apply(selected.rendered!+'\n'+current,selected.id,'Inserted before your existing text.')}>
+            {!reviewing && plan.insertion && <ActionButton icon="plus" disabled={disabled}
+              onClick={()=>apply(plan.insertion!.value,selected.id,'Inserted before your existing text.',plan.insertion!.prefix)}>
               Insert before my text</ActionButton>}
             <ActionButton icon={plan.insert && !reviewing ? 'plus' : 'copy'} variant="primary" disabled={disabled}
               onClick={()=>{
                 if (reviewing) apply(selected.rendered!,selected.id,'Chapter wording replaced.');
                 else if (plan.review) replace();
-                else apply(plan.value!,selected.id,plan.message!);
+                else apply(plan.value,selected.id,plan.message,plan.prefix);
               }}>{reviewing ? 'Replace entire chapter' : plan.label}</ActionButton>
           </ActionBar>
         </>}
