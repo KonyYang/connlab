@@ -25,9 +25,10 @@
 .purpose-marks mark {background:var(--cl-warning-bg);color:transparent;border-radius:4px;outline:1px dashed #bc882f}
 .purpose-marks[data-compare=true] mark {background:#ffe6df;outline:none}
 .wording-chapter small.purpose-edited {margin-left:auto;color:var(--cl-warning)}
-/* Keep the inline-size query container independent of the results grid. */
-.wording-panel.purpose-find {display:flex;flex-direction:column;align-items:stretch;gap:6px;scroll-margin-block:66px 84px}
-.purpose-find .purpose-search .cl-search {flex:1 1 130px;padding-inline:9px}
+/* Avoid the Edge query container collapse when Undo removes the status above this panel. */
+.wording-panel.purpose-find {container:none;display:block;scroll-margin-block:66px 84px}
+.purpose-find > * + * {margin-block-start:6px}
+.purpose-find .purpose-search .cl-search {flex:1 1 17rem;padding-inline:9px}
 .report-word-chapter .purpose-search .cl-search input[type=search] {
   flex:1;width:0;min-width:0;background:transparent;border:0;padding:4px 0;box-shadow:none;
 }
@@ -75,7 +76,7 @@
   background:white;box-shadow:0 6px 20px #12325324;
 }
 .purpose-options div .cl-action {justify-content:start}
-@container wording (max-width:680px) {
+@media (max-width:1080px) {
   .purpose-split.wording-choices {grid-template-columns:minmax(0,1fr);gap:6px;padding-top:8px}
   .purpose-results.wording-list {
     max-height:172px;border-inline-end:0;border-bottom:1px solid var(--cl-line);padding:0 0 4px;
@@ -86,10 +87,7 @@
   .purpose-selection .purpose-preview {font-size:15px;padding:8px 10px}
   .purpose-selection > .wording-row {font-size:14px}
 }
-@container wording (max-width:560px) {
-  .wording-chapter .purpose-search .cl-search {flex-basis:100%}
-}
-@container wording (max-width:420px) {
+@media (max-width:560px) {
   .purpose-find .purpose-search .cl-action {padding-inline:7px;font-size:13px}
   .purpose-filters .cl-action[aria-pressed] {padding-inline:4px;font-size:13px}
   .purpose-results .wording-option small {max-width:12ch}
@@ -103,7 +101,7 @@
 .purpose-find .purpose-selection > small {max-height:66px;overflow:auto}
 .purpose-find .purpose-selection .wording-row > small {overflow-wrap:anywhere}
 .wording-row.wording-success .cl-action:has(.ui-icon):not(.cl-icon-action) {margin-inline-start:0}
-@container wording (max-width:420px) {
+@media (max-width:560px) {
   .purpose-apply {scroll-margin-bottom:142px}
 }
 
