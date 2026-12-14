@@ -5,7 +5,7 @@ type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'|'value
   text:string;
   purpose?:boolean;
   ref?:Ref<HTMLTextAreaElement>;
-  onEdit:(change:ReturnType<typeof changedRange>)=>void;
+  onEdit:(change:ReturnType<typeof typedRange>)=>void;
 };
 
 const pending = /\[Enter [^\]\n]+\]/g;
