@@ -6,6 +6,8 @@ import { previewConclusion, saveWordChapter, type ReportChapter } from '../../ap
 import { listWording, previewWording, saveWording, type WordingContext } from '../../api/reportWording';
 import { updateTemplate } from '../../api/reportWordingLibrary';
 import { WordChapterEditor } from './WordChapterEditor';
+import { purposeSessionKey } from './purposeSession';
+import { runtimeSessionStorage } from '../../runtimeEnvironment';
 
 vi.mock('../../api/reportWording', async ()=>({
   ...await vi.importActual<typeof import('../../api/reportWording')>('../../api/reportWording'),
@@ -213,6 +215,54 @@ it('shows only Undo for a sole Purpose replacement, including a restored draft',
   click('Undo');
   expect(reopened.body.value).toBe('Initial.');
   expect(reopened.dirty).toHaveBeenLastCalledWith(false);
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+const namedTemplate = {...template,id:'named',name:'Named specification',
+  text:'Test {{product}} in accordance with {{specification}}.',rendered:'Test B24 in accordance with GS-B.'};
+const alternateTemplates = {...purpose,wording:{...facts,templates:[template,namedTemplate]}};
+
+it.each(['Initial.','Handwritten scope.'])('undoes consecutive Purpose replacements back to %s',initial=>{
+  const {body,view} = show(alternateTemplates);
+  const manual = body.value !== initial;
+  if (manual) fireEvent.change(body,{target:{value:initial}});
+  body.setSelectionRange(1,4,'backward');
+  click('Replace Purpose');
+  click(namedTemplate.name);
+  click('Replace Purpose');
+  expect(body.value).toBe(namedTemplate.rendered);
+  expect(!!screen.queryByRole('button',{name:'Discard edits'})).toBe(manual);
+  view.unmount();
+
+  const reopened = show(alternateTemplates);
+  expect(reopened.body.value).toBe(namedTemplate.rendered);
+  expect(!!screen.queryByRole('button',{name:'Discard edits'})).toBe(manual);
+  click('Undo');
+  expect(reopened.body.value).toBe(initial);
+  expect([reopened.body.selectionStart,reopened.body.selectionEnd,reopened.body.selectionDirection]).toEqual([1,4,'backward']);
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it.each([true,false])('restores an earlier Purpose undo with matching recorded template draft: %s',recorded=>{
+  const {view} = show(alternateTemplates);
+  const sessionKey = purposeSessionKey('p',state.outputs[0],state.revision,alternateTemplates.id);
+  click('Replace Purpose');
+  const first = JSON.parse(runtimeSessionStorage.getItem(sessionKey)!).wordingUndo.after;
+  click(namedTemplate.name);
+  click('Replace Purpose');
+  view.unmount();
+
+  const retained = JSON.parse(runtimeSessionStorage.getItem(sessionKey)!);
+  retained.wordingUndo.before = first;
+  delete retained.wordingUndo.templateReplacement;
+  if (!recorded) delete retained.appliedPreview[template.id];
+  runtimeSessionStorage.setItem(sessionKey,JSON.stringify(retained));
+
+  const reopened = show(alternateTemplates);
+  expect(reopened.body.value).toBe(namedTemplate.rendered);
+  expect(!!screen.queryByRole('button',{name:'Discard edits'})).toBe(!recorded);
+  click('Undo');
+  expect(reopened.body.value).toBe(recorded ? 'Initial.' : template.rendered);
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
