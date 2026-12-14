@@ -85,8 +85,11 @@
   .purpose-selection .purpose-preview {font-size:15px;padding:8px 10px}
   .purpose-selection > .wording-row {font-size:14px}
 }
+@container wording (max-width:560px) {
+  .wording-chapter .purpose-search .cl-search {flex-basis:100%}
+}
 @container wording (max-width:420px) {
-  .purpose-find .purpose-search .cl-search {flex-basis:100%}
+  .purpose-find .purpose-search .cl-action {padding-inline:7px;font-size:13px}
   .purpose-filters .cl-action[aria-pressed] {padding-inline:4px;font-size:13px}
   .purpose-results .wording-option small {max-width:12ch}
 }

@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActionButton, IconButton, SearchField } from '../../components/common/Actions';
 import { UiIcon } from '../../components/common/UiIcon';
 import { beforeNote, planFor, type WordingProps } from './wordingPlan';
 import { choiceCaption, composePurpose, fieldName, filters, promptFor, purposeChoices, type Filter } from './purposeSearch';
+import { usePurposeField } from './purposeSession';
 import { usePurposeHistory } from './usePurposeHistory';
 import { displayText } from './wordingBody';
 import './findPurpose.css';
 
-type Props = WordingProps & {projectId:string; compare:(proposed?:string)=>void};
+type Props = WordingProps & {projectId:string; saveTemplate:ReactNode; compare:(proposed?:string)=>void};
 
 function ProjectPreview({draft,fields,change}:{
   draft:ReturnType<typeof composePurpose>; fields:Record<string,string>; change:(key:string,value:string)=>void;
@@ -42,16 +43,21 @@ function ApplyOptions({disabled,insert,append,replace}:{
 }
 
 export function FindPurpose(props:Props) {
-  const {context,apply,projectId,close,manage,disabled,current,protectedBody,compare} = props;
-  const [query,setQuery] = useState('');
-  const [filter,setFilter] = useState<Filter>('All');
-  const [id,setId] = useState(props.selected || context.selected_id);
-  const [original,setOriginal] = useState(false);
-  const [manual,setManual] = useState<Record<string,Record<string,string>>>({});
+  const {context,apply,projectId,saveTemplate,manage,disabled,current,protectedBody,compare} = props;
+  const [query,setQuery] = usePurposeField('query','');
+  const [filter,setFilter] = usePurposeField<Filter>('filter','All');
+  const [id,setId] = usePurposeField('choice',context.selected_id);
+  const [original,setOriginal] = usePurposeField('original',false);
+  const [manual,setManual] = usePurposeField<Record<string,Record<string,string>>>('manual',{});
+  // Explicitly previewing a template from the library takes priority over the last search.
+  useLayoutEffect(()=>{
+    if (!props.selected) return;
+    setId(props.selected); setFilter('All'); setQuery(''); setOriginal(false);
+  },[props.selected,setId,setFilter,setQuery,setOriginal]);
   const [confirmation,setConfirmation] = useState<{id:string;before:string;after:string}>();
   const file = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const history = usePurposeHistory(projectId,query.trim(),filter!=='Templates');
+  const history = usePurposeHistory(projectId,query.trim(),filter!=='Templates',id);
   const rows = useMemo(()=>purposeChoices(context,history.items,filter,query,id),[context,history.items,filter,query,id]);
   const selected = rows.find(row=>row.item.id===id)?.item ?? rows[0]?.item;
   const source = selected?.source;
@@ -73,11 +79,8 @@ export function FindPurpose(props:Props) {
     return ()=>compare(undefined);
   },[reviewing,proposed,compare]);
   useLayoutEffect(()=>{
-    const root = panel.current!;
-    if (!reviewing && !root.contains(document.activeElement) && document.activeElement?.tagName!=='TEXTAREA') {
-      root.querySelector<HTMLInputElement>('input[type=search]')?.focus({preventScroll:true});
-    }
-    root.scrollIntoView?.({block:'nearest'});
+    if (!reviewing) return;
+    panel.current?.querySelector<HTMLButtonElement>('.purpose-apply > button')?.focus({preventScroll:true});
   },[reviewing]);
   useLayoutEffect(()=>{
     const list = panel.current?.querySelector<HTMLElement>('.purpose-results');
@@ -93,7 +96,7 @@ export function FindPurpose(props:Props) {
     if (typeof ResizeObserver==='undefined') return;
     const root = panel.current!;
     const reveal = () => {
-      if (document.activeElement?.matches('input[type=search]') && !reviewing) return;
+      if (!root.contains(document.activeElement) || document.activeElement?.matches('input[type=search]')) return;
       const apply = root.querySelector<HTMLElement>('.purpose-apply');
       if (apply && apply.getBoundingClientRect().bottom > window.innerHeight-100) {
         apply.scrollIntoView({block:'nearest'});
@@ -116,6 +119,7 @@ export function FindPurpose(props:Props) {
   }
   function activate() {
     if (!selected || !plan || 'blocked' in plan || !proposed) return;
+    setId(selected.id); setOriginal(false); setConfirmation(undefined);
     if (reviewing) apply(proposed,selected.id,message);
     else if (plan.review) review();
     else apply(plan.value,selected.id,message,plan.prefix);
@@ -123,20 +127,21 @@ export function FindPurpose(props:Props) {
   function insert(after:boolean) {
     const {prefix,value} = beforeNote(proposed!,'\n'+current);
     if (!prefix.trim()) return;
+    setId(selected!.id); setOriginal(false); setConfirmation(undefined);
     if (after) apply(current+'\n'+prefix,selected!.id,message);
     else apply(value,selected!.id,message,prefix);
   }
 
   return <div ref={panel} className="wording-panel purpose-find" role="region" aria-label="Find wording"
     onKeyDown={e=>{
-      if (e.key==='Escape') {e.stopPropagation(); if (reviewing) setConfirmation(undefined); else close();}
+      if (e.key==='Escape' && reviewing) {e.stopPropagation(); setConfirmation(undefined);}
     }}>
     {!reviewing && <>
       <div className="wording-row purpose-search">
         <SearchField label="Search wording" placeholder="Project, product, test, specification or wording"
           value={query} maxLength={200} onChange={e=>{setQuery(e.target.value);reset();}}/>
         <ActionButton icon="library" variant="quiet" onClick={manage}>Manage templates</ActionButton>
-        <IconButton label="Close wording search" variant="quiet" icon="close" onClick={close}/>
+        {saveTemplate}
       </div>
       <div className="purpose-filters" role="group" aria-label="Filter wording">
         {filters.map(name=><ActionButton key={name} size="compact" variant="quiet" aria-pressed={name===filter}

@@ -31,7 +31,7 @@ function show(chapter = purpose, preparing = false, report = state) {
 }
 
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(saveWordChapter).mockReset().mockResolvedValue(state); });
-afterEach(() => { cleanup(); window.localStorage.clear(); });
+afterEach(() => { cleanup(); window.localStorage.clear(); window.sessionStorage.clear(); });
 
 it.each([1, 2])('edits chapter %i as one field and restores native paragraphs and line breaks', async number => {
   const chapter = {...purpose, number, blocks:[paragraph('one','Test\nitem.'), paragraph('two','Scope.')]};
@@ -88,6 +88,23 @@ const facts:WordingContext = {origin:'manual',scenario:'qualification',selected_
   values:{product:'B24',specification:'GS-B'},suggestion:template.rendered};
 function button(name:string) { return screen.getByRole('button',{name}); }
 function click(name:string) { fireEvent.click(button(name)); }
+const finderReady=()=>screen.findByRole('region',{name:'Find wording'});
+
+it('shows the complete finder with the editor without moving focus or making a change', async()=>{
+  const {body,dirty}=show({...purpose,wording:facts});
+  expect(screen.queryByRole('button',{name:'Find wording'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Close wording search'})).toBeNull();
+  expect(screen.getByRole('region',{name:'Find wording'})).toBeTruthy();
+  expect(screen.getByRole('searchbox',{name:'Search wording'})).toBeTruthy();
+  expect(button('Qualification').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('Preview for this project')).toBeTruthy();
+  expect(button('Apply')).toHaveProperty('disabled',false);
+  expect(document.activeElement).toBe(document.body);
+  expect(body.value).toBe('Initial.');
+  await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+  expect(dirty).toHaveBeenLastCalledWith(false);
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
 
 it('uses the entire unsaved chapter in two clicks, without changing the draft or saving a report', async () => {
   const {body,dirty} = show({...purpose,wording:facts});
@@ -106,7 +123,7 @@ it('uses the entire unsaved chapter in two clicks, without changing the draft or
   expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,name:template.name,text:reusable.text,scenario:'qualification'});
   expect(saveWordChapter).not.toHaveBeenCalled();
   expect(body.value).toBe(entered);
-  expect(dirty).toHaveBeenLastCalledWith(true);
+  expect(dirty).toHaveBeenLastCalledWith(true,true);
 });
 
 it('excludes a phrase inside a paragraph, restores the selection and replaces it with a variable in preview only', async () => {
@@ -138,6 +155,7 @@ it('excludes a phrase inside a paragraph, restores the selection and replaces it
   await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
   expect(vi.mocked(previewWording).mock.lastCall![1].text).toBe('Check {{product}}{{confirmed_scope}} to {{specification}}.');
   click('Cancel');
+  await finderReady();
   expect(body.value).toBe(entered);
   expect(saveWording).not.toHaveBeenCalled();
 });
@@ -147,17 +165,15 @@ it('previews current values, keeps an explanation, prevents duplicate insertion 
   const note = 'Only lot B-07 is included.';
   fireEvent.change(body,{target:{value:note}});
   body.setSelectionRange(5,13,'backward');
-  click('Find wording');
   expect(screen.getByText('B24')).toBeTruthy();
   click('Apply');
   expect(body.value).toBe(template.rendered+'\n'+note);
-  click('Find wording');
   expect(screen.getByText(/already in the chapter/)).toBeTruthy();
-  click('Close wording search'); click('Undo');
+  click('Undo');
   expect(body.value).toBe(note);
   expect(document.activeElement).toBe(body);
   expect([body.selectionStart,body.selectionEnd,body.selectionDirection]).toEqual([5,13,'backward']);
-  click('Find wording'); click('Apply'); click('Save chapter');
+  click('Apply'); click('Save chapter');
   await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
     {id:'one',text:template.rendered+'\n'+note,paragraphs:[template.rendered,note],pattern_id:template.id},
   ],undefined));
@@ -187,7 +203,7 @@ it('highlights a lot and excludes or restores its whole paragraph including the 
   await screen.findByRole('alert');
   expect(vi.mocked(previewWording).mock.lastCall![1].text).toBe(template.text+'\n'+note);
   expect(body.value).toBe(entered);
-  expect(dirty).toHaveBeenLastCalledWith(true);
+  expect(dirty).toHaveBeenLastCalledWith(true,true);
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
@@ -210,30 +226,32 @@ it('opens the exact similar version for preview without writing the template or 
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
-it('keeps an existing manual note once when inserting wording or switching to another variant',()=>{
+it('keeps an existing manual note once when inserting wording or switching to another variant',async()=>{
   const note='Samples from lot B-07 only.';
   const other={...template,id:'other',name:'Variant',text:'Verify {{product}} to {{specification}}.\n'+note,
     rendered:'Verify B24 to GS-B.\n'+note};
   const {body} = show({...purpose,wording:{...facts,templates:[template,other]}});
+  await finderReady();
   fireEvent.change(body,{target:{value:note}});
-  click('Find wording');click('Variant');
+  click('Variant');
   expect(screen.queryByRole('button',{name:'Review replacement'})).toBeNull();
   click('Apply');
   expect(body.value).toBe(other.rendered);
   expect(document.activeElement).toBe(body);
   click('Undo');
-  click('Find wording');click('Apply');
+  click('Qualification');click('Apply');
   expect(body.value).toBe(template.rendered+'\n'+note);
-  click('Find wording');click('Variant');click('Apply');
+  click('Variant');click('Apply');
   expect(body.value).toBe(other.rendered);
   click('Undo');
   expect(body.value).toBe(template.rendered+'\n'+note);
 });
 
-it.each(['manual','confirmed','delivered'] as const)('requires review to replace %s text and resets confirmation after typing',origin=>{
+it.each(['manual','confirmed','delivered'] as const)('requires review to replace %s text and resets confirmation after typing',async origin=>{
   const {body} = show({...purpose,wording:{...facts,origin}});
+  await finderReady();
   expect(body.value).toBe('Initial.');
-  click('Find wording'); click('Apply');
+  click('Apply');
   expect(body.value).toBe('Initial.');
   fireEvent.change(body,{target:{value:'Author correction.'}});
   expect(screen.queryByRole('button',{name:'Replace text'})).toBeNull();
@@ -254,10 +272,55 @@ it.each(['blank','placeholder','system'] as const)('prefills an eligible %s and 
   ],undefined));
 });
 
-it('keeps a deliberate blank and only inserts on an explicit request',()=>{
+it('restores Undo for an untouched automatic Purpose but never treats a manual revision as generated',async()=>{
+  const chapter={...purpose,wording:{...facts,origin:'placeholder' as const}};
+  const first=show(chapter);
+  await finderReady();
+  expect(first.body.value).toBe(template.rendered);
+  first.view.unmount();
+  const second=show(chapter);
+  await finderReady();
+  expect(second.body.value).toBe(template.rendered);
+  click('Undo');
+  expect(second.body.value).toBe('Initial.');
+  second.view.unmount();
+  const third=show(chapter);
+  await finderReady();
+  expect(third.body.value).toBe('Initial.');
+  expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
+  fireEvent.change(third.body,{target:{value:'Handwritten scope.'}});
+  third.view.unmount();
+  const fourth=show(chapter);
+  await finderReady();
+  expect(fourth.body.value).toBe('Handwritten scope.');
+  expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
+  click('Apply');
+  expect(button('Replace text')).toBeTruthy();
+  expect(fourth.body.value).toBe('Handwritten scope.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('protects a manual edit to prefilled wording after switching away and back',async()=>{
+  const chapter={...purpose,wording:{...facts,origin:'placeholder' as const}};
+  const first=show(chapter);
+  await finderReady();
+  expect(first.body.value).toBe(template.rendered);
+  fireEvent.change(first.body,{target:{value:'Scope specified by the customer.'}});
+  first.view.unmount();
+  const second=show(chapter);
+  await finderReady();
+  expect(second.body.value).toBe('Scope specified by the customer.');
+  expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
+  click('Apply');
+  expect(button('Replace text')).toBeTruthy();
+  expect(second.body.value).toBe('Scope specified by the customer.');
+});
+
+it('keeps a deliberate blank and only inserts on an explicit request',async()=>{
   const {body} = show({...purpose,blocks:[paragraph('one','')],wording:{...facts,origin:'cleared'}});
+  await finderReady();
   expect(body.value).toBe('');
-  click('Find wording'); click('Apply');
+  click('Apply');
   expect(body.value).toBe(template.rendered);
 });
 
@@ -270,7 +333,7 @@ it('inserts a pending draft without choosing a specification, keeps the original
   const {body,view} = show({...purpose,wording:conflict});
   const note = 'Only samples from lot B-07.';
   fireEvent.change(body,{target:{value:note}});
-  click('Find wording'); click('Qualification');
+  click('Qualification');
   expect(screen.getAllByText(basisReason)).toHaveLength(1);
   expect(screen.getByRole('textbox',{name:'Specification'})).toHaveProperty('value','');
   click('Apply');
@@ -280,12 +343,13 @@ it('inserts a pending draft without choosing a specification, keeps the original
   expect(screen.getByText(/Fields to complete/).textContent).toContain('Specification');
   click('Undo');
   expect(body.value).toBe(note);
-  click('Find wording'); click('Apply'); click('Save chapter');
+  click('Apply'); click('Save chapter');
   await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
     {id:'one',text:expected,paragraphs:[placeholder,note],pattern_id:template.id},
   ],undefined));
   view.unmount();
   const reopened = show({...purpose,wording:conflict,blocks:[paragraph('one',placeholder),paragraph('two',note)]});
+  await finderReady();
   expect(reopened.body.value).toBe(expected);
   fireEvent.change(reopened.body,{target:{value:expected.replace(']','')}});
   expect(screen.getByText(/Fields to complete/).textContent).toContain('Specification');
@@ -294,9 +358,9 @@ it('inserts a pending draft without choosing a specification, keeps the original
   expect(screen.getByText(basisReason)).toBeTruthy();
 });
 
-it('previews manual draft values, requires a fresh comparison after a change and preserves unsaved work on undo',()=>{
+it('previews manual draft values, requires a fresh comparison after a change and preserves unsaved work on undo',async()=>{
   const {body,dirty} = show({...purpose,wording:conflict});
-  click('Find wording');
+  await finderReady();
   const field = screen.getByRole('textbox',{name:'Specification'});
   fireEvent.change(field,{target:{value:'GS-14 Rev A'}});
   expect(dirty).toHaveBeenLastCalledWith(false);
@@ -314,15 +378,15 @@ it('previews manual draft values, requires a fresh comparison after a change and
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
-it('links the saved Purpose to basis checks and keeps a deliberately blank chapter blank until application',()=>{
+it('links the saved Purpose to basis checks and keeps a deliberately blank chapter blank until application',async()=>{
   const check = vi.fn();
   const chapter = {...purpose,blocks:[paragraph('one','')],wording:{...conflict,origin:'cleared' as const}};
   render(<WordChapterEditor chapter={chapter} state={state} disabled={false}
     projectId="p" onChanged={vi.fn()} checkBasis={check}/>);
+  await finderReady();
   click('Check test basis');
   expect(check).toHaveBeenCalledOnce();
   const body = screen.getByRole('textbox',{name:'Purpose'});
-  click('Find wording');
   expect(body).toHaveProperty('value','');
   click('Apply');
   expect(body).toHaveProperty('value','Check B24 to [Enter specification].');
@@ -338,9 +402,8 @@ it('finds an unpromoted Word source alongside templates and applies only current
   const shared = {...template,scenario:'temperature',name:'Temperature rise',source_labels:[historical.location]};
   const {body} = show({...purpose,wording:{...facts,origin:'system',suggestion:undefined,
     draft_values:{product:'B24',ambient:'55 °C'},templates:[shared]}});
-  click('Find wording');
   const search = screen.getByRole('searchbox');
-  expect(document.activeElement).toBe(search);
+  expect(document.activeElement).not.toBe(search);
   fireEvent.change(search,{target:{value:'CPI 500 温升'}});
   fireEvent.click(await screen.findByRole('button',{name:/DL-2026-11-001/}));
   expect(button('Temperature rise')).toBeTruthy();
@@ -354,16 +417,70 @@ it('finds an unpromoted Word source alongside templates and applies only current
   expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
   fireEvent.change(body,{target:{value:'Testing B24 at 55 °C.'}});
   expect(document.activeElement).toBe(body);
-  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.getByRole('searchbox')).toHaveProperty('value','CPI 500 温升');
   expect(saveWording).not.toHaveBeenCalled();
   click('Undo');
   expect(body.value).toBe('Initial.');
 });
 
+it('keeps the selected Word source, filter and local values when returning, but requires a fresh replacement decision', async()=>{
+  const chapter={...purpose,wording:{...facts,draft_values:{product:'New'}}};
+  vi.mocked(inspectPurposeHistory).mockResolvedValueOnce(historical);
+  const first=show(chapter);
+  fireEvent.change(screen.getByLabelText('Read Word file'),{target:{files:[new File(['copy'],'Copy.docx')]}});
+  await screen.findByRole('button',{name:/11-001/});
+  click('History');
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'CPI 500 温升'}});
+  fireEvent.change(screen.getByLabelText('Ambient temperature'),{target:{value:'36 °C'}});
+  click('View original');
+  first.view.unmount();
+  const second=show(chapter);
+  expect(screen.getByRole('searchbox')).toHaveProperty('value','CPI 500 温升');
+  expect(button('History').getAttribute('aria-pressed')).toBe('true');
+  expect(await screen.findByText(historical.original,{selector:'div'})).toBeTruthy();
+  click('Back to preview');
+  expect(screen.getByLabelText('Ambient temperature')).toHaveProperty('value','36 °C');
+  click('Apply');
+  expect(button('Replace text')).toBeTruthy();
+  second.view.unmount();
+  const third=show(chapter);
+  await finderReady();
+  expect(screen.queryByRole('button',{name:'Replace text'})).toBeNull();
+  expect(third.body.value).toBe('Initial.');
+  click('Apply'); click('Replace text');
+  expect(third.body.value).toBe('Testing New at 36 °C.');
+  expect(screen.getByRole('searchbox')).toBeTruthy();
+  third.view.unmount();
+  const fourth=show(chapter);
+  await finderReady();
+  expect(fourth.body.value).toBe('Testing New at 36 °C.');
+  click('Undo');
+  expect(fourth.body.value).toBe('Initial.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  expect(inspectPurposeHistory).toHaveBeenCalledOnce();
+});
+
+it('restores an unsaved template draft on return but discards it on explicit Cancel',async()=>{
+  const chapter={...purpose,wording:facts};
+  vi.mocked(previewWording).mockResolvedValue({...template,warnings:[]});
+  const {view}=show(chapter);
+  click('Save as template');
+  fireEvent.change(await screen.findByLabelText('Name'),{target:{value:'My new template'}});
+  click('Advanced options');
+  view.unmount();
+  show(chapter);
+  expect(await screen.findByLabelText('Name')).toHaveProperty('value','My new template');
+  expect(button('Edit wording')).toBeTruthy();
+  click('Cancel');
+  click('Save as template');
+  expect(await screen.findByLabelText('Name')).toHaveProperty('value','Qualification');
+  expect(saveWording).not.toHaveBeenCalled();
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
 it('reads a one-off Word file without registering it, preserving manual text when appended',async()=>{
   vi.mocked(inspectPurposeHistory).mockResolvedValueOnce({...historical,text:'Testing {{product}} to {{specification}}.'});
   const {body} = show({...purpose,wording:{...conflict,draft_values:{product:'B24'}}});
-  click('Find wording');
   fireEvent.change(screen.getByLabelText('Read Word file'),{target:{files:[new File(['copy'],'Copy.docx')]}});
   await screen.findByRole('button',{name:/DL-2026-11-001/});
   click('More apply options'); click('Append after');
@@ -376,7 +493,6 @@ it('reads a one-off Word file without registering it, preserving manual text whe
 it('keeps template search usable when historical reading fails and distinguishes tests from filenames',async()=>{
   vi.mocked(findPurposeHistory).mockRejectedValueOnce(new Error('Could not read history.'));
   show({...purpose,wording:facts});
-  click('Find wording');
   await screen.findByText(/Could not read history/);
   click('Templates');
   fireEvent.change(screen.getByRole('searchbox'),{target:{value:'资格'}});
@@ -391,7 +507,7 @@ it('keeps different conditions apart and exposes identical editions together in 
     original:historical.original+' Airflow 0.5 m/s.'};
   vi.mocked(findPurposeHistory).mockResolvedValueOnce([air,customer,historical]);
   const {body} = show({...purpose,wording:{...facts,origin:'manual',draft_values:{product:'New',ambient:'35 °C'}}});
-  click('Find wording');click('History');
+  click('History');
   fireEvent.click(await screen.findByRole('button',{name:/11-001 · Internal/}));
   expect(screen.getAllByRole('button',{name:/11-001/})).toHaveLength(2);
   click('View original');
@@ -402,14 +518,14 @@ it('keeps different conditions apart and exposes identical editions together in 
   expect(body.value).toBe('Testing New at 35 °C. Airflow [Enter airflow limit].');
 });
 
-it('keeps manually entered text if an earlier mixed search resolves after cancel',async()=>{
+it('keeps manually entered text if an earlier mixed search resolves while switching to save',async()=>{
+  vi.mocked(previewWording).mockResolvedValue({...template,warnings:[]});
   let finish!:(items:typeof historical[])=>void;
   vi.mocked(findPurposeHistory).mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
   const {body}=show({...purpose,wording:facts});
-  click('Find wording');click('Close wording search');
   fireEvent.change(body,{target:{value:'Manually edited.'}});
-  finish([historical]);
-  await Promise.resolve();
+  click('Save as template');
+  await act(async()=>finish([historical]));
   expect(body.value).toBe('Manually edited.');
   expect(screen.queryByRole('searchbox')).toBeNull();
 });
@@ -420,7 +536,7 @@ it('keeps the original selection and manually filled temperature when a duplicat
   let finish!:(data:Awaited<ReturnType<typeof indexPurposeHistory>>)=>void;
   vi.mocked(indexPurposeHistory).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
   const {body}=show({...purpose,wording:{...facts,origin:'manual',draft_values:{product:'New'}}});
-  click('Find wording');click('History');
+  click('History');
   fireEvent.change(await screen.findByLabelText('Ambient temperature'),{target:{value:'33 °C'}});
   click('Apply');
   await waitFor(()=>expect(finish).toBeTruthy());
@@ -434,7 +550,6 @@ it('ignores a temporary file that finishes reading after a more recent search',a
   let finish!:(row:typeof historical)=>void;
   vi.mocked(inspectPurposeHistory).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
   show({...purpose,wording:facts});
-  click('Find wording');
   fireEvent.change(screen.getByLabelText('Read Word file'),{target:{files:[new File(['copy'],'Copy.docx')]}});
   fireEvent.change(screen.getByRole('searchbox'),{target:{value:'qualification'}});
   await act(async()=>finish(historical));

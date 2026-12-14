@@ -1931,3 +1931,177 @@ it('keeps Preview Word available when setting sample column width in a contextua
   expect(preview).toHaveProperty('disabled',false);
   expect(screen.getByRole('button',{name:'Save report'})).toHaveProperty('disabled',false);
 });
+
+vi.mock('../../api/reportWording',async()=>({
+  ...await vi.importActual<typeof import('../../api/reportWording')>('../../api/reportWording'),
+  indexPurposeHistory:async()=>({items:[],skipped:0,next_offset:null,total:0}), findPurposeHistory:async()=>[],
+}));
+
+function purposeOutline() {
+  const chapter:ReportChapter = {
+    id:'goal',title:'1. Purpose',number:1,blocks:[{id:'a',kind:'paragraph',editable:true,text:'Saved words.'}],
+    wording:{origin:'manual',scenario:'qualification',templates:[{id:'q',chapter:1,scenario:'qualification',
+      name:'Qualification',text:'Test {{product}} to {{specification}}.'}],values:{product:'Example'},draft_values:{product:'Example'}},
+  };
+  const rows=[['Item','Manufacturer','ID Number','Last Cal.','Cal. Due'],['Gauge','Maker','DG-Q-0148','','']];
+  vi.mocked(getReportChapters).mockResolvedValue({revision:4,output_id:'W1',chapters:[
+    {id:'head',number:0,title:'0. Header',blocks:[]},chapter,
+    {id:'eq',number:7,title:'7. EQUIPMENTS',blocks:[{id:'equipment-table',kind:'table',editable:true,rows,
+      layout:rows.map(row=>row.map(()=>({span:1}))),editable_cells:rows.map(row=>row.map(()=>true))}]},
+    {id:'extra',number:null,title:'Appendix B',blocks:[{id:'z',kind:'paragraph',editable:true,text:'Appendix wording.'}]},
+  ]});
+  sessionStorage.clear();
+  vi.mocked(saveWordChapter).mockReset();
+}
+
+it.each(['current','preparing'] as const)('keeps inline Purpose through chapter, picker and route changes without saving %s',async status=>{
+  purposeOutline();
+  vi.mocked(authoring.getReportAuthoring).mockResolvedValue({...retained,live:{...live,status}});
+  const page=()=>render(<StrictMode><ReportWorkspace projectId="P1" onBack={vi.fn()}/></StrictMode>);
+  let view=page();
+  const chapter=()=>screen.findByRole('button',{name:'1. Purpose'});
+  fireEvent.click(await chapter());
+  const search=screen.getByRole('searchbox',{name:'Search wording'});
+  fireEvent.change(search,{target:{value:'qual'}});
+  fireEvent.change(screen.getByLabelText('Specification'),{target:{value:'GS-123'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Purpose'}),{target:{value:'Do not lose this.'}});
+  const appendix=screen.getByRole('button',{name:'Appendix B'});
+  expect(appendix.matches(':disabled')).toBe(false);
+  fireEvent.click(appendix);
+  expect(await screen.findByRole('region',{name:'Appendix B content'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:status==='current'?'Save report':'Create report'}).matches(':disabled')).toBe(true);
+  if (status==='current') expect(screen.getByRole('button',{name:'Review for release…'}).matches(':disabled')).toBe(true);
+  fireEvent.change(screen.getByLabelText('Report section'),{target:{value:'head'}});
+  expect(screen.getByLabelText('Report section')).toHaveProperty('value','head');
+  fireEvent.click(await chapter());
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Do not lose this.');
+  view.unmount();
+  view=page();
+  expect(await screen.findByLabelText('Purpose')).toHaveProperty('value','Do not lose this.');
+  expect(screen.getByLabelText('Search wording')).toHaveProperty('value','qual');
+  expect(screen.getByLabelText('Specification')).toHaveProperty('value','GS-123');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));
+  view.unmount();
+  page();
+  expect(await screen.findByLabelText('Purpose')).toHaveProperty('value','Saved words.');
+  expect(screen.getByLabelText('Specification')).toHaveProperty('value','');
+  sessionStorage.clear();
+});
+
+it('separates a parked Purpose from a different Word revision and offers recovery',async()=>{
+  purposeOutline();
+  const view=render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
+  fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:'Earlier text.'}});
+  fireEvent.click(screen.getByRole('button',{name:'0. Header'}));
+  view.unmount();
+  vi.mocked(authoring.getReportAuthoring).mockResolvedValue({...retained,revision:8});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  expect(await screen.findByRole('button',{name:'Export earlier edits'})).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Saved words.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+  sessionStorage.clear();
+});
+
+it('keeps the active wording after a failed save and clears it only on successful retry',async()=>{
+  purposeOutline();
+  const page=()=>render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const view=page();
+  fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
+  fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:'Corrected scope.'}});
+  vi.mocked(saveWordChapter).mockRejectedValueOnce(new Error('Word is occupied.')).mockResolvedValueOnce(retained);
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}));
+  await screen.findByText('Word is occupied.');
+  fireEvent.click(screen.getByRole('button',{name:'0. Header'}));
+  fireEvent.click(screen.getByRole('button',{name:'1. Purpose'}));
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Corrected scope.');
+  expect(saveWordChapter).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}));
+  await waitFor(()=>expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Saved words.'));
+  expect(saveWordChapter).toHaveBeenCalledTimes(2);
+  view.unmount();
+  page();
+  expect(await screen.findByLabelText('Purpose')).toHaveProperty('value','Saved words.');
+  await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+  sessionStorage.clear();
+});
+
+it('protects the active Purpose when no local snapshot could be retained',async()=>{
+  purposeOutline();
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
+  const save=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('Full');});
+  try {
+    fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:'Unsaved text.'}});
+    expect(await screen.findByText(/cannot retain edits/)).toBeTruthy();
+    expect(screen.getByRole('button',{name:'0. Header'})).toHaveProperty('disabled',true);
+    expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Unsaved text.');
+    expect(saveWordChapter).not.toHaveBeenCalled();
+  } finally {save.mockRestore();}
+  await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+});
+
+it('allows inspecting retained equipment with a parked Purpose without unlocking Word replacement',async()=>{
+  purposeOutline();
+  const workspace=()=>render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const view=workspace();
+  fireEvent.click(await screen.findByRole('button',{name:'7. Equipment'}));
+  fireEvent.click(await screen.findByRole('button',{name:/Add equipment/i}));
+  fireEvent.change(document.activeElement!,{target:{value:'DG-Q-0286'}});
+  const canImport=()=>!screen.getByRole('button',{name:'Import Word template…'}).matches(':disabled');
+  expect(canImport()).toBe(true);
+  view.unmount();
+  runtimeLocalStorage.setItem('report-section:P1:base','goal');
+  workspace();
+  fireEvent.change(await screen.findByLabelText('Purpose'),{target:{value:'Check both drafts.'}});
+  fireEvent.click(screen.getByRole('button',{name:'7. Equipment'}));
+  expect(await screen.findByDisplayValue('DG-Q-0286')).toBeTruthy();
+  expect(canImport()).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Return to unsaved Purpose'}));
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Check both drafts.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+  sessionStorage.clear();
+});
+
+it('resumes each tab’s own prepared Purpose even when another tab edits the same output',async()=>{
+  purposeOutline();
+  vi.mocked(authoring.getReportAuthoring).mockResolvedValue({...retained,live:{...live,status:'preparing'}});
+  const mount=async(text?:string)=>{
+    const view=render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
+    await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+    if (text) fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:text}});
+    return view;
+  };
+  const snapshot=()=>Object.entries(sessionStorage);
+  function useTab(saved:string[][]){
+    sessionStorage.clear();
+    for (const [key,value] of saved) sessionStorage.setItem(key,value);
+  }
+  const a=await mount('Project note in A');
+  fireEvent.click(screen.getByRole('button',{name:'0. Header'}));
+  a.unmount();
+  const first=snapshot();
+  useTab([]);
+  const b=await mount('Other wording from B');
+  b.unmount();
+  const second=snapshot();
+  useTab(first);
+  const back=await mount();
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Project note in A');
+  fireEvent.click(screen.getByRole('button',{name:'Discard edits'}));
+  fireEvent.click(screen.getByRole('button',{name:'0. Header'}));
+  fireEvent.click(screen.getByRole('button',{name:'1. Purpose'}));
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Saved words.');
+  back.unmount();
+  useTab(second);
+  await mount();
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Other wording from B');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
+  sessionStorage.clear();
+});
