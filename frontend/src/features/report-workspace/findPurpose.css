@@ -105,3 +105,22 @@
 @container wording (max-width:420px) {
   .purpose-apply {scroll-margin-bottom:142px}
 }
+
+.wording-chapter .purpose-editor-actions {
+  justify-content:space-between;
+  gap:var(--cl-gap);
+  min-width:0;
+}
+.purpose-editor-actions > div {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px var(--cl-gap)}
+.purpose-results mark {color:inherit;background:var(--cl-warning-bg);border-radius:2px}
+.purpose-results .wording-option .purpose-result-detail {font-size:var(--cl-data);font-weight:var(--cl-emphasis)}
+.purpose-preview-notes {
+  display:flex;flex-wrap:wrap;gap:2px 16px;margin:0;padding:0;list-style:none;
+  color:var(--cl-muted);font-size:var(--cl-data);
+}
+.report-word-chapter .purpose-preview input[type=text][data-complete=true] {
+  background:var(--cl-paper);color:var(--cl-ink);border:1px solid var(--cl-control-border);
+}
+.purpose-original {border-top:1px solid var(--cl-line);padding-top:var(--cl-gap);min-width:0}
+.purpose-original summary {width:fit-content;padding:2px 0}
+.purpose-original > small {display:block;overflow-wrap:anywhere}
