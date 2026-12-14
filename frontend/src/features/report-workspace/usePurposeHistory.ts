@@ -58,6 +58,11 @@ export function usePurposeHistory(projectId:string, query:string, showIndex:bool
     return ()=>{window.clearTimeout(timer);controller.abort();};
   },[projectId,query,showIndex,retry,next]);
 
+  function cancelFile() {
+    fileRequest.current?.abort();
+    setBusy(false);setFileError('');
+  }
+
   async function inspect(file:File) {
     fileRequest.current?.abort();
     const controller = new AbortController();
@@ -75,7 +80,7 @@ export function usePurposeHistory(projectId:string, query:string, showIndex:bool
     }
   }
   return {
-    items:merged(picked ? [picked] : [],scanned,page?.items ?? []), inspect,busy,loading:loading || indexing,
+    items:merged(picked ? [picked] : [],scanned,page?.items ?? []), inspect,cancelFile,busy,loading:loading || indexing,
     error:[...new Set([scanError,indexError].filter(Boolean))].join(' '),fileError,retry:()=>setRetry(n=>n+1),
     skipped:page?.skipped,more:page?.next_offset!=null && !indexing ? ()=>setNext(page.next_offset!) : undefined,
   };

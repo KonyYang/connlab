@@ -79,3 +79,20 @@ def test_readable_prompts_round_trip_only_as_recognized_template_variables():
     assert not proposal['warnings']
     unknown = preview_template(1, proposal['text']+' [Enter project detail]', 'qualification', {}, [])
     assert unknown['warnings']
+
+@pytest.mark.parametrize(('scenario', 'name', 'old', 'current'), [
+    ('temperature', 'ambient', '34 °C', '42 °C'),
+    ('preconditioned', 'preconditioning', 'salt spray', 'dry heat'),
+])
+def test_conditions_after_product_survive_direct_reuse(scenario, name, old, current):
+    from backend.application.report_authoring.wording import seed_templates
+
+    source = next(row['text'] for row in seed_templates(1) if row['scenario'] == scenario)
+    sentence = (source.replace('{{product}}', 'Green Housing')
+                .replace('{{test_item}}', 'Temperature rise test')
+                .replace('{{' + name + '}}', old))
+    facts = context('Temperature rise test', 'Customer Specific Testing')
+    pending = render(sentence, facts)
+    assert '{{' + name + '}}' in pending and old not in pending
+    updated = render(sentence, context('Temperature rise test', 'Customer Specific Testing', **{name: current}))
+    assert current in updated and 'Green Housing' not in updated

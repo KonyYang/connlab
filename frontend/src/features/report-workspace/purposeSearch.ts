@@ -44,7 +44,7 @@ function summary(item:Choice,query:string) {
   return tag+(source ? source+' · ' : '')+(start ? '…' : '')+detail.slice(start);
 }
 
-export function purposeChoices(context:WordingContext, history:PurposeHistory[], filter:Filter, query:string) {
+export function purposeChoices(context:WordingContext, history:PurposeHistory[], filter:Filter, query:string, selectedId?:string) {
   const terms = searchable(query).split(' ').filter(Boolean);
   const items:Choice[] = filter==='History' ? [] : [...context.templates];
   if (filter!=='Templates') {
@@ -82,7 +82,7 @@ export function purposeChoices(context:WordingContext, history:PurposeHistory[],
       ? [source.project,source.revision,source.original.trim()].join('\t') : row.item.id;
     const previous = grouped.get(key);
     if (source && previous?.item.source) {
-      if (source.edition==='Internal') {
+      if (source.id===selectedId || (previous.item.id!==selectedId && source.edition==='Internal')) {
         row.item.copies = [previous.item.source,...previous.item.copies ?? []];
         grouped.set(key,row);
       } else (previous.item.copies ??= []).push(source);

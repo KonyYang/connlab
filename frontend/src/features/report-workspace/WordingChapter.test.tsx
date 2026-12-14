@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../../api/runtime.testHelpers';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { previewConclusion, saveWordChapter, type ReportChapter } from '../../api/reportChapters';
-import { findPurposeHistory, inspectPurposeHistory, listWording, previewWording, saveWording, type WordingContext } from '../../api/reportWording';
+import { indexPurposeHistory, findPurposeHistory, inspectPurposeHistory, listWording, previewWording, saveWording, type WordingContext } from '../../api/reportWording';
 import { WordChapterEditor } from './WordChapterEditor';
 
 vi.mock('../../api/reportWording', async ()=>({
@@ -412,6 +412,35 @@ it('keeps manually entered text if an earlier mixed search resolves after cancel
   await Promise.resolve();
   expect(body.value).toBe('Manually edited.');
   expect(screen.queryByRole('searchbox')).toBeNull();
+});
+
+it('keeps the original selection and manually filled temperature when a duplicate internal copy arrives',async()=>{
+  const customer = {...historical,id:'second',edition:'Customer',location:'CPI 500-CR.docx'};
+  vi.mocked(findPurposeHistory).mockResolvedValueOnce([customer]);
+  let finish!:(data:Awaited<ReturnType<typeof indexPurposeHistory>>)=>void;
+  vi.mocked(indexPurposeHistory).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const {body}=show({...purpose,wording:{...facts,origin:'manual',draft_values:{product:'New'}}});
+  click('Find wording');click('History');
+  fireEvent.change(await screen.findByLabelText('Ambient temperature'),{target:{value:'33 °C'}});
+  click('Apply');
+  await waitFor(()=>expect(finish).toBeTruthy());
+  await act(async()=>finish({items:[historical],total:1,skipped:0,next_offset:null}));
+  click('Replace text');
+  expect(body.value).toBe('Testing New at 33 °C.');
+  expect(screen.getByText(/Applied from DL-2026-11-001-CR/)).toBeTruthy();
+});
+
+it('ignores a temporary file that finishes reading after a more recent search',async()=>{
+  let finish!:(row:typeof historical)=>void;
+  vi.mocked(inspectPurposeHistory).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  show({...purpose,wording:facts});
+  click('Find wording');
+  fireEvent.change(screen.getByLabelText('Read Word file'),{target:{files:[new File(['copy'],'Copy.docx')]}});
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'qualification'}});
+  await act(async()=>finish(historical));
+  expect(screen.getByRole('searchbox')).toHaveProperty('value','qualification');
+  expect(button('Qualification').getAttribute('aria-pressed')).toBe('true');
+  expect(button('Apply')).toHaveProperty('disabled',false);
 });
 
 const target = {group_id:'group-a',row_id:'rise',step_token:'3'};

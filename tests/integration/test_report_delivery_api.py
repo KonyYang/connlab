@@ -23,6 +23,7 @@ def retain_original_note(monkeypatch, note):
     'DRAFT — Conclusions will be completed after testing and review.',
     'Project leader: [To be assigned]', 'Requestor: [To be confirmed]', 'Verify {{specification}}.',
     'Verify [Enter specification] and [Enter project detail].',
+    'Verify Enter specification].', 'Verify [Enter ambient temperature.',
 ])
 def test_initialized_placeholders_block_delivery_and_cannot_be_waived_by_whole_report_review(lab, monkeypatch, note):
     retain_original_note(monkeypatch, note)
@@ -58,7 +59,7 @@ def test_historical_initial_draft_revision_note_is_not_an_unfilled_placeholder(l
     assert state['outputs'][-1]['content_review']
 
 
-@pytest.mark.parametrize('marker', ['{{specification}}', '[Enter specification]'])
+@pytest.mark.parametrize('marker', ['{{specification}}', '[Enter specification]', 'Enter specification]'])
 def test_customer_only_variable_blocks_release_of_checked_pair(lab, monkeypatch, marker):
     state, old, _ = ready_pair(lab, monkeypatch, customer_note=f'Confirm {marker}.')
     before = old.read_bytes()

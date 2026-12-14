@@ -269,7 +269,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     const edit = edits[block.id];
     const values = block.kind === 'paragraph' ? edit?.paragraphs ?? [edit?.text ?? block.text] : (edit?.rows ?? block.rows).flat();
     return [...values, ...(edit?.table_after?.flat() ?? [])].flatMap(value => chapter.number===1
-      ? Array.from(readablePurpose(value).matchAll(/\[Enter ([\w ]+)|\{\{|\}\}/gi),m=>
+      ? Array.from(readablePurpose(value).matchAll(/(?:\[\s*Enter\s+|\bEnter\s+(?=[\w -]+\]))([\w -]+)|\{\{|\}\}/gi),m=>
         m[1] ? m[1][0].toUpperCase()+m[1].slice(1).trimEnd() : 'Unfinished field')
       : value.match(/\{\{[^{}]*\}\}|\{\{|\}\}/g) ?? []);
   }))];

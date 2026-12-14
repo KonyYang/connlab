@@ -46,21 +46,13 @@ export function FindPurpose(props:Props) {
   const [query,setQuery] = useState('');
   const [filter,setFilter] = useState<Filter>('All');
   const [id,setId] = useState(props.selected || context.selected_id);
-  const [oneOff,setOneOff] = useState<string>();
   const [original,setOriginal] = useState(false);
   const [manual,setManual] = useState<Record<string,Record<string,string>>>({});
   const [confirmation,setConfirmation] = useState<{id:string;before:string;after:string}>();
   const file = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const history = usePurposeHistory(projectId,query.trim(),filter!=='Templates');
-  const rows = useMemo(()=>{
-    const results = purposeChoices(context,history.items,filter,query);
-    const direct = history.items.find(entry=>entry.id===oneOff);
-    if (direct && id===oneOff && !results.some(row=>row.item.id===oneOff)) {
-      results.unshift(...purposeChoices(context,[direct],'History',''));
-    }
-    return results;
-  },[context,history.items,filter,query,oneOff,id]);
+  const rows = useMemo(()=>purposeChoices(context,history.items,filter,query,id),[context,history.items,filter,query,id]);
   const selected = rows.find(row=>row.item.id===id)?.item ?? rows[0]?.item;
   const source = selected?.source;
   const fields = selected && manual[selected.id] || {};
@@ -114,10 +106,12 @@ export function FindPurpose(props:Props) {
   },[selected?.id,reviewing,isOriginal,id]);
 
   function reset(next?:string) {
+    history.cancelFile();
     setId(next); setOriginal(false); setConfirmation(undefined);
   }
   function review() {
     setOriginal(false);
+    setId(selected!.id);
     setConfirmation({id:selected!.id,before:current,after:proposed!});
   }
   function activate() {
@@ -152,7 +146,7 @@ export function FindPurpose(props:Props) {
           e.currentTarget.value='';
           if (!doc) return;
           const result = await history.inspect(doc);
-          if (result) {setFilter('All');setQuery('');setOneOff(result.id);reset(result.id);}
+          if (result) {setFilter('All');setQuery('');reset(result.id);}
         }}/>
         <ActionButton variant="quiet" size="compact" icon="folder" busy={history.busy} onClick={()=>file.current?.click()}>
           {history.busy ? 'Reading Word…' : 'From Word file…'}</ActionButton>
@@ -177,11 +171,11 @@ export function FindPurpose(props:Props) {
         {!!history.skipped && <small>{history.skipped} unreadable or unsupported reports skipped.</small>}
         {history.more && <ActionButton variant="quiet" size="compact" onClick={history.more}>Search more reports</ActionButton>}
       </div>}
-      {selected && draft && plan && <div className="purpose-selection">
+      {selected && draft && plan && <div className="purpose-selection" onFocus={()=>setId(selected.id)}>
         <div className="wording-row">
           <strong>{reviewing ? 'Replace your edited text?' : isOriginal ? 'Original wording' : 'Preview for this project'}</strong>
           {reviewing ? <small>{label}</small> : source && <ActionButton size="compact" variant="quiet"
-            icon={isOriginal ? 'arrow-left' : 'file'} onClick={()=>setOriginal(!original)}>
+            icon={isOriginal ? 'arrow-left' : 'file'} onClick={()=>{setId(selected.id);setOriginal(!original);}}>
             {isOriginal ? 'Back to preview' : 'View original'}</ActionButton>}
         </div>
         {source && isOriginal ? <>
@@ -189,6 +183,7 @@ export function FindPurpose(props:Props) {
           <small>{source.location}</small>
           {selected.copies?.map(copy=><small key={copy.id}>Same wording · {copy.location}</small>)}
         </> : <ProjectPreview draft={draft} fields={fields} change={(key,value)=>{
+          setId(selected.id);
           setManual({...manual,[selected.id]:{...fields,[key]:value}});setConfirmation(undefined);
         }}/>}
         {explanation && <small className="purpose-caution">{explanation}</small>}

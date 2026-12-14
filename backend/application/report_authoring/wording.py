@@ -238,7 +238,7 @@ def _historical(chapter, text, scenario):
         return text, ['Customer-specific testing is not a product specification. Check the basis.']
     if chapter == 1:
         before = text
-        text = re.sub(r'(?i)(conducted on )(.+?)(?= to (?:assess|evaluate)| in accordance)',
+        text = re.sub(r'(?i)(conducted on )(.+?)(?= to (?:assess|evaluate)| at (?:an )?ambient temperature| after | in accordance)',
                       r'\1{{product}}', text)
         if before == text:
             return text, ['Check the product and purpose in this historical sentence.']
@@ -250,7 +250,7 @@ def _historical(chapter, text, scenario):
         if scenario in {'temperature','preconditioned'}:
             text = re.sub(r'(?i)[\d.]+\s*°C', '{{ambient}}', text)
             text = re.sub(r'(?i)\d+(?:\.\d+)?\s*m/s', '{{airflow_limit}}', text)
-            text = re.sub(r'(?i)after [^.]+(?=\. Testing)', 'after {{preconditioning}}', text)
+            text = re.sub(r'(?i)after .+?(?= in accordance|\. Testing)', 'after {{preconditioning}}', text)
         return text, []
     if scenario in {'measured','measured_airflow','post_treatment'}:
         if not re.search(r'\d\s*°C',text,re.I):
