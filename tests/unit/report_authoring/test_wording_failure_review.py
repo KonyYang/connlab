@@ -30,8 +30,9 @@ def test_exception_citations_require_the_same_step_outcomes(details):
         review(text, [row('1','pass'),row('3','fail')])
 
 
-def test_scoped_word_sentence_follows_the_adopted_steps():
-    left, right = row('2', 'pass'), row('4', 'pass')
+@pytest.mark.parametrize('steps', [('2', '4'), ('10(a)', '10(b)')])
+def test_scoped_word_sentence_follows_the_adopted_steps(steps):
+    left, right = [row(step, 'pass') for step in steps]
     rows = [left, right]
     text = draft(rows, scope=[left])['suggestion']
     state = SimpleNamespace(results=[])

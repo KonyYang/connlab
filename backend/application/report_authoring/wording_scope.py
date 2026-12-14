@@ -17,7 +17,8 @@ _DENIES_FAILURE = re.compile(
     r'no failed (?:test )?(?:steps?|items?|tests?|samples?)|(?:not a single|zero) (?:test )?failures?|'
     r'not fail(?:ed|ing)?|'
     r'without (?:any )?failures?)\b|无(?:任何)?(?:失败|不合格)|未(?:发现|出现)(?:失败|不合格)', re.I)
-_SCOPED_ITEMS = re.compile(r'\btested items\s*\((Group [^()]+ / Step [^()]+)\)', re.I)
+# Step suffixes such as 10(a) are part of the citation, not its closing delimiter.
+_SCOPED_ITEMS = re.compile(r'\btested items\s*\((Group (?:[^()]|\([^()]*\))+)\)', re.I)
 _DISCLOSES_FAILURE = re.compile(
     r'\b(?:fail(?:ed|s|ures?)?|not (?:meet|met|pass|passed|comply|compliant|conform|satisfied|acceptable)|'
     r'non[- ]?(?:compli\w*|conform\w*)|out(?:side| of) (?:the )?(?:limits?|specification|tolerance)|'
@@ -46,8 +47,8 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
     # A preview does not adopt the new scope. Check the explicit Word citation
     # again if the user changed the selection before confirming the old draft.
     check_cited_outcomes(text, rows, outcomes)
-    for citation in _SCOPED_ITEMS.findall(text):
-        if citation.casefold() != _passed_locations(rows, outcomes).casefold():
+    for citation in _SCOPED_ITEMS.findall(' '.join(text.split())):
+        if ' / step ' in citation.casefold() and citation.casefold() != ' '.join(_passed_locations(rows, outcomes).split()).casefold():
             raise ValueError('The cited steps differ from the selected scope. Review the conclusion and its evidence.')
     all_claim = re.search(r'\ball (?:the )?(?:test(?:ed)? )?(?:items|tests|steps|samples|requirements)\b', text, re.I)
     qualified = POSITIVE_CLAIM.search(text)

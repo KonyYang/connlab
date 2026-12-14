@@ -12,10 +12,10 @@ from tests.integration.test_qualification_wording import (
 from tests.integration.test_report_consistency import identity
 
 
-def disputed_project(lab):
+def disputed_project(lab, specification='手动阀'):
     empty(lab)
     with lab['factory']() as session:
-        facts = {**lab['basic'].values, 'applicable_specifications': '手动阀',
+        facts = {**lab['basic'].values, 'applicable_specifications': specification,
                  'product_description': 'Coolpower HD3.5mm male connector For Group1-7&9',
                  'test_item': 'Coolpower HD3.5MM CTC qualification test'}
         session.execute(update(ProjectBasicInformationRecordModel).values(values_json=json.dumps(facts)))
@@ -85,18 +85,18 @@ def test_conflicting_source_matrix_still_allows_drafting_but_not_an_equivalence_
 
     with lab['factory']() as session:
         session.execute(update(SourceMatrixImportRecordModel).values(
-            source_spec_number='GS-12-1111', source_spec_revision='D'))
+            source_spec_number='GS-12-1941', source_spec_revision='D'))
         session.commit()
-    state = disputed_project(lab)
+    state = disputed_project(lab, specification='GS-12-1941_RevB')
     client = lab['client']
     context = chapters(client, state)[1]['wording']
-    assert 'GS-12-1111 Rev. D' in context['reason']
+    assert 'GS-12-1941 Rev. D' in context['reason'] and not context.get('suggestion')
     option = next(t for t in context['templates'] if t['id'] == 'seed-p01')
     state = ok(replace_body(client, state, 1, option['draft'].replace('{{specification}}', 'GS-12-1941')))
     state = ok(action(client, state, 'create'))
     check = ok(client.post(BASE + '/delivery/preview', json=identity(state)))['consistency']
     item = next(i for i in check['items'] if i['id'] == 'specification-basis')
-    assert item['blocking'] and 'GS-12-1111 Rev. D' in item['proposed']
+    assert item['blocking'] and 'GS-12-1941 Rev. D' in item['proposed']
     denied = client.post(BASE + '/delivery/consistency-review', json={
         **identity(state), 'consistency_sha256': check['sha256'],
         'decisions': [dict(id=item['id'], reason='Equivalent wording')]})

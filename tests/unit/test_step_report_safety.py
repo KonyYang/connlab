@@ -105,6 +105,11 @@ def test_legacy_cached_summary_must_match_the_report_readings(version):
 
 def test_test_basis_review_never_chooses_an_attachment_as_authority():
     assert not specification_review("GS-12-1234 Rev. 2", "GS-12-1234", "2", [])
+    assert "Matrix source" in specification_review("GS-12-2113_Rev3", "GS-12-2113", "5", [])
+    assert not specification_review("GS-12-2113_Rev3", "GS-12-2113", "Rev 3", [])
+    assert not specification_review("GS-12-2113 Rev.1.6", "GS-12-2113", "1.6", [])
+    assert "Matrix source" in specification_review("GS-12-2113 Rev.1.6", "GS-12-2113", "Rev.1.7", [])
+    assert not specification_review("GS-12-2113 (Revision A.1)", "GS-12-2113", "A.1", [])
     assert "Matrix source" in specification_review("GS-12-1234 Rev. 1", "GS-12-1234", "Rev. 2", [])
     assert "Matrix source" in specification_review("ABC-12", "ABC-1", "", [])
     assert "GS-12-1234" in specification_review("Other basis", "", "", ["GS-12-1234 Rev. 2.pdf"])
