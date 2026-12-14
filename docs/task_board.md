@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,77 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T23:29:07.674974Z",
+        "updated_at": "2026-12-14T23:34:52.340512Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "Remove unsaved report draft TXT export from chapter editing and conflict recovery",
+          "summary": "Keep Purpose Undo through consecutive template replacements without a duplicate discard action",
           "requires_user": false
         },
-        "report": {
-          "subject": "f1081731a40a56e55ac6e836fd4f1d7049e53471",
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Purpose-Delivery-14/frontend-tests.log, Purpose-Delivery-14/before.log, Purpose-Delivery-14/discard-confirmation.log",
-              "summary": "188 targeted frontend tests passed with the removal in place. Old behavior reproduced in the regression run; final focused discard confirmation test passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Purpose-Delivery-14/build.log",
-              "summary": "Vite production build ProjectReportWorkspacePage-CbDM10Rn.js."
-            },
-            {
-              "status": "passed",
-              "evidence": "Purpose-Delivery-14/report-export-trace.json",
-              "summary": "Independent isolated Edge QA on the final build confirmed Purpose and Conclusions draft editing omit TXT export. Undo and Discard restore saved text. Zero Word writes or page errors."
-            }
-          ],
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/pendingChapter.ts"
-          ],
-          "summary": "Remove report draft TXT export from unsaved chapter editing and earlier-version conflicts. Preserve draft undo, save, and confirmed discard.",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "f1081731a40a56e55ac6e836fd4f1d7049e53471",
-            "primary_before": "a39d372a694eb7127008f57bfb96b74714f390ea",
-            "integrated_head": "6439edf5d799619a86d0753cc4b2372e1dc9a36a",
-            "recovered": false
-          },
-          "roles": {
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent focused review passed on the final changes."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Four scoped report workspace files committed. Regression checks and build verified."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence."
-            },
-            "planner": {
-              "status": "passed",
-              "summary": "Scoped the requested full report draft TXT removal and retained existing editing and confirmation flows."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent Edge QA passed against the final build in an isolated project."
-            }
-          },
-          "schema": "connlab.sol-task-report",
-          "version": 1
-        }
+        "report": null
       }
     }
   }
