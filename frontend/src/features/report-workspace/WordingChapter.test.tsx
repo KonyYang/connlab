@@ -203,12 +203,13 @@ it('shows only Undo for a sole Purpose replacement, including a restored draft',
   expect(body.value).toBe(template.rendered);
   expect(button('Undo')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Discard edits'})).toBeNull();
-  expect(button('Export unsaved edits as text')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Export unsaved edits as text'})).toBeNull();
   view.unmount();
 
   const reopened = show(chapter);
   expect(reopened.body.value).toBe(template.rendered);
   expect(screen.queryByRole('button',{name:'Discard edits'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Export unsaved edits as text'})).toBeNull();
   click('Undo');
   expect(reopened.body.value).toBe('Initial.');
   expect(reopened.dirty).toHaveBeenLastCalledWith(false);
