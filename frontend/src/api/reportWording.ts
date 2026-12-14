@@ -53,7 +53,7 @@ export type WordingInput = {
   chapter:number; name:string; text:string; scenario:string; version_of?:string; preferred?:boolean;
 };
 export type WordingTemplate = WordingInput & {
-  id:string; version?:number; source_labels?:string[]; uses?:number; last_used?:string; rendered?:string; draft?:string; reason?:string;
+  id:string; series?:string; version?:number; source_labels?:string[]; uses?:number; last_used?:string; rendered?:string; draft?:string; reason?:string;
 };
 export type WordingContext = {
   draft_values?:Record<string,string>; draft_stale?:boolean; details?:ConclusionDetails; basis_review?:boolean;

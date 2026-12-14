@@ -2,7 +2,7 @@
 .wm .cl-bar { flex-wrap:wrap; gap:8px; }
 .wm .cl-bar strong { margin-right:auto; }
 .wm .cl-bar button { white-space:normal; }
-.wm .wm-filters { display:grid; grid-template-columns:2fr 1fr 1.5fr 1fr; gap:8px; }
+.wm .wm-filters { display:grid; grid-template-columns:2fr 1.5fr 1fr; gap:8px; }
 .wm .cl-search, .wm .wm-filters > * { min-width:0; }
 .wm .wm-filters label.cl-search { display:flex; align-items:center; gap:8px; min-height:var(--cl-control); margin:0; }
 .wm .wm-filters .cl-search input { flex:1 1 auto; width:0; min-width:0; border:0; padding:0; }

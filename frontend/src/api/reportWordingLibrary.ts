@@ -15,13 +15,13 @@ export type LibraryItem = WordingTemplate & {
   sources:{label:string; source:string; location?:string; original?:ChapterSource}[];
 };
 type FileResult = ReportSource | {location:string; error:string} | {location:string; skipped:true};
-type Action = 'archive'|'restore'|'prefer'|'unprefer'|'enable';
+type Action = 'archive'|'restore'|'undo_archive'|'prefer'|'unprefer'|'enable';
 
 const path = (projectId:string) => '/api/projects/' + encodeURIComponent(projectId) + '/report-workspace/authoring/wording';
 const post = (body:unknown) => ({ method:'POST', body:JSON.stringify(body) });
 export const getLibrary = (projectId:string, chapter:number) =>
   requestJson<LibraryItem[]>(path(projectId) + '/manage?chapter=' + chapter);
-export const updateTemplate = (projectId:string, item:LibraryItem, action:Action) =>
+export const updateTemplate = (projectId:string, item:Pick<WordingTemplate,'id'|'chapter'>, action:Action) =>
   requestJson<WordingTemplate>(path(projectId) + '/' + encodeURIComponent(item.id) + '/status', post({ chapter:item.chapter, action }));
 export const reviewSource = (projectId:string, chapter:number, digests:string[],
   candidate:Pick<WordingInput,'name'|'text'|'scenario'> | null) =>

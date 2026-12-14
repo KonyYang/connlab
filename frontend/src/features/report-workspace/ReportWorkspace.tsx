@@ -460,7 +460,9 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
       }} />
     {workingCopy && authoringState && <div className="report-live-editor" onChangeCapture={event => {
       const field=event.target as HTMLElement;
-      if (field.matches('input:not([type="search"]),textarea') && !field.closest('.report-word-chapter,.report-equipment-editor,.report-editor-picker,.report-workspace-dialog,.customer-content-dialog') && !field.matches('[aria-label="LLCR result workbook"]')) setToolEdited(true);
+      if (field.matches('input:not([type="search"]),textarea')
+        && !field.closest('.report-word-chapter,.report-equipment-editor,.report-editor-picker,.report-workspace-dialog,.customer-content-dialog')
+        && !field.matches('[aria-label="LLCR result workbook"],[data-wording-scan]')) setToolEdited(true);
     }}>
       <ReportContentEditor saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
         handledLink={handledLink} setHandledLink={setHandledLink}
@@ -474,6 +476,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
           setToolEdited(false);
           return true;
         }}
+        clearToolEdits={()=>setToolEdited(false)}
         revisionEditing={revisionEditing} onRevisionEditingChange={setRevisionEditing}
         onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={!!busyAction || session.loading || !!collision} disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}

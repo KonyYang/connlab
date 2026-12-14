@@ -1,43 +1,44 @@
-.report-word-chapter .save-purpose label.save-purpose-name {
+.purpose-template-editor {
+  border: 0;
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
   display: grid;
-  grid-template-columns: max-content minmax(0, 330px);
-  align-items: center;
-  flex: 1;
   gap: var(--cl-inset);
-  font-size: var(--cl-body);
 }
-.report-word-chapter .save-purpose label.save-purpose-name input {
+.purpose-template-editor label { display: grid; gap: var(--cl-gap); font-weight: var(--cl-emphasis); }
+.purpose-template-editor label input { width: 100%; }
+.purpose-template-editor strong { display: block; margin-block-end: var(--cl-gap); }
+.report-workspace-dialog:has(.purpose-template-editor) { width: min(100%, 680px); }
+.purpose-template-editor .purpose-template-text textarea.wording-text {
+  position: relative;
+  background: transparent;
   width: 100%;
-  min-height: var(--cl-control);
-  font-size: var(--cl-body);
-  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.6;
+  min-block-size: 7rem;
+  max-block-size: 44vh;
+  overflow: auto;
+  resize: none;
+  padding: 10px 12px;
+  color: transparent;
+  caret-color: var(--cl-ink);
 }
-.save-purpose .wording-row > b:only-child { margin-inline-start: 0; }
-.save-purpose .save-purpose-feedback {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--cl-gap);
+.purpose-template-text textarea::selection { color: transparent; background: #2b56ca3d; }
+.purpose-template-text .purpose-marks { color: var(--cl-ink); }
+.purpose-template-text .purpose-marks mark {
+  color: #056850;
+  background: #e5f5f0;
+  outline: 1px solid #b3d7c9;
 }
-.save-purpose-options {
-  display: grid;
-  gap: var(--cl-gap);
-  padding-block-start: var(--cl-inset);
-  border-block-start: 1px solid var(--cl-line);
-}
-.save-purpose .save-purpose-options .wording-row { justify-content: start; }
-.save-purpose .save-purpose-options .wording-row > :last-child { margin-inline-start: 0; }
-.save-purpose .save-purpose-options label { flex: 1 1 220px; }
-.save-purpose .save-purpose-options label select.cl-select { max-width: 100%; }
-.save-purpose .wording-end {
-  border-block-start: 1px solid var(--cl-line);
-  padding-block-start: var(--cl-inset);
-}
-.save-purpose .wording-end .cl-action[aria-expanded="true"] svg { transform: rotate(180deg); }
-@container wording (max-width: 420px) {
-  .report-word-chapter .save-purpose label.save-purpose-name {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+.purpose-template-editor .purpose-template-dialog-actions { justify-content: end; }
+.purpose-template-editor p[role=alert] { color: var(--cl-warning); margin: 0; }
+
+@media (forced-colors: active) {
+  .purpose-template-text .purpose-marks { visibility: hidden; }
+  .purpose-template-editor .purpose-template-text textarea.wording-text {
+    color: CanvasText;
+    caret-color: CanvasText;
   }
-  .save-purpose .wording-end .cl-action[aria-expanded] { flex-basis: 100%; justify-content: start; }
+  .purpose-template-text textarea::selection { color: HighlightText; background: Highlight; }
 }

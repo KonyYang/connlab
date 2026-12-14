@@ -44,7 +44,7 @@ class Template(ReusableText):
 
 class Status(BaseModel):
     chapter: Chapter
-    action: Literal['archive', 'restore', 'prefer', 'unprefer', 'enable']
+    action: Literal['archive', 'restore', 'undo_archive', 'prefer', 'unprefer', 'enable']
 
 
 class Snapshot(BaseModel):

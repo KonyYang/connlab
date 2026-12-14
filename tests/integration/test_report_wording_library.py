@@ -70,6 +70,57 @@ def test_save_preview_and_version_routes_leave_project_untouched(lab):
     assert [item['version'] for item in active if item['preferred']] == [2]
 
 
+def test_purpose_auto_recognizes_project_specification_before_classifying_reusable_wording(lab):
+    result = lab['client'].post(URL + '/preview', json={
+        'chapter': 1, 'scenario': 'auto',
+        'text': "This report summarizes the Humidity Test conducted on B24 in accordance with GS-78-56 "
+                "and the customer's special requirements.",
+        'values': {'product': 'B24', 'test_item': 'Humidity Test', 'specification': 'GS-78-56'},
+    }).json()
+    assert not result['warnings']
+    assert result['scenario'] == 'spec_customer'
+    assert {'{{test_item}}', '{{product}}', '{{specification}}'} <= set(result['text'].split())
+
+    qualification = lab['client'].post(URL + '/preview', json={
+        'chapter': 1, 'scenario': 'auto',
+        'text': 'This report summarizes the Qualification test conducted on B24 under GS-78-56.',
+        'values': {'product': 'B24', 'test_item': 'Qualification test', 'specification': 'GS-78-56'},
+    }).json()
+    assert not qualification['warnings']
+    assert qualification['scenario'] == 'qualification'
+    assert '{{test_item}}' in qualification['text']
+
+    edited = lab['client'].post(URL + '/preview', json={
+        'chapter': 1, 'scenario': 'auto',
+        'text': qualification['text'].replace('summarizes', 'describes'),
+        'values': {'product': 'B24', 'test_item': 'Qualification test', 'specification': 'GS-78-56'},
+    }).json()
+    assert not edited['warnings']
+    assert edited['scenario'] == 'qualification'
+
+
+def test_undo_purpose_removal_recovers_preference_without_replacing_a_new_choice(lab):
+    client = lab['client']
+    seed = next(item for item in client.get(URL, params={'chapter': 1}).json()
+                if item['scenario'] == 'qualification')
+    saved = client.post(URL, json=dict(chapter=1, name='Alternative', scenario='qualification',
+                                      text=seed['text'].replace('summarizes', 'describes'))).json()
+
+    def change(item, action):
+        response = client.post(f"{URL}/{item['id']}/status", json=dict(chapter=1, action=action))
+        assert response.is_success, response.text
+        return response.json()
+
+    assert change(seed, 'prefer')['preferred']
+    assert change(seed, 'archive')['status'] == 'archived'
+    assert change(seed, 'undo_archive')['preferred']
+    change(seed, 'archive')
+    change(saved, 'prefer')
+    assert not change(seed, 'undo_archive')['preferred']
+    assert [item['id'] for item in client.get(URL, params={'chapter': 1}).json()
+            if item['preferred']] == [saved['id']]
+
+
 def test_folder_import_filters_and_caches_by_content_and_review_is_explicit(lab, monkeypatch):
     client = lab['client']
     normal = history()

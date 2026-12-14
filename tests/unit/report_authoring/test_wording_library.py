@@ -38,7 +38,7 @@ def test_reuse_across_projects_versions_and_preferences(tmp_path: Path):
     assert all(s['id'] != seed['id'] for s in library.list(1))
     assert not library.change(1, seed['id'], 'restore')['preferred']
     latest_seed = next(item for item in library.manage(1) if item['id'] == seed['id'])
-    assert [e['action'] for e in latest_seed['events'][:3]] == ['Restored', 'Archived', 'Set preferred']
+    assert [e['action'] for e in latest_seed['events'][:3]] == ['Restored', 'Archived preferred', 'Set preferred']
     old_as_variant = library.save(variant, project_id='B')
     assert old_as_variant['id'] != first['id'] and old_as_variant['uses'] == 0
     assert old_as_variant['version'] == 1

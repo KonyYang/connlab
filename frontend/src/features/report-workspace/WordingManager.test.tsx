@@ -2,6 +2,7 @@ import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/reac
 import {afterEach, expect, it, vi} from 'vitest';
 import {requestJson} from '../../api/client';
 import {scanReports, type Progress} from '../../api/reportWordingLibrary';
+import {ArchivedPurposeTemplates} from './ArchivedPurposeTemplates';
 import {WordingManager} from './WordingManager';
 
 vi.mock('../../api/client',()=>({requestJson:vi.fn()}));
@@ -120,4 +121,24 @@ it('distinguishes proposed entries from language with reviewed historical source
   await screen.findByText(/Adapted from reviewed historical reports/);
   fireEvent.click(screen.getByRole('button',{name:/Retest/}));
   expect(screen.getByText(/Proposed wording · no historical source/)).toBeTruthy();
+});
+
+it('keeps archived and older Purpose entries recoverable outside the active list',async()=>{
+  const archived = {...item,status:'archived'};
+  const candidate = {...item,id:'b',name:'Older wording',status:'candidate',legacy:true};
+  request.mockResolvedValueOnce([archived,candidate]).mockResolvedValueOnce({...archived,status:'available'})
+    .mockResolvedValueOnce([candidate]);
+  const changed = vi.fn();
+  render(<ArchivedPurposeTemplates projectId="P1" changed={changed}/>);
+  fireEvent.click(await screen.findByText(archived.name));
+  fireEvent.click(screen.getByRole('button',{name:'Restore '+archived.name}));
+  await waitFor(()=>expect(screen.queryByText(archived.name)).toBeNull());
+  expect(changed).toHaveBeenCalledOnce();
+  expect(JSON.parse(request.mock.calls[1][1]?.body as string)).toEqual({chapter:1,action:'restore'});
+  fireEvent.click(screen.getByText(candidate.name));
+  request.mockResolvedValueOnce({...candidate,name:candidate.name,warnings:[]});
+  fireEvent.click(screen.getByRole('button',{name:'Review '+candidate.name}));
+  expect(screen.getByRole('dialog',{name:'Edit template'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+  expect(request.mock.calls.filter(([url])=>url.endsWith('/status'))).toHaveLength(1);
 });
