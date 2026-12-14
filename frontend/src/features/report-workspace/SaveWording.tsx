@@ -8,7 +8,13 @@ import { WordingDifference, WordingPreview, projectIdentifier, templateParts, ty
 import { WordingText } from './WordingText';
 import './saveWording.css';
 
+export type TemplateDraft = {
+  request:{text:string;scenario:string}; name?:string; advanced:boolean; edit:boolean;
+  previous:{text:string;excluded:boolean}[];
+};
+
 type Props = {
+  draft?:TemplateDraft; onDraft?:(draft:TemplateDraft)=>void;
   chapter:number; projectId:string; text:string; context:WordingContext;
   close:()=>void; saved:(message:string)=>void; useExisting:(id:string)=>void;
 };
@@ -81,19 +87,21 @@ function editorContent(text:string, purpose:boolean) {
   };
 }
 
-export function SaveWording({chapter,projectId,text,context,close,saved,useExisting}:Props) {
+export function SaveWording({chapter,projectId,text,context,close,saved,useExisting,draft,onDraft}:Props) {
   const purpose = chapter === 1;
-  const [advanced,setAdvanced] = useState(false);
-  const [request,setRequest] = useState({text, scenario:context.scenario});
+  const [advanced,setAdvanced] = useState(draft?.advanced ?? false);
+  const [request,setRequest] = useState(draft?.request ?? {text, scenario:context.scenario});
   const [result,setResult] = useState<Preview>();
-  const [name,setName] = useState<string>();
+  const [name,setName] = useState(draft?.name);
   const [error,setError] = useState('');
   const [checking,setChecking] = useState(true);
   const [busy,setBusy] = useState(false);
   const [version,setVersion] = useState(false);
-  const [edit,setEdit] = useState(false);
-  const [previous,setPrevious] = useState<{text:string; excluded:boolean}[]>([]);
+  const [edit,setEdit] = useState(draft?.edit ?? false);
+  const [previous,setPrevious] = useState(draft?.previous ?? []);
   const [selection,setSelection] = useState<SelectionRange>();
+  // Resume only the editable inputs. Refresh the preview and require a fresh version choice.
+  useEffect(()=>{onDraft?.({request,name,advanced,edit,previous});},[onDraft,request,name,advanced,edit,previous]);
   const panel = useRef<HTMLFieldSetElement>(null);
   const active = useRef(true);
   useEffect(()=>{active.current = true; return ()=>{active.current=false;};},[]);

@@ -1,10 +1,11 @@
-import {runtimeLocalStorage as storage,storageNamespace} from '../../runtimeEnvironment';
+import {runtimeLocalStorage as storage,runtimeSessionStorage as tab,storageNamespace} from '../../runtimeEnvironment';
 import type {ChapterEdit,ConclusionDetails,ScopeStep} from '../../api/reportChapters';
 import type {SamplePhotoDraft} from '../../api/reportAuthoring';
 import {pendingPhotoPlan,type PhotoPlan} from '../../api/sampleGallery';
 import type {MethodCell} from './MethodTable';
 
 export type PendingChapter = {
+  purposeKey?:string; liveWord?:boolean; automaticPurpose?:boolean;
   revision:number; output:string; chapter:string; title:string; targetId:string;
   edits:Record<string,ChapterEdit>; methodCells:MethodCell[];
   photos:SamplePhotoDraft[]; missingPhotos:string[];
@@ -13,7 +14,12 @@ export type PendingChapter = {
 };
 type Snapshot=PendingChapter & {token:string};
 const prefix = (project:string) => 'report-pending:'+encodeURIComponent(project)+':';
+const liveKey = (project:string) => prefix(project)+'purpose';
 export function readPending(project:string,output:string|undefined,revision:number) {
+  try {
+    const item=JSON.parse(tab.getItem(liveKey(project)) || 'null');
+    if (item?.liveWord && item.purposeKey && item.edits && item.token === liveKey(project)) return item as Snapshot;
+  } catch { /* A blocked tab store must not hide existing preparation drafts. */ }
   try {
     const namespace=storageNamespace(prefix(project));
     const rows:Snapshot[]=[];
@@ -27,6 +33,13 @@ export function readPending(project:string,output:string|undefined,revision:numb
   } catch { return undefined; }
 }
 export function keepPending(project:string,pending:PendingChapter,previous?:string) {
+  if (pending.liveWord) {
+    const token=liveKey(project);
+    const raw=JSON.stringify({...pending,token});
+    tab.setItem(token,raw);
+    if (tab.getItem(token)!==raw) throw new Error('Unable to retain Purpose');
+    return token;
+  }
   const files=pending.photos.filter(item=>item.photo instanceof File);
   const token=Date.now()+'-'+(crypto.randomUUID?.() ?? Math.random());
   const value={...pending,token,photoPlan:pending.photoPlan && pendingPhotoPlan(pending.photoPlan),
@@ -40,7 +53,8 @@ export function keepPending(project:string,pending:PendingChapter,previous?:stri
   return token;
 }
 export function clearPending(project:string,token?:string) {
-  if (token) storage.removeItem(prefix(project)+token);
+  if (token===liveKey(project)) tab.removeItem(token);
+  else if (token) storage.removeItem(prefix(project)+token);
 }
 export function exportChanges(values:unknown) {
   const file = new Blob([JSON.stringify(values,(_key,value) => value instanceof File ? value.name : value,2)],{type:'text/plain;charset=utf-8'});

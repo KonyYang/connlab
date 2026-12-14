@@ -1,4 +1,6 @@
 import { ActionBar, ActionButton } from "../../components/common/Actions";
+import {clearPending} from './pendingChapter';
+import {runtimeSessionStorage} from '../../runtimeEnvironment';
 import {useReportLeaveGuard} from './useReportLeaveGuard';
 import {DeliveryRecovery} from './DeliveryRecovery';
 import {useCallback,useEffect,useRef,useState,type ReactElement} from "react";
@@ -51,7 +53,15 @@ export function ReportWorkspace(props:ReportWorkspaceProps) {
 function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,onHeaderReturned,identityLabel="Connector Project",evidenceStep}:ReportWorkspaceProps):ReactElement {
   const topBarRoot = useTopBarActionsRoot();
   const [state,setState] = useState<ReportWorkspaceState|null>(null);
-  const [dirty,setDirty] = useState(false);
+  const [finderError,setFinderError] = useState(false);
+  const [activeDirty,setDirty] = useState(false);
+  const [held,setHeld] = useState(false);
+  const parked = useRef<{token:string;purposeKey:string}|undefined>(undefined);
+  const onHeldPurpose = useCallback((draft?:{token:string;purposeKey:string})=>{
+    parked.current=draft;
+    setHeld(!!draft);
+  },[]);
+  const dirty = activeDirty || held;
   const [retained,setRetained] = useState(false);
   const [equipmentEdited,setEquipmentEdited] = useState(false);
   const equipmentDraftRaw = useRef<string|null|undefined>(undefined);
@@ -100,7 +110,14 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
   const unsaved = dirty || toolEdited || revisionEditing;
   const saveRef=useRef<ChapterHandle>(null);
-  const discardPending=useCallback(()=>saveRef.current?.discardPending(),[]);
+  const discardPending=useCallback(()=>{
+    saveRef.current?.discardPending();
+    if (parked.current) {
+      clearPending(projectId,parked.current.token);
+      runtimeSessionStorage.removeItem(parked.current.purposeKey);
+      onHeldPurpose();
+    }
+  },[projectId,onHeldPurpose]);
   const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing,unsaved,discardPending);
   const authoringState = session.state;
   const live = authoringState?.live;
@@ -136,7 +153,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
   const compareProject = (chapter?:number) => {
     if (workingCopy) void preparation.preview({mode:'update',output_id:workingCopy.output_id},chapter);
   };
-  const leave = useReportLeaveGuard(revisionEditing || toolEdited || (dirty && !retained));
+  const leave = useReportLeaveGuard(finderError || revisionEditing || toolEdited || (activeDirty && !retained));
   useEffect(() => {
     mounted.current=true;
     return () => {mounted.current=false;equipmentSequence.current++;};
@@ -458,7 +475,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
           return true;
         }}
         revisionEditing={revisionEditing} onRevisionEditingChange={setRevisionEditing}
-        navigationBusy={!!busyAction || session.loading || !!collision} disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
+        onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={!!busyAction || session.loading || !!collision} disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
         importActions={hasStaleEdits=><ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}

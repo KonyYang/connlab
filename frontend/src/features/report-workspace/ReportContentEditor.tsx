@@ -1,5 +1,5 @@
 import { ActionBar, ActionButton, IconButton } from "../../components/common/Actions";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ReportProgress } from "./ReportProgress";
 import type { ReportAuthoringState, ReportProjectInformation } from "../../api/reportAuthoring";
 import { runtimeLocalStorage } from "../../runtimeEnvironment";
@@ -21,6 +21,7 @@ import { hasImportedEquipmentToUpdate, ReportEquipmentEditor } from "./ReportEqu
 import { currentCustomerCopy } from "./reportWorkspaceModel";
 import { CustomerReportDownload } from "./CustomerReportDownload";
 import { getReportChapters, saveWordChapter, type ReportChapter } from "../../api/reportChapters";
+import {purposeSessionKey} from "./purposeSession";
 import {readPending,clearPending,exportChanges} from "./pendingChapter";
 import { WordChapterEditor, type ChapterHandle } from "./WordChapterEditor";
 import { SamplePreview } from "./SamplePreview";
@@ -88,6 +89,8 @@ type Props = {
   onPrepareAction?:(action:'preview'|'create',current:ReportAuthoringState,trigger:HTMLButtonElement)=>void;
   fileActions: ReactNode; onOpenReportInWord: (outputId: string) => void; leaveTool:()=>boolean; step?: StepLink | null;
   navigationBusy?:boolean;
+  onFinderError?:(failed:boolean)=>void;
+  onHeldPurpose?:(draft?:{token:string;purposeKey:string})=>void;
   onDirtyChange: (dirty: boolean,retained?:boolean,rawEquipmentDraft?:string|null) => void;
   officialCustomerToCheck?: string | null;
   deliveryHistory?: ReactNode;
@@ -102,7 +105,7 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled, navigationBusy=disabled, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -116,12 +119,14 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const canWriteDraft = replacing ? !!state.live?.can_create && !!state.live.creation_replace_sha256 : state.live?.can_create!==false;
   const [pending,setPending]=useState(()=>readPending(projectId,output.output_id,state.revision));
   useEffect(()=>setPending(readPending(projectId,output.output_id,state.revision)),[projectId,output.output_id,state.revision,preparing]);
-  const stale = pending && (!preparing || pending.revision!==state.revision || pending.output!==output.output_id) ? pending : undefined;
+  const stale = pending && (!!pending.liveWord===preparing || pending.revision!==state.revision ||
+    pending.output!==output.output_id || (pending.purposeKey && pending.purposeKey!==
+      purposeSessionKey(projectId,output,state.revision,pending.chapter))) ? pending : undefined;
   const origin = [...state.outputs].reverse().find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
   const [selected, setSelection] = useState<string>(() => {
-    if (pending && !stale) return pending.chapter;
+    if (pending && !pending.purposeKey && !stale) return pending.chapter;
     try { return runtimeLocalStorage.getItem(storageKey) || ""; } catch { return ""; }
   });
   const unavailableSelection = (selected === "consistency" && !canCheckChapters) || (selected === "notes" && !hasNotes);
@@ -194,6 +199,20 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const section: Section = isSection(selection) ? selection : "llcr";
   const activeId = chapter?.id ?? section;
   const [dirty, setDirty] = useState(false);
+  const [finderError,setFinderError] = useState(false);
+  const reportFinderError = useCallback((failed:boolean)=>{
+    setFinderError(failed);
+    onFinderError?.(failed);
+  },[onFinderError]);
+  const [retained,setRetained] = useState(false);
+  // A different chapter can be inspected without saving or rebasing the draft.
+  // Only its own editor may commit the outstanding Purpose edits.
+  const held = !stale && pending?.purposeKey && pending.chapter!==chapter?.id ? pending : undefined;
+  const disabled = workspaceDisabled || !!held;
+  useLayoutEffect(()=>{
+    onHeldPurpose?.(held?.purposeKey ? {token:held.token,purposeKey:held.purposeKey} : undefined);
+    return ()=>onHeldPurpose?.(undefined);
+  },[held,onHeldPurpose]);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const [prepareError, setPrepareError] = useState('');
   const equipmentChapter = chapter?.number === 7;
@@ -203,10 +222,13 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
   const canSaveChapter = (dirty && !equipmentChapter) || (chapter?.number === 0 && headerPending);
   const updateDirty = useCallback((value: boolean,retained?:boolean,rawEquipmentDraft?:string|null) => {
     setDirty(value);
+    setRetained(!!retained);
     if (value) setSavedHeaderOutput(undefined);
     onDirtyChange(value,retained,rawEquipmentDraft);
   }, [onDirtyChange]);
-  const canNavigate = !navigationBusy && !revisionEditing && (!dirty || (preparing && !disabled && !equipmentChapter));
+  const editingPurpose = chapter?.number===1 && !!chapter.wording;
+  const canNavigate = !navigationBusy && !revisionEditing && !finderError && (!dirty || !!held ||
+    (editingPurpose ? retained : preparing && !disabled && !equipmentChapter));
   async function flush() {
     if (!canSaveChapter) return state;
     const saved=await saveRef.current?.save();
@@ -240,7 +262,16 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
     onPrepareAction?.(action,current,trigger);
   }
   async function choose(value: string) {
-    if (!canNavigate || !leaveTool() || (dirty && !await flush())) return;
+    if (!canNavigate || !leaveTool()) return;
+    if (editingPurpose) {
+      const saved = readPending(projectId,output.output_id,state.revision);
+      if (dirty && saved?.purposeKey!==purposeSessionKey(projectId,output,state.revision,chapter.id)) {
+        setPrepareError("Save or copy Purpose before switching. This browser could not retain the draft.");
+        return;
+      }
+      setPrepareError('');
+      setPending(saved);
+    } else if (dirty && !held && !await flush()) return;
     setCustomer(false);
     setImportNotice(false);
     setSavedHeaderOutput(undefined);
@@ -331,6 +362,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
       disabled={disabled || interruptedSave || !!stale} onDirtyChange={updateDirty} />;
     const editor = <WordChapterEditor key={item.id} {...props} disabled={disabled || !!stale} saveRef={saveRef} chapter={item} onDirtyChange={updateDirty}
       compareSamples={item.number === 3 ? () => onCompareProject(3) : undefined}
+      onFinderError={item.number===1 ? reportFinderError : undefined}
       checkBasis={item.number === 1 && canCheckChapters ? () => choose("consistency") : undefined}
       viewResults={item.number === 2 && canNavigate ? chapterLinks.get(6) : undefined}
       compareDisabled={disabled || dirty || interruptedSave || !!stale}
@@ -425,7 +457,7 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
         </div>
       </div>
     </header>
-    {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Export them before continuing. Local photo files must be reselected.
+    {stale && <div role="alert">Earlier unsaved edits to {stale.title} belong to another report version. Export them before continuing.{!stale.purposeKey && ' Local photo files must be reselected.'}
       <ActionButton icon="download" size="compact" onClick={()=>exportChanges(stale)}>Export earlier edits</ActionButton>
       <button onClick={()=>{if(window.confirm('Discard these earlier edits?')){clearPending(projectId,stale.token);setPending(readPending(projectId,output.output_id,state.revision));}}}>Discard earlier edits…</button>
     </div>}
@@ -490,14 +522,16 @@ export function ReportContentEditor({ projectId, state, disabled, navigationBusy
           <ActionButton icon="reports" type="button" variant={emphasizeRelease && hasCustomerCopy ? 'primary' : 'secondary'}
             disabled={releaseBlocked} onClick={reviewDelivery}>Review for release…</ActionButton>
         </ActionBar>}/>}
+      {held && <button type="button" className="report-editor-link" disabled={!canNavigate}
+        onClick={()=>choose(held.chapter)}>Return to unsaved Purpose</button>}
       {dirty && <span role="status">{equipmentChapter ? 'Update equipment info before continuing.' :
-        preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
+        editingPurpose && retained ? 'Unsaved Purpose in this tab' : preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
       {!dirty && equipmentPending && <span role="status">Use Update equipment info in Chapter 7 to fill the Word table.</span>}
       {prepareError && <span role="alert">{prepareError}</span>}
       {!dirty && !preparing && headerPending && (chapter?.number === 0
         ? <span role="status">Save report to update the Word header.</span>
         : <button type="button" className="report-editor-link" disabled={!canNavigate} onClick={() => choose(header!.id)}>Review updated header</button>)}
-      {!dirty && !prepareError && creating && !equipmentPending && <span className="report-wide-only">Create the Word file in the project folder.</span>}
+      {!held && !dirty && !prepareError && creating && !equipmentPending && <span className="report-wide-only">Create the Word file in the project folder.</span>}
       {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
       {(preparing || (chapter && !revisionChapter)) && <ActionBar label="Report changes" className="report-save-controls">
         {preparing && dirty && !equipmentChapter && <ActionButton icon="edit" variant="quiet" size="compact" type="button" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></ActionButton>}

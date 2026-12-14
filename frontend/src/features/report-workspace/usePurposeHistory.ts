@@ -1,3 +1,4 @@
+import { usePurposeField } from './purposeSession';
 import { useEffect, useRef, useState } from 'react';
 import { searchable } from './purposeSearch';
 import { findPurposeHistory, indexPurposeHistory, inspectPurposeHistory, type PurposeHistory } from '../../api/reportWording';
@@ -13,9 +14,11 @@ function merged(...batches:PurposeHistory[][]) {
 }
 
 type IndexPage = Awaited<ReturnType<typeof indexPurposeHistory>>;
-export function usePurposeHistory(projectId:string, query:string, showIndex:boolean) {
+export function usePurposeHistory(projectId:string, query:string, showIndex:boolean, selectedId?:string) {
   const [scanned,setScanned] = useState<PurposeHistory[]>([]);
-  const [picked,setPicked] = useState<PurposeHistory>();
+  // Keep the chosen text from a file or a later page across navigation, never the file itself.
+  const [retained,retain] = usePurposeField<PurposeHistory|undefined>('historySource',undefined);
+  const [picked,setPicked] = useState(retained);
   const [page,setPage] = useState<IndexPage>();
   const [next,setNext] = useState<number>();
   const [retry,setRetry] = useState(0);
@@ -79,8 +82,11 @@ export function usePurposeHistory(projectId:string, query:string, showIndex:bool
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+  const items = merged(scanned,page?.items ?? [],picked ? [picked] : []);
+  const active = items.find(item=>item.id===selectedId);
+  useEffect(()=>{if (active) retain(active);},[active,retain]);
   return {
-    items:merged(picked ? [picked] : [],scanned,page?.items ?? []), inspect,cancelFile,busy,loading:loading || indexing,
+    items, inspect,cancelFile,busy,loading:loading || indexing,
     error:[...new Set([scanError,indexError].filter(Boolean))].join(' '),fileError,retry:()=>setRetry(n=>n+1),
     skipped:page?.skipped,more:page?.next_offset!=null && !indexing ? ()=>setNext(page.next_offset!) : undefined,
   };
