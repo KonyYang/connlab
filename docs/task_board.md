@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,77 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T14:44:17.450676Z",
+        "updated_at": "2026-12-14T15:01:21.300145Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "用户批准 Purpose 双栏布局和项目列表式分页，左侧搜索与模板，右侧无标题预览，管理和替换同行。",
+          "summary": "Purpose 替换反馈及 Undo 移到正文标题后的同行区域。",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "subject": "df1e4281ff231124b3232e2c0ed2ef9d720228a8",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/operational/report_chapter_wording.md",
-            "frontend/src/features/report-workspace/FindPurpose.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/findPurpose.css"
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "df1e4281ff231124b3232e2c0ed2ef9d720228a8",
-            "primary_before": "ee25046d69f4a13500df624fd0f92d1f7b23d88f",
-            "integrated_head": "860b3c63afb17e82fa231a48124a88086ef27805",
-            "recovered": false
-          },
-          "summary": "Purpose templates page four at a time, with a retained preview and a two-column or stacked layout based on available width.",
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independently checked responsive layout, search reset, page bounds, preview preservation, and Word flow."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "146 targeted regression tests passed on the behavioral change, followed by a CSS viewport adjustment verified in Edge."
-            },
-            "reviewer": {
-              "status": "passed",
-              "subject": "df1e4281ff231124b3232e2c0ed2ef9d720228a8",
-              "evidence": "Independent review approved the exact commit and scope."
-            },
-            "qa": {
-              "status": "passed",
-              "subject": "df1e4281ff231124b3232e2c0ed2ef9d720228a8",
-              "evidence": "Purpose-Delivery-07/QA/final-summary.json"
-            },
-            "integrator": {
-              "status": "passed",
-              "subject": "df1e4281ff231124b3232e2c0ed2ef9d720228a8",
-              "evidence": "Checked clean worktrees, exact scope, primary divergence, isolated Edge captures and saved Word digest."
-            }
-          },
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Frontend production build and QA runtime suite: Tests  1698 passed | 1 skipped (1699)"
-            },
-            {
-              "status": "passed",
-              "evidence": "Isolated Edge verified 1366, 947, 753 and 480 pixel layouts, pager boundaries, retained fields and undo."
-            },
-            {
-              "status": "passed",
-              "evidence": "Isolated Word write and reopen, and 12-page Word PDF. SHA-256 455e790c1e3256a59f29b04511490659be42b6f357c9202abe8b0e0dafb12c0b."
-            }
-          ]
-        }
+        "report": null
       }
     }
   }
