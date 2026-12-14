@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,75 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-14T23:38:55.519365Z",
+        "updated_at": "2026-12-14T23:48:27.243916Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "Keep Purpose Undo through consecutive template replacements without a duplicate discard action",
+          "summary": "Simplify both Purpose template dialogs to one editor, name new templates automatically and preserve existing names",
           "requires_user": false
         },
-        "report": {
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "48822aa4e9b12c05c1540c63e87129683e8bab1f",
-            "primary_before": "3b016aecd9d6857ddb0c8444532313f66c950d43",
-            "integrated_head": "d864f965db364a688a5e8dc4517e92f0d2195d8d",
-            "recovered": false
-          },
-          "summary": "Keep a single Purpose Undo for consecutive template replacements. Preserve the separate Discard action when earlier manual edits exist.",
-          "scope_ok": true,
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "schema": "connlab.sol-task-report",
-          "changed_paths": [
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx"
-          ],
-          "validation": [
-            {
-              "summary": "192 targeted frontend tests passed, including matching and unverified legacy undo states. The old behavior was reproduced in the regression run.",
-              "evidence": "Purpose-Delivery-15/frontend-tests.log, Purpose-Delivery-15/before.log",
-              "status": "passed"
-            },
-            {
-              "summary": "Vite production build ProjectReportWorkspacePage-B-Y-98V0.js.",
-              "evidence": "Purpose-Delivery-15/build.log",
-              "status": "passed"
-            },
-            {
-              "summary": "Independent isolated Edge QA covered two consecutive template replacements, reload followed by one Undo, and preserving the earlier manual draft. Zero Word writes or page errors.",
-              "evidence": "Purpose-Delivery-15/purpose-chain-trace.json",
-              "status": "passed"
-            }
-          ],
-          "version": 1,
-          "roles": {
-            "qa": {
-              "status": "passed",
-              "summary": "Independent Edge QA passed against the final build on an isolated project."
-            },
-            "planner": {
-              "status": "passed",
-              "summary": "Scoped the requested repeated-template undo behavior and preserved a distinct recovery path for manual drafts."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent focused review passed on the final changes."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Two scoped frontend files committed. Regression, tests, and build verified."
-            }
-          },
-          "subject": "48822aa4e9b12c05c1540c63e87129683e8bab1f"
-        }
+        "report": null
       }
     }
   }
