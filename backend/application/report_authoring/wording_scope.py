@@ -3,7 +3,7 @@ from datetime import date
 import re
 
 from .wording_evidence import TEMPERATURE_RISE, matrix_rules, mismatch
-from .conclusion_draft import _outcome, conclusion_draft, step_locations
+from .conclusion_draft import _outcome, check_cited_outcomes, conclusion_draft, step_locations
 from .delivery_scope import step_key, STEP_KEYS
 from .wording import POSITIVE_CLAIM, choose, purpose_facts
 
@@ -13,7 +13,9 @@ from .wording import POSITIVE_CLAIM, choose, purpose_facts
 _DENIES_FAILURE = re.compile(
     r'\b(?:no (?:evidence (?:of|for) (?:a )?)?(?:test )?(?:failures?|exceptions?|non[- ]?conform\w*|'
     r'deviations?(?! from (?:the )?(?:test )?(?:method|procedure)s?))|'
-    r'no (?:tests?|steps?|items?|samples?) (?:have |had |has )?failed|not fail(?:ed|ing)?|'
+    r'(?:no |none of (?:the )?)(?:test )?(?:tests?|steps?|items?|samples?) (?:have |had |has )?failed|'
+    r'no failed (?:test )?(?:steps?|items?|tests?|samples?)|(?:not a single|zero) (?:test )?failures?|'
+    r'not fail(?:ed|ing)?|'
     r'without (?:any )?failures?)\b|无(?:任何)?(?:失败|不合格)|未(?:发现|出现)(?:失败|不合格)', re.I)
 _SCOPED_ITEMS = re.compile(r'\btested items\s*\((Group [^()]+ / Step [^()]+)\)', re.I)
 _DISCLOSES_FAILURE = re.compile(
@@ -43,6 +45,7 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
         raise ValueError('This selection omits a failure. Review the full delivery scope.')
     # A preview does not adopt the new scope. Check the explicit Word citation
     # again if the user changed the selection before confirming the old draft.
+    check_cited_outcomes(text, rows, outcomes)
     for citation in _SCOPED_ITEMS.findall(text):
         if citation.casefold() != _passed_locations(rows, outcomes).casefold():
             raise ValueError('The cited steps differ from the selected scope. Review the conclusion and its evidence.')

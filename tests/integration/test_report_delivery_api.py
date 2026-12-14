@@ -21,7 +21,7 @@ def retain_original_note(monkeypatch, note):
 
 @pytest.mark.parametrize('note', [
     'DRAFT — Conclusions will be completed after testing and review.',
-    'Project leader: [To be assigned]', 'Requestor: [To be confirmed]',
+    'Project leader: [To be assigned]', 'Requestor: [To be confirmed]', 'Verify {{specification}}.',
 ])
 def test_initialized_placeholders_block_delivery_and_cannot_be_waived_by_whole_report_review(lab, monkeypatch, note):
     retain_original_note(monkeypatch, note)
@@ -57,7 +57,20 @@ def test_historical_initial_draft_revision_note_is_not_an_unfilled_placeholder(l
     assert state['outputs'][-1]['content_review']
 
 
-def ready_pair(lab, monkeypatch, *, first_step_only=False):
+def test_customer_only_variable_blocks_release_of_checked_pair(lab, monkeypatch):
+    state, old, _ = ready_pair(lab, monkeypatch, customer_note='Confirm {{specification}}.')
+    before = old.read_bytes()
+    client = lab['client']
+    preview = client.get(BASE + '/delivery').json()
+    assert not preview['can_save']
+    assert any('Customer Word' in i['message'] and '{{specification}}' in i['message']
+               for i in preview['issues'])
+    response = client.post(BASE + '/delivery/save', json=save_request(state, preview))
+    assert response.status_code in (409, 422)
+    assert old.read_bytes() == before
+
+
+def ready_pair(lab, monkeypatch, *, first_step_only=False, customer_note=None):
     from backend.api import dependencies as deps
     from backend.infrastructure.office.report_authoring.visual_preview import WordReportPreview
     from tests.integration.test_report_authoring_api import docx_bytes
@@ -65,6 +78,11 @@ def ready_pair(lab, monkeypatch, *, first_step_only=False):
     class Converter:
         def generate_customer_report(self, *, source_path, template_path, output_path, lineage_sha256):
             output_path.write_bytes(source_path.read_bytes())
+            if customer_note:
+                from docx import Document
+                customer = Document(output_path)
+                customer.add_paragraph(customer_note)
+                customer.save(output_path)
     monkeypatch.setattr(deps, 'CustomerReportDocumentGateway', Converter)
     monkeypatch.setattr(WordReportPreview, 'render', lambda self, content, review: {
         'content': b'%PDF-isolated-boundary', 'page_count': 1, 'pages': [{'page': 1}],

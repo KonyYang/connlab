@@ -391,6 +391,27 @@ def _render(item, facts):
     return _TOKEN.sub(lambda m: values[m[1]], item['text']), ''
 
 
+def purpose_drafts(context, *, confirmed, basis_review):
+    """Offer a manual draft without making it eligible to prefill the report."""
+    context['basis_review'] = bool(basis_review)
+    values = dict(context['values']) if confirmed else {}
+    spec = values.get('specification', '')
+    if basis_review:
+        # A disputed basis can also change the applicable clause and standard.
+        for field in ('specification', 'section', 'test_standard'):
+            values.pop(field, None)
+    elif len(re.findall(r'GS[-\s]', spec, re.I)) > 1 or _named_basis_issue(spec):
+        values.pop('specification', None)
+    for option in context['templates']:
+        if option.get('rendered') or validate_template(1, option['text'], option['scenario']):
+            continue
+        fields = values.copy()
+        if ('AFCI product specification' in option['text']
+                and not re.match(r'(?:GS[- ]|AFCI\b)', fields.get('specification', ''), re.I)):
+            fields.pop('specification', None)
+        option['draft'] = _TOKEN.sub(lambda m: fields.get(m[1], m[0]), option['text'])
+
+
 def choose(facts, templates):
     """Only rank within one confirmed business meaning, never between competing scopes."""
     eligible, all_items = [], []

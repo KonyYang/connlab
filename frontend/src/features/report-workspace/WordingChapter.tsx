@@ -11,7 +11,7 @@ import './wordingChapter.css';
 
 type Props = {
   chapter:ReportChapter; edits:Edits; projectId:string; outputId:string; revision:number;
-  scoped?:WordingContext; needsPreview:boolean;
+  scoped?:WordingContext; needsPreview:boolean; checkBasis?:()=>void;
   applyEvidence?:()=>()=>void;
   evidence?:(current:string,editable:boolean,apply:(value:string,pattern?:string)=>void)=>ReactNode;
   onChange:(edits:Edits)=>void; legacy:ReactNode; disabled:boolean; auto:boolean;
@@ -21,7 +21,7 @@ type Selection = [number,number,HTMLTextAreaElement['selectionDirection']];
 type Undo = {before:Edits; after:Edits; message:string; selection?:Selection; restoreEvidence?:()=>void; generatedPrefix?:string};
 type Panel = 'save'|'use'|'manage';
 
-export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, scoped, evidence, applyEvidence, needsPreview}:Props) {
+export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, scoped, evidence, applyEvidence, needsPreview, checkBasis}:Props) {
   const [panel,setPanel] = useState<Panel>();
   const [updated,setContext] = useState<WordingContext>();
   const supplied = scoped ?? updated ?? chapter.wording;
@@ -123,7 +123,11 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       onChange(next);
     }}/>
     {error && <p role="alert">{error}</p>}
-    {context?.reason && chapter.number === 1 && <p className="wording-warning">{context.reason}</p>}
+    {context?.reason && chapter.number === 1 && <div className="wording-row wording-warning">
+      <p>{context.reason}</p>
+      {context.basis_review && checkBasis && <ActionButton icon="reports" size="compact"
+        disabled={disabled || !!Object.keys(edits).length} onClick={checkBasis}>Check test basis</ActionButton>}
+    </div>}
     {context && !needsPreview && panel === 'save' && <SaveWording chapter={chapter.number!} projectId={projectId}
       text={body.reusable} context={context} close={close}
       useExisting={id=>{setSelected(id);setPanel('use');}}

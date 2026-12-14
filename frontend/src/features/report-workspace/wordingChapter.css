@@ -44,6 +44,13 @@
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: var(--cl-inset);
 }
+.wording-selection { scroll-margin-block: 90px 132px; }
+.wording-draft-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--cl-gap);
+}
+.wording-draft-fields label { display: grid; gap: 4px; }
 .wording-panel label, .wording-list b, .wording-evidence label { font-size: var(--cl-data); font-weight: var(--cl-emphasis); }
 .wording-panel .cl-bar.wording-end { justify-content: end; }
 .wording-panel summary, .wording-evidence summary {
@@ -97,6 +104,7 @@
 .wording-difference del { color: var(--cl-danger); background: var(--cl-danger-bg); }
 .wording-success { color: #056850; overflow-wrap: anywhere; }
 .wording-warning { background: var(--cl-warning-bg); color: var(--cl-warning); padding: 8px 12px; border-radius: var(--cl-radius); }
+.wording-row.wording-warning > p { flex: 1 1 280px; overflow-wrap: anywhere; }
 .wording-choices {
   grid-template-columns: minmax(160px, 35%) minmax(0,1fr);
   border-top: 1px solid var(--cl-line);

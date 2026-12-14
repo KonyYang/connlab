@@ -158,9 +158,12 @@ def test_failed_step_is_visible_and_cannot_be_attested_as_pass(lab):
     chapter = chapters(client,state)[2]
     assert 'did not meet' in chapter['blocks'][0]['text']
     scope = chapter['wording']['scope']
-    denied = replace_body(client,state,2,'All tests passed.',
-                          review=dict(scope=scope, source_ids=[], note='Checked'))
-    assert denied.status_code == 422 and 'failed' in denied.text
+    for text in ('All tests passed.', 'No failed steps were found.', 'None of the test items failed.',
+                 'The following steps met the requirements: Group G1 / Step 1. '
+                 'The following steps did not meet the requirements: Group G2 / Step 2.'):
+        denied = replace_body(client,state,2,text,review=dict(scope=scope, source_ids=[], note='Checked'))
+        assert denied.status_code == 422, denied.text
+    assert chapters(client,state)[2]['review']['status'] == 'unreviewed'
     current = ok(client.post(chapter_url(state), json=dict(
         expected_revision=state['revision'], chapter_id=chapter['id'],
         review=dict(scope=scope, source_ids=[], note='Checked'))))

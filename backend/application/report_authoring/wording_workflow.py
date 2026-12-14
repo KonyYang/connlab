@@ -9,7 +9,7 @@ from backend.domain.report_authoring import ReportSource, ReportAuthoringConflic
 from backend.infrastructure.files.report_wording import WordingLibrary
 from backend.infrastructure.office.report_authoring.chapters import WordChapters, narrative_edits
 from .conclusion_draft import DRAFT
-from .wording import choose, purpose_facts, seed_templates
+from .wording import choose, purpose_drafts, purpose_facts, seed_templates
 from .wording_scope import conclusion_options
 
 AUTO = {'system', 'placeholder', 'blank'}
@@ -142,6 +142,7 @@ def describe(service, state, context, output, chapter, info, *, scope=None, deta
         if not info.basic_confirmed:
             facts['reason'] = 'Confirm Basic Information before using project values.'
         result = choose(facts, options)
+        purpose_drafts(result, confirmed=info.basic_confirmed, basis_review=info.basis_review)
     else:
         coverage = coverage or service.working_coverage(state,context)
         review = chapter.get('review') or {}

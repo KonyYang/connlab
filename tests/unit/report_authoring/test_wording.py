@@ -3,13 +3,25 @@ from types import SimpleNamespace
 import pytest
 
 from backend.application.report_authoring.wording import (
-    choose, preview_template, purpose_facts, seed_templates, validate_template,
+    choose, preview_template, purpose_drafts, purpose_facts, seed_templates, validate_template,
 )
 
 
 def report(**kwargs):
     return SimpleNamespace(**dict(dict(product_name="New housing", test_description="Qualification testing",
         applicable_specification="GS-12-3344 (Rev. 3)", purpose_revision=0, purpose_text=""), **kwargs))
+
+
+def test_missing_test_does_not_discard_independently_confirmed_project_values():
+    facts = purpose_facts(report(test_description=''))
+    context = choose(facts, seed_templates(1))
+    purpose_drafts(context, confirmed=True, basis_review='')
+    draft = next(t['draft'] for t in context['templates'] if t['id'] == 'seed-p02')
+    assert '{{test_item}}' in draft and 'New housing' in draft and 'GS-12-3344 (Rev. 3)' in draft
+    assert not context.get('selected_id') and not context.get('suggestion')
+    purpose_drafts(context, confirmed=False, basis_review='')
+    item = next(t for t in context['templates'] if t['id'] == 'seed-p02')
+    assert item['draft'] == item['text']
 
 
 def test_purpose_stays_in_one_business_class_and_prefers_chosen_variant():

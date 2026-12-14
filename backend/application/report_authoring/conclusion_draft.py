@@ -1,5 +1,6 @@
 """Draft scoped conclusions from applied measurements or the current project report."""
 from collections import defaultdict
+import re
 
 from backend.domain.force_semantics import force_directions, force_verdict
 from .delivery_scope import step_key
@@ -46,6 +47,34 @@ def step_locations(groups):
     return '; '.join(locations)
 
 
+_OUTCOME_PHRASES = {
+    'pass': 'met the requirements',
+    'fail': 'did not meet the requirements',
+    'not_applicable': 'were assessed as not applicable',
+    'ongoing': 'are marked On-going',
+    'pending': 'are awaiting confirmed results',
+}
+
+
+def check_cited_outcomes(text, rows, outcomes):
+    """Only interpret the step lists in ConnLab's own exception and Interim sentences."""
+    text = ' '.join(text.split())
+    if 'the following steps ' not in text.casefold():
+        return
+    if all(_lacks_result_record(row) for row in rows):
+        # An existing Word-only report has a separate source-and-note review.
+        return
+    for outcome, phrase in _OUTCOME_PHRASES.items():
+        prefix = f'The following steps {phrase}: '
+        for match in re.finditer(re.escape(prefix) + r'(Group .+?)(?:\.(?=\s|$)|$)', text, re.I):
+            groups = defaultdict(list)
+            for row, verdict in zip(rows, outcomes):
+                if verdict == outcome:
+                    groups[row['group_label']].append(row['step_token'])
+            if match[1].casefold() != ' '.join(step_locations(groups).split()).casefold():
+                raise ValueError('The cited steps differ from their current results. Review the selected scope.')
+
+
 def conclusion_draft(rows, scope, *, read_word_outcomes=None, warnings=None):
     selected = {step_key(step) for step in scope}
     included = [row for row in rows if step_key(row) in selected]
@@ -65,11 +94,8 @@ def conclusion_draft(rows, scope, *, read_word_outcomes=None, warnings=None):
             warnings.append(f"Review Chapter 6 in Word for {label} / Step {row['step_token']}. "
                             f"Confirm {check} before using the conclusion.")
         groups[outcome][row['group_label']].append(row['step_token'])
-    phrases = {'pass': 'met the requirements', 'fail': 'did not meet the requirements',
-               'not_applicable': 'were assessed as not applicable', 'ongoing': 'are marked On-going',
-               'pending': 'are awaiting confirmed results'}
     sentences = []
-    for outcome, phrase in phrases.items():
+    for outcome, phrase in _OUTCOME_PHRASES.items():
         if outcome not in groups:
             continue
         sentences.append(f"The following steps {phrase}: " + step_locations(groups[outcome]) + '.')

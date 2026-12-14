@@ -9,6 +9,8 @@ export function ConsistencyReview({review,chapterLinks,disabled,onSubmit,onEditi
   onSubmit:(decisions:{id:string;reason:string}[]) => void; onEditing:(editing:boolean) => void;
 }) {
   const eligible = review.items.filter(item => !item.blocking);
+  const checkBasis = eligible.some(item => item.id === 'specification-basis');
+  const checkWording = eligible.some(item => item.id !== 'specification-basis');
   const initial = Object.fromEntries(eligible.map(item => [item.id,item.reason || '']));
   const [reasons,setReasons] = useState<Record<string,string>>(initial);
   const [confirmed,setConfirmed] = useState(false);
@@ -35,10 +37,12 @@ export function ConsistencyReview({review,chapterLinks,disabled,onSubmit,onEditi
         <strong>{item.label}</strong>
         <div className="consistency-values">
           <div><small>In Word</small>{item.current || '—'}</div>
-          <div><small>Expected</small>{item.proposed || '—'}</div>
+          {(item.proposed || !item.id.startsWith('unfilled-')) && <div>
+            <small>{item.id === 'specification-basis' ? 'Reference information' : 'Expected'}</small>{item.proposed || '—'}
+          </div>}
         </div>
         {item.blocking ? <p className="report-workspace-blocker">Correction required. {item.reason}</p> :
-          <label>Reason for keeping {item.label}
+          <label>{item.id === 'specification-basis' ? 'Applicable specification, source and reason' : 'Reason for keeping ' + item.label}
             <textarea disabled={disabled} rows={2} value={reasons[item.id]}
               onChange={event => update({...reasons,[item.id]:event.target.value})} />
             {item.reason && reasons[item.id] === item.reason && <small>Recorded for this comparison</small>}
@@ -46,9 +50,12 @@ export function ConsistencyReview({review,chapterLinks,disabled,onSubmit,onEditi
       </div>)}
     </section>)}
     {!!eligible.length && <>
-      <p>Keep wording only when the meaning is unchanged. If the test or requirement changed, correct the Matrix first.</p>
+      {checkWording && <p>Keep wording only when the meaning is unchanged. If the test or requirement changed, correct the Matrix first.</p>}
       <label className="report-batch-check"><input type="checkbox" disabled={disabled} checked={confirmed}
-        onChange={event => setConfirmed(event.target.checked)} />I confirm the retained wording is equivalent to the current requirements.</label>
+        onChange={event => setConfirmed(event.target.checked)} />
+        {checkBasis && 'I checked the original documents and verified the applicable specification. '}
+        {checkWording && 'I confirm the retained wording is equivalent to the current requirements.'}
+      </label>
       <div className="report-workspace-action-row">
         <button type="button" className="ui-secondary-action"
           disabled={disabled || !confirmed || !changed(reasons) || decisions.some(item => !item.reason)}

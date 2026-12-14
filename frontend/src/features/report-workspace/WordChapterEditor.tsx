@@ -23,7 +23,7 @@ export type ChapterHandle = {discardPending:()=>void;save:()=>Promise<ReportAuth
 type Props = { saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean,retained?:boolean) => void;
   beginOperation?: () => (() => void) | null; refreshHeaderSources?: () => Promise<boolean>;
-  compareSamples?:()=>void; compareDisabled?:boolean; viewResults?:()=>void };
+  compareSamples?:()=>void; compareDisabled?:boolean; viewResults?:()=>void; checkBasis?:()=>void };
 
 function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boolean[][];
   onChange: (rows: string[][]) => void }) {
@@ -33,7 +33,7 @@ function CellEditor({ rows, flags, onChange }: { rows: string[][]; flags?: boole
         line.map((value,j) => j === c ? e.target.value : value) : line))} />}</td>)}</tr>)}</tbody></table></div>;
 }
 
-function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, refreshHeaderSources, compareSamples, compareDisabled, viewResults }: Props) {
+function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, refreshHeaderSources, compareSamples, compareDisabled, viewResults, checkBasis }: Props) {
   const output = state.outputs.at(-1);
   const preparing = state.live?.status === 'preparing';
   const [restored] = useState(() => {
@@ -266,8 +266,8 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const currentRows = currentTable && (edits[currentTable.id]?.rows ?? currentTable.rows);
   const pendingFields = [...new Set(chapter.blocks.flatMap(block => {
     const edit = edits[block.id];
-    const values = block.kind === 'paragraph' ? [edit?.text ?? block.text] : (edit?.rows ?? block.rows).flat();
-    return [...values, ...(edit?.table_after?.flat() ?? [])].flatMap(value => value.match(/\{\{[^{}]*\}\}/g) ?? []);
+    const values = block.kind === 'paragraph' ? edit?.paragraphs ?? [edit?.text ?? block.text] : (edit?.rows ?? block.rows).flat();
+    return [...values, ...(edit?.table_after?.flat() ?? [])].flatMap(value => value.match(/\{\{[^{}]*\}\}|\{\{|\}\}/g) ?? []);
   }))];
   const pattern = { name:text.slice(0,64), conditions:'', chapter:chapter.number || 0, text,
     source_name: output?.file_name || '', source_sha256: output?.artifact?.sha256 || '', source_title:chapter.title,
@@ -311,7 +311,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       {wording ? <>
         <WordingChapter chapter={chapter} projectId={projectId} outputId={output?.output_id ?? ''} revision={state.revision}
           edits={edits} disabled={disabled || busy} auto={!!automatic}
-          scoped={suggestion?.wording} needsPreview={needsPreview}
+          scoped={suggestion?.wording} needsPreview={needsPreview} checkBasis={checkBasis}
           applyEvidence={chapter.number === 2 && chapter.wording ? applyEvidence : undefined}
           onChange={next=>{setEdits(next); setReview(false); setNotice(''); setError(''); if (!chapter.wording) setSuggestion(undefined);}}
           evidence={chapter.number === 2 ? (current,editable,apply)=>

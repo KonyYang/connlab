@@ -7,6 +7,29 @@ from backend.application.report_authoring.wording_scope import check_review
 from tests.unit.report_authoring.test_wording_scenarios import draft, row
 
 
+@pytest.mark.parametrize('text', [
+    'No failed steps were found.',
+    'None of the test items failed.',
+    'No sample failed during this test.',
+    'There was not a single failure.',
+    'There were zero failures.',
+])
+def test_an_absent_failure_claim_cannot_cover_a_recorded_failure(text):
+    with pytest.raises(ValueError, match='failed steps'):
+        review(text, [row('1','pass'),row('2','fail')])
+
+
+@pytest.mark.parametrize('details', [{}, {'kind':'interim','cutoff_date':'2026-12-12'}])
+def test_exception_citations_require_the_same_step_outcomes(details):
+    rows = [row('1','pass'),row('2','fail')]
+    text = draft(rows, details=details)['suggestion']
+    review(text, rows)
+    with pytest.raises(ValueError, match='cited'):
+        review(text, [row('1','fail'),row('2','pass')])
+    with pytest.raises(ValueError, match='cited'):
+        review(text, [row('1','pass'),row('3','fail')])
+
+
 def test_scoped_word_sentence_follows_the_adopted_steps():
     left, right = row('2', 'pass'), row('4', 'pass')
     rows = [left, right]

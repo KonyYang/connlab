@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { WordingContext, WordingTemplate } from '../../api/reportWording';
-import { scenarioLabels } from '../../api/reportWording';
+import { scenarioLabels, variableLabels } from '../../api/reportWording';
 import { ActionBar, ActionButton, IconButton, SearchField } from '../../components/common/Actions';
-import { WordingDifference, WordingPreview } from './WordingPreview';
+import { templateParts, WordingDifference, WordingPreview } from './WordingPreview';
 
 type Props = {
   context:WordingContext; current:string; original:string; protectedBody:boolean;
@@ -29,10 +29,21 @@ type Plan = {blocked:string} | {
   insert?:boolean; review?:boolean; insertion?:ReturnType<typeof beforeNote>;
 };
 
-function planFor(item:WordingTemplate, {context,current,original,protectedBody,generatedPrefix}:Props):Plan {
-  const next = item.rendered ?? '';
-  if (context.reason) return {blocked:context.reason};
-  if (!next || item.reason) return {blocked:item.reason || 'Check project information before using this wording.'};
+// The server has already resolved trusted values. In a Purpose draft the
+// remaining tokens must never fall back to unverified project information.
+function purposeDraft(item:WordingTemplate, values:Record<string,string>) {
+  if (item.chapter !== 1 || item.rendered || !item.draft) return;
+  const parts = templateParts(item.draft);
+  const fields = [...new Set(parts.flatMap(part=>part.key ? [part.key] : []))];
+  const text = parts.map(part=>part.key ? (values[part.key]?.trim() || '{{'+part.key+'}}') : part.value).join('');
+  return {text,fields};
+}
+
+function planFor(item:WordingTemplate, {context,current,original,protectedBody,generatedPrefix}:Props, draft?:string):Plan {
+  const next = draft ?? item.rendered;
+  if (!next || (!draft && (context.reason || item.reason))) {
+    return {blocked:context.reason || item.reason || 'Check project information before using this wording.'};
+  }
   if (normalized(current).includes(normalized(next))) return {blocked:'This wording is already in the chapter.'};
   const clean = current === original;
   if (!protectedBody && (!current.trim() || (clean && context.origin === 'placeholder'))) {
@@ -74,15 +85,28 @@ export function UseWording(props:Props) {
   const {context,current,apply,close,manage,disabled,protectedBody} = props;
   const [id,setId] = useState(props.selected || context.selected_id);
   const [query,setQuery] = useState('');
+  const [draftValues,setDraftValues] = useState<Record<string,Record<string,string>>>({});
   const [confirm,setConfirm] = useState<{id:string;current:string}>();
   const groups = choices(context.templates.filter(t=>
     [t.name,t.text,t.rendered,scenarioLabels[t.scenario]].some(value=>value?.toLowerCase().includes(query.trim().toLowerCase()))
   ),context.selected_id);
   const templates = groups.flatMap(group=>group.items);
   const selected = templates.find(t=>t.id === id) ?? templates[0];
-  const plan = selected && planFor(selected,props);
+  const values = draftValues[selected?.id] ?? {};
+  const draft = selected && purposeDraft(selected,values);
+  const proposed = draft?.text ?? selected?.rendered;
+  const plan = selected && planFor(selected,props,draft?.text);
   const reviewing = selected && confirm?.id === selected.id && confirm.current === current;
   const replace = () => setConfirm({id:selected.id,current});
+  const selection = useRef<HTMLDivElement>(null);
+  const draftId = draft && selected.id;
+  useLayoutEffect(()=>{
+    // Leave focus on the user's control, but keep the draft actions above
+    // the fixed report footer when the comparison expands or a draft opens.
+    if (draftId && !document.activeElement?.matches('input[type="search"]')) {
+      selection.current?.scrollIntoView?.({block:'nearest'});
+    }
+  },[draftId,reviewing]);
   return <div className="wording-panel" role="region" aria-label="Choose a template">
     <div className="wording-row">
       <SearchField label="Search templates" placeholder="Search templates" value={query}
@@ -100,12 +124,25 @@ export function UseWording(props:Props) {
           </button>)}
         </div>)}
       </div>
-      <div className="wording-selection">
-        <strong>Preview for this project</strong>
-        <WordingPreview text={selected.text} values={context.values} rendered={selected.rendered}/>
-        {'blocked' in plan ? <p role="status">{plan.blocked}</p> : <>
+      <div className="wording-selection" ref={selection}>
+        <strong>{draft ? 'Draft for this project' : 'Preview for this project'}</strong>
+        {draft ? <>
+          <WordingPreview text={draft.text}/>
+          {selected.reason && selected.reason !== context.reason && <p>{selected.reason}</p>}
+          {draft.fields.length > 0 && <div className="wording-draft-fields">
+            {draft.fields.map(key=><label key={key}>{variableLabels[key] ?? key}
+              <input type="text" value={values[key] ?? ''} placeholder="Leave blank to fill in the chapter"
+                disabled={disabled} onChange={event=>{
+                  setDraftValues({...draftValues,[selected.id]:{...values,[key]:event.target.value}});
+                  setConfirm(undefined);
+                }}/>
+            </label>)}
+          </div>}
+        </> : <WordingPreview text={selected.text} values={context.values} rendered={selected.rendered}/>}
+        {'blocked' in plan ? (selected.chapter === 1 && plan.blocked === context.reason ? null :
+          <p role="status">{plan.blocked}</p>) : <>
           {reviewing ? <>
-            <WordingDifference before={current} after={selected.rendered!}/>
+            <WordingDifference before={current} after={proposed!}/>
             <p>This replaces the entire chapter, including your manual changes.</p>
           </> : plan.help && <p>{plan.help}</p>}
           <ActionBar className="wording-end" label="Apply template">
@@ -117,7 +154,7 @@ export function UseWording(props:Props) {
               Insert before my text</ActionButton>}
             <ActionButton icon={plan.insert && !reviewing ? 'plus' : 'copy'} variant="primary" disabled={disabled}
               onClick={()=>{
-                if (reviewing) apply(selected.rendered!,selected.id,'Chapter wording replaced.');
+                if (reviewing) apply(proposed!,selected.id,'Chapter wording replaced.');
                 else if (plan.review) replace();
                 else apply(plan.value,selected.id,plan.message,plan.prefix);
               }}>{reviewing ? 'Replace entire chapter' : plan.label}</ActionButton>

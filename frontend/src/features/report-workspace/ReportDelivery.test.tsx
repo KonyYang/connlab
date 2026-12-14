@@ -182,6 +182,31 @@ it('locates mandatory fixes and records only equivalent wording with all reasons
   expect(screen.queryByRole('button',{name:'Complete delivery'})).toBeNull();
 });
 
+it('locates unfilled Purpose fields and asks for the verified source of a conflicting specification', async () => {
+  const open = vi.fn();
+  vi.mocked(api.previewReportConsistency).mockResolvedValue({can_save:false,issues:[],
+    preview_sha256:null,operation:null,consistency:{sha256:'comparison',items:[
+      {id:'unfilled-1',chapter:1,label:'Incomplete Purpose',current:'{{specification}}',proposed:'',blocking:true,reason:''},
+      {id:'specification-basis',chapter:1,label:'Test basis',current:'Check B24.',proposed:'Check the original document.',blocking:false,reason:''},
+    ]}});
+  render(<ReportDelivery consistencyOnly projectId="P1" state={state} disabled={false} onChanged={vi.fn()}
+    chapterLinks={new Map([[1,open]])} />);
+  fireEvent.click(await screen.findByRole('button',{name:'Open Chapter 1'}));
+  expect(open).toHaveBeenCalled();
+  expect(screen.getByText('Reference information').parentElement?.textContent).toContain('Check the original document.');
+  expect(screen.queryByText('Expected')).toBeNull();
+  expect(screen.queryByLabelText('Reason for keeping Incomplete Purpose')).toBeNull();
+  const record = screen.getByRole('button',{name:'Record consistency review'});
+  const reason = 'GS-12-1941 Rev B, source sheet §2, coding error in Basic Information.';
+  fireEvent.change(screen.getByLabelText('Applicable specification, source and reason'),{target:{value:reason}});
+  expect(record).toHaveProperty('disabled',true);
+  fireEvent.click(screen.getByLabelText(/I checked the original documents and verified the applicable specification/));
+  fireEvent.click(record);
+  await waitFor(()=>expect(api.reviewReportConsistency).toHaveBeenLastCalledWith('P1',
+    expect.objectContaining({decisions:[{id:'specification-basis',reason}]})));
+  expect(screen.queryByRole('button',{name:'Complete delivery'})).toBeNull();
+});
+
 it('records the exact interim scope before customer generation and directs conclusion changes to Chapter 2', async () => {
   const step = {group_id:'g',group_label:'A',row_id:'r',step_token:'2',test_item:'Force'};
   const preview:api.ReportDeliveryPreview = {can_save:false,operation:null,preview_sha256:null,

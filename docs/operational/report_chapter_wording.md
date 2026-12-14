@@ -33,12 +33,19 @@
 - 仅对部分工步作符合性结论时，自动句列出实际采用的组和步。核对未覆盖项及异常。撤销恢复对应正文与证据范围。失败工步必须在结论中说明，文字检查无法代替工程审核。没有原始测量的外部引用不能自动推导温升值。
 - 试验记录与规范版本、交付范围或条件不一致时，先核对权威来源。导入结果前确认样品、量纲、工况和判据。程序不自动推断两份历史文件之间的优先级。
 
+## 规范待核对时编辑 Purpose
+
+- 从 Use template 选择措辞。已核实的项目值会带入预览。Specification 等未确认项可在预览输入，留空会将 `{{specification}}` 写入可编辑正文。对比后替换或在人工文字前插入，保存前可撤销。保存报告不会更新 Basic Information，也不会改写模板。
+- Check test basis 在保存后打开章节核对。先填完字段，再对照原始申请、规范及适用版本。附件名只作提示，核对后记录本报告采用的依据、来源和理由。内容、核对范围或依据改变时须重新检查。Basic Information 与导入 Matrix 的号码、版本存在实质冲突时需更正源资料。不能用等价措辞说明消除冲突。
+- 正式及 Interim 交付检查实际 Word。内外版仍有模板变量时不得交付，保留原文的说明不豁免缺项。第 2 章的证据要求继续适用，特别核对异常句列出的工步和当前结果是否一致。
+
 ## 复验
 
 仅使用隔离数据库、项目目录及业务文件副本。可从仓库根目录运行以下聚焦测试。
 
 ```powershell
 py -m pytest tests/integration/test_qualification_wording.py tests/integration/test_report_wording_library.py
+py -m pytest tests/integration/test_purpose_conflict.py tests/integration/test_report_delivery_api.py
 py -m pytest tests/unit/report_authoring -k "wording or narrative"
 ```
 

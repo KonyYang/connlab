@@ -259,6 +259,73 @@ it('keeps a deliberate blank and only inserts on an explicit request',()=>{
   expect(body.value).toBe(template.rendered);
 });
 
+const basisReason = 'Basic Information lists 手动阀. Project attachment names suggest GS-12-1941.';
+const pendingTemplate = {...template,rendered:undefined,draft:'Check B24 to {{specification}}.',reason:basisReason};
+const conflict:WordingContext = {scenario:'qualification',origin:'manual',reason:basisReason,basis_review:true,
+  values:{product:'B24',specification:'手动阀'},templates:[pendingTemplate]};
+
+it('inserts a pending draft without choosing a specification, keeps the original text and allows save and reopen',async()=>{
+  const {body,view} = show({...purpose,wording:conflict});
+  const note = 'Only samples from lot B-07.';
+  fireEvent.change(body,{target:{value:note}});
+  click('Use template'); click('Qualification');
+  expect(screen.getAllByText(basisReason)).toHaveLength(1);
+  expect(screen.getByRole('textbox',{name:'Specification'})).toHaveProperty('value','');
+  click('Insert before my text');
+  const expected = pendingTemplate.draft+'\n'+note;
+  expect(body.value).toBe(expected);
+  expect(screen.getByText(/Fields to complete/).textContent).toContain('{{specification}}');
+  click('Undo');
+  expect(body.value).toBe(note);
+  click('Use template'); click('Insert before my text'); click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'p1',[
+    {id:'one',text:expected,paragraphs:[pendingTemplate.draft,note],pattern_id:template.id},
+  ],undefined));
+  view.unmount();
+  const reopened = show({...purpose,wording:conflict,blocks:[paragraph('one',pendingTemplate.draft),paragraph('two',note)]});
+  expect(reopened.body.value).toBe(expected);
+  fireEvent.change(reopened.body,{target:{value:expected.replace('}}','}')}});
+  expect(screen.getByText(/Fields to complete/).textContent).toContain('{{');
+  fireEvent.change(reopened.body,{target:{value:expected.replace('{{specification}}','GS-123 Rev A')}});
+  expect(screen.queryByText(/Fields to complete/)).toBeNull();
+  expect(screen.getByText(basisReason)).toBeTruthy();
+});
+
+it('previews manual draft values, requires a fresh comparison after a change and preserves unsaved work on undo',()=>{
+  const {body,dirty} = show({...purpose,wording:conflict});
+  click('Use template');
+  const field = screen.getByRole('textbox',{name:'Specification'});
+  fireEvent.change(field,{target:{value:'GS-14 Rev A'}});
+  expect(dirty).toHaveBeenLastCalledWith(false);
+  click('Review replacement');
+  expect(screen.getByText('Proposed').nextElementSibling?.textContent).toContain('GS-14 Rev A');
+  fireEvent.change(field,{target:{value:'GS-14 Rev B'}});
+  expect(screen.queryByRole('button',{name:'Replace entire chapter'})).toBeNull();
+  fireEvent.change(body,{target:{value:'Manual correction.'}});
+  click('Review replacement'); click('Replace entire chapter');
+  expect(body.value).toBe('Check B24 to GS-14 Rev B.');
+  click('Undo');
+  expect(body.value).toBe('Manual correction.');
+  expect(conflict.values.specification).toBe('手动阀');
+  expect(saveWording).not.toHaveBeenCalled();
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('links the saved Purpose to basis checks and keeps a deliberately blank chapter blank until application',()=>{
+  const check = vi.fn();
+  const chapter = {...purpose,blocks:[paragraph('one','')],wording:{...conflict,origin:'cleared' as const}};
+  render(<WordChapterEditor chapter={chapter} state={state} disabled={false}
+    projectId="p" onChanged={vi.fn()} checkBasis={check}/>);
+  click('Check test basis');
+  expect(check).toHaveBeenCalledOnce();
+  const body = screen.getByRole('textbox',{name:'Purpose'});
+  click('Use template');
+  expect(body).toHaveProperty('value','');
+  click('Apply template');
+  expect(body).toHaveProperty('value',pendingTemplate.draft);
+  expect(button('Check test basis')).toHaveProperty('disabled',true);
+});
+
 const target = {group_id:'group-a',row_id:'rise',step_token:'3'};
 const step = {...target,group_label:'A',test_item:'Temperature rise'};
 const rise = 'The maximum rise was 18.60 °C at 320 A with an ambient temperature of 50 °C.';
@@ -329,6 +396,15 @@ it('restores the last applied interim cut-off and preserves unsaved edits after 
   expect(body.value).toBe(manual);
   expect(screen.getByLabelText('Cut-off date')).toHaveProperty('value','2026-12-11');
   expect(screen.getByLabelText(confirm)).toHaveProperty('checked',false);
+});
+
+it('keeps unverified Chapter 2 claims unavailable even if a draft is supplied',async()=>{
+  const item = {...pendingTemplate,chapter:2,scenario:'all_pass',name:'All passed',draft:'All tests passed.'};
+  const {body} = show({...conclusion,wording:{...riseFacts,templates:[item],reason:'Confirm the evidence.'}},false,working);
+  click('Use template'); fireEvent.click(await screen.findByRole('button',{name:'All passed'}));
+  expect(screen.queryByRole('button',{name:'Replace system wording'})).toBeNull();
+  expect(screen.queryByRole('group',{name:'Apply template'})).toBeNull();
+  expect(body.value).not.toContain('All tests passed.');
 });
 
 it('limits the evidence summary to applicable steps',()=>{

@@ -53,10 +53,10 @@ export type WordingInput = {
   chapter:number; name:string; text:string; scenario:string; version_of?:string; preferred?:boolean;
 };
 export type WordingTemplate = WordingInput & {
-  id:string; version?:number; uses?:number; last_used?:string; rendered?:string; reason?:string;
+  id:string; version?:number; uses?:number; last_used?:string; rendered?:string; draft?:string; reason?:string;
 };
 export type WordingContext = {
-  draft_stale?:boolean; details?:ConclusionDetails;
+  draft_stale?:boolean; details?:ConclusionDetails; basis_review?:boolean;
   origin:'blank'|'placeholder'|'system'|'manual'|'cleared'|'confirmed'|'delivered';
   values:Record<string,string>; scenario:string; templates:WordingTemplate[];
   suggestion?:string; reason?:string; previous?:string; scope?:ScopeStep[]; selected_id?:string; coverage?:ReportCoverage;

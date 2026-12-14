@@ -1,4 +1,4 @@
-import { requestJson } from './client';
+import { ApiRequestError, requestJson } from './client';
 import type { ReportAuthoringState, DocumentReviewIdentity, ReportMatrixStep } from './reportAuthoring';
 
 export type InterimDeliveryScope = { matrix_id: string; steps: Pick<ReportMatrixStep, 'group_id' | 'row_id' | 'step_token'>[];
@@ -27,9 +27,23 @@ const postPreview = (id: string, request: DocumentReviewIdentity & {
 export const previewInterimDelivery = (id: string, request: DocumentReviewIdentity & {
   customer_output_id?: string; delivery_scope: InterimDeliveryScope;
 }) => postPreview(id, request);
-export const previewReportConsistency = (id: string, request: DocumentReviewIdentity & {
+export async function previewReportConsistency(id: string, request: DocumentReviewIdentity & {
   delivery_scope?: InterimDeliveryScope;
-}) => postPreview(id, request);
+}) {
+  // After recording a reason the server can still be finishing the local
+  // project snapshot. Only retry a preview refused before it reached the handler.
+  const delays = [100, 250, 500];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await postPreview(id, request);
+    } catch (error) {
+      if (attempt >= delays.length || !(error instanceof ApiRequestError) || error.status !== 409 ||
+          !error.detail || typeof error.detail !== 'object' || !('code' in error.detail) ||
+          error.detail.code !== 'project_registry_busy') throw error;
+      await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+    }
+  }
+}
 export const reviewReportConsistency = (id:string,request:DocumentReviewIdentity & {
   customer_output_id?:string; delivery_scope?:InterimDeliveryScope; consistency_sha256:string;
   decisions:{id:string;reason:string}[];
