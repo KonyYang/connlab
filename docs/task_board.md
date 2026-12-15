@@ -1367,7 +1367,7 @@
   "tasks": {
     "TASK_REPORT_CONCLUSIONS_20261215": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\conclusions-261215\\connlab",
       "branch": "codex/conclusions-261215",
       "resources": [
@@ -1375,7 +1375,7 @@
         "report-release",
         "report-wording"
       ],
-      "integrated_head": "f62a4873c682009ab9e93e662ab23cea1ae0c774",
+      "integrated_head": "47fa9ee9c912f2610c417623b4c4fd99221770f7",
       "task": {
         "task_id": "TASK_REPORT_CONCLUSIONS_20261215",
         "summary": "Conclusions: reusable independent chapter templates, editable drafts and release-time review",
@@ -1432,7 +1432,7 @@
         ],
         "activation_head": "e2f31a1d6c994a6d652c4bdd0842fe2493e8003d",
         "started_at": "2026-12-15T02:49:21.966237Z",
-        "updated_at": "2026-12-15T04:55:21.630254Z",
+        "updated_at": "2026-12-15T05:14:23.490726Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1442,7 +1442,106 @@
           "summary": "User acceptance revision: locate EK model conflicts before release, concise results, inline temperature units, trial Undo, independent custom wording, full real qualification replay.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CONCLUSIONS_20261215",
+          "subject": "459c17b9a38d9c655d2d7ea1c2a0715164d08e37",
+          "summary": "Keep Conclusions drafting independent of release review. Check product model conflicts, measurement context, custom wording and trial undo. Preserve protected large report saves and verified fields during basis conflicts.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/assembly.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/conclusion_basis.py",
+            "backend/application/report_authoring/conclusion_templates.py",
+            "backend/application/report_authoring/consistency.py",
+            "backend/application/report_authoring/delivery.py",
+            "backend/application/report_authoring/document_review.py",
+            "backend/application/report_authoring/product_models.py",
+            "backend/application/report_authoring/thermal_conditions.py",
+            "backend/application/report_authoring/wording.py",
+            "backend/application/report_authoring/wording_evidence.py",
+            "backend/application/report_authoring/wording_measurements.py",
+            "backend/application/report_authoring/wording_scope.py",
+            "backend/infrastructure/storage/repositories/report_authoring.py",
+            "docs/operational/report_chapter_wording.md",
+            "frontend/src/features/report-workspace/ConclusionEvidence.tsx",
+            "frontend/src/features/report-workspace/ConsistencyModelReview.test.tsx",
+            "frontend/src/features/report-workspace/ConsistencyReview.tsx",
+            "frontend/src/features/report-workspace/FindPurpose.tsx",
+            "frontend/src/features/report-workspace/ReleaseConclusion.test.tsx",
+            "frontend/src/features/report-workspace/ReleaseConclusion.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportCustomerCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
+            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
+            "frontend/src/features/report-workspace/ReportDelivery.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
+            "frontend/src/features/report-workspace/WordingChapter.tsx",
+            "frontend/src/features/report-workspace/findPurpose.css",
+            "frontend/src/features/report-workspace/pendingChapter.ts",
+            "frontend/src/features/report-workspace/purposeSearch.test.ts",
+            "frontend/src/features/report-workspace/purposeSearch.ts",
+            "frontend/src/features/report-workspace/reportConsistency.css",
+            "frontend/src/features/report-workspace/wordingBody.ts",
+            "frontend/src/features/report-workspace/wordingChapter.css",
+            "tests/integration/test_report_delivery_api.py",
+            "tests/unit/report_authoring/test_applied_region_history.py",
+            "tests/unit/report_authoring/test_conclusion_phrases.py",
+            "tests/unit/report_authoring/test_large_report_save.py",
+            "tests/unit/report_authoring/test_product_models.py",
+            "tests/unit/report_authoring/test_received_preconditioning.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "result": "999 passed on initial run. Resolved the conflict regression with unchanged assertion, 278 focused checks passed including the new case. Seven isolated electrical workbooks passed separately. One optional single-group IR fixture unavailable.",
+              "check": "Affected backend"
+            },
+            {
+              "status": "passed",
+              "result": "462 tests in 45 files, TypeScript and production build. Edge at 1366, 771 and 415. Verified chapter navigation, undo, import deduplication, conflict drafts, one release confirmation and invalidation.",
+              "check": "Frontend and browser"
+            },
+            {
+              "status": "passed",
+              "result": "07-115 real Word pair, 44 applicable steps including 18 from workbooks and 26 traced to historical observations. Internal 104 pages, customer 16. Five review items remain, no delivery. Word exit RPC diagnostics persist. Verified 09-082 model check, 09-031 thermal values and 6649 saved evidence positions.",
+              "check": "Isolated business workflow"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Independent revision plan and original task scope."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented revision and addressed review and QA findings with regression coverage."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent review including final basis compatibility fix."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent QA, final focused retest and isolated UI checks. See Conclusions-Review-02/Conclusions.html."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Checked clean task and primary, exact 43 paths, board-only primary delta, QA logs and Word/PDF digests."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "459c17b9a38d9c655d2d7ea1c2a0715164d08e37",
+            "primary_before": "65e71bfd53ace264360663ae1bd858aa4a815d1b",
+            "integrated_head": "47fa9ee9c912f2610c417623b4c4fd99221770f7",
+            "recovered": false
+          }
+        }
       }
     }
   }
