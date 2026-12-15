@@ -1403,7 +1403,7 @@
   "tasks": {
     "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c2-261215\\connlab",
       "branch": "codex/ui3c2-261215",
       "resources": [
@@ -1412,7 +1412,7 @@
         "workbench-results-navigation",
         "worksheet-drafts-db"
       ],
-      "integrated_head": "7108cda4b5b07d71a5a28a4dd8cb519a041a158a",
+      "integrated_head": "400b00edccfabee7a64f34076f15d9713d1819b0",
       "task": {
         "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
         "summary": "3C-2 Shared Chapter 6 results worksheet, recoverable drafts and qualitative confirmation",
@@ -1437,7 +1437,7 @@
         ],
         "activation_head": "40907c128b63ea49d5d6adf706ff6a3cdcdd2ef2",
         "started_at": "2026-12-15T14:41:35.921962Z",
-        "updated_at": "2026-12-15T23:04:43.890734Z",
+        "updated_at": "2026-12-15T23:10:53.530674Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1447,7 +1447,75 @@
           "summary": "用户同意原3C-2 Revise，统一步骤语义和定性确认，区分数值条件与测量判据，保护观察与工程判定一致性，按001和历史报告回归。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
+          "subject": "ee047a1377014f26cfc7c00ddb285a2f1d262695",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/matrix_step_output_intent.py",
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/domain/results_worksheet.py",
+            "docs/operational/ui3c_results_worksheet.md",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "tests/integration/test_matrix_step_output_api.py",
+            "tests/integration/test_worksheet_drafts.py",
+            "tests/unit/report_authoring/test_worksheet_observations.py"
+          ],
+          "summary": "3C-2 revision. Share Matrix inspection intent and Chapter 6 eligibility. Separate applied load and duration from acceptance limits. Guard signed observations, report text, coverage, specialist evidence and recovered decisions.",
+          "roles": {
+            "planner": {
+              "evidence": "Independent revision_plan checked the existing classifier, Matrix projection, safe eligibility, conflict guards and cross-module tests.",
+              "status": "passed"
+            },
+            "developer": {
+              "evidence": "Root implemented shared rules, guarded old decisions and contextual opt-in wording. Verified 61 steps on 001 Rev.6 read-only, 23 eligible steps, 8 shortcut polarity checks and 11 documentation links.",
+              "status": "passed"
+            },
+            "reviewer": {
+              "evidence": "Independent rev_review identified instruction-only observations, conflict, negation, load and partial-coverage issues. Rechecked fixes with 26 directed verdict checks and cleared ee047a13.",
+              "status": "passed"
+            },
+            "qa": {
+              "evidence": "Independent revqa_python and revqa_ui verified ee047a13 with isolated fixtures, production build, browser audit and inspection of screenshots.",
+              "status": "passed"
+            },
+            "integrator": {
+              "evidence": "Independent c2rev_finish_261216 checked 206cc8a1 base, exact 11 paths, developer/review handoffs, QA logs and browser JSON, clean worktrees and board-only primary delta including independent Tools micro registration.",
+              "status": "passed"
+            }
+          },
+          "validation": [
+            {
+              "evidence": "ConnLab-3C2/rev-*.log. Initial RED 12 failures then GREEN 166 tests. Reviewer RED 19 and 6 then GREEN 130 and 140. Retention preview RED then GREEN in 135 focused tests. Counts overlap.",
+              "status": "passed"
+            },
+            {
+              "evidence": "rev-qa-python.log. 370 passed with a Starlette deprecation warning. Further 128 observation/decision combinations and 14 composite controls passed.",
+              "status": "passed"
+            },
+            {
+              "evidence": "rev-qa-vitest.log and rev-qa-build.log. 131 tests across 4 files passed, TypeScript and Vite build passed.",
+              "status": "passed"
+            },
+            {
+              "evidence": "revqa-results.json. Chrome 159 at 1366x768, isolated 001. Simulated Aa2 Pass, Aa3 conflicting Pass rejected with 422, retained inputs and explicit Fail, both reopened at v3. Ab4 specialist-only. No Office, report revision or 001 Word created. No COM suite.",
+              "status": "passed"
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "ee047a1377014f26cfc7c00ddb285a2f1d262695",
+            "primary_before": "1287a7fc30c159df7746903ba94b4e26c9969ffe",
+            "integrated_head": "400b00edccfabee7a64f34076f15d9713d1819b0",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_TOOLS_LIST_20261216": {
