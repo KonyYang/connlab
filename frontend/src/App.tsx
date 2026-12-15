@@ -1,5 +1,7 @@
 import { ActionButton } from "./components/common/Actions";
 import {getRuntimeEnvironment, storageNamespace} from "./runtimeEnvironment";
+import { LaunchWorksheet } from './features/project-workbench/worksheetNavigation';
+import { readStepLink, stepQuery } from './features/report-workspace/stepLink';
 import { LegacyPlanningBoundary } from './features/tools/LegacyPlanningBoundary';
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps, type ReactElement } from "react";
 import { AppShell } from "./components/layout/AppShell";
@@ -45,6 +47,8 @@ const ProjectBasicInformationPage = lazy(() =>
     default: module.ProjectBasicInformationPage,
   }))
 );
+const ResultsWorksheet = lazy(() => import('./features/report-workspace/ResultsWorksheet'));
+
 const ProjectWorkbenchPage = lazy(() =>
   import("./pages/ProjectWorkbenchPage").then((module) => ({
     default: module.ProjectWorkbenchPage,
@@ -411,7 +415,18 @@ export default function App(): ReactElement {
       )}
       {isProjectWorkspaceRoute(route) && 'projectId' in route ? <LegacyPlanningBoundary key={route.projectId} projectId={route.projectId}
         onTools={()=>navigate('/tools?planning=matrix')} onIntake={()=>navigate('/intake')}
-        renderProject={route.name === "projectReportWorkspace" ? entryProject => (
+        renderProject={route.name === "projectReportWorkspace" ? entryProject => projectParams.get('worksheet') === '6' ? (
+          <ResultsWorksheet key={route.projectId + window.location.search} project={entryProject}
+            target={readStepLink(route.projectId, window.location.search)}
+            back={() => {
+              const origin = window.history.state;
+              if (origin?.fromMatrix === route.projectId && origin.connlabRuntimeScope === storageNamespace('history')) {
+                window.history.back();
+              } else navigate(`/projects/${encodeURIComponent(route.projectId)}`);
+            }}
+            openReport={step => navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace` +
+              (step ? '?' + stepQuery(step) : ''))} />
+        ) : (
           <ReportRoute entryProject={entryProject}
             onOpenBasicInformation={() => {
               window.history.replaceState({
@@ -429,6 +444,11 @@ export default function App(): ReactElement {
           />
         ) : undefined}>
       {route.name === "projectDetail" && (
+        <LaunchWorksheet.Provider value={step => {
+          const query = stepQuery(step);
+          query.set('worksheet', '6');
+          navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace?${query}`, {fromMatrix:route.projectId});
+        }}>
         <ProjectWorkbenchPage
           projectId={route.projectId}
           onBack={() => {
@@ -450,6 +470,7 @@ export default function App(): ReactElement {
           onOpenSettings={() => navigate("/settings")}
           onBrowseProjectFiles={() => navigate(`/reference?entry=${encodeURIComponent(`project:${route.projectId}`)}`)}
         />
+        </LaunchWorksheet.Provider>
       )}
       {route.name === "projectMatrixEditor" && (
         <ProjectMatrixEditorPage

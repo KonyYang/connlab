@@ -1,0 +1,125 @@
+.c6-page {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cl-inset);
+  color: var(--cl-ink);
+  font-size: var(--cl-body);
+}
+.c6-heading, .c6-title, .c6-source, .c6-label, .c6-readonly {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cl-gap);
+}
+.c6-heading { justify-content: space-between; }
+.c6-identity { flex: 1 1 220px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.c6-sheet {
+  min-width: 0;
+  border: 1px solid var(--cl-line);
+  background: var(--cl-paper);
+  padding: var(--cl-inset);
+  border-radius: 12px;
+}
+.c6-title, .c6-label, .c6-source {
+  color: var(--cl-muted);
+  font-size: var(--cl-data);
+}
+.c6-title h2, .c6-label h3 { font-size: 18px; margin: 0; font-weight: 600; color: var(--cl-ink); }
+.c6-title { margin: 0 0 10px; }
+.c6-label { margin: 14px 0 8px; }
+.c6-label h3 { font-size: 16px; }
+.c6-readonly, .c6-label strong { margin-left: auto; gap: 5px; }
+.c6-readonly svg, .c6-source svg { width: 16px; height: 16px; }
+.c6-label strong { color: var(--cl-accent); font-weight: var(--cl-emphasis); }
+.c6-source { margin-top: 8px; min-height: 19px; overflow-wrap: anywhere; }
+.c6-groups.cl-bar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  background: var(--cl-head);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius);
+  padding: 3px;
+  gap: 3px;
+}
+.c6-groups button {
+  flex: 0 0 auto;
+  min-width: 40px;
+  min-height: var(--cl-compact);
+  font: inherit;
+  font-weight: 600;
+  color: var(--cl-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.c6-groups button:hover { color: var(--cl-accent); background: var(--cl-tint); }
+.c6-groups button[aria-pressed=true] { background: var(--cl-accent); color: white; }
+.c6-groups button:focus-visible { outline: 2px solid var(--cl-accent); outline-offset: 1px; }
+.c6-page .c6-scroll {
+  max-height: max(260px, calc(100dvh - 345px));
+  overflow: auto;
+  border: 1px solid var(--cl-control-border);
+  border-radius: var(--cl-radius);
+  scroll-padding-block: 46px 6px;
+}
+.c6-scroll table {
+  width: 100%;
+  min-width: 775px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--cl-data);
+  line-height: 1.4;
+}
+.c6-scroll th, .c6-scroll td {
+  border: 0;
+  border-right: 1px solid var(--cl-line);
+  border-bottom: 1px solid var(--cl-line);
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+  text-align: left;
+  background: var(--cl-paper);
+  color: var(--cl-ink);
+  scroll-margin-block: 4px;
+}
+.c6-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  font-size: var(--cl-label);
+  font-weight: var(--cl-emphasis);
+  background: #edf2f9;
+}
+.c6-scroll tr > :first-child { width: 7%; text-align: center; font-weight: 600; }
+.c6-scroll th:nth-child(2) { width: 16%; }
+.c6-scroll th:nth-child(3) { width: 23%; }
+.c6-scroll th:nth-child(4) { width: 17%; }
+.c6-scroll th:nth-child(5) { width: 26%; }
+.c6-scroll tr > :last-child { text-align: center; border-right: 0; }
+.c6-scroll tr:last-child td { border-bottom: 0; }
+.c6-scroll tbody tr:hover td { background: var(--cl-head); }
+.c6-scroll tbody tr.is-target td { background: var(--cl-tint); }
+.c6-scroll tr.is-target td:first-child { box-shadow: inset 3px 0 var(--cl-accent); color: var(--cl-accent); }
+.c6-scroll tr.is-target td[data-result], .c6-scroll td:focus {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: -2px;
+  background: #fff;
+}
+.c6-note, .c6-warning, .c6-difference, .c6-original { margin-top: 6px; overflow-wrap: anywhere; }
+.c6-warning, .c6-difference { background: var(--cl-warning-bg); color: var(--cl-warning); padding: 6px 8px; border-radius: 5px; }
+.c6-warning { font-size: var(--cl-data); margin-bottom: 8px; }
+.c6-difference, .c6-note { display: block; font-size: var(--cl-label); }
+.c6-note { color: var(--cl-muted); }
+.c6-page summary { cursor: pointer; font-weight: 600; }
+.c6-original summary { padding: 6px 0; color: var(--cl-accent); }
+@media (max-width: 720px) {
+  .c6-identity { order: -1; flex-basis: 100%; }
+  .c6-sheet { padding: var(--cl-gap); }
+  .c6-scroll thead th:first-child { left: 0; z-index: 3; }
+  .c6-scroll tbody td:first-child { position: sticky; left: 0; z-index: 1; }
+}

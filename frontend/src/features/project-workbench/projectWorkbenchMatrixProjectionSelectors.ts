@@ -25,7 +25,7 @@ export type MatrixProjectionGroupColumn = {
 };
 
 export type MatrixProjectionTokenCell = {
-  evidenceStep?: import('../report-workspace/StepReportEvidence').StepLink;
+  evidenceStep?: import('../report-workspace/stepLink').StepLink;
   tokenReference: string;
   groupKey: string;
   groupLabel: string;
@@ -93,9 +93,9 @@ function buildTokenCell(
   group: ConfirmedMatrixTestRecordPreviewGroup,
   step: ConfirmedMatrixTestRecordPreviewStep
 ): MatrixProjectionTokenCell {
-  const visibleToken = `${step.sequence}`;
+  const visibleToken = step.report_step_token || step.raw_token || String(step.sequence);
   return {
-    tokenReference: `${step.confirmed_row_id ?? rowKey}:${group.group_key}:${step.sequence}:${step.raw_token}`,
+    tokenReference: JSON.stringify([preview.confirmed_matrix_id, step.confirmed_group_id ?? group.group_key, step.confirmed_row_id ?? rowKey, visibleToken]),
     evidenceStep: step.confirmed_group_id && step.confirmed_row_id && step.report_step_token
       ? {projectId: preview.project_id, matrix: preview.confirmed_matrix_id, group: step.confirmed_group_id,
          row: step.confirmed_row_id, token: step.report_step_token} : undefined,
@@ -128,7 +128,7 @@ export function buildMatrixProjectionViewModel(
 
   preview.groups.forEach((group) => {
     group.steps.forEach((step) => {
-      const rowKey = buildRowKey(step);
+      const rowKey = step.confirmed_row_id || buildRowKey(step);
       const existingRow = rowsByKey.get(rowKey);
       const row = existingRow ?? {
         rowKey,

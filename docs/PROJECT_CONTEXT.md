@@ -319,7 +319,11 @@ Do not use a dated snapshot as a substitute for the code.
 ### Test steps and report evidence
 
 [Step semantics and report safety](operational/ui3a_step_semantics.md) covers the three workspaces,
-state ownership, Matrix revision handling, legacy evidence and the proposed 3B–3E sequence.
+state ownership, Matrix revision handling and legacy evidence. Follow the approved
+[Phase 3 roadmap](operational/ui3c_results_worksheet.md). The 3C-1 read-only Chapter 6
+route is separate from the live editor. Step Actions remains during the transition
+through 3C-2. The full-width overview in 3C-3 removes it while preserving folder,
+LTR and group completion actions.
 A later LLCR reading can still be absolute. Mis-mating is independent
 of insertion and withdrawal force. New report result and verdict fields start empty.
 

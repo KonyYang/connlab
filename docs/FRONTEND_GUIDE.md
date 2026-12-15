@@ -83,6 +83,11 @@ Use [Actions.tsx](../frontend/src/components/common/Actions.tsx) and
 
 ## Report editor handoff
 
+- Use the [Phase 3 worksheet contract](operational/ui3c_results_worksheet.md) for step activation,
+  return, save boundaries and acceptance. The 3C-1 worksheet is a read-only route.
+  Keep the full report editor's live synchronization off that route. Measure visible
+  target and verified source separately. Safe edit readiness applies from 3C-2.
+
 - [ReportContentEditor](../frontend/src/features/report-workspace/ReportContentEditor.tsx)
   owns chapter navigation, accessible headings, comparison entry, unsaved guards and the footer.
   The active navigation item or narrow-screen picker displays the current chapter. Keep the

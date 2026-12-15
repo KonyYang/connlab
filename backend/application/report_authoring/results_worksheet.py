@@ -1,0 +1,83 @@
+"""Chapter 6 has a plan even without a Word. Neither read adopts files or results."""
+from hashlib import sha256
+
+from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
+from backend.application.current_report_update_service import CurrentReportFileConflictError
+from backend.application.matrix_step_output_fields import report_results
+from backend.domain.report_authoring import ReportAuthoringConflict
+from .first_report import preparing
+from .live import bound, latest
+
+
+def worksheet_plan(matrices, project_id):
+    snapshot = matrices.get_active_by_project(project_id)
+    if snapshot is None:
+        raise LookupError('No confirmed Matrix.')
+    preview = project_confirmed_matrix(snapshot)
+    groups = []
+    for group in preview.groups:
+        rows = []
+        for step, fields in zip(group.steps, report_results(group), strict=True):
+            # Canonical identity uses the sequence, even if a source displays a leading zero.
+            rows.append(dict(row_id=step.confirmed_row_id, token=str(step.sequence) + (step.suffix_note or ''),
+                             test=fields[1], requirement=fields[2], description=fields[3]))
+        groups.append(dict(id=group.steps[0].confirmed_group_id, label=group.group_label, rows=rows))
+    return dict(project_id=project_id, matrix_id=preview.confirmed_matrix_id,
+                revision=snapshot.version.confirmed_revision, groups=groups)
+
+
+def _source(authoring, state):
+    live = authoring.live
+    if preparing(state):
+        pending = state.live.get('replacement')
+        if not pending:
+            return 'preparing', None, None, 'Report in preparation. No published Word results are shown.'
+        # A replacement draft holds a different output. Only its original binding is authoritative.
+        target = next((item for item in state.outputs if item['output_id'] == pending['output_id']), None)
+        if target is None or target['artifact']['sha256'] != pending['sha256']:
+            raise ReportAuthoringConflict('The original report version is no longer available.')
+        binding, expected = pending['binding'], pending['sha256']
+    elif bound(state):
+        binding, expected = state.live, latest(state).sha256
+    else:
+        if not state.outputs and not authoring.sections.workspaces.get_by_project(state.project_id):
+            return 'none', None, None, ''
+        candidates, uncertain = live._discover(live._location(state))
+        if not candidates and not uncertain and not state.outputs:
+            return 'none', None, None, ''
+        if len(candidates) == 1 and not uncertain:
+            path, data = candidates[0]
+            if not state.outputs or latest(state).sha256 == sha256(data).hexdigest():
+                return 'unbound', path, data, 'Unlinked Word preview. Verify the file in Report before using it.'
+        return 'unbound', None, None, 'Select the current Word in Report. Only the Matrix plan is shown.'
+
+    location = live._location(state)
+    path = location.bound(binding)
+    data = live.files.read(path)
+    if sha256(data).hexdigest() == expected:
+        return 'current', path, data, ''
+    # A file at a trusted name can have been replaced by a different project's report.
+    authoring.inspect_upload(path.name, data, 'original', location.number)
+    return 'changed', path, data, 'Word changed outside ConnLab. Displaying the saved file without syncing.'
+
+
+def worksheet_word(authoring, reader, project_id, matrix_id):
+    if not matrix_id or authoring.project_context(project_id)['matrix_id'] != matrix_id:
+        raise ReportAuthoringConflict('The confirmed Matrix changed. Reopen the step from Workbench.')
+    result = dict(project_id=project_id, matrix_id=matrix_id, groups=[], file_name='')
+    state = authoring.repository.get(project_id)
+    try:
+        status, path, data, notice = _source(authoring, state)
+        if path is not None:
+            groups = reader(data)
+            if not groups:
+                raise ValueError('Unsupported Chapter 6.')
+            result.update(file_name=path.name, groups=groups)
+    except (ValueError, OSError, CurrentReportFileConflictError):
+        return dict(result, status='unavailable',
+                    notice='Cannot verify the current Word or its results tables. Check the original in Report.')
+    # A large, protected document may have taken longer to read than a simultaneous revision.
+    if path is not None and (authoring.project_context(project_id)['matrix_id'] != matrix_id
+                             or authoring.repository.get(project_id).revision != state.revision):
+        raise ReportAuthoringConflict('The Matrix or report changed while loading. Reopen the step from Workbench.')
+    return dict(result, status=status, notice=notice)
