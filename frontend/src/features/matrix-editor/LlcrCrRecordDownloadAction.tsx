@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import type {
   MatrixEditorRecordType,
   MatrixEditorTestRecordDraftRequest,
@@ -20,15 +21,13 @@ export function LlcrCrRecordDownloadAction({ projectId, recordType, getDraftRequ
   const label = recordType === "ir_dwv" ? "IR&DWV" : recordType.toUpperCase();
   const showSourceInformation = recordType !== "ir_dwv";
   return <div className="llcr-cr-record-download">
-    <button
-      className="contact-measurement-button is-compact"
-      type="button"
+    <ActionButton icon="file" size="compact" busy={model.busy}
       disabled={model.busy || Boolean(model.pending)}
       title={`Check whether the current ${label} form belongs in Downloads or the project Test results folder.`}
       onClick={() => void model.downloadWorkbook()}
     >
       {model.busy ? `Checking ${label}...` : `${label} Form`}
-    </button>
+    </ActionButton>
     {model.error ? <p className="llcr-cr-record-error" role="alert">{model.error}</p> : null}
     {model.message ? <p className="llcr-cr-record-success" role="status">{model.message}</p> : null}
     {showSourceInformation && !model.pending && model.information.length ? <ul aria-label={`${label} source information`}>
@@ -54,14 +53,14 @@ export function LlcrCrRecordDownloadAction({ projectId, recordType, getDraftRequ
         {showSourceInformation && model.information.length ? <ul>{model.information.map((item) => <li key={item}>{item}</li>)}</ul> : null}
         <div className="official-output-conflict-actions">
           {model.pending.mode === "download" ? (
-            <button className="contact-measurement-button" type="button" disabled={model.busy}
-              onClick={() => void model.confirmDownload()}>Download preview</button>
+            <ActionButton variant="primary" icon="download" disabled={model.busy}
+              onClick={() => void model.confirmDownload()}>Download preview</ActionButton>
           ) : (
-            <button className="contact-measurement-button" type="button" disabled={model.busy}
-              onClick={() => void model.archiveAndPublish()}>Archive old file and save new</button>
+            <ActionButton variant="primary" icon="archive" disabled={model.busy}
+              onClick={() => void model.archiveAndPublish()}>Archive old file and save new</ActionButton>
           )}
-          <button className="contact-measurement-button" type="button" disabled={model.busy}
-            onClick={model.cancel}>Cancel</button>
+          <ActionButton icon="close" disabled={model.busy}
+            onClick={model.cancel}>Cancel</ActionButton>
         </div>
       </section>
     </div> : null}

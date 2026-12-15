@@ -1,6 +1,6 @@
 import { importPlanningMatrix } from '../tools/preparePlanningImport';
 import { loadPlanningSeed, savePlanningDraft, suggestPlanningMethods, planningExportApis } from "../../api/toolsPlanning";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { useTopBarActionsRoot } from "../../components/layout/TopBarActionsContext";
 import { useMatrixEditorContext } from "./useMatrixEditorContext";
@@ -43,6 +43,7 @@ import { MatrixImportStandardVersionChoiceDialog } from "./MatrixImportStandardV
 import { MatrixImportDialog } from "./MatrixImportDialog";
 import { useMatrixImportWorkflow } from "./useMatrixImportWorkflow";
 import {
+  buildSessionDraftSaveRequest,
   useMatrixDraftPersistence,
   type MatrixDraftSaveState,
 } from "./useMatrixDraftPersistence";
@@ -51,6 +52,7 @@ import {
   matrixTestPointsValidation,
 } from "../contact-measurement-plan/MatrixTestPointsEditor";
 import { MatrixAutoGrowTextarea } from "./MatrixAutoGrowTextarea";
+import { MatrixGridRows } from "./MatrixGridRows";
 import { MatrixStepWorkspace } from "./MatrixStepWorkspace";
 import { LlcrCrRecordDownloadAction } from "./LlcrCrRecordDownloadAction";
 import {
@@ -94,7 +96,11 @@ import {
   stripLeadingMarkerPrefix,
   type StepOutputOverride,
 } from "./matrixStepWorkspaceModel";
+import { ActionBar, ActionButton } from "../../components/common/Actions";
+import { matrixImpact, type MatrixImpact } from "../../api/matrixDefinition";
+import { MatrixRevisionReview } from "./MatrixRevisionReview";
 import "../../workbench.css";
+import "./matrixEditor.css";
 
 type MatrixEditorWorkspaceProps = {
   standalone?: boolean;
@@ -347,6 +353,19 @@ export function MatrixEditorWorkspace({
     savedEditorDraftId,
     sourceImportId: sessionSourceImportId,
   } = draftPersistence;
+  const projection = useMemo(() => buildSessionDraftSaveRequest(
+    currentSavePayload, importPreview, activeConfirmedMatrixId, activeConfirmedRevision,
+    sessionSourceImportId, draftPersistence.sourceSnapshotId, durationAuthorities,
+  ), [currentSavePayload, importPreview, activeConfirmedMatrixId, activeConfirmedRevision,
+    sessionSourceImportId, draftPersistence.sourceSnapshotId, durationAuthorities]);
+  const [review, setReview] = useState<MatrixImpact | null>(null);
+  const [checking, setChecking] = useState(false);
+  const reviewRequest = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    setReview(null);
+    setChecking(false);
+    return () => reviewRequest.current?.abort();
+  }, [projection, projectId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -544,11 +563,10 @@ export function MatrixEditorWorkspace({
     return { emptyGroupIds, duplicateGroupIds, hasGroupNameError, groupNameErrorMessage };
   }, [groupColumns]);
   const { invalidStepFormatCellKeys, stepCellErrorMessageByKey, groupStepSequenceErrorIds,
-    groupStepSequenceErrorCellKeys, groupStepSequenceErrorMessageById } = useMemo(() => {
+    groupStepSequenceErrorMessageById } = useMemo(() => {
     const invalidStepFormatCellKeys = new Set<string>();
     const stepCellErrorMessageByKey = new Map<string, string>();
     const groupStepSequenceErrorIds = new Set<string>();
-    const groupStepSequenceErrorCellKeys = new Set<string>();
     const groupStepSequenceErrorMessageById = new Map<string, string>();
     groupColumns.forEach((group) => {
       if (!group.isSelected) {
@@ -606,7 +624,6 @@ export function MatrixEditorWorkspace({
         const detailText = detailParts.join("; ");
         const sequenceErrorMessage = `${groupDisplay} sequence error: ${detailText}`;
         groupStepSequenceErrorIds.add(group.id);
-        validNonEmptyCellKeys.forEach((cellKey) => groupStepSequenceErrorCellKeys.add(cellKey));
         groupStepSequenceErrorMessageById.set(group.id, sequenceErrorMessage);
         validNonEmptyCellKeys.forEach((cellKey) => {
           if (!stepCellErrorMessageByKey.has(cellKey)) {
@@ -616,7 +633,7 @@ export function MatrixEditorWorkspace({
       }
     });
     return { invalidStepFormatCellKeys, stepCellErrorMessageByKey, groupStepSequenceErrorIds,
-      groupStepSequenceErrorCellKeys, groupStepSequenceErrorMessageById };
+      groupStepSequenceErrorMessageById };
   }, [editableRows, groupColumns]);
   const hasStepTokenError = invalidStepFormatCellKeys.size > 0 || groupStepSequenceErrorIds.size > 0;
   const hasMatrixValidationError = hasGroupIdentityError || hasGroupNameError || hasStepTokenError;
@@ -885,9 +902,10 @@ export function MatrixEditorWorkspace({
     publishDisabledReason && publishDisabledReason !== "Action in progress."
       ? publishDisabledReason
       : "";
-  const visibleGroupColumns = showSelectedGroupsOnly
-    ? groupColumns.filter((group) => group.isSelected)
-    : groupColumns;
+  const visibleGroupColumns = useMemo(
+    () => showSelectedGroupsOnly ? groupColumns.filter((group) => group.isSelected) : groupColumns,
+    [groupColumns, showSelectedGroupsOnly]
+  );
   const visibleRows = editableRows
     .map((row, rowIndex) => ({ row, rowIndex }))
     .filter(({ row }) => {
@@ -898,13 +916,17 @@ export function MatrixEditorWorkspace({
         (group) => (row.groups[group.id] ?? "").trim().length > 0
       );
     });
+  const stepCount = useMemo(() => groupColumns.reduce((total, g) => !g.isSelected ? total :
+    total + editableRows.reduce((sum, row) => row.isSampleRow ? sum :
+      sum + parseStepTokens(row.groups[g.id] ?? "").tokens.length, 0), 0), [editableRows, groupColumns]);
   const gridSaveStatusMessage =
     saveState === "error" ? AUTO_SAVE_STATUS_COPY.error : "";
   const completionStatusMessage =
     confirmActiveMessage ||
     scheduleMessage ||
     publishBlockingMessage ||
-    "Confirm returns to Workbench without creating a new version when nothing changed.";
+    (saveState === "saving" ? "Saving draft…" : saveState === "saved" ? "Draft saved" :
+      activeConfirmedRevision ? "Review changes before confirming" : "Confirm to return to Workbench");
 
   const markUnsaved = (): void => {
     if (isLifecycleReadonly) {
@@ -962,6 +984,7 @@ export function MatrixEditorWorkspace({
 
   const updateGroupField = (rowIndex: number, groupId: string, value: string): void => {
     markUnsaved();
+    setSelectedGroupId(groupId);
     setEditableRows((previous) =>
       previous.map((row, index) =>
         index === rowIndex
@@ -987,7 +1010,7 @@ export function MatrixEditorWorkspace({
   const updateStepOutputOverride = (
     key: string,
     field: keyof StepOutputOverride,
-    value: string
+    value?: string
   ): void => {
     if (isLifecycleReadonly) return;
     markUnsaved();
@@ -1432,7 +1455,7 @@ export function MatrixEditorWorkspace({
     }
   };
 
-  const onConfirmMatrix = async (): Promise<void> => {
+  const onConfirmMatrix = async (reviewed = false): Promise<void> => {
     if (standalone) {if (await draftPersistence.retainPlanning()) onEvaluateFees?.(); return;}
     if (isLifecycleReadonly) {
       setConfirmActiveMessage(lifecycleReadonlyView.message);
@@ -1447,6 +1470,37 @@ export function MatrixEditorWorkspace({
       }
       return;
     }
+    if (activeConfirmedMatrixId && !reviewed) {
+      const request = new AbortController();
+      reviewRequest.current = request;
+      setChecking(true);
+      setConfirmActiveState("idle");
+      setConfirmActiveMessage("");
+      try {
+        const impact = await matrixImpact(projectId, projection, request.signal);
+        if (request.signal.aborted) return;
+        if (impact.active_confirmed_matrix_id !== activeConfirmedMatrixId ||
+            impact.active_confirmed_revision !== activeConfirmedRevision) {
+          setConfirmActiveState("error");
+          setConfirmActiveMessage("Matrix authority changed. Reload before reviewing this revision.");
+          return;
+        }
+        if (impact.changes.length || impact.warnings.length || impact.before_steps !== impact.after_steps) {
+          setReview(impact);
+          return;
+        }
+      } catch (error) {
+        if (!request.signal.aborted) {
+          setConfirmActiveState("error");
+          setConfirmActiveMessage(parseRequestError(error, "Could not check the Matrix revision. Try again."));
+        }
+        return;
+      } finally {
+        if (!request.signal.aborted) setChecking(false);
+      }
+    }
+    setReview(null);
+    const authority = activeConfirmedMatrixId ? { reviewed_matrix_id: activeConfirmedMatrixId } : {};
     const buildUnifiedConfirmRequest = (
       expectedMatrixId: string | null,
       expectedRevision: number | null,
@@ -1456,6 +1510,7 @@ export function MatrixEditorWorkspace({
         expectedMatrixId,
         expectedRevision,
       ),
+      ...authority,
       expected_legacy_schedule_revision_id: scheduleWorkspace?.confirmed_revision?.revision_id ?? null,
       expected_legacy_schedule_fingerprint: scheduleWorkspace?.confirmed_revision?.fingerprint ?? null,
     });
@@ -1498,6 +1553,7 @@ export function MatrixEditorWorkspace({
           const recoveredRequest = await draftPersistence.recoverSavedDraft(latestSeed, MVP_REVISION_CONFIRMED_BY);
           const retryResponse = await confirmMatrixEditorSession(projectId, {
             ...recoveredRequest,
+            ...authority,
             expected_legacy_schedule_revision_id: scheduleWorkspace?.confirmed_revision?.revision_id ?? null,
             expected_legacy_schedule_fingerprint: scheduleWorkspace?.confirmed_revision?.fingerprint ?? null,
           });
@@ -1534,18 +1590,17 @@ export function MatrixEditorWorkspace({
           {standalone ? "Standalone planning" : matrixEditorIdentityLine}
         </p>
       </div>
-      <div className="matrix-editor-commandbar-actions">
+      <ActionBar label="Matrix files" className="matrix-editor-commandbar-actions">
         {standalone && onNewPlanningMatrix ? (
-          <button type="button" onClick={onNewPlanningMatrix}>New planning Matrix</button>
+          <ActionButton icon="plus" size="compact" onClick={onNewPlanningMatrix}>New planning Matrix</ActionButton>
         ) : null}
-        <button
-          type="button"
+        <ActionButton icon="tray-import" size="compact"
           disabled={isLifecycleReadonly}
           title={isLifecycleReadonly ? lifecycleReadonlyView.message : undefined}
           onClick={() => void matrixImport.chooseSource()}
         >
           Import Matrix
-        </button>
+        </ActionButton>
         <MatrixEditorXlsxExportButton
           disabledReason={matrixXlsxExportDisabledReason}
           busy={matrixXlsxExport.busy}
@@ -1555,8 +1610,7 @@ export function MatrixEditorWorkspace({
             }
           }}
         />
-        {!standalone && <><button
-          type="button"
+        {!standalone && <><ActionButton icon="file" size="compact" busy={testRecordState === "loading"}
           disabled={
             isLifecycleReadonly || !canGenerateTestRecord || testRecordState === "loading"
           }
@@ -1564,9 +1618,8 @@ export function MatrixEditorWorkspace({
           onClick={() => void onGenerateTestRecordPreview()}
         >
           {testRecordState === "loading" ? "Generating..." : "Test record"}
-        </button>
-        <button
-          type="button"
+        </ActionButton>
+        <ActionButton icon="list" size="compact" busy={testStatusState === "loading"}
           disabled={
             isLifecycleReadonly || !canGenerateTestStatus || testStatusState === "loading"
           }
@@ -1574,8 +1627,8 @@ export function MatrixEditorWorkspace({
           onClick={() => void onGenerateTestStatusPreview()}
         >
           {testStatusState === "loading" ? "Generating..." : "Test Status"}
-        </button></>}
-      </div>
+        </ActionButton></>}
+      </ActionBar>
     </div>
   );
 
@@ -1621,19 +1674,15 @@ export function MatrixEditorWorkspace({
                     : "The Matrix is confirmed, but there is no available project folder. The preview will download to your system Downloads folder and will not be registered as an official project file."}
                 </p>
                 <div className="matrix-editor-test-record-conflict-actions">
-                  <button
-                    className="ui-primary-action"
-                    type="button"
+                  <ActionButton icon="download" variant="primary"
                     disabled={testRecordState === "loading"}
                     onClick={() => void confirmTestRecordDownload()}
                   >
                     {testRecordConfirmation.authority_status === "unconfirmed"
                       ? "Download draft preview"
                       : "Download preview"}
-                  </button>
-                  <button
-                    className="ui-secondary-action"
-                    type="button"
+                  </ActionButton>
+                  <ActionButton icon="close" variant="secondary"
                     disabled={testRecordState === "loading"}
                     onClick={() => {
                       setTestRecordConfirmation(null);
@@ -1642,7 +1691,7 @@ export function MatrixEditorWorkspace({
                     }}
                   >
                     Cancel
-                  </button>
+                  </ActionButton>
                 </div>
               </>
             ) : (
@@ -1658,25 +1707,19 @@ export function MatrixEditorWorkspace({
                   </p>
                 ) : null}
                 <div className="matrix-editor-test-record-conflict-actions">
-                  <button
-                    className="ui-primary-action"
-                    type="button"
+                  <ActionButton icon="archive" variant="primary"
                     disabled={testRecordState === "loading"}
                     onClick={() => void resolveTestRecordConflict("archive")}
                   >
                     Archive old file
-                  </button>
-                  <button
-                    className="ui-secondary-action"
-                    type="button"
+                  </ActionButton>
+                  <ActionButton icon="trash" variant="risk"
                     disabled={testRecordState === "loading"}
                     onClick={() => void resolveTestRecordConflict("recycle")}
                   >
                     Move old file to Recycle Bin
-                  </button>
-                  <button
-                    className="ui-secondary-action"
-                    type="button"
+                  </ActionButton>
+                  <ActionButton icon="close" variant="secondary"
                     disabled={testRecordState === "loading"}
                     onClick={() => {
                       setTestRecordConfirmation(null);
@@ -1685,7 +1728,7 @@ export function MatrixEditorWorkspace({
                     }}
                   >
                     Cancel
-                  </button>
+                  </ActionButton>
                 </div>
               </>
             )}
@@ -1735,24 +1778,20 @@ export function MatrixEditorWorkspace({
                     : "The Matrix is confirmed, but there is no available project folder. The preview will download to your system Downloads folder and will not be registered as an official project file."}
                 </p>
                 <div className="official-output-conflict-actions">
-                  <button
-                    className="ui-primary-action"
-                    type="button"
+                  <ActionButton icon="download" variant="primary"
                     disabled={matrixXlsxExport.busy}
                     onClick={() => void matrixXlsxExport.confirmDownload()}
                   >
                     {matrixXlsxExport.confirmation.authority_status === "unconfirmed"
                       ? "Download draft preview"
                       : "Download preview"}
-                  </button>
-                  <button
-                    className="ui-secondary-action"
-                    type="button"
+                  </ActionButton>
+                  <ActionButton icon="close" variant="secondary"
                     disabled={matrixXlsxExport.busy}
                     onClick={matrixXlsxExport.cancelConfirmation}
                   >
                     Cancel
-                  </button>
+                  </ActionButton>
                 </div>
               </>
             ) : (
@@ -1769,30 +1808,24 @@ export function MatrixEditorWorkspace({
                   </p>
                 ) : null}
                 <div className="official-output-conflict-actions">
-                  <button
-                    className="ui-primary-action"
-                    type="button"
+                  <ActionButton icon="archive" variant="primary"
                     disabled={matrixXlsxExport.busy}
                     onClick={() => void matrixXlsxExport.resolveConflict("archive")}
                   >
                     Archive old file
-                  </button>
-                  <button
-                    className="ui-secondary-action"
-                    type="button"
+                  </ActionButton>
+                  <ActionButton icon="trash" variant="risk"
                     disabled={matrixXlsxExport.busy}
                     onClick={() => void matrixXlsxExport.resolveConflict("recycle")}
                   >
                     Move old file to Recycle Bin
-                  </button>
-                  <button
-                    className="ui-secondary-action"
-                    type="button"
+                  </ActionButton>
+                  <ActionButton icon="close" variant="secondary"
                     disabled={matrixXlsxExport.busy}
                     onClick={matrixXlsxExport.cancelConfirmation}
                   >
                     Cancel
-                  </button>
+                  </ActionButton>
                 </div>
               </>
             )}
@@ -1876,16 +1909,15 @@ export function MatrixEditorWorkspace({
       ) : null}
       <section className="matrix-editor-studio" ref={editorSurfaceRef}>
         <section className="matrix-editor-grid-surface">
-          <div className="matrix-editor-main-table-wrap">
             <div className="matrix-editor-grid-controls">
+              <span className="mx-count">{selectedDraftGroupIds.size} groups · {editableRows.filter(row => !row.isSampleRow).length} items · {stepCount} steps</span>
               <div className="matrix-editor-grid-control-actions">
-                <button
-                  type="button"
+                <ActionButton icon="refresh" size="compact" busy={methodVersionSync.busy}
                   disabled={isLifecycleReadonly || draftLoading || methodVersionSync.busy}
                   onClick={() => void methodVersionSync.syncMethods()}
                 >
                   {methodVersionSync.busy ? "Updating Method versions..." : "Update Method versions"}
-                </button>
+                </ActionButton>
               </div>
               {methodVersionSync.error || methodVersionSync.message ? (
                 <span className={`matrix-editor-method-sync-status${methodVersionSync.error ? " is-error" : ""}`} role="status">
@@ -1908,7 +1940,20 @@ export function MatrixEditorWorkspace({
                 </span>
               ) : null}
             </div>
-            <table className="matrix-editor-main-table">
+          <div className="matrix-editor-main-table-wrap">
+            <table
+              className="matrix-editor-main-table"
+              style={{ "--mx-group-count": visibleGroupColumns.length } as CSSProperties}
+            >
+              <colgroup>
+                <col span={7} />
+                {visibleGroupColumns.map((group) => (
+                  <col
+                    key={group.id}
+                    className={selectedGroupId === group.id ? "matrix-editor-group-selected-cell" : undefined}
+                  />
+                ))}
+              </colgroup>
               <thead>
                 <tr>
                   <th className="matrix-editor-row-selector-head">No.</th>
@@ -1967,120 +2012,15 @@ export function MatrixEditorWorkspace({
                 </tr>
               </thead>
               <tbody>
-                {visibleRows.map(({ row, rowIndex }) => (
-                  (() => {
-                    const rowHasNoGroupSteps = visibleGroupColumns.every((group) => (row.groups[group.id] ?? "").trim() === "");
-                    const rowNeedsStepWarning = !row.isSampleRow && rowHasNoGroupSteps;
-                    return (
-                      <tr
-                        className={`${selectedRowId === row.id ? "matrix-editor-row-selected" : ""}${row.isSampleRow ? " matrix-editor-row-sample" : ""}`.trim() || undefined}
-                        key={row.id}
-                      >
-                        <td className="matrix-editor-row-selector-cell">
-                          <button
-                            type="button"
-                            className={`matrix-editor-row-selector-button${rowNeedsStepWarning ? " is-step-missing" : ""}${row.isSampleRow ? " is-sample-row" : ""}`}
-                            aria-label={row.isSampleRow ? `Select sample/instruction row ${rowIndex + 1}` : `Select row ${rowIndex + 1}`}
-                            title={rowHasNoGroupSteps ? "Missing step number" : undefined}
-                            onClick={() => selectRow(row.id)}
-                            onContextMenu={(event) => openRowContextMenu(event, rowIndex)}
-                          >
-                            {row.isSampleRow ? "Info" : rowIndex + 1}
-                          </button>
-                        </td>
-                        <td>
-                          <MatrixAutoGrowTextarea
-                            ariaLabel={`Row ${rowIndex + 1} test item`}
-                            className={!row.isSampleRow && row.item.trim() === "" ? "is-empty-required" : undefined}
-                            disabled={isLifecycleReadonly}
-                            value={row.item}
-                            onChange={(value) => updateTextField(rowIndex, "item", value)}
-                          />
-                        </td>
-                        <td>
-                          <MatrixAutoGrowTextarea
-                            ariaLabel={`Row ${rowIndex + 1} section`}
-                            disabled={isLifecycleReadonly}
-                            value={row.section}
-                            onChange={(value) => updateTextField(rowIndex, "section", value)}
-                          />
-                        </td>
-                        <td>
-                          <MatrixAutoGrowTextarea
-                            ariaLabel={`Row ${rowIndex + 1} method`}
-                            className={!row.isSampleRow && row.method.trim() === "" ? "is-empty-required" : undefined}
-                            disabled={isLifecycleReadonly}
-                            value={row.method}
-                            onChange={(value) => updateTextField(rowIndex, "method", value)}
-                          />
-                        </td>
-                        <td>
-                          <MatrixAutoGrowTextarea
-                            ariaLabel={`Row ${rowIndex + 1} condition`}
-                            className={!row.isSampleRow && row.condition.trim() === "" ? "is-empty-required" : undefined}
-                            disabled={isLifecycleReadonly}
-                            value={row.condition}
-                            onChange={(value) => updateTextField(rowIndex, "condition", value)}
-                          />
-                        </td>
-                        <td>
-                          <MatrixAutoGrowTextarea
-                            ariaLabel={`Row ${rowIndex + 1} requirement`}
-                            className={!row.isSampleRow && row.requirement.trim() === "" ? "is-empty-required" : undefined}
-                            disabled={isLifecycleReadonly}
-                            value={row.requirement}
-                            onChange={(value) => updateTextField(rowIndex, "requirement", value)}
-                          />
-                        </td>
-                        <td>
-                          <MatrixAutoGrowTextarea
-                            ariaLabel={`Row ${rowIndex + 1} day`}
-                            id={`day-${row.id}`}
-                            className={scheduleCalculation.rowErrors[row.id] ? "is-invalid" : undefined}
-                            disabled={isLifecycleReadonly}
-                            errorMessage={scheduleCalculation.rowErrors[row.id]}
-                            value={row.dayExpression}
-                            onChange={(value) => updateTextField(rowIndex, "dayExpression", value)}
-                          />
-                        </td>
-                        {visibleGroupColumns.map((group) => {
-                          const cellKey = `${group.id}-${rowIndex}`;
-                          const cellErrorMessage = stepCellErrorMessageByKey.get(cellKey) ?? "";
-                          const groupCellClass = `matrix-editor-inline-input${
-                            invalidStepFormatCellKeys.has(cellKey) || groupStepSequenceErrorCellKeys.has(cellKey)
-                              ? " is-invalid"
-                                : ""
-                          }`;
-                          return (
-                            <td
-                              className={selectedGroupId === group.id ? "matrix-editor-group-selected-cell" : undefined}
-                              key={`${group.id}-${rowIndex}`}
-                            >
-                              <MatrixAutoGrowTextarea
-                                ariaLabel={`Row ${rowIndex + 1} ${group.name || "Group"}`}
-                                id={`step-${group.id}-${row.id}`}
-                                className={groupCellClass}
-                                disabled={isLifecycleReadonly}
-                                errorMessage={cellErrorMessage}
-                                value={row.groups[group.id] ?? ""}
-                                onFocus={() => {
-                                  setSelectedGroupId(group.id);
-                                  setSelectedRowId(null);
-                                  setContextMenu(null);
-                                }}
-                                onChange={(value) => {
-                                  markUnsaved();
-                                  setSelectedGroupId(group.id);
-                                  updateGroupField(rowIndex, group.id, value);
-                                }}
-                              />
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })()
-                ))}
+                <MatrixGridRows
+                  rows={visibleRows}
+                  groups={visibleGroupColumns}
+                  selectedRowId={selectedRowId}
+                  readOnly={isLifecycleReadonly}
+                  dayErrors={scheduleCalculation.rowErrors}
+                  stepErrors={stepCellErrorMessageByKey}
+                  actions={{ selectRow, selectGroup, openRowContextMenu, updateTextField, updateGroupField }}
+                />
                 <tr>
                   <td />
                   <td className="matrix-editor-sample-label-cell">Samples Quantity (PCS)</td>
@@ -2280,6 +2220,11 @@ export function MatrixEditorWorkspace({
         </section>
 
         <MatrixStepWorkspace
+          projectId={standalone ? undefined : projectId}
+          draft={projection}
+          group={selectedGroup}
+          groups={visibleGroupColumns}
+          onSelect={setSelectedGroupId}
           readOnly={isLifecycleReadonly}
           view={{
             groupName: selectedGroup ? selectedGroup.name || "Unnamed" : null,
@@ -2307,22 +2252,24 @@ export function MatrixEditorWorkspace({
         aria-label="Matrix editor completion actions"
         className="matrix-editor-completion-dock"
       >
-        <span>{standalone ? "Planning session — export files to keep a copy." : completionStatusMessage}</span>
-        <div className="matrix-editor-completion-actions">
-          <button type="button" disabled={confirmActiveState === "loading"} onClick={() => standalone ? void draftPersistence.retainPlanning().then(saved => {if(saved) onBackToWorkbench();}) : void draftPersistence.cancel()}>
+        {!standalone && <span className="mx-revision">{activeConfirmedRevision ? "v" + activeConfirmedRevision : "Draft"}</span>}
+        <span aria-live="polite" role={confirmActiveState === "error" ? "alert" : undefined}>{checking ? "Checking revision…" : standalone ? "Planning session — export files to keep a copy." : completionStatusMessage}</span>
+        <ActionBar label="Matrix decision" className="matrix-editor-completion-actions">
+          <ActionButton icon="arrow-left" disabled={checking || confirmActiveState === "loading"} onClick={() => standalone ? void draftPersistence.retainPlanning().then(saved => {if(saved) onBackToWorkbench();}) : void draftPersistence.cancel()}>
             {standalone ? "Back" : "Cancel"}
-          </button>
-          <button
-            className="matrix-editor-primary-action"
+          </ActionButton>
+          <ActionButton variant="primary" icon={standalone ? "arrow-right" : "save"} busy={checking || confirmActiveState === "loading"}
             disabled={!canPublishActiveMatrix}
             title={publishDisabledReason || undefined}
             type="button"
             onClick={() => void onConfirmMatrix()}
           >
             {standalone ? "Fee Evaluation" : confirmActiveState === "loading" ? "Confirming..." : "Confirm Matrix"}
-          </button>
-        </div>
+          </ActionButton>
+        </ActionBar>
       </footer>
+      {review && <MatrixRevisionReview impact={review} cancel={() => setReview(null)}
+        disabled={!canPublishActiveMatrix} confirm={() => void onConfirmMatrix(true)} />}
     </section>
   );
 }

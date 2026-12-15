@@ -1,0 +1,62 @@
+[
+  {
+    "test_item": "LLCR",
+    "requirement": "Initial ≤ 0.20mΩ; After ≤ 0.35mΩ",
+    "tokens": "2,4",
+    "expected": [
+      "Initial ≤ 0.20mΩ",
+      "After ≤ 0.35mΩ"
+    ]
+  },
+  {
+    "test_item": "Low Level Contact Resistance",
+    "requirement": "Initial ≤ 0.20mΩ; Final ΔR ≤ 0.35mΩ",
+    "tokens": "1,3",
+    "expected": [
+      "Initial ≤ 0.20mΩ",
+      "Final ΔR ≤ 0.35mΩ"
+    ]
+  },
+  {
+    "test_item": "LLCR",
+    "requirement": "Initial ≤0.2 mΩ; After ≤0.4 mΩ; ΔR ≤0.1 mΩ",
+    "tokens": "1,3",
+    "expected": [
+      "Initial ≤0.2 mΩ; After ≤0.4 mΩ; ΔR ≤0.1 mΩ",
+      "Initial ≤0.2 mΩ; After ≤0.4 mΩ; ΔR ≤0.1 mΩ"
+    ]
+  },
+  {
+    "test_item": "LLCR",
+    "requirement": "Final ≤ 0.35mΩ",
+    "tokens": "1",
+    "expected": [
+      "Final ≤ 0.35mΩ"
+    ]
+  },
+  {
+    "test_item": "Mis-mating",
+    "requirement": "No damage",
+    "tokens": "1",
+    "expected": [
+      "No damage"
+    ]
+  },
+  {
+    "test_item": "Mating/Withdraw force",
+    "requirement": "Mating force ≤120 N; Withdraw force ≥200 N",
+    "tokens": "4",
+    "expected": [
+      "Mating force ≤120 N; Withdraw force ≥200 N"
+    ]
+  },
+  {
+    "test_item": "IR",
+    "requirement": "Initial ≥10 MΩ; After ≥5 MΩ",
+    "tokens": "1,2",
+    "expected": [
+      "Initial ≥10 MΩ; After ≥5 MΩ",
+      "Initial ≥10 MΩ; After ≥5 MΩ"
+    ]
+  }
+]

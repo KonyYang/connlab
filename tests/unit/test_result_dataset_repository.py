@@ -57,6 +57,25 @@ def test_repository_persists_immutable_dataset_and_report_revisions(tmp_path) ->
             )
 
 
+def test_latest_dataset_is_scoped_and_skips_older_payloads(tmp_path) -> None:
+    engine = create_database_engine(
+        Settings(data_dir=tmp_path, projects_dir=tmp_path, templates_dir=tmp_path, database_path=tmp_path / "db.sqlite3")
+    )
+    init_db(engine)
+    sessions = create_session_factory(engine)
+    latest = _dataset("current", 2)
+    with sessions.begin() as session:
+        repository = ResultDatasetRepository(session)
+        repository.create_dataset(_dataset("previous", 1))
+        repository.create_dataset(latest)
+        repository.create_dataset(replace(latest, project_id="P2", dataset_id="other", revision=3))
+        session.get(ResultDatasetRevisionModel, "previous").payload_json = "{}"
+    with sessions() as session:
+        repository = ResultDatasetRepository(session)
+        assert repository.latest_dataset("P1") == latest
+        assert repository.latest_dataset("P3") is None
+
+
 def test_repository_reads_legacy_llcr_payload_without_summary_rows(tmp_path) -> None:
     engine = create_database_engine(
         Settings(

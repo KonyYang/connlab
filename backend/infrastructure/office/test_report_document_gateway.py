@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import OrderedDict
 from copy import deepcopy
 from datetime import datetime
 from hashlib import sha256
@@ -29,9 +28,9 @@ from docx.table import Table, _Cell
 from docx.text.paragraph import Paragraph
 from lxml.etree import XMLSyntaxError, tostring
 
-from backend.application.confirmed_matrix_test_record_preview_service import (
-    is_llcr_test_item,
-    llcr_description,
+from backend.application.confirmed_matrix_test_record_preview_service import is_llcr_test_item
+from backend.application.matrix_step_output_fields import (
+    _test_sequence_group_label, report_methods, report_results, report_sequences,
 )
 from backend.application.report_authoring.llcr_projection import dataset_sha256 as llcr_dataset_sha256
 from backend.application.report_authoring.conclusion_draft import DRAFT
@@ -646,11 +645,9 @@ def _fill_sample_table(table: Table, report: TestReportDraftData) -> None:
 def _fill_test_description_table(table: Table, report: TestReportDraftData) -> None:
     groups = report.groups
     table_width_dxa = _table_width_dxa(table)
-    item_names: list[str] = []
-    for group in groups:
-        for step in group.steps:
-            if step.test_item not in item_names:
-                item_names.append(step.test_item)
+    sequences = [report_sequences(group) for group in groups]
+    item_names = dict.fromkeys(name for group in sequences for name in group)
+
 
     target_columns = len(groups) + 1
     _resize_columns(table, target_columns)
@@ -678,13 +675,8 @@ def _fill_test_description_table(table: Table, report: TestReportDraftData) -> N
 
     for row_index, item_name in enumerate(item_names, start=2):
         _set_cell_text(table.cell(row_index, 0), item_name)
-        for column_index, group in enumerate(groups, start=1):
-            tokens = [
-                step.display_token
-                for step in group.steps
-                if step.test_item == item_name
-            ]
-            _set_cell_text(table.cell(row_index, column_index), ",".join(tokens))
+        for column_index, group_tokens in enumerate(sequences, start=1):
+            _set_cell_text(table.cell(row_index, column_index), group_tokens.get(item_name, ""))
     final_row = table.rows[-1]
     _set_cell_text(final_row.cells[0], "Samples Size(sets)")
     for column_index, group in enumerate(groups, start=1):
@@ -695,19 +687,10 @@ def _fill_test_description_table(table: Table, report: TestReportDraftData) -> N
 
 
 def _fill_method_table(table: Table, report: TestReportDraftData) -> None:
-    methods: OrderedDict[tuple[str, str, str], list[str]] = OrderedDict()
-    for group in report.groups:
-        for step in group.steps:
-            key = (step.test_item, step.method, step.condition)
-            requirements = methods.setdefault(key, [])
-            if step.requirement and step.requirement not in requirements:
-                requirements.append(step.requirement)
+    methods = report_methods(report.groups)
     _resize_rows(table, 1 + len(methods))
-    for row_index, ((item, method, condition), requirements) in enumerate(
-        methods.items(),
-        start=1,
-    ):
-        values = (item, method, condition, "; ".join(requirements))
+    for row_index, (key, requirement) in enumerate(methods.items(), start=1):
+        values = (*key, requirement)
         for cell, value in zip(table.rows[row_index].cells, values, strict=True):
             _set_cell_text(cell, value)
 
@@ -740,27 +723,7 @@ def _fill_result_block(heading: Paragraph, table: Table, group) -> None:
     group_label = _test_sequence_group_label(group.group_label)
     _set_paragraph_text(heading, f"Group {group_label} Test Results")
     _resize_rows(table, 1 + len(group.steps))
-    llcr_indexes = tuple(
-        index
-        for index, candidate in enumerate(group.steps)
-        if is_llcr_test_item(candidate.test_item)
-    )
-    for step_index, step in enumerate(group.steps):
-        row_index = step_index + 1
-        description = _step_description(
-            group.steps,
-            step_index,
-            llcr_indexes,
-        )
-        # The plan supplies no observation or engineering decision.
-        values = (
-            step.display_token,
-            step.test_item,
-            step.requirement,
-            description,
-            "",
-            "",
-        )
+    for row_index, values in enumerate(report_results(group), start=1):
         for cell, value in zip(table.rows[row_index].cells, values, strict=True):
             _set_cell_text(cell, value)
 
@@ -1470,22 +1433,6 @@ def _set_cell_fill(cell: _Cell, fill: str) -> None:
     shading.set(qn("w:val"), "clear")
     shading.set(qn("w:color"), "auto")
     shading.set(qn("w:fill"), fill)
-
-
-def _test_sequence_group_label(value: str) -> str:
-    return re.sub(r"^Group\s+", "", value.strip(), flags=re.IGNORECASE)
-
-
-def _step_description(steps, step_index: int, llcr_indexes: tuple[int, ...]) -> str:
-    step = steps[step_index]
-    if getattr(step, "description", None) is not None:
-        return step.description
-    if not is_llcr_test_item(step.test_item):
-        description = step.test_item
-        if step.suffix_note:
-            description = f"{description} ({step.suffix_note})"
-        return description
-    return llcr_description(steps, step_index, llcr_indexes.index(step_index), len(llcr_indexes))
 
 
 def _set_cell_text(cell: _Cell, text: str) -> None:

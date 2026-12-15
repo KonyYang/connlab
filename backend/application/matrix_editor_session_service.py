@@ -411,6 +411,29 @@ class MatrixEditorSessionService(
             ),
         )
 
+    def revision_inputs(
+        self,
+        draft: MatrixEditorSessionDraftSaveCommand,
+    ) -> tuple[ConfirmedMatrixSnapshot | None, MatrixEditorSessionDraftSaveCommand, ProjectMatrixDraftSnapshot | None]:
+        """Resolve the same optional fields as confirmation without saving the editor."""
+        self._require_project(draft.project_id)
+        active = self._confirmed.get_active_by_project(draft.project_id)
+        command = _confirm_command_from_save_command(draft, confirmed_by="")
+        _require_reviewed_version(command, active)
+        resolved = self._resolve_editor_fields(command, active)
+        draft = replace(draft, point_profile=resolved.point_profile, point_overrides=resolved.point_overrides,
+                        step_text_overrides=resolved.step_text_overrides)
+        # Even an otherwise identical Matrix can be published for a changed
+        # contact plan. Never infer saved quantities from the editor projection.
+        if active and _build_signature_from_session_payload(resolved) == _build_signature_from_confirmed(active):
+            current = self._get_current_editor_draft(active)
+            if (current and current.record.base_confirmed_matrix_id == active.version.confirmed_matrix_id
+                    and not step_quantity_authority_matches(current, active)
+                    and build_project_matrix_draft_payload_signature(current)
+                    == build_matrix_editor_saved_payload_signature(resolved)):
+                return active, draft, current
+        return active, draft, None
+
     def confirm_session(
         self,
         command: MatrixEditorSessionConfirmCommand,
@@ -425,25 +448,10 @@ class MatrixEditorSessionService(
         if not confirmed_by:
             raise MatrixEditorSessionError("confirmed_by is required.")
         active = self._confirmed.get_active_by_project(command.project_id)
+        if command.reviewed_matrix_id is not None:
+            _require_reviewed_version(command, active)
         self._validate_expected_active(command, active)
-        command = self._resolve_point_payload(command, active)
-        if command.point_overrides:
-            raise MatrixEditorSessionError(
-                "Group/step Test point exceptions are no longer supported. "
-                "Use project-wide points in Matrix Editor before confirming."
-            )
-        if command.step_text_overrides is None and active is not None:
-            # Legacy partial clients omit this field. Preserve its existing authority,
-            # including the current saved draft, rather than implicitly clearing it.
-            current = self._get_current_editor_draft(active)
-            previous = (_build_editor_draft_from_project_draft(current) if current is not None
-                        else _build_editor_draft_from_active(active))
-            group_map = _map_preserved_editor_ids(previous.groups, command.groups, "draft_group_id", "source_group_snapshot_id")
-            row_map = _map_preserved_editor_ids(previous.rows, command.rows, "draft_row_id", "source_row_snapshot_id")
-            command = replace(command, step_text_overrides=updated_step_text_overrides(
-                existing=previous.step_text_overrides, incoming=None, groups=command.groups,
-                rows=command.rows, cells=command.cells, group_id_map=group_map, row_id_map=row_map,
-            ))
+        command = self._resolve_editor_fields(command, active)
         if len(command.groups) == 0:
             raise MatrixEditorSessionError("At least one group is required.")
         if len(command.rows) == 0:
@@ -531,6 +539,29 @@ class MatrixEditorSessionService(
             fee_rebase_promotion_summary=promotion.summary,
             fee_rebase_promotion_error=promotion.error,
         )
+
+    def _resolve_editor_fields(
+        self, command: MatrixEditorSessionConfirmCommand, active: ConfirmedMatrixSnapshot | None,
+    ) -> MatrixEditorSessionConfirmCommand:
+        command = self._resolve_point_payload(command, active)
+        if command.point_overrides:
+            raise MatrixEditorSessionError(
+                "Group/step Test point exceptions are no longer supported. "
+                "Use project-wide points in Matrix Editor before confirming."
+            )
+        if command.step_text_overrides is None and active is not None:
+            # Legacy partial clients omit this field. Preserve its existing authority,
+            # including the current saved draft, rather than implicitly clearing it.
+            current = self._get_current_editor_draft(active)
+            previous = (_build_editor_draft_from_project_draft(current) if current is not None
+                        else _build_editor_draft_from_active(active))
+            group_map = _map_preserved_editor_ids(previous.groups, command.groups, "draft_group_id", "source_group_snapshot_id")
+            row_map = _map_preserved_editor_ids(previous.rows, command.rows, "draft_row_id", "source_row_snapshot_id")
+            command = replace(command, step_text_overrides=updated_step_text_overrides(
+                existing=previous.step_text_overrides, incoming=None, groups=command.groups,
+                rows=command.rows, cells=command.cells, group_id_map=group_map, row_id_map=row_map,
+            ))
+        return command
 
     def _resolve_point_payload(
         self,
@@ -621,6 +652,21 @@ def _validate_session_group_identities(
         )
 
 _build_signature_from_project_draft = build_project_matrix_draft_payload_signature
+
+
+def _require_reviewed_version(
+    command: MatrixEditorSessionConfirmCommand, active: ConfirmedMatrixSnapshot | None,
+) -> None:
+    # A new authority can share its predecessor's source. That never carries
+    # forward a revision impact review of an older set of steps.
+    matrix_id = active.version.confirmed_matrix_id if active else None
+    revision = active.version.confirmed_revision if active else None
+    if (matrix_id != command.expected_active_confirmed_matrix_id
+            or revision != command.expected_active_confirmed_revision
+            or (command.reviewed_matrix_id is not None and command.reviewed_matrix_id != matrix_id)):
+        raise MatrixEditorSessionActiveChangedError(
+            "The Matrix changed. Reload it and review the revision impact again."
+        )
 
 
 def _map_preserved_editor_ids(previous, incoming, id_field, source_field):

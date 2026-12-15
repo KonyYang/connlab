@@ -197,6 +197,7 @@ class MatrixEditorSessionDurationAuthorityRequest(BaseModel):
 class MatrixEditorSessionConfirmRequest(BaseModel):
     """Session confirm request model."""
 
+    reviewed_matrix_id: str | None = None
     expected_active_confirmed_matrix_id: str | None = None
     expected_active_confirmed_revision: int | None = None
     source_document_path: str | None = None

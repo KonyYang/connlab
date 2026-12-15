@@ -20,6 +20,13 @@ Matrix 换版时保留旧版本、关联和人工 Word。按原步骤标识比�
 - **3D Report 第 6 章** 按组、步骤、类型和缺项筛选，集中导入、去重、确认定性与定量结果，预览批量更新、照片和附录。歧义项单独处理。
 - **3E 流程验收** 用 DL-2026-09-001、DL-2026-09-018、DL-2026-09-021 和 DL-2026-07-013 的隔离副本验证两种流程，分开记录操作次数、前端响应、接口及 Office 耗时。
 
+## 3B 步骤定义与换版复核
+
+- 选择表头或右侧组名切换组，Samples 保留原组合表达。右侧按原始 Test Item 定位，Alt + ↑ / ↓ 在相邻步骤的同一字段间移动。手工清空仍是覆盖，撤销箭头仅恢复该字段自动值。草稿覆盖按组、行、序号和后缀定位，确认前核对调序后的对应关系。
+- 单步 Preview 通过 `POST /api/projects/{id}/matrix-editor/session/preview` 一次投影当前草稿的已选组。编辑后失效。核对原文、覆盖、阶段、物理量、基准及 Test Record、报告第 4～6 章、适用工作簿和附录用途。输出依据与文档适配器共用，复合或不明确的要求须人工核对。预览不生成文件、不检查人工 Word 内容、不采纳结果。测试案例见 `tests/fixtures/matrix_step_semantics.json`。
+- 对已确认版本执行 Confirm Matrix 时，`session/impact` 比较当前有效版本和待确认草稿，包含打开时已存在的草稿差异。先核对计划、样品、步骤增删与顺序、说明、方法、条件、要求及工作簿，再看已登记的记录、证据、判定和 Word 更新范围。没有登记不代表磁盘没有文件。可返回继续编辑。确认携带已复核版本标识，版本变化时重新载入核对。原版本及人工文件保留，不按同名同序自动复用证据或结论。
+- 验证入口见 `tests/integration/test_matrix_step_output_api.py`、`tests/integration/test_matrix_revision_impact.py` 和 `frontend/src/features/matrix-editor/MatrixDefinition.test.tsx`。后续工作区调用统一语义与投影，继续区分计划、执行、工程判定、证据和正式写入。
+
 ## 计划与判定
 
 - 按 Matrix 版本、Group、原始行、步骤序号及后缀关联记录。测试名称决定类型，人工填写的 Step Description、Requirement 包括明确留空优先用于输出。不要从 Word 显示标题反推类型。

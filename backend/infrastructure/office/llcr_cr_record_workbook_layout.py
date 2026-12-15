@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import re
-
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from backend.application.matrix_step_output_workbook_fields import (
+    is_delta_label, is_llcr_reference, record_stage_label, summary_stage_label as _summary_stage_label,
+)
 from backend.domain.step_semantics import llcr_quantity
 
 LLCR_CR_RECORD_LAYOUT_V1 = {
@@ -622,41 +623,7 @@ def _first_test_current(sections) -> float | None:
 
 
 def has_llcr_reference(section) -> bool:
-    """An explicitly post-test reading cannot supply an initial value for ΔR."""
-    if not section.stages:
-        return False
-    first = section.stages[0]
-    return (
-        llcr_quantity(first.requirement, 0) == "absolute"
-        and not is_delta_label(first.label)
-        and not any(re.match(r"^\s*(?:after|final)\b", value, re.I) for value in (first.label, first.requirement))
-    )
-
-
-def record_stage_label(stage, stage_index: int, record_type: str) -> str:
-    if stage.description_is_override:
-        return stage.label.strip()
-    value = stage.label.strip()
-    if stage_index == 0 and value == "Initial":
-        return f"Initial {record_type.upper()}"
-    if value == "Final":
-        return f"Final {record_type.upper()}"
-    return value
-
-
-def is_delta_label(label: str) -> bool:
-    return bool(re.search(r"[Δ∆]\s*R\b|\bdelta\s*r\b", label, re.IGNORECASE))
-
-
-def _summary_stage_label(stage, stage_index: int, record_type: str) -> str:
-    record_label = record_stage_label(stage, stage_index, record_type)
-    if record_type != "llcr" or llcr_quantity(stage.requirement, stage_index) != "delta":
-        return record_label
-    if is_delta_label(record_label):
-        return record_label
-    if stage.label.strip() == "Final":
-        return "Final ∆R"
-    return f"∆R {record_label}"
+    return bool(section.stages) and is_llcr_reference(section.stages[0])
 
 
 def _summary_category_labels(category_outputs, parameter_labels: tuple[str, ...]) -> tuple[str, ...]:

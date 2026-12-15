@@ -6,6 +6,8 @@ import {
 } from "../../api/client";
 
 const apiMocks = vi.hoisted(() => ({
+  matrixImpact: vi.fn(),
+  previewSteps: vi.fn(),
   fetchMatrixEditorSession: vi.fn(),
   fetchProjectSchedule: vi.fn(),
   createMatrixRevisionDraft: vi.fn(),
@@ -77,6 +79,10 @@ const runtimeModelState = vi.hoisted(() => ({
     readonly: false,
     warnings: [],
   },
+}));
+
+vi.mock("../../api/matrixDefinition", () => ({
+  matrixImpact: apiMocks.matrixImpact, previewSteps: apiMocks.previewSteps,
 }));
 
 vi.mock("../../api/client", () => {
@@ -342,6 +348,12 @@ export function createDeferred<T>() {
 export function installMatrixEditorWorkspaceTestLifecycle(): void {
   beforeEach(() => {
     vi.clearAllMocks();
+    apiMocks.matrixImpact.mockReset().mockImplementation(async (_, draft) => ({
+      active_confirmed_matrix_id: draft.expected_active_confirmed_matrix_id,
+      active_confirmed_revision: draft.expected_active_confirmed_revision,
+      before_steps: 1, after_steps: 1, changes: [], inventory: [], warnings: [],
+    }));
+    apiMocks.previewSteps.mockReset().mockResolvedValue({steps:[]});
     sourcePickerMocks.hasDesktop.mockReturnValue(false);
     sourcePickerMocks.choose.mockResolvedValue({ kind: "browser" });
     apiMocks.fetchContactMeasurementPlanWorkspace.mockResolvedValue({

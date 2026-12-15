@@ -459,7 +459,9 @@ describe("MatrixEditorWorkspace import flow", () => {
     fireEvent.click((await screen.findAllByRole("button", { name: "Replace" }))[0]);
 
     await waitFor(() => expect(apiMocks.commitMatrixImport).toHaveBeenCalledTimes(1));
-    expect(screen.getAllByDisplayValue("INSULATION RESISTANCE")).toHaveLength(1);
+    expect(screen.getByLabelText("Row 1 test item")).toHaveProperty("value", "INSULATION RESISTANCE");
+    expect(screen.queryByLabelText("Row 2 test item")).toBeNull();
+    expect(screen.getByLabelText(/Step \d+ description/)).toHaveProperty("value", "INSULATION RESISTANCE");
     expect(
       (screen.getByRole("textbox", { name: "Row 1 requirement" }) as HTMLTextAreaElement).value,
     ).toBe("≥1,500MΩ (1.5GΩ)");

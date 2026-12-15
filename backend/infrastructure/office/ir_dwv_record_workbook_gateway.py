@@ -23,6 +23,7 @@ from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.utils.units import DEFAULT_COLUMN_WIDTH, pixels_to_EMU
 from openpyxl.worksheet.worksheet import Worksheet
 from backend.application.ir_dwv_template_discovery import IR_DWV_FORM_NUMBER, discover_ir_dwv_template
+from backend.application.matrix_step_output_workbook_fields import ir_dwv_remarks
 from backend.application.matrix_editor_ir_dwv_record_projection import (
     IrDwvEquipment, IrDwvRecordStep, IrDwvRecordGroup, IrDwvRecordProjection,
 )
@@ -714,11 +715,7 @@ def _template_statistic(value, source_range: str, actual_range: str):
 
 
 def _fill_remarks(sheet: Worksheet, first_column: int, last_column: int, step: IrDwvRecordStep) -> None:
-    lines = ["Remarks:"]
-    for label, enabled, source in (("IR", step.ir_enabled, step.ir_source_step),
-                                   ("DWV", step.dwv_enabled, step.dwv_source_step)):
-        if enabled and source is not None and source.requirement and source.requirement.strip():
-            lines.append(f"{label} Requirement: {source.requirement}")
+    lines = ir_dwv_remarks(step)
     cell = sheet.cell(11, first_column)
     if len(lines) == 1:
         cell.value = lines[0]

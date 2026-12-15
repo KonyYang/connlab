@@ -338,6 +338,7 @@ class MatrixEditorSessionConfirmCommand:
     expected_saved_payload_signature: str | None = None
     point_profile: MatrixPointProfile | None = None
     point_overrides: tuple[MatrixStepPointOverride, ...] | None = None
+    reviewed_matrix_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
