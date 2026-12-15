@@ -349,3 +349,26 @@ it('requires a fresh read instead of showing a stale signature when an acknowled
   expect(textBox('Step 10(b) Comment').value).toBe('Fail');
   expect(screen.queryByText('Decision · Pass')).toBeNull();
 });
+
+
+it('offers the applicable engagement observations without preselecting a result or decision',async()=>{
+  const wordings=['No engagement with different codes','Different codes could be engaged'];
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
+  vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:plan.groups.map(g=>({...g,rows:g.rows.map(r=>({
+    ...r,test:'Polarisation and coding',qualitative:true,condition:'80N max,Keep 6 second',
+    requirement:'Not be engaged with different codes',wordings,
+  }))}))});
+  render(<ResultsWorksheet {...props}/>);
+  const list=await screen.findByLabelText('Insert observation wording');
+  expect(textBox().value).toBe('');
+  expect(within(list).getAllByRole('option').map(o=>o.textContent)).toEqual(['Insert wording…',...wordings]);
+  fireEvent.change(list,{target:{value:wordings[1]}});
+  expect(textBox().value).toBe(wordings[1]);
+  expect(textBox('Step 10(b) Comment').value).toBe('');
+  fireEvent.click(screen.getByText('Confirm result'));
+  expect(screen.getByText(/80N max,Keep 6 second/)).toBeTruthy();
+  expect(textBox('Actual observation').value).toBe('');
+  expect((screen.getByLabelText('Decision') as HTMLSelectElement).value).toBe('');
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+  await screen.findByText(/Draft saved/);
+});

@@ -272,3 +272,88 @@ def test_draft_and_confirmation_obey_the_project_registry_and_busy_lock(lab):
         assert response.status_code == 409 and response.json()['detail']['code'] == 'project_registry_read_only'
     recovered = ok(client.get(RECOVER))
     assert not recovered['editable'] and recovered['rows'][0]['version'] == 1
+
+
+# 001 Rev.6, with wording independently seen in the released 018 and 021 reports.
+CODES = 'Not be engaged with different codes'
+REVERSE = 'Not be engaged in the wrong way with same code'
+LOAD = '80N max,Keep 6 second'
+
+
+def inspection(lab, title, criterion, condition=LOAD):
+    with lab['factory']() as session:
+        row = session.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1')
+        row.test_item, row.method = title, 'IEC 60512-13-5'
+        row.requirement, row.condition = criterion, condition
+        session.commit()
+    return ok(lab['client'].get(PLAN))['groups'][0]['rows'][0]
+
+
+@pytest.mark.parametrize('title,criterion,report,observed,failure', [
+    ('Polarisation and coding', CODES, 'No engagement with different codes', '不同编码无法插合', '不同编码可插合'),
+    ('Mis-mating', REVERSE, REVERSE, '同编码反向无法插合', '同编码反向可以插合'),
+])
+def test_inspection_condition_is_preserved_without_inferring_a_verdict(lab, title, criterion, report, observed, failure):
+    client = lab['client']
+    row = inspection(lab, title, criterion)
+    assert row['qualitative'] and row['condition'] == LOAD and row['requirement'] == criterion
+    assert len(row['wordings']) == 2
+    draft = ok(client.post(DRAFTS, json=edit(result=report, observation=observed)))
+    assert draft['decision'] is None
+    for field in ('result', 'observation', 'comment'):
+        for contradiction in (failure, 'No damage' if field != 'comment' else 'Fail'):
+            bad = confirm(1, result=report, observation=observed)
+            bad[field] = contradiction
+            assert client.post(CONFIRM, json=bad).status_code == 422, bad
+    assert ok(client.get(RECOVER))['rows'] == [draft]
+    signed = ok(client.post(CONFIRM, json=confirm(1, result=report, observation=observed)))
+    assert signed['decision']['outcome'] == 'pass'
+    assert client.post(CONFIRM, json=confirm(2, outcome='fail', result=report, observation=observed,
+                                             comment='Fail')).status_code == 422
+    assert ok(client.get(RECOVER))['rows'] == [signed]
+    for version, (outcome, value) in enumerate([('fail', failure), ('pending', 'Only part of the samples checked'),
+                                                ('not_applicable', 'Excluded by customer scope')], 2):
+        saved = ok(client.post(CONFIRM, json=confirm(version, outcome=outcome, observation=value, comment='',
+                                                   result=failure if outcome == 'fail' else '')))
+        assert saved['decision']['outcome'] == outcome
+    assert not lab['writer'].reports and not _stored(lab).revision
+
+
+@pytest.mark.parametrize('title,criterion,condition', [
+    # 031 manual draft has a second, dielectric criterion.
+    ('Polarization and coding', CODES + ',1500 VDC no breakdown or flashover', '100N, Keep 6 second'),
+    ('Mis-mating', REVERSE + ' and insulation resistance ≥ 100 MΩ', LOAD),
+    ('Mis-mating', REVERSE, '80N max, Keep 6 second; DWV'),
+    ('Mis-mating', CODES, LOAD),
+    ('Mis-mating', 'No damage', LOAD),
+    ('Polarization and coding', 'TBD', LOAD),
+    ('Mating/Withdraw force', 'Mating force ≤120 N; Withdraw force ≥200 N', '50mm/min'),
+    ('Connector Retention Force', '≥330N', '25mm/min'),
+    ('LLCR', 'Initial ≤0.2mΩ; After ≤0.35mΩ', '20mV'),
+])
+def test_incomplete_or_specialist_steps_cannot_use_the_observation_route(lab, title, criterion, condition):
+    client = lab['client']
+    row = inspection(lab, title, criterion, condition)
+    assert not row['qualitative'] and not row.get('wordings')
+    assert client.post(CONFIRM, json=confirm(observation='No engagement', result='No engagement')).status_code == 422
+    assert not ok(client.get(RECOVER))['rows']
+
+
+def test_legacy_signature_is_rechecked_on_recovery_and_unchanged_save(lab):
+    from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
+
+    client = lab['client']
+    inspection(lab, 'Mis-mating', REVERSE, '')
+    request = edit(result='No damage', observation='No damage')
+    saved = ok(client.post(DRAFTS, json=request))
+    # Emulate a row accepted by the older, title-based validator, in the fixture database only.
+    with lab['factory']() as session:
+        record = session.query(ResultsWorksheetRevisionModel).one()
+        previous = dict(saved, decision=dict(confirmed_by='Earlier engineer', confirmed_at='2026-12-15', outcome='pass'))
+        record.payload_json = json.dumps(previous)
+        session.commit()
+    assert ok(client.get(RECOVER))['rows'] == [saved]
+    assert ok(client.post(DRAFTS, json=edit(1, result='No damage', observation='No damage'))) == saved
+    assert client.post(CONFIRM, json=confirm(1, result='No damage', observation='No damage')).status_code == 422
+    with lab['factory']() as session:
+        assert json.loads(session.query(ResultsWorksheetRevisionModel).one().payload_json) == previous

@@ -58,6 +58,24 @@ def _check_original(plan, group, row, word, request):
         raise Conflict('The original Word values differ. Review Result and Comment before confirming.')
 
 
+def _validate(request, row):
+    if not row['qualitative']:
+        raise ValueError('Use the specialist result workflow for this test or combined requirement.')
+    validate_observation(request, row['requirement'], condition=row.get('condition', ''))
+
+
+def _current_decision(draft, row, linked):
+    # Recheck old decisions on read. Never rewrite the saved row or its audit history.
+    if draft['decision']:
+        if step_key(draft) in linked:
+            return dict(draft, decision=None)
+        try:
+            _validate({**draft, **draft['decision']}, row)
+        except ValueError:
+            return dict(draft, decision=None)
+    return draft
+
+
 class WorksheetDrafts:
     def __init__(self, store, matrices, authoring, reader):
         self.store, self.matrices, self.authoring, self.reader = store, matrices, authoring, reader
@@ -84,11 +102,10 @@ class WorksheetDrafts:
         plan = self._plan(project_id, matrix_id)
         reason = self._protection(project_id)
         linked = self.store.associated_steps(project_id, matrix_id)
-        rows = self.store.rows(project_id, matrix_id)
-        for draft in rows:
+        rows = []
+        for draft in self.store.rows(project_id, matrix_id):
             _, row = _target(plan, draft)
-            if step_key(draft) in linked or not row['qualitative']:
-                draft['decision'] = None
+            rows.append(_current_decision(draft, row, linked))
         return dict(project_id=project_id, matrix_id=matrix_id, editable=not reason, reason=reason, rows=rows,
                     blocked=[dict(zip(STEP_KEYS, key)) for key in sorted(linked)])
 
@@ -109,22 +126,17 @@ class WorksheetDrafts:
             raise Conflict('Another edit was saved first. Compare the saved version before retrying.')
 
         if confirm:
-            if not row['qualitative']:
-                raise ValueError('Use the specialist result workflow for this test or combined requirement.')
-            validate_observation(request, row['requirement'])
+            _validate(request, row)
             word = worksheet_word(self.authoring, self.reader, project_id, matrix_id, confirming=True)
             _check_original(plan, group, row, word, request)
             if key in self.store.associated_steps(project_id, matrix_id):
                 raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
-        if retry:
-            return previous
-        if previous and all(previous[field] == request[field] for field in _EDIT_FIELDS):
-            # A blur/undo or second confirmation of unchanged input should not
-            # create a version or retire an existing signed observation.
+        # Keep retries and unchanged writes idempotent, including on a legacy row.
+        unchanged = previous and all(previous[field] == request[field] for field in _EDIT_FIELDS)
+        if retry or unchanged:
             if not confirm:
-                if previous['decision'] and (not row['qualitative']
-                                             or key in self.store.associated_steps(project_id, matrix_id)):
-                    previous['decision'] = None
+                if previous['decision']:
+                    return _current_decision(previous, row, self.store.associated_steps(project_id, matrix_id))
                 return previous
             signed = previous['decision']
             if signed and signed['outcome'] == request['outcome'] and signed['confirmed_by'] == request['confirmed_by'].strip():

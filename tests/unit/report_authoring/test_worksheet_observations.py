@@ -7,8 +7,7 @@ from backend.domain.results_worksheet import ordinary_qualitative, validate_obse
 
 
 @pytest.mark.parametrize('title', [
-    'Visual Inspection', 'Visual Examination', 'Examination', 'Visual', 'Mis-mating', 'Mis mating',
-    'Polarisation and Coding', 'Polarization & Coding', '目视检查',
+    'Visual Inspection', 'Visual Examination', 'Examination', 'Visual', '目视检查',
 ])
 def test_plain_qualitative_titles_use_the_projected_step(title):
     step = SimpleNamespace(test_item=title, description='', requirement='No damage', condition='', method='EIA-364-18')
@@ -76,3 +75,54 @@ def test_no_pass_without_a_meaningful_criterion(value):
     with pytest.raises(ValueError):
         validate_observation(dict(confirmed_by='Lab A', result='No damage', observation='No damage',
                                   comment='Pass', outcome='pass'), value)
+
+
+@pytest.mark.parametrize('criterion,observed', [
+    ('Not be engaged with different codes', '不同编码可插合'),
+    ('Not be engaged in the wrong way with same code', '同编码反向可以插合'),
+    ('Not be engaged with different codes', 'No damage'),
+    ('Not be engaged with different codes', 'No engagement in the wrong orientation with the same code'),
+    ('Not be engaged with different codes', 'No engagement with different codes but one pair mated'),
+    ('Not be engaged in the wrong way with same code', 'No engagement with different codes'),
+])
+def test_engagement_pass_needs_the_right_observation(criterion, observed):
+    with pytest.raises(ValueError):
+        validate_observation(dict(confirmed_by='Lab A', result=observed, observation=observed,
+                                  comment='Pass', outcome='pass'), criterion)
+
+
+@pytest.mark.parametrize('value', ['No damage', 'No visible damage', '未见损伤'])
+def test_explicit_absence_of_damage_conflicts_with_a_visual_fail(value):
+    with pytest.raises(ValueError):
+        validate_observation(dict(confirmed_by='Lab A', result=value, observation=value,
+                                  comment='Fail', outcome='fail'), 'No damage')
+
+
+@pytest.mark.parametrize('title,requirement,wording', [
+    ('Polarization & Coding', 'Not be engaged with different codes', 'Different codes could not be engaged.'),
+    ('Polarisation and Coding', '不同编码不得插合', 'No engagement with different codes'),
+    ('Mis mating', 'Not be engaged in the wrong way with same code', 'No reverse engagement.'),
+    ('Mis-mating', '同编码反向不可插合', '未发生误插'),
+])
+def test_condition_can_be_repeated_only_as_the_applicable_load_and_duration(title, requirement, wording):
+    step = SimpleNamespace(test_item=title, requirement=requirement, method='IEC 60512-13-5',
+                           description='', condition='80 N max, Keep 6 seconds')
+    assert ordinary_qualitative(step)
+    request = dict(result=wording, comment='Pass', outcome='pass', confirmed_by='Engineer')
+    for suffix in ('', ' under 80 N for 6 s'):
+        validate_observation(dict(request, observation=wording.rstrip('.') + suffix),
+                             requirement, condition=step.condition)
+    for suffix in (' at 100 N for 6 s', ' under 80 N for 2 s', ', mating force 60N'):
+        with pytest.raises(ValueError):
+            validate_observation(dict(request, observation=wording.rstrip('.') + suffix),
+                                 requirement, condition=step.condition)
+    for change in (dict(requirement=requirement + ' and DWV'), dict(description='IR'),
+                   dict(method='LLCR'), dict(condition='withdraw force ≥200N')):
+        assert not ordinary_qualitative(SimpleNamespace(**(vars(step) | change)))
+
+
+@pytest.mark.parametrize('outcome', ['pending', 'not_applicable'])
+def test_an_explicit_report_verdict_conflicts_with_an_unresolved_decision(outcome):
+    with pytest.raises(ValueError):
+        validate_observation(dict(confirmed_by='Lab A', result='', observation='Need a new test',
+                                  comment='Pass', outcome=outcome), 'No damage')

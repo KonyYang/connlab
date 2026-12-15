@@ -5,7 +5,7 @@ from backend.application.confirmed_matrix_test_record_preview_service import pro
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.matrix_step_output_fields import report_results
 from backend.domain.report_authoring import ReportAuthoringConflict
-from backend.domain.results_worksheet import ordinary_qualitative
+from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, inspection_intent
 from .first_report import check_folder, preparing
 from .live import bound, latest
 
@@ -20,9 +20,13 @@ def worksheet_plan(matrices, project_id):
         rows = []
         for step, fields in zip(group.steps, report_results(group), strict=True):
             # Canonical identity uses the sequence, even if a source displays a leading zero.
-            rows.append(dict(row_id=step.confirmed_row_id, token=str(step.sequence) + (step.suffix_note or ''),
-                             test=fields[1], requirement=fields[2], description=fields[3],
-                             qualitative=ordinary_qualitative(step)))
+            intent = inspection_intent(step)
+            criterion = intent.criterion if intent else ''
+            row = dict(row_id=step.confirmed_row_id, token=str(step.sequence) + (step.suffix_note or ''),
+                       test=fields[1], requirement=fields[2], description=fields[3], qualitative=bool(criterion))
+            if criterion in ENGAGEMENT_WORDINGS:
+                row.update(condition=step.condition, wordings=ENGAGEMENT_WORDINGS[criterion])
+            rows.append(row)
         groups.append(dict(id=group.steps[0].confirmed_group_id, label=group.group_label, rows=rows))
     return dict(project_id=preview.project_id, matrix_id=preview.confirmed_matrix_id,
                 revision=snapshot.version.confirmed_revision, groups=groups)

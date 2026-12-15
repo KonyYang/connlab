@@ -281,3 +281,23 @@ def test_step_suffix_uses_editor_identity_without_rewriting_cell(client, raw):
     body["step_text_overrides"] = []
     default, = preview(client, body)
     assert default["step_suffix_note"] == "(a)" and default["description"] == "Visual"
+
+
+def test_inspection_intent_respects_acceptance_criterion_and_retains_load(client):
+    coding = 'Not be engaged with different codes'
+    body = payload(('Polarisation and coding', coding, '2'),
+                   ('Mis-mating', 'Not be engaged in the wrong way with same code', '3'),
+                   ('Mating/Withdraw force', 'Mating force ≤120 N; Withdraw force ≥200 N', '4'),
+                   ('Polarization and coding', coding + ',1500 VDC no breakdown or flashover', '5'))
+    for row, value in zip(body['rows'], ['80N max,Keep 6 second'] * 2 + ['50mm/min', '100N, Keep 6 second']):
+        row['condition'] = value
+    steps = preview(client, body)
+    assert [s['test_type'] for s in steps] == ['Qualitative', 'Qualitative', 'Quantitative', 'Composite']
+    for step in steps[:2]:
+        assert not step['directions'] and not step['quantity']
+        assert all('80N max,Keep 6 second' in step['outputs'][key] for key in ['test_record', 'report_5'])
+    assert steps[2]['directions'] == ['Mating', 'Withdraw']
+    assert steps[3]['warnings']
+    body['step_text_overrides'] = [dict(draft_group_id='draft-1', draft_row_id='r1', step_sequence=2,
+                                         requirement=coding + ' and IR ≥100 MΩ')]
+    assert preview(client, body)[0]['test_type'] == 'Composite'

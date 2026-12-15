@@ -5,7 +5,8 @@ import re
 from backend.application.confirmed_matrix_test_record_preview_service import is_llcr_test_item
 from backend.application.matrix_test_points_authority import electrical_test_kind
 from backend.domain.electrical_workbook_blocks import step_families
-from backend.domain.force_semantics import force_directions, is_mis_mating
+from backend.domain.force_semantics import force_directions
+from backend.domain.results_worksheet import inspection_intent
 from backend.domain.step_semantics import llcr_quantity, llcr_requirement
 
 _PHASE = re.compile(r"^\s*(initial|final|after)\b", re.I)
@@ -57,8 +58,10 @@ def step_intents(group, *, delta_enabled: bool):
             quantity = {"ir": "Insulation resistance", "dwv": "Withstand voltage"}.get(metric, "Resistance")
         elif re.search(r"\b(?:temperature|t)[ -]?rise\b|温升", item, re.I):
             quantity = "Temperature rise"
-        elif is_mis_mating(item) or re.search(r"\b(?:visual|appearance)\b|外观", item, re.I):
-            category = "Qualitative"
+        elif inspection := inspection_intent(step):
+            category = inspection.category
+            if not inspection.criterion:
+                warnings.append("Review the complete inspection requirement before confirming a result.")
         else:
             category = "Review"
         if len(metrics) + bool(directions) > 1:

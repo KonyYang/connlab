@@ -2,6 +2,7 @@ import {requestJson} from './client';
 
 export type WorksheetRow = {
   row_id: string; token: string; test: string; requirement: string; description: string; qualitative: boolean;
+  condition?: string; wordings?: string[];
 };
 export type WorksheetGroup = {id: string; label: string; rows: WorksheetRow[]};
 export type WorksheetPlan = {
