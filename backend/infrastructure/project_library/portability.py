@@ -243,29 +243,35 @@ class ProjectPortability:
             signature = fingerprint(current)
             if signature != expected:
                 raise ProjectLibraryConflict("Project data or files changed. Refresh the preparation review.")
-            root = checked_path(member["folder_path"])
-            body = {"format_version": 1, "created_at": now(), "member_id": member["member_id"],
-                    "source_signature": signature, **current, "warnings": sorted(set(assets.warnings))}
-            self._validate_snapshot(body)
-            assets.copy_to(root / ".connlab" / "portable")
-            after, _ = self._capture(member)
-            if fingerprint(after) != signature:
-                raise ProjectLibraryConflict("Project data or source files changed while preparing the snapshot.")
-            envelope = {"body": body, "checksum": fingerprint(body)}
-            revisions = root / ".connlab" / "portable" / "revisions" / (uuid4().hex + ".json")
-            atomic_json(revisions, envelope)
-            atomic_json(root / PORTABLE_FILE, envelope)
-            if persist_member:
-                self.store.update_member(member["member_id"], {"snapshot_fingerprint": signature})
-            return self.status(self.store.member(member["member_id"]))
+            return self._publish_captured(member, current, assets, signature, persist_member=persist_member)
+
+    def _publish_captured(self, member, current, assets, signature, *, persist_member):
+        """Caller holds the same locks from initial capture through publication."""
+        root = checked_path(member["folder_path"])
+        body = {"format_version": 1, "created_at": now(), "member_id": member["member_id"],
+                "source_signature": signature, **current, "warnings": sorted(set(assets.warnings))}
+        self._validate_snapshot(body)
+        assets.copy_to(root / ".connlab" / "portable")
+        after, _ = self._capture(member)
+        if fingerprint(after) != signature:
+            raise ProjectLibraryConflict("Project data or source files changed while preparing the snapshot.")
+        envelope = {"body": body, "checksum": fingerprint(body)}
+        revisions = root / ".connlab" / "portable" / "revisions" / (uuid4().hex + ".json")
+        atomic_json(revisions, envelope)
+        atomic_json(root / PORTABLE_FILE, envelope)
+        if persist_member:
+            self.store.update_member(member["member_id"], {"snapshot_fingerprint": signature})
+        return self.status(self.store.member(member["member_id"]))
 
     def prepare_latest(self, member, *, locked=False, project_locked=False, persist_member=False):
         """Refresh the latest safe snapshot without a separate user preview token."""
         library_context = nullcontext() if locked else self.files.lock()
         project_context = nullcontext() if locked or project_locked else self.files.project_lock(member.get("project_id"))
         with library_context, project_context:
-            current, _ = self._capture(member)
-            return self.prepare(member, fingerprint(current), locked=True, persist_member=persist_member)
+            # Automatic refresh has no external preview to compare against. Keep
+            # the independent post-copy capture and the final read-back check.
+            current, assets = self._capture(member)
+            return self._publish_captured(member, current, assets, fingerprint(current), persist_member=persist_member)
 
     def _read_snapshot(self, folder):
         root = checked_path(folder)

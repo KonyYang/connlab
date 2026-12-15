@@ -1,6 +1,6 @@
 import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {Project} from '../../api/client';
-import type {WorksheetGroup, WorksheetRow as Step, WordGroup} from '../../api/resultsWorksheet';
+import type {Outcome, WorksheetGroup, WorksheetRow as Step, WordGroup} from '../../api/resultsWorksheet';
 import {ActionBar, ActionButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
 import type {StepLink} from './stepLink';
@@ -32,12 +32,15 @@ function Frame(props:Props) {
   return <Sheet key={JSON.stringify([props.projectId,props.target,props.reportRevision,attempt])}
     {...props} retry={()=>retry(n=>n+1)}/>;
 }
-function statusOf(entries:Map<string,Entry>,confirmed:boolean) {
+const decisionStatus: Record<Outcome,string> = {
+  pass:'Result confirmed',fail:'Result confirmed',pending:'Pending review',not_applicable:'Not applicable',
+};
+function statusOf(entries:Map<string,Entry>,outcome?:Outcome) {
   const issues=Array.from(entries.values()).filter(e=>e.status);
   const problem=issues.find(e=>e.status==='conflict' || e.status==='failed' || e.status==='rejected');
   const label=problem?.status==='conflict'?'Conflict':problem?.status==='rejected'?'Check observation':
     problem?'Save failed':issues.some(e=>e.status==='confirming')?'Confirming…':issues.length?'Saving…':
-    confirmed?'Result confirmed':Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
+    outcome?decisionStatus[outcome]:Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
   return {problem,label,pending:issues.length>0};
 }
 function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,disabled}: Props & {retry:()=>void}) {
@@ -55,7 +58,7 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
   const confirmed=!!current?.saved?.decision && !!word?.basis && current.value.basis===word.basis &&
     !!active && !active.unmatched && !active.differences.includes(2) &&
     current.value.base_result===active.values[4] && current.value.base_comment===active.values[5];
-  const {pending,problem,label}=statusOf(entries,confirmed);
+  const {pending,problem,label}=statusOf(entries,confirmed ? current.saved?.decision?.outcome : undefined);
   const blocked=useMemo(()=>new Set(edits?.data.blocked?.map(rowKey)),[edits]);
   const tab=useRef<HTMLButtonElement>(null);
   const table=useRef<HTMLDivElement>(null);

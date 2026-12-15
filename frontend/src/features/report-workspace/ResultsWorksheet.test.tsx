@@ -372,3 +372,19 @@ it('offers the applicable engagement observations without preselecting a result 
   expect(confirmWorksheetResult).not.toHaveBeenCalled();
   await screen.findByText(/Draft saved/);
 });
+
+
+it.each([
+  ['pending','Pending review'],['not_applicable','Not applicable'],['pass','Result confirmed'],['fail','Result confirmed'],
+] as const)('displays the restored %s decision for the active step only',async(outcome,label)=>{
+  qualitative();
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[{...saved,comment:'',
+    decision:{...saved.decision!,outcome}}]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
+  await waitFor(()=>expect(screen.getByRole('status').textContent).toBe(label));
+  act(()=>textBox('Step 10(a) Result').focus());
+  expect(screen.getByRole('status').textContent).toBe('Draft saved');
+  act(()=>textBox().focus());
+  expect(screen.getByRole('status').textContent).toBe(label);
+});
