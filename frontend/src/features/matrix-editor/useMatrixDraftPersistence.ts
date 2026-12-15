@@ -19,6 +19,7 @@ export type MatrixDraftSaveState = "idle" | "dirty" | "saving" | "saved" | "erro
 type MatrixDraftPersistenceOptions = {
   saveDraft?: typeof saveMatrixEditorSessionDraft;
   standalone?: boolean;
+  confirming?: boolean;
   currentPayload: ProjectMatrixDraftSaveRequest;
   currentSignature: string;
   draftLoading: boolean;
@@ -110,6 +111,7 @@ export function buildSessionDraftSaveRequest(
 export function useMatrixDraftPersistence({
   saveDraft = saveMatrixEditorSessionDraft,
   standalone = false,
+  confirming = false,
   currentPayload,
   currentSignature,
   draftLoading,
@@ -122,6 +124,7 @@ export function useMatrixDraftPersistence({
   sourcePreview,
 }: MatrixDraftPersistenceOptions) {
   const [saveState, setSaveState] = useState<MatrixDraftSaveState>("idle");
+  const [savingSignature, setSavingSignature] = useState<string | null>(null);
   const [baselineSignature, setBaselineSignature] = useState<string | null>(null);
   const [activeConfirmedMatrixId, setActiveConfirmedMatrixId] = useState<string | null>(null);
   const [activeConfirmedRevision, setActiveConfirmedRevision] = useState<number | null>(null);
@@ -153,6 +156,9 @@ export function useMatrixDraftPersistence({
   onBackRef.current = onBackToWorkbench;
   onErrorRef.current = onError;
 
+  // A cancelled HTTP write can still reach the server. Queue newer edits behind a
+  // project save and re-evaluate them against its returned baseline, even on undo.
+  const waitingForEarlierSave = savingSignature !== null && savingSignature !== currentSignature;
   const hasUnsavedChanges =
     baselineSignature !== null && currentSignature !== baselineSignature;
   const hasCurrentSavedDraft =
@@ -193,6 +199,9 @@ export function useMatrixDraftPersistence({
       autosaveTimeoutRef.current = null;
     }
     if (
+      confirming ||
+      waitingForEarlierSave ||
+      (!standalone && autosaveInFlightRef.current !== null) ||
       !hasUnsavedChanges ||
       (!standalone && !projectId.trim()) ||
       (!standalone && !activeConfirmedMatrixId && (!sourceImportId || !sourceSnapshotId) && !hasManualMatrixContent) ||
@@ -223,6 +232,7 @@ export function useMatrixDraftPersistence({
         return;
       }
       setSaveState("saving");
+      if (!standalone) setSavingSignature(signatureToSave);
       autosaveAbortControllerRef.current?.abort();
       const autosaveAbortController = new AbortController();
       autosaveAbortControllerRef.current = autosaveAbortController;
@@ -254,6 +264,7 @@ export function useMatrixDraftPersistence({
         .finally(() => {
           if (autosaveInFlightRef.current === saveRequest) {
             autosaveInFlightRef.current = null;
+            if (!standalone) setSavingSignature(null);
           }
           if (autosaveAbortControllerRef.current === autosaveAbortController) {
             autosaveAbortControllerRef.current = null;
@@ -274,6 +285,8 @@ export function useMatrixDraftPersistence({
     activeConfirmedMatrixId,
     activeConfirmedRevision,
     currentSignature,
+    confirming,
+    waitingForEarlierSave,
     draftLoading,
     hasUnsavedChanges,
     hasManualMatrixContent,
@@ -295,6 +308,7 @@ export function useMatrixDraftPersistence({
     autosaveAbortControllerRef.current?.abort();
     autosaveAbortControllerRef.current = null;
     autosaveInFlightRef.current = null;
+    setSavingSignature(null);
     latestAutosaveResultRef.current = null;
   };
 
