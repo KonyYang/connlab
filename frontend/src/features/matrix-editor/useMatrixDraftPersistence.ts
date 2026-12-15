@@ -38,6 +38,7 @@ type HydrateSessionOptions = {
   seed: MatrixEditorSessionSeed;
 };
 
+const UNVERIFIED_DRAFT = Symbol("Unverified draft after an interrupted write");
 const AUTOSAVE_DELAY_MS = 800;
 const AUTOSAVE_CANCEL_WAIT_TIMEOUT_MS = 1500;
 
@@ -125,7 +126,7 @@ export function useMatrixDraftPersistence({
 }: MatrixDraftPersistenceOptions) {
   const [saveState, setSaveState] = useState<MatrixDraftSaveState>("idle");
   const [savingSignature, setSavingSignature] = useState<string | null>(null);
-  const [baselineSignature, setBaselineSignature] = useState<string | null>(null);
+  const [baselineSignature, setBaselineSignature] = useState<string | null | typeof UNVERIFIED_DRAFT>(null);
   const [activeConfirmedMatrixId, setActiveConfirmedMatrixId] = useState<string | null>(null);
   const [activeConfirmedRevision, setActiveConfirmedRevision] = useState<number | null>(null);
   const [sourceImportId, setSourceImportId] = useState<string | null>(null);
@@ -256,8 +257,16 @@ export function useMatrixDraftPersistence({
             autosaveGenerationRef.current === generation &&
             !cancellingRef.current
           ) {
-            setSaveState("error");
-            onErrorRef.current(parseRequestError(error, "Autosave failed."));
+            if (!standalone && signatureToSave !== currentSignatureRef.current) {
+              // The interrupted request may have committed. Even an undo to the old
+              // baseline must get fresh tokens before the newer plan can be confirmed.
+              setSavedLocalSignature(null);
+              setBaselineSignature(UNVERIFIED_DRAFT);
+              setSaveState("dirty");
+            } else {
+              setSaveState("error");
+              onErrorRef.current(parseRequestError(error, "Autosave failed."));
+            }
           }
           return null;
         })
