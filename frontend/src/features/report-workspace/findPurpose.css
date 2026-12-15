@@ -110,15 +110,18 @@
 .purpose-selection .purpose-preview {flex-grow:1;font-size:16px}
 .purpose-preview > small {display:block;margin-block-start:var(--cl-gap)}
 .purpose-template-actions {
-  display:flex;align-items:flex-end;flex-wrap:wrap;gap:var(--cl-gap);
+  display:flex;align-items:center;flex-wrap:wrap;gap:var(--cl-gap);
   margin-block-start:var(--cl-gap);
 }
-.purpose-template-actions .purpose-pager {
-  flex:0 1 calc((100% - var(--cl-inset)) * .6);
-}
+.purpose-transfer {flex-wrap:nowrap}
+.purpose-import-summary {display:grid;gap:var(--cl-gap);min-width:0;overflow-wrap:anywhere}
+.purpose-import-summary details {max-block-size:32vh;overflow:auto}
+.purpose-import-summary summary {cursor:pointer;color:var(--cl-accent)}
+.purpose-import-summary details > div {margin-block-start:var(--cl-gap)}
+.purpose-template-actions .purpose-pager {flex:0 1 auto}
+.purpose-template-actions .purpose-pager > span {white-space:nowrap;margin-inline:var(--cl-gap)}
 .purpose-template-actions > .cl-action {margin-inline-start:auto}
 .report-workspace-page .purpose-find .report-workspace-dialog {max-width:440px}
-.purpose-template-feedback {display:grid;gap:var(--cl-gap);margin-block-start:var(--cl-gap)}
 .purpose-preview mark {box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .report-word-chapter .wording-chapter .purpose-preview input[type=text] {
   display:inline-block;vertical-align:baseline;max-width:100%;height:26px;min-height:26px;padding:0 6px;
@@ -130,10 +133,17 @@
   background:#e5f5f0;color:#056850;border:1px solid #b3d7c9;
 }
 .wording-row.wording-success .cl-action:has(.ui-icon):not(.cl-icon-action) {margin-inline-start:0}
+@media (max-width:1000px) {
+  .purpose-transfer .cl-action > span {display:none}
+  .purpose-transfer .cl-action[data-size=compact] {width:var(--cl-compact);padding:0}
+}
 @media (max-width:900px) {
-  /* In a stacked layout the counter can wrap above Prev / Next. */
-  .purpose-template-actions .purpose-pager {flex:1 1 180px}
+  .purpose-template-actions .purpose-pager > span {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+  }
 }
 @media (max-width:680px) {
+  .purpose-template-actions, .purpose-template-actions .purpose-transfer, .purpose-page-controls {gap:4px}
+  .purpose-page-controls .cl-action[data-size=compact] {padding-inline:6px}
   .purpose-selection .purpose-preview {font-size:15px;padding:8px 10px}
 }

@@ -295,10 +295,10 @@ def purpose_template_name(text, scenario, templates, version_of=None):
         if not version_of or item.get('id') != version_of:
             used[item['name'].casefold()] = item['text'].casefold()
 
-    return _body_title(text, scenario, used)
+    return purpose_body_title(text, scenario, used)
 
 
-def _body_title(text, scenario, used):
+def purpose_body_title(text, scenario, used):
     # A title can describe fields without changing eligibility for automatic use.
     kind = _infer(1, text) if scenario == 'custom' else scenario
     fixed = ' '.join(_TOKEN.sub('…', text).casefold().split())
@@ -323,7 +323,7 @@ def project_earlier_purpose_titles(entries):
     # The whole collection shares one name index. Avoid rescanning and
     # normalizing every previous body for each old row on every keystroke.
     for item in earlier:
-        title = _body_title(item['text'], item['scenario'], used)
+        title = purpose_body_title(item['text'], item['scenario'], used)
         if title != item['name']:
             item['name_aliases'] = [*item.get('name_aliases', []), item['name']]
             item['name'] = title

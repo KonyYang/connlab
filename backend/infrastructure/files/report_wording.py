@@ -6,6 +6,7 @@ import re
 import sqlite3
 from uuid import uuid4
 
+from backend.application.report_authoring.purpose_transfer import export_package, plan_import, read_package
 from backend.application.report_authoring.wording import (
     project_earlier_purpose_titles, purpose_template_key, purpose_template_name, seed_templates, validate_template,
 )
@@ -86,7 +87,10 @@ class WordingLibrary(ChapterPatterns):
 
         by_text = defaultdict(list)
         for series, values in versions.items():
-            by_text[_key(values[-1])].append(series)
+            # A shared template has no local provenance. Matching words alone must
+            # not absorb an earlier candidate or reassign an existing source.
+            if not values[0].get('shared_template'):
+                by_text[_key(values[-1])].append(series)
         # Identical evidence tokens can mean all, tested, a specific section, or a single item.
         # Without provenance an older row cannot be assigned to one of those scopes.
         known = {text: ids[0] for text, ids in by_text.items() if len(ids) == 1}
@@ -187,7 +191,7 @@ class WordingLibrary(ChapterPatterns):
             elif action in ('restore', 'undo_archive') and item['status'] == 'archived':
                 # Never promote an unreviewed source or replace a newly chosen preference.
                 item['status'] = 'candidate' if item['was_candidate'] else 'available'
-                if (action == 'undo_archive' and item['status'] == 'available'
+                if ((chapter == 1 or action == 'undo_archive') and item['status'] == 'available'
                         and item['events'] and item['events'][0]['action'] == 'Archived preferred'):
                     preferred = db.execute(
                         "SELECT 1 FROM wording_series WHERE chapter=? AND scenario=? AND status='available' AND preferred=1",
@@ -249,23 +253,7 @@ class WordingLibrary(ChapterPatterns):
             if not candidate:
                 item['status'] = 'available'
         else:
-            item = dict(chapter=chapter, scenario=scenario, name=pattern['name'].strip(),
-                        text=pattern['text'].strip(), version=previous['version'] + 1 if previous else 1,
-                        original_status='candidate' if candidate else 'available')
-            # A superseded wording may later be saved as an independent variant.
-            item['id'] = uuid4().hex
-            item['series'] = previous['series'] if previous else item['id']
-            if automatic:
-                item['auto_name'] = True
-            if chapter == 1 and previous and not previous.get('legacy'):
-                names = [previous['name'], *previous.get('name_aliases', [])]
-                item['name_aliases'] = list(dict.fromkeys(n for n in names if n != item['name']))
-            db.execute('INSERT INTO patterns VALUES (?,?,?)', (item['id'], chapter, json.dumps(item, ensure_ascii=False)))
-            db.execute('INSERT INTO wording_event(series,action) VALUES (?,?)',
-                       (item['series'], 'Saved v' + str(item['version'])))
-            carry = previous and previous['scenario'] == scenario and previous['preferred']
-            item.update(status=item['original_status'], preferred=bool(carry),
-                        uses=previous['uses'] if previous else 0, last_used=previous['last_used'] if previous else '')
+            item = self._new_version(db, pattern, previous, automatic, candidate)
         if pattern.get('preferred') is not None and not candidate:
             item['preferred'] = pattern['preferred']
             db.execute('INSERT INTO wording_event(series,action) VALUES (?,?)',
@@ -276,6 +264,46 @@ class WordingLibrary(ChapterPatterns):
         if adding_purpose and duplicate:
             result['reused'] = True
         return result
+
+    @staticmethod
+    def _new_version(db, pattern, previous, automatic, candidate, *, shared=False):
+        chapter, scenario = pattern['chapter'], pattern['scenario']
+        item = dict(chapter=chapter, scenario=scenario, name=pattern['name'].strip(),
+                    text=pattern['text'].strip(), version=previous['version'] + 1 if previous else 1,
+                    original_status='candidate' if candidate else 'available')
+        # A superseded wording may later be saved as an independent variant.
+        item['id'] = uuid4().hex
+        item['series'] = previous['series'] if previous else item['id']
+        if shared:
+            item['shared_template'] = True
+        if automatic:
+            item['auto_name'] = True
+        if chapter == 1 and previous and not previous.get('legacy'):
+            names = [previous['name'], *previous.get('name_aliases', [])]
+            item['name_aliases'] = list(dict.fromkeys(n for n in names if n != item['name']))
+        db.execute('INSERT INTO patterns VALUES (?,?,?)', (item['id'], chapter, json.dumps(item, ensure_ascii=False)))
+        db.execute('INSERT INTO wording_event(series,action) VALUES (?,?)',
+                   (item['series'], 'Saved v' + str(item['version'])))
+        carry = previous and previous['scenario'] == scenario and previous['preferred']
+        item.update(status=item['original_status'], preferred=bool(carry),
+                    uses=previous['uses'] if previous else 0, last_used=previous['last_used'] if previous else '')
+        return item
+
+    def export_purpose(self):
+        return export_package(self.list(1))
+
+    def import_purpose(self, content, *, token=None):
+        rows = read_package(content)
+        with self.transaction(write=token is not None) as db:
+            plan = plan_import(rows, self._entries(db, 1, details=True))
+            if token is None:
+                return plan
+            if token != plan['token']:
+                raise ValueError('The file or library changed. Select the file again to review the new list.')
+            for pattern in plan['new_templates']:
+                item = self._new_version(db, pattern, previous=None, automatic=True, candidate=False, shared=True)
+                self._state(db, item)
+            return dict(imported=len(plan['new_templates']), skipped=plan['skipped'])
 
     @staticmethod
     def _associate_sources(db, item, sources):

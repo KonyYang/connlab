@@ -4,7 +4,7 @@ import '../../api/runtime.testHelpers';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { previewConclusion, saveWordChapter, type ReportChapter } from '../../api/reportChapters';
 import { listWording, previewWording, saveWording, type WordingContext } from '../../api/reportWording';
-import { updateTemplate } from '../../api/reportWordingLibrary';
+import { exportPurposeTemplates, importPurposeTemplates, previewPurposeTemplates, updateTemplate } from '../../api/reportWordingLibrary';
 import { WordChapterEditor } from './WordChapterEditor';
 import { purposeSessionKey } from './purposeSession';
 import { runtimeSessionStorage } from '../../runtimeEnvironment';
@@ -17,7 +17,7 @@ vi.mock('../../api/reportChapters', () => ({saveWordChapter: vi.fn(), previewCon
 vi.mock('../../api/reportAuthoringBatch', () => ({getReportCoverage: async () => ({rows: []})}));
 vi.mock('../../api/reportWordingLibrary', async()=>({
   ...await vi.importActual<typeof import('../../api/reportWordingLibrary')>('../../api/reportWordingLibrary'),
-  updateTemplate:vi.fn(),
+  updateTemplate:vi.fn(), exportPurposeTemplates:vi.fn(), importPurposeTemplates:vi.fn(), previewPurposeTemplates:vi.fn(),
 }));
 vi.mock('../../api/reportPurpose', () => ({getPurposeTemplates: async () => ({templates: []})}));
 
@@ -394,12 +394,12 @@ it.each(['Cancel','Escape'])('dismisses template removal with %s without writing
   expect(body.value).toBe('Unpublished work.');
 });
 
-it('confirms the clicked row once, then allows undo without touching Purpose or changing the search',async()=>{
+it('removes only the confirmed row quietly without touching Purpose or changing the search',async()=>{
   const extra = {...template,id:'two',name:'Qualification alternate'};
   const context = {...facts,templates:[template,extra]};
   const {body} = show({...purpose,wording:context});
   vi.mocked(updateTemplate).mockResolvedValue(template);
-  vi.mocked(listWording).mockResolvedValueOnce({...context,templates:[extra]}).mockResolvedValueOnce(context);
+  vi.mocked(listWording).mockResolvedValueOnce({...context,templates:[extra]});
   const search = screen.getByRole('searchbox',{name:'Search templates'});
   fireEvent.change(search,{target:{value:'qualification'}});
   fireEvent.change(body,{target:{value:'My unchanged draft.'}});
@@ -412,17 +412,14 @@ it('confirms the clicked row once, then allows undo without touching Purpose or 
   fireEvent.click(confirm);
   expect(confirm).toHaveProperty('disabled',true);
   fireEvent.click(confirm);
-  await screen.findByText('Qualification removed.');
-  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.queryByText('Qualification removed.')).toBeNull();
   expect(updateTemplate).toHaveBeenCalledTimes(1);
   expect(document.activeElement).toBe(search);
   expect(screen.queryByRole('button',{name:'Qualification',exact:true})).toBeNull();
   expect(button('Qualification alternate')).toBeTruthy();
-  await waitFor(()=>expect(button('Undo removal')).toHaveProperty('disabled',false));
-  click('Undo removal');
-  await screen.findByRole('button',{name:'Qualification',exact:true});
-  expect(updateTemplate).toHaveBeenNthCalledWith(1,'p',template,'archive');
-  expect(updateTemplate).toHaveBeenNthCalledWith(2,'p',template,'undo_archive');
+  expect(screen.queryByRole('button',{name:'Undo removal'})).toBeNull();
+  expect(updateTemplate).toHaveBeenCalledWith('p',template,'archive');
   expect(search).toHaveProperty('value','qualification');
   expect(body.value).toBe('My unchanged draft.');
   expect(saveWordChapter).not.toHaveBeenCalled();
@@ -444,9 +441,48 @@ it('keeps the template available for a retry if the confirmed removal fails',asy
   expect(button('Qualification')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Undo removal'})).toBeNull();
   fireEvent.click(dialog.getByRole('button',{name:'Remove'}));
-  await screen.findByText('Qualification removed.');
+  await waitFor(()=>expect(screen.queryByRole('button',{name:'Qualification'})).toBeNull());
+  expect(screen.queryByText('Qualification removed.')).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('shares the whole library even with no search matches and preserves the draft through import',async()=>{
+  const {body}=show({...purpose,wording:facts});
+  const search=screen.getByRole('searchbox',{name:'Search templates'});
+  fireEvent.change(body,{target:{value:'Keep manual notes.'}});
+  fireEvent.change(search,{target:{value:'nothing matched'}});
+  vi.mocked(exportPurposeTemplates).mockRejectedValueOnce(new Error('Export unavailable.'));
+  click('Export all Purpose templates');
+  expect((await screen.findByRole('alert')).textContent).toContain('Export unavailable.');
+  expect(exportPurposeTemplates).toHaveBeenCalledWith('p');
+  click('Close');
+  const file=new File(['{}'],'share.json');
+  const preview={token:'digest',new_templates:[{name:'Visual inspection',text:'Check {{product}}.',scenario:'custom'}],
+    skipped:12,errors:['Row 14 · Invalid field.']};
+  vi.mocked(previewPurposeTemplates).mockResolvedValue(preview);
+  vi.mocked(importPurposeTemplates).mockResolvedValue({imported:1,skipped:12});
+  vi.mocked(listWording).mockResolvedValueOnce({...facts,templates:[template,{...template,id:'extra',name:'Visual inspection'}]});
+  const choose=()=>fireEvent.change(screen.getByLabelText('Purpose template file'),{target:{files:[file]}});
+  choose();
+  const dialog=within(await screen.findByRole('dialog'));
+  expect(dialog.getByText(/12 skipped/)).toBeTruthy();
+  expect(dialog.getByText(/Row 14/)).toBeTruthy();
+  expect(importPurposeTemplates).not.toHaveBeenCalled();
+  click('Cancel');
+  choose();
+  fireEvent.click(await screen.findByRole('button',{name:'Import 1'}));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(importPurposeTemplates).toHaveBeenCalledWith('p',file,'digest');
+  expect(search).toHaveProperty('value','nothing matched');
+  expect(body.value).toBe('Keep manual notes.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.change(search,{target:{value:''}});
+  expect(button('Visual inspection')).toBeTruthy();
+  vi.mocked(previewPurposeTemplates).mockResolvedValueOnce({...preview,new_templates:[],errors:[]});
+  choose();
+  fireEvent.click(await screen.findByRole('button',{name:'Close'}));
+  expect(importPurposeTemplates).toHaveBeenCalledTimes(1);
 });
 
 it('blocks whole replacement when Purpose contains protected Word content',()=>{

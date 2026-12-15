@@ -1,9 +1,11 @@
 """Local library for reviewed project wording and historical Word candidates."""
+from datetime import datetime
 import logging
 import sqlite3
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from backend.api.dependencies import get_report_authoring_service
@@ -11,6 +13,7 @@ from backend.api.project_folder_write_guard import require_project_folder_write_
 from backend.api.routes_report_authoring import _error
 from backend.api.routes_report_purpose import get_patterns
 from backend.api.routes_report_candidates import candidates
+from backend.application.report_authoring.purpose_transfer import MAX_BYTES, encode_package
 from backend.application.report_authoring.wording import preview_template
 from backend.infrastructure.files.report_wording import WordingLibrary
 from backend.infrastructure.files.report_wording_import import WordingImport, inspect_purpose
@@ -71,6 +74,24 @@ def library(project_id: str, service=Depends(get_report_authoring_service)):
 @router.get('')
 def active(chapter: int = Query(ge=1, le=2), store: WordingLibrary = Depends(library)):
     return store.list(chapter)
+
+
+@router.get('/purpose-templates/export')
+def export_purpose_templates(store: WordingLibrary = Depends(library)):
+    filename = datetime.now().strftime('ConnLab-Purpose-%Y%m%d-%H%M%S.json')
+    return Response(encode_package(store.export_purpose()), media_type='application/json',
+                    headers={'Content-Disposition': f'attachment; filename="{filename}"', 'Cache-Control': 'no-store'})
+
+
+@router.post('/purpose-templates/preview')
+def preview_purpose_templates(file: UploadFile = File(...), store: WordingLibrary = Depends(library)):
+    return store.import_purpose(file.file.read(MAX_BYTES + 1))
+
+
+@router.post('/purpose-templates/import', dependencies=write)
+def import_purpose_templates(token: str = Form(..., pattern='^[a-f0-9]{64}$'), file: UploadFile = File(...),
+                             store: WordingLibrary = Depends(library)):
+    return store.import_purpose(file.file.read(MAX_BYTES + 1), token=token)
 
 
 @router.get('/history')
