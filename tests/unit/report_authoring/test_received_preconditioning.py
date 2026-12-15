@@ -1,10 +1,13 @@
 """Current Rating uses a Matrix-selected measured point, never the fitted rating."""
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
+from docx import Document
 
 from backend.api.routes_report_chapters import EvidenceDetails
+from backend.application.report_authoring.chapters import preview_conclusion
 from backend.application.report_authoring.results import ReportResultReader
 from backend.application.report_authoring.service import ReportAuthoringService
 from backend.application.report_authoring.wording import purpose_facts
@@ -27,6 +30,44 @@ def checked(state, rows, **changes):
                                      inspect_upload=None, project_context=None)
     details = EvidenceDetails(**dict(DETAILS, **changes)).model_dump()
     return evidence_details(service, state, rows, details)
+
+
+@pytest.mark.parametrize('treatment', [True, False])
+def test_review_can_read_measurements_without_a_wording_suggestion(tmp_path, measured, monkeypatch, treatment):
+    state, context, rows = measured
+    rows[0].update(group_label='A', status='needs_review', evidence=[
+        dict(result_id='m', status='applied', component='temperature', outcome='pending')])
+    word = tmp_path / 'draft.docx'
+    doc = Document()
+    doc.add_paragraph('2. CONCLUSIONS')
+    doc.add_paragraph('Manual draft.')
+    doc.save(word)
+    service = Mock()
+    service._editable.return_value = (state, context)
+    service._current_output.return_value = dict(base_source_id='base', artifact=dict(
+        source_id='draft', file_name=word.name, role='template', size_bytes=word.stat().st_size,
+        sha256='hash', created_at='today'))
+    service._source.return_value.role = 'template'
+    service.assets.path.return_value = word
+    service.assets.root = tmp_path
+    service.document_review._ancestors.return_value = []
+    service.working_coverage.return_value = dict(rows=rows)
+    description = 'Temperature rise after salt spray' if treatment else 'Temperature rise testing'
+    if not treatment:
+        monkeypatch.setattr('backend.application.report_authoring.wording_workflow.templates', lambda *_: [])
+    service.read_information.return_value = SimpleNamespace(
+        report=report(test_description=description), basic_confirmed=True, basis_review='')
+    details = dict(kind='measurement', result_id='m')
+    result = preview_conclusion(service, 'P', 'draft', 1, rows, details)
+    wording = result['wording']
+    assert not result['text'] and not wording.get('suggestion')
+    assert ('preconditioning' if treatment else 'No active wording') in wording['reason']
+    assert [wording['values'][k] for k in ('max_rise', 'current', 'ambient')] == [
+        '21.02 °C', '480.0 A', '60.00 °C']
+    with pytest.raises(ValueError, match='supporting project record'):
+        preview_conclusion(service, 'P', 'draft', 1, rows, dict(details, preconditioning='Salt spray'))
+    with pytest.raises(ValueError, match='single applied'):
+        preview_conclusion(service, 'P', 'draft', 1, rows, dict(details, result_id='obsolete'))
 
 
 def rules(*, quantity='2', **edits):

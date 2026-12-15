@@ -58,6 +58,11 @@ def preview_conclusion(service, project_id, output_id, revision, scope, details=
                 text = wording['suggestion']
             elif wording.get('mismatched_result'):
                 text = 'The selected measurements require review against the Matrix.'
+            elif (checked.get('kind') == 'measurement' and set(checked) == {'kind', 'result_id'}
+                  and wording.get('values', {}).get('max_rise')):
+                # Release review can inspect one applied reading without a matching
+                # sentence. Retain the reason and never substitute a generic claim.
+                text = ''
             elif checked or 'omits a failure' in wording.get('reason', ''):
                 raise ValueError(wording.get('reason') or 'Review the selected scope before drafting.')
     service._editable(project_id, revision)
