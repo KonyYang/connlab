@@ -1009,7 +1009,7 @@ class ReportAuthoringService:
                 raise ValueError('The saved Word photo positions changed. Reload the chapter and review the images.')
         # Selecting equipment or a new LLCR authority is durable even if its
         # rendered rows are identical. Repeated identical decisions add no version.
-        new_selection = ('sample_links' in evidence or 'sample_grid' in evidence or
+        new_selection = (bool(evidence.get('table_wording')) or 'sample_links' in evidence or 'sample_grid' in evidence or
                          bool(evidence.get('wording') and evidence.get('target_blocks')))
         if operation == 'equipment_update':
             previous = output

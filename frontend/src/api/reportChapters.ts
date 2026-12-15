@@ -24,8 +24,13 @@ export type SampleColumn = {
   role:'description'|'part'|'lot'|'base'|'plating'|'lubricant'|'housing'|'custom';
 };
 export type SampleGridState = { row_ids:string[]; columns:SampleColumn[]; locked?:string; warning?:string };
+export type TablePosition = {row:number; column:number};
+export type TableDifference = TablePosition & {proposed:string; impact?:string; protected?:boolean};
+export type ReportTableNote = {id:string; text:string; editable:boolean; marker?:string; links?:TablePosition[]; pattern_id?:string};
+export type MethodImage = {id:string; editable:boolean; row:number; preview?:string; content?:string};
+export type MethodFigure = {id:string; caption:string; editable:boolean; images:MethodImage[]};
 export type ChapterBlock = ParagraphBlock | ReportHeaderField |
-  { id: string; editable: boolean; kind: 'table'; sample_grid?:SampleGridState; rows: string[][]; layout: CellLayout[][]; editable_cells: boolean[][] };
+  { id: string; editable: boolean; kind: 'table'; notes?:ReportTableNote[]; figures?:MethodFigure[]; differences?:TableDifference[]; sample_grid?:SampleGridState; rows: string[][]; layout: CellLayout[][]; editable_cells: boolean[][] };
 export type HeaderSources = {
   source_sha256:string; basic_confirmed:boolean; pending:boolean;
   project:{report_number:string;title:string;requestor:string};
@@ -34,10 +39,10 @@ export type HeaderSources = {
   editable_word_fields?:Partial<Record<'title'|'requestor',string>>;
   leader:string; approver:{name:string;title:string}; needs_word_review?:string[];
 };
-export type ReportChapter = { purpose_suggestions?:{label:string; text:string}[]; header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
+export type ReportChapter = { table_notice?:string; purpose_suggestions?:{label:string; text:string}[]; header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
   wording?: WordingContext;
   review?: ConclusionReview & {status: 'current' | 'stale' | 'unreviewed'} };
-export type ChapterEdit = { sample_grid?:SampleGridState; id: string; pattern_id?: string; text?: string; paragraphs?: string[]; rows?: string[][];
+export type ChapterEdit = { notes?:ReportTableNote[]; figures?:MethodFigure[]; keep?:TablePosition[]; sample_grid?:SampleGridState; id: string; pattern_id?: string; text?: string; paragraphs?: string[]; rows?: string[][];
   table_after?: string[][]; layout?: CellLayout[][] };
 export type MethodSource = {
   block_id:string; row:number; columns:number[]; source_name:string; source_sha256:string; source_title:string; source_row:number;
@@ -95,4 +100,11 @@ export function saveStandaloneReportHeader(file: File, checksum: string, edits: 
   body.set('source_sha256', checksum);
   body.set('edits', JSON.stringify(edits));
   return requestBlobResponse('/api/tools/report-header/copy', { method: 'POST', body });
+}
+
+export type ReportTableChange = { chapter_id:string; edits:ChapterEdit[]; method_sources:MethodSource[] };
+export function saveReportTables(projectId:string, outputId:string, expected_revision:number, chapters:ReportTableChange[]) {
+  return requestJson<ReportAuthoringState>(path(projectId,outputId) + '/tables', {
+    method:'POST', body:JSON.stringify({expected_revision,chapters},(key,value)=>key==='preview'?undefined:value),
+  });
 }

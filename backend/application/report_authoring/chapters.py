@@ -267,9 +267,13 @@ def conclusion_status(service, state, context, output, chapter=None):
 
 def directory(service, project_id, output_id, revision):
     state, context, output, path = _read(service, project_id, output_id, revision)
-    chapters = WordChapters().inspect(path, header_reader=WordHeaders())
+    chapters = WordChapters().inspect(path, header_reader=WordHeaders(), table_objects=True)
     information = (service.read_information(project_id, context) if service.read_information
-                   and any(chapter['number'] in (0, 1, 2) for chapter in chapters) else None)
+                   and any(chapter['number'] in (0, 1, 2, 4, 5) for chapter in chapters) else None)
+    if information and any(c['number'] in (4, 5) for c in chapters):
+        from .table_comparison import compare_tables, retained
+        compare_tables(chapters, information.report.groups, information.signature,
+                       retained(service.document_review._ancestors(state, output)))
     for chapter in chapters:
         if chapter['number'] == 3:
             ancestors = list(service.document_review._ancestors(state, output))

@@ -539,7 +539,7 @@ it('recognises historical Test Items headers and drops provenance only for value
     rows:[['Test Item',...rows[0].slice(1)],['Force','IEC','Wet','Earlier limit']]}]);
   vi.mocked(api.saveWordChapter).mockResolvedValue(state);
   render(<WordChapterEditor chapter={methods} projectId="p" state={state} disabled={false} onChanged={vi.fn()} />);
-  expect(screen.getByLabelText('Force · Test Items')).toBeTruthy();
+  fireEvent.focus(screen.getByLabelText('Force · Test Items'));
   fireEvent.click(screen.getByRole('button',{name:'Reuse method for Force'}));
   fireEvent.change(screen.getByLabelText('Word templates or reports'),{target:{files:[new File(['word'],'Old.docx')]}});
   fireEvent.change(await screen.findByLabelText('Source test'),{target:{value:'0'}});

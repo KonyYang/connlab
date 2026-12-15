@@ -20,6 +20,9 @@ from backend.infrastructure.office.report_authoring.word_copy import NS, text
 from backend.infrastructure.office.report_authoring.pagination import protect_table_starts
 
 
+from .customer_table_notes import PREFIX, inspect_linked_notes, reviewed_table_notes
+
+
 class CustomerReportCopy:
     def __init__(self, *, converter, template, protected=None):
         self.converter, self.template = converter, template
@@ -46,6 +49,10 @@ class CustomerReportCopy:
             with self._project_input(source, temperature_results, directory) as (staged, digest):
                 review = inspect_document(staged, select_samples=select_samples, preserve_temperature_results=True)
                 extra, _ = project_supplements(temperature_results)
+                if select_samples:
+                    notes = inspect_linked_notes(staged, self.protected)
+                    if notes:
+                        review['linked_table_notes'] = notes
                 review['fields'].extend(extra.fields)
                 review['temperatures'].extend(extra.temperatures)
                 return {**review, 'source_sha256': digest}
@@ -62,9 +69,12 @@ class CustomerReportCopy:
             root = Path(directory)
             with self._project_input(source, temperature_results, directory, source_sha256) as (staged, digest):
                 supplement_choices = {k: v for k, v in decisions.items() if k.startswith('tsupp-')}
-                body_choices = {k: v for k, v in decisions.items() if k not in supplement_choices}
+                body_choices = {k: v for k, v in decisions.items() if k not in supplement_choices and not (select_samples and k.startswith(PREFIX))}
                 reviewed = prepare_document(staged, root / 'reviewed.docx', body_choices,
                                             select_samples=select_samples, preserve_temperature_results=True)
+                if select_samples:
+                    reviewed = reviewed_table_notes(reviewed, root / 'notes.docx',
+                                                    {k: v for k, v in decisions.items() if k.startswith(PREFIX)})
                 _, sections = project_supplements(temperature_results, supplement_choices)
                 converted = root / 'customer.docx'
                 try:
