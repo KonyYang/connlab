@@ -1376,14 +1376,14 @@
   "tasks": {
     "TASK_UI_3B_MATRIX_STEP_DEFINITION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3b-261215\\connlab",
       "branch": "codex/ui3b-261215",
       "resources": [
         "ui3b-browser",
         "ui3b-isolated-001"
       ],
-      "integrated_head": "b2b85239feb30bbfa0667fbf02058872dd0e30a7",
+      "integrated_head": "a8dba8b68821cb03b1f420c1caf78e6cd6836436",
       "task": {
         "task_id": "TASK_UI_3B_MATRIX_STEP_DEFINITION",
         "summary": "Matrix Editor unified UI, step definitions, read-only output previews and revision impact",
@@ -1414,7 +1414,7 @@
         ],
         "activation_head": "ee0eb603402d30b38d445daf5b24d14d3c5390fa",
         "started_at": "2026-12-15T05:39:46.478876Z",
-        "updated_at": "2026-12-15T07:28:11.137122Z",
+        "updated_at": "2026-12-15T07:53:00.721583Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1424,7 +1424,66 @@
           "summary": "3B acceptance: protect Matrix edits during confirmation, recovery and failure; cover delayed first and revision submissions.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3B_MATRIX_STEP_DEFINITION",
+          "subject": "b4afdf6123a9faffeddfd07d23cba75af3db0e90",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.confirmProtection.test.tsx",
+            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.confirmRecovery.test.tsx",
+            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.tsx",
+            "frontend/src/features/matrix-editor/useMatrixDraftPersistence.test.tsx",
+            "frontend/src/features/matrix-editor/useMatrixDraftPersistence.ts",
+            "frontend/src/features/matrix-editor/useMatrixImportWorkflow.ts"
+          ],
+          "summary": "3B Revise: lock Matrix mutations during confirmation and recovery, preserve read-only inspection, serialize project autosaves and guard late session responses. Pending user acceptance.",
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Delayed first and reviewed confirmations both reproduced before repair. Stale-save failures reproduced on revision. All 35 targeted checks passed on final code."
+            },
+            {
+              "status": "passed",
+              "evidence": "Vitest 36 files, 246 passed including Matrix and shared Tools, tsc -b and Vite production build passed."
+            },
+            {
+              "status": "passed",
+              "evidence": "Isolated browser, simulated P1: first success and revision rejection with resave. Each locked 11 fields and 4 buttons. One POST and one preview per flow after resolving loopback isolation."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent plan mapped submission, recovery, import, method, draft and read-only boundaries."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Six Matrix editor files only. Guards and controlled React regressions, no changes to real projects."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent review and recheck of queued save failures passed on final commit."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Vitest 36 files, 246 passed including Matrix and shared Tools, tsc -b and Vite production build passed. Isolated browser, simulated P1: first success and revision rejection with resave. Each locked 11 fields and 4 buttons. One POST and one preview per flow after resolving loopback isolation."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent integration preflight verified base, parents, paths, clean states and evidence. Official writer to integrate."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b4afdf6123a9faffeddfd07d23cba75af3db0e90",
+            "primary_before": "5aa30e03251067f89dc3ae3427059a085824591c",
+            "integrated_head": "a8dba8b68821cb03b1f420c1caf78e6cd6836436",
+            "recovered": false
+          }
+        }
       }
     }
   }
