@@ -375,7 +375,23 @@ it('edits a row without applying it and previews the saved version on its origin
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
-it('removes and restores list entries without touching Purpose or changing the search',async()=>{
+it.each(['Cancel','Escape'])('dismisses template removal with %s without writing or changing the draft',async action=>{
+  const {body} = show({...purpose,wording:facts});
+  fireEvent.change(body,{target:{value:'Unpublished work.'}});
+  const trigger = button('Remove Qualification');
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole('dialog',{name:/Remove .*Qualification/});
+  expect(document.activeElement).toBe(within(dialog).getByRole('button',{name:'Cancel'}));
+  if (action==='Cancel') click('Cancel');
+  else fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(()=>expect(document.activeElement).toBe(trigger));
+  expect(updateTemplate).not.toHaveBeenCalled();
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  expect(body.value).toBe('Unpublished work.');
+});
+
+it('confirms the clicked row once, then allows undo without touching Purpose or changing the search',async()=>{
   const extra = {...template,id:'two',name:'Qualification alternate'};
   const context = {...facts,templates:[template,extra]};
   const {body} = show({...purpose,wording:context});
@@ -385,8 +401,18 @@ it('removes and restores list entries without touching Purpose or changing the s
   fireEvent.change(search,{target:{value:'qualification'}});
   fireEvent.change(body,{target:{value:'My unchanged draft.'}});
   expect(screen.queryByRole('button',{name:'Manage templates'})).toBeNull();
+  click('Qualification alternate');
   click('Remove Qualification');
+  expect(updateTemplate).not.toHaveBeenCalled();
+  const dialog = screen.getByRole('dialog',{name:'Remove “Qualification”?'});
+  const confirm = within(dialog).getByRole('button',{name:'Remove'});
+  fireEvent.click(confirm);
+  expect(confirm).toHaveProperty('disabled',true);
+  fireEvent.click(confirm);
   await screen.findByText('Qualification removed.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(updateTemplate).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(search);
   expect(screen.queryByRole('button',{name:'Qualification',exact:true})).toBeNull();
   expect(button('Qualification alternate')).toBeTruthy();
   await waitFor(()=>expect(button('Undo removal')).toHaveProperty('disabled',false));
@@ -397,6 +423,27 @@ it('removes and restores list entries without touching Purpose or changing the s
   expect(search).toHaveProperty('value','qualification');
   expect(body.value).toBe('My unchanged draft.');
   expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('keeps the template available for a retry if the confirmed removal fails',async()=>{
+  show({...purpose,wording:facts});
+  vi.mocked(updateTemplate).mockRejectedValueOnce(new Error('Library busy.')).mockResolvedValueOnce(template);
+  vi.mocked(listWording).mockResolvedValueOnce({...facts,templates:[]});
+  click('Remove Qualification');
+  const panel = screen.getByRole('dialog');
+  const dialog = within(panel);
+  const confirm = dialog.getByRole('button',{name:'Remove'});
+  confirm.focus();
+  fireEvent.click(confirm);
+  expect(panel.contains(document.activeElement)).toBe(true);
+  expect((await dialog.findByRole('alert')).textContent).toBe('Library busy.');
+  expect(document.activeElement).toBe(dialog.getByRole('button',{name:'Cancel'}));
+  expect(button('Qualification')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Undo removal'})).toBeNull();
+  fireEvent.click(dialog.getByRole('button',{name:'Remove'}));
+  await screen.findByText('Qualification removed.');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('blocks whole replacement when Purpose contains protected Word content',()=>{
