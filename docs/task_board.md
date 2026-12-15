@@ -1364,7 +1364,55 @@
       "closed_at": "2026-12-13T14:42:12.107337Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_CONCLUSIONS_20261215": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\conclusions-261215\\connlab",
+      "branch": "codex/conclusions-261215",
+      "resources": [
+        "isolated-conclusions-qa",
+        "report-release",
+        "report-wording"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_CONCLUSIONS_20261215",
+        "summary": "Conclusions: reusable independent chapter templates, editable drafts and release-time review",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Approved chapter 2 layout and six refinements, draft and legacy compatibility, evidence, temperature, release confirmation, regression and isolated verification. Keep existing Word tables and chapter 1.",
+        "scope_paths": [
+          "backend/application/report_authoring",
+          "backend/api/routes_report_wording.py",
+          "backend/api/routes_report_chapters.py",
+          "backend/api/routes_report_purpose.py",
+          "backend/api/project_registry_access_guard.py",
+          "backend/infrastructure/files/report_wording.py",
+          "backend/infrastructure/files/report_wording_import.py",
+          "backend/infrastructure/office/report_authoring",
+          "frontend/src/features/report-workspace",
+          "frontend/src/api",
+          "tests/unit/report_authoring",
+          "tests/integration/test_report_wording_library.py",
+          "tests/integration/test_report_chapter_edit.py",
+          "tests/integration/test_qualification_wording.py",
+          "tests/integration/test_report_delivery_api.py",
+          "tests/integration/test_live_report.py",
+          "tests/integration/test_report_conclusions.py",
+          "docs/operational/report_chapter_wording.md"
+        ],
+        "risk_reasons": [
+          "Formal Word release review and cross-layer protection of verified claims and existing reports."
+        ],
+        "activation_head": "e2f31a1d6c994a6d652c4bdd0842fe2493e8003d",
+        "started_at": "2026-12-15T02:49:21.966237Z",
+        "updated_at": "2026-12-15T02:49:21.966237Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
