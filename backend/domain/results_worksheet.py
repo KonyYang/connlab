@@ -1,4 +1,5 @@
 """Shared observation checks for original report text and signed Chapter 6 observations."""
+from dataclasses import dataclass
 import re
 from unicodedata import normalize
 
@@ -32,16 +33,16 @@ ADVERSE_RESULT = re.compile(
 
 
 # A familiar title alone cannot turn a combined criterion into a visual observation.
-_ORDINARY = re.compile(r'visual(?: inspection| examination)?|examination|polari[sz]ation (?:and|&) coding|外观检查|目视检查', re.I)
+_VISUAL = re.compile(r'visual(?: inspection| examination)?|examination|外观检查|目视检查')
 _MEASURED = re.compile(
-    r'\d\s*(?:[µμnumkmg]?(?:[avwΩ]|ohms?|n|hz|pa|f)|kgf|lbf|mm|°c|℃|cycles?)\b', re.I)
+    r'\d\s*(?:[µμnumkmg]?(?:v(?:ac|dc)|[avwΩ]|ohms?|n|hz|pa|f)|kgf|lbf|mm|°c|℃|cycles?)\b', re.I)
 _SPECIALIST = re.compile(
     r'[<≥≤>±Ω%]|\b(?:force|resistance|dielectric|temperature|current|voltage|torque|leakage|'
     r'breakdown|flashover|durability|retention|vibration|humidity|thermal|measurement|measured)\b'
     r'|电阻|电压|电流|耐压|温升|绝缘|插拔力|保持力|拉力|测量|振动|湿热', re.I)
 _INDETERMINATE = re.compile(
     r'\b(?:pending|on[ -]?going|in progress|incomplete|not (?:yet )?(?:completed?|tested|started|determined)|'
-    r'n[./ ]?a|not applicable)\b|待核对|未测|待复核|不适用')
+    r'n[./ ]?a|not applicable)\b|待核对|未测|待复核|不适用|条件未满足|条件不满足|未按要求|未覆盖全部')
 _NOT_OBSERVED = re.compile(
     r'\b(?:no observations?|not (?:yet )?(?:checked|inspected|examined)|no tests? (?:was |were )?(?:performed|conducted)|'
     r'no inspection (?:was )?(?:performed|conducted))\b'
@@ -54,7 +55,7 @@ _PASS_CONFLICT = re.compile(
     r'|\b(?:mis[- ]?mating|wrong mating) (?:is |was )?(?:possible|successful|allowed)\b'
     r'|\b(?:could|can) mate in (?:the )?wrong (?:orientation|direction)\b'
     r'|\bdifferent codes (?:could be|can be|were|are) (?:engaged|mated)\b'
-    r'|' + _VISUAL_DEFECT_ZH + r'|失败|不通过|不良|不满足|误插成功|可误插|发生误插')
+    r'|' + _VISUAL_DEFECT_ZH + r'|失败|不通过|不良|不满足|误插成功|(?<!不)可误插|发生误插')
 _ABSENT_VISUAL_DEFECT = re.compile(
     r'(?:(?:未|没有)(?:见|发现|观察到|发生|出现)?|无)(?:任何)?(?:明显|可见)?的?'
     rf'(?:{_VISUAL_DEFECT_ZH}(?:(?:或|和|及){_VISUAL_DEFECT_ZH})*|误插)'
@@ -62,21 +63,200 @@ _ABSENT_VISUAL_DEFECT = re.compile(
     r'|\bno (?:mis[- ]?mating|wrong mating)(?: (?:is|was))? (?:possible|allowed)\b')
 
 
-def ordinary_qualitative(step):
-    name = ' '.join(normalize('NFKC', step.test_item).split())
-    mis_mating = is_mis_mating(name) and re.fullmatch(r'mis[-‐– ]?mating|误插|防错插', name, re.I)
-    if not (_ORDINARY.fullmatch(name) or mis_mating):
-        return False
-    details = ' '.join((step.requirement, step.description or '', step.method, step.condition))
-    details = normalize('NFKC', details)
-    return not (step_families({'test_item': details}) or _MEASURED.search(details) or _SPECIALIST.search(details))
-
-
 def _normalized(value):
-    return ' '.join(normalize('NFKC', value).casefold().split())
+    return ' '.join(normalize('NFKC', value or '').casefold().split())
 
 
-def validate_observation(request, requirement):
+@dataclass(frozen=True)
+class InspectionIntent:
+    category: str
+    criterion: str = ''  # Empty when the plan needs specialist or manual review.
+    condition: str = ''
+
+
+ENGAGEMENT_WORDINGS = {
+    'codes': ('No engagement with different codes', 'Different codes could be engaged'),
+    'reverse': ('No engagement in the wrong orientation with the same code',
+                'Same code could be engaged in the wrong orientation'),
+}
+_CODING = re.compile(r'polari[sz]ation (?:and|&) coding|极性和编码')
+_MIS = re.compile(r'mis[-‐‑– ]?mating|误插|防错插')
+_WRONG = r'(?:in (?:the )?(?:wrong|reverse) (?:way|orientation|direction)|in reverse)'
+_SAME = r'with (?:the )?same codes?'
+_NO_ENGAGEMENT = (r'(?:(?:shall |must |can |could |did )?not (?:be )?(?:engaged?|mated?)'
+                  r'|no (?:engagement|mating)|cannot be (?:engaged|mated))')
+_ZH_WRONG = r'(?:(?:相?同|相同的)编码(?:连接器)?(?:在|以)?(?:反向|反插|错误方向|错误方式))'
+_ZH_NO = r'(?:未能|无法|不能|不可|不得|未发生|未|没有)(?:插合|接合|啮合|配合|误插)'
+_NEGATIVE = {
+    'codes': re.compile(
+        rf'{_NO_ENGAGEMENT} (?:with|between) different codes?'
+        r'|different codes? (?:could not|can not|cannot|shall not|must not|were not|did not)'
+        r' (?:be )?(?:engaged?|mated?)'
+        rf'|不同编码(?:的)?(?:连接器)?{_ZH_NO}'),
+    'reverse': re.compile(
+        rf'{_NO_ENGAGEMENT} (?:{_WRONG}(?: {_SAME})?|{_SAME} {_WRONG})'
+        rf'|(?:the )?same code (?:could not|cannot|shall not) be (?:engaged|mated) {_WRONG}'
+        rf'|{_ZH_WRONG}{_ZH_NO}|no reverse engagement'),
+}
+_ZH_YES = r'(?:能|能够|可以|可|发生|已|成功)(?:插合|接合|啮合|配合|误插)'
+_POSITIVE = {
+    'codes': re.compile(
+        r'(?:engagement|mating|engaged|mated) (?:with|between) different codes?'
+        r'|different codes? (?:could be|can be|were|are) (?:engaged|mated)'
+        rf'|不同编码(?:的)?(?:连接器)?{_ZH_YES}'),
+    'reverse': re.compile(
+        rf'(?:engagement|mating|engaged|mated) {_WRONG}(?: {_SAME})?'
+        rf'|(?:the )?same code (?:could be|can be|was) (?:engaged|mated) {_WRONG}'
+        r'|(?:can|could) be inserted in reverse|reverse insertion (?:is |was )?possible'
+        rf'|{_ZH_WRONG}{_ZH_YES}|reverse engagement'),
+}
+# Short observations take their scope from the confirmed requirement only.
+_SHORT_NO = re.compile(
+    r'no (?:engagement|mis[- ]?mating|wrong mating)(?: (?:was )?(?:possible|observed))?'
+    r'|mis[- ]?mating (?:was |is )?not possible|未发生误插|无法误插|不能误插|未插合|未接合')
+_SHORT_YES = re.compile(
+    r'(?:engagement|mis[- ]?mating|wrong mating) (?:(?:was|is) )?(?:possible|observed|successful|occurred)'
+    r'|误插成功|可以?误插|发生误插|已插合|已接合')
+
+# Only a complete applied-load/hold expression is exempt. A second criterion,
+# even after a valid condition or a familiar title, must not disappear.
+_LOAD = re.compile(
+    r'(?:(?:apply(?: a force of)?|applied force:?|under|at|施加|最大|≤|<=)\s*)?(\d+(?:\.\d+)?)\s*(?:n|牛顿?)'
+    r'(?:\s*max(?:imum)?\.?)?'
+    r'(?:\s*[,;]?\s*(?:keep|hold|for|保持)?\s*(\d+(?:\.\d+)?)\s*(?:s(?:ec(?:onds?)?)?|秒))?')
+
+
+def _phrase(text):
+    return _normalized(text).strip(' .。;!！')
+
+
+def engagement_criterion(requirement):
+    text = _phrase(requirement)
+    return next((kind for kind, rule in _NEGATIVE.items() if rule.fullmatch(text)), '')
+
+
+def _specialist(text):
+    return bool(step_families({'test_item': text}) or _MEASURED.search(text) or _SPECIALIST.search(text))
+
+
+def inspection_intent(step):
+    """Project a Matrix inspection once for plan previews and confirmation eligibility."""
+    name = _normalized(step.test_item)
+    expected = ('codes' if _CODING.fullmatch(name) else
+                'reverse' if is_mis_mating(name) and _MIS.fullmatch(name) else '')
+    if not (expected or _VISUAL.fullmatch(name)):
+        # Preserve the broader Matrix preview labels, without granting confirmation.
+        if is_mis_mating(name) or re.search(r'\b(?:visual|appearance)\b|外观', name):
+            return InspectionIntent('Composite' if _specialist(name) else 'Qualitative')
+        return None
+    requirement = _phrase(step.requirement)
+    if _specialist(requirement):
+        return InspectionIntent('Composite')
+    actual = engagement_criterion(requirement)
+    if expected and actual != expected:
+        # A damage-only clause is qualitative but does not define the engagement check.
+        visual_only = ABSENT_DEFECT.fullmatch(requirement) or _ABSENT_VISUAL_DEFECT.fullmatch(requirement)
+        return InspectionIntent('Qualitative' if visual_only else 'Review')
+    if not expected and (actual or re.search(r'engag|mis[- ]?mating|误插|插合', requirement)):
+        return InspectionIntent('Review')
+    if (not requirement or PLACEHOLDER.search(requirement) or _INDETERMINATE.search(requirement)
+            or _VERDICT_ONLY.fullmatch(requirement)):
+        return InspectionIntent('Review')
+    if any(_specialist(_normalized(text)) for text in (step.description, step.method)):
+        return InspectionIntent('Review')
+    condition = _phrase(step.condition)
+    if expected and (PLACEHOLDER.search(condition) or _INDETERMINATE.search(condition)):
+        return InspectionIntent('Review')
+    applied = _LOAD.fullmatch(condition)
+    if _specialist(condition) and not (applied and (expected or applied[2])):
+        return InspectionIntent('Review')
+    return InspectionIntent('Qualitative', expected or 'visual', step.condition if expected or applied else '')
+
+
+def ordinary_qualitative(step):
+    intent = inspection_intent(step)
+    return bool(intent and intent.criterion)
+
+
+_PLAN_ONLY = re.compile(r'\b(?:must|shall|should)\b|不得|禁止|严禁|不应')
+_INCOMPLETE_TEST = re.compile(
+    r'\b(?:not all|only (?:some|part|a subset)|partial(?:ly)? (?:tests?|coverage|samples?)|no test data|'
+    r'not (?:applied|held|maintained|met|reached|achieved)|(?:load|force|duration|time) exceeded|'
+    r'conditions? (?:unmet|insufficient)|insufficient (?:load|force|time|duration)|not enough)\b'
+    r'|部分(?:样品|样本)|(?:仅|只)(?:测|检查|覆盖)|未(?:全部|保持|施加|达到|达标|满足|按规定)|'
+    r'(?:条件|时间|时长|载荷|施力)(?:不符|不足|不够|未达)')
+_POSITIVE_VERDICT = re.compile(r'(?<!not )\b(?:pass(?:ed)?|ok)\b|(?<![不未])(?:通过|合格|符合(?:所有)?要求)')
+_LOAD_NOTE = re.compile(r'\d\s*(?:n\b|牛|s(?:ec(?:onds?)?)?\b|秒|分|min(?:utes?)?\b)')
+
+
+def _matches_load(condition, note):
+    planned, stated = _LOAD.fullmatch(_phrase(condition)), _LOAD.fullmatch(_phrase(note))
+    return bool(planned and stated and planned.groups() == stated.groups())
+
+
+def _engagement_matches(text, kind, outcome, condition):
+    phrase = _phrase(text)
+    # Permit a restatement of the plan, never an inferred force verdict.
+    parts = re.split(r' (?:under|at) ', phrase, maxsplit=1)
+    if len(parts) == 2:
+        if not _matches_load(condition, parts[1]):
+            return False
+        phrase = parts[0].rstrip(',')
+    rule, short = (_NEGATIVE[kind], _SHORT_NO) if outcome == 'pass' else (_POSITIVE[kind], _SHORT_YES)
+    return bool(rule.fullmatch(phrase) or short.fullmatch(phrase))
+
+
+_ENGAGEMENT_NOTE = re.compile(
+    r'engag|\b(?:mis[- ]?)?mat(?:ed?|ing)\b|\b(?:insert(?:ion|ed)?|reverse|wrong (?:way|orientation|direction))\b'
+    r'|插合|接合|配合|误插|编码|插入|反插|反向|错插')
+_SAMPLE_COUNT = re.compile(
+    r'(?<![\d/])(\d{1,6})\s*(?:/|of)\s*(\d{1,6})\s*(?:samples?|specimens?|件|个|样品)'
+    r'|(?:完成|测试|实测|tested)\s*(\d{1,6})\s*/\s*(\d{1,6})(?![\d/])')
+
+
+def _partial_count(value):
+    for match in _SAMPLE_COUNT.finditer(value):
+        checked, total = (int(n) for n in match.groups() if n is not None)
+        if checked != total or not total:
+            return True
+    return False
+
+
+def _check_comment(kind, outcome, comment, condition):
+    note = re.sub(r'^(?:pass|fail|通过|未通过|不?合格)\s*[,;:. ]\s*', '', comment)
+    if kind and _ENGAGEMENT_NOTE.search(note):
+        if not _engagement_matches(note, kind, outcome, condition):
+            raise ValueError('Review the engagement description in Comment before confirming.')
+    elif (kind or condition) and (_LOAD_NOTE.search(note) or _MEASURED.search(note)):
+        if not _matches_load(condition, note):
+            raise ValueError('Check the load and hold time in Comment against the Matrix condition.')
+
+
+def _check_engagement(kind, outcome, observation, result, condition):
+    if _PLAN_ONLY.search(observation):
+        raise ValueError('Describe the actual observation. A test instruction alone cannot confirm a result.')
+    for text in (observation, result):
+        if not _engagement_matches(text, kind, outcome, condition):
+            raise ValueError('Check both Actual observation and Result. Describe whether engagement occurred '
+                             'for the specified codes and orientation, or select Pending.')
+
+
+def _check_verdict(outcome, texts, *, engagement):
+    for value in texts:
+        if PLACEHOLDER.search(value) or _INDETERMINATE.search(value) or _INCOMPLETE_TEST.search(value) or _partial_count(value):
+            raise ValueError('Resolve the incomplete observation or report text before confirming.')
+        remaining = ABSENT_DEFECT.sub(' ', _ABSENT_VISUAL_DEFECT.sub(' ', value))
+        adverse = ADVERSE_RESULT.search(remaining) or _PASS_CONFLICT.search(remaining)
+        if outcome == 'pass' and adverse:
+            raise ValueError('The observation or report text conflicts with Pass. Review this step.')
+        if outcome == 'fail':
+            if _POSITIVE_VERDICT.search(value):
+                raise ValueError('The observation or report text conflicts with Fail. Review this step.')
+            if not engagement and not adverse and (remaining != value or value.startswith('no detrimental')):
+                raise ValueError('A negative finding alone cannot support Fail. Describe the defect.')
+
+
+def validate_observation(request, requirement, *, condition=''):
     """Guard the engineer's explicit decision. Never infer a verdict from wording."""
     signer, observation, result, comment = (_normalized(request[key]) for key in
                                             ('confirmed_by', 'observation', 'result', 'comment'))
@@ -87,24 +267,23 @@ def validate_observation(request, requirement):
             or _VERDICT_ONLY.fullmatch(observation.strip('[]() .!。:;')) or _INDETERMINATE.fullmatch(observation)):
         raise ValueError('Describe the actual observation or reason for this decision.')
     if outcome in {'not_applicable', 'pending'}:
+        if any(re.fullmatch(r'pass(?:ed)?|fail(?:ed)?|合格|不合格|通过|未通过', _phrase(text))
+               for text in (result, comment)):
+            raise ValueError('Review the report verdict before confirming Pending or N/A.')
         return
     if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', value)) for value in (observation, result, comment)):
         raise ValueError('An unperformed inspection cannot support Pass or Fail. Check the observation or keep it pending.')
-    if _MEASURED.search(observation) or _MEASURED.search(result):
+    kind = engagement_criterion(requirement)
+    _check_comment(kind, outcome, comment, condition)
+    if kind:
+        _check_engagement(kind, outcome, observation, result, condition)
+    elif _MEASURED.search(observation) or _MEASURED.search(result):
         raise ValueError('Use the specialist result workflow to confirm measurements and their units.')
-    if (not any(c.isalpha() for c in result) or _VERDICT_ONLY.fullmatch(result.strip('[]() .!。:;'))
-            or PLACEHOLDER.search(result) or _INDETERMINATE.search(result)
-            or _INDETERMINATE.search(observation)):
+    if not any(c.isalpha() for c in result) or _VERDICT_ONLY.fullmatch(result.strip('[]() .!。:;')):
         raise ValueError('Record the observed result before confirming Pass or Fail.')
     if outcome == 'pass':
         criterion = _normalized(requirement)
         if (not any(c.isalpha() for c in criterion) or PLACEHOLDER.search(criterion)
                 or _INDETERMINATE.search(criterion) or _VERDICT_ONLY.fullmatch(criterion)):
             raise ValueError('Check the Matrix requirement before confirming Pass.')
-        for value in (observation, result, comment):
-            remaining = ABSENT_DEFECT.sub(' ', _ABSENT_VISUAL_DEFECT.sub(' ', value))
-            if (ADVERSE_RESULT.search(remaining) or _PASS_CONFLICT.search(remaining)
-                    or PLACEHOLDER.search(value) or _INDETERMINATE.search(value)):
-                raise ValueError('The observation or report text conflicts with Pass. Review this step.')
-    if outcome == 'fail' and re.search(r'\bpass(?:ed)?\b|^通过$', comment):
-        raise ValueError('The report comment conflicts with Fail. Review this step.')
+    _check_verdict(outcome, (observation, result, comment), engagement=bool(kind))

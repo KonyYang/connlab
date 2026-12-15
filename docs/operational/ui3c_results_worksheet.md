@@ -20,6 +20,15 @@ Workbench 直达和完整 Report 的 [第 6 章](../../frontend/src/features/rep
 3. 对满足[普通定性条件](../../backend/domain/results_worksheet.py)的外观、误插和防错编码等项目，展开 Confirm result。核对 Requirement，填写 Actual observation 或明确用 Use Result 引用报告文字，选择 Pass、Fail、N/A 或 Pending，署名后按 Confirm observation。N/A、Pending 也需说明依据。判定人是工程师填写的姓名，无身份认证或电子签名含义。定量、复合判据和已关联专业结果仍走原有证据核对。手填 Comment 不作判定，工作状态不写入 Comment。
 4. 已确认内容发生修改即隐藏旧判定，保存新版本后重新确认。观察与报告措辞独立保存。历史 Word 中的 Pass 只按原文显示，无法唯一匹配的行保留整张原表，禁止采用或确认。原稿指纹或基准字段变化时显示新旧原文和草稿，明确选用当前原文或保留草稿后重新核对。
 
+### 防误插定性确认
+
+Matrix 预览、换版比较和工作表按[同一判据](../../backend/domain/results_worksheet.py)核查原始项目与当前步骤的有效要求。001 Aa2 检查不同编码能否接合，Aa3 检查同编码错误方向能否接合。80 N 上限和保持 6 秒保留在 Condition。确认区显示原条件，工程师应核实试验条件和样品范围。未按条件完成或覆盖不全时选 Pending 并说明原因。
+
+- 观察和 Result 可分别填写。可选用对应的接合或未接合措辞，按实际情况明确选择 Fail 或 Pass。018、021 发行稿仅作措辞参考。仅写 No damage、错用另一检查的措辞、肯定和否定冲突、单独抄录力值均不足以确认。未识别的自由文字保留草稿，核对后再签认。旧判定重读时按现行规则检查，无法继续采用时只保留草稿和历史记录。
+- 031 人工稿还要求 1500 VDC 下无击穿或闪络，需核对全部判据。001 Ab4 的插入力和拔出力必须分别核对限值。定量、附加专业判据、方法或条件存在疑义时保留原文，不能套用普通定性确认。回归见[步骤预览](../../tests/integration/test_matrix_step_output_api.py)和[确认接口](../../tests/integration/test_worksheet_drafts.py)。
+
+### 保存边界
+
 | 操作 | 保存范围 | 冲突和恢复 |
 | --- | --- | --- |
 | Draft saved | 第 6 章行版本已提交，未改 Word、报告修订或执行状态 | 同行合并输入，跨行按项目串行提交。延迟响应只推进版本，保留在途期间的新输入。失败后保留输入并拦截离开，可重试 |

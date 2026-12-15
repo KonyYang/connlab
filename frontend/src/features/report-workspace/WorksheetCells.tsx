@@ -142,7 +142,8 @@ export function WorksheetTools(props:Common) {
         replace('result',event.target.value);
       }}>
         <option value="">Insert wording…</option>
-        <option>No detriment</option><option>No damage</option><option>No visible damage</option>
+        {(match.step.wordings ?? ['No detriment','No damage','No visible damage']).map(text=>
+          <option key={text}>{text}</option>)}
       </select>}
       {allowed && !locked && <select aria-label="Set report comment" value="" onChange={event=>{
         replace('comment',event.target.value);
@@ -160,7 +161,10 @@ export function WorksheetTools(props:Common) {
       {labels[decision.outcome]} · {decision.confirmed_by} · {localTime(decision.confirmed_at)} · {value.observation}
     </div>}
     {expanded && allowed && !review && <div className="c6-review">
-      <div className="c6-criteria"><strong>Requirement</strong> {match.step.requirement || 'Not specified'}</div>
+      <div className="c6-criteria">
+        <strong>Requirement</strong> {match.step.requirement || 'Not specified'}
+        {match.step.condition && <> · <strong>Condition</strong> {match.step.condition}</>}
+      </div>
       <label>Actual observation
         <textarea aria-label="Actual observation" rows={2} value={value.observation} disabled={locked} maxLength={16384}
           onChange={event=>edits.change({...value,observation:event.target.value})}
