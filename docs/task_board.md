@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1366,7 +1366,7 @@
         "report-word-outputs",
         "report-wording-templates"
       ],
-      "integrated_head": "f8791ac30b030944a79f7a3e3a67309ecea130ec",
+      "integrated_head": "d63731daa6db0ab09cfb106c2b2c543c451f707d",
       "task": {
         "task_id": "TASK_REPORT_WORDING_20261213",
         "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
@@ -1401,7 +1401,7 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-15T00:32:15.157790Z",
+        "updated_at": "2026-12-15T00:45:05.642650Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1411,7 +1411,67 @@
           "summary": "Confirm removal of a Purpose template before archiving, retain cancellation, draft safety and Undo",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "subject": "cedd6d7ee984872e1a4cfdda9e587b59d413c5e3",
+          "scope_ok": true,
+          "validation": [
+            {
+              "summary": "197 targeted frontend tests passed on the final code. RED and GREEN evidence for removal confirmation and failure focus.",
+              "evidence": "Purpose-Delivery-17/qa-final-frontend-tests.log, Purpose-Delivery-17/red.log, Purpose-Delivery-17/green.log, Purpose-Delivery-17/focus-red.log, Purpose-Delivery-17/focus-green.log",
+              "status": "passed"
+            },
+            {
+              "summary": "Exact final TypeScript and Vite production build ProjectReportWorkspacePage-CGrlBXKY.js.",
+              "evidence": "Purpose-Delivery-17/qa-final-build.log",
+              "status": "passed"
+            },
+            {
+              "summary": "Independent Edge validation covered cancellation and trigger focus at desktop and 771px, focus retention during a simulated failure and Cancel focus afterward, one confirmed archive and one Undo, and an unchanged report draft and Word digest.",
+              "evidence": "Purpose-Delivery-17/qa-final-edge.log, Purpose-Delivery-17/qa-final-removal-confirm-trace.json",
+              "status": "passed"
+            }
+          ],
+          "version": 1,
+          "changed_paths": [
+            "docs/operational/report_chapter_wording.md",
+            "frontend/src/features/report-workspace/FindPurpose.tsx",
+            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
+            "frontend/src/features/report-workspace/findPurpose.css"
+          ],
+          "roles": {
+            "qa": {
+              "status": "passed",
+              "summary": "Independent final unit and real Edge validation passed on the isolated project."
+            },
+            "planner": {
+              "status": "passed",
+              "summary": "Independent plan for explicit confirmation with cancellation and Undo in the existing Purpose template workflow."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent review and focused re-review of the failure-focus correction passed."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Four scoped files committed, including the focus correction and regressions."
+            }
+          },
+          "task_id": "TASK_REPORT_WORDING_20261213",
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "cedd6d7ee984872e1a4cfdda9e587b59d413c5e3",
+            "primary_before": "62630d703c959aa74297393173cf7bd0dc43e850",
+            "integrated_head": "d63731daa6db0ab09cfb106c2b2c543c451f707d",
+            "recovered": false
+          },
+          "summary": "Confirm removal of the clicked Purpose template before archiving. Preserve cancellation, Undo, and unsaved report text, including during a retryable archive failure."
+        }
       }
     }
   }
