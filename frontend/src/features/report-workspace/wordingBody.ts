@@ -54,7 +54,7 @@ export const protectedMessage = 'This change crosses protected Word content. Edi
 export function initialWording(chapter:ReportChapter) {
   if (chapter.review?.status === 'current' || chapter.review?.status === 'stale') return;
   const source = chapter.wording;
-  if (!source?.suggestion || source.reason || !['blank','placeholder','system'].includes(source.origin)) return;
+  if (!source?.suggestion || source.draft_stale || source.reason || !['blank','placeholder','system'].includes(source.origin)) return;
   const original = wordingBody(chapter.blocks,{});
   if (original.protected || original.text === source.suggestion) return;
   return applyRange(original,{},changedRange(original.text,source.suggestion),source.selected_id) ?? undefined;

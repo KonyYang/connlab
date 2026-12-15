@@ -4,6 +4,7 @@ from hashlib import sha256
 
 from .chapters import _unfilled
 from .matrix_evidence import word_step
+from .product_models import model_differences
 from .purpose_wording import PENDING
 from .wording_workflow import text_of
 from .project_information import digest, last_sync
@@ -68,6 +69,9 @@ def _differences(plan, scope):
 
 
 def _wording_checks(sections, information):
+    for model, references in model_differences(sections):
+        yield _item(f'product-model-{model}', 2, 'Check the product model in Conclusions.',
+                    f'Conclusions · {model}', references, blocking=False)
     for section in sections:
         number = section['number']
         if number not in (1, 2):
@@ -89,6 +93,16 @@ def _wording_checks(sections, information):
                 label = 'Complete the Purpose fields before recording the test basis.'
             yield _item('specification-basis', 1, label, current, information.basis_review,
                         blocking=hard or bool(missing))
+
+
+def _valid_reason(key, reason):
+    if not key.startswith('product-model-'):
+        return bool(reason.strip())
+    source, _, explanation = reason.partition('|')
+    fields = [''.join(c for c in value.casefold() if c.isalnum()) for value in (source, explanation)]
+    generic = {'ok', 'na', 'none', 'tbd', 'checked', 'verified', 'approved', 'reviewed', 'confirmed',
+               '确认', '已确认', '已核对', '已检查', '已审核'}
+    return fields[0] != fields[1] and all(len(field) > 1 and field not in generic for field in fields)
 
 
 def compare(state, output, path, information, scope, sections):
@@ -132,8 +146,9 @@ def compare(state, output, path, information, scope, sections):
     saved = output.get('consistency_reviews', {}).get(scope['scope_id'], {})
     reasons = saved.get('reasons', {}) if saved.get('sha256') == stamp else {}
     for item in items:
-        if not item['blocking']:
-            item['reason'] = reasons.get(item['id'], '')
+        reason = reasons.get(item['id'], '')
+        if not item['blocking'] and _valid_reason(item['id'], reason):
+            item['reason'] = reason
     return {'sha256': stamp, 'items': items, 'notices': notices}
 
 
@@ -150,6 +165,8 @@ def confirm(delivery, project_id, request):
     if (not reasons or set(reasons) != expected or len(reasons) != len(request['decisions'])
             or not all(reasons.values())):
         raise ValueError('Give a reason for each equivalent difference. Resolve blocking conflicts in the report or Matrix.')
+    if not all(_valid_reason(key, reason) for key, reason in reasons.items()):
+        raise ValueError('Cite the supporting document and explain the verified model difference in Chapter 2.')
     records = dict(output.get('consistency_reviews', {}))
     records[preview['scope']['scope_id']] = dict(sha256=check['sha256'], reasons=reasons, confirmed_at=service._now())
     return service.document_review._save_output(state, output, consistency_reviews=records)

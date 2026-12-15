@@ -6,7 +6,8 @@ import { ReportCustomerCopy } from './ReportCustomerCopy';
 
 vi.mock('../../api/reportAuthoring', () => ({ generateCustomerReviewCopy: vi.fn(), checkCustomerReviewCopy: vi.fn(),
   downloadReportArtifact: vi.fn(), downloadCustomerPart: vi.fn() }));
-vi.mock('../../api/reportAuthoringDelivery', () => ({ getReportDelivery: vi.fn(), resumeReviewedReportSave: vi.fn(), saveReviewedReports: vi.fn() }));
+vi.mock('../../api/reportAuthoringDelivery', () => ({ getReportDelivery: vi.fn(), previewReportConsistency: vi.fn(),
+  resumeReviewedReportSave: vi.fn(), saveReviewedReports: vi.fn() }));
 const internal = { output_id: 'internal', file_name: 'Current.docx', operation: 'llcr', status: 'needs_review',
   issues: [], base_source_id: 'base', download_url: '/internal', artifact: { sha256: 'a'.repeat(64) } };
 const customer = { ...internal, output_id: 'customer', file_name: 'Customer.docx', parent_output_id: 'internal',
@@ -18,6 +19,21 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(api.generateCustomerReviewCopy).mockResolvedValue(state);
   vi.mocked(api.checkCustomerReviewCopy).mockResolvedValue(state);
+});
+
+it.each([{copies:[]},{copies:[customer]}])('locates the model conflict before customer disclosure checks (%#)', async ({copies}) => {
+  const open = vi.fn();
+  vi.mocked(delivery.previewReportConsistency).mockResolvedValue({can_save:false,
+    issues:[{code:'customer_copy_required',message:'Generate and review the matching customer report.'}],
+    preview_sha256:null,operation:null,
+    consistency:{sha256:'x',items:[{id:'product-model-EK550',label:'Model conflict',chapter:2,
+      current:'Conclusions · EK550',proposed:'EK500 (Title, Purpose)',reason:'',blocking:false}]}});
+  render(<ReportCustomerCopy {...props} chapterLinks={new Map([[2,open]])} state={{ ...state, customer_outputs:copies }} />);
+  fireEvent.click(await screen.findByRole('button',{name:'Open Chapter 2'}));
+  expect(open).toHaveBeenCalledOnce();
+  expect(screen.queryByText('Generate and review the matching customer report.')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Complete delivery'})).toBeNull();
+  expect(delivery.getReportDelivery).not.toHaveBeenCalled();
 });
 
 it('keeps an older copy downloadable without offering to save it as the current version', async () => {

@@ -12,16 +12,14 @@ import './wordingChapter.css';
 
 type Props = {
   chapter:ReportChapter; edits:Edits; projectId:string; outputId:string; revision:number;
-  scoped?:WordingContext; needsPreview:boolean; checkBasis?:()=>void;
-  applyEvidence?:()=>()=>void; restoreStoredEvidence?:()=>void;
-  evidence?:(current:string,editable:boolean,apply:(value:string,pattern?:string)=>void)=>ReactNode;
+  checkBasis?:()=>void;
   onChange:(edits:Edits)=>void; legacy:ReactNode; disabled:boolean; auto:boolean;
   renderFooter:(undoRestoresSaved:boolean)=>ReactNode;
 };
 
 type Selection = [number,number,HTMLTextAreaElement['selectionDirection']];
 type Undo = {automatic?:boolean; templateReplacement?:true; before:Edits; after:Edits; message:string;
-  selection?:Selection; restoreEvidence?:()=>void};
+  selection?:Selection};
 
 function withoutPreview({rendered,draft,draft_text,...template}:WordingTemplate) {
   return template;
@@ -43,7 +41,7 @@ function isRecordedTemplateDraft(blocks:ChapterBlock[], saved:Body, edits:Edits,
   return !!replay && sameEdits(edits,replay);
 }
 
-export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, scoped, evidence, applyEvidence, restoreStoredEvidence, needsPreview, checkBasis, renderFooter}:Props) {
+export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, checkBasis, renderFooter}:Props) {
   const purpose = chapter.number === 1;
   const session = useContext(PurposeSession);
   const [draft,setDraft] = usePurposeField<TemplateDraft|undefined>('templateDraft',undefined);
@@ -52,26 +50,18 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   const [updated,setContext] = useState<WordingContext>();
   const reviewed = chapter.review?.status === 'current' || chapter.review?.status === 'stale';
   const context=useMemo(()=>{
-    const current=scoped ?? updated ?? chapter.wording;
-    if (!current) return;
-    // A library edit refreshes templates, not a preview of a narrower scope.
-    const templates=scoped && updated ? updated.templates.map(item=>{
-      const matching=scoped.templates.find(entry=>entry.id===item.id && entry.text===item.text);
-      return matching ?? withoutPreview(item);
-    }) : current.templates;
-    if (!needsPreview || purpose) return {...current,templates};
-    // A changed result selection invalidates evidence values. Draft text can
-    // still be prepared with product details while the preview is pending.
+    const current=updated ?? chapter.wording;
+    if (!current || purpose || !current.draft_stale) return current;
+    // Only project identifiers can be reused while saved measurements are stale.
     const values=Object.fromEntries(Object.entries(current.draft_values ?? current.values)
       .filter(([key])=>key==='product' || key==='specification'));
-    return {...current,values,draft_stale:true,draft_values:values,templates:templates.map(withoutPreview)};
-  },[scoped,updated,chapter.wording,needsPreview,purpose]);
+    return {...current,values,draft_values:values,suggestion:undefined,previous:undefined,templates:current.templates.map(withoutPreview)};
+  },[updated,chapter.wording,purpose]);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [refreshError,setRefreshError] = useState('');
   const [loading,setLoading] = useState(false);
-  const [savedChoice,setSavedChoice] = useState<{id:string;scope?:WordingContext}>();
-  const selected = savedChoice && savedChoice.scope === scoped ? savedChoice.id : scoped?.selected_id;
+  const [selected,setSavedChoice] = useState<string>();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const restoreSelection = useRef<Selection | null>(null);
@@ -116,7 +106,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     ? storedUndo : undefined;
   // Older drafts kept only the preceding edit. Recover a saved baseline only
   // when replaying a recorded full-chapter template explains that entire edit.
-  const undo = templateUndo && !templateUndo.templateReplacement &&
+  const undo = purpose && templateUndo && !templateUndo.templateReplacement &&
     isRecordedTemplateDraft(blocks,original,templateUndo.before,session?.fields.appliedPreview)
     ? {...templateUndo,before:{},selection:undefined} : storedUndo;
 
@@ -148,13 +138,12 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       ? [field.selectionStart,field.selectionEnd,field.selectionDirection] : undefined;
     const caret = value.length;
     restoreSelection.current = [caret,caret,'none'];
-    // Consecutive conclusion replacements can have different evidence snapshots.
-    const trial = purpose && templateUndo ? undo : undefined;
+    // Changing the preview keeps the trial open. Editing the body starts a new baseline.
+    const trial = templateUndo ? undo : undefined;
     const replacement:Undo = {
       before:trial?.before ?? edits, after:next, message,
       selection:trial ? trial.selection : selection,
       templateReplacement:true,
-      restoreEvidence:applyEvidence?.(),
     };
     setUndo(trial && sameEdits(replacement.before,next) ? undefined : replacement);
     onChange(next); close();
@@ -169,7 +158,6 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   const undoNotice = visibleUndo && <div className="wording-row wording-success" role="status">
     {visibleUndo.message}<ActionButton icon="undo" variant="quiet" size="compact" onClick={()=>{
       restoreSelection.current = visibleUndo.selection ?? [0,0,'none'];
-      if (visibleUndo.templateReplacement) (visibleUndo.restoreEvidence ?? restoreStoredEvidence)?.();
       onChange(visibleUndo.before); setUndo(undefined); setNotice(''); setError('');
     }}>Undo</ActionButton>
   </div>;
@@ -215,7 +203,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       draft={draft} onDraft={setDraft} target={templateToEdit} applied={appliedTemplate()}
       returnFocusTarget={trigger.current} saved={(message,saved)=>{
         close();setNotice(message);
-        if (templateToEdit || saved.reused) setSavedChoice({id:saved.id,scope:scoped});
+        if (templateToEdit || saved.reused) setSavedChoice(saved.id);
         void refresh();
       }}/>}
     {refreshError && <div role="alert">{refreshError}
@@ -227,7 +215,6 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       selected={selected} disabled={disabled} apply={apply} protectedBody={body.protected} inPlaceOnly={inPlaceOnly}
       projectId={projectId} edit={(item,target)=>open(target,item)} refresh={refresh} libraryBusy={loading || saving}/>}
     {editable && !context && legacy}
-    {evidence?.(body.text,!!editable && !body.protected,(value,pattern)=>apply(value,pattern,'Applied the reviewed wording.'))}
   </div>;
   return <>{editorContent}{renderFooter(undoRestoresSaved)}</>;
 }

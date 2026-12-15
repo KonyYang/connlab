@@ -15,6 +15,7 @@ from .interim_output import prepare_interim_preview, retained_interim_preview
 from . import consistency
 from backend.infrastructure.office.customer_content_review import is_internal_report
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
+from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
 from .project_information import last_sync
 from .photo_evidence import photo_dependencies
 from .document_review import _region_history
@@ -201,7 +202,7 @@ class ReportDelivery:
         if selection and not selection.get('conclusions_checked'):
             issue('scope_review_required', 'Check that the conclusions of both reviewed Word files match the selected Interim scope.')
         path = service.assets.path(project_id, ReportSource(**output['artifact']))
-        chapters = WordChapters().inspect(path)
+        chapters = WordChapters().inspect(path, header_reader=WordHeaders())
         comparison = consistency.compare(state, output, path, information, scope, chapters)
         if any(i['blocking'] or not i['reason'] for i in comparison['items']):
             issue('report_consistency', 'Resolve report differences or explain equivalent wording before delivery.')

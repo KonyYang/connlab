@@ -107,7 +107,45 @@ function ambientPreview(text:string,values:Record<string,string>,notes:string[])
   return text;
 }
 
-type PreviewPart = {value:string; key?:string; filled?:boolean; source?:string; label?:string; prompt?:string};
+type PreviewPart = {value:string; key?:string; filled?:boolean; source?:string; label?:string; prompt?:string;
+  unit?:string; punctuation?:string; showUnit?:boolean};
+const measurementUnits:Record<string,string> = {max_rise:'°C',ambient:'°C',current:'A',airflow_limit:'m/s'};
+const readingNumber = /^(?:[<>≤≥]=?\s*)?[+−-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/;
+
+// Keep the comparison sign and all reported digits. Free text, including an
+// unexpected unit, must not be silently reinterpreted as a different quantity.
+export function withoutUnit(value:string,unit:string) {
+  const trimmed = value.trimEnd();
+  const suffix = unit==='°C' && trimmed.endsWith('℃') ? '℃' : unit;
+  if (!trimmed.endsWith(suffix)) return value;
+  const number = trimmed.slice(0,-suffix.length).trimEnd();
+  return readingNumber.test(number) ? number : value;
+}
+
+function formatMeasurement(part:PreviewPart,unit:string,next?:PreviewPart) {
+  part.unit = unit;
+  if (part.filled) {
+    const number = withoutUnit(part.value,unit);
+    if (readingNumber.test(number)) part.value = number+' '+unit;
+    else part.showUnit = !/[a-z°℃]/i.test(part.value);
+  }
+  if (!next || next.key || next.filled) return;
+  // Legacy templates sometimes supply the unit in the sentence itself.
+  const trailing = next.value.replace(/^[ \t\u00a0]+/,'');
+  const suffix = unit==='°C' && trailing.startsWith('℃') ? '℃' : unit;
+  if (trailing.startsWith(suffix) && !/^\w/.test(trailing.slice(suffix.length))) {
+    next.value = trailing.slice(suffix.length);
+  }
+}
+
+function keepPunctuation(part:PreviewPart,next?:PreviewPart) {
+  if (!next || next.key || next.filled) return;
+  const punctuation = next.value.match(/^[,.;:!?%)]+/)?.[0];
+  if (punctuation) {
+    part.punctuation = punctuation;
+    next.value = next.value.slice(punctuation.length);
+  }
+}
 
 export function composeWording(item:WordingTemplate,context:WordingContext,manual:Record<string,string>) {
   // The backend supplies a complete eligible render or confirmed facts for a draft.
@@ -131,7 +169,8 @@ export function composeWording(item:WordingTemplate,context:WordingContext,manua
   const source=item.chapter===2 ? item.draft_text ?? item.text : item.text;
   const text = source.includes('{{ambient}}') && (item.chapter===1 || specifiedAmbient.test(source))
     ? ambientPreview(source,values,notes) : source;
-  const parts = templateParts(text).map((part):PreviewPart=>{
+  const tokens = templateParts(text);
+  const parts = tokens.map((part):PreviewPart=>{
     const key = part.key;
     if (!key) return {value:part.value};
     const label = key==='ambient' && specifiedAmbient.test(text) ? 'Specified ambient temperature' : fieldName(key);
@@ -141,5 +180,11 @@ export function composeWording(item:WordingTemplate,context:WordingContext,manua
     const prompt = 'Enter '+label.toLowerCase();
     return {value:entered || '['+prompt+']',key,filled:!!entered,label,prompt};
   });
-  return {parts,text:parts.map(part=>part.value).join(''),notes};
+  if (item.chapter===2) tokens.forEach(({key},index)=>{
+    if (!key) return;
+    const part=parts[index], next=parts[index+1];
+    if (Object.hasOwn(measurementUnits,key)) formatMeasurement(part,measurementUnits[key],next);
+    if (part.unit || part.key) keepPunctuation(part,next);
+  });
+  return {parts,text:parts.map(part=>part.value+(part.punctuation ?? '')).join(''),notes};
 }

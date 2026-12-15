@@ -1,6 +1,8 @@
 """Persist immutable report preparation revisions with optimistic concurrency."""
+from contextlib import closing, contextmanager
 from dataclasses import asdict, replace
 import json
+import sqlite3
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 import logging
@@ -8,11 +10,33 @@ from backend.domain.report_authoring import ReportAuthoringState, ReportSource, 
 from backend.infrastructure.storage.models_report_authoring import ReportAuthoringRevisionModel
 
 
+@contextmanager
+def _allow_independent_guard_read(session):
+    """Keep SQLite from taking an exclusive lock before the final project protection check."""
+    connection = session.connection()
+    if connection.dialect.name != 'sqlite':
+        yield
+        return
+    # Use the same checked-out handle even when a failed flush has put the ORM
+    # session into pending rollback. Restore it before commit/rollback returns it to the pool.
+    with closing(connection.connection.driver_connection.cursor()) as cursor:
+        enabled = cursor.execute('PRAGMA cache_spill').fetchone()[0]
+        if not enabled:
+            yield
+            return
+        cursor.execute('PRAGMA cache_spill=OFF')
+        try:
+            yield
+        finally:
+            # The reported number may be the cache size rather than the spill
+            # threshold. Toggle the flag back without replacing the threshold.
+            cursor.execute('PRAGMA cache_spill=ON')
+
+
 class ReportAuthoringRepository:
     @staticmethod
     def read_delivery_projection(settings, project_id):
         """Independent short read; never changes the request session lifetime."""
-        import sqlite3
         from pathlib import Path
         from sqlalchemy import create_engine
         from sqlalchemy.orm import Session
@@ -51,14 +75,15 @@ class ReportAuthoringRepository:
             # SQLite can commit an outermost SAVEPOINT on release before the file write.
             # Start with the actual INSERT and hold its transaction until publication succeeds.
             updated = self._next_revision(state, expected_revision)
-            self._insert(updated)
-            write()
+            with _allow_independent_guard_read(self._session):
+                self._insert(updated)
+                write()
             self._session.commit()
             return updated
         except IntegrityError as exc:
             self._session.rollback()
             raise ReportAuthoringConflict('Another report edit completed first. Refresh before saving.') from exc
-        except SQLAlchemyError as exc:
+        except (SQLAlchemyError, sqlite3.Error) as exc:
             self._session.rollback()
             logging.getLogger(__name__).exception('Project report transaction interrupted for %s', state.project_id)
             raise ReportAuthoringConflict(

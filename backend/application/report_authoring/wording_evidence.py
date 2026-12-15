@@ -77,13 +77,13 @@ def _conflict(component, data, rule):
     return ''
 
 
-def mismatch(rows, state, rules):
+def mismatch(rows, state, rules, *, compliance=False):
     """A checked value is not evidence for a different kind of Matrix test."""
     results = {r['result_id']: r for r in state.results}
     for row in rows:
         name = row.get('test_item', '')
         expected = _expected(name)
-        rating = rating_for(row, rules)
+        rating = rating_for(row, rules, compliance=compliance)
         if rating:
             expected.add('temperature')
         if expected & {'cr', 'llcr'}:

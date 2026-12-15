@@ -149,7 +149,7 @@
   border-top: 1px solid var(--cl-line);
   padding-top: var(--cl-inset);
 }
-.report-word-chapter .wording-evidence input[type="checkbox"] {
+.wording-evidence input[type="checkbox"] {
   flex: none;
   width: 16px;
   min-height: 16px;
@@ -164,21 +164,19 @@
 }
 .report-word-chapter:has(.wording-chapter) .report-chapter-actions:empty { display: none; }
 .wording-evidence > details > summary { font-size: var(--cl-body); }
-.wording-evidence > details > summary span { margin-left: 1.6em; font-weight: 400; }
-.wording-evidence > label:has(input[type=checkbox]), .wording-scope {
-  display: flex;
-  gap: var(--cl-gap);
-  align-items: center;
-  font-size: var(--cl-body);
+.wording-result-status {
+  margin-inline-start: var(--cl-gap);
+  color: var(--cl-warning);
+  font-size: var(--cl-data);
   font-weight: 400;
+  overflow-wrap: anywhere;
 }
-.wording-scope { flex-direction: column; align-items: start; }
-.wording-scope label { font-weight: 400; }
-.wording-scope .wording-fields {
+.wording-result-status[data-failed="true"] { color: var(--cl-danger); }
+.wording-evidence .wording-fields {
   width: 100%;
   grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
 }
-.wording-scope .wording-fields small { align-self: end; }
+.wording-evidence .wording-fields small { align-self: end; }
 .wording-evidence-table { overflow-x: auto; min-width: 0; }
 .wording-evidence-table table { width: 100%; }
 .wording-evidence-table thead { background: var(--cl-head); }
@@ -193,8 +191,3 @@
   color: #056850;
 }
 .wording-outcome[data-result="fail"] { background: var(--cl-danger-bg); color: var(--cl-danger); }
-.wording-evidence .wording-warning { display: grid; gap: var(--cl-inset); }
-.wording-evidence .wording-warning .cl-action { justify-self: end; }
-@media (max-width: 580px) {
-  .wording-evidence > details > summary span { display: block; margin: 4px 0 0 14px; }
-}

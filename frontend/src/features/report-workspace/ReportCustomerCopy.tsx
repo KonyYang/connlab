@@ -73,6 +73,7 @@ export function ReportCustomerCopy(props: Props) {
   const checked = customer?.status === 'package_checked' && customer.audit?.passed;
   const reviewContextChanged = customer?.audit?.issues.some(issue => issue.code === 'review_context_changed') ?? false;
   if (!customer) return <div>
+    {!checkOnly && props.chapterLinks && <ReportDelivery {...props} canConfirmDelivery={false} consistencyOnly />}
     <p>Choose Convert to customer report to prepare a customer copy of the current internal report.</p>
     {previous && <button className="report-editor-link" type="button" disabled={disabled || busy}
       onClick={() => download(previous)}>Download previous customer copy</button>}

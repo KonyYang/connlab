@@ -127,6 +127,26 @@ describe('Conclusions draft facts',()=>{
     expect(draft.parts.find(p=>p.value==='≤52.10 °C')).toMatchObject({filled:true,source:'Section 6'});
   });
 
+  it('keeps punctuation beside an editable field without changing the replacement sentence',()=>{
+    const sentence={...template,text:'After {{preconditioning}}, follow {{specification}}.'};
+    const empty=composeWording(sentence,{...facts,draft_values:{}},{});
+    expect(empty.parts.filter(p=>p.key).map(p=>p.punctuation)).toEqual([',','.']);
+    expect(empty.text).toBe('After [Enter preconditioning], follow [Enter specification].');
+    const typed=composeWording(sentence,{...facts,draft_values:{}},{preconditioning:'salt spray',specification:'GS-12-1234'});
+    expect(typed.text).toBe('After salt spray, follow GS-12-1234.');
+  });
+
+  it('includes each unit once for automatic, typed or pasted readings, including existing unit suffixes',()=>{
+    const sentence={...template,text:'At {{current}} A and {{ambient}} °C, rise was {{max_rise}} °C, airflow below {{airflow_limit}} m/s.'};
+    const expected='At 550 A and 27.962 °C, rise was ≤52.10 °C, airflow below 0.50 m/s.';
+    expect(composeWording(sentence,facts,{airflow_limit:'0.50 m/s'}).text).toBe(expected);
+    expect(composeWording({...sentence,text:sentence.text.replaceAll('°C','℃')},facts,
+      {airflow_limit:'0.50 m/s'}).text).toBe(expected);
+    expect(composeWording(sentence,{...facts,draft_values:{}},{current:'550 A',ambient:'27.962',max_rise:'≤52.10',airflow_limit:'0.50'}).text).toBe(expected);
+    expect(composeWording({...template,text:'At {{current}} with {{airflow_limit}}.'},{...facts,draft_values:{}},
+      {current:'355.00',airflow_limit:'<0.40'}).text).toBe('At 355.00 A with <0.40 m/s.');
+  });
+
   it.each(['specified','nominal','elevated'])('never substitutes a measured peak ambient into a %s condition',name=>{
     const draft=composeWording({...template,text:'At {{ambient}} '+name+' ambient temperature.'},facts,{});
     expect(draft.text).toBe('At [Enter specified ambient temperature] '+name+' ambient temperature.');

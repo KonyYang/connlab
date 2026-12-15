@@ -376,7 +376,6 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
       compareSamples={item.number === 3 ? () => onCompareProject(3) : undefined}
       onFinderError={item.number===1 ? reportFinderError : undefined}
       checkBasis={item.number === 1 && canCheckChapters ? () => choose("consistency") : undefined}
-      viewResults={item.number === 2 && canNavigate ? chapterLinks.get(6) : undefined}
       compareDisabled={disabled || dirty || interruptedSave || !!stale}
       refreshHeaderSources={item.header ? () => refreshHeaderSources(item) : undefined}
       onChanged={updated => {

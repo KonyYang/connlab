@@ -209,7 +209,7 @@ it('locates unfilled Purpose fields and asks for the verified source of a confli
   expect(screen.queryByRole('button',{name:'Complete delivery'})).toBeNull();
 });
 
-it('records the exact interim scope before customer generation and directs conclusion changes to Chapter 2', async () => {
+it('records interim scope before customer generation and directs verification to release and Section 6', async () => {
   const step = {group_id:'g',group_label:'A',row_id:'r',step_token:'2',test_item:'Force'};
   const preview:api.ReportDeliveryPreview = {can_save:false,operation:null,preview_sha256:null,
     issues:[{code:'conclusion_scope_changed',message:'Recheck conclusions for this scope.'}],
@@ -219,16 +219,18 @@ it('records the exact interim scope before customer generation and directs concl
   vi.mocked(api.reviewReportConsistency).mockResolvedValue({...state,revision:8});
   const open = vi.fn();
   render(<ReportDelivery consistencyOnly state={{...state,customer_outputs:[],context:{matrix_id:'M',dl_number:'DL',steps:[step]}}}
-    projectId="P1" disabled={false} onChanged={vi.fn()} chapterLinks={new Map([[2,open]])} />);
+    projectId="P1" disabled={false} onChanged={vi.fn()} chapterLinks={new Map([[2,vi.fn()],[6,open]])} />);
   fireEvent.change(screen.getByLabelText('Report type'),{target:{value:'interim'}});
   fireEvent.click(screen.getByLabelText('Group A'));
-  await screen.findByText('Recheck conclusions for this scope.');
+  await screen.findByText(/Check customer report.*Review for release/);
+  expect(screen.queryByText('Recheck conclusions for this scope.')).toBeNull();
   expect(api.previewReportConsistency).toHaveBeenLastCalledWith('P1',{
     expected_revision:7,output_id:'internal',output_sha256:'a'.repeat(64),
     delivery_scope:{matrix_id:'M',steps:[{group_id:'g',row_id:'r',step_token:'2'}],conclusions_checked:false},
   });
   expect(screen.queryByText(/I checked both Word files/)).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Review Chapter 2 conclusions'}));
+  expect(screen.queryByRole('button',{name:'Review Chapter 2 conclusions'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'View results'}));
   expect(open).toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Reason for keeping Condition'),{target:{value:'Same controlled room'}});
   fireEvent.click(screen.getByLabelText(/I confirm the retained wording is equivalent/));
@@ -240,6 +242,16 @@ it('records the exact interim scope before customer generation and directs concl
   }));
 });
 
+
+it('keeps conclusion verification behind the customer disclosure check',async()=>{
+  vi.mocked(api.previewReportConsistency).mockResolvedValue({can_save:false,preview_sha256:null,operation:null,
+    issues:[{code:'conclusion_scope_changed',message:'Confirm Chapter 2.'}]});
+  render(<ReportDelivery projectId="P1" state={state} disabled={false} onChanged={vi.fn()}
+    chapterLinks={new Map([[2,vi.fn()]])} canConfirmDelivery={false}/>);
+  await screen.findByText(/Check customer report.*Review for release/);
+  expect(screen.queryByText('Confirm Chapter 2.')).toBeNull();
+  expect(screen.queryByRole('button',{name:/Confirm conclusion|Review Chapter 2/})).toBeNull();
+});
 
 it('reviews the saved Word conclusion once at release and preserves the selected evidence after a retry', async () => {
   const step = {group_id:'g',row_id:'r',step_token:'4',group_label:'A',test_item:'Force'};

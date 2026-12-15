@@ -101,7 +101,7 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
     claims = list(_pass_claims(text, rows, outcomes))
     qualified = bool(claims)
     blanket = all_claim or not all(claims)
-    if qualified and (reason := mismatch(rows, state, rules or {})):
+    if qualified and (reason := mismatch(rows, state, rules or {}, compliance=details.get('kind') != 'measurement')):
         raise ValueError(reason)
     if qualified:
         check_basis(text, rows, coverage['rows'], outcomes, basis, rules or {}, bool(all_claim))
@@ -215,7 +215,7 @@ def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=N
     facts = dict(scenario='custom', values=values, purpose_scenario=purpose['scenario'], scope=selected)
     if not rows:
         return dict(facts,reason='Confirm the Matrix and apply Section 6 results.')
-    if reason := mismatch(rows, state, rules or {}):
+    if reason := mismatch(rows, state, rules or {}, compliance=(details or {}).get('kind') != 'measurement'):
         return dict(facts, reason=reason, mismatched_result=True)
     details = details or {}
     outcomes = [_outcome(row) for row in rows]

@@ -12,6 +12,19 @@ def digest(value):
     return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()
 
 
+def applied_region_index(regions, results):
+    """Retain every Word location without repeating full tags and hashes for each cell."""
+    selected = {'connlab-report-result:' + item['result']['result_id'] for item in results}
+    # The same location in a later inspection supersedes its previous fingerprint.
+    locations = {r['region_id']: r for r in regions
+                 if (r['owned_result'] or r.get('associated_result', '')) in selected}
+    index = {}
+    for location, region in locations.items():
+        hashes = index.setdefault(region['owned_result'], {})
+        hashes.setdefault(region['sha256'], []).append(location)
+    return index
+
+
 class ReportAssembly:
     def __init__(self, authoring, writer):
         self.authoring = authoring
@@ -188,10 +201,8 @@ class ReportAssembly:
                       'document_plan': document_plan}}
         record['evidence']['applied_photo_slots'] = service.photos.inspect(service.assets.path(project_id, artifact)) if photos else []
         if service.document_review.inspector:
-            record['evidence']['applied_regions'] = [
-                {key: region[key] for key in ('region_id', 'sha256', 'owned_result')}
-                for region in service.document_review.inspector.inspect(service.assets.path(project_id, artifact))['regions']
-                if any((region['owned_result'] or region.get('associated_result', '')) == 'connlab-report-result:' + item['result']['result_id'] for item in results)]
+            regions = service.document_review.inspector.inspect(service.assets.path(project_id, artifact))['regions']
+            record['evidence']['applied_region_index'] = applied_region_index(regions, results)
         from backend.application.report_authoring.word_verdicts import record_written
         record_written(service, state, record, service.assets.path(project_id, artifact))
         completed_plan = {**plan, 'status': 'completed', 'can_apply': False, 'applied_output_id': artifact.source_id}

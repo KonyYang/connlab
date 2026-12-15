@@ -10,7 +10,8 @@ export type PendingChapter = {
   edits:Record<string,ChapterEdit>; methodCells:MethodCell[];
   photos:SamplePhotoDraft[]; missingPhotos:string[];
   photoPlan?:PhotoPlan;
-  review:boolean; scope:ScopeStep[]; sourceIds:string[]; note:string; details?:ConclusionDetails;
+  // Pre-release editor versions retained these in the tab's uncommitted copy.
+  scope?:ScopeStep[]; details?:ConclusionDetails;
 };
 type Snapshot=PendingChapter & {token:string};
 const prefix = (project:string) => 'report-pending:'+encodeURIComponent(project)+':';
