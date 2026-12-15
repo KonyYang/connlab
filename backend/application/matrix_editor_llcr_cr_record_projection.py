@@ -173,7 +173,7 @@ def _draft_snapshot(
             group = group_by_key.get(group_key.strip())
             if group is None or not str(cell_value or "").strip():
                 continue
-            parsed, _warnings = parse_step_tokens(cell_value)
+            parsed, _warnings = parse_step_tokens(cell_value, normalize_editor_suffix=True)
             for token_index, token in enumerate(parsed, start=1):
                 quantities.append(
                     ConfirmedMatrixStepQuantity(

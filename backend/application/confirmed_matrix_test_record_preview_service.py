@@ -16,6 +16,7 @@ from backend.application.confirmed_matrix_step_quantity_projection import (
 from backend.domain.step_semantics import llcr_quantity, llcr_requirement
 from backend.domain import ConfirmedMatrixGroup, ConfirmedMatrixRow
 from backend.domain import ConfirmedMatrixSnapshot
+from backend.application.matrix_step_cell_projection import confirmed_cell_values
 from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
 
 
@@ -145,33 +146,12 @@ def _build_cell_lookup(
     groups_by_id: dict[str, object],
     rows_by_id: dict[str, object],
 ) -> dict[tuple[str, str], str]:
-    lookup: dict[tuple[str, str], str] = {}
     for cell in snapshot.cells:
         if cell.confirmed_group_id not in groups_by_id or cell.confirmed_row_id not in rows_by_id:
             raise ConfirmedMatrixTestRecordPreviewError(
                 "Confirmed matrix cell lineage is invalid."
             )
-        lookup[(cell.confirmed_group_id, cell.confirmed_row_id)] = cell.cell_value
-    return lookup
-
-
-def _confirmed_cell_tokens(value, group_id, row_id, text_lookup, quantity_lookup):
-    """Keep exact identities recorded by the old parser, within this snapshot and cell only."""
-    tokens, _ = parse_step_tokens(value)
-
-    def stored(token):
-        key = (group_id, row_id, token.sequence, token.suffix_note or "")
-        return key in text_lookup or key in quantity_lookup
-
-    if not any(token.suffix_note and not stored(token) for token in tokens):
-        return tokens
-    legacy, _ = parse_step_tokens(value, normalize_editor_suffix=False)
-    if len(tokens) != len(legacy) or len(set(legacy)) != len(legacy):
-        return tokens
-    return tuple(
-        old if new.sequence == old.sequence and not stored(new) and stored(old) else new
-        for new, old in zip(tokens, legacy, strict=True)
-    )
+    return confirmed_cell_values(snapshot)
 
 
 def _build_group_steps(
@@ -188,9 +168,7 @@ def _build_group_steps(
         cell_value = _normalize_text(cell_lookup.get((group.confirmed_group_id, row.confirmed_row_id)))
         if not cell_value:
             continue
-        parsed_tokens = _confirmed_cell_tokens(
-            cell_value, group.confirmed_group_id, row.confirmed_row_id, text_lookup, quantity_lookup,
-        )
+        parsed_tokens, _warnings = parse_step_tokens(cell_value)
         for token in parsed_tokens:
             step_sources.append((token.sequence, token.raw_token, text_lookup.get((
                 group.confirmed_group_id, row.confirmed_row_id,

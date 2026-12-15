@@ -36,11 +36,11 @@ def test_parse_step_tokens_uses_numeric_raw_token_and_preserves_suffix_note() ->
 
 
 def test_editor_suffix_spacing_preserves_token_boundaries_and_other_notes():
-    parsed, warnings = parse_step_tokens("1 2 (a) 3（2）;4 （B） 5 # 6 * 7（long）")
+    parsed, warnings = parse_step_tokens("1 2 (a) 3（2）;4 （B） 5 # 6 * 7（long）", normalize_editor_suffix=True)
     assert warnings == ()
     assert [item.sequence for item in parsed] == list(range(1, 8))
     assert [item.suffix_note for item in parsed] == [None, "(a)", "(2)", "(B)", "#", "*", "（long）"]
-    parsed, warnings = parse_step_tokens("1\n(a), 2, #")
+    parsed, warnings = parse_step_tokens("1\n(a), 2, #", normalize_editor_suffix=True)
     assert len(warnings) == 2
     assert [item.suffix_note for item in parsed] == [None, None]
 

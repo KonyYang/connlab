@@ -8,6 +8,7 @@ from backend.domain import (
     ProjectMatrixDraftSnapshot,
     ProjectMatrixDraftStepQuantity,
 )
+from backend.application.matrix_step_cell_projection import draft_cell_values
 from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
 
 
@@ -79,12 +80,13 @@ def _draft_step_identities(
     row_orders: dict[str, int],
 ) -> set[tuple[int, int, int, str]]:
     identities: set[tuple[int, int, int, str]] = set()
+    cell_values = draft_cell_values(draft)
     for cell in draft.cells:
         group_order = group_orders.get(cell.draft_group_id)
         row_order = row_orders.get(cell.draft_row_id)
         if group_order is None or row_order is None:
             continue
-        tokens, _warnings = parse_step_tokens(cell.cell_value)
+        tokens, _warnings = parse_step_tokens(cell_values[cell.draft_group_id, cell.draft_row_id])
         for token in tokens:
             identities.add(
                 (

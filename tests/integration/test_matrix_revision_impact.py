@@ -407,7 +407,8 @@ def test_source_replacement_allows_fresh_import_without_editor_save_tokens(proje
     assert client.get(BASE).json()["editor_draft"]["rows"][0]["method"] == "New source"
 
 
-def test_fresh_source_with_identical_matrix_still_uses_no_change(project, tmp_path):
+@pytest.mark.parametrize("with_tokens", [True, False])
+def test_fresh_source_with_identical_matrix_still_uses_no_change(project, tmp_path, with_tokens):
     client, _, _ = project
     source = _seed_source_import("P1", tmp_path, source_document_name="identical.docx")
     created = client.post("/api/projects/P1/matrix-drafts", json={
@@ -418,8 +419,9 @@ def test_fresh_source_with_identical_matrix_still_uses_no_change(project, tmp_pa
     payload = dict(_request(seed), source_import_id=source, source_snapshot_id=seed["editor_source_snapshot_id"])
     legacy = client.post(BASE + "/confirm", json=dict(payload, confirmed_by="QA"))
     assert legacy.status_code == 200 and legacy.json()["publish_status"] == "no_change"
-    request = _confirm_request(payload, dict(editor_draft_id=None, saved_payload_signature=None),
-                               _review(client, payload))
+    saved = (client.put(BASE + "/draft", json=payload).json() if with_tokens
+             else dict(editor_draft_id=None, saved_payload_signature=None))
+    request = _confirm_request(payload, saved, _review(client, payload))
     accepted = client.post(BASE + "/confirm", json=request)
     assert accepted.status_code == 200 and accepted.json()["publish_status"] == "no_change", accepted.text
 

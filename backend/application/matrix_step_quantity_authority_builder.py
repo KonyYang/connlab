@@ -13,6 +13,7 @@ from backend.domain import (
     ProjectMatrixDraftSnapshot,
     ProjectMatrixDraftStepQuantity,
 )
+from backend.application.matrix_step_cell_projection import draft_cell_values
 from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
 
 
@@ -78,6 +79,7 @@ def build_confirmed_step_quantities(
     }
     confirmed: list[ConfirmedMatrixStepQuantity] = []
     seen: set[tuple[str, str, int, str | None]] = set()
+    cell_values = draft_cell_values(draft)
     for cell in draft.cells:
         confirmed_group_id = confirmed_group_id_by_draft_group.get(cell.draft_group_id)
         confirmed_row_id = confirmed_row_id_by_draft_row.get(cell.draft_row_id)
@@ -85,7 +87,7 @@ def build_confirmed_step_quantities(
             continue
         if cell.draft_row_id not in rows_by_id:
             continue
-        parsed_tokens, _warnings = parse_step_tokens(cell.cell_value)
+        parsed_tokens, _warnings = parse_step_tokens(cell_values[cell.draft_group_id, cell.draft_row_id])
         for token in parsed_tokens:
             identity = (
                 cell.draft_group_id,

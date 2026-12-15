@@ -8,6 +8,7 @@ from typing import Protocol
 from backend.application.confirmed_matrix_test_record_preview_service import (
     ConfirmedMatrixTestRecordPreviewError, project_confirmed_matrix,
 )
+from backend.application.matrix_step_cell_projection import confirmed_cell_values
 from backend.application.runtime_projection_read_only_service import (
     RuntimeProjectionReadOnlyService,
 )
@@ -94,8 +95,9 @@ def _build_input_from_confirmed(
                 text_lookup.setdefault((step.confirmed_group_id, step.confirmed_row_id), {})[
                     step.sequence, (step.suffix_note or "").strip()
                 ] = step
+    values = confirmed_cell_values(confirmed)
     for cell in confirmed.cells:
-        cell_value = cell.cell_value.strip()
+        cell_value = values[cell.confirmed_group_id, cell.confirmed_row_id].strip()
         if not cell_value:
             continue
         group = groups_by_id.get(cell.confirmed_group_id)

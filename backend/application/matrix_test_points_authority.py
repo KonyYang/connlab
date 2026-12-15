@@ -148,7 +148,7 @@ def validate_matrix_point_targets(
     for cell in cells:
         if cell.draft_group_id not in selected_groups or cell.draft_row_id not in contact_rows:
             continue
-        tokens, _warnings = parse_step_tokens(cell.cell_value)
+        tokens, _warnings = parse_step_tokens(cell.cell_value, normalize_editor_suffix=True)
         targets.update({
             (cell.draft_group_id, cell.draft_row_id, token.sequence,
              (token.suffix_note or "").strip()): contact_rows[cell.draft_row_id]

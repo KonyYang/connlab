@@ -506,7 +506,10 @@ class MatrixEditorSessionService(
         if active is not None:
             active_signature = _build_signature_from_confirmed(active)
             if payload_signature == active_signature:
-                if _has_expected_saved_draft(command):
+                if command.reviewed_matrix_id is not None and _is_source_lineage_replaced(command, active):
+                    # Imported drafts can have autosave tokens without a base revision.
+                    require_replacement_before_save(command, active, self._review_target(command, active))
+                elif _has_expected_saved_draft(command):
                     saved_draft = self._load_expected_saved_draft(command, active)
                     require_review_signature(command, active, saved_draft)
                     if not step_quantity_authority_matches(saved_draft, active):
@@ -522,9 +525,6 @@ class MatrixEditorSessionService(
                             active=active,
                             confirmed_by=confirmed_by,
                         )
-                elif command.reviewed_matrix_id is not None and _is_source_lineage_replaced(command, active):
-                    # A newly imported copy of the same plan is still a no-op.
-                    require_replacement_before_save(command, active, self._review_target(command, active))
                 else:
                     require_review_signature(command, active)
                 return MatrixEditorSessionConfirmResult(

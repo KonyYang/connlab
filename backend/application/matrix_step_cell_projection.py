@@ -1,0 +1,44 @@
+"""Read a Matrix cell with the suffix spelling registered by its own snapshot."""
+
+from collections import defaultdict
+from itertools import chain
+
+from backend.modules.test_plan.matrix_step_sequence_validation import step_cell_for_projection
+
+
+def confirmed_cell_values(snapshot):
+    registered = defaultdict(set)
+    matrix_id = snapshot.version.confirmed_matrix_id
+    for item in chain(snapshot.step_quantities, getattr(snapshot, "step_text_overrides", ()),
+                      getattr(snapshot, "duration_authorities", ())):
+        if getattr(item, "confirmed_matrix_id", matrix_id) != matrix_id:
+            continue
+        registered[item.confirmed_group_id, item.confirmed_row_id].add(
+            (item.step_sequence, (item.step_suffix_note or "").strip())
+        )
+    # Point exceptions refer to draft IDs even when owned by a confirmed version.
+    if overrides := getattr(snapshot.version, "point_overrides", ()):
+        groups = {g.draft_group_id: g.confirmed_group_id for g in snapshot.groups}
+        rows = {r.draft_row_id: r.confirmed_row_id for r in snapshot.rows}
+        for item in overrides:
+            key = groups.get(item.draft_group_id), rows.get(item.draft_row_id)
+            registered[key].add((item.step_sequence, item.step_suffix_note.strip()))
+    values = {}
+    for cell in snapshot.cells:
+        key = cell.confirmed_group_id, cell.confirmed_row_id
+        values[key] = step_cell_for_projection(cell.cell_value, registered[key], editing=False)
+    return values
+
+
+def draft_cell_values(draft):
+    registered = defaultdict(set)
+    for item in chain(draft.step_quantities, draft.step_text_overrides, draft.duration_authorities,
+                      draft.record.point_overrides):
+        registered[item.draft_group_id, item.draft_row_id].add(
+            (item.step_sequence, (item.step_suffix_note or "").strip())
+        )
+    values = {}
+    for cell in draft.cells:
+        key = cell.draft_group_id, cell.draft_row_id
+        values[key] = step_cell_for_projection(cell.cell_value, registered[key], editing=True)
+    return values

@@ -30,7 +30,7 @@ def updated_step_text_overrides(
     for cell in cells:
         if cell.draft_group_id not in group_ids or cell.draft_row_id not in non_sample:
             continue
-        tokens, _ = parse_step_tokens(cell.cell_value)
+        tokens, _ = parse_step_tokens(cell.cell_value, normalize_editor_suffix=incoming is not None)
         valid.update((cell.draft_group_id, cell.draft_row_id, token.sequence,
                       (token.suffix_note or "").strip()) for token in tokens)
     result = []
