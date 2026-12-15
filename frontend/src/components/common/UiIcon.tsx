@@ -42,12 +42,15 @@ export type UiIconName =
   | "tools"
   | "library"
   | "outlook"
+  | "tray-import" | "tray-export"
   | "upload"
   | "workbench";
 
 type UiIconProps = {
   name: UiIconName;
 };
+
+const TRAY = <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />;
 
 const PATHS: Record<UiIconName, ReactElement> = {
   undo: <path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2" />,
@@ -282,11 +285,23 @@ const PATHS: Record<UiIconName, ReactElement> = {
       <path d="m22 7-10 6L2 7" />
     </>
   ),
+  "tray-import": (
+    <>
+      <path d="M3 5h9v11m-4-4 4 4 4-4" />
+      {TRAY}
+    </>
+  ),
+  "tray-export": (
+    <>
+      <path d="M12 16V7h9m-4-4 4 4-4 4" />
+      {TRAY}
+    </>
+  ),
   upload: (
     <>
       <path d="M12 16V4" />
       <path d="M8 8l4-4 4 4" />
-      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+      {TRAY}
     </>
   ),
   trash: (
