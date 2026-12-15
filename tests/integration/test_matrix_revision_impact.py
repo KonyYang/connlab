@@ -6,11 +6,13 @@ import pytest
 from sqlalchemy import select
 
 from backend.api.main import app
-from backend.domain.enums import ProjectOutputKind, ProjectOutputSource, ProjectOutputStatus
+from backend.domain.enums import ProjectMatrixDraftStatus, ProjectOutputKind, ProjectOutputSource, ProjectOutputStatus
 from backend.domain.matrix_contact_measurement_models import MatrixStepContactPlan, contact_plan_to_json
 from backend.domain.models import ProjectOutputRecord
 from backend.domain.report_authoring import ReportAuthoringState, ReportMapping
-from backend.infrastructure.storage.models_project_matrix_draft import ProjectMatrixDraftStepQuantityModel
+from backend.infrastructure.storage.models_project_matrix_draft import (
+    ProjectMatrixDraftRecordModel, ProjectMatrixDraftStepQuantityModel,
+)
 from backend.infrastructure.storage.repositories import ConfirmedMatrixAuthorityRepository
 from backend.infrastructure.storage.repositories.project_output_record import ProjectOutputRecordRepository
 from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
@@ -342,8 +344,7 @@ def test_saved_contact_plan_and_schedule_use_same_authority_after_autosave_rekey
     assert client.post(BASE + "/confirm", json=_confirm_request(payload, saved, current)).status_code == 200
 
 
-def test_replacing_source_rechecks_measurements_before_superseding_matrix(project, tmp_path):
-    client, factory, active = project
+def _replacement(client, tmp_path):
     source = _seed_source_import("P1", tmp_path, source_document_name="new.docx")
     created = client.post("/api/projects/P1/matrix-drafts", json={
         "source_import_id": source, "selected_group_keys": ["g1"],
@@ -352,6 +353,80 @@ def test_replacing_source_rechecks_measurements_before_superseding_matrix(projec
     seed = client.get(BASE).json()
     payload = dict(_request(seed), source_import_id=source, source_snapshot_id=seed["editor_source_snapshot_id"])
     payload["rows"][0]["method"] = "New source"
+    return payload
+
+
+@pytest.mark.parametrize("with_tokens", [True, False])
+def test_source_replacement_cannot_overwrite_another_sessions_newer_method(project, tmp_path, with_tokens):
+    client, factory, active = project
+    payload = _replacement(client, tmp_path)
+    if with_tokens:
+        saved = client.put(BASE + "/draft", json=payload).json()
+    else:
+        saved = dict(editor_draft_id=None, saved_payload_signature=None)
+    request = _confirm_request(payload, saved, _review(client, payload))
+    other = deepcopy(payload)
+    other["rows"][0]["method"] = "Newer edited method"
+    newer = client.put(BASE + "/draft", json=other)
+    assert newer.status_code == 200
+    rejected = client.post(BASE + "/confirm", json=request)
+    assert rejected.status_code == 409 and rejected.json()["detail"]["code"] == "matrix_review_changed"
+    reopened = client.get(BASE).json()
+    assert reopened["editor_draft"]["rows"][0]["method"] == "Newer edited method"
+    assert reopened["saved_payload_signature"] == newer.json()["saved_payload_signature"]
+    with factory() as session:
+        assert ConfirmedMatrixAuthorityRepository(session).get_active_by_project("P1") == active
+
+
+@pytest.mark.parametrize("changed", ["expected_editor_draft_id", "expected_saved_payload_signature", "status", "source"])
+def test_source_replacement_requires_matching_draft_ownership_and_state(project, tmp_path, changed):
+    client, factory, active = project
+    payload = _replacement(client, tmp_path)
+    saved = client.put(BASE + "/draft", json=payload).json()
+    request = _confirm_request(payload, saved, _review(client, payload))
+    if changed == "source":
+        request["source_snapshot_id"] = "stale-snapshot"
+    elif changed == "status":
+        with factory.begin() as session:
+            session.get(ProjectMatrixDraftRecordModel, saved["editor_draft_id"]).status = ProjectMatrixDraftStatus.SUPERSEDED
+    else:
+        request[changed] = "stale"
+    response = client.post(BASE + "/confirm", json=request)
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "matrix_review_changed"
+    with factory() as session:
+        assert ConfirmedMatrixAuthorityRepository(session).get_active_by_project("P1") == active
+
+
+def test_source_replacement_allows_fresh_import_without_editor_save_tokens(project, tmp_path):
+    client, _, _ = project
+    payload = _replacement(client, tmp_path)
+    saved = dict(editor_draft_id=None, saved_payload_signature=None)
+    request = _confirm_request(payload, saved, _review(client, payload))
+    accepted = client.post(BASE + "/confirm", json=request)
+    assert accepted.status_code == 200 and accepted.json()["publish_status"] == "published", accepted.text
+    assert client.get(BASE).json()["editor_draft"]["rows"][0]["method"] == "New source"
+
+
+def test_fresh_source_with_identical_matrix_still_uses_no_change(project, tmp_path):
+    client, _, _ = project
+    source = _seed_source_import("P1", tmp_path, source_document_name="identical.docx")
+    created = client.post("/api/projects/P1/matrix-drafts", json={
+        "source_import_id": source, "selected_group_keys": ["g1", "g2"],
+    })
+    assert created.status_code == 201
+    seed = client.get(BASE).json()
+    payload = dict(_request(seed), source_import_id=source, source_snapshot_id=seed["editor_source_snapshot_id"])
+    legacy = client.post(BASE + "/confirm", json=dict(payload, confirmed_by="QA"))
+    assert legacy.status_code == 200 and legacy.json()["publish_status"] == "no_change"
+    request = _confirm_request(payload, dict(editor_draft_id=None, saved_payload_signature=None),
+                               _review(client, payload))
+    accepted = client.post(BASE + "/confirm", json=request)
+    assert accepted.status_code == 200 and accepted.json()["publish_status"] == "no_change", accepted.text
+
+
+def test_replacing_source_rechecks_measurements_before_superseding_matrix(project, tmp_path):
+    client, factory, active = project
+    payload = _replacement(client, tmp_path)
     saved = client.put(BASE + "/draft", json=payload).json()
     reviewed = _review(client, payload)
     imported = client.get(BASE).json()["editor_draft"]

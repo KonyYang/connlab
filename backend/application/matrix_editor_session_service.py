@@ -24,7 +24,9 @@ from backend.application.matrix_sample_quantity_guard import (
 from backend.application.matrix_step_quantity_authority_comparison import (
     step_quantity_authority_matches,
 )
-from backend.application.matrix_revision_impact_signature import require_review_signature, review_signature
+from backend.application.matrix_revision_impact_signature import (
+    matching_saved_content, require_replacement_before_save, require_review_signature, review_signature,
+)
 from backend.application.matrix_revision_flow_service import (
     CreateMatrixRevisionDraftCommand,
     MatrixRevisionFlowConflictError,
@@ -424,8 +426,10 @@ class MatrixEditorSessionService(
         resolved = self._resolve_editor_fields(command, active)
         draft = replace(draft, point_profile=resolved.point_profile, point_overrides=resolved.point_overrides,
                         step_text_overrides=resolved.step_text_overrides)
-        saved = self._matching_review_draft(resolved, active) if active else None
-        signature = review_signature(resolved, active, saved)
+        current = self._review_target(resolved, active) if active else None
+        replacement = current if active and _is_source_lineage_replaced(resolved, active) else None
+        saved = matching_saved_content(resolved, current)
+        signature = review_signature(resolved, active, saved, replacement=replacement)
         if saved and not step_quantity_authority_matches(saved, active):
             # Autosave may rebuild the IDs. Once the saved content is proven
             # identical, use its complete ID namespace for the measurement diff.
@@ -436,7 +440,7 @@ class MatrixEditorSessionService(
             return active, draft, saved, signature
         return active, draft, None, signature
 
-    def _matching_review_draft(self, command, active) -> ProjectMatrixDraftSnapshot | None:
+    def _review_target(self, command, active) -> ProjectMatrixDraftSnapshot | None:
         if _is_source_lineage_replaced(command, active):
             record = self._drafts.get_by_project_and_source_import(command.project_id, command.source_import_id)
         else:
@@ -446,9 +450,7 @@ class MatrixEditorSessionService(
         if not record or record.status != ProjectMatrixDraftStatus.DRAFT:
             return None
         saved = self._drafts.get(record.project_matrix_draft_id)
-        if (saved and saved.record.project_id == command.project_id
-                and build_project_matrix_draft_payload_signature(saved)
-                == build_matrix_editor_saved_payload_signature(command)):
+        if saved and saved.record.project_id == command.project_id:
             return saved
         return None
 
@@ -520,6 +522,9 @@ class MatrixEditorSessionService(
                             active=active,
                             confirmed_by=confirmed_by,
                         )
+                elif command.reviewed_matrix_id is not None and _is_source_lineage_replaced(command, active):
+                    # A newly imported copy of the same plan is still a no-op.
+                    require_replacement_before_save(command, active, self._review_target(command, active))
                 else:
                     require_review_signature(command, active)
                 return MatrixEditorSessionConfirmResult(
