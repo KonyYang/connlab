@@ -13,7 +13,8 @@ from backend.api.project_folder_write_guard import require_project_folder_write_
 from backend.api.routes_report_authoring import _error
 from backend.api.routes_report_purpose import get_patterns
 from backend.api.routes_report_candidates import candidates
-from backend.application.report_authoring.purpose_transfer import MAX_BYTES, encode_package
+from backend.application.report_authoring.conclusion_templates import editable
+from backend.application.report_authoring.purpose_transfer import MAX_BYTES, encode_package, export_package
 from backend.application.report_authoring.wording import preview_template
 from backend.infrastructure.files.report_wording import WordingLibrary
 from backend.infrastructure.files.report_wording_import import WordingImport, inspect_purpose
@@ -73,13 +74,17 @@ def library(project_id: str, service=Depends(get_report_authoring_service)):
 
 @router.get('')
 def active(chapter: int = Query(ge=1, le=2), store: WordingLibrary = Depends(library)):
-    return store.list(chapter)
+    return [editable(item) for item in store.list(chapter)]
 
 
 @router.get('/purpose-templates/export')
 def export_purpose_templates(store: WordingLibrary = Depends(library)):
-    filename = datetime.now().strftime('ConnLab-Purpose-%Y%m%d-%H%M%S.json')
-    return Response(encode_package(store.export_purpose()), media_type='application/json',
+    return _download('Purpose', store.export_purpose())
+
+
+def _download(name, package):
+    filename = datetime.now().strftime(f'ConnLab-{name}-%Y%m%d-%H%M%S.json')
+    return Response(encode_package(package), media_type='application/json',
                     headers={'Content-Disposition': f'attachment; filename="{filename}"', 'Cache-Control': 'no-store'})
 
 
@@ -92,6 +97,22 @@ def preview_purpose_templates(file: UploadFile = File(...), store: WordingLibrar
 def import_purpose_templates(token: str = Form(..., pattern='^[a-f0-9]{64}$'), file: UploadFile = File(...),
                              store: WordingLibrary = Depends(library)):
     return store.import_purpose(file.file.read(MAX_BYTES + 1), token=token)
+
+
+@router.get('/conclusion-templates/export')
+def export_conclusion_templates(store: WordingLibrary = Depends(library)):
+    return _download('Conclusions', export_package(store.list(2), 2))
+
+
+@router.post('/conclusion-templates/preview')
+def preview_conclusion_templates(file: UploadFile = File(...), store: WordingLibrary = Depends(library)):
+    return store.import_templates(2, file.file.read(MAX_BYTES + 1))
+
+
+@router.post('/conclusion-templates/import', dependencies=write)
+def import_conclusion_templates(token: str = Form(..., pattern='^[a-f0-9]{64}$'), file: UploadFile = File(...),
+                                store: WordingLibrary = Depends(library)):
+    return store.import_templates(2, file.file.read(MAX_BYTES + 1), token=token)
 
 
 @router.get('/history')
@@ -116,7 +137,7 @@ def temporary_purpose(file: UploadFile = File(...), _store: WordingLibrary = Dep
 @router.get('/manage')
 def manage(chapter: int = Query(ge=1, le=2), store: WordingLibrary = Depends(library),
            _legacy=Depends(get_patterns)):
-    return store.manage(chapter)
+    return [editable(item) for item in store.manage(chapter)]
 
 
 @router.post('/preview')
@@ -127,12 +148,12 @@ def preview(data: Proposal, store: WordingLibrary = Depends(library)):
 
 @router.post('', dependencies=write)
 def save(project_id: str, data: Template, store: WordingLibrary = Depends(library)):
-    return store.save(data.model_dump(), project_id=project_id)
+    return editable(store.save(data.model_dump(), project_id=project_id))
 
 
 @router.post('/{identifier}/status', dependencies=write)
 def change_status(identifier: str, data: Status, store: WordingLibrary = Depends(library)):
-    return store.change(data.chapter, identifier, data.action)
+    return editable(store.change(data.chapter, identifier, data.action))
 
 
 @router.post('/scan', dependencies=write)

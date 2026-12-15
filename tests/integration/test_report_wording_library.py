@@ -12,6 +12,29 @@ URL = '/api/projects/P1/report-workspace/authoring/wording'
 NAME = 'DL-2026-11-001 Qualification Report_Rev_A.docx'
 
 
+def test_conclusions_offer_complete_independent_templates_without_inheriting_facts(lab):
+    client = lab['client']
+    available = client.get(URL, params={'chapter': 2}).json()
+    assert [t['name'] for t in available[:8]] == [
+        'Tested items · Specification', 'All test items · Specification', 'Tested items · Short',
+        'Samples · Short', 'Section · Specification', 'Single test · Specification',
+        'Temperature rise', 'Temperature rise · Airflow',
+    ]
+    assert all('{{statement}}' not in item['text'] for item in available[:8])
+    short = available[3]
+    body = 'The samples successfully completed the tested items and met the specified requirements.'
+    assert short['text'] == body
+    preview = client.post(URL + '/preview', json=dict(chapter=2, text=body, scenario='auto')).json()
+    assert not preview['warnings'] and preview['text'] == body and preview['name'] == short['name']
+    data = dict(chapter=2, scenario=preview['scenario'], name=preview['name'], text=body, auto_name=True)
+    saved = client.post(URL, json=data).json()
+    assert saved['reused'] and saved['id'] == short['id']
+    assert [t['id'] for t in client.get(URL, params={'chapter': 2}).json()] == [t['id'] for t in available]
+    assert client.post(URL, json=dict(data, text=body.replace('samples', 'old Alpha connectors'))).status_code == 422
+    assert client.post(URL, json=dict(data, text=body.replace('tested items', 'all test items'))).status_code == 422
+    assert client.post(URL, json=dict(data, text=body.replace('samples', 'CPI-500'))).status_code == 422
+
+
 def history(*, edition='Internal', purpose=None, punctuation=False, project='DL-2026-11-001'):
     doc = Document()
     heading = 'LABORATORY' if edition == 'Internal' else 'CUSTOMER'
@@ -219,11 +242,12 @@ def test_purpose_export_and_import_shares_only_available_wording_across_computer
     assert source.manage(1) == source_before
 
 
-def _transfer(client, package, token=None, *, success=True):
+def _transfer(client, package, token=None, *, success=True, chapter=1):
     import json
 
     content = package if isinstance(package, bytes) else json.dumps(package).encode('utf-8-sig')
-    response = client.post(URL + '/purpose-templates/' + ('import' if token else 'preview'),
+    route = '/purpose-templates/' if chapter == 1 else '/conclusion-templates/'
+    response = client.post(URL + route + ('import' if token else 'preview'),
                            files={'file': ('share.json', content, 'application/json')},
                            data={'token': token} if token else {})
     if success:
@@ -231,6 +255,58 @@ def _transfer(client, package, token=None, *, success=True):
     else:
         assert 400 <= response.status_code < 500, response.text
     return response.json()
+
+
+def test_conclusions_transfer_converts_legacy_statements_without_cross_chapter_import(lab):
+    client = lab['client']
+    path = URL + '/conclusion-templates/export'
+    purpose = client.get(URL + '/purpose-templates/export').json()
+    download = client.get(path)
+    assert 'ConnLab-Conclusions-' in download.headers['content-disposition']
+    package = download.json()
+    assert package['chapter'] == 2
+    _transfer(client, package, success=False)
+    _transfer(client, purpose, chapter=2, success=False)
+    legacy = 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'
+    variant = package['templates'][3]['text'].replace('successfully completed', 'completed')
+    rows = [*package['templates'],
+            *(dict(scenario=kind, text=legacy) for kind in ('tested_pass', 'section_pass', 'all_pass', 'single_pass')),
+            dict(scenario='tested_pass', text=variant),
+            dict(scenario='tested_pass', text=variant.replace(' ', '   ')),
+            dict(scenario='tested_pass', text=variant.replace('samples', 'samples of DL-2026-01-552')),
+            dict(scenario='section_pass', text=variant)]
+    shared = dict(package, templates=rows)
+    preview = _transfer(client, shared, chapter=2)
+    assert len(preview['errors']) == 2, preview
+    assert preview['skipped'] == len(rows) - 3
+    added, = preview['new_templates']
+    assert added['text'] == variant and added['name'].startswith('Samples · Short')
+    stale = dict(package, templates=rows[:-4])
+    _transfer(client, stale, preview['token'], chapter=2, success=False)
+    result = _transfer(client, shared, preview['token'], chapter=2)
+    assert result['imported'] == 1
+    assert _transfer(client, shared, chapter=2)['new_templates'] == []
+    after = client.get(path).json()
+    assert after['templates'] == package['templates'] + [dict(scenario='tested_pass', text=variant)]
+    assert client.get(URL + '/purpose-templates/export').json() == purpose
+
+
+def test_editing_the_scope_keeps_the_prior_template_and_separate_preferences(lab):
+    client = lab['client']
+    def active():
+        return client.get(URL, params={'chapter': 2}).json()
+    original = active()[3]
+    assert client.post(URL + '/' + original['id'] + '/status', json={'chapter': 2, 'action': 'prefer'}).is_success
+    new_body = original['text'].replace('the tested items', 'all test items')
+    proposal = client.post(URL + '/preview', json=dict(chapter=2, text=new_body, version_of=original['id'])).json()
+    assert proposal['scenario'] == 'all_pass' and not proposal['warnings']
+    variant = dict(chapter=2, scenario=proposal['scenario'], text=proposal['text'], name=proposal['name'],
+                   auto_name=True, version_of=original['id'])
+    saved = client.post(URL, json=variant).json()
+    assert saved['saved_variant'] and saved['series'] != original['series'] and not saved['preferred']
+    assert [t['id'] for t in active() if t['preferred']] == [original['id']]
+    repeat = client.post(URL, json=variant).json()
+    assert repeat['reused'] and repeat['id'] == saved['id']
 
 
 def test_purpose_transfer_rejects_wrong_packages_and_stale_confirmation(lab):

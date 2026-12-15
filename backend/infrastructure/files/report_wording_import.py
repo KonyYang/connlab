@@ -49,7 +49,7 @@ def _identify(payload, name):
 
 def _classify(chapter):
     original = chapter['original']
-    proposal = preview_template(chapter['chapter'], original, 'auto', {}, []) if original else {}
+    proposal = preview_template(chapter['chapter'], original, 'auto', {}, [], historical=True) if original else {}
     chapter['text'] = proposal.get('text', '')
     chapter['name'] = proposal.get('name', '')
     chapter['scenario'] = proposal.get('scenario', 'custom')
