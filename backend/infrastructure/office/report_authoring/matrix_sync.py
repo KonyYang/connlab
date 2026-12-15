@@ -16,6 +16,8 @@ from backend.infrastructure.office import test_report_document_gateway as gatewa
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.chapters import _heading
 from .matrix_fields import details, normalized, protected, change_text, editable
+from .table_cells import cell_text, editable_cell, visible_rows, write_cell
+from .table_objects import linked_markers
 
 
 GROUP = re.compile(r"(?:\d+(?:\.\d+)*[.)]?\s+)?Group\s+(.+?)\s+Test Results", re.I)
@@ -60,6 +62,12 @@ def _chapters(body, numbers=(4, 5, 6)):
 
 
 def _rows(table):
+    return [tuple(cell_text(cell).strip() for cell in row) for row in visible_rows(table)]
+
+
+def _result_rows(table):
+    # Result evidence uses physical Word row indices. Keep this path separate
+    # from the accepted-view projection used for the two summary chapters.
     return [tuple(_value(cell).strip() for cell in row.tc_lst) for row in table.tr_lst]
 
 
@@ -68,9 +76,8 @@ def _display(rows):
 
 
 def _headers(table):
-    if not table.tr_lst:
-        return ()
-    return tuple(_key(text(cell)) for cell in table.tr_lst[0].tc_lst)
+    rows = visible_rows(table)
+    return tuple(_key(cell_text(cell)) for cell in rows[0]) if rows else ()
 
 
 def _placeholder(body, anchors):
@@ -138,17 +145,34 @@ def _insert_end(chapter, nodes):
         cursor = node
 
 
-def _sequence_header(table):
+def _unmarked(value, marker):
+    return value.removesuffix(marker).rstrip() if marker else value
+
+
+def _sequence_header(table, sole_group=None, markers=None):
     headers = _headers(table)
     if not headers or headers[0] not in {"test", "test item", "test items"}:
         return None
-    start = 2 if headers[1:] == ("test sequence",) else 1
-    if start == 2 and len(table.tr_lst) < 2:
-        return None
-    columns = table.tr_lst[start - 1].tc_lst[1:]
+    rows = visible_rows(table)
+    markers = markers or {}
+    start = 1
+    if headers[1:] == ("test sequence",):
+        if len(rows) < 2:
+            return None
+        # Some customer copies omit the group-label row completely. The
+        # first real step (often "1, 5") must never become a group identifier.
+        if cell_text(rows[1][0]).strip():
+            if not sole_group or any(len(row) != 2 for row in rows):
+                return None
+            return 1, [(sole_group, _key(gateway._test_sequence_group_label(sole_group)))]
+        start = 2
+    columns = rows[start - 1][1:]
     if any(cell.xpath("./w:tcPr/w:vMerge|./w:tcPr/w:gridSpan[@w:val!='1']") for cell in columns):
         return None
-    labels = [_value(cell).strip() for cell in columns]
+    labels = [_unmarked(cell_text(cell).strip(), markers.get((start-1, j)))
+              for j, cell in enumerate(columns, 1)]
+    if start == 1:
+        labels = [re.sub(r"(?i)^(Group\s+\S+)\s+Test\s+Sequence$", r"\1", v) for v in labels]
     groups = [_key(gateway._test_sequence_group_label(label)) for label in labels]
     if not groups or not all(groups):
         return None
@@ -162,23 +186,24 @@ def _sequence_header(table):
     return start, list(zip(labels, groups))
 
 
-def _description_cells(table):
+def _description_cells(table, sole_group=None, markers=None):
     """Use the Word item and group identities for flat or merged-header sequence tables."""
-    if not (header := _sequence_header(table)):
+    markers = markers or {}
+    if not (header := _sequence_header(table, sole_group, markers)):
         return {}
     start, groups = header
     cells = {}
     columns = [("", ""), *groups]  # Include row headings when preserving cells across a table rebuild.
-    for i, row in enumerate(table.tr_lst[start:], start):
-        if len(row.tc_lst) != len(groups) + 1:
+    for i, row in enumerate(visible_rows(table)[start:], start):
+        if len(row) != len(groups) + 1:
             return {}
-        title = _value(row.tc_lst[0]).strip()
+        title = _unmarked(cell_text(row[0]).strip(), markers.get((i, 0)))
         item = _key(title)
         if re.fullmatch(r"samples?\s+size\s*\(sets\)", item):
             item = "sample size(sets)"
         if not item:
             return {}
-        for j, ((label, group), cell) in enumerate(zip(columns, row.tc_lst)):
+        for j, ((label, group), cell) in enumerate(zip(columns, row)):
             key = (item, group)
             if key in cells or cell.xpath("./w:tcPr/w:vMerge|./w:tcPr/w:gridSpan[@w:val!='1']"):
                 return {}
@@ -186,8 +211,9 @@ def _description_cells(table):
     return cells
 
 
-def _sequence_details(plan, current, proposed):
-    before, after = _description_cells(current), _description_cells(proposed)
+def _sequence_details(plan, current, proposed, sole_group, markers):
+    before = _description_cells(current, sole_group, markers)
+    after = _description_cells(proposed)
     if not before or before.keys() != after.keys():
         return None
     # Moving a Group column requires the existing whole-table comparison.
@@ -197,19 +223,27 @@ def _sequence_details(plan, current, proposed):
     for key, (i, j, item, group, cell) in before.items():
         if j == 0:
             continue
-        old, new = _value(cell).strip(), _value(after[key][-1]).strip()
+        old, new = cell_text(cell).strip(), cell_text(after[key][-1]).strip()
         if old == new:
             continue
+        if marker := markers.get((i, j)):
+            # Never detach the note while adopting a Matrix value.
+            if _unmarked(old, marker) == new:
+                continue
+            if not new or re.search(r"[*#^]$", new):
+                plan.issue(4, f"4. {item} · {group} has a linked note. Review its marker before changing the sequence.")
+                continue
+            new += marker
         group_label = group if group.casefold().startswith("group ") else "Group " + group
         label = f"4. {item} · {group_label}"
-        if not editable(cell):
+        if not editable_cell(cell) or protected(cell):
             plan.issue(4, f"{label} contains structured Word content. Review it in Word.")
             continue
         ident = f"matrix:4:r{i}:c{j}"
         fields.append(dict(id=ident, label=label, current=old, proposed=new, default=False,
                            blocking=normalized(old) != normalized(new)))
         if plan.selected and (ident in plan.selected or "matrix:4" in plan.selected):
-            change_text(cell, new)
+            write_cell(cell, new)
     return fields
 
 
@@ -223,7 +257,7 @@ def _retain_summary_content(number, current, proposed):
             if new_entry is None:
                 continue
             old, new = previous_entry[-1], new_entry[-1]
-            if _value(new) != _value(old):
+            if cell_text(new) != cell_text(old):
                 continue
             # Keep the generated grid width when the number of groups changes.
             copy = deepcopy(old)
@@ -249,9 +283,18 @@ def _summary(plan, chapter, number, source, report, proposed_methods=None):
     if not chapter:
         plan.issue(number, f"{label} has no unique heading. Check the Word outline.")
         return None
-    tables = [node for node in chapter if node.tag == TABLE]
+    physical = [node for node in chapter if node.tag == TABLE]
+    tables = [node for node in physical if visible_rows(node)]
+    if physical and not tables:
+        plan.issue(number, f"{label} has no visible rows. Check the tracked changes in Word.")
+        return None
     if number == 4:
-        candidates = [node for node in tables if _sequence_header(node)]
+        if len(tables) > 1:
+            plan.issue(number, f"{label} has multiple sequence systems. Keep each table and its own notes in Word.")
+            return None
+        sole_group = report.groups[0].group_label if len(report.groups) == 1 else None
+        markers = linked_markers(tables[0]) if tables else {}
+        candidates = [node for node in tables if _sequence_header(node, sole_group, markers)]
     else:
         candidates = [node for node in tables if method_headers(_headers(node))]
     if len(candidates) > 1 or (not candidates and (tables or any(n.xpath(".//w:tbl") for n in chapter))):
@@ -267,7 +310,7 @@ def _summary(plan, chapter, number, source, report, proposed_methods=None):
         gateway._fill_method_table(table, report)
         # Historical choices must match the actual Word rows, including combined requirements.
         if proposed_methods is not None:
-            proposed_methods.extend(tuple(c.text.strip() for c in row.cells) for row in table.rows[1:])
+            proposed_methods.extend(_rows(new)[1:])
     if current is None:
         if plan.choose(str(number), label + " (insert whole table)", "", _display(_rows(new)), blocking=True):
             _insert_end(chapter, [new])
@@ -279,12 +322,15 @@ def _summary(plan, chapter, number, source, report, proposed_methods=None):
     if before == after:
         return current
     original = deepcopy(current)
-    fields = (_sequence_details(plan, current, new) if number == 4 else
+    fields = (_sequence_details(plan, current, new, sole_group, markers) if number == 4 else
               details(plan, number, current, new, before, after))
     if fields is not None:
         if fields:
             plan.choose(str(number), label, _display(before), _display(after), False, fields=fields,
                         blocking=any(f["blocking"] for f in fields))
+        return original
+    if number == 4 and markers:
+        plan.issue(4, f"{label} needs a new layout and has linked notes. Keep their group and sample references in Word.")
         return original
     if protected(current):
         plan.issue(number, f"{label} needs a new layout but contains embedded Word content. Update it in Word.")
@@ -373,8 +419,8 @@ def _compatible_methods(table, report):
 def _sync_rows(plan, key, current, fresh, group, methods):
     group_label = gateway._test_sequence_group_label(group.group_label)
     label = f"Group {group_label}"
-    old = _rows(current)[1:]
-    new = _rows(fresh)[1:]
+    old = _result_rows(current)[1:]
+    new = _result_rows(fresh)[1:]
     old_order = [_key(row[0]) for row in old]
     new_order = [_key(row[0]) for row in new]
     if any(not token or count > 1 for seq in (old_order, new_order)
@@ -511,9 +557,9 @@ def _sync_results(plan, chapter, anchors, report, methods):
             if existing[key]:
                 _sync_rows(plan, ident, existing[key][1], fresh, group, methods)
             continue
-        if plan.choose(ident, text(heading), "", _display(_rows(fresh)), blocking=True,
+        if plan.choose(ident, text(heading), "", _display(_result_rows(fresh)), blocking=True,
                        invalidates_results=True, group_label=gateway._test_sequence_group_label(group.group_label)):
-            for row in _rows(fresh)[1:]:
+            for row in _result_rows(fresh)[1:]:
                 plan.invalidate(key, row[0])
             following = next((existing[k][0] for k in order[index + 1:] if existing.get(k)), None)
             if following is None:
@@ -531,10 +577,10 @@ def _sync_results(plan, chapter, anchors, report, methods):
         if extra or protected(table) or protected(heading):
             plan.issue(6, f"Group {key} was removed and has supporting content. Review the whole group in Word.", key)
             continue
-        if plan.choose("6:group:" + quote(key, safe=""), f"Group {key} removed", _display(_rows(table)),
+        if plan.choose("6:group:" + quote(key, safe=""), f"Group {key} removed", _display(_result_rows(table)),
                        "Remove group and its results", False, blocking=True, invalidates_results=True,
                        group_label=key):
-            for row in _rows(table)[1:]:
+            for row in _result_rows(table)[1:]:
                 plan.invalidate(key, row[0])
             heading.getparent().remove(heading)
             table.getparent().remove(table)

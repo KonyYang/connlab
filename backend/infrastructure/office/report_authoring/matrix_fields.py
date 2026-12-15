@@ -6,6 +6,7 @@ from docx.oxml import parse_xml
 from lxml import etree
 
 from .chapters import _plain, _replace
+from .table_cells import editable_cell, visible_rows, write_cell
 
 
 def protected(node):
@@ -14,7 +15,8 @@ def protected(node):
         ".//w:drawing|.//w:pict|.//w:object|.//w:sdt|.//w:hyperlink|.//w:fldChar|.//w:fldSimple"
         "|.//w:ins|.//w:del|.//w:moveFrom|.//w:moveTo|.//w:sectPr|.//w:commentRangeStart"
         "|.//w:commentReference|.//w:footnoteReference|.//w:endnoteReference|.//w:altChunk"
-        "|.//w:tbl|.//w:customXml|.//w:subDoc"
+        "|.//w:tbl|.//w:customXml|.//w:subDoc|.//w:cellDel|.//w:cellIns|.//w:cellMerge"
+        "|.//w:pPrChange|.//w:rPrChange|.//w:tblPrChange|.//w:tcPrChange|.//w:trPrChange"
     ))
 
 
@@ -41,7 +43,7 @@ def _matching_rows(number, old, new):
 def _grid(table):
     return [[(cell.xpath("./w:tcPr/w:gridSpan/@w:val"),
               cell.xpath("./w:tcPr/w:vMerge/@w:val"), bool(cell.xpath("./w:tcPr/w:vMerge")))
-             for cell in row.tc_lst] for row in table.tr_lst]
+             for cell in row] for row in visible_rows(table)]
 
 
 def editable(cell):
@@ -62,6 +64,7 @@ def details(plan, number, table, fresh, old, new):
     if not _matching_rows(number, old, new) or _grid(table) != _grid(fresh):
         return None
     fields = []
+    rows = visible_rows(table)
     for i, (before, after) in enumerate(zip(old, new)):
         for j, (current, proposed) in enumerate(zip(before, after)):
             if current == proposed:
@@ -70,8 +73,8 @@ def details(plan, number, table, fresh, old, new):
             label = f"{number}. {before[0]} · {column}"
             if number == 5 and sum(row[0] == before[0] for row in new) > 1:
                 label += f" ({before[1]}, {before[2]})"
-            cell = table.tr_lst[i].tc_lst[j]
-            if not editable(cell):
+            cell = rows[i][j]
+            if not editable_cell(cell) or protected(cell):
                 plan.issue(number, f"{label} contains structured Word content. Review it in Word.")
                 continue
             ident = f"matrix:{number}:r{i}:c{j}"
@@ -81,5 +84,5 @@ def details(plan, number, table, fresh, old, new):
             if number == 5:
                 plan.field_items[ident] = (" ".join(before[0].split()).casefold(), j)
             if plan.selected and (ident in plan.selected or f"matrix:{number}" in plan.selected):
-                change_text(cell, proposed)
+                write_cell(cell, proposed)
     return fields

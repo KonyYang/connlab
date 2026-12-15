@@ -4,7 +4,7 @@ import re
 
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.table import Table
+from docx.table import Table, _Cell
 from docx.text.paragraph import Paragraph
 from lxml import etree
 
@@ -12,7 +12,7 @@ from backend.application.report_authoring.methods import method_headers
 from backend.infrastructure.files.report_chapter_patterns import table_shell
 from .chapters import _heading, _plain
 from .matrix_fields import protected
-from backend.infrastructure.office.test_report_document_gateway import _set_cell_text
+from .table_cells import cell_text, editable_cell, visible_rows, write_cell
 from backend.application.report_authoring.purpose_wording import purpose_specification
 from .project_word_fields import PENDING, SPEC
 from .sample_receipt import DATE
@@ -289,13 +289,39 @@ def reuse_history(old, document, report, plan, proposed_methods, *, same_parts=F
         _method_choices(parts, fresh, proposed_methods, plan)
 
 
-def _method_rows(parts):
+def method_table_rows(parts):
+    """One unambiguous, final-view method grid, including its original header."""
+    candidates = []
     for table in _tables(parts, 5):
-        if not table.rows or not method_headers([c.text for c in table.rows[0].cells]):
-            continue
-        for row in table.rows[1:]:
-            if len(row.cells) == 4 and len(row._tr.tc_lst) == 4:
-                yield row, tuple(cell.text.strip() for cell in row.cells)
+        rows = visible_rows(table._tbl)
+        if rows and method_headers([cell_text(tc) for tc in rows[0]]):
+            candidates.append((table, rows))
+    if len(candidates) != 1:
+        return []
+    table, rows = candidates[0]
+    if any(len(row) != 4 or any(tc.xpath("./w:tcPr/w:vMerge|./w:tcPr/w:gridSpan[@w:val!='1']")
+                                for tc in row) for row in rows):
+        return []
+    return [([_Cell(tc, table) for tc in row], tuple(cell_text(tc).strip() for tc in row))
+            for row in rows]
+
+
+def readable_method(cell):
+    # Check inherited visibility on a detached final-view copy. Never import
+    # the original XML, hidden text, author details or revision history.
+    tc = deepcopy(cell._tc)
+    for deleted in tc.xpath(".//w:del|.//w:tcPrChange|.//w:pPrChange|.//w:rPrChange"):
+        deleted.getparent().remove(deleted)
+    for inserted in tc.xpath(".//w:ins"):
+        for child in list(inserted):
+            inserted.addprevious(child)
+        inserted.getparent().remove(inserted)
+    return (not protected(tc) and editable_cell(tc)
+            and all(visible_plain(Paragraph(p, cell)) for p in tc.p_lst))
+
+
+def _method_rows(parts):
+    return method_table_rows(parts)[1:]
 
 
 def _item_key(item):
@@ -328,7 +354,8 @@ def _method_choices(parts, fresh, proposed_methods, plan):
     for target, old, index in _matching_methods(parts, proposed_methods, plan):
         item, current, condition, requirement = target
         _, wording, old_condition, old_requirement = old
-        if not wording or current == wording or _VERDICT.search(wording):
+        if (not wording or current == wording or _VERDICT.search(wording)
+                or not readable_method(rows[index][0][1])):
             continue
         label = f'5. {item} · Review historical method wording'
         if (condition, requirement) != (old_condition, old_requirement):
@@ -340,7 +367,7 @@ def _method_choices(parts, fresh, proposed_methods, plan):
         automatic = (compatible and current.strip() in ('', PENDING, 'TBD')
                      and reusable_detail(wording) and reviewable(wording, plan)
                      and all(not protected(cell._tc) and all(visible_plain(p) for p in cell.paragraphs)
-                             for cell in rows[index][0].cells))
+                             for cell in rows[index][0]))
         if automatic:
             plan.advise(f'5. Verify the historical method for {item} against the current Matrix.')
         else:
@@ -350,7 +377,7 @@ def _method_choices(parts, fresh, proposed_methods, plan):
         matches = [row for row, values in _method_rows(fresh) if values == target]
         if len(matches) != 1:
             raise ValueError(f'5. {item} needs its matching Matrix method row. Select it or clear historical wording.')
-        _set_cell_text(matches[0].cells[1], wording)
+        write_cell(matches[0][1]._tc, wording)
 
 
 _PHYSICAL_DESCRIPTION = re.compile(
