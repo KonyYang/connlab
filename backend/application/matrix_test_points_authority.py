@@ -19,6 +19,7 @@ from backend.domain.matrix_contact_measurement_models import (
     MatrixStepPointCategory,
     MatrixStepPointOverride,
 )
+from backend.application.matrix_step_cell_projection import editor_cell_values
 from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
 
 
@@ -145,10 +146,11 @@ def validate_matrix_point_targets(
         if not row.is_sample_row and _contact_row_kind(row.test_item) is not None
     }
     targets: dict[tuple[str, str, int, str], str] = {}
+    values = editor_cell_values(cells, overrides)
     for cell in cells:
         if cell.draft_group_id not in selected_groups or cell.draft_row_id not in contact_rows:
             continue
-        tokens, _warnings = parse_step_tokens(cell.cell_value, normalize_editor_suffix=True)
+        tokens, _warnings = parse_step_tokens(values[cell.draft_group_id, cell.draft_row_id])
         targets.update({
             (cell.draft_group_id, cell.draft_row_id, token.sequence,
              (token.suffix_note or "").strip()): contact_rows[cell.draft_row_id]

@@ -143,3 +143,23 @@ def test_activated_runtime_token_matches_the_confirmed_record(raw, suffix):
     projected = service.build_snapshot(BuildConfirmedMatrixRuntimeProjectionCommand(project_id="P1"))
     token, = projected.matrix_overview.groups[0].tokens
     assert (token.suffix_note or "") == suffix
+
+
+@pytest.mark.parametrize("raw,suffix", CASES)
+def test_preserved_draft_text_and_point_exceptions_keep_exact_registered_suffix(raw, suffix):
+    from backend.application.matrix_step_text_overrides import updated_step_text_overrides
+    from backend.application.matrix_test_points_authority import validate_matrix_point_targets
+    from backend.domain.project_matrix_draft_models import ProjectMatrixDraftStepTextOverride
+    from tests.unit.test_matrix_step_quantity_authority_comparison import _draft
+
+    draft = _draft()
+    cell = replace(draft.cells[0], cell_value=raw)
+    text = ProjectMatrixDraftStepTextOverride(cell.draft_group_id, cell.draft_row_id, 1, suffix, "Reviewed")
+    assert updated_step_text_overrides(
+        existing=(text,), incoming=None, groups=draft.groups, rows=draft.rows,
+        cells=(cell,), group_id_map={}, row_id_map={},
+    ) == (text,)
+    exception = MatrixStepPointOverride(
+        cell.draft_group_id, cell.draft_row_id, 1, suffix, (MatrixStepPointCategory("HP", "2-3"),),
+    )
+    validate_matrix_point_targets((exception,), groups=draft.groups, rows=draft.rows, cells=(cell,))

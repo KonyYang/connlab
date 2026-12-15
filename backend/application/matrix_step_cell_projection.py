@@ -31,14 +31,19 @@ def confirmed_cell_values(snapshot):
 
 
 def draft_cell_values(draft):
+    return editor_cell_values(draft.cells, chain(
+        draft.step_quantities, draft.step_text_overrides, draft.duration_authorities, draft.record.point_overrides,
+    ))
+
+
+def editor_cell_values(cells, items):
     registered = defaultdict(set)
-    for item in chain(draft.step_quantities, draft.step_text_overrides, draft.duration_authorities,
-                      draft.record.point_overrides):
+    for item in items:
         registered[item.draft_group_id, item.draft_row_id].add(
             (item.step_sequence, (item.step_suffix_note or "").strip())
         )
     values = {}
-    for cell in draft.cells:
+    for cell in cells:
         key = cell.draft_group_id, cell.draft_row_id
         values[key] = step_cell_for_projection(cell.cell_value, registered[key], editing=True)
     return values
