@@ -110,7 +110,7 @@
 .purpose-selection .purpose-preview {flex-grow:1;font-size:16px}
 .purpose-preview > small {display:block;margin-block-start:var(--cl-gap)}
 .purpose-template-actions {
-  display:flex;align-items:center;flex-wrap:wrap;gap:var(--cl-gap);
+  display:flex;align-items:flex-end;flex-wrap:wrap;gap:var(--cl-gap);
   margin-block-start:var(--cl-gap);
 }
 .purpose-template-actions .purpose-pager {
@@ -129,7 +129,10 @@
   background:#e5f5f0;color:#056850;border:1px solid #b3d7c9;
 }
 .wording-row.wording-success .cl-action:has(.ui-icon):not(.cl-icon-action) {margin-inline-start:0}
+@media (max-width:900px) {
+  /* In a stacked layout the counter can wrap above Prev / Next. */
+  .purpose-template-actions .purpose-pager {flex:1 1 180px}
+}
 @media (max-width:680px) {
   .purpose-selection .purpose-preview {font-size:15px;padding:8px 10px}
-  .purpose-template-actions .purpose-pager {flex:1 1 auto}
 }
