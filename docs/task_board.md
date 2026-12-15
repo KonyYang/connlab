@@ -1449,6 +1449,35 @@
         },
         "report": null
       }
+    },
+    "TASK_TOOLS_LIST_20261216": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\tools-261216\\connlab",
+      "branch": "codex/tools-261216",
+      "resources": [
+        "tools-browser-261216"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_TOOLS_LIST_20261216",
+        "summary": "Standalone Tools grouped action rows and inline review feedback",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Only standalone Tools presentation, mechanical review readiness and local batch details, no parser, persistence or Report changes.",
+        "scope_paths": [
+          "frontend/src/pages/ToolsPage.tsx",
+          "frontend/src/pages/ToolsPage.test.tsx",
+          "frontend/src/tools.css",
+          "frontend/src/features/tools"
+        ],
+        "risk_reasons": [],
+        "activation_head": "5d593d40014042f254d37f03475248777ec5412d",
+        "started_at": "2026-12-15T23:09:18.398416Z",
+        "updated_at": "2026-12-15T23:09:18.398416Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
