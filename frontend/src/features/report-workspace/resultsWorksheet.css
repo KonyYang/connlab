@@ -32,7 +32,7 @@
 .c6-readonly, .c6-label strong { margin-left: auto; gap: 5px; }
 .c6-readonly svg, .c6-source svg { width: 16px; height: 16px; }
 .c6-label strong { color: var(--cl-accent); font-weight: var(--cl-emphasis); }
-.c6-source { margin-top: 8px; min-height: 19px; overflow-wrap: anywhere; }
+.c6-source { min-height: 19px; overflow-wrap: anywhere; }
 .c6-groups.cl-bar {
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -59,7 +59,7 @@
 .c6-groups button[aria-pressed=true] { background: var(--cl-accent); color: white; }
 .c6-groups button:focus-visible { outline: 2px solid var(--cl-accent); outline-offset: 1px; }
 .c6-page .c6-scroll {
-  max-height: max(260px, calc(100dvh - 345px));
+  max-height: max(240px, calc(100dvh - 362px));
   overflow: auto;
   border: 1px solid var(--cl-control-border);
   border-radius: var(--cl-radius);
@@ -105,7 +105,7 @@
 .c6-scroll tbody tr:hover td { background: var(--cl-head); }
 .c6-scroll tbody tr.is-target td { background: var(--cl-tint); }
 .c6-scroll tr.is-target td:first-child { box-shadow: inset 3px 0 var(--cl-accent); color: var(--cl-accent); }
-.c6-scroll tr.is-target td[data-result], .c6-scroll td:focus {
+.c6-scroll tr.is-target:not(:focus-within) td[data-result], .c6-scroll td.c6-entry:focus-within, .c6-scroll td:focus {
   outline: 2px solid var(--cl-accent);
   outline-offset: -2px;
   background: #fff;
@@ -122,4 +122,74 @@
   .c6-sheet { padding: var(--cl-gap); }
   .c6-scroll thead th:first-child { left: 0; z-index: 3; }
   .c6-scroll tbody td:first-child { position: sticky; left: 0; z-index: 1; }
+}
+
+.c6-state, .c6-tools, .c6-review {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cl-gap);
+  color: var(--cl-muted);
+  font-size: var(--cl-data);
+}
+.c6-state, .c6-keys { margin-left: auto; font-size: var(--cl-label); }
+.c6-status { font-weight: var(--cl-emphasis); color: var(--cl-accent); }
+.c6-status[data-error=true], .c6-verdict[data-outcome="Fail"] { color: var(--cl-danger); }
+.c6-tools { margin: 4px 0 8px; min-height: var(--cl-compact); }
+.c6-step-name { color: var(--cl-ink); overflow-wrap: anywhere; flex: 1 1 235px; }
+.c6-step-name strong { color: var(--cl-accent); }
+.c6-page .c6-tools select, .c6-page .c6-review :is(select,input,textarea) {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--cl-control-border);
+  border-radius: var(--cl-radius);
+  background: var(--cl-paper);
+  padding: 4px 6px;
+  color: var(--cl-ink);
+  min-height: var(--cl-compact);
+  font: inherit;
+}
+.c6-page .c6-tools select { height: var(--cl-compact); cursor: pointer; }
+.c6-page .c6-tools select:focus-visible, .c6-review :is(select,input,textarea):focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 1px;
+}
+.c6-review { align-items: flex-end; background: var(--cl-head); margin-bottom: 8px; padding: 8px; }
+.c6-criteria { flex: 1 0 100%; overflow-wrap: anywhere; white-space: pre-wrap; }
+.c6-review label { display: grid; font-size: var(--cl-data); gap: 4px; }
+.c6-review label:first-of-type { flex: 1 1 220px; min-width: 0; }
+.c6-review label input { width: 132px; }
+.c6-page .c6-scroll td.c6-entry { padding: 4px; }
+.c6-page .c6-entry textarea {
+  display: block;
+  box-sizing: border-box;
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--cl-compact);
+  max-height: 12em;
+  resize: vertical;
+  padding: 5px 6px;
+  color: var(--cl-ink);
+  border: 1px solid var(--cl-line);
+  background: var(--cl-paper);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.c6-page .c6-entry textarea:disabled { background: var(--cl-head); opacity: 1; }
+.c6-page .c6-entry textarea:focus { border-color: transparent; outline: 0; }
+.c6-entry :is(summary,.c6-verdict) { font-size: var(--cl-label); }
+.c6-verdict { color: var(--cl-warning); display: block; margin: 4px 0; }
+.c6-verdict[data-outcome="Pass"] { color: #126343; }
+.c6-page .c6-warning .cl-action { margin: 3px 4px; }
+.c6-page .c6-warning div { white-space: pre-wrap; }
+.c6-page .c6-warning + .c6-scroll, .c6-page .c6-note + .c6-scroll { margin-top: 6px; }
+@media (max-width: 900px) {
+  .c6-step-name { flex-basis: 100%; }
+  .c6-keys { display: none; }
+  .c6-state { margin-left: 0; }
+  .c6-scroll tbody td:first-child { position: sticky; left: 0; z-index: 1; }
+  .c6-scroll thead th:first-child { left: 0; z-index: 3; }
 }

@@ -10,7 +10,9 @@ from backend.domain.force_observations import observed_force_verdict
 from backend.domain.force_semantics import force_directions
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.chapters import W, _heading, _plain, _value
-from backend.infrastructure.office.report_authoring.electrical_manual_word import DWV_OBSERVATION
+from backend.domain.results_worksheet import (
+    PLACEHOLDER as _PLACEHOLDER, ABSENT_DEFECT as _ABSENT_DEFECT, ADVERSE_RESULT as _ADVERSE_RESULT,
+)
 from backend.infrastructure.office.report_authoring.results_document import _headers
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 
@@ -59,27 +61,6 @@ _WORD_STATUSES = {
 _UNRESOLVED_RESULT = re.compile(
     r'\b(?:pass(?:ed)?|fail(?:ed)?|pending|on[ -]?going|in progress|incomplete|'
     r'not (?:yet )?(?:completed?|tested|started|determined)|to be tested)\b')
-_PLACEHOLDER = re.compile(
-    r'\b(?:t[\s._‐–—-]*b[\s._‐–—-]*[cd]|to[\s_‐–—-]+be[\s_‐–—-]+'
-    r'(?:confirmed|determined|defined|decided|verified|tested|assigned)|'
-    r'awaiting (?:confirmation|results?)|not (?:yet )?(?:confirmed|available|performed|conducted|measured|recorded)|'
-    r'no (?:results?|data|observations? recorded)|unconfirmed|unknown)\b'
-    r'|待确认|待定|待测|未完成|未测试|未确认|[≤≥=<>]\s*_|_{2,}')
-_DEFECT = (r'(?:failures?|damage[ds]?|detriment|cracks?|cracked|(?:insulation )?breakdowns?|'
-           r'flash[- ]?overs?|arc[- ]?overs?|arcing|defects?|deformation|corrosion|'
-           r'scratches|scratched|fractures?|abnormalities|broken)')
-# A comma can introduce a separate adverse observation. Only consume it as a
-# list separator in the established DWV wording, followed by a clause boundary.
-_ABSENT_DEFECT = re.compile(
-    rf'\b(?:{DWV_OBSERVATION})(?=\s*[,;.]|$)'
-    r'|\b(?:no|without)\s+(?:any )?(?:(?:signs?|evidence) of )?(?:(?:visible|obvious|mechanical|physical)\s+)*'
-    + _DEFECT + r'(?:\s*(?:/|\band\b|\bor\b)\s*' + _DEFECT + r')*\b'
-    r'|\b' + _DEFECT + r' (?:was |were |is |are |did )?not (?:observed|detected|found|present|seen|occur)\b'
-    r'|(?:未见|未发现|未发生|没有|未|无)(?:击穿|闪络|损伤|裂纹|异常)', re.I)
-_ADVERSE_RESULT = re.compile(
-    r'\b(?:' + _DEFECT + r'|n\.?g|(?:did|does|do) not (?:meet|satisfy|comply)|not (?:ok|met|acceptable|compliant)|'
-    r'out of (?:spec(?:ification)?|tolerance|range)|below minimum|above maximum|exceeds? (?:the )?limit)\b'
-    r'|不合格|不符合|未通过|超标|击穿|闪络|损伤|裂纹|异常')
 
 
 def _simple_cell_lines(cell):

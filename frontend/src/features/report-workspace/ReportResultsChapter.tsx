@@ -1,0 +1,44 @@
+import {useState, type ReactNode} from 'react';
+import type {ReportAuthoringState} from '../../api/reportAuthoring';
+import {EmbeddedResultsWorksheet} from './ResultsWorksheet';
+import {ReportGroupSteps} from './ReportGroupSteps';
+import type {LocateEvidence, StepLink} from './StepReportEvidence';
+import type {EvidenceActions} from './WordVerdictDifference';
+
+// Some legacy tools read coverage or a retained workbook as soon as they mount.
+// Defer that work until requested, but keep the tool's inputs when folded.
+export function ResultTool({label, tool, children}: {label: string; tool?: string; children: ReactNode}) {
+  const [visited, setVisited] = useState(false);
+  return <details data-tool={tool} className="report-measurements"
+    onToggle={event => { if (event.currentTarget.open) setVisited(true); }}>
+    <summary>{label}</summary>
+    {visited && children}
+  </details>;
+}
+
+type Props = {
+  projectId: string;
+  state: ReportAuthoringState | null;
+  step?: StepLink | null;
+  disabled: boolean;
+  onPendingChange: (pending: boolean) => void;
+  evidence?: EvidenceActions & {onLocate: LocateEvidence};
+};
+
+export function ReportResultsChapter({projectId, state, step, disabled, onPendingChange, evidence}: Props) {
+  // A deep link is consumed by the chapter navigator once. Hold that initial
+  // destination for this visit while the worksheet owns subsequent focus.
+  const [target] = useState(step ?? null);
+  const [current, setCurrent] = useState(target);
+  if (!target && !state?.context.matrix_id) return <p>Confirm a Matrix to enter test results.</p>;
+  return <>
+    <div className="report-results-worksheet">
+      <EmbeddedResultsWorksheet projectId={projectId} target={target}
+        reportRevision={state?.revision} disabled={disabled}
+        onPendingChange={onPendingChange} onStepChange={setCurrent} />
+    </div>
+    {state && <ResultTool label="Step evidence and Word differences">
+      <ReportGroupSteps projectId={projectId} state={state} step={current} {...evidence} />
+    </ResultTool>}
+  </>;
+}

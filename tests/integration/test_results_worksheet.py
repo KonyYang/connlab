@@ -59,7 +59,7 @@ def test_worksheet_without_word_and_exact_projection_identity(lab):
     first = plan['groups'][0]
     assert first['id'] == 'cmg-cmv-1-1'
     assert first['rows'][0] == dict(row_id='cmr-cmv-1-1', token='1', test='Visual',
-                                    requirement='R1', description='Visual')
+                                    requirement='R1', description='Visual', qualitative=True)
     assert [r['token'] for r in first['rows']] == ['1', '10(a)', '10(b)']
     for group, original in zip(plan['groups'], projection['groups'], strict=True):
         for row, raw in zip(group['rows'], original['steps'], strict=True):
@@ -127,7 +127,8 @@ def test_preparing_draft_cannot_obscure_or_impersonate_a_published_report(lab):
         ReportAuthoringRepository(session).save(replace(state, live=marker), state.revision)
         session.commit()
     draft = ok(client.get(WORD))
-    assert draft['status'] == 'preparing' and not draft['groups']
+    assert draft['status'] == 'unbound' and draft['basis'] not in ('none', '')
+    assert draft['groups'][0]['rows'][0][4] == 'Published after test'
     marker['replacement'] = dict(binding=state.live, output_id=state.outputs[-1]['output_id'],
                                  sha256=state.outputs[-1]['artifact']['sha256'])
     with lab['factory']() as session:

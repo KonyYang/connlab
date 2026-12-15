@@ -1639,6 +1639,13 @@ def get_worksheet_reader():
     return read_result_tables
 
 
+def get_worksheet_drafts(session: Session = Depends(get_session), matrices=Depends(get_worksheet_matrices),
+                         authoring=Depends(get_report_authoring_service), reader=Depends(get_worksheet_reader)):
+    from backend.application.report_authoring.worksheet_drafts import WorksheetDrafts
+    from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
+    return WorksheetDrafts(WorksheetRepository(session), matrices, authoring, reader)
+
+
 def get_report_section_update_service(session: Session = Depends(get_session), settings: Settings = Depends(get_settings)):
     from backend.application.report_section_update_service import ReportSectionUpdateService
     from backend.infrastructure.files.downloaded_internal_report_source import inspect_internal_report

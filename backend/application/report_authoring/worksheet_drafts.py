@@ -1,0 +1,140 @@
+"""Recoverable Chapter 6 edits share the report's protection and Matrix identity.
+
+Only an explicit confirmation records an observation. It is not a file-backed
+report result, an appendix instruction, a Word update or a completion event.
+"""
+from hashlib import sha256
+import json
+import re
+
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.domain.results_worksheet import validate_observation
+from .delivery_scope import STEP_KEYS, step_key
+from .results_worksheet import worksheet_plan, worksheet_word
+
+
+class WorksheetLocked(ValueError):
+    pass
+
+
+_EDIT_FIELDS = (*STEP_KEYS, 'result', 'comment', 'observation', 'basis', 'base_result', 'base_comment')
+
+
+def _normalized(text):
+    return ' '.join(text.lower().split())
+
+
+def _label(group):
+    return re.sub(r'^(?:group\s+)?#?', '', _normalized(group['label']))
+
+
+def _target(plan, request):
+    groups = [g for g in plan['groups'] if g['id'] == request['group_id']]
+    if len(groups) == 1:
+        rows = [row for row in groups[0]['rows'] if row['token'] == request['step_token']]
+        if len(rows) == 1 and rows[0]['row_id'] == request['row_id']:
+            return groups[0], rows[0]
+    raise Conflict('This step is missing or ambiguous. Reopen the exact step from Workbench.')
+
+
+def _check_original(plan, group, row, word, request):
+    if not word['basis'] or word['basis'] != request['basis']:
+        raise Conflict('Word changed or could not be checked. Compare the original before confirming.')
+    original = ['', '']
+    if word['basis'] != 'none':
+        # Match the same six-column row as the read-only comparison. A token
+        # duplicated under another test must not disappear during filtering.
+        label = _label(group)
+        sources = [g for g in word['groups'] if _label(g) == label]
+        if len(sources) != 1 or sum(_label(g) == label for g in plan['groups']) != 1:
+            raise Conflict('The original Word group is missing or ambiguous. Review it in Report.')
+        matches = [cells for cells in sources[0]['rows'] if cells[0].strip() == row['token']]
+        if (len(matches) != 1 or len(matches[0]) != 6
+                or _normalized(matches[0][1]) != _normalized(row['test'])
+                or matches[0][2].strip() != row['requirement'].strip()):
+            raise Conflict('The original Word step or requirement differs. Review it in Report.')
+        original = matches[0][4:6]
+    if [request['base_result'], request['base_comment']] != list(original):
+        raise Conflict('The original Word values differ. Review Result and Comment before confirming.')
+
+
+class WorksheetDrafts:
+    def __init__(self, store, matrices, authoring, reader):
+        self.store, self.matrices, self.authoring, self.reader = store, matrices, authoring, reader
+
+    def _plan(self, project_id, matrix_id):
+        try:
+            plan = worksheet_plan(self.matrices, project_id)
+        except LookupError as exc:
+            raise Conflict('No active Matrix. Reopen the step from Workbench.') from exc
+        if not matrix_id or plan['matrix_id'] != matrix_id or plan['project_id'] != project_id:
+            raise Conflict('The confirmed Matrix changed. Reopen the step from Workbench.')
+        return plan
+
+    def _protection(self, project_id):
+        if not self.store.active_project(project_id):
+            return 'Restore this project before editing test results.'
+        if reason := self.authoring.live.protection(project_id):
+            return reason
+        if self.authoring.delivery.receipts.active(project_id) or self.store.delivery_unfinished(project_id):
+            return 'Finish or recover the interrupted delivery before editing results.'
+        return ''
+
+    def recover(self, project_id, matrix_id):
+        plan = self._plan(project_id, matrix_id)
+        reason = self._protection(project_id)
+        linked = self.store.associated_steps(project_id, matrix_id)
+        rows = self.store.rows(project_id, matrix_id)
+        for draft in rows:
+            _, row = _target(plan, draft)
+            if step_key(draft) in linked or not row['qualitative']:
+                draft['decision'] = None
+        return dict(project_id=project_id, matrix_id=matrix_id, editable=not reason, reason=reason, rows=rows,
+                    blocked=[dict(zip(STEP_KEYS, key)) for key in sorted(linked)])
+
+    def save(self, project_id, request, *, confirm=False):
+        matrix_id = request['matrix_id']
+        plan = self._plan(project_id, matrix_id)
+        if reason := self._protection(project_id):
+            raise WorksheetLocked(reason)
+        group, row = _target(plan, request)
+        key = step_key(request)
+        digest = sha256(json.dumps(request, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        previous_id, previous_digest, previous = self.store.current(project_id, matrix_id, key)
+        version = previous['version'] if previous else 0
+        retry = previous_id == request['request_id']
+        if retry and previous_digest != digest:
+            raise Conflict('This request ID was already used. Reload the saved version.')
+        if not retry and request['expected_version'] != version:
+            raise Conflict('Another edit was saved first. Compare the saved version before retrying.')
+
+        if confirm:
+            if not row['qualitative']:
+                raise ValueError('Use the specialist result workflow for this test or combined requirement.')
+            validate_observation(request, row['requirement'])
+            word = worksheet_word(self.authoring, self.reader, project_id, matrix_id, confirming=True)
+            _check_original(plan, group, row, word, request)
+            if key in self.store.associated_steps(project_id, matrix_id):
+                raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
+        if retry:
+            return previous
+        if previous and all(previous[field] == request[field] for field in _EDIT_FIELDS):
+            # A blur/undo or second confirmation of unchanged input should not
+            # create a version or retire an existing signed observation.
+            if not confirm:
+                if previous['decision'] and (not row['qualitative']
+                                             or key in self.store.associated_steps(project_id, matrix_id)):
+                    previous['decision'] = None
+                return previous
+            signed = previous['decision']
+            if signed and signed['outcome'] == request['outcome'] and signed['confirmed_by'] == request['confirmed_by'].strip():
+                return previous
+
+        # Any new draft supersedes the current decision, never its audit trail.
+        now = self.authoring._now()
+        decision = (dict(outcome=request['outcome'], confirmed_by=request['confirmed_by'].strip(),
+                         confirmed_at=now) if confirm else None)
+        saved = {field: request[field] for field in _EDIT_FIELDS}
+        saved.update(version=version + 1, decision=decision)
+        self.store.append(project_id, matrix_id, saved, request['request_id'], digest, now)
+        return saved

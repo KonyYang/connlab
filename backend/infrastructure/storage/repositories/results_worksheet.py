@@ -1,0 +1,91 @@
+"""Project and Matrix scoped append-only Chapter 6 revisions."""
+import json
+import logging
+
+from sqlalchemy import func, select, tuple_
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
+from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.infrastructure.storage.models import ProjectModel
+from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixVersionModel
+from backend.infrastructure.storage.models_report_authoring import (
+    ReportAuthoringRevisionModel, ResultsWorksheetRevisionModel as Revision,
+)
+
+
+class WorksheetRepository:
+    def __init__(self, session):
+        self.session = session
+
+    def _latest_report(self, project_id):
+        report = ReportAuthoringRevisionModel
+        return (select(report.payload_json).where(report.project_id == project_id)
+                .order_by(report.revision.desc()).limit(1).scalar_subquery())
+
+    def active_project(self, project_id):
+        state = select(ProjectModel.registry_state).where(ProjectModel.project_id == project_id)
+        return self.session.scalar(state) == 'active'
+
+    def delivery_unfinished(self, project_id):
+        delivery = func.json_extract(self._latest_report(project_id), '$.delivery')
+        return self.session.scalar(select(func.coalesce(func.json_extract(delivery, '$.status'),
+                                                         'pending')).where(delivery.is_not(None))) not in (None, 'completed')
+
+    def associated_steps(self, project_id, matrix_id):
+        """Return only identities, without materializing measurements, sources or outputs."""
+        report = self._latest_report(project_id)
+        targets = set()
+        for path, prefix in (('$.results', '$.target.'), ('$.mappings', '$.')):
+            entries = func.json_each(report, path).table_valued('value')
+            value = entries.c.value
+            query = select(*(func.json_extract(value, prefix + field)
+                             for field in ('group_id', 'row_id', 'step_token'))).where(
+                func.json_extract(value, '$.matrix_id') == matrix_id)
+            if path == '$.mappings':
+                query = query.where(func.json_extract(value, '$.kind').in_(
+                    ('temperature', 'cr', 'mechanical', 'acceptance')))
+            targets.update(tuple(row) for row in self.session.execute(query) if all(row))
+        return targets
+
+    def rows(self, project_id, matrix_id):
+        scope = (Revision.project_id == project_id, Revision.matrix_id == matrix_id)
+        keys = (Revision.group_id, Revision.row_id, Revision.step_token)
+        latest = select(*keys, func.max(Revision.version)).where(*scope).group_by(*keys)
+        values = self.session.scalars(select(Revision.payload_json).where(
+            *scope, tuple_(*keys, Revision.version).in_(latest)).order_by(*keys))
+        return [json.loads(value) for value in values]
+
+    def current(self, project_id, matrix_id, key):
+        record = self.session.scalar(select(Revision).where(
+            Revision.project_id == project_id, Revision.matrix_id == matrix_id,
+            Revision.group_id == key[0], Revision.row_id == key[1], Revision.step_token == key[2],
+        ).order_by(Revision.version.desc()).limit(1))
+        if record is None:
+            return None, None, None
+        return record.request_id, record.request_sha256, json.loads(record.payload_json)
+
+    def append(self, project_id, matrix_id, row, request_id, digest, saved_at):
+        version = ConfirmedMatrixVersionModel
+        try:
+            self.session.add(Revision(
+                project_id=project_id, matrix_id=matrix_id, group_id=row['group_id'], row_id=row['row_id'],
+                step_token=row['step_token'], version=row['version'], request_id=request_id,
+                request_sha256=digest, saved_at=saved_at, payload_json=json.dumps(row, ensure_ascii=False)))
+            self.session.flush()
+            # The INSERT acquired SQLite's write reservation. Recheck the active
+            # authority under it before acknowledging a durable version.
+            active = self.session.scalar(select(version.confirmed_matrix_id).where(
+                version.project_id == project_id, version.is_active_authority.is_(True)))
+            if active != matrix_id:
+                raise ReportAuthoringConflict('The Matrix changed. Reopen this step from Workbench.')
+            self.session.commit()
+        except IntegrityError as exc:
+            self.session.rollback()
+            raise ReportAuthoringConflict('This request or version was already saved. Reload this step.') from exc
+        except SQLAlchemyError as exc:
+            self.session.rollback()
+            logging.getLogger(__name__).exception('Saving worksheet failed for project %s', project_id)
+            raise OSError('Worksheet storage failed.') from exc
+        except Exception:
+            self.session.rollback()
+            raise

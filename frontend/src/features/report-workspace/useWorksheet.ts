@@ -1,0 +1,79 @@
+import {useEffect, useState, useSyncExternalStore} from 'react';
+import {ApiRequestError} from '../../api/client';
+import {getWorksheet, getWorksheetDrafts, getWorksheetWord, type WorksheetPlan, type WorksheetWord} from '../../api/resultsWorksheet';
+import {runtimeLocalStorage as storage, storageNamespace} from '../../runtimeEnvironment';
+import type {StepLink} from './stepLink';
+import {locateTarget} from './worksheetComparison';
+import {WorksheetEdits, type Entry} from './worksheetEdits';
+
+type Read = {plan?: WorksheetPlan; word?: WorksheetWord; edits?: WorksheetEdits; error?: string};
+const empty=new Map<string,Entry>();
+const idle=()=>()=>{};
+const positionKey=(plan:WorksheetPlan)=>'worksheet-step:'+JSON.stringify([plan.project_id,plan.matrix_id]);
+export function rememberStep(plan:WorksheetPlan,origin:StepLink|null,step:StepLink) {
+  try {
+    storage.setItem(positionKey(plan),JSON.stringify(step));
+    const scope=storageNamespace(positionKey(plan));
+    window.history.replaceState({...window.history.state,
+      connlabWorksheetPosition:{scope,origin,step}},'');
+  } catch { /* The server draft does not depend on browser storage. */ }
+}
+export function initialStep(plan:WorksheetPlan,target:StepLink|null):StepLink|undefined {
+  try {
+    const saved=window.history.state?.connlabWorksheetPosition;
+    if (target && saved?.scope===storageNamespace(positionKey(plan)) &&
+        JSON.stringify(saved.origin)===JSON.stringify(target) && locateTarget(plan,saved.step)) return saved.step;
+    if (!target) {
+      const last=JSON.parse(storage.getItem(positionKey(plan)) || 'null');
+      if (locateTarget(plan,last)) return last;
+    }
+  } catch { /* Continue with the explicit link or first current plan row. */ }
+  if (target) return target;
+  const group=plan.groups.find(item=>item.rows.length);
+  const row=group?.rows[0];
+  if (row && group) return {projectId:plan.project_id,matrix:plan.matrix_id,group:group.id,row:row.row_id,token:row.token};
+}
+
+export function useWorksheet(projectId:string, target:StepLink|null) {
+  const [read,setRead]=useState<Read>({});
+  useEffect(()=>{
+    const controller=new AbortController();
+    const {signal}=controller;
+    let edits:WorksheetEdits|undefined;
+    async function load() {
+      let plan: WorksheetPlan|undefined;
+      try {
+        plan=await getWorksheet(projectId,signal);
+        if (signal.aborted) return;
+        if (plan.project_id!==projectId || !locateTarget(plan,initialStep(plan,target) ?? null) ||
+            (target && !locateTarget(plan,target))) {
+          setRead({error:'This step is no longer unique in the current Matrix. Return to Workbench and select a current step.'});
+          return;
+        }
+        setRead({plan});
+        const [word,drafts]=await Promise.all([
+          getWorksheetWord(projectId,plan.matrix_id,signal),getWorksheetDrafts(projectId,plan.matrix_id,signal),
+        ]);
+        if (signal.aborted) return;
+        if ([word,drafts].some(data=>data.project_id!==projectId || data.matrix_id!==plan?.matrix_id)) {
+          setRead({error:'The Matrix changed during the check. Reopen this step from Workbench.'});
+          return;
+        }
+        edits=new WorksheetEdits(drafts);
+        setRead({plan,word,edits});
+      } catch (cause) {
+        if (signal.aborted) return;
+        if (cause instanceof ApiRequestError && cause.status===409) {
+          setRead({error:'The Matrix or report changed. Reopen this step from Workbench.'});
+        } else {
+          setRead({plan,error:(plan?'Word or drafts could not be verified. Only the Matrix plan is shown. ':
+            'Could not load this Matrix step. ')+(cause as Error).message});
+        }
+      }
+    }
+    void load();
+    return ()=>{controller.abort();edits?.stop();};
+  },[projectId,target]);
+  const entries=useSyncExternalStore(read.edits?.subscribe ?? idle,()=>read.edits?.snapshot ?? empty);
+  return {...read,entries};
+}

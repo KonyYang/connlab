@@ -1,5 +1,5 @@
 import {runtimeLocalStorage} from '../../runtimeEnvironment';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { StepEvidenceDetail, type LocateEvidence, type StepLink } from './StepReportEvidence';
@@ -19,25 +19,27 @@ function statusText(row: Row) {
   return row.applied_result_ids.length + ' of ' + row.result_ids.length + ' used in Word';
 }
 
-export function ReportGroupSteps({ projectId, state, step:entryStep, ...actions }: EvidenceActions & {
+export function ReportGroupSteps({ projectId, state, step, ...actions }: EvidenceActions & {
   projectId: string; state: ReportAuthoringState; step?: StepLink | null; onLocate?: LocateEvidence;
 }) {
-  // The parent keys this view by destination. Only the opening visit follows the link.
-  const [step] = useState(entryStep);
   const [attempt, setAttempt] = useState(0);
   const key = JSON.stringify([projectId, state.context.matrix_id, state.revision, attempt]);
   const [reading, setReading] = useState<{key: string; data?: ReportCoverage; error?: string}>();
   const storageKey=JSON.stringify(['report-step',projectId,state.context.matrix_id,state.base_source_id]);
-  const [selected,setSelected]=useState<string|undefined>(() => {
-    if (step) return;
-    try { return runtimeLocalStorage.getItem(storageKey) || undefined; } catch { return; }
-  });
-  const destination=JSON.stringify(step && [step.group,step.row,step.token]);
+  const destination=step ? JSON.stringify([step.group,step.row,step.token]) : undefined;
+  // A manual evidence selection lasts until worksheet focus changes. Do not
+  // remount or reread coverage when moving between rows.
+  const [selected,setSelected]=useState<string>();
+  useLayoutEffect(()=>{
+    if (destination) { setSelected(undefined); return; }
+    try { setSelected(runtimeLocalStorage.getItem(storageKey) || undefined); }
+    catch { setSelected(undefined); }
+  },[destination,storageKey]);
   useEffect(()=>{
     if (!step || step.projectId!==projectId || step.matrix!==state.context.matrix_id) return;
-    const row=reading?.data?.rows.find(item=>rowKey(item)===destination);
-    if (row && !selected) {
-      try {runtimeLocalStorage.setItem(storageKey,rowKey(row));} catch { /* Navigation remains available. */ }
+    if (reading?.data?.matrix_id!==step.matrix || selected || !destination) return;
+    if (reading.data.rows.filter(item=>rowKey(item)===destination).length===1) {
+      try {runtimeLocalStorage.setItem(storageKey,destination);} catch { /* Navigation remains available. */ }
     }
   },[destination,projectId,reading,selected,state.context.matrix_id,step,storageKey]);
   function choose(value:string) {

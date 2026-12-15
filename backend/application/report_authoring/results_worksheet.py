@@ -5,7 +5,8 @@ from backend.application.confirmed_matrix_test_record_preview_service import pro
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.matrix_step_output_fields import report_results
 from backend.domain.report_authoring import ReportAuthoringConflict
-from .first_report import preparing
+from backend.domain.results_worksheet import ordinary_qualitative
+from .first_report import check_folder, preparing
 from .live import bound, latest
 
 
@@ -20,10 +21,38 @@ def worksheet_plan(matrices, project_id):
         for step, fields in zip(group.steps, report_results(group), strict=True):
             # Canonical identity uses the sequence, even if a source displays a leading zero.
             rows.append(dict(row_id=step.confirmed_row_id, token=str(step.sequence) + (step.suffix_note or ''),
-                             test=fields[1], requirement=fields[2], description=fields[3]))
+                             test=fields[1], requirement=fields[2], description=fields[3],
+                             qualitative=ordinary_qualitative(step)))
         groups.append(dict(id=group.steps[0].confirmed_group_id, label=group.group_label, rows=rows))
-    return dict(project_id=project_id, matrix_id=preview.confirmed_matrix_id,
+    return dict(project_id=preview.project_id, matrix_id=preview.confirmed_matrix_id,
                 revision=snapshot.version.confirmed_revision, groups=groups)
+
+
+def _unbound_source(authoring, state, *, preparing_first=False):
+    live = authoring.live
+    if not preparing_first and not state.outputs and not authoring.sections.workspaces.get_by_project(state.project_id):
+        return 'none', None, None, ''
+    location = live._location(state)
+    if preparing_first:
+        check_folder(state, location)
+    candidates, uncertain = live._discover(location)
+    if not candidates and not uncertain:
+        if preparing_first:
+            # A standard/similar template has no original Word. An explicitly
+            # imported project original awaiting publication still needs review.
+            imported = state.live.get('selected_legacy') or any(
+                item.get('live_reason') == 'Imported report' and item.get('base_source_id') == state.base_source_id
+                for item in state.outputs)
+            if not imported:
+                return 'preparing', None, None, 'Report in preparation. No published Word results are shown.'
+        elif not state.outputs:
+            return 'none', None, None, ''
+    if len(candidates) == 1 and not uncertain:
+        path, data = candidates[0]
+        # The unpublished template digest says nothing about a newly arrived project Word.
+        if preparing_first or not state.outputs or latest(state).sha256 == sha256(data).hexdigest():
+            return 'unbound', path, data, 'Unlinked Word preview. Verify the file in Report before using it.'
+    return 'unbound', None, None, 'Select the current Word in Report. Only the Matrix plan is shown.'
 
 
 def _source(authoring, state):
@@ -31,7 +60,7 @@ def _source(authoring, state):
     if preparing(state):
         pending = state.live.get('replacement')
         if not pending:
-            return 'preparing', None, None, 'Report in preparation. No published Word results are shown.'
+            return _unbound_source(authoring, state, preparing_first=True)
         # A replacement draft holds a different output. Only its original binding is authoritative.
         target = next((item for item in state.outputs if item['output_id'] == pending['output_id']), None)
         if target is None or target['artifact']['sha256'] != pending['sha256']:
@@ -40,16 +69,7 @@ def _source(authoring, state):
     elif bound(state):
         binding, expected = state.live, latest(state).sha256
     else:
-        if not state.outputs and not authoring.sections.workspaces.get_by_project(state.project_id):
-            return 'none', None, None, ''
-        candidates, uncertain = live._discover(live._location(state))
-        if not candidates and not uncertain and not state.outputs:
-            return 'none', None, None, ''
-        if len(candidates) == 1 and not uncertain:
-            path, data = candidates[0]
-            if not state.outputs or latest(state).sha256 == sha256(data).hexdigest():
-                return 'unbound', path, data, 'Unlinked Word preview. Verify the file in Report before using it.'
-        return 'unbound', None, None, 'Select the current Word in Report. Only the Matrix plan is shown.'
+        return _unbound_source(authoring, state)
 
     location = live._location(state)
     path = location.bound(binding)
@@ -61,13 +81,15 @@ def _source(authoring, state):
     return 'changed', path, data, 'Word changed outside ConnLab. Displaying the saved file without syncing.'
 
 
-def worksheet_word(authoring, reader, project_id, matrix_id):
+def worksheet_word(authoring, reader, project_id, matrix_id, *, confirming=False):
     if not matrix_id or authoring.project_context(project_id)['matrix_id'] != matrix_id:
         raise ReportAuthoringConflict('The confirmed Matrix changed. Reopen the step from Workbench.')
-    result = dict(project_id=project_id, matrix_id=matrix_id, groups=[], file_name='')
+    result = dict(project_id=project_id, matrix_id=matrix_id, groups=[], file_name='', basis='')
     state = authoring.repository.get(project_id)
     try:
         status, path, data, notice = _source(authoring, state)
+        if status in {'none', 'preparing'}:
+            result['basis'] = 'none'
         if path is not None:
             try:
                 groups = reader(data)
@@ -75,13 +97,17 @@ def worksheet_word(authoring, reader, project_id, matrix_id):
                 # Never expose a partial set of results as uniquely matched.
                 groups = []
             if groups:
-                result.update(file_name=path.name, groups=groups)
+                # Word can save externally during a slow parse. Recheck only a
+                # signed observation, never an ordinary worksheet autosave.
+                if confirming and authoring.live.files.read(path) != data:
+                    raise ReportAuthoringConflict('Word changed during confirmation. Review the current report.')
+                result.update(file_name=path.name, groups=groups, basis=sha256(data).hexdigest())
             else:
                 status = 'unavailable'
                 notice = ('Word result rows, symbols or cell contents cannot be read reliably. '
                           'Only the Matrix plan is shown. Review the original Word in Report.')
     except (ValueError, OSError, CurrentReportFileConflictError):
-        return dict(result, status='unavailable',
+        return dict(result, basis='', status='unavailable',
                     notice='Cannot verify the current Word or its results tables. Check the original in Report.')
     # A large, protected document may have taken longer to read than a simultaneous revision.
     if path is not None and (authoring.project_context(project_id)['matrix_id'] != matrix_id
