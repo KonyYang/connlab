@@ -15,7 +15,7 @@ type Props = {
   refresh:()=>Promise<void>; libraryBusy:boolean;
 };
 type Draft = ReturnType<typeof composePurpose>;
-const pageSize = 4;
+const pageSize = 8;
 
 function Highlight({text,query}:{text:string;query:string}):ReactNode {
   return purposeHighlights(text,query).map((part,i)=>part.match ? <mark key={i}>{part.text}</mark> : part.text);

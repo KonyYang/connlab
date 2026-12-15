@@ -6,9 +6,6 @@
   display: grid;
   gap: var(--cl-inset);
 }
-.purpose-template-editor label { display: grid; gap: var(--cl-gap); font-weight: var(--cl-emphasis); }
-.purpose-template-editor label input { width: 100%; }
-.purpose-template-editor strong { display: block; margin-block-end: var(--cl-gap); }
 .report-workspace-dialog:has(.purpose-template-editor) { width: min(100%, 680px); }
 .purpose-template-editor .purpose-template-text textarea.wording-text {
   position: relative;

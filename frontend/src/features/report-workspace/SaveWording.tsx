@@ -18,7 +18,7 @@ type Props = {
   draft?:TemplateDraft; onDraft?:(draft:TemplateDraft)=>void;
   chapter:number; projectId:string; text:string; context:WordingContext;
   close:()=>void; saved:(message:string,template:WordingTemplate)=>void; useExisting:(id:string)=>void;
-  target?:WordingTemplate; returnFocusTarget?:HTMLElement|null;
+  target?:WordingTemplate; applied?:WordingTemplate; returnFocusTarget?:HTMLElement|null;
 };
 
 function errorMessage(cause:unknown) {
@@ -98,15 +98,16 @@ function editorContent(text:string, purpose:boolean) {
 const purposeVariables = ['product','test_item','specification','section','test_standard','test_name',
   'preconditioning','ambient','airflow_limit','cutoff_date','retest_scope','change'];
 
-export function SaveWording({chapter,projectId,text,context,close,saved,useExisting,draft,onDraft,target,returnFocusTarget}:Props) {
+export function SaveWording({chapter,projectId,text,context,close,saved,useExisting,draft,onDraft,target,applied,returnFocusTarget}:Props) {
   const purpose = chapter === 1;
   const source = draft?.target ?? target;
   const purposeScenario = source?.scenario ?? (Object.keys(context.values).length ? 'auto' : 'custom');
   const [request,setRequest] = useState(draft?.request ?? {
     text:source?.text ?? text, scenario:purpose ? purposeScenario : context.scenario,
   });
+  const original = !source && applied && (request.text === text || request.text === applied.text) ? applied : undefined;
   const [result,setResult] = useState<Preview>();
-  const [name,setName] = useState(draft?.name ?? source?.name);
+  const [name,setName] = useState(purpose ? undefined : draft?.name ?? source?.name);
   const [error,setError] = useState('');
   const [checking,setChecking] = useState(true);
   const [busy,setBusy] = useState(false);
@@ -131,14 +132,15 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
     }
     let live = true;
     const timer = window.setTimeout(()=>{
-      const values = purpose && source ? {} : context.values;
-      previewWording(projectId,{chapter,...request,values}).then(data=>{
+      const proposal = original ? {text:original.text,scenario:original.scenario,values:{}}
+        : {...request,values:purpose && source ? {} : context.values};
+      previewWording(projectId,{chapter,...proposal}).then(data=>{
         if (live) setResult(data);
       }).catch(reason=>{if (live) setError(errorMessage(reason));})
         .finally(()=>{if (live) setChecking(false);});
     },previous.length ? 200 : 0);
     return ()=>{live = false; window.clearTimeout(timer);};
-  },[projectId,chapter,request,context.values,previous.length,purpose,source]);
+  },[projectId,chapter,request,context.values,previous.length,purpose,source,original]);
 
   function check(value:string, scenario:string, remember=true) {
     setError(''); setVersion(false); setChecking(true); setSelection(undefined);
@@ -155,7 +157,7 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
   const similar = !checking && result?.similar;
   const identical = !!similar && similar.text.trim().replace(/\s+/g,' ') === content.trim().replace(/\s+/g,' ');
   const variant = similar && !identical;
-  const title = name ?? result?.name ?? '';
+  const title = purpose ? source?.name.trim() || result?.name || '' : name ?? result?.name ?? '';
   const locked = busy || checking || !!error || !result || !title.trim() || !content.trim() || !!result.warnings.length;
   function insert(value:string, range = selection) {
     const {start,end} = range ?? {start:content.length,end:content.length};
@@ -169,8 +171,11 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
       const template = await saveWording(projectId,{chapter,name:title.trim(),scenario:result.scenario,text:content,
         ...(versionOf ? {version_of:versionOf} : {})});
       const count = content.split('\n').filter(value=>value.trim()).length;
-      if (active.current) saved(source ? 'Template updated.' : identical ? 'Linked this report to the existing template.'
-        : 'Template saved with '+count+(count===1 ? ' paragraph.' : ' paragraphs.'),template);
+      if (!active.current) return;
+      if (source) saved('Template updated.',template);
+      else if (purpose && template.reused) saved('Already saved as '+template.name+'.',template);
+      else if (!purpose && identical) saved('Linked this report to the existing template.',template);
+      else saved('Template saved with '+count+(count===1 ? ' paragraph.' : ' paragraphs.'),template);
     } catch (reason) {
       if (active.current) { setBusy(false); setError(errorMessage(reason)); }
     }
@@ -179,10 +184,6 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
     check(removeRange(content,range),result!.scenario);
   }
   const options = Object.entries(variableLabels).map(([key,label])=><option key={key} value={key}>{label}</option>);
-  const nameField = <label>
-    Name
-    <input aria-label="Name" type="text" maxLength={200} value={title} onChange={event=>setName(event.target.value)}/>
-  </label>;
   const conditions = result && <label>Requires
     <select className="cl-select" value={result.scenario} onChange={event=>check(content,event.target.value)}>
       {scenariosFor(chapter).map(key=><option key={key} value={key}>{scenarioLabels[key]}</option>)}
@@ -203,22 +204,18 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
     <span>{fields[part.key!] || 'Unavailable in this project'}</span>
   </div>);
   if (purpose) return <ReportDialog title={source ? 'Edit template' : 'Save as template'} busy={busy}
-    onClose={close} returnFocusTarget={returnFocusTarget ?? null} focusHeading>
+    onClose={close} returnFocusTarget={returnFocusTarget ?? null}>
     <fieldset className="purpose-template-editor" disabled={busy}>
-      {nameField}
-      <div>
-        <strong>Wording</strong>
-        <WordingText text={editable.text} templateMarks={editable.marks} aria-label="Wording"
-          onSelect={event=>{
-            const input = event.currentTarget;
-            setSelection(editable.range(input.selectionStart,input.selectionEnd));
-          }}
-          onEdit={({start,end,inserted})=>{
-            const range = editable.range(start,end);
-            const next = content.slice(0,range.start)+inserted+content.slice(range.end);
-            check(next,result?.scenario ?? request.scenario);
-          }}/>
-      </div>
+      <WordingText text={editable.text} templateMarks={editable.marks} aria-label="Wording"
+        onSelect={event=>{
+          const input = event.currentTarget;
+          setSelection(editable.range(input.selectionStart,input.selectionEnd));
+        }}
+        onEdit={({start,end,inserted})=>{
+          const range = editable.range(start,end);
+          const next = content.slice(0,range.start)+inserted+content.slice(range.end);
+          check(next,result?.scenario ?? request.scenario);
+        }}/>
       <ActionBar label="Edit wording" className="purpose-variable-tools">
         <select className="cl-select" aria-label="Set replacement field" value="" disabled={!selected || !result}
           onChange={event=>insert('{{'+event.target.value+'}}')}>
@@ -246,7 +243,12 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
       <IconButton icon="close" label="Close template preview" variant="quiet" onClick={close}/>
     </div>
     {result && <>
-      <div className="wording-fields">{nameField}{conditions}</div>
+      <div className="wording-fields">
+        <label>Name
+          <input aria-label="Name" type="text" maxLength={200} value={title} onChange={event=>setName(event.target.value)}/>
+        </label>
+        {conditions}
+      </div>
       <div className="wording-row">
         <b>Reusable wording</b>
         <ActionBar label="Edit reusable wording">

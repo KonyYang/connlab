@@ -6,7 +6,9 @@ import re
 import sqlite3
 from uuid import uuid4
 
-from backend.application.report_authoring.wording import seed_templates, validate_template
+from backend.application.report_authoring.wording import (
+    purpose_template_key, purpose_template_name, seed_templates, validate_template,
+)
 from .report_chapter_patterns import ChapterPatterns
 
 
@@ -15,10 +17,13 @@ def _key(item):
     return re.sub(r'[ \t]+', ' ', item['text'].strip().replace('’', "'").casefold())
 
 
+_UNSAFE_NAME = re.compile(r'\b(?:DL|GS)[ -]\d|\d\s*(?:°|m/s)|[\x00-\x1f]', re.I)
+
+
 def _check(item):
     if not item['name'].strip() or not item['text'].strip():
         raise ValueError('Enter the template name and reusable wording.')
-    if re.search(r'\b(?:DL|GS)[ -]\d|\d\s*(?:°|m/s)|[\x00-\x1f]', item['name'], re.I):
+    if _UNSAFE_NAME.search(item['name']):
         raise ValueError('Use a generic name without project numbers or results.')
     if re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', item['text']):
         raise ValueError('Remove characters that Word cannot store.')
@@ -203,19 +208,33 @@ class WordingLibrary(ChapterPatterns):
             return self._save(db, pattern, sources=[('project:' + project_id, self.project_label or project_id)])
 
     def _save(self, db, pattern, *, sources, candidate=False):
-        _check(pattern)
         chapter, scenario = pattern['chapter'], pattern['scenario']
         current = pattern.get('version_of')
         entries = self._entries(db, chapter, details=bool(current))
         previous = self._current(entries, current) if current else None
+        # Early Purpose titles could come from a report filename. Keep it in history only.
+        if (chapter == 1 and previous and previous.get('legacy') and
+                pattern['name'].strip() == previous['name'].strip() and _UNSAFE_NAME.search(pattern['name'])):
+            active = [item for item in entries if item['status'] == 'available']
+            pattern = dict(pattern, name=purpose_template_name(pattern['text'], scenario, active))
+        _check(pattern)
         if previous and previous['status'] == 'archived':
             raise ValueError('Restore this template before editing it.')
         if previous and previous.get('legacy') and _key(previous) == _key(pattern) and '{{' not in pattern['text']:
             raise ValueError('Replace earlier project details with variables before enabling this wording.')
         if previous and previous['status'] == 'available' and previous['scenario'] != scenario:
             raise ValueError('Use Save as variant for different conditions. Existing usage belongs to the original scenario.')
-        duplicate = next((e for e in entries if not e.get('legacy') and e['scenario'] == scenario
-                          and _key(e) == _key(pattern)), None)
+        # Check the live library inside the write transaction, even after a clean preview.
+        adding_purpose = chapter == 1 and not current and not candidate
+        eligible = (e for e in entries if not e.get('legacy') and e['scenario'] == scenario)
+        if adding_purpose:
+            # Older libraries can contain both archived and active typography variants.
+            key = purpose_template_key(pattern['text'])
+            matches = (e for e in eligible if purpose_template_key(e['text']) == key)
+            duplicate = min(matches, key=lambda e: e['status'] != 'available', default=None)
+        else:
+            key = _key(pattern)
+            duplicate = next((e for e in eligible if _key(e) == key), None)
         if duplicate and previous and duplicate['id'] != current:
             raise ValueError('This wording already exists in another series. Use that template instead.')
         if duplicate and duplicate['status'] == 'archived' and not candidate:
@@ -244,7 +263,10 @@ class WordingLibrary(ChapterPatterns):
                        (item['series'], 'Set preferred' if item['preferred'] else 'Preference cleared'))
         self._state(db, item)
         self._associate_sources(db, item, sources)
-        return self._summary(item)
+        result = self._summary(item)
+        if adding_purpose and duplicate:
+            result['reused'] = True
+        return result
 
     @staticmethod
     def _associate_sources(db, item, sources):
