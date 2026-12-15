@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,93 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-15T01:48:32.536845Z",
+        "updated_at": "2026-12-15T01:55:50.996611Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "Simplify confirmed Purpose removal, preserve safe restore and share the full active Purpose library across computers with duplicate skipping",
+          "summary": "Distinguish Purpose import and export using bent arrows into and out of the same tray, retaining layout and behavior",
           "requires_user": false
         },
-        "report": {
-          "changed_paths": [
-            "backend/api/project_registry_access_guard.py",
-            "backend/api/routes_report_wording.py",
-            "backend/application/report_authoring/purpose_transfer.py",
-            "backend/application/report_authoring/wording.py",
-            "backend/infrastructure/files/report_wording.py",
-            "docs/operational/report_chapter_wording.md",
-            "frontend/src/api/reportWordingLibrary.ts",
-            "frontend/src/features/report-workspace/FindPurpose.tsx",
-            "frontend/src/features/report-workspace/PurposeLibraryTransfer.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/downloadBlob.ts",
-            "frontend/src/features/report-workspace/findPurpose.css",
-            "tests/integration/test_report_wording_library.py",
-            "tests/unit/report_authoring/test_wording_library.py"
-          ],
-          "validation": [
-            {
-              "summary": "708 targeted Python tests passed, 2 optional electrical skipped and 1 Office test deselected. Final follow-up touches only responsive CSS.",
-              "evidence": "Purpose-Delivery-19/qa-final-python-tests.log, Purpose-Delivery-19/red-backend.log, Purpose-Delivery-19/green-backend.log",
-              "status": "passed"
-            },
-            {
-              "summary": "238 targeted frontend tests passed before the CSS-only follow-up.",
-              "evidence": "Purpose-Delivery-19/qa-final-frontend-tests.log, Purpose-Delivery-19/red-ui.log, Purpose-Delivery-19/green-ui.log",
-              "status": "passed"
-            },
-            {
-              "summary": "Exact final TypeScript and Vite production build ProjectReportWorkspacePage-BjvRCRLC.js.",
-              "evidence": "Purpose-Delivery-19/qa-fit-frontend-build.log",
-              "status": "passed"
-            },
-            {
-              "summary": "Eight real isolated Edge checks at 1366, 771 and 480 pixels covered transfer placement, filter-independent export, preview and explicit transactional import, duplicate and malformed input handling, quiet archive, draft preservation and an empty library. Round-trip duplicate import added zero and skipped 14. Word digest unchanged.",
-              "evidence": "Purpose-Delivery-19/qa-fit-edge.log, Purpose-Delivery-19/qa-purpose-transfer-trace.json",
-              "status": "passed"
-            }
-          ],
-          "schema": "connlab.sol-task-report",
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "version": 1,
-          "scope_ok": true,
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "41d54e18ba271d027b4d132cdfb7b84906374bf1",
-            "primary_before": "209518fa3ba442ee532ab850f2bce8ca63c452de",
-            "integrated_head": "50470d93b53aa10c11faa28a2d39e61b7025a8ec",
-            "recovered": false
-          },
-          "summary": "Share active Purpose templates using reviewed, deduplicated imports and complete exports. Keep confirmed removal quiet and preserve report Undo, archive recovery, and failure retry.",
-          "subject": "41d54e18ba271d027b4d132cdfb7b84906374bf1",
-          "roles": {
-            "reviewer": {
-              "summary": "Independent review of transfer, rollback protection and responsive CSS scope passed.",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "Fifteen scoped files committed, with regression evidence and a responsive CSS follow-up.",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence.",
-              "status": "passed"
-            },
-            "planner": {
-              "summary": "Independent plan covered safe portable transfer and quiet confirmed archive within Chapter 1.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Independent tests, exact final production build, and real Edge checks on the isolated project passed.",
-              "status": "passed"
-            }
-          }
-        }
+        "report": null
       }
     }
   }
