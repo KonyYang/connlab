@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3B_MATRIX_STEP_DEFINITION",
+    "task_id": "TASK_REPORT_TABLES_20261215",
     "tier": "high_risk",
-    "subject": "b4afdf6123a9faffeddfd07d23cba75af3db0e90",
-    "summary": "Matrix Editor unified UI, step definitions, read-only output previews and revision impact",
+    "subject": "e1847daeb4255ee56e4f124db78407eed1b89bff",
+    "summary": "Report Chapters 4 and 5: approved compact Matrix and method tables, Word fidelity, linked notes, images and one save",
     "disposition": "completed",
-    "decision_ref": "用户确认 3B Matrix Editor 统一设计、测试步骤定义优化及补充修复均已通过独立验收，正式批准仅本地关闭。不推送，不启动后续任务。",
-    "closed_at": "2026-12-15T08:10:39.751301Z"
+    "decision_ref": "用户确认第4、5章最后一轮优化验收通过，正式关闭并释放主任务名额。保留真实项目回归材料，不启动其他任务。远端同步按用户要求另行通过发布检查。",
+    "closed_at": "2026-12-15T13:03:26.448712Z"
   },
   "retained_history": [
     {
@@ -1380,142 +1380,18 @@
       "disposition": "completed",
       "decision_ref": "用户确认第 2 章 Conclusions 优化验收通过并正式关闭，释放主任务名额。保留 07-115 隔离材料及五项后续事项，未批准业务报告放行。",
       "closed_at": "2026-12-15T05:36:13.588457Z"
+    },
+    {
+      "task_id": "TASK_UI_3B_MATRIX_STEP_DEFINITION",
+      "tier": "high_risk",
+      "subject": "b4afdf6123a9faffeddfd07d23cba75af3db0e90",
+      "summary": "Matrix Editor unified UI, step definitions, read-only output previews and revision impact",
+      "disposition": "completed",
+      "decision_ref": "用户确认 3B Matrix Editor 统一设计、测试步骤定义优化及补充修复均已通过独立验收，正式批准仅本地关闭。不推送，不启动后续任务。",
+      "closed_at": "2026-12-15T08:10:39.751301Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_TABLES_20261215": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report45-261215\\connlab",
-      "branch": "codex/report45-261215",
-      "resources": [
-        "report45-browser",
-        "report45-isolated",
-        "report45-word"
-      ],
-      "integrated_head": "0a78d124498af7011e6163851a2d40b9719d33cc",
-      "task": {
-        "task_id": "TASK_REPORT_TABLES_20261215",
-        "summary": "Report Chapters 4 and 5: approved compact Matrix and method tables, Word fidelity, linked notes, images and one save",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Implement Chapters45-Review-01 P0–P3 for Test description and methods only. Preserve human Word content and confirmed Matrix, reuse 3B projection and evidence checks, isolated validation and local integration.",
-        "scope_paths": [
-          "backend/api/routes_report_chapters.py",
-          "backend/api/routes_live_report.py",
-          "backend/api/report_authoring_schemas.py",
-          "backend/api/routes_report_authoring.py",
-          "backend/api/report_information_dependencies.py",
-          "backend/application/report_authoring",
-          "backend/application/matrix_step_output_fields.py",
-          "backend/application/confirmed_matrix_test_record_preview_service.py",
-          "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/office/test_report_document_gateway.py",
-          "backend/infrastructure/files/report_chapter_patterns.py",
-          "frontend/src/features/report-workspace",
-          "frontend/src/api/reportChapters.ts",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/api/reportWordingLibrary.ts",
-          "tests/unit/report_authoring",
-          "tests/unit/test_report_matrix_sync.py",
-          "tests/unit/test_test_report_document_gateway.py",
-          "tests/integration/test_report_tables.py",
-          "tests/integration/test_report_chapter_edit.py",
-          "tests/integration/test_report_consistency.py",
-          "tests/integration/test_report_project_information.py",
-          "tests/integration/test_live_report.py",
-          "docs/operational/report_tables.md"
-        ],
-        "risk_reasons": [
-          "Existing Word writes and multi-chapter save with manual edits and external changes",
-          "Preserve scope, results and engineering values across Matrix versions and Word revisions"
-        ],
-        "activation_head": "ec32546ade9d69e571bc604e6dba64f68a3d903f",
-        "started_at": "2026-12-15T08:13:21.374525Z",
-        "updated_at": "2026-12-15T12:51:02.307149Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_TABLES_20261215",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requested compact Matrix differences, match and search for method reuse and contextual protected Word feedback before final acceptance.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_TABLES_20261215",
-          "subject": "e1847daeb4255ee56e4f124db78407eed1b89bff",
-          "scope_ok": true,
-          "summary": "Revised Chapters 4 and 5 to show Matrix differences on demand, find and reuse selected method fields, and explain protected Word content in context.",
-          "changed_paths": [
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/methods.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/table_cells.py",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/features/report-workspace/MethodTable.tsx",
-            "frontend/src/features/report-workspace/ReportTablesEditor.test.tsx",
-            "frontend/src/features/report-workspace/ReportTablesGrid.tsx",
-            "frontend/src/features/report-workspace/TableProtection.tsx",
-            "frontend/src/features/report-workspace/methodTable.css",
-            "frontend/src/features/report-workspace/reportTables.css",
-            "tests/integration/test_report_tables.py",
-            "tests/unit/report_authoring/test_table_fidelity.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "Non-Office Python 900 passed, two optional local workbook cases skipped, one Office integration test excluded."
-            },
-            {
-              "status": "passed",
-              "summary": "Frontend 457 tests in 39 files passed and production build passed."
-            },
-            {
-              "status": "passed",
-              "summary": "Edge checked isolated 07-115, 09-018, 07-013 and 2025-11-073 reports with no browser errors or table writes. Original hashes unchanged."
-            },
-            {
-              "status": "passed",
-              "summary": "Separate 07-115 isolated save and Word 16.0 read-only reopen. Only one LLCR condition changed among 1158 cells. Specification 23E, original limits and 44 A retained."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Independent plan45b reviewed the three requested adjustments."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented contextual Matrix differences, historical method matching and protected Word feedback. 20 targeted backend and 56 frontend cases passed."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent review45b passed e1847dae after fixing draft comparison status and narrow viewport filenames."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent qa45 passed e1847dae, including Edge in four isolated workspaces without writes."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Independent integrator45 verified clean hosts, revision baseline, 13 reserved paths, exact reviewed subject and QA artifacts."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "e1847daeb4255ee56e4f124db78407eed1b89bff",
-            "primary_before": "00eb94f9c07ccdcfca7ae86e08ddf58c4d7911c4",
-            "integrated_head": "0a78d124498af7011e6163851a2d40b9719d33cc",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
