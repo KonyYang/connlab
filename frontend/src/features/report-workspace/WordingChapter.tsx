@@ -1,21 +1,19 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChapterBlock, ReportChapter } from '../../api/reportChapters';
 import { listWording, type WordingContext, type WordingTemplate } from '../../api/reportWording';
 import { ActionBar, ActionButton, IconButton } from '../../components/common/Actions';
 import { applyRange, changedRange, protectedMessage, wordingBody, type Body, type Edits } from './wordingBody';
 import { WordingText } from './WordingText';
-import { FindPurpose } from './FindPurpose';
-import { composePurpose, readablePurpose } from './purposeSearch';
-import { UseWording } from './UseWording';
+import { FindWording } from './FindPurpose';
+import { composeWording, readablePurpose } from './purposeSearch';
 import { PurposeSession, usePurposeField } from './purposeSession';
 import { SaveWording, type TemplateDraft } from './SaveWording';
-import { WordingManager } from './WordingManager';
 import './wordingChapter.css';
 
 type Props = {
   chapter:ReportChapter; edits:Edits; projectId:string; outputId:string; revision:number;
   scoped?:WordingContext; needsPreview:boolean; checkBasis?:()=>void;
-  applyEvidence?:()=>()=>void;
+  applyEvidence?:()=>()=>void; restoreStoredEvidence?:()=>void;
   evidence?:(current:string,editable:boolean,apply:(value:string,pattern?:string)=>void)=>ReactNode;
   onChange:(edits:Edits)=>void; legacy:ReactNode; disabled:boolean; auto:boolean;
   renderFooter:(undoRestoresSaved:boolean)=>ReactNode;
@@ -23,8 +21,11 @@ type Props = {
 
 type Selection = [number,number,HTMLTextAreaElement['selectionDirection']];
 type Undo = {automatic?:boolean; templateReplacement?:true; before:Edits; after:Edits; message:string;
-  selection?:Selection; restoreEvidence?:()=>void; generatedPrefix?:string};
-type Panel = 'save'|'use'|'manage';
+  selection?:Selection; restoreEvidence?:()=>void};
+
+function withoutPreview({rendered,draft,draft_text,...template}:WordingTemplate) {
+  return template;
+}
 
 function sameEdits(left:Edits, right:Edits) {
   // A reopened chapter loads the edit and Undo snapshots separately.
@@ -42,23 +43,35 @@ function isRecordedTemplateDraft(blocks:ChapterBlock[], saved:Body, edits:Edits,
   return !!replay && sameEdits(edits,replay);
 }
 
-export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, scoped, evidence, applyEvidence, needsPreview, checkBasis, renderFooter}:Props) {
+export function WordingChapter({chapter, edits, projectId, outputId, revision, onChange, legacy, disabled, auto, scoped, evidence, applyEvidence, restoreStoredEvidence, needsPreview, checkBasis, renderFooter}:Props) {
   const purpose = chapter.number === 1;
   const session = useContext(PurposeSession);
   const [draft,setDraft] = usePurposeField<TemplateDraft|undefined>('templateDraft',undefined);
   const [templateToEdit,setTemplateToEdit] = useState(draft?.target);
-  const [panel,setPanel] = useState<Panel|undefined>(draft ? 'save' : undefined);
+  const [saving,setSaving] = useState(!!draft);
   const [updated,setContext] = useState<WordingContext>();
-  const supplied = scoped ?? updated ?? chapter.wording;
-  // Review status takes precedence over the original generator provenance.
   const reviewed = chapter.review?.status === 'current' || chapter.review?.status === 'stale';
-  const context:WordingContext|undefined = reviewed && supplied && supplied.origin !== 'delivered'
-    ? {...supplied,origin:'confirmed'} : supplied;
+  const context=useMemo(()=>{
+    const current=scoped ?? updated ?? chapter.wording;
+    if (!current) return;
+    // A library edit refreshes templates, not a preview of a narrower scope.
+    const templates=scoped && updated ? updated.templates.map(item=>{
+      const matching=scoped.templates.find(entry=>entry.id===item.id && entry.text===item.text);
+      return matching ?? withoutPreview(item);
+    }) : current.templates;
+    if (!needsPreview || purpose) return {...current,templates};
+    // A changed result selection invalidates evidence values. Draft text can
+    // still be prepared with product details while the preview is pending.
+    const values=Object.fromEntries(Object.entries(current.draft_values ?? current.values)
+      .filter(([key])=>key==='product' || key==='specification'));
+    return {...current,values,draft_stale:true,draft_values:values,templates:templates.map(withoutPreview)};
+  },[scoped,updated,chapter.wording,needsPreview,purpose]);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [refreshError,setRefreshError] = useState('');
   const [loading,setLoading] = useState(false);
-  const [selected,setSelected] = useState<string>();
+  const [savedChoice,setSavedChoice] = useState<{id:string;scope?:WordingContext}>();
+  const selected = savedChoice && savedChoice.scope === scoped ? savedChoice.id : scoped?.selected_id;
   const trigger = useRef<HTMLButtonElement | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const restoreSelection = useRef<Selection | null>(null);
@@ -74,8 +87,8 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   useEffect(()=>()=>{request.current++;},[]);
   // Legacy drafts may still have internal tokens. Translate each paragraph before
   // computing offsets so edits and soft breaks still refer to the correct Word block.
-  const blocks = purpose ? chapter.blocks.map(block=>block.kind==='paragraph' && block.editable ?
-    {...block,text:readablePurpose(block.text)} : block) : chapter.blocks;
+  const blocks = chapter.blocks.map(block=>block.kind==='paragraph' && block.editable ?
+    {...block,text:readablePurpose(block.text)} : block);
   const body = wordingBody(blocks, edits);
   const original = wordingBody(blocks,{});
   const editable = body.parts.find(part=>part.block.kind === 'paragraph' && part.block.editable);
@@ -95,8 +108,8 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     const before = applyRange(body,edits,changedRange(body.text,context.previous));
     return before ? {before,after:edits,message} : undefined;
   });
-  const exactPurposeUndo = purpose && !!storedUndo && sameEdits(storedUndo.after,edits);
-  const templateUndo = exactPurposeUndo && storedUndo && !storedUndo.automatic &&
+  const exactUndo = !!storedUndo && sameEdits(storedUndo.after,edits);
+  const templateUndo = exactUndo && storedUndo && !storedUndo.automatic &&
     (storedUndo.templateReplacement || Object.values(storedUndo.after).some(edit=>edit.pattern_id))
     ? storedUndo : undefined;
   // Older drafts kept only the preceding edit. Recover a saved baseline only
@@ -116,108 +129,77 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     } finally { if (token === request.current) setLoading(false); }
   }
   function close() {
-    setPanel(undefined); setError(''); setSelected(undefined); setDraft(undefined); setTemplateToEdit(undefined);
-    if (!purpose) trigger.current?.focus();
+    setSaving(false); setError(''); setSavedChoice(undefined); setDraft(undefined); setTemplateToEdit(undefined);
   }
-  function open(next:Panel,target:HTMLButtonElement) {
+  function open(target:HTMLButtonElement,template?:WordingTemplate) {
     trigger.current = target;
-    setTemplateToEdit(undefined);
-    setPanel(panel === next ? undefined : next); setError(''); setNotice(''); setSelected(undefined); setDraft(undefined);
-  }
-  function editTemplate(template:WordingTemplate,target:HTMLButtonElement) {
-    open('save',target);
     setTemplateToEdit(template);
+    setSaving(true); setError(''); setNotice(''); setSavedChoice(undefined); setDraft(undefined);
   }
-  function selectTemplate(id?:string) {
-    setDraft(undefined);
-    setSelected(id);
-    setPanel(purpose ? undefined : 'use');
-  }
-  function apply(value:string, patternId:string|undefined, message:string, generatedPrefix?:string) {
-    if (!editable || (purpose && body.protected)) return false;
-    const change = body.protected && value.endsWith('\n'+body.text)
-      ? {start:editable.start,end:editable.start,inserted:value.slice(0,-body.text.length)}
-      : changedRange(body.text,value);
+  function apply(value:string, patternId:string|undefined, message:string) {
+    if (!editable || body.protected) return false;
+    const change = changedRange(body.text,value);
     const next = applyRange(body,edits,change,patternId);
     if (!next) { setError(protectedMessage); return false; }
     const field = editor.current;
     const selection:Selection|undefined = field
       ? [field.selectionStart,field.selectionEnd,field.selectionDirection] : undefined;
-    const caret = generatedPrefix?.length ?? (purpose ? value.length : change.start+change.inserted.length);
+    const caret = value.length;
     restoreSelection.current = [caret,caret,'none'];
-    const trial = templateUndo ? undo : undefined;
+    // Consecutive conclusion replacements can have different evidence snapshots.
+    const trial = purpose && templateUndo ? undo : undefined;
     const replacement:Undo = {
       before:trial?.before ?? edits, after:next, message,
       selection:trial ? trial.selection : selection,
-      templateReplacement:purpose ? true : undefined,
-      generatedPrefix, restoreEvidence:applyEvidence?.(),
+      templateReplacement:true,
+      restoreEvidence:applyEvidence?.(),
     };
     setUndo(trial && sameEdits(replacement.before,next) ? undefined : replacement);
     onChange(next); close();
     return true;
   }
   if (!body.parts.length) return <><p>No paragraphs or tables found in this chapter.</p>{renderFooter(false)}</>;
-  if (panel === 'manage') return <>
-    <WordingManager projectId={projectId} chapter={chapter.number!}
-      onClose={()=>{selectTemplate();if (purpose) void refresh();}} onChange={()=>void refresh()}
-      onPreview={id=>{selectTemplate(id);void refresh();}}/>
-    {renderFooter(false)}
-  </>;
-  const finding = purpose || panel === 'use';
-  const saveTemplate = <ActionButton icon="save" aria-expanded={panel === 'save'} aria-haspopup={purpose ? 'dialog' : undefined}
-    disabled={(!purpose && !body.reusable.trim()) || needsPreview}
-    onClick={event=>open('save',event.currentTarget)}>Save as template</ActionButton>;
-  const canUndo = undo && (undo.after === edits || (purpose && body.text === wordingBody(blocks,undo.after).text));
-  const generated = purpose && canUndo && undo?.automatic;
-  const picker = context && !needsPreview && editable && finding && (purpose || (!refreshError && !loading)) ? {
-    current:body.text, original:generated ? body.text : original.text,
-    context:generated ? {...context,origin:'system' as const} : context,
-    generatedPrefix:canUndo ? undo?.generatedPrefix : undefined, protectedBody:body.protected,
-    selected, disabled, apply, manage:()=>setPanel('manage'), close,
-  } : undefined;
-  const visibleUndo = canUndo && !panel ? undo : undefined;
-  const undoRestoresSaved = exactPurposeUndo && !!visibleUndo && !Object.keys(visibleUndo.before).length;
+  const saveTemplate = <ActionButton icon="save" aria-expanded={saving} aria-haspopup="dialog"
+    onClick={event=>open(event.currentTarget)}>Save as template</ActionButton>;
+  const canUndo = undo && (undo.after === edits || body.text === wordingBody(blocks,undo.after).text);
+  const visibleUndo = canUndo && !saving ? undo : undefined;
+  const undoRestoresSaved = exactUndo && !!visibleUndo && !Object.keys(visibleUndo.before).length;
   const undoNotice = visibleUndo && <div className="wording-row wording-success" role="status">
     {visibleUndo.message}<ActionButton icon="undo" variant="quiet" size="compact" onClick={()=>{
       restoreSelection.current = visibleUndo.selection ?? [0,0,'none'];
-      visibleUndo.restoreEvidence?.();
+      if (visibleUndo.templateReplacement) (visibleUndo.restoreEvidence ?? restoreStoredEvidence)?.();
       onChange(visibleUndo.before); setUndo(undefined); setNotice(''); setError('');
     }}>Undo</ActionButton>
   </div>;
   // Re-saving an unchanged application must keep its original variable boundaries
   // and conditions, even when this project's test item sounds like another scenario.
   function appliedTemplate() {
-    if (!purpose || !context || templateToEdit) return;
+    if (!context || templateToEdit) return;
     const id = Object.values(edits).find(edit=>edit.pattern_id)?.pattern_id ?? context.selected_id;
-    const item = id && context.templates.find(option=>option.id===id);
+    const item = id && context.templates.find(option=>option.id===id && option.chapter===chapter.number);
     if (!item) return;
-    if (composePurpose(item,context,{}).text === body.reusable) return item;
+    if (composeWording(item,context,{}).text === body.reusable) return item;
     // Manual preview entries belong to the report. Reuse the recorded application
     // only while its whole text and template identity still match the draft.
     if (body.text === body.reusable && isRecordedTemplateDraft(
       blocks,original,edits,session?.fields.appliedPreview,templateUndo?.templateReplacement)) return item;
   }
   const editorContent = <div className="wording-chapter">
-    {context && editable && !purpose && <ActionBar label={label+' wording'}>
-      <ActionButton icon="library" disabled={needsPreview} aria-expanded={panel === 'use'}
-        onClick={event=>open('use',event.currentTarget)}>Use template</ActionButton>
-      {saveTemplate}
-    </ActionBar>}
-    {purpose && <ActionBar label="Purpose text" className="purpose-editor-actions">
+    <ActionBar label={label+' text'} className="purpose-editor-actions">
       <div className="purpose-editor-heading">
-        <strong>Purpose text</strong>
+        <strong>{label} text</strong>
         {undoNotice}
       </div>
       {context && editable && saveTemplate}
-    </ActionBar>}
-    <WordingText purpose={purpose} ref={editor} aria-label={label} text={body.text} readOnly={!editable} onEdit={change=>{
+    </ActionBar>
+    <WordingText purpose ref={editor} aria-label={label} text={body.text} readOnly={!editable} onEdit={change=>{
       const next = applyRange(body, edits, change);
       if (!next) { setError(protectedMessage); return; }
       if ((auto || context?.origin === 'blank') && !Object.keys(next).length && editable?.block.kind === 'paragraph') {
         next[editable.block.id] = {id:editable.block.id,text:editable.block.text};
       }
       setError(''); setNotice(''); if (!purpose) setUndo(undefined);
-      if (panel === 'save') {setPanel(undefined);setDraft(undefined);}
+      if (saving) close();
       onChange(next);
     }}/>
     {error && <p role="alert">{error}</p>}
@@ -226,12 +208,12 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       {context.basis_review && checkBasis && <ActionButton icon="reports" size="compact"
         disabled={disabled || !!Object.keys(edits).length} onClick={checkBasis}>Check test basis</ActionButton>}
     </div>}
-    {context && !needsPreview && panel === 'save' && <SaveWording chapter={chapter.number!} projectId={projectId}
+    {context && saving && <SaveWording chapter={chapter.number!} projectId={projectId}
       text={body.reusable} context={context} close={close}
-      draft={draft} onDraft={purpose ? setDraft : undefined} target={templateToEdit} applied={appliedTemplate()}
-      returnFocusTarget={trigger.current} useExisting={selectTemplate} saved={(message,saved)=>{
+      draft={draft} onDraft={setDraft} target={templateToEdit} applied={appliedTemplate()}
+      returnFocusTarget={trigger.current} saved={(message,saved)=>{
         close();setNotice(message);
-        if (purpose && (templateToEdit || saved.reused)) setSelected(saved.id);
+        if (templateToEdit || saved.reused) setSavedChoice({id:saved.id,scope:scoped});
         void refresh();
       }}/>}
     {refreshError && <div role="alert">{refreshError}
@@ -239,14 +221,10 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     </div>}
     {notice && <div role="status" className="wording-row wording-success">{notice}
       <IconButton label="Dismiss template notice" variant="quiet" icon="close" onClick={()=>setNotice('')}/></div>}
-    {!purpose && undoNotice}
-
-    {!purpose && finding && loading && <p role="status">Loading templates…</p>}
-    {picker &&
-      (purpose ? <FindPurpose {...picker} projectId={projectId} edit={editTemplate} refresh={refresh}
-        libraryBusy={loading || panel === 'save'}/> :
-        <UseWording {...picker}/>)}
-    {editable && (!context || (finding && panel !== 'save')) && legacy}
+    {context && editable && <FindWording chapter={purpose ? 1 : 2} context={context} current={body.text}
+      selected={selected} disabled={disabled} apply={apply} protectedBody={body.protected}
+      projectId={projectId} edit={(item,target)=>open(target,item)} refresh={refresh} libraryBusy={loading || saving}/>}
+    {editable && !context && legacy}
     {evidence?.(body.text,!!editable && !body.protected,(value,pattern)=>apply(value,pattern,'Applied the reviewed wording.'))}
   </div>;
   return <>{editorContent}{renderFooter(undoRestoresSaved)}</>;

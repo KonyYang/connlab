@@ -54,7 +54,7 @@ export type WordingInput = {
 };
 export type WordingTemplate = WordingInput & {
   name_aliases?:string[];
-  id:string; series?:string; version?:number; reused?:boolean; source_labels?:string[]; uses?:number; last_used?:string; rendered?:string; draft?:string; reason?:string;
+  id:string; series?:string; version?:number; reused?:boolean; saved_variant?:boolean; source_labels?:string[]; uses?:number; last_used?:string; rendered?:string; draft?:string; draft_text?:string; reason?:string;
 };
 export type WordingContext = {
   draft_values?:Record<string,string>; draft_stale?:boolean; details?:ConclusionDetails; basis_review?:boolean;

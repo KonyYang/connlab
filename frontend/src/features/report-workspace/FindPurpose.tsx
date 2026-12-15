@@ -3,20 +3,20 @@ import { scenarioLabels, type WordingContext, type WordingTemplate } from '../..
 import { updateTemplate } from '../../api/reportWordingLibrary';
 import { ActionBar, ActionButton, IconButton, SearchField } from '../../components/common/Actions';
 import { UiIcon } from '../../components/common/UiIcon';
-import { composePurpose, fieldName, promptFor, purposeChoices, purposeHighlights } from './purposeSearch';
+import { composeWording, fieldName, promptFor, wordingChoices, purposeHighlights } from './purposeSearch';
 import { usePurposeField } from './purposeSession';
-import { PurposeLibraryTransfer } from './PurposeLibraryTransfer';
+import { LibraryTransfer } from './PurposeLibraryTransfer';
 import { ReportDialog } from './ReportDialog';
 import { displayText } from './wordingBody';
 import './findPurpose.css';
 
 type Props = {
-  context:WordingContext; current:string; selected?:string; disabled:boolean; protectedBody:boolean;
+  chapter:1|2; context:WordingContext; current:string; selected?:string; disabled:boolean; protectedBody:boolean;
   apply:(text:string,templateId:string,message:string)=>boolean;
   projectId:string; edit:(item:WordingTemplate,button:HTMLButtonElement)=>void;
   refresh:()=>Promise<void>; libraryBusy:boolean;
 };
-type Draft = ReturnType<typeof composePurpose>;
+type Draft = ReturnType<typeof composeWording>;
 const pageSize = 8;
 
 function Highlight({text,query}:{text:string;query:string}):ReactNode {
@@ -44,11 +44,17 @@ function ProjectPreview({draft,fields,change,children}:{
   </div>;
 }
 
-export function FindPurpose({context,current,selected:previewId,protectedBody,disabled,apply,
+export function FindWording({chapter,context,current,selected:previewId,protectedBody,disabled,apply,
   projectId,edit,refresh,libraryBusy}:Props) {
+  const label=chapter===1 ? 'Purpose' : 'Conclusions';
   const [query,setQuery] = usePurposeField('query','');
   const [id,setId] = usePurposeField('choice',context.selected_id);
-  const [requestedPage,setPage] = usePurposeField('catalogPage',1);
+  const [requestedPage,setPage] = usePurposeField('catalogPage',()=>{
+    if (chapter===1 || query || !id) return 1;
+    // An existing Interim or exception draft can point beyond the common eight.
+    const position=context.templates.filter(item=>item.chapter===2).findIndex(item=>item.id===id);
+    return position<0 ? 1 : Math.floor(position/pageSize)+1;
+  });
   const [manual,setManual] = usePurposeField<Record<string,Record<string,string>>>('manual',{});
   const [applied,setApplied] = usePurposeField<Record<string,string>>('appliedPreview',{});
   const [removed,setRemoved] = useState<WordingTemplate[]>([]);
@@ -57,8 +63,8 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
   const [error,setError] = useState('');
   const handledPreview = useRef<string|undefined>(undefined);
   const search = useRef<HTMLDivElement>(null);
-  const rows = useMemo(()=>purposeChoices(context,query).filter(row=>!removed.some(item=>item.id===row.item.id)),
-    [context,query,removed]);
+  const rows = useMemo(()=>wordingChoices(context,query,chapter).filter(row=>!removed.some(item=>item.id===row.item.id)),
+    [context,query,chapter,removed]);
   useLayoutEffect(()=>{
     if (!previewId) {handledPreview.current=undefined;return;}
     if (libraryBusy || handledPreview.current === previewId) return;
@@ -78,12 +84,17 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
   const start = (page-1)*pageSize;
   const pageRows = rows.slice(start,start+pageSize);
   const selected = rows.find(row=>row.item.id===id)?.item ?? rows[0]?.item;
-  const fields = selected && manual[selected.id] || {};
-  const otherScenario = selected && selected.scenario!=='custom' && selected.scenario!==context.scenario &&
+  // Do not carry a typed value across a different run, cut-off or sample scope.
+  // Returning to the original scope restores that scope's uncommitted preview.
+  const manualKey=chapter===1 ? selected?.id : JSON.stringify([
+    selected?.id,context.scope,context.details,!!context.draft_stale,
+  ]);
+  const fields = manualKey && manual[manualKey] || {};
+  const otherScenario = chapter===1 && selected && selected.scenario!=='custom' && selected.scenario!==context.scenario &&
     !context.basis_review && scenarioLabels[selected.scenario];
-  const draft = selected && composePurpose(selected,context,fields);
+  const draft = selected && composeWording(selected,context,fields);
   const previewEdited = !!selected && !!draft && Object.keys(fields).length>0 &&
-    current!==draft.text && draft.text!==(applied[selected.id] ?? composePurpose(selected,context,{}).text);
+    current!==draft.text && draft.text!==(applied[selected.id] ?? composeWording(selected,context,{}).text);
   const canReplace = !disabled && !busy && !protectedBody && !!draft?.text.trim() && draft.text !== current;
 
   function cancelRemoval() {
@@ -106,12 +117,12 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
 
   function replace() {
     if (!canReplace || !selected || !draft) return;
-    if (apply(draft.text,selected.id,'Replaced Purpose with '+selected.name+'.')) {
+    if (apply(draft.text,selected.id,'Replaced '+label+' with '+selected.name+'.')) {
       setApplied({...applied,[selected.id]:draft.text});
     }
   }
 
-  return <div className="wording-panel purpose-find" role="region" aria-label="Purpose templates">
+  return <div className="wording-panel purpose-find" role="region" aria-label={label+' templates'}>
     <div className="purpose-columns">
       <div className="purpose-catalog">
         <div className="purpose-search" ref={search}>
@@ -142,7 +153,7 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
       {selected && draft && <div className="purpose-selection">
         <ProjectPreview draft={draft} fields={fields} change={(key,value)=>{
           setId(selected.id);
-          setManual({...manual,[selected.id]:{...fields,[key]:value}});
+          if (manualKey) setManual({...manual,[manualKey]:{...fields,[key]:value}});
         }}>
           {otherScenario && <small className="purpose-caution">
             This template is for {otherScenario}. Check the test basis for this project.
@@ -150,13 +161,13 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
           {draft.notes.map(note=><small key={note}>{note}</small>)}
           {(protectedBody || previewEdited) && <small role="status">
             {previewEdited && <strong>Preview changes not applied. </strong>}
-            {protectedBody && 'Purpose contains protected Word content. Edit the available text in the report.'}
+            {protectedBody && label+' contains protected Word content. Edit the available text in the report.'}
           </small>}
         </ProjectPreview>
       </div>}
     </div>
     <div className="purpose-template-actions">
-      <PurposeLibraryTransfer projectId={projectId} disabled={busy || libraryBusy || disabled} refresh={refresh}/>
+      <LibraryTransfer chapter={chapter} projectId={projectId} disabled={busy || libraryBusy || disabled} refresh={refresh}/>
       {pages>1 && <nav className="purpose-pager" aria-label="Template pagination">
         <span role="status">Showing {start+1}–{start+pageRows.length} of {rows.length}</span>
         <div className="purpose-page-controls">
@@ -166,12 +177,12 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
         </div>
       </nav>}
       {draft && <ActionButton variant="primary" size="compact" disabled={!canReplace}
-        onClick={replace}>Replace Purpose</ActionButton>}
+        onClick={replace}>Replace {label}</ActionButton>}
     </div>
     {/* While both buttons are disabled, keep keyboard focus in the dialog. */}
     {removal && <ReportDialog title={'Remove “'+removal.item.name+'”?'} compact busy={busy} focusHeading={busy}
       returnFocusTarget={removal.trigger} onClose={cancelRemoval}>
-      <p>This template will be removed from the Purpose list for all projects. Existing reports will stay unchanged.</p>
+      <p>This template will be removed from the {label} list for all projects. Existing reports will stay unchanged.</p>
       {error && <p role="alert">{error}</p>}
       <ActionBar label="Remove template" className="report-workspace-action-row">
         <ActionButton disabled={busy} onClick={cancelRemoval}>Cancel</ActionButton>

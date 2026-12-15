@@ -4,7 +4,7 @@ import '../../api/runtime.testHelpers';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { previewConclusion, saveWordChapter, type ReportChapter } from '../../api/reportChapters';
 import { listWording, previewWording, saveWording, type WordingContext } from '../../api/reportWording';
-import { exportPurposeTemplates, importPurposeTemplates, previewPurposeTemplates, updateTemplate } from '../../api/reportWordingLibrary';
+import { conclusionTemplates, exportPurposeTemplates, importPurposeTemplates, previewPurposeTemplates, updateTemplate } from '../../api/reportWordingLibrary';
 import { WordChapterEditor } from './WordChapterEditor';
 import { purposeSessionKey } from './purposeSession';
 import { runtimeSessionStorage } from '../../runtimeEnvironment';
@@ -17,6 +17,7 @@ vi.mock('../../api/reportChapters', () => ({saveWordChapter: vi.fn(), previewCon
 vi.mock('../../api/reportAuthoringBatch', () => ({getReportCoverage: async () => ({rows: []})}));
 vi.mock('../../api/reportWordingLibrary', async()=>({
   ...await vi.importActual<typeof import('../../api/reportWordingLibrary')>('../../api/reportWordingLibrary'),
+  conclusionTemplates:{download:vi.fn(),preview:vi.fn(),upload:vi.fn()},
   updateTemplate:vi.fn(), exportPurposeTemplates:vi.fn(), importPurposeTemplates:vi.fn(), previewPurposeTemplates:vi.fn(),
 }));
 vi.mock('../../api/reportPurpose', () => ({getPurposeTemplates: async () => ({templates: []})}));
@@ -805,13 +806,30 @@ const working = {...state,context:{steps:[step]},sources:[
   results:[{kind:'temperature',result_id:'actual',target:step,data:{sheet_name:'Sheet 2',sample_ids:['A1']}},
     {kind:'temperature',result_id:'ignored',target:step,data:{sheet_name:'Not applied'}}],
 } as unknown as ReportAuthoringState;
-const riseFacts:WordingContext = {origin:'system',scenario:'measured',values:{max_rise:'18.60 °C',current:'320 A',ambient:'50 °C'},
-  scope:[target],suggestion:rise,templates:[],coverage:{matrix_id:'m',has_confirmed_matrix:true,complete:true,
+const measured = {id:'measured',chapter:2,name:'Temperature rise',scenario:'measured',
+  text:'The maximum rise was {{max_rise}} at {{current}} with an ambient temperature of {{ambient}}.'};
+const reading = {max_rise:'18.60 °C',current:'320 A',ambient:'50 °C'};
+const riseFacts:WordingContext = {origin:'system',scenario:'measured',values:reading,draft_values:reading,
+  scope:[target],suggestion:rise,templates:[measured],selected_id:measured.id,coverage:{matrix_id:'m',has_confirmed_matrix:true,complete:true,
     rows:[{...step,status:'ready',reasons:[],result_ids:['actual'],applied_result_ids:['actual'],usable_result_ids:['actual']}],
     counts:{ready:1},pending_mappings:[]}};
 const conclusion:ReportChapter = {id:'c2',number:2,title:'Conclusions',blocks:[paragraph('c',rise)],wording:riseFacts};
 const confirm = 'Confirm conclusion against selected evidence';
-const draft = 'Preview conclusion from selected steps';
+const draft = 'Update preview';
+const previewRegion = ()=>within(screen.getByRole('region',{name:'Current project preview'}));
+function openConditions(){
+  const results=screen.getByText('Test results');
+  if (!results.closest('details')?.open) fireEvent.click(results);
+  const section=screen.getByText('Scope and special conditions');
+  if (!section.closest('details')?.open) fireEvent.click(section);
+  return section;
+}
+function interim(cutoff_date:string){
+  const values={cutoff_date,statement:'testing was in progress.'};
+  const text='As of '+cutoff_date+', testing was in progress.';
+  return {text,wording:{...riseFacts,selected_id:'interim',scenario:'interim',suggestion:text,values,draft_values:values,
+    templates:[{id:'interim',chapter:2,scenario:'interim',name:'Interim',text:'As of {{cutoff_date}}, {{statement}}'}]}};
+}
 
 it('keeps scope selection open through zero and undoes the applied evidence along with the wording',async()=>{
   const alternate = {...target,group_id:'group-b',step_token:'4'};
@@ -821,41 +839,41 @@ it('keeps scope selection open through zero and undoes the applied evidence alon
   const {body} = show({...conclusion,wording:{...riseFacts,coverage}},false,
     {...working,context:{...working.context,steps:[step,another]}});
   const next = 'The maximum rise was 29.32 °C at 540 A with an ambient temperature of 70 °C.';
+  const values={max_rise:'29.32 °C',current:'540 A',ambient:'70 °C'};
   vi.mocked(previewConclusion).mockResolvedValue({text:next,wording:{...riseFacts,scope:[alternate],coverage,
-    values:{max_rise:'29.32 °C',current:'540 A',ambient:'70 °C'},suggestion:next}});
-  const section=screen.getByText('Scope and special conditions');
-  fireEvent.click(section);
+    values,draft_values:values,suggestion:next}});
+  const section=openConditions();
   const first=screen.getByLabelText('A · 3 · Temperature rise');
   const second=screen.getByLabelText('B · 4 · Temperature rise');
   fireEvent.click(first);
   fireEvent.click(second);
   expect(section.closest('details')?.open).toBe(true);
+  expect(previewRegion().queryByText('18.60 °C')).toBeNull();
   click(draft);
-  fireEvent.click(await screen.findByRole('button',{name:'Use revision'}));
+  await previewRegion().findByText('29.32 °C');
+  expect(body.value).toBe(rise);
+  click('Replace Conclusions');
   expect(body.value).toBe(next);
-  expect(screen.getByText('29.32 °C')).toBeTruthy();
   click('Undo');
   expect(body.value).toBe(rise);
   expect(first).toHaveProperty('checked',true);
   expect(second).toHaveProperty('checked',false);
-  expect(screen.getByText('18.60 °C')).toBeTruthy();
-  expect(screen.queryByText('29.32 °C')).toBeNull();
-  fireEvent.click(screen.getByLabelText(confirm));
-  click('Save chapter');
-  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[],
-    {scope:[target],source_ids:[],note:''}));
+  expect(previewRegion().getByText('18.60 °C')).toBeTruthy();
+  expect(previewRegion().queryByText('29.32 °C')).toBeNull();
+  expect(screen.queryByLabelText(confirm)).toBeNull();
+  expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
 it('restores the last applied interim cut-off and preserves unsaved edits after a second revision',async()=>{
   const {body} = show(conclusion,false,working);
-  fireEvent.click(screen.getByText('Scope and special conditions'));
+  openConditions();
   fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'interim'}});
   async function revise(date:string) {
     fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:date}});
-    const text = 'As of '+date+', testing was in progress.';
-    vi.mocked(previewConclusion).mockResolvedValue({text,wording:{...riseFacts,scenario:'interim',suggestion:text}});
+    vi.mocked(previewConclusion).mockResolvedValue(interim(date));
     click(draft);
-    fireEvent.click(await screen.findByRole('button',{name:'Use revision'}));
+    await previewRegion().findByText(date);
+    click('Replace Conclusions');
   }
   await revise('2026-12-11');
   const manual = body.value+' Laboratory note.';
@@ -864,43 +882,146 @@ it('restores the last applied interim cut-off and preserves unsaved edits after 
   click('Undo');
   expect(body.value).toBe(manual);
   expect(screen.getByLabelText('Cut-off date')).toHaveProperty('value','2026-12-11');
-  expect(screen.getByLabelText(confirm)).toHaveProperty('checked',false);
+  expect(screen.queryByLabelText(confirm)).toBeNull();
 });
 
-it('keeps unverified Chapter 2 claims unavailable even if a draft is supplied',async()=>{
-  const item = {...pendingTemplate,chapter:2,scenario:'all_pass',name:'All passed',draft:'All tests passed.'};
-  const {body} = show({...conclusion,wording:{...riseFacts,templates:[item],reason:'Confirm the evidence.'}},false,working);
-  click('Use template'); fireEvent.click(await screen.findByRole('button',{name:'All passed'}));
-  expect(screen.queryByRole('button',{name:'Replace system wording'})).toBeNull();
-  expect(screen.queryByRole('group',{name:'Apply template'})).toBeNull();
-  expect(body.value).not.toContain('All tests passed.');
+const short = 'The samples successfully completed the tested items and met the specified requirements.';
+const shortTemplate = {id:'s',chapter:2,name:'Samples · Short',scenario:'tested_pass',text:short};
+const sectionTemplate = {id:'c',chapter:2,name:'Section · Specification',scenario:'section_pass',
+  text:'The {{product}} completed all test items for Section {{section}} of {{specification}}.'};
+
+it('offers Conclusions templates before evidence is complete and never asserts a review on save',async()=>{
+  const item = {...shortTemplate,reason:'Check results.'};
+  const {body}=show({...conclusion,wording:{...riseFacts,templates:[item,template],reason:'Confirm the evidence.'}},false,working);
+  expect(screen.queryByRole('button',{name:'Use template'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Qualification'})).toBeNull();
+  expect(screen.getByRole('region',{name:'Conclusions templates'})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Replace Purpose'})).toBeNull();
+  expect(screen.queryByLabelText(confirm)).toBeNull();
+  fireEvent.change(body,{target:{value:'Handwritten.'}});
+  click('Replace Conclusions');
+  expect(body.value).toBe(short);
+  expect(document.activeElement).toBe(body);
+  click('Undo');
+  expect(body.value).toBe('Handwritten.');
+  click('Replace Conclusions');
+  click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',
+    [{id:'c',text:short,pattern_id:'s'}],undefined));
 });
 
-it('limits the evidence summary to applicable steps',()=>{
-  const rows = riseFacts.coverage!.rows.map((row,i)=>i===0 ? {...row,status:'not_applicable' as const} : row);
-  show({...conclusion,wording:{...riseFacts,scenario:'tested_pass',
-    coverage:{...riseFacts.coverage!,rows}}},false,working);
-  expect(screen.getByText(/All applicable items passed/)).toBeTruthy();
-  expect(screen.queryByText(/All selected items passed/)).toBeNull();
+it('keeps chapter 2 search, draft variables, pagination and Undo independent from Purpose',()=>{
+  const others=Array.from({length:7},(_,i)=>({...shortTemplate,id:'s'+i,name:'Other '+i}));
+  const chapter={...conclusion,wording:{...riseFacts,origin:'manual' as const,scenario:'section_pass',
+    draft_values:{product:'CPI 500',specification:'GS-12-2225'},
+    templates:[shortTemplate,...others,sectionTemplate],selected_id:'s'}};
+  const {body,view}=show(chapter,false,working);
+  expect(screen.getByText('Showing 1–8 of 9')).toBeTruthy();
+  click('Next');
+  click('Section · Specification');
+  fireEvent.change(screen.getByRole('textbox',{name:'Section'}),{target:{value:'9.7'}});
+  click('Replace Conclusions');
+  expect(body.value).toBe('The CPI 500 completed all test items for Section 9.7 of GS-12-2225.');
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'Section'}});
+  view.unmount();
+  const first=show({...purpose,wording:facts},false,working);
+  expect(screen.getByRole('searchbox')).toHaveProperty('value','');
+  expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
+  first.view.unmount();
+  const restored=show(chapter,false,working);
+  expect(screen.getByRole('searchbox')).toHaveProperty('value','Section');
+  expect(screen.getByRole('textbox',{name:'Section'})).toHaveProperty('value','9.7');
+  expect(restored.body.value).toContain('9.7');
+  click('Undo');
+  expect(restored.body.value).toBe(rise);
 });
 
-it('calls out failed steps next to a manual conclusion and keeps one editable revision',()=>{
+it('keeps the existing Word table outside a chapter replacement',()=>{
+  const {body}=show({...conclusion,blocks:[paragraph('c','Note.'),{id:'tb',kind:'table',editable:false,rows:[['Read only']],editable_cells:[[false]],layout:[[{span:1,merge:null}]]}],
+    wording:{...riseFacts,templates:[shortTemplate]}},false,working);
+  expect(button('Replace Conclusions')).toHaveProperty('disabled',true);
+  expect(body.value).toBe('Note.\n[Table 1]');
+});
+
+it('keeps the failed step visible, with an explicit choice between a draft and the evidence statement',()=>{
   const text = 'Group A / Step 3 did not meet the requirements.';
   const failed = {...riseFacts.coverage!.rows[0],evidence:[{result_id:'actual',component:'external_reference',
     source:'Current file',locator:'1',outcome:'fail',status:'applied' as const,reason:''}]};
   const original = 'The results are in Section 6.';
+  const values={statement:text};
+  const exception={id:'failure',chapter:2,scenario:'exception',name:'Exceptions',text:'{{statement}}'};
   const {body} = show({...conclusion,blocks:[paragraph('c',original)],
-    wording:{...riseFacts,origin:'manual',scenario:'exception',values:{},suggestion:text,
-      coverage:{...riseFacts.coverage!,rows:[failed]}}},false,working);
-  expect(screen.getByText(/Review the failed step/).textContent).toContain('A / 3');
-  expect(screen.getByText('Replacing entire conclusion').nextElementSibling?.textContent).toBe(original);
-  expect(screen.getAllByText(text)).toHaveLength(1);
+    wording:{...riseFacts,origin:'manual',scenario:'exception',values,draft_values:values,selected_id:exception.id,
+      suggestion:text,templates:[shortTemplate,exception],coverage:{...riseFacts.coverage!,rows:[failed]}}},false,working);
+  expect(screen.getByText(/Failed step/i).textContent).toContain('A / 3');
   expect(body.value).toBe(original);
-  click('Use revision');
+  expect(screen.queryByRole('button',{name:'Use revision'})).toBeNull();
+  click('Replace Conclusions');
   expect(body.value).toBe(text);
-  expect(screen.queryByText(/Review the failed step/)).toBeNull();
   click('Undo');
   expect(body.value).toBe(original);
+  click(shortTemplate.name);
+  click('Replace Conclusions');
+  expect(body.value).toBe(short);
+  expect(screen.queryByLabelText(confirm)).toBeNull();
+  expect(screen.getByText(/Failed step/i).textContent).toContain('A / 3');
+});
+
+it('marks the narrower evidence scope in the draft but saves only the reusable sentence',async()=>{
+  const item={...shortTemplate,draft_text:short.replace('tested items','tested items ({{confirmed_scope}})')};
+  const current={...riseFacts,scenario:'tested_pass',draft_values:{confirmed_scope:'Group A / Step 3'},
+    templates:[item],selected_id:item.id};
+  const {body}=show({...conclusion,wording:current},false,working);
+  expect(previewRegion().getByText('Group A / Step 3').tagName).toBe('MARK');
+  click('Replace Conclusions');
+  expect(body.value).toContain('tested items (Group A / Step 3)');
+  vi.mocked(previewWording).mockResolvedValue({...item,warnings:[]});
+  vi.mocked(saveWording).mockResolvedValue({...item,reused:true});
+  vi.mocked(listWording).mockResolvedValue(current);
+  click('Save as template');
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(screen.getByRole('textbox',{name:'Wording'})).toHaveProperty('value',short);
+  click('Save template');
+  await screen.findByText('Already saved as Samples · Short.');
+  expect(saveWording).toHaveBeenCalledWith('p',expect.objectContaining({chapter:2,text:short,auto_name:true}));
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('imports, exports, edits and archives only Conclusions without rewriting the draft',async()=>{
+  const current={...riseFacts,templates:[shortTemplate]};
+  const {body}=show({...conclusion,wording:current},false,working);
+  fireEvent.change(body,{target:{value:'Pending final results.'}});
+  vi.mocked(conclusionTemplates.download).mockRejectedValueOnce(new Error('Offline.'));
+  click('Export all Conclusions templates');
+  await screen.findByRole('alert');
+  expect(conclusionTemplates.download).toHaveBeenCalledWith('p');
+  expect(exportPurposeTemplates).not.toHaveBeenCalled();
+  click('Close');
+  const file=new File(['{}'],'conclusions.json');
+  const preview={token:'review',new_templates:[sectionTemplate],skipped:1,errors:[]};
+  vi.mocked(conclusionTemplates.preview).mockResolvedValue(preview);
+  vi.mocked(conclusionTemplates.upload).mockResolvedValue({imported:1,skipped:1});
+  vi.mocked(listWording).mockResolvedValue({...current,templates:[shortTemplate,sectionTemplate]});
+  fireEvent.change(screen.getByLabelText('Conclusions template file'),{target:{files:[file]}});
+  fireEvent.click(await screen.findByRole('button',{name:'Import 1'}));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(conclusionTemplates.upload).toHaveBeenCalledWith('p',file,'review');
+  expect(importPurposeTemplates).not.toHaveBeenCalled();
+  vi.mocked(previewWording).mockResolvedValue({...sectionTemplate,warnings:[]});
+  click('Edit '+sectionTemplate.name);
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(previewWording).toHaveBeenCalledWith('p',expect.objectContaining({chapter:2,version_of:sectionTemplate.id}));
+  expect(screen.getByText('[Section]').tagName).toBe('MARK');
+  click('Cancel');
+  click('Remove '+sectionTemplate.name);
+  expect(updateTemplate).not.toHaveBeenCalled();
+  expect(screen.getByText(/removed from the Conclusions list/)).toBeTruthy();
+  vi.mocked(listWording).mockResolvedValue(current);
+  click('Remove');
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(updateTemplate).toHaveBeenCalledWith('p',sectionTemplate,'archive');
+  expect(body.value).toBe('Pending final results.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
 });
 
 it.each(['current','stale'] as const)('keeps reviewed text even if the automatic source remains after a %s review',status=>{
@@ -910,25 +1031,22 @@ it.each(['current','stale'] as const)('keeps reviewed text even if the automatic
   expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
 });
 
-it('uses the existing scope in a normal review, and invalidates the check on a manual edit',async()=>{
-  const current = 'All selected tests passed.';
-  const {body} = show({...conclusion,blocks:[paragraph('c',current)],
-    wording:{...riseFacts,scenario:'tested_pass',suggestion:current,values:{}}},false,working);
-  expect(screen.getByText('Section 6 evidence').closest('details')?.open).toBe(false);
-  fireEvent.click(screen.getByLabelText(confirm));
+it('keeps test results collapsed in normal editing, including after a manual edit',async()=>{
+  const current='All selected tests passed.';
+  const {body}=show({...conclusion,blocks:[paragraph('c',current)],
+    wording:{...riseFacts,scenario:'tested_pass',suggestion:current,values:{},draft_values:{}}},false,working);
+  expect(screen.getByText('Test results').closest('details')?.open).toBe(false);
   fireEvent.change(body,{target:{value:'Reviewed wording.'}});
-  expect(screen.getByLabelText(confirm)).toHaveProperty('checked',false);
-  fireEvent.click(screen.getByLabelText(confirm));
+  expect(screen.queryByLabelText(confirm)).toBeNull();
   click('Save chapter');
-  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[{id:'c',text:'Reviewed wording.'}],
-    {scope:[target],source_ids:[],note:''}));
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[{id:'c',text:'Reviewed wording.'}],undefined));
 });
 
-it('binds measured conditions to one applied result and carries the supporting record into confirmation',async()=>{
+it('binds measured conditions to one applied result and keeps the supporting record in a draft without confirming it',async()=>{
   const {body} = show(conclusion,false,working);
-  expect(screen.getByText('18.60 °C')).toBeTruthy();
+  expect(previewRegion().getByText('18.60 °C')).toBeTruthy();
   expect(body.value).not.toMatch(/airflow|passed/i);
-  fireEvent.click(screen.getByText('Scope and special conditions'));
+  openConditions();
   fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'measurement'}});
   expect(screen.queryByText(/Not applied/)).toBeNull();
   expect(screen.queryByText('History.docx')).toBeNull();
@@ -937,33 +1055,35 @@ it('binds measured conditions to one applied result and carries the supporting r
   fireEvent.change(screen.getByLabelText('Supporting record'),{target:{value:'verified'}});
   fireEvent.change(screen.getByLabelText('Location in supporting record'),{target:{value:'Log 3'}});
   const text = 'A rise of ≤18.60 °C was measured at 320 A, 50 °C ambient and airflow below 0.50 m/s.';
+  const values={...reading,max_rise:'≤18.60 °C',airflow_limit:'0.50 m/s'};
+  const flow={id:'flow',name:'Temperature rise · Airflow',chapter:2,scenario:'measured_airflow',
+    text:'A rise of {{max_rise}} was measured at {{current}}, {{ambient}} ambient and airflow below {{airflow_limit}}.'};
   vi.mocked(previewConclusion).mockResolvedValue({text,wording:{...riseFacts,selected_id:'flow',suggestion:text,
-    scenario:'measured_airflow',values:{...riseFacts.values,max_rise:'≤18.60 °C',airflow_limit:'0.50 m/s'}}});
-  expect(screen.getByLabelText(confirm)).toHaveProperty('disabled',true);
+    scenario:'measured_airflow',values,draft_values:values,templates:[measured,flow]}});
   click(draft);
-  fireEvent.click(await screen.findByRole('button',{name:'Use revision'}));
+  await previewRegion().findByText('≤18.60 °C');
   expect(previewConclusion).toHaveBeenCalledWith('p','copy',7,[target],conditions);
+  expect(body.value).toBe(rise);
+  click('Replace Conclusions');
   expect(body.value).toBe(text);
-  expect(screen.getByLabelText(confirm)).toHaveProperty('checked',false);
-  fireEvent.click(screen.getByLabelText(confirm));
+  expect(screen.queryByLabelText(confirm)).toBeNull();
   click('Save chapter');
   await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[{id:'c',text,pattern_id:'flow'}],
-    {scope:[target],source_ids:['verified'],note:'',details:conditions}));
+    undefined,undefined,undefined,{scope:[target],details:conditions}));
 });
 
 it('withdraws the previous interim suggestion when the operator changes the cut-off date',async()=>{
   const {body} = show(conclusion,false,working);
-  fireEvent.click(screen.getByText('Scope and special conditions'));
+  openConditions();
   fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'interim'}});
   fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-13'}});
-  const text = 'As of 2026-12-13, testing was in progress.';
-  vi.mocked(previewConclusion).mockResolvedValue({text,wording:{...riseFacts,scenario:'interim',suggestion:text}});
+  vi.mocked(previewConclusion).mockResolvedValue(interim('2026-12-13'));
   click(draft);
-  await screen.findByRole('button',{name:'Use revision'});
+  await previewRegion().findByText('2026-12-13');
   expect(previewConclusion).toHaveBeenCalledWith('p','copy',7,[target],{kind:'interim',cutoff_date:'2026-12-13'});
   fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-14'}});
-  expect(screen.queryByRole('button',{name:'Use revision'})).toBeNull();
-  expect(screen.getByLabelText(confirm)).toHaveProperty('disabled',true);
+  expect(previewRegion().queryByText('2026-12-13')).toBeNull();
+  expect(screen.queryByLabelText(confirm)).toBeNull();
   expect(body.value).toBe(rise);
 });
 
@@ -991,4 +1111,72 @@ it('keeps a narrower draft scope on edit without confirming a conclusion', async
   click('Save chapter');
   await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',
     [{id:'c',text}],undefined,undefined,undefined,{scope:[target],details:undefined}));
+});
+
+it('reports a separate scope variant, never an update to the original tested-items template',async()=>{
+  const variant={...shortTemplate,id:'broad',name:'All test items · Short',saved_variant:true,scenario:'all_pass',
+    text:short.replace('the tested items','all test items')};
+  const current={...riseFacts,templates:[shortTemplate]};
+  const {body}=show({...conclusion,wording:current},false,working);
+  vi.mocked(previewWording).mockImplementation(async (_,input)=>({...variant,text:input.text,warnings:[]}));
+  vi.mocked(saveWording).mockResolvedValue(variant);
+  vi.mocked(listWording).mockResolvedValue({...current,templates:[shortTemplate,variant]});
+  click('Edit '+shortTemplate.name);
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  fireEvent.change(screen.getByLabelText('Wording'),{target:{value:variant.text}});
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(previewWording).toHaveBeenCalledWith('p',{chapter:2,text:variant.text,scenario:'auto',version_of:shortTemplate.id,values:{}});
+  click('Save template');
+  await screen.findByText(/Saved separately as All test items/);
+  expect(button(shortTemplate.name)).toBeTruthy();
+  expect(button(variant.name).getAttribute('aria-pressed')).toBe('true');
+  expect(body.value).toBe(rise);
+});
+
+it('lets authors save a placeholder and edit it in place, without ever carrying a previous verdict across scenarios',async()=>{
+  const draft={id:'retest',chapter:2,name:'Retest',scenario:'retest',text:'Retested. {{statement}}'};
+  const values={statement:'No applicable failures.'};
+  const {body}=show({...conclusion,wording:{...riseFacts,templates:[draft],scenario:'exception',
+    values,draft_values:values}},false,working);
+  expect(previewRegion().getByRole('textbox',{name:'Evidence statement'})).toHaveProperty('value','');
+  click('Replace Conclusions');
+  expect(body.value).toBe('Retested. [Enter evidence statement]');
+  body.setSelectionRange(19,19);
+  fireEvent.click(body);
+  expect(body.value.slice(body.selectionStart,body.selectionEnd)).toBe('[Enter evidence statement]');
+  click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',
+    [{id:'c',text:'Retested. [Enter evidence statement]',pattern_id:'retest'}],undefined));
+});
+
+it('opens a saved interim draft on its own page without reordering the common templates',()=>{
+  const common=Array.from({length:8},(_,i)=>({...shortTemplate,id:'s'+i,name:'Common '+i}));
+  const {wording,text}=interim('2026-12-15');
+  const {body}=show({...conclusion,blocks:[paragraph('c',text)],wording:{...wording,
+    templates:[...common,...wording.templates]}},false,working);
+  expect(button('Interim').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('Page 2 / 2')).toBeTruthy();
+  click('Prev');
+  expect(button('Common 0')).toBeTruthy();
+  expect(body.value).toBe(text);
+});
+
+it('restores changed evidence and working text on Undo after leaving and reopening a draft',async()=>{
+  const {body,view}=show(conclusion,false,working);
+  openConditions();
+  fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'interim'}});
+  fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-15'}});
+  vi.mocked(previewConclusion).mockResolvedValue(interim('2026-12-15'));
+  click(draft);
+  await previewRegion().findByText('2026-12-15');
+  click('Replace Conclusions');
+  expect(body.value).toContain('2026-12-15');
+  view.unmount();
+  const restored=show(conclusion,false,working);
+  expect(restored.body.value).toContain('2026-12-15');
+  click('Undo');
+  expect(restored.body.value).toBe(rise);
+  openConditions();
+  expect(screen.getByLabelText('Conclusion type')).toHaveProperty('value','');
+  expect(previewRegion().getByText('18.60 °C')).toBeTruthy();
 });
