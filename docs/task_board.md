@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_WORDING_20261213",
+    "task_id": "TASK_REPORT_CONCLUSIONS_20261215",
     "tier": "high_risk",
-    "subject": "794a92fdafff6d8f66324146d18b9d887d791500",
-    "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
+    "subject": "459c17b9a38d9c655d2d7ea1c2a0715164d08e37",
+    "summary": "Conclusions: reusable independent chapter templates, editable drafts and release-time review",
     "disposition": "completed",
-    "decision_ref": "用户确认：好的，当前任务可以关闭了",
-    "closed_at": "2026-12-15T02:20:50.304369Z"
+    "decision_ref": "用户确认第 2 章 Conclusions 优化验收通过并正式关闭，释放主任务名额。保留 07-115 隔离材料及五项后续事项，未批准业务报告放行。",
+    "closed_at": "2026-12-15T05:36:13.588457Z"
   },
   "retained_history": [
     {
@@ -1362,189 +1362,18 @@
       "disposition": "completed",
       "decision_ref": "用户确认关闭3A任务，按此前要求仅本地关闭，不推送。",
       "closed_at": "2026-12-13T14:42:12.107337Z"
+    },
+    {
+      "task_id": "TASK_REPORT_WORDING_20261213",
+      "tier": "high_risk",
+      "subject": "794a92fdafff6d8f66324146d18b9d887d791500",
+      "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
+      "disposition": "completed",
+      "decision_ref": "用户确认：好的，当前任务可以关闭了",
+      "closed_at": "2026-12-15T02:20:50.304369Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_CONCLUSIONS_20261215": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\conclusions-261215\\connlab",
-      "branch": "codex/conclusions-261215",
-      "resources": [
-        "isolated-conclusions-qa",
-        "report-release",
-        "report-wording"
-      ],
-      "integrated_head": "47fa9ee9c912f2610c417623b4c4fd99221770f7",
-      "task": {
-        "task_id": "TASK_REPORT_CONCLUSIONS_20261215",
-        "summary": "Conclusions: reusable independent chapter templates, editable drafts and release-time review",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Approved chapter 2 layout and six refinements, draft and legacy compatibility, evidence, temperature, release confirmation, regression and isolated verification. Keep existing Word tables and chapter 1.",
-        "scope_paths": [
-          "backend/application/report_authoring/assembly.py",
-          "backend/application/report_authoring/chapters.py",
-          "backend/application/report_authoring/conclusion_basis.py",
-          "backend/application/report_authoring/conclusion_templates.py",
-          "backend/application/report_authoring/consistency.py",
-          "backend/application/report_authoring/delivery.py",
-          "backend/application/report_authoring/document_review.py",
-          "backend/application/report_authoring/product_models.py",
-          "backend/application/report_authoring/thermal_conditions.py",
-          "backend/application/report_authoring/wording.py",
-          "backend/application/report_authoring/wording_evidence.py",
-          "backend/application/report_authoring/wording_measurements.py",
-          "backend/application/report_authoring/wording_scope.py",
-          "backend/infrastructure/storage/repositories/report_authoring.py",
-          "docs/operational/report_chapter_wording.md",
-          "frontend/src/features/report-workspace/ConclusionEvidence.tsx",
-          "frontend/src/features/report-workspace/ConsistencyModelReview.test.tsx",
-          "frontend/src/features/report-workspace/ConsistencyReview.tsx",
-          "frontend/src/features/report-workspace/FindPurpose.tsx",
-          "frontend/src/features/report-workspace/ReleaseConclusion.test.tsx",
-          "frontend/src/features/report-workspace/ReleaseConclusion.tsx",
-          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-          "frontend/src/features/report-workspace/ReportCustomerCopy.test.tsx",
-          "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
-          "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
-          "frontend/src/features/report-workspace/ReportDelivery.tsx",
-          "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-          "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-          "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-          "frontend/src/features/report-workspace/WordingChapter.tsx",
-          "frontend/src/features/report-workspace/findPurpose.css",
-          "frontend/src/features/report-workspace/pendingChapter.ts",
-          "frontend/src/features/report-workspace/purposeSearch.test.ts",
-          "frontend/src/features/report-workspace/purposeSearch.ts",
-          "frontend/src/features/report-workspace/reportConsistency.css",
-          "frontend/src/features/report-workspace/wordingBody.ts",
-          "frontend/src/features/report-workspace/wordingChapter.css",
-          "tests/integration/test_report_delivery_api.py",
-          "tests/unit/report_authoring/test_applied_region_history.py",
-          "tests/unit/report_authoring/test_conclusion_phrases.py",
-          "tests/unit/report_authoring/test_large_report_save.py",
-          "tests/unit/report_authoring/test_product_models.py",
-          "tests/unit/report_authoring/test_received_preconditioning.py"
-        ],
-        "risk_reasons": [
-          "Formal Word release review and cross-layer protection of verified claims and existing reports."
-        ],
-        "activation_head": "e2f31a1d6c994a6d652c4bdd0842fe2493e8003d",
-        "started_at": "2026-12-15T02:49:21.966237Z",
-        "updated_at": "2026-12-15T05:14:23.490726Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_CONCLUSIONS_20261215",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User acceptance revision: locate EK model conflicts before release, concise results, inline temperature units, trial Undo, independent custom wording, full real qualification replay.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CONCLUSIONS_20261215",
-          "subject": "459c17b9a38d9c655d2d7ea1c2a0715164d08e37",
-          "summary": "Keep Conclusions drafting independent of release review. Check product model conflicts, measurement context, custom wording and trial undo. Preserve protected large report saves and verified fields during basis conflicts.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/assembly.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/conclusion_basis.py",
-            "backend/application/report_authoring/conclusion_templates.py",
-            "backend/application/report_authoring/consistency.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/document_review.py",
-            "backend/application/report_authoring/product_models.py",
-            "backend/application/report_authoring/thermal_conditions.py",
-            "backend/application/report_authoring/wording.py",
-            "backend/application/report_authoring/wording_evidence.py",
-            "backend/application/report_authoring/wording_measurements.py",
-            "backend/application/report_authoring/wording_scope.py",
-            "backend/infrastructure/storage/repositories/report_authoring.py",
-            "docs/operational/report_chapter_wording.md",
-            "frontend/src/features/report-workspace/ConclusionEvidence.tsx",
-            "frontend/src/features/report-workspace/ConsistencyModelReview.test.tsx",
-            "frontend/src/features/report-workspace/ConsistencyReview.tsx",
-            "frontend/src/features/report-workspace/FindPurpose.tsx",
-            "frontend/src/features/report-workspace/ReleaseConclusion.test.tsx",
-            "frontend/src/features/report-workspace/ReleaseConclusion.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportCustomerCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx",
-            "frontend/src/features/report-workspace/findPurpose.css",
-            "frontend/src/features/report-workspace/pendingChapter.ts",
-            "frontend/src/features/report-workspace/purposeSearch.test.ts",
-            "frontend/src/features/report-workspace/purposeSearch.ts",
-            "frontend/src/features/report-workspace/reportConsistency.css",
-            "frontend/src/features/report-workspace/wordingBody.ts",
-            "frontend/src/features/report-workspace/wordingChapter.css",
-            "tests/integration/test_report_delivery_api.py",
-            "tests/unit/report_authoring/test_applied_region_history.py",
-            "tests/unit/report_authoring/test_conclusion_phrases.py",
-            "tests/unit/report_authoring/test_large_report_save.py",
-            "tests/unit/report_authoring/test_product_models.py",
-            "tests/unit/report_authoring/test_received_preconditioning.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "result": "999 passed on initial run. Resolved the conflict regression with unchanged assertion, 278 focused checks passed including the new case. Seven isolated electrical workbooks passed separately. One optional single-group IR fixture unavailable.",
-              "check": "Affected backend"
-            },
-            {
-              "status": "passed",
-              "result": "462 tests in 45 files, TypeScript and production build. Edge at 1366, 771 and 415. Verified chapter navigation, undo, import deduplication, conflict drafts, one release confirmation and invalidation.",
-              "check": "Frontend and browser"
-            },
-            {
-              "status": "passed",
-              "result": "07-115 real Word pair, 44 applicable steps including 18 from workbooks and 26 traced to historical observations. Internal 104 pages, customer 16. Five review items remain, no delivery. Word exit RPC diagnostics persist. Verified 09-082 model check, 09-031 thermal values and 6649 saved evidence positions.",
-              "check": "Isolated business workflow"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Independent revision plan and original task scope."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented revision and addressed review and QA findings with regression coverage."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent review including final basis compatibility fix."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent QA, final focused retest and isolated UI checks. See Conclusions-Review-02/Conclusions.html."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Checked clean task and primary, exact 43 paths, board-only primary delta, QA logs and Word/PDF digests."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "459c17b9a38d9c655d2d7ea1c2a0715164d08e37",
-            "primary_before": "65e71bfd53ace264360663ae1bd858aa4a815d1b",
-            "integrated_head": "47fa9ee9c912f2610c417623b4c4fd99221770f7",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
