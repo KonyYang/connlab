@@ -1384,6 +1384,7 @@
         "scope": "Approved chapter 2 layout and six refinements, draft and legacy compatibility, evidence, temperature, release confirmation, regression and isolated verification. Keep existing Word tables and chapter 1.",
         "scope_paths": [
           "backend/application/report_authoring/assembly.py",
+          "backend/application/report_authoring/chapters.py",
           "backend/application/report_authoring/conclusion_basis.py",
           "backend/application/report_authoring/conclusion_templates.py",
           "backend/application/report_authoring/consistency.py",
@@ -1431,7 +1432,7 @@
         ],
         "activation_head": "e2f31a1d6c994a6d652c4bdd0842fe2493e8003d",
         "started_at": "2026-12-15T02:49:21.966237Z",
-        "updated_at": "2026-12-15T04:51:51.361556Z",
+        "updated_at": "2026-12-15T04:55:21.630254Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
