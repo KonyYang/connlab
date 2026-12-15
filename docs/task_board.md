@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1366,7 +1366,7 @@
         "report-word-outputs",
         "report-wording-templates"
       ],
-      "integrated_head": "50470d93b53aa10c11faa28a2d39e61b7025a8ec",
+      "integrated_head": "02d7bdd4d8751090061d7290322b9d2cd3e0ce5c",
       "task": {
         "task_id": "TASK_REPORT_WORDING_20261213",
         "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
@@ -1401,7 +1401,7 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-15T01:55:50.996611Z",
+        "updated_at": "2026-12-15T02:00:37.931128Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1411,7 +1411,65 @@
           "summary": "Distinguish Purpose import and export using bent arrows into and out of the same tray, retaining layout and behavior",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Two scoped frontend files committed. Targeted tests passed."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent production build and real browser comparison passed on the isolated project."
+            },
+            "planner": {
+              "status": "passed",
+              "summary": "Independent plan scoped distinct Purpose transfer directions and a shared tray."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent review verified icon geometry and the scoped Purpose call sites."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "505f6b7dd9e791be2ae243151af462a30ee87cbc",
+            "primary_before": "39234f4f92e04cf236c2c11fb8381841801e8d87",
+            "integrated_head": "02d7bdd4d8751090061d7290322b9d2cd3e0ce5c",
+            "recovered": false
+          },
+          "version": 1,
+          "changed_paths": [
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/features/report-workspace/PurposeLibraryTransfer.tsx"
+          ],
+          "validation": [
+            {
+              "evidence": "Purpose-Delivery-20/icons-tests.log",
+              "status": "passed",
+              "summary": "57 targeted frontend tests passed across Purpose and shared icon coverage."
+            },
+            {
+              "evidence": "Purpose-Delivery-20/qa-final-frontend-build.log",
+              "status": "passed",
+              "summary": "Exact final TypeScript and Vite production build ProjectReportWorkspacePage-DETPHceW.js."
+            },
+            {
+              "evidence": "Purpose-Delivery-20/qa-final-edge.log, Purpose-Delivery-20/qa-purpose-icons-trace.json",
+              "status": "passed",
+              "summary": "Three isolated Edge checks covered labeled desktop icons, 771px icon-only accessible controls, and the incoming icon in the import confirmation. No Word or library writes and unchanged Word digest."
+            }
+          ],
+          "schema": "connlab.sol-task-report",
+          "subject": "505f6b7dd9e791be2ae243151af462a30ee87cbc",
+          "summary": "Distinguish Purpose import and export with bent directional arrows and a shared tray. Use the incoming-tray icon in the import confirmation as well.",
+          "task_id": "TASK_REPORT_WORDING_20261213",
+          "scope_ok": true
+        }
       }
     }
   }
