@@ -2,6 +2,7 @@
 from difflib import SequenceMatcher
 import re
 
+from . import conclusion_templates as conclusions
 from .purpose_titles import wording_title
 from .purpose_wording import purpose_specification, PENDING
 
@@ -70,15 +71,18 @@ _SEEDS = (
     ('p08', 'preconditioned', _BASE + ' after {{preconditioning}} in accordance with ' + _CUSTOMER + '.'),
     ('p-named', 'test', _BASE + ' in accordance with {{specification}}.'),
     ('p-clause', 'section', _BASE + ' in accordance with Section {{section}} of {{specification}}.'),
-    ('c01', 'all_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
     ('c02', 'tested_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
+    ('c01', 'all_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
+    ('c02-short', 'tested_pass', 'The {{product}} {{statement}}.'),
+    ('c05', 'tested_pass', 'The samples {{statement}}.'),
     ('c03', 'section_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
     ('c04', 'single_pass', 'The {{product}} {{statement}} of AFCI product specification {{specification}}.'),
-    ('c05', 'tested_pass', 'The samples {{statement}}.'),
-    ('c06', 'measured_airflow', _TEMP + _AMBIENT + ' and airflow below {{airflow_limit}}.'),
     ('c06-short', 'measured', _TEMP + _AMBIENT + '.'),
+    ('c06', 'measured_airflow', _TEMP + _AMBIENT + ' and airflow below {{airflow_limit}}.'),
     ('c07', 'post_treatment', 'After {{preconditioning}}, the maximum temperature rise of the {{product}} '
                                '{{statement}} at {{current}}' + _AMBIENT + '.'),
+    ('c07-short', 'post_treatment', 'The maximum temperature rise was {{max_rise}} when the {{product}} '
+                                   'after {{preconditioning}} exposure were energized at {{current}}.'),
     ('c-interim', 'interim', 'As of {{cutoff_date}}, {{statement}}'),
     ('c-exception', 'exception', '{{statement}}'),
     ('c-retest', 'retest', 'The results for {{retest_scope}} after {{change}} are presented in Section 6. {{statement}}'),
@@ -101,6 +105,8 @@ def seed_templates(chapter):
                     conditions=scenario, rows=None, layout=None, preferred=False, uses=0)
         if chapter == 1:
             item.update(name=purpose_template_name(text, scenario, templates), name_aliases=[name])
+        else:
+            item.update(name=conclusions.title(text, scenario, {}), name_aliases=[name])
         templates.append(item)
     return templates
 
@@ -127,7 +133,13 @@ _NEUTRAL = set("""a an the of as on for and or to from with by at in under after
     measured recorded specified measurement measurements shown given presented summarized reported
     below listed described see report details based evidence available scope date up through
     current ambient temperature rise maximum limit airflow air flow less than highest value values
-    summary condition conditions change changes revised according readings data during applied""".split())
+    summary condition conditions change changes revised according readings data during applied
+    when exposure energized lower elevated rises""".split())
+
+_COMPLIANCE = _NEUTRAL | set("""all completed successfully passed met complied conformed satisfied requirements
+    requirement specification specifications afci product item applicable performance criteria stated per
+    prescribed relevant conducted performed accordance clause standard standards
+    customer special s fully outlined defined evaluation evaluations meet""".split())
 
 
 def validate_template(chapter, text, scenario):
@@ -143,7 +155,11 @@ def validate_template(chapter, text, scenario):
     if scenario in {'customer','spec_customer','temperature','preconditioned'} and not (
             {'test_item', 'test_name'} & tokens or re.search(r'temperature rise', fixed, re.I)):
         problems.append('Use the current test item or test name.')
-    if POSITIVE_CLAIM.search(fixed) or _VERDICT.search(fixed):
+    fixed_claim = chapter == 2 and conclusions.fixed_claim(text, scenario)
+    compliance = scenario in {'tested_pass', 'all_pass', 'section_pass', 'single_pass'}
+    if compliance and set(re.findall(r'[^\W\d_]+', fixed.casefold())) - _COMPLIANCE:
+        problems.append('Replace project-specific names and test conditions with fields.')
+    if not fixed_claim and (POSITIVE_CLAIM.search(fixed) or _VERDICT.search(fixed)):
         problems.append('A verdict or status must come from the current evidence.')
     if re.search(r'\b(?:customer|client)\b', _CUSTOM.sub('', fixed), re.I):
         problems.append('Exclude customer names and project-specific references.')
@@ -171,8 +187,13 @@ def validate_template(chapter, text, scenario):
     if chapter == 1 and tokens - {'product','test_item','test_name','specification','section','test_standard',
                                 'preconditioning','ambient','airflow_limit','retest_scope','change','cutoff_date'}:
         problems.append('Choose only project purpose fields for this chapter.')
-    if chapter == 2 and scenario not in {'custom','measured','measured_airflow'} and 'statement' not in tokens:
+    if (chapter == 2 and scenario not in {'custom','measured','measured_airflow','post_treatment'}
+            and 'statement' not in tokens and not fixed_claim):
         problems.append('Add the evidence statement variable for this conclusion.')
+    if scenario == 'post_treatment' and 'statement' not in tokens and not {'max_rise','current'} <= tokens:
+        problems.append('Include the measured rise and current after preconditioning.')
+    if chapter == 2 and re.search(r'[<>]\s*\{\{max_rise\}\}', text):
+        problems.append('Include the comparison in the verified maximum rise field.')
     if chapter == 2 and scenario in {'measured', 'measured_airflow'}:
         required = {'max_rise','current','ambient'} | ({'airflow_limit'} if scenario=='measured_airflow' else set())
         if not required <= tokens:
@@ -216,19 +237,19 @@ def _infer(chapter, text, *, placeholders=None):
     if 'retest' in low or 're-test' in low:
         return 'retest'
     if chapter == 2:
-        if 'temperature rise' in low:
-            if 'after ' in low:
+        if 'cutoff_date' in tokens:
+            return 'interim'
+        if 'retest_scope' in tokens:
+            return 'retest'
+        if 'statement' in tokens:
+            return 'exception'
+        if 'temperature rise' in low or 'max_rise' in tokens:
+            if 'after ' in low or 'preconditioning' in tokens:
                 return 'post_treatment'
             return 'measured_airflow' if 'airflow' in low else 'measured'
         if 'did not' in low or 'failed' in low:
             return 'exception'
-        if 'section ' in low and 'all test' in low:
-            return 'section_pass'
-        if 'all test' in low:
-            return 'all_pass'
-        if 'tested items' in low or 'completed the test items' in low:
-            return 'tested_pass'
-        return 'single_pass' if 'test item' in low else 'custom'
+        return conclusions.claim_kind(text) or 'custom'
     if 'after ' in low and 'temperature rise' in low:
         return 'preconditioned'
     if _CUSTOM.search(low):
@@ -331,13 +352,17 @@ def project_earlier_purpose_titles(entries):
             used[title.casefold()] = item['text'].casefold()
 
 
-def preview_template(chapter, text, scenario, values, templates, *, version_of=None):
-    historical = not values and scenario in ('auto', None, '')
-    if chapter == 1 and not historical:
+def preview_template(chapter, text, scenario, values, templates, *, version_of=None, historical=None):
+    if historical is None:
+        historical = chapter == 1 and not values and scenario in ('auto', None, '')
+    if not historical:
         fields = {name.casefold(): '{{' + key + '}}' for key, name in LABELS.items()}
         fields['temperature rise test'] = '{{test_item}}'
         fields['test subject'] = '{{test_name}}'
         text = re.sub(r'\[Enter ([a-z -]+)\]', lambda m: fields.get(m[1].casefold(), m[0]), text, flags=re.I)
+        if chapter == 2:
+            text, values = conclusions.for_reuse(text, values)
+            templates = [conclusions.editable(item) for item in templates]
     # Project values identify the template fields. Keep the original trial wording
     # for distinguishing qualification, temperature rise, interim and retest.
     redacted = None if historical else _replace_fields(text, values)
@@ -346,7 +371,7 @@ def preview_template(chapter, text, scenario, values, templates, *, version_of=N
         if chapter == 1 and not historical:
             kind = re.sub(r'\{\{(test_item|test_name)\}\}',
                           lambda match: values.get(match[1]) or match[0], text)
-        scenario = _infer(chapter, kind, placeholders=redacted if chapter == 1 else None)
+        scenario = _infer(chapter, redacted if chapter == 2 and not historical else kind, placeholders=redacted)
     if scenario not in SCENARIOS:
         scenario = 'custom'
     if historical:
@@ -357,6 +382,10 @@ def preview_template(chapter, text, scenario, values, templates, *, version_of=N
     name = SCENARIOS[scenario]
     if chapter == 1:
         name = purpose_template_name(redacted, scenario, templates, version_of)
+    else:
+        used = {item['name'].casefold(): item['text'].casefold() for item in templates
+                if item.get('id') != version_of and item.get('name')}
+        name = conclusions.title(redacted, scenario, used)
     result = {'text':redacted, 'name':name, 'scenario':scenario, 'warnings':warnings}
     same = [item for item in templates if item.get('scenario') == scenario and item.get('chapter') == chapter]
     normalize = lambda value: ' '.join(value.split()).casefold()
@@ -460,7 +489,12 @@ def _render(item, facts):
     if problems:
         return None, problems[0]
     values = facts['values']
-    tokens = set(_TOKEN.findall(item['text']))
+    text = item['text']
+    if item['chapter'] == 2:
+        text = conclusions.for_generation(text, scenario, values)
+        if not text:
+            return None, 'Review this wording against the current evidence.'
+    tokens = set(_TOKEN.findall(text))
     missing = tokens - values.keys()
     if missing:
         return None, 'Confirm '+', '.join(sorted(LABELS[k] for k in missing))+'.'
@@ -470,7 +504,7 @@ def _render(item, facts):
         return None, issue
     if re.search('AFCI product specification', item['text'], re.I) and not afci:
         return None, 'Verify that the current specification is an AFCI product specification.'
-    return _TOKEN.sub(lambda m: values[m[1]], item['text']), ''
+    return _TOKEN.sub(lambda m: values[m[1]], text), ''
 
 
 def _history_values(values, scenario, basis_review):
@@ -523,7 +557,7 @@ def choose(facts, templates):
         if item.get('scenario') not in SCENARIOS:
             continue
         body, reason = _render(item, facts)
-        view = {**item, **({'rendered':body} if body else {'reason':reason})}
+        view = {**conclusions.editable(item), **({'rendered':body} if body else {'reason':reason})}
         if body and item['scenario'] != 'custom':
             eligible.append(view)
         all_items.append(view)
@@ -533,7 +567,7 @@ def choose(facts, templates):
         # remains selectable and can be made the local preference.
         selected = max(eligible, key=lambda item:(bool(item.get('preferred')), item.get('uses') or 0,
                         (item.get('paired_purposes') or {}).get(facts.get('purpose_scenario'),0),
-                        item.get('last_used') or '', item['id'] != 'seed-c05'))
+                        item.get('last_used') or '', item['id'] not in {'seed-c02-short', 'seed-c07-short'}))
         result.update(selected_id=selected['id'],suggestion=selected['rendered'])
     elif not result.get('reason'):
         match = next((i for i in all_items if i.get('scenario') == facts['scenario']), None)

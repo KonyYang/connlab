@@ -45,10 +45,10 @@ export function purposeHighlights(text:string,query:string) {
   return parts;
 }
 
-export function purposeChoices(context:WordingContext,query:string) {
+export function wordingChoices(context:WordingContext,query:string,chapter:1|2) {
   const needle = searchable(query);
   const terms = needle ? needle.split(' ') : [];
-  return context.templates.filter(item=>item.chapter===1).flatMap(item=>{
+  return context.templates.filter(item=>item.chapter===chapter).flatMap(item=>{
     const name = searchable(item.name);
     const wording = templateParts(item.text).map(part=>part.key ? fieldName(part.key) : part.value)
       .join('').replace(/\s+/g,' ').trim().replace(/^this report summarizes (?:the )?/i,'');
@@ -64,19 +64,24 @@ export function purposeChoices(context:WordingContext,query:string) {
     const relevance = !needle ? 0 : name===needle || aliases.includes(needle) ? 3 : sourceIndex>=0 && /\d/.test(needle) ? 2 : name.includes(needle) ? 1 : 0;
     const fit = item.id===context.selected_id ? 3 : item.scenario===context.scenario ? (item.preferred ? 2 : 1) : 0;
     return [{item,summary,relevance,fit}];
-  }).sort((a,b)=>b.relevance-a.relevance || b.fit-a.fit ||
-    (b.item.uses ?? 0)-(a.item.uses ?? 0) || (b.item.last_used ?? '').localeCompare(a.item.last_used ?? ''));
+  }).sort((a,b)=>{
+    // Keep the eight common conclusion sentences on page one in library order.
+    if (chapter===2) return b.relevance-a.relevance;
+    return b.relevance-a.relevance || b.fit-a.fit ||
+      (b.item.uses ?? 0)-(a.item.uses ?? 0) || (b.item.last_used ?? '').localeCompare(a.item.last_used ?? '');
+  });
 }
 
 const basisFields = new Set(['specification','test_standard','section','general_specification','combined_specification',
   'customer_basis','combined_customer_basis']);
 const measuredAmbientSource = 'Measured ambient temperature at peak · Section 6';
 const valueSources:Record<string,string> = {
+  max_rise:'Section 6',current:'Section 6',statement:'Section 6',confirmed_scope:'Section 6',
   ambient:measuredAmbientSource,airflow_limit:'Reviewed Section 6 condition',preconditioning:'Reviewed Section 6 condition',
   cutoff_date:'Conclusions review',change:'Conclusions review',retest_scope:'Conclusions review',
 };
 const neutralAmbient = /\b(?:at|with) an ambient temperature of \{\{ambient\}\}(?=,?\s*(?:\.?\s*$|in accordance with\b|with airflow\b))/i;
-const specifiedAmbient = /(?:\b(?:prescribed|specified|required|shall|maintain(?:ed)?|target|setpoint|no more than|lower than|below|at least|elevated)\b|[<≤>≥])[^,.\n]{0,60}\{\{ambient\}\}|\{\{ambient\}\}\s+(?:elevated|prescribed|specified|target)\s+ambient\b/i;
+const specifiedAmbient = /(?:\b(?:prescribed|specified|nominal|required|shall|maintain(?:ed)?|target|setpoint|no more than|lower than|below|at least|elevated)\b|[<≤>≥])[^,.\n]{0,60}\{\{ambient\}\}|\{\{ambient\}\}\s+(?:elevated|prescribed|specified|nominal|required|setpoint|target)\s+ambient\b/i;
 
 function withMeasuredAmbient(text:string) {
   const measured = text.replace(neutralAmbient,match=>match.replace(/an ambient/i,'a measured ambient'));
@@ -104,18 +109,28 @@ function ambientPreview(text:string,values:Record<string,string>,notes:string[])
 
 type PreviewPart = {value:string; key?:string; filled?:boolean; source?:string; label?:string; prompt?:string};
 
-export function composePurpose(item:WordingTemplate,context:WordingContext,manual:Record<string,string>) {
+export function composeWording(item:WordingTemplate,context:WordingContext,manual:Record<string,string>) {
   // The backend supplies a complete eligible render or confirmed facts for a draft.
   // Bind those facts to the exact template fields so the preview retains each source.
   const values = {...(context.draft_values ?? (item.rendered && !context.basis_review ? context.values : {}))};
+  if (item.chapter===2 && item.scenario!==context.scenario) delete values.statement;
   if (context.basis_review) {
     for (const field of basisFields) delete values[field];
   }
   if (/AFCI product specification/i.test(item.text) && !/^(?:GS[- ]|AFCI\b)/i.test(values.specification ?? '')) {
     delete values.specification;
   }
+  // The server can withhold one field for a specific sentence (for example
+  // a prescribed ambient in a project with only a measured ambient).
+  if (item.chapter===2 && item.draft) {
+    for (const part of templateParts(item.draft)) if (part.key) delete values[part.key];
+  }
   const notes:string[] = [];
-  const text = item.text.includes('{{ambient}}') ? ambientPreview(item.text,values,notes) : item.text;
+  // A partial scope can qualify the tested items in this particular draft.
+  // The project-specific citation must not become fixed template content.
+  const source=item.chapter===2 ? item.draft_text ?? item.text : item.text;
+  const text = source.includes('{{ambient}}') && (item.chapter===1 || specifiedAmbient.test(source))
+    ? ambientPreview(source,values,notes) : source;
   const parts = templateParts(text).map((part):PreviewPart=>{
     const key = part.key;
     if (!key) return {value:part.value};

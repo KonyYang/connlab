@@ -1,11 +1,11 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, expect, it, vi} from 'vitest';
-import {requestJson} from '../../api/client';
-import {scanReports, type Progress} from '../../api/reportWordingLibrary';
+import {requestJson,requestBlobResponse} from '../../api/client';
+import {scanReports, conclusionTemplates, type Progress} from '../../api/reportWordingLibrary';
 import {ArchivedPurposeTemplates} from './ArchivedPurposeTemplates';
 import {WordingManager} from './WordingManager';
 
-vi.mock('../../api/client',()=>({requestJson:vi.fn()}));
+vi.mock('../../api/client',()=>({requestJson:vi.fn(),requestBlobResponse:vi.fn()}));
 const request = vi.mocked(requestJson);
 const input = {name:'Qualification',scenario:'qualification',text:'Evaluate {{product}} to {{specification}}.'};
 const item = {...input,id:'a',chapter:1,history:[],version:1,status:'available',uses:4,last_used:'2026-12-10',
@@ -141,4 +141,34 @@ it('keeps archived and older Purpose entries recoverable outside the active list
   expect(screen.getByRole('dialog',{name:'Edit template'})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
   expect(request.mock.calls.filter(([url])=>url.endsWith('/status'))).toHaveLength(1);
+});
+
+it('keeps chapter 2 library transfers scoped to the conclusion endpoints and the selected file',async()=>{
+  const file=new File(['{}'],'Conclusions.json');
+  const prefix='/api/projects/AC%2F01/report-workspace/authoring/wording/conclusion-templates';
+  await conclusionTemplates.download('AC/01');
+  await conclusionTemplates.preview('AC/01',file);
+  await conclusionTemplates.upload('AC/01',file,'first-scan');
+  expect(requestBlobResponse).toHaveBeenCalledWith(prefix+'/export');
+  expect(request.mock.calls.map(([url])=>url)).toEqual([prefix+'/preview',prefix+'/import']);
+  const [preview,imported]=request.mock.calls.map(([,options])=>options?.body as FormData);
+  expect(preview.get('file')).toBe(file);
+  expect(preview.has('token')).toBe(false);
+  expect(imported.get('file')).toBe(file);
+  expect(imported.get('token')).toBe('first-scan');
+});
+
+it('offers only archived Conclusions in the chapter 2 recovery tool',async()=>{
+  const archived={...item,status:'archived'};
+  const second={...archived,id:'c2',name:'Samples · Short',chapter:2};
+  request.mockResolvedValueOnce([archived,second]).mockResolvedValueOnce({...second,status:'available'})
+    .mockResolvedValueOnce([]);
+  const changed=vi.fn();
+  render(<ArchivedPurposeTemplates projectId="P1" chapter={2} changed={changed}/>);
+  fireEvent.click(await screen.findByText(second.name));
+  expect(screen.queryByText(item.name)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Restore '+second.name}));
+  await waitFor(()=>expect(changed).toHaveBeenCalledOnce());
+  expect(request.mock.calls[0][0]).toMatch(/manage\?chapter=2$/);
+  expect(JSON.parse(request.mock.calls[1][1]?.body as string)).toEqual({chapter:2,action:'restore'});
 });

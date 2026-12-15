@@ -34,8 +34,6 @@ export function DeliveryScope({ steps, matrixId, value, disabled, onChange, inte
           <label key={keyOf(row)}><input type="checkbox" checked={selected.has(keyOf(row))}
             onChange={event => toggle([row], event.target.checked)} />Step {row.step_token} · {row.test_item}</label>)}</details>
       </div>)}
-      {!internalOnly && selected.size > 0 && <label><input type="checkbox" checked={value.conclusions_checked} onChange={event =>
-        onChange({ ...value, conclusions_checked: event.target.checked })} />I checked both Word files and their conclusions cover these selected steps.</label>}
     </>}
   </fieldset>;
 }

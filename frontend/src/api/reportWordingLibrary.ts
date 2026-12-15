@@ -30,18 +30,26 @@ export const reviewSource = (projectId:string, chapter:number, digests:string[],
 export type PurposeImportPreview = {
   token:string; new_templates:Pick<WordingTemplate,'name'|'text'|'scenario'>[]; skipped:number; errors:string[];
 };
-export const exportPurposeTemplates = (projectId:string) =>
-  requestBlobResponse(path(projectId) + '/purpose-templates/export');
+
 function packageUpload(file:File,token?:string) {
   const body=new FormData();
   body.append('file',file);
   if (token) body.append('token',token);
   return {method:'POST',body};
 }
-export const previewPurposeTemplates = (projectId:string,file:File) =>
-  requestJson<PurposeImportPreview>(path(projectId) + '/purpose-templates/preview',packageUpload(file));
-export const importPurposeTemplates = (projectId:string,file:File,token:string) =>
-  requestJson<{imported:number;skipped:number}>(path(projectId) + '/purpose-templates/import',packageUpload(file,token));
+function templateTransfer(kind:'purpose'|'conclusion') {
+  const endpoint = (projectId:string) => path(projectId) + '/' + kind + '-templates';
+  return {
+    download:(projectId:string)=>requestBlobResponse(endpoint(projectId) + '/export'),
+    preview:(projectId:string,file:File)=>
+      requestJson<PurposeImportPreview>(endpoint(projectId) + '/preview',packageUpload(file)),
+    upload:(projectId:string,file:File,token:string)=>
+      requestJson<{imported:number;skipped:number}>(endpoint(projectId) + '/import',packageUpload(file,token)),
+  };
+}
+export const {download:exportPurposeTemplates,preview:previewPurposeTemplates,upload:importPurposeTemplates} =
+  templateTransfer('purpose');
+export const conclusionTemplates = templateTransfer('conclusion');
 
 type Selected = { file:File; location:string };
 export type Progress = { reports:ReportSource[]; failures:string[]; skipped:number; processed:number; total:number };

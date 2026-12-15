@@ -353,10 +353,12 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         rows = selected_rows(coverage, scope)
         checked = evidence_details(service, state, rows, input_review.get('details'))
         body = ' '.join(value for kind, value in _word_contents(chapter, edits) if kind == 'paragraph')
+        from .wording import purpose_facts
         from .wording_evidence import matrix_rules
         info = service.read_information(state.project_id, context) if service.read_information else None
         measured = check_review(body, coverage, rows, checked, state, context,
                                 rules=matrix_rules(info) if info else {},
+                                basis=purpose_facts(info.report) if info else None,
                                 product=info.report.product_name if info else '')
         if checked.get('source_id') and checked['source_id'] not in source_ids:
             raise ValueError('Include the current supporting source in this review.')
@@ -461,7 +463,8 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
                 record_selection(service,updated,evidence['wording_templates'].values())
             return updated
     prior = _review_record(state, output) if record else None
-    if record and (not prior or prior.get('needs_recheck') or any(prior.get(k) != v for k, v in record.items())):
+    if record and (not prior or prior.get('needs_recheck') or prior.get('details') != record.get('details')
+                   or any(prior.get(k) != v for k, v in record.items())):
         revalidate()
         # Attestation is metadata on these exact bytes; do not generate an identical Word file.
         return service.repository.save(replace(state, outputs=(*state.outputs[:-1],

@@ -33,6 +33,7 @@ _READ_ONLY_POSTS = {
     # A text preview only reads the library. It may overlap a preference change.
     "/api/projects/{project_id}/report-workspace/authoring/wording/preview",
     "/api/projects/{project_id}/report-workspace/authoring/wording/purpose-templates/preview",
+    "/api/projects/{project_id}/report-workspace/authoring/wording/conclusion-templates/preview",
     "/api/projects/{project_id}/folder/open-local",
     "/api/projects/{project_id}/folder/open-public",
     "/api/projects/{project_id}/folder/open-closed",

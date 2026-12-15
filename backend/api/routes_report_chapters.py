@@ -84,6 +84,9 @@ class EvidenceDetails(BaseModel):
     rise_relation: Literal['', '≤', '<'] = ''
     airflow_limit: str = Field(default='', max_length=40)
     preconditioning: str = Field(default='', max_length=300)
+    preconditioning_origin: Literal['', 'received'] = ''
+    sample_ids: list[str] = Field(default_factory=list, max_length=4000)
+    received_samples_confirmed: bool = Field(default=False, strict=True)
     result_id: str = Field(default='', max_length=160)
 
 

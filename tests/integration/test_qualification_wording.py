@@ -106,6 +106,29 @@ def test_auto_qualification_keeps_manual_draft_and_deliberate_clear(lab):
     assert [b['text'] for b in result[1]['blocks']] == ['Laboratory note.', 'Follow up required.']
 
 
+def test_manual_conclusion_before_adoption_remains_unconfirmed_across_purpose_and_result_changes(lab):
+    client = lab['client']
+    state = qualification(lab, adopt=False, outcome='fail')
+    context = chapters(client, state)[2]['wording']
+    assert not context.get('suggestion')
+    first, complete, short, samples = context['templates'][:4]
+    assert 'Latest Connector' in first['draft'] and 'GS-12-4567 (Rev. B)' in first['draft']
+    assert 'all test items' in complete['draft'] and 'all test items' not in first['draft']
+    assert 'GS-' not in short['draft']
+    assert 'The samples successfully completed' in samples['draft'] and not samples.get('rendered')
+    state = ok(replace_body(client, state, 2, samples['draft']))
+    state = ok(replace_body(client, state, 1, 'An independently written purpose.'))
+    state = apply_selected_results(lab, state, [r['result_id'] for r in state['results']])
+    current = chapters(client, state)[2]
+    assert current['wording']['origin'] == 'manual'
+    assert current['review']['status'] == 'unreviewed'
+    assert current['blocks'][0]['text'] == samples['draft']
+    assert 'did not meet' in current['wording']['suggestion']
+    scope = current['wording']['scope']
+    result = replace_body(client, state, 2, samples['draft'], review=dict(scope=scope, source_ids=[], note=''))
+    assert result.status_code == 422 and 'failed' in result.text.lower()
+
+
 def test_first_generation_uses_preferred_reusable_version_and_counts_after_create(lab):
     from tests.integration.test_report_wording_library import URL
     client = lab['client']

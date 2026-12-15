@@ -98,7 +98,7 @@ def test_purpose_titles_highlight_the_clause_basis_and_conditions():
     assert names['seed-p06'] == 'Test · Customer special requirements'
     assert names['seed-p07'] == 'Temperature rise · Ambient temperature'
     assert names['seed-p08'] == 'Preconditioning · Customer requirements'
-    assert seed_templates(2)[0]['name'] == 'All applicable items passed'
+    assert seed_templates(2)[0]['name'] == 'Tested items · Specification'
     for item in starters:
         assert preview_template(1, item['text'], item['scenario'], {}, [])['name'] == item['name']
 
@@ -171,3 +171,60 @@ def test_manual_history_never_uses_disputed_or_unconfirmed_fields():
                                        test_name='Qualification')
     purpose_drafts(ctx, confirmed=False, basis_review="")
     assert ctx['draft_values'] == {}
+
+
+def test_save_current_conclusion_retains_the_phrase_and_removes_the_project():
+    from backend.application.report_authoring.conclusion_templates import drafts
+
+    values = dict(product='PwrBlade Ultra Pro Rec.R/A TYPE,WITH 2HP+20S', specification='GS-78-56',
+                  test_name='long-term damp heat', test_item='long-term damp heat test', section='9.7',
+                  current='480.0 A', ambient='60.00 °C', airflow_limit='0.5 m/s', max_rise='≤21.02 °C',
+                  preconditioning='Salt spray',
+                  statement='successfully completed the tested items and met the specified requirements')
+    options = seed_templates(2)
+    context = choose(dict(scenario='tested_pass', values=values), options)
+    drafts(context, confirmed=True, basis_review='')
+    for item in context['templates'][:10]:
+        if '{{max_rise}}' in item['text']:
+            values.update(test_name='Temperature rise', test_item='Temperature rise testing')
+        preview = preview_template(2, item['draft'], 'auto', values, options)
+        assert not preview['warnings'], preview
+        assert preview['text'] == item['text']
+        assert preview['name'] == item['name']
+        assert preview['scenario'] == item['scenario']
+    drafts(context, confirmed=True, basis_review='Disputed specification')
+    assert context['draft_values']['product'] == values['product']
+    assert 'section' not in context['draft_values'] and 'specification' not in context['draft_values']
+
+
+def test_scoped_draft_uses_the_adopted_location_without_storing_it_in_the_template():
+    from backend.application.report_authoring.conclusion_templates import drafts
+
+    values = dict(product='Sample A', specification='GS-12-4567', statement=(
+        'successfully completed the tested items (Group B / Step 4) and met the specified requirements'))
+    context = choose(dict(scenario='tested_pass', values=values), seed_templates(2))
+    drafts(context, confirmed=True, basis_review='')
+    tested = context['templates'][0]
+    assert tested['draft'] == context['suggestion'] and 'Group B / Step 4' in tested['draft']
+    assert '{{confirmed_scope}}' in tested['draft_text'] and 'Group B' not in tested['text']
+    assert preview_template(2, tested['draft'], 'auto', values, [])['text'] == tested['text']
+    unverified = choose(dict(scenario='tested_pass', values={'product': 'New'}), context['templates'])
+    assert not unverified.get('suggestion')
+
+
+def test_selected_temperature_citation_and_comparison_are_project_bound():
+    from backend.application.report_authoring.conclusion_templates import drafts
+
+    values = dict(product='CPI 500', confirmed_scope='Group C / Step 2', max_rise='≤21.02 °C',
+                  current='480.0 A', ambient='60.00 °C')
+    facts = dict(scenario='measured', values=values)
+    context = choose(facts, seed_templates(2))
+    drafts(context, confirmed=True, basis_review='')
+    measured = next(t for t in context['templates'] if t['scenario'] == 'measured')
+    assert '(Group C / Step 2)' in measured['draft'] and '≤21.02 °C' in measured['draft']
+    assert measured['draft'] == context['suggestion']
+    assert 'Group C' not in measured['text']
+    assert preview_template(2, measured['draft'], 'auto', values, [])['text'] == measured['text']
+    prescribed = measured['text'].replace('ambient', 'specified ambient', 1)
+    assert not choose(facts, [dict(measured, text=prescribed)]).get('suggestion')
+    assert validate_template(2, measured['text'].replace('{{max_rise}}', '<{{max_rise}}'), 'measured')

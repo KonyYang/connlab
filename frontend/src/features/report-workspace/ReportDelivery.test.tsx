@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import * as chapters from '../../api/reportChapters';
 import * as api from '../../api/reportAuthoringDelivery';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { bindRuntime, invalidateRuntimeBinding } from '../../runtimeEnvironment';
@@ -10,6 +11,7 @@ import { ReportCustomerCopy } from './ReportCustomerCopy';
 vi.mock('../../api/reportAuthoringDelivery', () => ({ getReportDelivery: vi.fn(), reviewReportConsistency: vi.fn(), confirmReportRetainedContent: vi.fn(),
   saveReviewedReports: vi.fn(), resumeReviewedReportSave: vi.fn(), previewInterimDelivery: vi.fn(),
   previewReportConsistency: vi.fn(), getReportDeliveryHistory: vi.fn() }));
+vi.mock('../../api/reportChapters', () => ({ getReportChapters: vi.fn(), saveWordChapter:vi.fn() }));
 const state = { project_id: 'P1', revision: 7, sources: [], mappings: [], context: { steps: [] },
   outputs: [{ output_id: 'internal', file_name: 'Internal.docx', artifact: { sha256: 'a'.repeat(64) } }],
   customer_outputs: [{ output_id: 'customer', parent_output_id: 'internal', file_name: 'Customer.docx', artifact: { sha256: 'b'.repeat(64) } }],
@@ -136,7 +138,7 @@ it('previews the exact interim steps and opens both recorded files independently
     disabled={false} onChanged={vi.fn()} /><DeliveryHistory projectId="P1" revision={7} /></>);
   fireEvent.change(screen.getByLabelText('Report type'), { target: { value: 'interim' } });
   fireEvent.click(screen.getByLabelText('Group 6a'));
-  fireEvent.click(screen.getByLabelText(/I checked both Word files/));
+  fireEvent.click(await screen.findByRole('button',{name:'Confirm both conclusions'}));
   fireEvent.click(await screen.findByRole('button', { name: 'Complete delivery' }));
   expect(screen.getByRole('dialog').textContent).toContain('R0001');
   expect(screen.getByRole('dialog').textContent).toContain('Step 2');
@@ -236,4 +238,33 @@ it('records the exact interim scope before customer generation and directs concl
     delivery_scope:{matrix_id:'M',steps:[{group_id:'g',row_id:'r',step_token:'2'}],conclusions_checked:false},
     decisions:[{id:'condition',reason:'Same controlled room'}],
   }));
+});
+
+
+it('reviews the saved Word conclusion once at release and preserves the selected evidence after a retry', async () => {
+  const step = {group_id:'g',row_id:'r',step_token:'4',group_label:'A',test_item:'Force'};
+  const sources = [{source_id:'template',role:'layout_reference',file_name:'Old.docx'},
+    {source_id:'test',role:'evidence',file_name:'Measurements.pdf'}] as ReportAuthoringState['sources'];
+  const current = {...state,sources,context:{...state.context,steps:[step]}};
+  const changed = vi.fn();
+  vi.mocked(api.getReportDelivery).mockResolvedValue({can_save:false,preview_sha256:null,operation:null,
+    issues:[{code:'conclusion_scope_changed',message:'Confirm Chapter 2.'}]});
+  vi.mocked(chapters.getReportChapters).mockResolvedValue({output_id:'internal',revision:7,chapters:[
+    {id:'c2',number:2,title:'Conclusions',blocks:[{id:'b',kind:'paragraph',text:'The samples met the specified requirements.',editable:true}],
+      review:{status:'stale',source_ids:['template'],note:'',scope:[]}}]});
+  vi.mocked(chapters.saveWordChapter).mockRejectedValueOnce(new Error('Verify the result for Group A / Step 4.'))
+    .mockResolvedValueOnce({...current,revision:8});
+  render(<ReportDelivery projectId="P1" state={current} disabled={false} onChanged={changed}/>);
+  expect(await screen.findByText('The samples met the specified requirements.')).toBeTruthy();
+  fireEvent.click(screen.getByText('Supporting source reports'));
+  expect(screen.queryByText('Old.docx')).toBeNull();
+  fireEvent.click(screen.getByLabelText('Measurements.pdf'));
+  fireEvent.change(screen.getByLabelText('Evidence scope and exceptions'),{target:{value:'A / 4'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm conclusion'}));
+  await screen.findByText('Verify the result for Group A / Step 4.');
+  expect(changed).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Confirm conclusion'}));
+  await waitFor(()=>expect(changed).toHaveBeenCalledWith(expect.objectContaining({revision:8})));
+  expect(chapters.saveWordChapter).toHaveBeenLastCalledWith('P1','internal',7,'c2',[],
+    {scope:[{group_id:'g',row_id:'r',step_token:'4'}],source_ids:['test'],note:'A / 4'});
 });

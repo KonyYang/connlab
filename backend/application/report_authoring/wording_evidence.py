@@ -6,9 +6,8 @@ import re
 from backend.domain.electrical_workbook_blocks import step_families
 from backend.domain.force_semantics import force_directions, is_mis_mating
 from .delivery_scope import step_key
-
-
-TEMPERATURE_RISE = re.compile(r'\bt(?:emp(?:erature)?)?[- ]?rise\b', re.I)
+from .thermal_conditions import CURRENT_RATING, TEMPERATURE_RISE, rating_for
+from .wording_measurements import rating_conflict
 
 
 def matrix_rules(info):
@@ -16,6 +15,7 @@ def matrix_rules(info):
     return {
         (step.confirmed_group_id, step.confirmed_row_id, f'{step.sequence}{step.suffix_note or ""}'):
             (step.condition, step.requirement, group.sample_quantity_expression)
+            + ((getattr(step, 'method', ''),) if CURRENT_RATING.fullmatch(getattr(step, 'test_item', '') or '') else ())
         for group in getattr(info.report, 'groups', ()) for step in group.steps
     }
 
@@ -49,7 +49,7 @@ _LIMIT = re.compile(r'(?:R\s*)?(<=|>=|[≤≥<>=])\s*(\d+(?:\.\d+)?)\s*(mΩ|MΩ|
 
 
 def _conflict(component, data, rule):
-    condition, requirement, quantity = rule
+    condition, requirement, quantity = rule[:3]
     limit = _LIMIT.fullmatch(requirement.strip())
     current = re.fullmatch(r'(\d+(?:\.\d+)?)\s*A', condition.strip())
     readings = data.get('rows', ())
@@ -83,6 +83,9 @@ def mismatch(rows, state, rules):
     for row in rows:
         name = row.get('test_item', '')
         expected = _expected(name)
+        rating = rating_for(row, rules)
+        if rating:
+            expected.add('temperature')
         if expected & {'cr', 'llcr'}:
             expected.add('resistance')
         for item in row.get('evidence', ()):
@@ -98,6 +101,9 @@ def mismatch(rows, state, rules):
             if not metrics or not metrics <= expected:
                 return f"{location} The applied {component.upper() or 'unknown'} result does not match this test."
             rule = rules.get(step_key(row))
+            if rating and component == 'temperature' and item['outcome'] == 'pass':
+                if issue := rating_conflict(data, rating):
+                    return f"{location} The applied Pass conflicts with the Current Rating evidence. {issue}"
             if rule and item['outcome'] == 'pass' and (issue := _conflict(component, data, rule)):
                 return f"{location} The applied Pass conflicts with {issue}. Verify the measurements and verdict."
     return ''

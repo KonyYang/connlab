@@ -2,10 +2,12 @@
 from datetime import date
 import re
 
-from .wording_evidence import TEMPERATURE_RISE, matrix_rules, mismatch
+from .wording_evidence import matrix_rules, mismatch
+from .thermal_conditions import TEMPERATURE_RISE, thermal_rows, received_treatment
 from .conclusion_draft import _outcome, check_cited_outcomes, conclusion_draft, step_locations
 from .delivery_scope import step_key, STEP_KEYS
 from .wording import POSITIVE_CLAIM, choose, purpose_facts
+from .conclusion_basis import check_basis, conclusion_values
 
 
 # This is a guard at confirmation only. A neutral citation, a denial, or
@@ -24,6 +26,49 @@ _DISCLOSES_FAILURE = re.compile(
     r'non[- ]?(?:compli\w*|conform\w*)|out(?:side| of) (?:the )?(?:limits?|specification|tolerance)|'
     r'exceed(?:s|ed)? (?:the )?(?:upper |specified |maximum )?limits?)\b|'
     r'不合格|失败|未通过|未满足|不符合|超(?:出)?限', re.I)
+_PASS = re.compile(POSITIVE_CLAIM.pattern + r'|\b(?:meet|satisfy)\b', re.I)
+_STEP_PASS = re.compile(r'(?:\bgroup ([^/;,]+?)\s*/\s*)?\bsteps? '
+                        r'([\w()*.-]+(?:(?:, | and )(?:step )?[\w()*.-]+)*)'
+                        r'(?: (?:is|was|were|has|have|fully|successfully))* $', re.I)
+
+
+def _pass_claims(text, rows, outcomes):
+    """Check the subject of each affirmative claim, even alongside a disclosed failure."""
+    text = ' '.join(text.split()).casefold()
+    text = re.sub(r'\bno deviations? from (?:the )?(?:test )?(?:method|procedure)s?\b', '', text)
+    for claim in _PASS.finditer(text):
+        prefix = text[:claim.start()]
+        if re.search(r"(?:\bnot |n['’]t |\bnon[- ]?)$", prefix):
+            continue
+        # The generated list has already been checked by check_cited_outcomes.
+        if (prefix.endswith('the following steps ') and
+                text[claim.start():].startswith('met the requirements: group ')):
+            yield True
+            continue
+        citation = _STEP_PASS.search(prefix)
+        if not citation:
+            yield False
+            continue
+        group, tokens = citation.groups()
+        for token in re.split(r'(?:, | and )(?:step )?', tokens):
+            matches = [outcome for row, outcome in zip(rows, outcomes)
+                       if row['step_token'].casefold() == token
+                       and (not group or row['group_label'].casefold().removeprefix('group ') == group)]
+            yield matches == ['pass']
+
+
+def _check_summary_details(text, details):
+    """Manual wording may omit these clauses, but explicit starter facts must still agree."""
+    text = ' '.join(text.split()).casefold()
+    if details.get('kind') == 'interim':
+        cutoffs = re.findall(r'\bas of (\d{4}[-/]\d{1,2}[-/]\d{1,2})\b', text)
+        if any(value.replace('/', '-') != details['cutoff_date'] for value in cutoffs):
+            raise ValueError('Check the Interim cut-off date against the conclusion.')
+    if details.get('kind') == 'retest':
+        expected = ' '.join(f"{details['retest_scope']} after {details['change']}".split()).casefold()
+        for phrase in re.findall(r'\bthe results for (.+?) are presented in section 6\b', text):
+            if ' after ' in phrase and phrase != expected:
+                raise ValueError('Check the retest scope and change against the conclusion.')
 
 
 def selected_rows(coverage, scope):
@@ -36,7 +81,7 @@ def selected_rows(coverage, scope):
     return rows
 
 
-def check_review(text, coverage, rows, details, state, context, *, rules=None, product=''):
+def check_review(text, coverage, rows, details, state, context, *, rules=None, product='', basis=None):
     """Keep human citations available, but do not attest a known contradiction."""
     if not text.strip() or re.search(r'(?i)^\s*DRAFT\b|\[To be confirmed\]', text):
         raise ValueError('Complete the conclusion before confirming its evidence.')
@@ -47,34 +92,46 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
     # A preview does not adopt the new scope. Check the explicit Word citation
     # again if the user changed the selection before confirming the old draft.
     check_cited_outcomes(text, rows, outcomes)
+    _check_summary_details(text, details)
     for citation in _SCOPED_ITEMS.findall(' '.join(text.split())):
         if ' / step ' in citation.casefold() and citation.casefold() != ' '.join(_passed_locations(rows, outcomes).split()).casefold():
             raise ValueError('The cited steps differ from the selected scope. Review the conclusion and its evidence.')
-    all_claim = re.search(r'\ball (?:the )?(?:test(?:ed)? )?(?:items|tests|steps|samples|requirements)\b', text, re.I)
-    qualified = POSITIVE_CLAIM.search(text)
+    all_claim = re.search(r'\ball (?:the )?(?:specified |applicable )?(?:test(?:ed)? )?'
+                          r'(?:items|tests|steps|samples|requirements)\b', text, re.I)
+    claims = list(_pass_claims(text, rows, outcomes))
+    qualified = bool(claims)
+    blanket = all_claim or not all(claims)
     if qualified and (reason := mismatch(rows, state, rules or {})):
         raise ValueError(reason)
-    if qualified and all_claim and (len(rows) < len(coverage['rows']) or 'not_applicable' in outcomes):
-        raise ValueError('Limit the conclusion to the tested items in the selected scope.')
+    if qualified:
+        check_basis(text, rows, coverage['rows'], outcomes, basis, rules or {}, bool(all_claim))
     if 'fail' in outcomes and (
-            (qualified and all_claim) or _DENIES_FAILURE.search(text) or not _DISCLOSES_FAILURE.search(text)):
+            (qualified and blanket) or _DENIES_FAILURE.search(text) or not _DISCLOSES_FAILURE.search(text)):
         steps = ', '.join(f"{row['group_label']} / {row['step_token']}"
                           for row, outcome in zip(rows, outcomes) if outcome == 'fail')
         raise ValueError(f'Address the failed steps ({steps}) before confirming this conclusion.')
-    scoped_pending = ('pass' in outcomes and not all_claim and
+    scoped_pending = ('pass' in outcomes and not blanket and
                       re.search(r'\b(?:awaiting|pending|ongoing|in progress)\b', text, re.I))
-    if qualified and not scoped_pending and any(
-            row.get('applied_result_ids') and _outcome(row) == 'pending' for row in rows):
-        raise ValueError('Do not assert a pass for unresolved measurements.')
+    if qualified and set(outcomes) == {'not_applicable'}:
+        raise ValueError('No applicable step has a confirmed pass.')
+    if qualified and not scoped_pending and 'pending' in outcomes:
+        pending = next(r for r, outcome in zip(rows, outcomes) if outcome == 'pending')
+        raise ValueError(f"Do not assert a pass for unresolved measurements. Check "
+                         f"{pending['group_label']} / {pending['step_token']} in Section 6.")
     from .wording_measurements import check_measured_sentence
-    return check_measured_sentence(text, state, context, rows, details, product=product)
+    return check_measured_sentence(text, state, context, rows, details, product=product, rules=rules)
 
 
 def evidence_details(service, state, rows, details):
     """A supplement points to a specific current project record and adopted measurement."""
     if not details:
         return {}
-    details = {key: value.strip() for key, value in details.items() if value and value.strip()}
+    details = {key: value.strip() if isinstance(value, str) else value for key, value in details.items()
+               if value and (not isinstance(value, str) or value.strip())}
+    if ((details.get('preconditioning_origin') and details.get('kind') != 'measurement')
+            or (not details.get('preconditioning_origin') and
+                (details.get('received_samples_confirmed') or details.get('sample_ids')))):
+        raise ValueError('Use the received sample confirmation only with a preconditioned incoming batch.')
     if details.get('kind') == 'interim':
         if set(details) - {'kind','cutoff_date'}:
             raise ValueError('Only the cut-off date applies to an Interim summary.')
@@ -85,11 +142,22 @@ def evidence_details(service, state, rows, details):
         return details
     if details.get('kind') not in ('measurement','retest'):
         raise ValueError('Choose the evidence type.')
+    if details['kind'] == 'measurement':
+        result_id = details.get('result_id')
+        result = next((r for r in state.results if r['result_id'] == result_id and r.get('kind') == 'temperature'), None)
+        if (not result
+                or sum(result_id in r.get('applied_result_ids', []) for r in rows) != 1):
+            raise ValueError('Select a single applied temperature result in this scope.')
+        if not any(details.get(k) for k in ('airflow_limit', 'preconditioning', 'preconditioning_origin', 'rise_relation')):
+            # Choosing a measured row doesn't require an extra document.
+            return {'kind': 'measurement', 'result_id': result_id}
     if not details.get('source_id') or not details.get('locator'):
         raise ValueError('Select the supporting project record and identify its page or location.')
     source = service._source(state, details['source_id'])
     if source.role in {'layout_reference','template','specification'}:
         raise ValueError('A layout or specification cannot confirm executed test conditions.')
+    if details['kind'] == 'measurement':
+        received_treatment(state, details, result)
     latest = next(s for s in reversed(state.sources) if service._source_family(s) == service._source_family(source))
     if latest.source_id != source.source_id:
         raise ValueError('Choose the latest confirmed version of the supporting record.')
@@ -98,12 +166,9 @@ def evidence_details(service, state, rows, details):
         if not details.get('change') or not details.get('retest_scope'):
             raise ValueError('Identify the actual change and retested items.')
         return {k:details[k] for k in ('kind','source_id','locator','change','retest_scope')}
-    if not details.get('result_id') or sum(details['result_id'] in r.get('applied_result_ids',[]) for r in rows)!=1:
-        raise ValueError('Select a single applied temperature result in this scope.')
-    if not any(details.get(k) for k in ('airflow_limit', 'preconditioning', 'rise_relation')):
-        raise ValueError('Specify the supported airflow limit, upper bound or preconditioning record.')
     return {k:v for k,v in details.items() if k in
-            {'kind','source_id','locator','result_id','airflow_limit','preconditioning','rise_relation'}}
+            {'kind','source_id','locator','result_id','airflow_limit','preconditioning','rise_relation',
+             'preconditioning_origin','sample_ids','received_samples_confirmed'}}
 
 
 def _natural_order(label):
@@ -131,15 +196,14 @@ def _claims(rows, full, purpose, outcomes):
         return 'tested_pass', f'successfully completed the tested items ({scope}) and met the specified requirements', ''
     if 'not_applicable' in outcomes or purpose['scenario'] in {'customer','spec_customer'}:
         return 'tested_pass', 'successfully completed the tested items and met the specified requirements', ''
-    if purpose['scenario'] in {'section','section_standard'}:
+    if purpose['scenario'] in {'section','section_standard'} or purpose['values'].get('section'):
         section = purpose['values'].get('section')
         if not section:
             return 'custom', '', 'Check the applicable section.'
         return 'section_pass', f'successfully completed all test items for Section {section} and met the specified requirements', ''
     if purpose['scenario'] == 'qualification':
         return 'all_pass', 'successfully completed all test items and met the specified requirements', ''
-    if len(rows)==1 and rows[0].get('test_item'):
-        test = re.sub(r'\s+test(?:ing)?$', '', rows[0]['test_item'], flags=re.I)
+    if (len(rows) == 1 or purpose['scenario'] == 'test') and (test := purpose['values'].get('test_name')):
         return 'single_pass', f'successfully completed the {test} test item and met the specified requirements', ''
     return 'tested_pass', 'successfully completed the tested items and met the specified requirements', ''
 
@@ -147,7 +211,7 @@ def _claims(rows, full, purpose, outcomes):
 def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=None, rules=None):
     rows = selected_rows(coverage,scope)
     selected = [{key:r[key] for key in STEP_KEYS} for r in rows]
-    values = dict(purpose['values'])
+    values = conclusion_values(purpose, rows, rules or {})
     facts = dict(scenario='custom', values=values, purpose_scenario=purpose['scenario'], scope=selected)
     if not rows:
         return dict(facts,reason='Confirm the Matrix and apply Section 6 results.')
@@ -171,11 +235,13 @@ def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=N
             scenario = 'retest'
             values.update({key: details[key] for key in ('change','retest_scope')})
         return dict(facts,scenario=scenario)
-    if all(TEMPERATURE_RISE.search(row.get('test_item', '')) for row in rows):
+    thermal = thermal_rows(rows, rules)
+    if thermal:
         from .wording_measurements import measurement_facts
-        extra = {details['result_id']:details} if details.get('kind') == 'measurement' else {}
-        readings, issues = measurement_facts(state,dict(context, wording_conditions=extra),rows)
+        readings, issues = measurement_facts(state, context, rows, details=details, rules=rules)
         values.update(readings)
+    if thermal and (len(thermal) == len(rows) or details.get('kind') == 'measurement'
+                    or TEMPERATURE_RISE.search(values.get('test_item', ''))):
         if issues or not all(k in values for k in ('product','max_rise','current')):
             return dict(facts, reason=' '.join(issues) or 'Confirm the sample scope and temperature conditions.')
         if values.get('preconditioning'):
@@ -190,7 +256,7 @@ def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=N
         return dict(facts,reason=purpose['reason'])
     if purpose['scenario'] == 'retest':
         return dict(facts,reason='Confirm the retest scope, change and supporting record.')
-    scenario, clause, reason = _claims(rows, full, purpose, outcomes)
+    scenario, clause, reason = _claims(rows, full, dict(purpose, values=values), outcomes)
     if clause:
         values['statement'] = clause
     return dict(facts,scenario=scenario,reason=reason)

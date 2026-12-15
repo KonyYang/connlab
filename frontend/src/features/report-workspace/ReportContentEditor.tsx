@@ -39,6 +39,7 @@ const sections = {
   llcr: "LLCR results", equipment: "Equipment list", photos: "Photos", results: "Test results",
   facts: "Project information", sources: "Sources and decisions", batch: "Batch updates", review: "Document review",
   wordingImport: "Import wording from reports", archivedPurpose: "Archived Purpose templates",
+  archivedConclusions: "Archived Conclusions templates",
   progress: "Report progress", consistency: "Check chapter consistency", template: "Template information", notes: "Report notes",
 };
 type Section = keyof typeof sections;
@@ -177,6 +178,7 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
     || (!isSection(selection) && (origin || state.live) && chapters.find(item => item.number === 0))
     || (!isSection(selection) && firstBodyChapter) || undefined;
   const [customer, setCustomer] = useState(interruptedSave);
+  const [importChapter,setImportChapter] = useState<1|2>(1);
   const [importNotice, setImportNotice] = useState(false);
   useEffect(() => {
     if (showImportNotice && origin?.mode === "similar" && hasNotes) setImportNotice(true);
@@ -229,7 +231,9 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
     if (value) setSavedHeaderOutput(undefined);
     onDirtyChange(value,retained,rawEquipmentDraft);
   }, [onDirtyChange]);
-  const editingPurpose = chapter?.number===1 && !!chapter.wording;
+  const editingPurpose = (chapter?.number===1 || chapter?.number===2) && !!chapter.wording;
+  const wordingTitle = chapter?.number===2 ? 'Conclusions' : 'Purpose';
+  const parkedTitle = chapters.find(item=>item.id===held?.chapter)?.number===2 ? 'Conclusions' : 'Purpose';
   const canNavigate = !navigationBusy && !revisionEditing && !finderError && (!dirty || !!held ||
     (editingPurpose ? retained : preparing && !disabled && !equipmentChapter));
   async function flush() {
@@ -266,10 +270,11 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
   }
   async function choose(value: string) {
     if (!canNavigate || !leaveTool()) return;
+    if (value==="wordingImport") setImportChapter(chapter?.number===2 ? 2 : 1);
     if (editingPurpose) {
       const saved = readPending(projectId,output.output_id,state.revision);
       if (dirty && saved?.purposeKey!==purposeSessionKey(projectId,output,state.revision,chapter.id)) {
-        setPrepareError("Save or copy Purpose before switching. This browser could not retain the draft.");
+        setPrepareError("Save or copy "+wordingTitle+" before switching. This browser could not retain the draft.");
         return;
       }
       setPrepareError('');
@@ -316,9 +321,10 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
       case "sources": return <ReportAuthoringPanel projectId={projectId} sharedState={state} onReuseReport={onReuseReport} disabled={disabled || dirty || interruptedSave} onOperationStart={beginOperation} onChanged={onChanged} />;
       case "batch": return <ReportBatchPreparation {...props} />;
       case "review": return <ReportDocumentReview {...props} />;
-      case "wordingImport": return <WordingImport backLabel="Back to Purpose" projectId={projectId} onCandidateDone={clearToolEdits} onChange={()=>setAttempt(value=>value+1)}
-        back={()=>void choose(chapters.find(item=>item.number===1)?.id ?? "template")}/>;
-      case "archivedPurpose": return <ArchivedPurposeTemplates projectId={projectId} changed={()=>setAttempt(value=>value+1)}/>;
+      case "wordingImport": return <WordingImport backLabel={importChapter===2 ? "Back to Conclusions" : "Back to Purpose"} projectId={projectId} onCandidateDone={clearToolEdits} onChange={()=>setAttempt(value=>value+1)}
+        back={()=>void choose(chapters.find(item=>item.number===importChapter)?.id ?? "template")}/>;
+      case "archivedConclusions":
+      case "archivedPurpose": return <ArchivedPurposeTemplates chapter={section==="archivedConclusions" ? 2 : 1} projectId={projectId} changed={()=>setAttempt(value=>value+1)}/>;
       case "progress": return <ReportProgress state={state} info={information} chapters={chapters}
         disabled={disabled || !canNavigate || interruptedSave} choose={choose} />;
       case "consistency": return <ReportDelivery {...toolProps} chapterLinks={chapterLinks} onOpenSection={openReviewSection} consistencyOnly />;
@@ -490,7 +496,9 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
             </select></label>
             <ReportActionMenu label="More tools" trigger={<><UiIcon name="tools" />More tools <UiIcon name="chevron-down" /></>}>
               {fileActions}
-              <div className="report-section-tools">{moreTools.map(id => sectionButton(id, sections[id]))}</div>
+              <div className="report-section-tools">{moreTools.map(id =>
+                id==="archivedPurpose" && (chapter?.number===2 || section==="archivedConclusions")
+                  ? sectionButton("archivedConclusions",sections.archivedConclusions) : sectionButton(id, sections[id]))}</div>
             </ReportActionMenu>
           </div>
           {deliveryHistory}
@@ -528,9 +536,9 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
             disabled={releaseBlocked} onClick={reviewDelivery}>Review for release…</ActionButton>
         </ActionBar>}/>}
       {held && <button type="button" className="report-editor-link" disabled={!canNavigate}
-        onClick={()=>choose(held.chapter)}>Return to unsaved Purpose</button>}
+        onClick={()=>choose(held.chapter)}>Return to unsaved {parkedTitle}</button>}
       {dirty && <span role="status">{equipmentChapter ? 'Update equipment info before continuing.' :
-        editingPurpose && retained ? 'Unsaved Purpose in this tab' : preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
+        editingPurpose && retained ? 'Unsaved '+wordingTitle+' in this tab' : preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
       {!dirty && equipmentPending && <span role="status">Use Update equipment info in Chapter 7 to fill the Word table.</span>}
       {prepareError && <span role="alert">{prepareError}</span>}
       {!dirty && !preparing && headerPending && (chapter?.number === 0

@@ -6,6 +6,7 @@ import re
 import sqlite3
 from uuid import uuid4
 
+from backend.application.report_authoring import conclusion_templates as conclusions
 from backend.application.report_authoring.purpose_transfer import export_package, plan_import, read_package
 from backend.application.report_authoring.wording import (
     project_earlier_purpose_titles, purpose_template_key, purpose_template_name, seed_templates, validate_template,
@@ -117,7 +118,7 @@ class WordingLibrary(ChapterPatterns):
                     source.update(location=row['location'], original=original)
                 sources[row['series']].append(source)
         labels = defaultdict(list)
-        if chapter == 1 and not details:
+        if not details:
             for series, label, location in db.execute("""
                     SELECT series, label, location FROM wording_source
                     LEFT JOIN wording_scan ON digest=source"""):
@@ -218,13 +219,25 @@ class WordingLibrary(ChapterPatterns):
         current = pattern.get('version_of')
         entries = self._entries(db, chapter, details=bool(current))
         previous = self._current(entries, current) if current else None
+        # A change from 'tested' to 'all' is a different claim. Keep the
+        # original series, preferences and counts attached to its scope.
+        variant = bool(chapter == 2 and previous and previous['status'] == 'available'
+                       and previous['scenario'] != scenario)
+        if variant:
+            previous = current = None
         # Re-evaluate against the write snapshot. Another save can claim the preview title.
         legacy_name = (previous and previous.get('legacy') and pattern['name'].strip() == previous['name'].strip()
                        and _UNSAFE_NAME.search(pattern['name']))
-        automatic = chapter == 1 and bool(pattern.get('auto_name') or legacy_name)
+        automatic = bool(pattern.get('auto_name') or legacy_name)
         if automatic:
             active = [item for item in entries if item['status'] == 'available']
-            pattern = dict(pattern, name=purpose_template_name(pattern['text'], scenario, active, current))
+            if chapter == 1:
+                name = purpose_template_name(pattern['text'], scenario, active, current)
+            else:
+                used = {e['name'].casefold(): conclusions.editable(e)['text'].casefold()
+                        for e in active if e['id'] != current}
+                name = conclusions.title(pattern['text'], scenario, used)
+            pattern = dict(pattern, name=name)
         _check(pattern)
         if previous and previous['status'] == 'archived':
             raise ValueError('Restore this template before editing it.')
@@ -233,12 +246,12 @@ class WordingLibrary(ChapterPatterns):
         if previous and previous['status'] == 'available' and previous['scenario'] != scenario:
             raise ValueError('Use Save as variant for different conditions. Existing usage belongs to the original scenario.')
         # Check the live library inside the write transaction, even after a clean preview.
-        adding_purpose = chapter == 1 and not current and not candidate
+        adding = not current and not candidate
         eligible = (e for e in entries if not e.get('legacy') and e['scenario'] == scenario)
-        if adding_purpose:
+        if adding or chapter == 2:
             # Older libraries can contain both archived and active typography variants.
-            key = purpose_template_key(pattern['text'])
-            matches = (e for e in eligible if purpose_template_key(e['text']) == key)
+            key = purpose_template_key(conclusions.editable(pattern)['text'])
+            matches = (e for e in eligible if purpose_template_key(conclusions.editable(e)['text']) == key)
             duplicate = min(matches, key=lambda e: e['status'] != 'available', default=None)
         else:
             key = _key(pattern)
@@ -246,9 +259,10 @@ class WordingLibrary(ChapterPatterns):
         if duplicate and previous and duplicate['id'] != current:
             raise ValueError('This wording already exists in another series. Use that template instead.')
         if duplicate and duplicate['status'] == 'archived' and not candidate:
-            place = 'Archived Purpose templates under More tools' if chapter == 1 else 'Wording templates'
+            label = 'Purpose' if chapter == 1 else 'Conclusions'
+            place = f'Archived {label} templates under More tools'
             raise ValueError(f'This wording is archived. Restore it in {place}.')
-        if duplicate and (not previous or (duplicate['name'], duplicate['text']) == (pattern['name'], pattern['text'])):
+        if duplicate and (not previous or (duplicate['name'], conclusions.editable(duplicate)['text']) == (pattern['name'], pattern['text'])):
             item = duplicate
             if not candidate:
                 item['status'] = 'available'
@@ -261,8 +275,10 @@ class WordingLibrary(ChapterPatterns):
         self._state(db, item)
         self._associate_sources(db, item, sources)
         result = self._summary(item)
-        if adding_purpose and duplicate:
+        if adding and duplicate:
             result['reused'] = True
+        if variant:
+            result['saved_variant'] = True
         return result
 
     @staticmethod
@@ -278,7 +294,7 @@ class WordingLibrary(ChapterPatterns):
             item['shared_template'] = True
         if automatic:
             item['auto_name'] = True
-        if chapter == 1 and previous and not previous.get('legacy'):
+        if previous and not previous.get('legacy'):
             names = [previous['name'], *previous.get('name_aliases', [])]
             item['name_aliases'] = list(dict.fromkeys(n for n in names if n != item['name']))
         db.execute('INSERT INTO patterns VALUES (?,?,?)', (item['id'], chapter, json.dumps(item, ensure_ascii=False)))
@@ -293,9 +309,12 @@ class WordingLibrary(ChapterPatterns):
         return export_package(self.list(1))
 
     def import_purpose(self, content, *, token=None):
-        rows = read_package(content)
+        return self.import_templates(1, content, token=token)
+
+    def import_templates(self, chapter, content, *, token=None):
+        rows = read_package(content, chapter)
         with self.transaction(write=token is not None) as db:
-            plan = plan_import(rows, self._entries(db, 1, details=True))
+            plan = plan_import(rows, self._entries(db, chapter, details=True), chapter)
             if token is None:
                 return plan
             if token != plan['token']:

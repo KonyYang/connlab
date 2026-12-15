@@ -9,6 +9,7 @@ from backend.domain.report_authoring import ReportSource, ReportAuthoringConflic
 from backend.infrastructure.files.report_wording import WordingLibrary
 from backend.infrastructure.office.report_authoring.chapters import WordChapters, narrative_edits
 from .conclusion_draft import DRAFT
+from .conclusion_templates import drafts as conclusion_drafts
 from .wording import choose, purpose_drafts, purpose_facts, seed_templates
 from .wording_scope import conclusion_options
 
@@ -159,6 +160,7 @@ def describe(service, state, context, output, chapter, info, *, scope=None, deta
             result = conclusion_options(state, context, info, coverage, options, scope=scope, details=details)
             if details:
                 result['details'] = details
+        conclusion_drafts(result, confirmed=info.basic_confirmed, basis_review=info.basis_review)
         result['coverage'] = coverage
     result['origin'] = entry['origin']
     if entry.get('origin')=='system' and 'previous' in entry:
