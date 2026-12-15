@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY",
+    "task_id": "TASK_REPORT_WORDING_20261213",
     "tier": "high_risk",
-    "subject": "f2d7754e745cb761dc3ca61a8669e7ce59316006",
-    "summary": "Unify Matrix step semantics and safeguard report generation, evidence and verdicts (UI phase 3A)",
+    "subject": "794a92fdafff6d8f66324146d18b9d887d791500",
+    "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
     "disposition": "completed",
-    "decision_ref": "用户确认关闭3A任务，按此前要求仅本地关闭，不推送。",
-    "closed_at": "2026-12-13T14:42:12.107337Z"
+    "decision_ref": "用户确认：好的，当前任务可以关闭了",
+    "closed_at": "2026-12-15T02:20:50.304369Z"
   },
   "retained_history": [
     {
@@ -1353,125 +1353,18 @@
       "disposition": "completed",
       "decision_ref": "User confirmed 关闭任务 for TASK_SAMPLE_SHEET_20261213 after local delivery in thread 01a268d3-5adb-79e3-a7fa-673517d57014",
       "closed_at": "2026-12-13T06:25:20.311096Z"
+    },
+    {
+      "task_id": "TASK_UI_3A_STEP_SEMANTICS_AND_REPORT_SAFETY",
+      "tier": "high_risk",
+      "subject": "f2d7754e745cb761dc3ca61a8669e7ce59316006",
+      "summary": "Unify Matrix step semantics and safeguard report generation, evidence and verdicts (UI phase 3A)",
+      "disposition": "completed",
+      "decision_ref": "用户确认关闭3A任务，按此前要求仅本地关闭，不推送。",
+      "closed_at": "2026-12-13T14:42:12.107337Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_WORDING_20261213": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
-      "branch": "codex/wording-261213",
-      "resources": [
-        "report-authoring",
-        "report-word-outputs",
-        "report-wording-templates"
-      ],
-      "integrated_head": "1ffea79097a79fd6962caa557c042697d24f7237",
-      "task": {
-        "task_id": "TASK_REPORT_WORDING_20261213",
-        "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Approved Wording-Review-02 and five refinements P0-P5, local verification using isolated copies. Preserve manual edits, revision history, customer output and evidence review.",
-        "scope_paths": [
-          "backend/api",
-          "backend/application",
-          "backend/domain",
-          "backend/infrastructure/office",
-          "backend/infrastructure/files",
-          "backend/infrastructure/storage",
-          "backend/interfaces",
-          "backend/shared",
-          "frontend/src/api",
-          "frontend/src/features/report-workspace",
-          "frontend/src/components/common",
-          "frontend/src/styles",
-          "tests/unit",
-          "tests/integration",
-          "tests/manual",
-          "tests/fixtures",
-          "docs/operational",
-          "docs/FRONTEND_GUIDE.md",
-          "docs/PROJECT_CONTEXT.md"
-        ],
-        "risk_reasons": [
-          "Authoritative Word generation and retained content",
-          "Template provenance and persistence across reports",
-          "Multi-layer scope and evidence safety"
-        ],
-        "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
-        "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-15T02:13:00.876585Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Round only the two Purpose template transfer arrow bends, preserving tips, direction, tray and behavior",
-          "requires_user": false
-        },
-        "report": {
-          "version": 1,
-          "validation": [
-            {
-              "summary": "57 targeted frontend tests passed across Purpose and shared icon coverage.",
-              "status": "passed",
-              "evidence": "Purpose-Delivery-21/icons-tests.log"
-            },
-            {
-              "summary": "Exact final TypeScript and Vite production build ProjectReportWorkspacePage-DRhWKGwc.js.",
-              "status": "passed",
-              "evidence": "Purpose-Delivery-21/qa-final-frontend-build.log"
-            },
-            {
-              "summary": "Three isolated Edge checks covered rounded labeled desktop icons, 771px accessible icon-only controls, and the identical incoming icon in import confirmation. No Word or library writes and unchanged Word digest.",
-              "status": "passed",
-              "evidence": "Purpose-Delivery-21/qa-final-edge.log, Purpose-Delivery-21/qa-purpose-icons-trace.json"
-            }
-          ],
-          "subject": "794a92fdafff6d8f66324146d18b9d887d791500",
-          "summary": "Round the two Purpose template transfer arrow bends with tangent radius-4.5 arcs.",
-          "schema": "connlab.sol-task-report",
-          "roles": {
-            "integrator": {
-              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Independent production build and real browser checks passed on the isolated project.",
-              "status": "passed"
-            },
-            "planner": {
-              "summary": "Independent plan scoped the two tangent arc changes.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "Independent review verified tangent geometry and exact one-file scope.",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "Two SVG path lines in the shared frontend icon component committed. Targeted tests passed.",
-              "status": "passed"
-            }
-          },
-          "scope_ok": true,
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "794a92fdafff6d8f66324146d18b9d887d791500",
-            "primary_before": "68b08373e3a38dec82359f9c3b57783e75e6b3b8",
-            "integrated_head": "1ffea79097a79fd6962caa557c042697d24f7237",
-            "recovered": false
-          },
-          "changed_paths": [
-            "frontend/src/components/common/UiIcon.tsx"
-          ],
-          "task_id": "TASK_REPORT_WORDING_20261213"
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
