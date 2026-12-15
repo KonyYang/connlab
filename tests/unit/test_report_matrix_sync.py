@@ -332,3 +332,81 @@ def test_final_revisions_and_native_exponents_participate_in_matrix_comparison(t
     field, = change["fields"]
     assert field["current"] == "0.1×10⁶ nA"
     assert old._tbl.getparent() is not None
+
+
+@pytest.mark.parametrize("column", [0, 1, 2, 3])
+def test_linked_method_marker_is_not_a_plan_or_result_change(tmp_path, column):
+    template = Document(_build_template(tmp_path / "template.docx"))
+    doc = Document(_build_template(tmp_path / "report.docx"))
+    report = _report()
+    apply_defaults(doc, template, report, initial=True)
+    methods = doc.tables[2]
+    methods.cell(1, column).paragraphs[0].add_run("*").font.superscript = True
+    methods._tbl.addnext(doc.add_paragraph("*. Only for group 1.")._p)
+    results(doc)[0].cell(1, 4).text = "Existing evidence"
+    assert sync_matrix(doc, template, report) == ([], [])
+
+
+def test_method_requirement_adoption_retains_link_and_refuses_unsafe_layout_change(tmp_path):
+    template = Document(_build_template(tmp_path / "template.docx"))
+    doc = Document(_build_template(tmp_path / "report.docx"))
+    report = _report()
+    group = report.groups[0]
+    group = replace(group, steps=(replace(group.steps[0], requirement="0.2 N"), *group.steps[1:]))
+    report = replace(report, groups=(group,))
+    apply_defaults(doc, template, report, initial=True)
+    methods = doc.tables[2]
+    methods.cell(1, 3).text = "0.1 N"
+    methods.cell(1, 3).paragraphs[0].add_run("*").font.superscript = True
+    note = doc.add_paragraph("*. Only for group 1.")
+    methods._tbl.addnext(note._p)
+    changes, _ = sync_matrix(doc, template, report)
+    change, = changes
+    field, = change["fields"]
+    assert field["id"] == "matrix:5:r1:c3" and field["proposed"] == "0.2 N*"
+    assert "0.2 N*" in change["proposed"]
+    sync_matrix(doc, template, report, {field["id"]})
+    saved = methods.cell(1, 3)
+    assert saved.text == "0.2 N*" and saved.paragraphs[0].runs[-1].font.superscript
+    assert sync_matrix(doc, template, report) == ([], [])
+    methods.cell(2, 0).text = "Manual procedure"
+    original = methods._tbl.xml
+    issues = []
+    changed, _ = sync_matrix(doc, template, report, {"matrix:5"}, blocking_issues=issues)
+    assert not any(item["id"] == "matrix:5" for item in changed)
+    assert any(item["chapter"] == 5 and "linked" in item["message"] for item in issues)
+    assert doc.tables[2]._tbl.xml == original
+    assert methods._tbl.getnext().text == note.text
+
+
+def test_import_methods_never_transfers_or_detaches_footnotes(tmp_path):
+    from backend.infrastructure.office.report_authoring.project_word import prepare_word
+    from tests.unit.report_authoring.test_project_word import apply
+
+    template = _build_template(tmp_path / "template.docx")
+    current, reference, target = (tmp_path / name for name in ("current.docx", "old.docx", "updated.docx"))
+    report = _report()
+    apply(template, template, current, report, "standard")
+    doc = Document(current)
+    methods = doc.tables[2]
+    methods.cell(1, 1).text = "Historical procedure#"
+    methods.cell(1, 2).text = "Other condition"
+    methods.cell(1, 3).text = "Other requirement"
+    methods._tbl.addnext(doc.add_paragraph("#. Historical group only.")._p)
+    doc.save(reference)
+    doc = Document(current)
+    methods = doc.tables[2]
+    methods.cell(1, 3).text = "0.2 N*"
+    methods._tbl.addnext(doc.add_paragraph("*. Current group only.")._p)
+    doc.save(current)
+    preview = prepare_word(current, template, None, report, "import", None, {}, reference=reference)
+    fields = {item["id"] for item in preview["changes"] if item["id"].startswith("reuse.method.1.")}
+    assert fields == {"reuse.method.1.2"}
+    assert not any("Historical group only" in str(item) for item in preview["changes"])
+    prepare_word(current, template, target, report, "import", fields, {}, reference=reference)
+    updated = Document(target)
+    assert updated.tables[2].cell(1, 3).text == "0.2 N*"
+    assert updated.tables[2].cell(1, 2).text == "Other condition"
+    assert "Current group only" in updated.element.xml and "Historical group only" not in updated.element.xml
+    similar = prepare_word(reference, template, None, report, "similar", None, {})
+    assert not any("Historical procedure#" in str(item) for item in similar["changes"])

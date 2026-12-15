@@ -121,8 +121,9 @@ def _samples(old, current, plan, *, matching_only=False):
 
 
 def _methods(document, old, current, plan):
-    source = method_table_rows(old)
-    target = method_table_rows(current)
+    source_marks, target_marks = {}, {}
+    source = method_table_rows(old, markers=source_marks)
+    target = method_table_rows(current, markers=target_marks)
     if not source:
         plan.warnings.append('5. No unique compatible source methods table. Check methods manually.')
         return
@@ -135,7 +136,8 @@ def _methods(document, old, current, plan):
         # text may populate the empty chapter. Later Matrix comparison remains mandatory.
         selected = []
         for i, (cells, values) in enumerate(source[1:], 1):
-            if (not values[0] or not all(readable_method(c) for c in cells)
+            if (any(row == i for row, _ in source_marks)
+                    or not values[0] or not all(readable_method(c) for c in cells)
                     or not all(reviewable(value, plan) for value in values)):
                 continue
             if plan.choose(f'reuse.method.row.{i}', f'5. Add method · {values[0]}', '',
@@ -159,6 +161,9 @@ def _methods(document, old, current, plan):
             if not proposed or proposed == before or not reviewable(proposed, plan):
                 continue
             label = f'5. {values[0]} · {target[0][1][j]} · row {i}'
+            if (source_index + 1, j) in source_marks or (i, j) in target_marks:
+                plan.warnings.append(f'{label} · Keep this field with its linked footnote.')
+                continue
             if (not editable_cell(current_cell) or protected(current_cell)
                     or not readable_method(source[source_index + 1][0][j])):
                 plan.warnings.append(f'{label} · Check structured text in Word.')

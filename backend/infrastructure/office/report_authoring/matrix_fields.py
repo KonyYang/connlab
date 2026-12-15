@@ -60,8 +60,19 @@ def change_text(cell, value):
     cell.replace(previous, parse_xml(etree.tostring(paragraph)))
 
 
-def details(plan, number, table, fresh, old, new):
-    if not _matching_rows(number, old, new) or _grid(table) != _grid(fresh):
+def unmarked_rows(rows, markers):
+    """Only a suffix tied to a note on this table is outside the test plan."""
+    plain = list(rows)
+    for (i, j), marker in markers.items():
+        row = list(plain[i])
+        row[j] = row[j].removesuffix(marker).rstrip()
+        plain[i] = tuple(row)
+    return plain
+
+
+def details(plan, number, table, fresh, old, new, markers):
+    plain = unmarked_rows(old, markers)
+    if not _matching_rows(number, plain, new) or _grid(table) != _grid(fresh):
         return None
     fields = []
     rows = visible_rows(table)
@@ -71,8 +82,19 @@ def details(plan, number, table, fresh, old, new):
                 continue
             column = "Group " + new[1][j] if number == 4 else new[0][j]
             label = f"{number}. {before[0]} · {column}"
-            if number == 5 and sum(row[0] == before[0] for row in new) > 1:
+            if number == 5 and sum(row[0] == plain[i][0] for row in new) > 1:
                 label += f" ({before[1]}, {before[2]})"
+            if (i, j) in markers:
+                # Keep the note on the same visible cell, including any space
+                # before its marker. An empty or conflicting value is ambiguous.
+                if not proposed or re.search(r"[*#^]$", proposed):
+                    plan.issue(number, f"{label} has a linked note. Check the marker in Word.")
+                    new[i] = (*new[i][:j], current, *new[i][j+1:])
+                    continue
+                proposed += current[len(plain[i][j]):]
+                new[i] = (*new[i][:j], proposed, *new[i][j+1:])
+                if proposed == current:
+                    continue
             cell = rows[i][j]
             if not editable_cell(cell) or protected(cell):
                 plan.issue(number, f"{label} contains structured Word content. Review it in Word.")
@@ -82,7 +104,7 @@ def details(plan, number, table, fresh, old, new):
             fields.append(dict(id=ident, label=label, current=current, proposed=proposed,
                                default=False, blocking=blocking))
             if number == 5:
-                plan.field_items[ident] = (" ".join(before[0].split()).casefold(), j)
+                plan.field_items[ident] = (" ".join(plain[i][0].split()).casefold(), j)
             if plan.selected and (ident in plan.selected or f"matrix:{number}" in plan.selected):
                 write_cell(cell, proposed)
     return fields

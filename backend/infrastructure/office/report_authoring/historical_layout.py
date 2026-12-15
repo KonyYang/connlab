@@ -13,6 +13,7 @@ from backend.infrastructure.files.report_chapter_patterns import table_shell
 from .chapters import _heading, _plain
 from .matrix_fields import protected
 from .table_cells import cell_text, editable_cell, visible_rows, write_cell
+from .table_objects import linked_markers
 from backend.application.report_authoring.purpose_wording import purpose_specification
 from .project_word_fields import PENDING, SPEC
 from .sample_receipt import DATE
@@ -289,7 +290,7 @@ def reuse_history(old, document, report, plan, proposed_methods, *, same_parts=F
         _method_choices(parts, fresh, proposed_methods, plan)
 
 
-def method_table_rows(parts):
+def method_table_rows(parts, *, markers=None):
     """One unambiguous, final-view method grid, including its original header."""
     candidates = []
     for table in _tables(parts, 5):
@@ -302,6 +303,8 @@ def method_table_rows(parts):
     if any(len(row) != 4 or any(tc.xpath("./w:tcPr/w:vMerge|./w:tcPr/w:gridSpan[@w:val!='1']")
                                 for tc in row) for row in rows):
         return []
+    if markers is not None:
+        markers.update(linked_markers(table._tbl))
     return [([_Cell(tc, table) for tc in row], tuple(cell_text(tc).strip() for tc in row))
             for row in rows]
 
@@ -350,11 +353,12 @@ def _matching_methods(parts, proposed_methods, plan):
 
 
 def _method_choices(parts, fresh, proposed_methods, plan):
-    rows = list(_method_rows(parts))
+    markers = {}
+    rows = method_table_rows(parts, markers=markers)[1:]
     for target, old, index in _matching_methods(parts, proposed_methods, plan):
         item, current, condition, requirement = target
         _, wording, old_condition, old_requirement = old
-        if (not wording or current == wording or _VERDICT.search(wording)
+        if ((index + 1, 1) in markers or not wording or current == wording or _VERDICT.search(wording)
                 or not readable_method(rows[index][0][1])):
             continue
         label = f'5. {item} · Review historical method wording'
@@ -408,10 +412,13 @@ def _additional_content(parts, document, report, plan, *, wording_only=False, sa
             continue
         anchor = headings[positions[0] + 1][1]
         tables = _tables(parts, number)
+        markers = set()
         for index, block in enumerate(_chapter(parts, number), 1):
             label = f'{number}. Historical block {index}'
             key = f'reuse.extra.{number}.{index}'
             if isinstance(block, Table):
+                if number in (4, 5) and visible_rows(block._tbl):
+                    markers = set(linked_markers(block._tbl).values())
                 if wording_only:
                     continue
                 if block is tables[0] or not block.rows:
@@ -434,6 +441,9 @@ def _additional_content(parts, document, report, plan, *, wording_only=False, sa
                     slot = f'Sample photo {photo_number} · {PENDING}'
                     if plan.choose(f'{key}.photo.{position}', label + ' · Illustration position', '', slot, default=True):
                         (captions[0] if len(captions) == 1 else anchor).insert_paragraph_before(slot)
+            # A linked footnote cannot travel independently as extra prose.
+            if markers and block.text.lstrip().startswith(tuple(markers)):
+                continue
             text = _safe_wording(block, plan)
             if not text or text in existing:
                 continue

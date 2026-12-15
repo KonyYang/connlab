@@ -15,7 +15,7 @@ from backend.application.report_authoring.methods import method_headers
 from backend.infrastructure.office import test_report_document_gateway as gateway
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.chapters import _heading
-from .matrix_fields import details, normalized, protected, change_text, editable
+from .matrix_fields import details, normalized, protected, change_text, editable, unmarked_rows
 from .table_cells import cell_text, editable_cell, visible_rows, write_cell
 from .table_objects import linked_markers
 
@@ -319,18 +319,19 @@ def _summary(plan, chapter, number, source, report, proposed_methods=None):
     if number == 5:
         # Equivalent historical column labels stay exactly as authored.
         after[0] = before[0]
+        markers = linked_markers(current)
     if before == after:
         return current
     original = deepcopy(current)
     fields = (_sequence_details(plan, current, new, sole_group, markers) if number == 4 else
-              details(plan, number, current, new, before, after))
+              details(plan, number, current, new, before, after, markers))
     if fields is not None:
         if fields:
             plan.choose(str(number), label, _display(before), _display(after), False, fields=fields,
                         blocking=any(f["blocking"] for f in fields))
         return original
-    if number == 4 and markers:
-        plan.issue(4, f"{label} needs a new layout and has linked notes. Keep their group and sample references in Word.")
+    if markers:
+        plan.issue(number, f"{label} needs a new layout and has linked notes. Keep their references in Word.")
         return original
     if protected(current):
         plan.issue(number, f"{label} needs a new layout but contains embedded Word content. Update it in Word.")
@@ -398,7 +399,7 @@ def _method_pair(step):
 def _compatible_methods(table, report):
     methods = {}
     if table is not None:
-        for row in _rows(table)[1:]:
+        for row in unmarked_rows(_rows(table), linked_markers(table))[1:]:
             if len(row) >= 3:
                 methods.setdefault(_key(row[0]), set()).add(tuple(map(normalized, row[1:3])))
     proposed = {}
@@ -640,8 +641,11 @@ def _dependencies(plan, report, selected):
 def _compare(chapters, anchors, report, selected, proposed_methods=None):
     plan = _Plan(selected)
     _summary(plan, chapters.get(4), 4, anchors.description_table, report)
-    methods = _summary(plan, chapters.get(5), 5, anchors.method_table, report, proposed_methods)
-    _sync_results(plan, chapters.get(6), anchors, report, _compatible_methods(methods, report))
+    # Identify links on the still-attached, original Word table. Once detached
+    # or edited it can no longer describe the scope of the existing evidence.
+    methods = _compatible_methods(_method_table(chapters), report)
+    _summary(plan, chapters.get(5), 5, anchors.method_table, report, proposed_methods)
+    _sync_results(plan, chapters.get(6), anchors, report, methods)
     return plan
 
 
