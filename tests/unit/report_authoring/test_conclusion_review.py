@@ -93,6 +93,11 @@ def test_wording_after_treatment_accepts_known_bound_without_printing_ambient(me
              'was energized at 480.0A.')
     conditions = dict(preconditioning='Salt spray', rise_relation='≤')
     assert _numeric(measured, short, **conditions)
+    for phrase in ('before', 'without', 'after 36 hours of', 'not after'):
+        with pytest.raises(ValueError, match='preconditioning'):
+            _numeric(measured, short.replace('after', phrase), **conditions)
+    with pytest.raises(ValueError, match='preconditioning'):
+        _numeric(measured, short.replace('exposure', 'exposure for 36 hours'), **conditions)
     for before, after in [('≤',''), ('≤','<'), ('salt spray','humidity'), ('480.0A','480A')]:
         with pytest.raises(ValueError):
             _numeric(measured, short.replace(before, after), **conditions)

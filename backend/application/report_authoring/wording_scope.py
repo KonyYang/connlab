@@ -25,6 +25,49 @@ _DISCLOSES_FAILURE = re.compile(
     r'non[- ]?(?:compli\w*|conform\w*)|out(?:side| of) (?:the )?(?:limits?|specification|tolerance)|'
     r'exceed(?:s|ed)? (?:the )?(?:upper |specified |maximum )?limits?)\b|'
     r'不合格|失败|未通过|未满足|不符合|超(?:出)?限', re.I)
+_PASS = re.compile(POSITIVE_CLAIM.pattern + r'|\b(?:meet|satisfy)\b', re.I)
+_STEP_PASS = re.compile(r'(?:\bgroup ([^/;,]+?)\s*/\s*)?\bsteps? '
+                        r'([\w()*.-]+(?:(?:, | and )(?:step )?[\w()*.-]+)*)'
+                        r'(?: (?:is|was|were|has|have|fully|successfully))* $', re.I)
+
+
+def _pass_claims(text, rows, outcomes):
+    """Check the subject of each affirmative claim, even alongside a disclosed failure."""
+    text = ' '.join(text.split()).casefold()
+    text = re.sub(r'\bno deviations? from (?:the )?(?:test )?(?:method|procedure)s?\b', '', text)
+    for claim in _PASS.finditer(text):
+        prefix = text[:claim.start()]
+        if re.search(r"(?:\bnot |n['’]t |\bnon[- ]?)$", prefix):
+            continue
+        # The generated list has already been checked by check_cited_outcomes.
+        if (prefix.endswith('the following steps ') and
+                text[claim.start():].startswith('met the requirements: group ')):
+            yield True
+            continue
+        citation = _STEP_PASS.search(prefix)
+        if not citation:
+            yield False
+            continue
+        group, tokens = citation.groups()
+        for token in re.split(r'(?:, | and )(?:step )?', tokens):
+            matches = [outcome for row, outcome in zip(rows, outcomes)
+                       if row['step_token'].casefold() == token
+                       and (not group or row['group_label'].casefold().removeprefix('group ') == group)]
+            yield matches == ['pass']
+
+
+def _check_summary_details(text, details):
+    """Manual wording may omit these clauses, but explicit starter facts must still agree."""
+    text = ' '.join(text.split()).casefold()
+    if details.get('kind') == 'interim':
+        cutoffs = re.findall(r'\bas of (\d{4}[-/]\d{1,2}[-/]\d{1,2})\b', text)
+        if any(value.replace('/', '-') != details['cutoff_date'] for value in cutoffs):
+            raise ValueError('Check the Interim cut-off date against the conclusion.')
+    if details.get('kind') == 'retest':
+        expected = ' '.join(f"{details['retest_scope']} after {details['change']}".split()).casefold()
+        for phrase in re.findall(r'\bthe results for (.+?) are presented in section 6\b', text):
+            if ' after ' in phrase and phrase != expected:
+                raise ValueError('Check the retest scope and change against the conclusion.')
 
 
 def selected_rows(coverage, scope):
@@ -48,14 +91,15 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
     # A preview does not adopt the new scope. Check the explicit Word citation
     # again if the user changed the selection before confirming the old draft.
     check_cited_outcomes(text, rows, outcomes)
+    _check_summary_details(text, details)
     for citation in _SCOPED_ITEMS.findall(' '.join(text.split())):
         if ' / step ' in citation.casefold() and citation.casefold() != ' '.join(_passed_locations(rows, outcomes).split()).casefold():
             raise ValueError('The cited steps differ from the selected scope. Review the conclusion and its evidence.')
     all_claim = re.search(r'\ball (?:the )?(?:specified |applicable )?(?:test(?:ed)? )?'
                           r'(?:items|tests|steps|samples|requirements)\b', text, re.I)
-    blanket = all_claim or re.search(r'\b(?:successfully completed [^.]*?test(?:ed)? items?|'
-                                     r'(?:samples|product|tested items) (?:met|passed|complied|conformed))\b', text, re.I)
-    qualified = POSITIVE_CLAIM.search(text)
+    claims = list(_pass_claims(text, rows, outcomes))
+    qualified = bool(claims)
+    blanket = all_claim or not all(claims)
     if qualified and (reason := mismatch(rows, state, rules or {})):
         raise ValueError(reason)
     if qualified:

@@ -200,6 +200,21 @@ _SUBJECT = re.compile(r'\b(?:temperature rises? of|when) the ([^,;]+?)'
                       r'(?= (?:was|is|were|after)\b)', re.I)
 
 
+def _check_treatment(text, treatment):
+    text = ' '.join(text.split()).casefold()
+    if treatment:
+        # Require the confirmed operation immediately after the time marker.
+        # Added durations, negations and reversed order change the observation.
+        operation = re.escape(' '.join(treatment.split()).casefold())
+        pattern = (rf'\b(?:after|following) (?:the )?{operation}(?: (?:exposure|test(?:ing)?))?'
+                   r'(?=$|[.,;)]| (?:was|were|at|when|with|and|in|under)\b)')
+        text, count = re.subn(pattern, '', text)
+        if count != 1 or re.search(r'\b(?:not|without|before)\b|\d\s*(?:hours?|hrs?|h|cycles?)\b', text):
+            raise ValueError('Verify the order and duration of the confirmed preconditioning.')
+    if _TREATMENT.search(text):
+        raise ValueError('Check the confirmed preconditioning in the temperature sentence.')
+
+
 def check_measured_sentence(text, state, context, rows, details, *, product=''):
     """Match observations again on review, including a manually changed short form."""
     extra = details.get('kind') == 'measurement'
@@ -237,9 +252,7 @@ def check_measured_sentence(text, state, context, rows, details, *, product=''):
                 or re.search(r'(?i)\bnot\s+(?:below|less than|lower than)', text)):
         raise ValueError('Verify the strict airflow limit against the current supporting record.')
     treatment = values.get('preconditioning', '')
-    if ((treatment and treatment.casefold() not in text.casefold())
-            or (not treatment and _TREATMENT.search(text))):
-        raise ValueError('Check the confirmed preconditioning in the temperature sentence.')
+    _check_treatment(text, treatment)
     required = [values['max_rise'], values['current']]
     if not treatment or re.search(r'\bambient\b', text, re.I):
         required.append(values['ambient'])
