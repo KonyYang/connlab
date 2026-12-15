@@ -143,5 +143,7 @@
   }
 }
 @media (max-width:680px) {
+  .purpose-template-actions, .purpose-template-actions .purpose-transfer, .purpose-page-controls {gap:4px}
+  .purpose-page-controls .cl-action[data-size=compact] {padding-inline:6px}
   .purpose-selection .purpose-preview {font-size:15px;padding:8px 10px}
 }
