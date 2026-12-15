@@ -3,7 +3,7 @@ import { scenarioLabels, type WordingContext, type WordingTemplate } from '../..
 import { updateTemplate } from '../../api/reportWordingLibrary';
 import { ActionBar, ActionButton, IconButton, SearchField } from '../../components/common/Actions';
 import { UiIcon } from '../../components/common/UiIcon';
-import { composeWording, fieldName, promptFor, wordingChoices, purposeHighlights } from './purposeSearch';
+import { composeWording, fieldName, promptFor, wordingChoices, purposeHighlights, withoutUnit } from './purposeSearch';
 import { usePurposeField } from './purposeSession';
 import { LibraryTransfer } from './PurposeLibraryTransfer';
 import { ReportDialog } from './ReportDialog';
@@ -24,18 +24,31 @@ function Highlight({text,query}:{text:string;query:string}):ReactNode {
   return purposeHighlights(text,query).map((part,i)=>part.match ? <mark key={i}>{part.text}</mark> : part.text);
 }
 
+const measurementPrompts:Record<string,string> = {max_rise:'Rise',current:'Current',ambient:'Ambient',airflow_limit:'Airflow'};
+
 function ProjectPreview({draft,fields,change,children}:{
   draft:Draft; fields:Record<string,string>; change:(key:string,value:string)=>void; children?:ReactNode;
 }) {
   return <div className="wording-preview purpose-preview" role="region" aria-label="Current project preview">
     <div>
       {draft.parts.map((part,i)=>{
-        if (!part.key) return part.filled
-          ? <mark key={i} data-filled="true" title={[part.label,part.source].filter(Boolean).join(' · ')}>{part.value}</mark>
-          : displayText(part.value);
+        if (!part.key) {
+          if (!part.filled) return displayText(part.value);
+          const marked = <mark key={i} data-filled="true" title={[part.label,part.source].filter(Boolean).join(' · ')}>{part.value}</mark>;
+          return part.unit ? <span key={i} className="wording-reading">{marked}{part.punctuation}</span> : marked;
+        }
         const key = part.key;
         const label = part.label ?? fieldName(key);
         const prompt = part.prompt ?? promptFor(key);
+        if (part.unit) {
+          const value = withoutUnit(fields[key] ?? '',part.unit);
+          const hint = measurementPrompts[key];
+          return <span key={i} className="wording-reading">
+            <input type="text" aria-label={label} title={label+' ('+part.unit+')'} placeholder={hint} value={value}
+              data-complete={!!value.trim()} size={(value || hint).length+1}
+              onChange={event=>change(key,event.target.value)}/>{part.showUnit!==false && ' '+part.unit}{part.punctuation}
+          </span>;
+        }
         return <input key={i} type="text" aria-label={label} placeholder={prompt} value={fields[key] ?? ''}
           data-complete={!!fields[key]?.trim()} size={Math.min(48,Math.max(12,prompt.length,part.value.length)+1)}
           onChange={event=>change(key,event.target.value)}/>;

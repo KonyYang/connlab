@@ -13,7 +13,7 @@ import './wordingChapter.css';
 type Props = {
   chapter:ReportChapter; edits:Edits; projectId:string; outputId:string; revision:number;
   scoped?:WordingContext; needsPreview:boolean; checkBasis?:()=>void;
-  applyEvidence?:()=>()=>void; restoreStoredEvidence?:()=>void;
+  applyEvidence?:(continuing:boolean)=>()=>void; restoreStoredEvidence?:()=>void;
   evidence?:(current:string,editable:boolean,apply:(value:string,pattern?:string)=>void)=>ReactNode;
   onChange:(edits:Edits)=>void; legacy:ReactNode; disabled:boolean; auto:boolean;
   renderFooter:(undoRestoresSaved:boolean)=>ReactNode;
@@ -116,7 +116,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     ? storedUndo : undefined;
   // Older drafts kept only the preceding edit. Recover a saved baseline only
   // when replaying a recorded full-chapter template explains that entire edit.
-  const undo = templateUndo && !templateUndo.templateReplacement &&
+  const undo = purpose && templateUndo && !templateUndo.templateReplacement &&
     isRecordedTemplateDraft(blocks,original,templateUndo.before,session?.fields.appliedPreview)
     ? {...templateUndo,before:{},selection:undefined} : storedUndo;
 
@@ -148,13 +148,13 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       ? [field.selectionStart,field.selectionEnd,field.selectionDirection] : undefined;
     const caret = value.length;
     restoreSelection.current = [caret,caret,'none'];
-    // Consecutive conclusion replacements can have different evidence snapshots.
-    const trial = purpose && templateUndo ? undo : undefined;
+    // Changing the preview keeps the trial open. Editing the body starts a new baseline.
+    const trial = templateUndo ? undo : undefined;
     const replacement:Undo = {
       before:trial?.before ?? edits, after:next, message,
       selection:trial ? trial.selection : selection,
       templateReplacement:true,
-      restoreEvidence:applyEvidence?.(),
+      restoreEvidence:applyEvidence?.(!!trial),
     };
     setUndo(trial && sameEdits(replacement.before,next) ? undefined : replacement);
     onChange(next); close();

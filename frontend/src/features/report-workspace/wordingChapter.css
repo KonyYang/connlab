@@ -164,7 +164,14 @@
 }
 .report-word-chapter:has(.wording-chapter) .report-chapter-actions:empty { display: none; }
 .wording-evidence > details > summary { font-size: var(--cl-body); }
-.wording-evidence > details > summary span { margin-left: 1.6em; font-weight: 400; }
+.wording-result-status {
+  margin-inline-start: var(--cl-gap);
+  color: var(--cl-warning);
+  font-size: var(--cl-data);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.wording-result-status[data-failed="true"] { color: var(--cl-danger); }
 .wording-evidence > label:has(input[type=checkbox]), .wording-scope {
   display: flex;
   gap: var(--cl-gap);
@@ -195,6 +202,3 @@
 .wording-outcome[data-result="fail"] { background: var(--cl-danger-bg); color: var(--cl-danger); }
 .wording-evidence .wording-warning { display: grid; gap: var(--cl-inset); }
 .wording-evidence .wording-warning .cl-action { justify-self: end; }
-@media (max-width: 580px) {
-  .wording-evidence > details > summary span { display: block; margin: 4px 0 0 14px; }
-}

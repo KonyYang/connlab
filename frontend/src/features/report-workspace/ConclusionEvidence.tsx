@@ -29,6 +29,30 @@ function outcomes(row:Row, state:ReportAuthoringState) {
   return [...new Set(values.filter(Boolean))].join(', ') || '—';
 }
 
+function resultStatus(rows:Row[],failed:Row[],hasResults:boolean) {
+  const issues:string[] = [];
+  function describe(group:Row[],label:string,action:string) {
+    if (!group.length) return;
+    const where = group.slice(0,2).map(row=>row.group_label+' / '+row.step_token).join(', ');
+    issues.push(group.length+' '+label+' · '+where+(group.length>2 ? ' +'+(group.length-2) : '')+' · '+action);
+  }
+  // Coverage counts steps. A step can have several measurements and still
+  // need one adoption, or be ready for assembly with a failing verdict.
+  const outstanding = rows.filter(row=>!failed.includes(row));
+  const missing = outstanding.filter(row=>row.status==='missing');
+  const unapplied = outstanding.filter(row=>['ready','not_applicable'].includes(row.status) && !row.applied_result_ids.length);
+  const unresolved = outstanding.filter(row=>row.status==='needs_review');
+  const changed = unresolved.filter(row=>row.evidence?.some(entry=>entry.status==='stale'));
+  const review = unresolved.filter(row=>!changed.includes(row));
+  describe(failed,failed.length===1 ? 'failed step' : 'failed steps','Review exceptions');
+  describe(missing,hasResults ? (missing.length===1 ? 'missing result' : 'missing results') :
+    (missing.length===1 ? 'step awaiting results' : 'steps awaiting results'),'Record in Section 6');
+  describe(unapplied,unapplied.length===1 ? 'unapplied result' : 'unapplied results','Apply in Section 6');
+  describe(changed,changed.length===1 ? 'step' : 'steps','Review in Section 6');
+  describe(review,review.length===1 ? 'step needs review' : 'steps need review','Review in Section 6');
+  return {issues,changed:changed.length>0};
+}
+
 function ResultLabel({value}:{value:string}) {
   if (!/^(pass|fail)$/i.test(value)) return <>{value}</>;
   return <span className="wording-outcome" data-result={value.toLowerCase()}>
@@ -129,11 +153,16 @@ export function ConclusionEvidence(props:Props) {
   const rows = coverage?.rows.filter(row=>selected.has(stepKey(row))) ?? [];
   const context = proposal?.wording ?? (!props.pending ? chapter.wording : undefined);
   const advanced = !!chapter.wording;
-  const failed = (coverage?.rows ?? []).filter(row=>/fail/i.test(outcomes(row,state)));
-  const incomplete = rows.filter(row=>['needs_review','missing','pending','conflict'].includes(row.status));
-  const exceptional = !!context?.reason || chapter.review?.status === 'stale' ||
-    ['interim','exception','retest','measured','measured_airflow','post_treatment'].includes(context?.scenario ?? '') ||
-    failed.length > 0 || incomplete.length>0;
+  const all = coverage?.rows ?? [];
+  const failed = all.filter(row=>/fail/i.test(outcomes(row,state)));
+  const {issues,changed} = resultStatus(selected.size ? rows : all,failed,all.some(row=>row.result_ids.length>0));
+  const stale = changed || chapter.review?.status==='stale' || (props.pending && chapter.wording?.draft_stale);
+  if (stale) issues.unshift(changed ? 'Evidence changed' :
+    props.pending ? 'Evidence changed · Update preview' : 'Evidence changed · Recheck before release');
+  else if (props.pending) issues.push('Conditions changed · Update preview');
+  const status = issues.join(' • ') || context?.reason || coverageError;
+  const exceptional = !!status ||
+    ['interim','exception','retest','measured','measured_airflow','post_treatment'].includes(context?.scenario ?? '');
   const [expanded,setExpanded] = useState(false);
   const [scopeExpanded,setScopeExpanded] = useState(!scope.length || !!details);
   const draft = context?.reason || (advanced && !context && props.pending) ? undefined :
@@ -143,9 +172,9 @@ export function ConclusionEvidence(props:Props) {
   const summary = context?.scenario === 'all_pass' || context?.scenario === 'tested_pass' ? passedSummary :
     context?.scenario === 'interim' ? 'Interim' : context?.values.max_rise ? 'Measured temperature rise' : '';
   const evidence = <>
-    {coverageError && <p role="status">{coverageError}</p>}
+    {coverageError && (!advanced || coverageError!==status) && <p role="status">{coverageError}</p>}
     {advanced && !!rows.length && <EvidenceTable rows={rows} state={state} context={context}/>}
-    {context?.reason && <p className="wording-warning">{context.reason}</p>}
+    {context?.reason && context.reason!==status && <p className="wording-warning">{context.reason}</p>}
     {props.viewResults && <ActionButton icon="reports" size="compact" variant="quiet" onClick={props.viewResults}>
       View results</ActionButton>}
     {coverage && <details><summary>Current test results and exceptions</summary>
@@ -169,11 +198,8 @@ export function ConclusionEvidence(props:Props) {
   </div>;
   return <div className="wording-evidence">
     <details open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
-      <summary><span>Test results</span>{advanced && exceptional &&
-        <span role="status" className="wording-warning">{failed.length
-          ? 'Failed step · '+failed.map(row=>row.group_label+' / '+row.step_token).join(', ')
-          : incomplete.length ? 'Check '+incomplete.slice(0,2).map(row=>row.group_label+' / '+row.step_token).join(', ')+(incomplete.length>2?' +'+(incomplete.length-2):'')
-          : context?.reason || (chapter.review?.status==='stale' ? 'Evidence changed. Check before release.' : null)}</span>}</summary>
+      <summary><span>Test results</span>{' '}{advanced && status &&
+        <span role="status" className="wording-result-status" data-failed={!!failed.length}>{status}</span>}</summary>
       {advanced && <p>{scope.length} of {steps.length} steps in scope{summary && ' · '+summary}</p>}
       {evidence}
       {advanced ? <details open={scopeExpanded} onToggle={event=>setScopeExpanded(event.currentTarget.open)}>
@@ -197,7 +223,6 @@ export function ConclusionEvidence(props:Props) {
             {advanced ? 'Use revision' : 'Use in selected paragraph'}</ActionButton>}
       </div>}
     </details>
-    {props.pending && <p className="wording-warning">Update preview to use the changed conditions.</p>}
     {/* Confirmation and supporting citations belong to ReleaseConclusion for the saved Word version. */}
   </div>;
 }

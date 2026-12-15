@@ -95,18 +95,22 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
       ? retained.after.suggestion : undefined);
   // Changes in the scope picker are only a preview. Undo must restore the
   // evidence behind the previous text, even after consecutive revisions.
-  const appliedEvidence = useRef<Evidence>(restored && retained ? retained.after : {scope,details,suggestion});
+  const initialEvidence = {scope:initialScope,details:initialDetails};
+  const appliedEvidence = useRef(restored && retained ? retained : {before:initialEvidence,after:initialEvidence});
+  function storeEvidence(before:Evidence,after:Evidence) {
+    appliedEvidence.current = {before,after};
+    session?.store('conclusionEvidence',appliedEvidence.current);
+  }
   function restoreEvidence(previous:Evidence) {
-    appliedEvidence.current = previous;
+    storeEvidence(previous,previous);
     setScope(previous.scope);
     setDetails(previous.details);
     setSuggestion(previous.suggestion);
-    session?.store('conclusionEvidence',{before:previous,after:previous});
   }
-  function applyEvidence() {
-    const previous = appliedEvidence.current;
-    appliedEvidence.current = {scope,details,suggestion};
-    session?.store('conclusionEvidence',{before:previous,after:appliedEvidence.current});
+  function applyEvidence(continuing:boolean) {
+    const {before,after} = appliedEvidence.current;
+    const previous = continuing ? before : after;
+    storeEvidence(previous,{scope,details,suggestion});
     return () => restoreEvidence(previous);
   }
   const errorMessage = useRef<HTMLParagraphElement>(null);
@@ -315,7 +319,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     return <div className="report-chapter-actions">
         {canDiscard && <button type="button" className="report-editor-link" onClick={() => {
           setEdits({}); setMethodCells([]); setPhotos([]); setPhotoPlan(undefined); setMissingPhotos([]); setScope(initialScope);setDetails(initialDetails);setSuggestion(undefined);
-          appliedEvidence.current = {scope:initialScope,details:initialDetails,suggestion:undefined};
+          appliedEvidence.current = {before:initialEvidence,after:initialEvidence};
           setSourceIds(eligible(chapter.review?.source_ids ?? [])); setNote(chapter.review?.note ?? '');
           session?.reset();
           if (isHeader || session) setEditorReset(value=>value+1);

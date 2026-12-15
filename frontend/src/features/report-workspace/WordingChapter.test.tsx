@@ -854,6 +854,16 @@ it('keeps scope selection open through zero and undoes the applied evidence alon
   expect(body.value).toBe(rise);
   click('Replace Conclusions');
   expect(body.value).toBe(next);
+  fireEvent.click(first);
+  fireEvent.click(second);
+  const later='The maximum rise was ≤18.60 °C at 320 A.';
+  vi.mocked(previewConclusion).mockResolvedValue({text:later,wording:{...riseFacts,scope:[target],coverage,
+    templates:[{...measured,text:'The maximum rise was {{max_rise}} at {{current}}.'}],
+    draft_values:{...reading,max_rise:'≤18.60 °C'},suggestion:later}});
+  click(draft);
+  await previewRegion().findByText('≤18.60 °C');
+  click('Replace Conclusions');
+  expect(body.value).toBe(later);
   click('Undo');
   expect(body.value).toBe(rise);
   expect(first).toHaveProperty('checked',true);
@@ -879,6 +889,7 @@ it('restores the last applied interim cut-off and preserves unsaved edits after 
   const manual = body.value+' Laboratory note.';
   fireEvent.change(body,{target:{value:manual}});
   await revise('2026-12-12');
+  await revise('2026-12-13');
   click('Undo');
   expect(body.value).toBe(manual);
   expect(screen.getByLabelText('Cut-off date')).toHaveProperty('value','2026-12-11');
@@ -1199,8 +1210,11 @@ it('opens a saved interim draft on its own page without reordering the common te
   expect(body.value).toBe(text);
 });
 
-it('restores changed evidence and working text on Undo after leaving and reopening a draft',async()=>{
+it.each([false,true])('undoes a series of conclusion trials after reopening, with manual original %s',async manual=>{
   const {body,view}=show(conclusion,false,working);
+  const original=manual ? rise+' Engineer note.' : rise;
+  if (manual) fireEvent.change(body,{target:{value:original}});
+  body.setSelectionRange(1,4,'backward');
   openConditions();
   fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'interim'}});
   fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-15'}});
@@ -1212,9 +1226,62 @@ it('restores changed evidence and working text on Undo after leaving and reopeni
   view.unmount();
   const restored=show(conclusion,false,working);
   expect(restored.body.value).toContain('2026-12-15');
+  openConditions();
+  fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-16'}});
+  vi.mocked(previewConclusion).mockResolvedValue(interim('2026-12-16'));
+  click(draft);
+  await previewRegion().findByText('2026-12-16');
+  click('Replace Conclusions');
+  expect(restored.body.value).toContain('2026-12-16');
+  expect(!!screen.queryByRole('button',{name:'Discard edits'})).toBe(manual);
+  restored.view.unmount();
+  const reopened=show(conclusion,false,working);
+  expect(reopened.body.value).toContain('2026-12-16');
   click('Undo');
-  expect(restored.body.value).toBe(rise);
+  expect(reopened.body.value).toBe(original);
+  expect([reopened.body.selectionStart,reopened.body.selectionEnd,reopened.body.selectionDirection]).toEqual([1,4,'backward']);
   openConditions();
   expect(screen.getByLabelText('Conclusion type')).toHaveProperty('value','');
   expect(previewRegion().getByText('18.60 °C')).toBeTruthy();
+});
+
+it('distinguishes waiting for results, partial coverage and results awaiting adoption at the collapsed heading',()=>{
+  const ready=riseFacts.coverage!.rows[0];
+  const missing={...ready,status:'missing' as const,applied_result_ids:[],usable_result_ids:[],result_ids:[]};
+  const other={...step,group_id:'group-b',group_label:'B',step_token:'4'};
+  const summary=()=>screen.getByText('Test results').closest('summary')!.textContent;
+  const open=(rows:typeof ready[])=>show({...conclusion,wording:{...riseFacts,scope:rows,
+    coverage:{...riseFacts.coverage!,complete:false,rows}}},false,{...working,context:{...working.context,steps:rows}});
+  const waiting=open([missing]);
+  expect(summary()).toMatch(/1 step awaiting results.*A \/ 3.*Record in Section 6/);
+  waiting.view.unmount();
+  const partial=open([ready,{...missing,...other}]);
+  expect(summary()).toMatch(/1 missing result.*B \/ 4.*Record in Section 6/);
+  partial.view.unmount();
+  const pending=open([{...ready,applied_result_ids:[]}]);
+  expect(summary()).toMatch(/1 unapplied result.*A \/ 3.*Apply in Section 6/);
+  pending.view.unmount();
+  const stale={result_id:'old',status:'stale' as const,outcome:'fail',component:'llcr',source:'Earlier LLCR',locator:'1',reason:''};
+  open([{...ready,status:'needs_review',evidence:[stale]}]);
+  expect(summary()).toMatch(/Evidence changed.*1 step.*A \/ 3.*Review in Section 6/);
+  expect(summary()).not.toMatch(/failed/i);
+});
+
+it('announces changed evidence even if the proposed wording no longer has a current preview',()=>{
+  show({...conclusion,wording:{...riseFacts,draft_stale:true}},false,working);
+  expect(screen.getByText('Test results').closest('summary')?.textContent).toMatch(/Evidence changed.*Update preview/);
+});
+
+it('shows a compact editable measurement with its unit, preserves precision, and keeps the source of resolved fields',()=>{
+  const {body}=show({...conclusion,wording:{...riseFacts,draft_values:{...reading,max_rise:''}}},false,working);
+  const input=previewRegion().getByLabelText('Maximum rise') as HTMLInputElement;
+  expect(input.parentElement?.textContent).toMatch(/^\s*°C\s*$/);
+  expect(previewRegion().getByText('320 A').title).toContain('Section 6');
+  expect(previewRegion().getByText('50 °C').parentElement?.textContent).toBe('50 °C.');
+  input.focus();
+  fireEvent.change(input,{target:{value:'≤'}});
+  expect(document.activeElement).toBe(input);
+  fireEvent.change(input,{target:{value:'≤52.10'}});
+  click('Replace Conclusions');
+  expect(body.value).toBe(rise.replace('18.60','≤52.10'));
 });
