@@ -96,10 +96,13 @@ def for_reuse(text, values):
 def claim_kind(text):
     """Recognize the scope in the sentence after removing project-specific values."""
     body = ' '.join(text.lower().split())
-    if re.search(r'\ball (?:the )?test items\b', body):
+    if re.search(r'\ball (?:the )?(?:test items|tests)\b', body):
         if '{{section}}' in body or re.search(r'\b(?:section|clause)\s*\d', body):
             return 'section_pass'
         return 'all_pass'
+    if re.fullmatch(r'(?:the )?(?:(?:tested )?samples|\{\{product\}\}) (?:met|satisfied) '
+                    r'(?:the )?(?:specified )?requirements[.!]?', body):
+        return 'tested_pass'
     if re.search(r'\b(?:tested items|the test items)\b', body):
         return 'tested_pass'
     if re.search(r'\btest item\b', body):

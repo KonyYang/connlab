@@ -12,6 +12,7 @@ import './findPurpose.css';
 
 type Props = {
   chapter:1|2; context:WordingContext; current:string; selected?:string; disabled:boolean; protectedBody:boolean;
+  inPlaceOnly?:boolean;
   apply:(text:string,templateId:string,message:string)=>boolean;
   projectId:string; edit:(item:WordingTemplate,button:HTMLButtonElement)=>void;
   refresh:()=>Promise<void>; libraryBusy:boolean;
@@ -44,7 +45,7 @@ function ProjectPreview({draft,fields,change,children}:{
   </div>;
 }
 
-export function FindWording({chapter,context,current,selected:previewId,protectedBody,disabled,apply,
+export function FindWording({chapter,context,current,selected:previewId,protectedBody:protectedRange,inPlaceOnly,disabled,apply,
   projectId,edit,refresh,libraryBusy}:Props) {
   const label=chapter===1 ? 'Purpose' : 'Conclusions';
   const [query,setQuery] = usePurposeField('query','');
@@ -93,6 +94,7 @@ export function FindWording({chapter,context,current,selected:previewId,protecte
   const otherScenario = chapter===1 && selected && selected.scenario!=='custom' && selected.scenario!==context.scenario &&
     !context.basis_review && scenarioLabels[selected.scenario];
   const draft = selected && composeWording(selected,context,fields);
+  const protectedBody = protectedRange && (!inPlaceOnly || !!draft?.text.includes('\n'));
   const previewEdited = !!selected && !!draft && Object.keys(fields).length>0 &&
     current!==draft.text && draft.text!==(applied[selected.id] ?? composeWording(selected,context,{}).text);
   const canReplace = !disabled && !busy && !protectedBody && !!draft?.text.trim() && draft.text !== current;

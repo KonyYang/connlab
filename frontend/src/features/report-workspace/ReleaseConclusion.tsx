@@ -69,8 +69,10 @@ function ReviewForm({projectId,outputId,state,steps,chapter,interim,confirm,disa
         {source.file_name}</label>)}
       <label>Evidence scope and exceptions<textarea value={note} rows={2} onChange={event=>setNote(event.target.value)}/></label>
     </details>
-    {edit && <ActionButton type="button" variant="quiet" size="compact" icon="edit" onClick={edit}>Edit Conclusions</ActionButton>}
-    <ActionButton type="button" icon="reports" size="compact" disabled={!scope.length}
-      onClick={record}>{interim?'Confirm both conclusions':'Confirm conclusion'}</ActionButton>
+    <div className="wording-row">
+      {edit && <ActionButton type="button" variant="quiet" size="compact" icon="edit" onClick={edit}>Edit Conclusions</ActionButton>}
+      <ActionButton type="button" icon="reports" size="compact" disabled={!scope.length}
+        onClick={record}>{interim?'Confirm both conclusions':'Confirm conclusion'}</ActionButton>
+    </div>
   </fieldset>;
 }

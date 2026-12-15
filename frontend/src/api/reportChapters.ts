@@ -6,6 +6,7 @@ export type ScopeStep = Pick<ReportMatrixStep, 'group_id' | 'row_id' | 'step_tok
 export type ConclusionDetails = {
   kind?: 'interim'|'retest'|'measurement'; cutoff_date?:string; retest_scope?:string; change?:string;
   source_id?:string; locator?:string; airflow_limit?:string; preconditioning?:string; result_id?:string; rise_relation?:'≤'|'<';
+  preconditioning_origin?:'received'|''; sample_ids?:string[]; received_samples_confirmed?:boolean;
 };
 export type ConclusionReview = { scope: ScopeStep[]; source_ids: string[]; note: string; details?:ConclusionDetails };
 export type CellLayout = { span: number; merge?: string | null };

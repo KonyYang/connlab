@@ -92,6 +92,8 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
   const body = wordingBody(blocks, edits);
   const original = wordingBody(blocks,{});
   const editable = body.parts.find(part=>part.block.kind === 'paragraph' && part.block.editable);
+  // Some Word layouts lock the paragraph mark but allow replacing the text in place.
+  const inPlaceOnly = !purpose && body.parts.length === 1 && !!editable && body.protected;
   const label = chapter.number === 1 ? 'Purpose' : 'Conclusions';
   const [storedUndo,setUndo] = usePurposeField<Undo|undefined>('wordingUndo',()=>{
     if (!context || !editable || body.protected || reviewed) return;
@@ -137,7 +139,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     setSaving(true); setError(''); setNotice(''); setSavedChoice(undefined); setDraft(undefined);
   }
   function apply(value:string, patternId:string|undefined, message:string) {
-    if (!editable || body.protected) return false;
+    if (!editable || (body.protected && !inPlaceOnly)) return false;
     const change = changedRange(body.text,value);
     const next = applyRange(body,edits,change,patternId);
     if (!next) { setError(protectedMessage); return false; }
@@ -222,7 +224,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     {notice && <div role="status" className="wording-row wording-success">{notice}
       <IconButton label="Dismiss template notice" variant="quiet" icon="close" onClick={()=>setNotice('')}/></div>}
     {context && editable && <FindWording chapter={purpose ? 1 : 2} context={context} current={body.text}
-      selected={selected} disabled={disabled} apply={apply} protectedBody={body.protected}
+      selected={selected} disabled={disabled} apply={apply} protectedBody={body.protected} inPlaceOnly={inPlaceOnly}
       projectId={projectId} edit={(item,target)=>open(target,item)} refresh={refresh} libraryBusy={loading || saving}/>}
     {editable && !context && legacy}
     {evidence?.(body.text,!!editable && !body.protected,(value,pattern)=>apply(value,pattern,'Applied the reviewed wording.'))}

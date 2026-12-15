@@ -936,6 +936,24 @@ it('keeps chapter 2 search, draft variables, pagination and Undo independent fro
   expect(restored.body.value).toBe(rise);
 });
 
+it('replaces a single editable conclusion without splitting its fixed Word paragraph',async()=>{
+  const two = {...shortTemplate,id:'two',name:'Two paragraphs',text:short+'\nSecond.'};
+  const {body}=show({...conclusion,blocks:[{...paragraph('c','DRAFT'),structural_editable:false}],
+    wording:{...riseFacts,templates:[shortTemplate,two]}},false,working);
+  click('Samples · Short');
+  click('Replace Conclusions');
+  expect(body.value).toBe(short);
+  click('Undo');
+  expect(body.value).toBe('DRAFT');
+  click('Two paragraphs');
+  expect(button('Replace Conclusions')).toHaveProperty('disabled',true);
+  click('Samples · Short');
+  click('Replace Conclusions');
+  click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',
+    [{id:'c',text:short,pattern_id:'s'}],undefined));
+});
+
 it('keeps the existing Word table outside a chapter replacement',()=>{
   const {body}=show({...conclusion,blocks:[paragraph('c','Note.'),{id:'tb',kind:'table',editable:false,rows:[['Read only']],editable_cells:[[false]],layout:[[{span:1,merge:null}]]}],
     wording:{...riseFacts,templates:[shortTemplate]}},false,working);
@@ -1070,6 +1088,26 @@ it('binds measured conditions to one applied result and keeps the supporting rec
   click('Save chapter');
   await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[{id:'c',text,pattern_id:'flow'}],
     undefined,undefined,undefined,{scope:[target],details:conditions}));
+});
+
+it('ties incoming preconditioning to the chosen samples and clears attestation on source changes',async()=>{
+  show(conclusion,false,working);
+  openConditions();
+  fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'measurement'}});
+  fireEvent.change(screen.getByLabelText('Completed preconditioning'),{target:{value:'Salt spray'}});
+  fireEvent.change(screen.getByLabelText('Supporting record'),{target:{value:'verified'}});
+  fireEvent.change(screen.getByLabelText('Location in supporting record'),{target:{value:'Request p. 1'}});
+  const incoming = screen.getByLabelText(/Received after treatment/);
+  fireEvent.click(incoming);
+  expect(incoming.textContent || incoming.parentElement?.textContent).toContain('A1');
+  vi.mocked(previewConclusion).mockResolvedValue({text:rise,wording:riseFacts});
+  click('Update preview');
+  await waitFor(()=>expect(previewConclusion).toHaveBeenCalledWith('p','copy',7,[target],expect.objectContaining({
+    preconditioning_origin:'received',sample_ids:['A1'],received_samples_confirmed:true,
+    result_id:'actual',source_id:'verified',locator:'Request p. 1',preconditioning:'Salt spray'
+  })));
+  fireEvent.change(screen.getByLabelText('Supporting record'),{target:{value:''}});
+  expect(screen.getByLabelText(/Received after treatment/)).toHaveProperty('checked',false);
 });
 
 it('withdraws the previous interim suggestion when the operator changes the cut-off date',async()=>{

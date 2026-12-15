@@ -64,9 +64,13 @@ export function SpecialConditions({details,rows,state,change}:{details?:Conclusi
   const sources = state.sources.filter(source=>!['template','layout_reference','specification'].includes(source.role));
   const results = (state.results ?? []).filter(result=>result.kind === 'temperature' && !!result.result_id &&
     rows.some(row=>row.applied_result_ids.includes(result.result_id!)));
-  const input = (key:keyof ConclusionDetails, label:string, placeholder?:string) =>
+  const samples = results.find(item=>item.result_id===details?.result_id)?.data.sample_ids ?? [];
+  const receiptSource = sources.some(item=>item.source_id===details?.source_id && ['original','evidence'].includes(item.role));
+  const resetReceipt = {preconditioning_origin:undefined,sample_ids:undefined,received_samples_confirmed:undefined};
+  const input = (key:'cutoff_date'|'retest_scope'|'change'|'airflow_limit'|'preconditioning'|'locator', label:string, placeholder?:string) =>
     <label>{label}<input type={key === 'cutoff_date' ? 'date' : 'text'} value={details?.[key] || ''} placeholder={placeholder}
-      onChange={e=>change({...details,[key]:e.target.value || undefined})}/></label>;
+      onChange={e=>change({...details,...(key==='preconditioning'||key==='locator' ? resetReceipt : {}),
+        [key]:e.target.value || undefined})}/></label>;
   return <div className="wording-fields">
     <label>Conclusion type<select value={details?.kind || ''} onChange={e=>{
       const kind = e.target.value as ConclusionDetails['kind'];
@@ -96,12 +100,22 @@ export function SpecialConditions({details,rows,state,change}:{details?:Conclusi
     </>}
     {(details?.kind === 'retest' || (details?.kind === 'measurement' &&
       !!(details.airflow_limit || details.preconditioning || details.rise_relation || details.source_id))) && <>
-      <label>Supporting record<select value={details.source_id ?? ''} onChange={e=>change({...details,
+      <label>Supporting record<select value={details.source_id ?? ''} onChange={e=>change({...details,...resetReceipt,
         source_id:e.target.value || undefined,locator:undefined})}>
         <option value="">Select a current project record</option>
         {sources.map(source=><option key={source.source_id} value={source.source_id}>{source.file_name}</option>)}
       </select></label>
       {input('locator','Location in supporting record','Page, sheet or row')}
+      {details.kind==='measurement' && !!details.preconditioning?.trim() && <label>
+        <input type="checkbox" disabled={!samples.length || !receiptSource || !details.locator?.trim()}
+          checked={!!details.received_samples_confirmed && details.preconditioning_origin==='received' &&
+            JSON.stringify(samples)===JSON.stringify(details.sample_ids)}
+          onChange={e=>change({...details,...(e.target.checked
+            ? {preconditioning_origin:'received' as const,sample_ids:samples,received_samples_confirmed:true}
+            : resetReceipt)})}/>
+        Received after treatment · {samples.join(', ') || 'Check sample IDs'}
+        {!receiptSource && <small>Choose an original report or evidence file for the incoming samples.</small>}
+      </label>}
       {details.kind === 'measurement' && <small>Link the record for the same samples and conditions. Choose “From the selected results” if no extra conditions are recorded.</small>}
     </>}
   </div>;

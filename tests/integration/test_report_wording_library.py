@@ -35,6 +35,19 @@ def test_conclusions_offer_complete_independent_templates_without_inheriting_fac
     assert client.post(URL, json=dict(data, text=body.replace('samples', 'CPI-500'))).status_code == 422
 
 
+def test_short_complete_conclusions_are_draft_wording_without_embedded_evidence(lab):
+    client = lab['client']
+    for text, kind in [('The samples met the specified requirements.', 'tested_pass'),
+                       ('The samples passed all tests.', 'all_pass')]:
+        preview = client.post(URL+'/preview', json=dict(chapter=2, text=text, scenario='auto')).json()
+        assert not preview['warnings'] and preview['scenario'] == kind, preview
+        payload = dict(chapter=2, scenario=kind, text=text, name=preview['name'], auto_name=True)
+        saved = client.post(URL, json=payload)
+        assert saved.status_code == 200 and saved.json()['text'] == text
+        assert client.post(URL, json=payload).json()['reused']
+        assert client.post(URL, json=dict(payload, text=text+' Lot 421.')).status_code == 422
+
+
 def history(*, edition='Internal', purpose=None, punctuation=False, project='DL-2026-11-001'):
     doc = Document()
     heading = 'LABORATORY' if edition == 'Internal' else 'CUSTOMER'
