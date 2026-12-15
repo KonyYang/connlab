@@ -1382,7 +1382,62 @@
       "closed_at": "2026-12-15T05:36:13.588457Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_TABLES_20261215": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\report45-261215\\connlab",
+      "branch": "codex/report45-261215",
+      "resources": [
+        "report45-browser",
+        "report45-isolated",
+        "report45-word"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_TABLES_20261215",
+        "summary": "Report Chapters 4 and 5: approved compact Matrix and method tables, Word fidelity, linked notes, images and one save",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Implement Chapters45-Review-01 P0–P3 for Test description and methods only. Preserve human Word content and confirmed Matrix, reuse 3B projection and evidence checks, isolated validation and local integration.",
+        "scope_paths": [
+          "backend/api/routes_report_chapters.py",
+          "backend/api/routes_live_report.py",
+          "backend/api/report_authoring_schemas.py",
+          "backend/api/routes_report_authoring.py",
+          "backend/api/report_information_dependencies.py",
+          "backend/application/report_authoring",
+          "backend/application/matrix_step_output_fields.py",
+          "backend/application/confirmed_matrix_test_record_preview_service.py",
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/office/test_report_document_gateway.py",
+          "backend/infrastructure/files/report_chapter_patterns.py",
+          "frontend/src/features/report-workspace",
+          "frontend/src/api/reportChapters.ts",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/api/reportWordingLibrary.ts",
+          "tests/unit/report_authoring",
+          "tests/unit/test_report_matrix_sync.py",
+          "tests/unit/test_test_report_document_gateway.py",
+          "tests/integration/test_report_tables.py",
+          "tests/integration/test_report_chapter_edit.py",
+          "tests/integration/test_report_consistency.py",
+          "tests/integration/test_report_project_information.py",
+          "tests/integration/test_live_report.py",
+          "docs/operational/report_tables.md"
+        ],
+        "risk_reasons": [
+          "Existing Word writes and multi-chapter save with manual edits and external changes",
+          "Preserve scope, results and engineering values across Matrix versions and Word revisions"
+        ],
+        "activation_head": "ec32546ade9d69e571bc604e6dba64f68a3d903f",
+        "started_at": "2026-12-15T08:13:21.374525Z",
+        "updated_at": "2026-12-15T08:13:21.374525Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
