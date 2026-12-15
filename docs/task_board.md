@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1366,7 +1366,7 @@
         "report-word-outputs",
         "report-wording-templates"
       ],
-      "integrated_head": "d63731daa6db0ab09cfb106c2b2c543c451f707d",
+      "integrated_head": "99afa1c719a9ed5f3ec1f2ef6901b84306d05c70",
       "task": {
         "task_id": "TASK_REPORT_WORDING_20261213",
         "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
@@ -1401,7 +1401,7 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-15T00:53:27.368071Z",
+        "updated_at": "2026-12-15T01:12:17.872338Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1411,7 +1411,76 @@
           "summary": "Generate distinctive Purpose template titles from reusable wording and fields for built-ins, new saves and edits while keeping history and deduplication",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "256 targeted Python and 218 frontend tests passed on the final code. One Word COM test was deselected. RED and GREEN condition and naming regressions recorded.",
+              "evidence": "Purpose-Delivery-18/qa-python-tests.log, Purpose-Delivery-18/qa-frontend-tests.log, Purpose-Delivery-18/conditions-red.log, Purpose-Delivery-18/conditions-green.log, Purpose-Delivery-18/before-python.log, Purpose-Delivery-18/before-ui.log"
+            },
+            {
+              "status": "passed",
+              "summary": "Exact final TypeScript and Vite production build ProjectReportWorkspacePage-BCBi-NKP.js.",
+              "evidence": "Purpose-Delivery-18/qa-build.log"
+            },
+            {
+              "status": "passed",
+              "summary": "Independent isolated Edge validation covered eight first-page entries at desktop and 771px, distinct seeded names, creation and renaming, prior title search and duplicate reuse, with unchanged draft and Word digest.",
+              "evidence": "Purpose-Delivery-18/qa-edge.log, Purpose-Delivery-18/purpose-titles-trace.json"
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "8371c2e11d6e13aee4508e8fc66ac99a178da303",
+            "primary_before": "c4d63ceeb4114929b97a41c6cf6b9a80419528e5",
+            "integrated_head": "99afa1c719a9ed5f3ec1f2ef6901b84306d05c70",
+            "recovered": false
+          },
+          "subject": "8371c2e11d6e13aee4508e8fc66ac99a178da303",
+          "schema": "connlab.sol-task-report",
+          "roles": {
+            "integrator": {
+              "status": "passed",
+              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence."
+            },
+            "planner": {
+              "status": "passed",
+              "summary": "Independent plan scoped reusable wording titles while retaining search, history, and duplicate handling."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent backend, frontend, production build, and isolated Edge validation passed."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Thirteen scoped files committed across naming, storage, UI, tests, and guidance."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent focused review passed after the condition differentiation correction."
+            }
+          },
+          "version": 1,
+          "changed_paths": [
+            "backend/api/routes_report_wording.py",
+            "backend/application/report_authoring/purpose_titles.py",
+            "backend/application/report_authoring/wording.py",
+            "backend/infrastructure/files/report_wording.py",
+            "docs/operational/report_chapter_wording.md",
+            "frontend/src/api/reportWording.ts",
+            "frontend/src/features/report-workspace/SaveWording.test.tsx",
+            "frontend/src/features/report-workspace/SaveWording.tsx",
+            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
+            "frontend/src/features/report-workspace/purposeSearch.ts",
+            "tests/integration/test_report_wording_library.py",
+            "tests/unit/report_authoring/test_wording.py",
+            "tests/unit/report_authoring/test_wording_library.py"
+          ],
+          "task_id": "TASK_REPORT_WORDING_20261213",
+          "scope_ok": true,
+          "summary": "Generate distinctive Purpose template titles from reusable wording and fields while retaining searchable prior titles, template versions, and duplicate matching."
+        }
       }
     }
   }
