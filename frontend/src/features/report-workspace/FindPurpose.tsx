@@ -49,9 +49,12 @@ function ProjectPreview({draft,fields,change,children}:{
               onChange={event=>change(key,event.target.value)}/>{part.showUnit!==false && ' '+part.unit}{part.punctuation}
           </span>;
         }
-        return <input key={i} type="text" aria-label={label} placeholder={prompt} value={fields[key] ?? ''}
+        const input = <input key={i} type="text" aria-label={label} placeholder={prompt} value={fields[key] ?? ''}
           data-complete={!!fields[key]?.trim()} size={Math.min(48,Math.max(12,prompt.length,part.value.length)+1)}
           onChange={event=>change(key,event.target.value)}/>;
+        return part.punctuation
+          ? <span key={i} className="wording-inline-field">{input}{part.punctuation}</span>
+          : input;
       })}
     </div>
     {children}

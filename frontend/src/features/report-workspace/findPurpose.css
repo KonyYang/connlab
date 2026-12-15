@@ -123,7 +123,10 @@
 .purpose-template-actions > .cl-action {margin-inline-start:auto}
 .report-workspace-page .purpose-find .report-workspace-dialog {max-width:440px}
 .purpose-preview mark {box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.purpose-preview .wording-reading {white-space:nowrap}
+.purpose-preview :is(.wording-reading,.wording-inline-field) {white-space:nowrap}
+.report-word-chapter .wording-chapter .purpose-preview .wording-inline-field input[type=text] {
+  width:auto;min-width:min(10ch,80%);max-width:calc(100% - 2em);field-sizing:content;
+}
 .report-word-chapter .wording-chapter .purpose-preview .wording-reading input[type=text] {
   width:auto;min-width:5ch;max-width:min(22ch,65%);field-sizing:content;
 }

@@ -136,6 +136,10 @@ function formatMeasurement(part:PreviewPart,unit:string,next?:PreviewPart) {
   if (trailing.startsWith(suffix) && !/^\w/.test(trailing.slice(suffix.length))) {
     next.value = trailing.slice(suffix.length);
   }
+}
+
+function keepPunctuation(part:PreviewPart,next?:PreviewPart) {
+  if (!next || next.key || next.filled) return;
   const punctuation = next.value.match(/^[,.;:!?%)]+/)?.[0];
   if (punctuation) {
     part.punctuation = punctuation;
@@ -177,7 +181,10 @@ export function composeWording(item:WordingTemplate,context:WordingContext,manua
     return {value:entered || '['+prompt+']',key,filled:!!entered,label,prompt};
   });
   if (item.chapter===2) tokens.forEach(({key},index)=>{
-    if (key && Object.hasOwn(measurementUnits,key)) formatMeasurement(parts[index],measurementUnits[key],parts[index+1]);
+    if (!key) return;
+    const part=parts[index], next=parts[index+1];
+    if (Object.hasOwn(measurementUnits,key)) formatMeasurement(part,measurementUnits[key],next);
+    if (part.unit || part.key) keepPunctuation(part,next);
   });
   return {parts,text:parts.map(part=>part.value+(part.punctuation ?? '')).join(''),notes};
 }
