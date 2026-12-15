@@ -139,8 +139,11 @@ def _step_description(steps, step_index: int, llcr_indexes: tuple[int, ...]) -> 
     if getattr(step, "description", None) is not None:
         return step.description
     if not is_llcr_test_item(step.test_item):
-        description = step.test_item
-        if step.suffix_note:
-            description = f"{description} ({step.suffix_note})"
-        return description
+        suffix = (step.suffix_note or "").strip()
+        if not suffix:
+            return step.test_item
+        # Matrix tokens already retain their parentheses, including legacy full-width pairs.
+        if not re.fullmatch(r"\(.*\)|（.*）", suffix):
+            suffix = f"({suffix})"
+        return f"{step.test_item} {suffix}"
     return llcr_description(steps, step_index, llcr_indexes.index(step_index), len(llcr_indexes))

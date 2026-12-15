@@ -120,3 +120,18 @@ it('drops an old response after changing destination even when the transport ign
   expect(screen.queryByText('Later old notice')).toBeNull();
   expect(screen.getByRole('table',{name:'Test results for A'})).toBeTruthy();
 });
+
+it('keeps contradictory LLCR rows available without attaching either verdict to the plan', async () => {
+  const verdicts = [['0.35 mΩ','Pass'],['0.72 mΩ','Fail']];
+  const conflict = verdicts.map(fields => ['4','LLCR','≤0.35 mΩ','Final LLCR',...fields]);
+  vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:[{...plan.groups[1],rows:[{...rows[0],token:'4'}]}]});
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...word.groups[0],rows:conflict}]});
+  render(<ResultsWorksheet {...props} target={{...step,token:'4'}}/>);
+  const source = (await screen.findByText(/Original Word table/)).closest('details')!;
+  const sheet = screen.getByRole('table',{name:'Test results for B'});
+  expect(sheet.textContent).toContain('Unmatched');
+  for (const text of verdicts.flat()) {
+    expect(source.textContent).toContain(text);
+    expect(within(sheet).queryByText(text)).toBeNull();
+  }
+});

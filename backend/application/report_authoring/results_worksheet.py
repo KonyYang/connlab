@@ -69,10 +69,17 @@ def worksheet_word(authoring, reader, project_id, matrix_id):
     try:
         status, path, data, notice = _source(authoring, state)
         if path is not None:
-            groups = reader(data)
-            if not groups:
-                raise ValueError('Unsupported Chapter 6.')
-            result.update(file_name=path.name, groups=groups)
+            try:
+                groups = reader(data)
+            except ValueError:
+                # Never expose a partial set of results as uniquely matched.
+                groups = []
+            if groups:
+                result.update(file_name=path.name, groups=groups)
+            else:
+                status = 'unavailable'
+                notice = ('Word result rows, symbols or cell contents cannot be read reliably. '
+                          'Only the Matrix plan is shown. Review the original Word in Report.')
     except (ValueError, OSError, CurrentReportFileConflictError):
         return dict(result, status='unavailable',
                     notice='Cannot verify the current Word or its results tables. Check the original in Report.')
