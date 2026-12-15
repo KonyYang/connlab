@@ -74,12 +74,12 @@ export function PurposeLibraryTransfer({projectId,disabled,refresh}:Props) {
           event.currentTarget.value='';
           if (file) void transfer('preview',file);
         }}/>
-      <ActionButton size="compact" icon="upload" ref={load} aria-label="Import Purpose templates"
+      <ActionButton size="compact" icon="tray-import" ref={load} aria-label="Import Purpose templates"
         title="Import Purpose templates from a ConnLab JSON file" aria-haspopup="dialog"
         disabled={disabled || !!busy} busy={busy==='preview'} onClick={()=>input.current?.click()}>
         <span>Import</span>
       </ActionButton>
-      <ActionButton size="compact" icon="download" ref={save} aria-label="Export all Purpose templates"
+      <ActionButton size="compact" icon="tray-export" ref={save} aria-label="Export all Purpose templates"
         title="Export all available Purpose templates to a JSON file" disabled={disabled || !!busy}
         busy={busy==='export'} onClick={()=>void transfer('export')}><span>Export all</span></ActionButton>
     </ActionBar>
@@ -89,7 +89,7 @@ export function PurposeLibraryTransfer({projectId,disabled,refresh}:Props) {
       {failure && <p role="alert">{failure.message}</p>}
       <ActionBar label="Template file actions" className="report-workspace-action-row">
         <ActionButton disabled={!!busy} onClick={close}>{count ? 'Cancel' : 'Close'}</ActionButton>
-        {count>0 && <ActionButton variant="primary" icon="upload" busy={busy==='import'}
+        {count>0 && <ActionButton variant="primary" icon="tray-import" busy={busy==='import'}
           disabled={disabled} onClick={()=>void transfer('import')}>Import {count}</ActionButton>}
       </ActionBar>
     </ReportDialog>}
