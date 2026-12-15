@@ -321,6 +321,64 @@ def test_header_update_keeps_reviewed_steps_and_requires_a_matching_customer_cop
     assert word.sections[0].header.paragraphs[0].text == 'DL-2026-05-001 Rev.B'
 
 
+def test_release_confirmation_checks_the_current_word_without_rewriting_it(lab):
+    from tests.integration.test_qualification_wording import (
+        action, chapter_url, chapters, ok, qualification, replace_body, sync,
+    )
+    client = lab['client']
+    state = qualification(lab)
+    original = chapters(client, state)[2]
+    sentence = original['blocks'][0]['text']
+    scope = original['wording']['scope']
+
+    def confirm(state, **options):
+        data = dict(expected_revision=state['revision'], chapter_id=chapters(client, state)[2]['id'],
+                    edits=[], review=dict(scope=scope, source_ids=[], note='', **options))
+        return client.post(chapter_url(state), json=data)
+
+    # A manually written draft can be saved, but a conflicting revision can't be attested.
+    state = ok(replace_body(client, state, 2, sentence.replace('Rev. B', 'Rev. C')))
+    denied = confirm(state)
+    assert denied.status_code == 422 and 'specification' in denied.text
+    state = ok(replace_body(client, state, 2, sentence))
+    state = ok(action(client, state, 'create'))
+    output = state['outputs'][-1]
+    content = client.get(output['download_url']).content
+    interim = ok(confirm(state, details={'kind':'interim', 'cutoff_date':'2026-12-01'}))
+    assert chapters(client, interim)[2]['review']['details']['kind'] == 'interim'
+    final = ok(confirm(interim))
+    assert 'details' not in chapters(client, final)[2]['review']
+    assert ok(confirm(final))['revision'] == final['revision']
+    reopened = sync(client)
+    assert chapters(client, reopened)[2]['review']['status'] == 'current'
+    assert reopened['outputs'][-1]['output_id'] == output['output_id']
+    assert client.get(output['download_url']).content == content
+    purpose = ok(replace_body(client, reopened, 1, 'Manual purpose only.'))
+    conclusion = chapters(client, purpose)[2]
+    assert conclusion['blocks'][0]['text'] == sentence
+    assert conclusion['review']['status'] == 'current'
+
+
+def test_incomplete_results_allow_early_draft_but_not_a_pass_confirmation(lab):
+    from tests.integration.test_qualification_wording import (
+        chapter_url, chapters, ok, qualification, replace_body, apply_selected_results,
+    )
+    client = lab['client']
+    state = qualification(lab, adopt=False)
+    manual = 'The samples successfully completed the tested items and met the specified requirements.'
+    saved = ok(replace_body(client, state, 2, manual))
+    chapter = chapters(client, saved)[2]
+    assert chapter['blocks'][0]['text'] == manual and chapter['review']['status'] == 'unreviewed'
+    denied = client.post(chapter_url(saved), json={
+        'expected_revision': saved['revision'], 'chapter_id': chapter['id'], 'edits': [],
+        'review': {'scope':chapter['wording']['scope'], 'source_ids':[saved['results'][0]['source_id']],
+                   'note':'These results are not yet adopted in Section 6.'}})
+    assert denied.status_code == 422 and 'unresolved' in denied.text
+    adopted = apply_selected_results(lab, saved, [r['result_id'] for r in saved['results']])
+    updated = chapters(client, adopted)[2]
+    assert updated['blocks'][0]['text'] == manual and updated['review']['status'] == 'unreviewed'
+
+
 def test_reviewed_conclusion_edit_requires_reconfirmation_before_delivery(lab, monkeypatch):
     from tests.integration import test_report_batch_assembly_api as batches
     from tests.integration.test_report_authoring_api import BASE

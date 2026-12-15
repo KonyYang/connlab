@@ -6,6 +6,7 @@ from .wording_evidence import TEMPERATURE_RISE, matrix_rules, mismatch
 from .conclusion_draft import _outcome, check_cited_outcomes, conclusion_draft, step_locations
 from .delivery_scope import step_key, STEP_KEYS
 from .wording import POSITIVE_CLAIM, choose, purpose_facts
+from .conclusion_basis import check_basis, conclusion_values
 
 
 # This is a guard at confirmation only. A neutral citation, a denial, or
@@ -36,7 +37,7 @@ def selected_rows(coverage, scope):
     return rows
 
 
-def check_review(text, coverage, rows, details, state, context, *, rules=None, product=''):
+def check_review(text, coverage, rows, details, state, context, *, rules=None, product='', basis=None):
     """Keep human citations available, but do not attest a known contradiction."""
     if not text.strip() or re.search(r'(?i)^\s*DRAFT\b|\[To be confirmed\]', text):
         raise ValueError('Complete the conclusion before confirming its evidence.')
@@ -50,22 +51,28 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
     for citation in _SCOPED_ITEMS.findall(' '.join(text.split())):
         if ' / step ' in citation.casefold() and citation.casefold() != ' '.join(_passed_locations(rows, outcomes).split()).casefold():
             raise ValueError('The cited steps differ from the selected scope. Review the conclusion and its evidence.')
-    all_claim = re.search(r'\ball (?:the )?(?:test(?:ed)? )?(?:items|tests|steps|samples|requirements)\b', text, re.I)
+    all_claim = re.search(r'\ball (?:the )?(?:specified |applicable )?(?:test(?:ed)? )?'
+                          r'(?:items|tests|steps|samples|requirements)\b', text, re.I)
+    blanket = all_claim or re.search(r'\b(?:successfully completed [^.]*?test(?:ed)? items?|'
+                                     r'(?:samples|product|tested items) (?:met|passed|complied|conformed))\b', text, re.I)
     qualified = POSITIVE_CLAIM.search(text)
     if qualified and (reason := mismatch(rows, state, rules or {})):
         raise ValueError(reason)
-    if qualified and all_claim and (len(rows) < len(coverage['rows']) or 'not_applicable' in outcomes):
-        raise ValueError('Limit the conclusion to the tested items in the selected scope.')
+    if qualified:
+        check_basis(text, rows, coverage['rows'], outcomes, basis, rules or {}, bool(all_claim))
     if 'fail' in outcomes and (
-            (qualified and all_claim) or _DENIES_FAILURE.search(text) or not _DISCLOSES_FAILURE.search(text)):
+            (qualified and blanket) or _DENIES_FAILURE.search(text) or not _DISCLOSES_FAILURE.search(text)):
         steps = ', '.join(f"{row['group_label']} / {row['step_token']}"
                           for row, outcome in zip(rows, outcomes) if outcome == 'fail')
         raise ValueError(f'Address the failed steps ({steps}) before confirming this conclusion.')
-    scoped_pending = ('pass' in outcomes and not all_claim and
+    scoped_pending = ('pass' in outcomes and not blanket and
                       re.search(r'\b(?:awaiting|pending|ongoing|in progress)\b', text, re.I))
-    if qualified and not scoped_pending and any(
-            row.get('applied_result_ids') and _outcome(row) == 'pending' for row in rows):
-        raise ValueError('Do not assert a pass for unresolved measurements.')
+    if qualified and set(outcomes) == {'not_applicable'}:
+        raise ValueError('No applicable step has a confirmed pass.')
+    if qualified and not scoped_pending and 'pending' in outcomes:
+        pending = next(r for r, outcome in zip(rows, outcomes) if outcome == 'pending')
+        raise ValueError(f"Do not assert a pass for unresolved measurements. Check "
+                         f"{pending['group_label']} / {pending['step_token']} in Section 6.")
     from .wording_measurements import check_measured_sentence
     return check_measured_sentence(text, state, context, rows, details, product=product)
 
@@ -85,6 +92,14 @@ def evidence_details(service, state, rows, details):
         return details
     if details.get('kind') not in ('measurement','retest'):
         raise ValueError('Choose the evidence type.')
+    if details['kind'] == 'measurement':
+        result_id = details.get('result_id')
+        if (not any(r['result_id'] == result_id and r.get('kind') == 'temperature' for r in state.results)
+                or sum(result_id in r.get('applied_result_ids', []) for r in rows) != 1):
+            raise ValueError('Select a single applied temperature result in this scope.')
+        if not any(details.get(k) for k in ('airflow_limit', 'preconditioning', 'rise_relation')):
+            # Choosing a measured row doesn't require an extra document.
+            return {'kind': 'measurement', 'result_id': result_id}
     if not details.get('source_id') or not details.get('locator'):
         raise ValueError('Select the supporting project record and identify its page or location.')
     source = service._source(state, details['source_id'])
@@ -98,10 +113,6 @@ def evidence_details(service, state, rows, details):
         if not details.get('change') or not details.get('retest_scope'):
             raise ValueError('Identify the actual change and retested items.')
         return {k:details[k] for k in ('kind','source_id','locator','change','retest_scope')}
-    if not details.get('result_id') or sum(details['result_id'] in r.get('applied_result_ids',[]) for r in rows)!=1:
-        raise ValueError('Select a single applied temperature result in this scope.')
-    if not any(details.get(k) for k in ('airflow_limit', 'preconditioning', 'rise_relation')):
-        raise ValueError('Specify the supported airflow limit, upper bound or preconditioning record.')
     return {k:v for k,v in details.items() if k in
             {'kind','source_id','locator','result_id','airflow_limit','preconditioning','rise_relation'}}
 
@@ -131,15 +142,14 @@ def _claims(rows, full, purpose, outcomes):
         return 'tested_pass', f'successfully completed the tested items ({scope}) and met the specified requirements', ''
     if 'not_applicable' in outcomes or purpose['scenario'] in {'customer','spec_customer'}:
         return 'tested_pass', 'successfully completed the tested items and met the specified requirements', ''
-    if purpose['scenario'] in {'section','section_standard'}:
+    if purpose['scenario'] in {'section','section_standard'} or purpose['values'].get('section'):
         section = purpose['values'].get('section')
         if not section:
             return 'custom', '', 'Check the applicable section.'
         return 'section_pass', f'successfully completed all test items for Section {section} and met the specified requirements', ''
     if purpose['scenario'] == 'qualification':
         return 'all_pass', 'successfully completed all test items and met the specified requirements', ''
-    if len(rows)==1 and rows[0].get('test_item'):
-        test = re.sub(r'\s+test(?:ing)?$', '', rows[0]['test_item'], flags=re.I)
+    if (len(rows) == 1 or purpose['scenario'] == 'test') and (test := purpose['values'].get('test_name')):
         return 'single_pass', f'successfully completed the {test} test item and met the specified requirements', ''
     return 'tested_pass', 'successfully completed the tested items and met the specified requirements', ''
 
@@ -147,7 +157,7 @@ def _claims(rows, full, purpose, outcomes):
 def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=None, rules=None):
     rows = selected_rows(coverage,scope)
     selected = [{key:r[key] for key in STEP_KEYS} for r in rows]
-    values = dict(purpose['values'])
+    values = conclusion_values(purpose, rows, rules or {})
     facts = dict(scenario='custom', values=values, purpose_scenario=purpose['scenario'], scope=selected)
     if not rows:
         return dict(facts,reason='Confirm the Matrix and apply Section 6 results.')
@@ -171,11 +181,13 @@ def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=N
             scenario = 'retest'
             values.update({key: details[key] for key in ('change','retest_scope')})
         return dict(facts,scenario=scenario)
-    if all(TEMPERATURE_RISE.search(row.get('test_item', '')) for row in rows):
+    thermal = [row for row in rows if TEMPERATURE_RISE.search(row.get('test_item', ''))]
+    if thermal:
         from .wording_measurements import measurement_facts
-        extra = {details['result_id']:details} if details.get('kind') == 'measurement' else {}
-        readings, issues = measurement_facts(state,dict(context, wording_conditions=extra),rows)
+        readings, issues = measurement_facts(state, context, rows, details=details)
         values.update(readings)
+    if thermal and (len(thermal) == len(rows) or details.get('kind') == 'measurement'
+                    or TEMPERATURE_RISE.search(values.get('test_item', ''))):
         if issues or not all(k in values for k in ('product','max_rise','current')):
             return dict(facts, reason=' '.join(issues) or 'Confirm the sample scope and temperature conditions.')
         if values.get('preconditioning'):
@@ -190,7 +202,7 @@ def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=N
         return dict(facts,reason=purpose['reason'])
     if purpose['scenario'] == 'retest':
         return dict(facts,reason='Confirm the retest scope, change and supporting record.')
-    scenario, clause, reason = _claims(rows, full, purpose, outcomes)
+    scenario, clause, reason = _claims(rows, full, dict(purpose, values=values), outcomes)
     if clause:
         values['statement'] = clause
     return dict(facts,scenario=scenario,reason=reason)

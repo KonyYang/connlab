@@ -6,6 +6,7 @@ import re
 from backend.domain.temperature_data import round_current
 from backend.domain.temperature_rise import Measurement, stable_stage_endpoints
 from .results import decimal
+from .conclusion_draft import _outcome, step_locations
 from .wording_evidence import TEMPERATURE_RISE
 
 
@@ -13,10 +14,10 @@ def _key(row):
     return row['group_id'], row['row_id'], row['step_token']
 
 
-def _selected(state, context, rows):
+def _selected(state, context, rows, result_id=None):
     temperatures = {r['result_id']: r for r in state.results if r['kind'] in {'temperature', 'linked_temperature'}}
     selected = [(row, temperatures[key]) for row in rows for key in row.get('applied_result_ids', ())
-                if key in temperatures]
+                if key in temperatures and (not result_id or key == result_id)]
     if not selected:
         return None
     if len(selected) != 1:
@@ -25,11 +26,11 @@ def _selected(state, context, rows):
     if result['kind'] == 'linked_temperature':
         raise ValueError('The linked temperature region has no verified sample and source-row mapping. Review it in Word.')
     targets = [r for r in rows if TEMPERATURE_RISE.search(r.get('test_item', ''))]
-    if (len(targets) != 1 or _key(targets[0]) != _key(row)
+    if (row not in targets or (not result_id and len(targets) != 1)
             or not context.get('matrix_id') or result.get('matrix_id') != context['matrix_id']
             or _key(result['target']) != _key(row)
             or not any(_key(step) == _key(row) and step['test_item'] == row['test_item'] for step in context['steps'])
-            or len(row['applied_result_ids']) != 1
+            or (not result_id and len(row['applied_result_ids']) != 1)
             or result['result_id'] not in row.get('usable_result_ids', row['applied_result_ids'])
             or result.get('outcome') == 'not_applicable' or row.get('word_differences')
             or result['data'].get('missing') or result['data'].get('selection_confirmed') is False):
@@ -122,12 +123,12 @@ def _earlier_step(steps, target, performed):
     def label(value):
         return ' '.join(re.findall(r'[\w.]+', value.casefold()))
 
-    operation = re.sub(r' test(?:ing)?$', '', label(performed))
+    operation = re.sub(r' (?:test(?:ing)?|exposure)$', '', label(performed))
     duration = r'\d+(?:\.\d+)?\s*(?:hours?|hrs?|h|cycles?)'
     for step in steps:
         if step['group_id'] != target['group_id'] or sequence(step) >= sequence(target):
             continue
-        item = re.sub(r' test(?:ing)?$', '', label(step['test_item']))
+        item = re.sub(r' (?:test(?:ing)?|exposure)$', '', label(step['test_item']))
         if item and re.fullmatch(rf'(?:{duration} )?{re.escape(item)}(?: {duration})?', operation):
             return True
     return False
@@ -163,14 +164,24 @@ def _conditions(state, context, result, row, values):
         values.update(rise_relation=comparison, max_rise=comparison + values['max_rise'])
 
 
-def measurement_facts(state, context, rows):
+def measurement_facts(state, context, rows, *, details=None):
     """Return measured variables and review reasons, never a conformity decision."""
     try:
-        result = _selected(state, context, rows)
+        selection = details if details and details.get('kind') == 'measurement' else {}
+        result = _selected(state, context, rows, selection.get('result_id'))
         if result is None:
             return {}, []
         values, row = _peak(result['data'])
+        if any(selection.get(k) for k in ('airflow_limit', 'preconditioning', 'rise_relation')):
+            context = dict(context, wording_conditions={result['result_id']: selection})
         _conditions(state, context, result, row, values)
+        targets = [r for r in rows if TEMPERATURE_RISE.search(r.get('test_item', ''))]
+        if selection and (len(targets) > 1 or len(targets[0]['applied_result_ids']) > 1):
+            chosen = next(r for r in targets if result['result_id'] in r['applied_result_ids'])
+            location = step_locations({chosen['group_label']: [chosen['step_token']]})
+            if len(chosen['applied_result_ids']) > 1:
+                location += ' · samples ' + ', '.join(result['data']['sample_ids'])
+            values['confirmed_scope'] = location
         return values, []
     except ValueError as exc:
         return {}, [str(exc)]
@@ -181,12 +192,17 @@ def measurement_facts(state, context, rows):
 
 _QUANTITY = re.compile(r'(?<![\d.])([<≤≥>=]?\s*[+-]?\d+(?:\.\d+)?\s*(?:°\s*C|A|m/s))\b', re.I)
 _AIR = re.compile(r'(?i)\b(?:air[ -]?(?:flow|speed|velocity)|wind speed|still air|m/s)\b')
-_SHORT_RISE = re.compile(r'\b(?:max(?:imum)?|measured) rise\b', re.I)
+_SHORT_RISE = re.compile(r'\b(?:max(?:imum)?|measured) (?:temperature )?rises?\b', re.I)
+_TREATMENT = re.compile(r'\b(?:after|(?<!the )following|pre[- ]?condition(?:ing|ed)?|salt spray|salt fog)\b', re.I)
+_SET_POINT = re.compile(r'\b(?:prescribed|specified|required|target|nominal|set[ -]?point|planned) '
+                        r'(?:elevated )?(?:ambient|temperature|current)\b', re.I)
+_SUBJECT = re.compile(r'\b(?:temperature rises? of|when) the ([^,;]+?)'
+                      r'(?= (?:was|is|were|after)\b)', re.I)
 
 
 def check_measured_sentence(text, state, context, rows, details, *, product=''):
     """Match observations again on review, including a manually changed short form."""
-    extra = {details['result_id']: details} if details.get('kind') == 'measurement' else {}
+    extra = details.get('kind') == 'measurement'
     targets = [r for r in rows if TEMPERATURE_RISE.search(r.get('test_item', ''))]
     if product:
         # A rating in the current product name (e.g. PWR 200A) is not
@@ -201,15 +217,33 @@ def check_measured_sentence(text, state, context, rows, details, *, product=''):
         return False
     if not extra and not (air or numeric_rise or re.search(r'°\s*C\b', text, re.I)):
         return False
-    claims = list(_QUANTITY.finditer(text))
-    values, issues = measurement_facts(state, dict(context, wording_conditions=extra), rows)
+    if product and (subject := _SUBJECT.search(text)):
+        if not re.fullmatch(r'(?:product(?: connectors?)?|(?:tested |test )?samples|connectors?)', subject[1], re.I):
+            raise ValueError('Check the product in the temperature conclusion against Basic Information.')
+    values, issues = measurement_facts(state, context, rows, details=details)
     if not values or issues:
         raise ValueError(' '.join(issues) or 'Verify the selected temperature result.')
-    if (not values.get('airflow_limit') and _AIR.search(text)) or (
-            _AIR.search(text) and not re.search(r'(?i)(?:below|less than)\s*\d+(?:\.\d+)?\s*m/s\b', text)):
+    location = values.get('confirmed_scope')
+    if location:
+        # A step or sample ID such as 1A is not another measured current.
+        text, count = re.subn(re.escape(location) + r'(?!\w)', '', text, count=1, flags=re.I)
+        if not count:
+            raise ValueError(f'Identify {location} in the conclusion for this temperature measurement.')
+    claims = list(_QUANTITY.finditer(text))
+    if _SET_POINT.search(text):
+        raise ValueError('Use the measured temperature and current at maximum rise, not a specified setpoint.')
+    if air and (not values.get('airflow_limit')
+                or not re.search(r'(?i)(?:below|less than|lower than)\s*\d+(?:\.\d+)?\s*m/s\b', text)
+                or re.search(r'(?i)\bnot\s+(?:below|less than|lower than)', text)):
         raise ValueError('Verify the strict airflow limit against the current supporting record.')
-    required = [values[k] for k in ('max_rise', 'current', 'ambient')]
-    if _AIR.search(text):
+    treatment = values.get('preconditioning', '')
+    if ((treatment and treatment.casefold() not in text.casefold())
+            or (not treatment and _TREATMENT.search(text))):
+        raise ValueError('Check the confirmed preconditioning in the temperature sentence.')
+    required = [values['max_rise'], values['current']]
+    if not treatment or re.search(r'\bambient\b', text, re.I):
+        required.append(values['ambient'])
+    if air:
         required.append(values['airflow_limit'])
 
     def compact(value):
@@ -223,9 +257,10 @@ def check_measured_sentence(text, state, context, rows, details, *, product=''):
         following = text[token.end():]
         if re.search(r'(?i)\b(?:above|below|less than|greater than|at most|under|over)\s*$', preceding):
             raise ValueError('Keep the verified comparison for the temperature result.')
-        ambient = re.search(r'(?i)\bambient(?: temperature)?(?: of| was| at|:)?\s*$', preceding)
-        if (ambient or re.match(r'(?i)\s*ambient\b', following)) and compact(token[1]) != compact(values['ambient']):
+        ambient = (re.search(r'(?i)\bambient(?: temperature)?(?: of| was| at|:)?\s*$', preceding)
+                   or re.match(r'(?i)\s*(?:elevated\s+)?ambient\b', following))
+        if compact(token[1]) != compact(values['ambient' if ambient else 'max_rise']):
             raise ValueError('Check the ambient temperature at the measured maximum.')
-    if values.get('preconditioning') and values['preconditioning'].casefold() not in text.casefold():
-        raise ValueError('Check the confirmed preconditioning in the temperature sentence.')
-    return len(rows) == 1
+    # A verified number explains the missing verdict for this one measurement only.
+    measured = next(r for r in targets if not location or details['result_id'] in r['applied_result_ids'])
+    return all(row == measured or _outcome(row) != 'pending' for row in rows)
