@@ -1403,7 +1403,7 @@
   "tasks": {
     "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c2-261215\\connlab",
       "branch": "codex/ui3c2-261215",
       "resources": [
@@ -1456,99 +1456,17 @@
         ],
         "activation_head": "40907c128b63ea49d5d6adf706ff6a3cdcdd2ef2",
         "started_at": "2026-12-15T14:41:35.921962Z",
-        "updated_at": "2026-12-15T15:33:34.948595Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-15T16:48:24.325923Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
-          "subject": "206cc8a136d245f2922716682fa3981b61131357",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/routes_report_authoring.py",
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/domain/results_worksheet.py",
-            "backend/infrastructure/office/report_authoring/electrical_manual_word.py",
-            "backend/infrastructure/office/report_authoring/interim_scope.py",
-            "backend/infrastructure/project_library/comparison.py",
-            "backend/infrastructure/project_library/ownership.py",
-            "backend/infrastructure/project_library/portability.py",
-            "backend/infrastructure/storage/models_report_authoring.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "docs/operational/ui3a_step_semantics.md",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/App.test.tsx",
-            "frontend/src/App.tsx",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportGroupSteps.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/features/report-workspace/reportContentEditor.css",
-            "frontend/src/features/report-workspace/reportWorkspaceControls.css",
-            "frontend/src/features/report-workspace/resultsWorksheet.css",
-            "frontend/src/features/report-workspace/useReportLeaveGuard.ts",
-            "frontend/src/features/report-workspace/useWorksheet.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "tests/integration/test_project_library_portability.py",
-            "tests/integration/test_results_worksheet.py",
-            "tests/integration/test_worksheet_drafts.py",
-            "tests/unit/report_authoring/test_worksheet_observations.py"
-          ],
-          "summary": "3C-2 shared Chapter 6 worksheet with direct Result and Comment editing, versioned recoverable row drafts and explicit qualitative confirmation. Formal Word adoption deferred.",
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent c2plan scoped row identity, Matrix and source guards, portable drafts, shared entry points and recovery checks."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Main developer with c2back, c2embed and c2browser implemented the shared worksheet and isolated fixtures. Corrected busy-lock handling, lost replies, Word appearing during preparation and observation validation after review and QA."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent c2review rechecked the fixes and 2ca1ecde, then cleared 206cc8a1 with 117 in-memory observation combinations and git diff --check."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent c2qa cleared frontend and Chrome on 2ca1ecde. Independent c2qapy found Chinese observation issues and cleared 206cc8a1 after the affected regression and original eight cases passed."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent c1integrator verified user scope, separate role reports and logs, clean worktrees, 40907c12 base, all 37 paths reserved, board-only primary delta, two-file backend-only final fix with retest and clean git diff --check."
-            }
-          },
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "2ca1ecde: 605 backend tests passed, 2 optional local workbook tests skipped. On final 206cc8a1: 97 qualitative plus 11 draft checks passed, original 8 Chinese cases verified. No Office COM suite."
-            },
-            {
-              "status": "passed",
-              "evidence": "2ca1ecde: 888 frontend tests in 69 files, TypeScript and Vite passed. Frontend unchanged since. Isolated synthetic project snapshot restored all 3 versions with matching decisions and clean foreign keys."
-            },
-            {
-              "status": "passed",
-              "evidence": "ConnLab-3C2/qa-results.json: Chrome 159, 16 checks, 29 images across isolated 001, 002 and 244 steps. No Office calls or source changes. Explicit full report entry used normal sync. 125% equivalent and simulated IME. 7 warm samples per set, 002 verification slower. Managed library snapshot lock overhead excluded."
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "206cc8a136d245f2922716682fa3981b61131357",
-            "primary_before": "507c2d5f0d109b2c8603100ac9c351bffd676093",
-            "integrated_head": "7108cda4b5b07d71a5a28a4dd8cb519a041a158a",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "用户同意原3C-2 Revise，统一步骤语义和定性确认，区分数值条件与测量判据，保护观察与工程判定一致性，按001和历史报告回归。",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
