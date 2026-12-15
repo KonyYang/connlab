@@ -43,6 +43,12 @@ def test_wording_preview_may_overlap_a_project_write_but_changes_cannot(lab):
         })
         assert blocked.status_code == 409
         assert 'already running' in blocked.text
+        package = lab['client'].get(URL + '/purpose-templates/export').json()
+        package['templates'] = [dict(scenario='custom', text='Review {{product}}.')]
+        plan = _transfer(lab['client'], package)
+        error = _transfer(lab['client'], package, plan['token'], success=False)
+        assert 'already running' in str(error)
+    assert _transfer(lab['client'], package)['token'] == plan['token']
 
 
 def test_save_preview_and_version_routes_leave_project_untouched(lab):
@@ -142,7 +148,7 @@ def test_purpose_auto_recognizes_project_specification_before_classifying_reusab
     assert edited['scenario'] == 'qualification'
 
 
-def test_undo_purpose_removal_recovers_preference_without_replacing_a_new_choice(lab):
+def test_restoring_purpose_recovers_preference_without_replacing_a_new_choice(lab):
     client = lab['client']
     seed = next(item for item in client.get(URL, params={'chapter': 1}).json()
                 if item['scenario'] == 'qualification')
@@ -159,9 +165,89 @@ def test_undo_purpose_removal_recovers_preference_without_replacing_a_new_choice
     assert change(seed, 'undo_archive')['preferred']
     change(seed, 'archive')
     change(saved, 'prefer')
-    assert not change(seed, 'undo_archive')['preferred']
+    assert not change(seed, 'restore')['preferred']
     assert [item['id'] for item in client.get(URL, params={'chapter': 1}).json()
             if item['preferred']] == [saved['id']]
+
+
+def test_purpose_export_and_import_shares_only_available_wording_across_computers(lab, tmp_path):
+    from backend.infrastructure.files.report_wording import WordingLibrary
+
+    client = lab['client']
+    path = URL + '/purpose-templates'
+    source = WordingLibrary(tmp_path / 'source', project_label='Private file location')
+    first = source.save(dict(chapter=1, name='Local name', scenario='custom',
+                             text='Visual inspection of {{product}}.'), project_id='Private')
+    source.change(1, first['id'], 'prefer')
+    source.change(1, source.list(1)[0]['id'], 'archive')
+    package = source.export_purpose()
+    assert all(set(row) == {'text', 'scenario'} for row in package['templates'])
+    assert len(package['templates']) == len(source.list(1)) > 8
+    assert 'Private' not in str(package) and 'Local name' not in str(package)
+    source_before = source.manage(1)
+
+    def entries(chapter=1):
+        return client.get(URL + '/manage', params={'chapter': chapter}).json()
+
+    local = entries()
+    conclusions = entries(2)
+    seed = local[1]
+    assert client.post(URL + '/' + seed['id'] + '/status', json={'chapter': 1, 'action': 'archive'}).is_success
+    before = entries()
+    new = package['templates'][-1]
+    package['templates'].extend([dict(new, text='Visual   inspection of {{product}} .'),
+                                 dict(new, text='Visual inspection of {{test_item}}.'),
+                                 dict(new, text='Test GS-78-56 passed.'),
+                                 dict(new, preferred=True), dict(new, text='{{unknown}}')])
+    preview = _transfer(client, package)
+    assert len(preview['new_templates']) == 2 and len(preview['errors']) == 3
+    assert preview['skipped'] == len(source.list(1))
+    assert entries() == before
+    result = _transfer(client, package, preview['token'])
+    assert result['imported'] == 2 and result['skipped'] == preview['skipped']
+    after = entries()
+    assert after[:-2] == before and entries(2) == conclusions
+    assert all(not t['preferred'] and not t['sources'] and not t['uses'] for t in after[-2:])
+    assert after[-2]['name'] == 'Visual inspection'
+    assert _transfer(client, package)['new_templates'] == []
+    assert entries() == after
+    download = client.get(path + '/export')
+    assert download.is_success and '.json' in download.headers['content-disposition']
+    assert download.json() == dict(format='connlab.purpose-templates', chapter=1, version=1,
+                                   templates=[dict(scenario=t['scenario'], text=t['text'])
+                                              for t in after if t['status'] == 'available'])
+    assert source.manage(1) == source_before
+
+
+def _transfer(client, package, token=None, *, success=True):
+    import json
+
+    content = package if isinstance(package, bytes) else json.dumps(package).encode('utf-8-sig')
+    response = client.post(URL + '/purpose-templates/' + ('import' if token else 'preview'),
+                           files={'file': ('share.json', content, 'application/json')},
+                           data={'token': token} if token else {})
+    if success:
+        assert response.is_success, response.text
+    else:
+        assert 400 <= response.status_code < 500, response.text
+    return response.json()
+
+
+def test_purpose_transfer_rejects_wrong_packages_and_stale_confirmation(lab):
+    client = lab['client']
+    path = URL + '/purpose-templates/export'
+    before = client.get(path).json()
+    new = dict(scenario='custom', text='Check {{product}}.')
+    package = dict(before, templates=[new])
+    for bad in [b'{', b'\xff', [], dict(package, chapter=2), dict(package, version=True),
+                dict(package, version=999), dict(package, templates=None)]:
+        _transfer(client, bad, success=False)
+    preview = _transfer(client, package)
+    _transfer(client, dict(package, templates=[dict(new, text='Other wording.')]), preview['token'], success=False)
+    assert client.get(path).json() == before
+    assert client.post(URL, json=dict(new, chapter=1, name='Created meanwhile')).is_success
+    _transfer(client, package, preview['token'], success=False)
+    assert len(client.get(path).json()['templates']) == len(before['templates']) + 1
 
 
 def test_folder_import_filters_and_caches_by_content_and_review_is_explicit(lab, monkeypatch):

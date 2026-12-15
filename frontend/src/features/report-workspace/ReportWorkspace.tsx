@@ -1,4 +1,5 @@
 import { ActionBar, ActionButton } from "../../components/common/Actions";
+import {downloadBlob} from './downloadBlob';
 import {clearPending} from './pendingChapter';
 import {runtimeSessionStorage} from '../../runtimeEnvironment';
 import {useReportLeaveGuard} from './useReportLeaveGuard';
@@ -644,15 +645,4 @@ function ReplaceReportDialog({trigger,busy:writing,name,externalChange,drift,pre
       </div>
     </div>
   </ReportDialog>;
-}
-
-function downloadBlob(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }

@@ -5,6 +5,7 @@ import { ActionBar, ActionButton, IconButton, SearchField } from '../../componen
 import { UiIcon } from '../../components/common/UiIcon';
 import { composePurpose, fieldName, promptFor, purposeChoices, purposeHighlights } from './purposeSearch';
 import { usePurposeField } from './purposeSession';
+import { PurposeLibraryTransfer } from './PurposeLibraryTransfer';
 import { ReportDialog } from './ReportDialog';
 import { displayText } from './wordingBody';
 import './findPurpose.css';
@@ -51,7 +52,6 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
   const [manual,setManual] = usePurposeField<Record<string,Record<string,string>>>('manual',{});
   const [applied,setApplied] = usePurposeField<Record<string,string>>('appliedPreview',{});
   const [removed,setRemoved] = useState<WordingTemplate[]>([]);
-  const [lastRemoved,setLastRemoved] = useState<WordingTemplate>();
   const [removal,setRemoval] = useState<{item:WordingTemplate;trigger:HTMLButtonElement}>();
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -91,12 +91,11 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
     setError('');
   }
 
-  async function changeAvailability(item:WordingTemplate,action:'archive'|'undo_archive') {
+  async function removeTemplate(item:WordingTemplate) {
     setError('');setBusy(true);
     try {
-      await updateTemplate(projectId,item,action);
-      setRemoved(items=>action==='archive' ? [...items,item] : items.filter(removed=>removed.id!==item.id));
-      setLastRemoved(action==='archive' ? item : undefined);
+      await updateTemplate(projectId,item,'archive');
+      setRemoved(items=>[...items,item]);
       setRemoval(undefined);
       search.current?.querySelector('input')?.focus();
       await refresh();
@@ -156,7 +155,8 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
         </ProjectPreview>
       </div>}
     </div>
-    {draft && <div className="purpose-template-actions">
+    <div className="purpose-template-actions">
+      <PurposeLibraryTransfer projectId={projectId} disabled={busy || libraryBusy || disabled} refresh={refresh}/>
       {pages>1 && <nav className="purpose-pager" aria-label="Template pagination">
         <span role="status">Showing {start+1}–{start+pageRows.length} of {rows.length}</span>
         <div className="purpose-page-controls">
@@ -165,9 +165,9 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
           <ActionButton size="compact" disabled={page===pages} onClick={()=>setPage(page+1)}>Next</ActionButton>
         </div>
       </nav>}
-      <ActionButton variant="primary" size="compact" disabled={!canReplace}
-        onClick={replace}>Replace Purpose</ActionButton>
-    </div>}
+      {draft && <ActionButton variant="primary" size="compact" disabled={!canReplace}
+        onClick={replace}>Replace Purpose</ActionButton>}
+    </div>
     {/* While both buttons are disabled, keep keyboard focus in the dialog. */}
     {removal && <ReportDialog title={'Remove “'+removal.item.name+'”?'} compact busy={busy} focusHeading={busy}
       returnFocusTarget={removal.trigger} onClose={cancelRemoval}>
@@ -176,16 +176,8 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
       <ActionBar label="Remove template" className="report-workspace-action-row">
         <ActionButton disabled={busy} onClick={cancelRemoval}>Cancel</ActionButton>
         <ActionButton variant="risk" icon="trash" busy={busy} disabled={libraryBusy}
-          onClick={()=>void changeAvailability(removal.item,'archive')}>Remove</ActionButton>
+          onClick={()=>void removeTemplate(removal.item)}>Remove</ActionButton>
       </ActionBar>
     </ReportDialog>}
-    {!removal && (lastRemoved || error) && <div className="purpose-template-feedback">
-      {lastRemoved && <div role="status" className="wording-row wording-success">
-        {lastRemoved.name} removed.
-        <ActionButton icon="undo" variant="quiet" size="compact" disabled={busy || libraryBusy}
-          onClick={()=>void changeAvailability(lastRemoved,'undo_archive')}>Undo removal</ActionButton>
-      </div>}
-      {error && <span role="alert">{error}</span>}
-    </div>}
   </div>;
 }

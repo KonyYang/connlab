@@ -36,7 +36,7 @@ def test_reuse_across_projects_versions_and_preferences(tmp_path: Path):
     library.change(1, seed['id'], 'prefer')
     library.change(1, seed['id'], 'archive')
     assert all(s['id'] != seed['id'] for s in library.list(1))
-    assert not library.change(1, seed['id'], 'restore')['preferred']
+    assert library.change(1, seed['id'], 'restore')['preferred']
     latest_seed = next(item for item in library.manage(1) if item['id'] == seed['id'])
     assert [e['action'] for e in latest_seed['events'][:3]] == ['Restored', 'Archived preferred', 'Set preferred']
     old_as_variant = library.save(variant, project_id='B')
@@ -118,6 +118,35 @@ def test_review_of_legacy_purpose_with_a_report_number_does_not_require_renaming
     assert saved['name'] and 'DL-' not in saved['name']
     reviewed = next(item for item in library.manage(1) if item['id'] == saved['id'])
     assert reviewed['history'][0]['name'] == old_name
+
+
+def test_shared_wording_respects_candidate_scope_and_preserves_local_preference(tmp_path):
+    import json
+
+    library = WordingLibrary(tmp_path)
+    seed = library.list(1)[0]
+    library.change(1, seed['id'], 'prefer')
+    pending = 'Check {{product}} against {{specification}}.'
+    ChapterPatterns(tmp_path).import_early_purpose(dict(id='early', name='Early', text=pending,
+                                                        source_name='Legacy', source_sha256=''))
+    before = library.manage(1)
+    package = library.export_purpose()
+    assert not any(t['text'] == pending for t in package['templates'])
+    package['templates'] = [dict(scenario='custom', text=pending),
+                            dict(scenario='qualification', text=pending),
+                            dict(scenario='custom', text='Check\n{{product}}.'),
+                            dict(scenario='custom', text='Check\r{{product}}.'),
+                            dict(scenario='custom', text='Bad\ud800'),
+                            dict(scenario='all_pass', text='Check {{product}}.')]
+    payload = json.dumps(package).encode()
+    plan = library.import_purpose(payload)
+    assert plan['skipped'] == 1 and len(plan['errors']) == 2
+    result = library.import_purpose(payload, token=plan['token'])
+    assert result['imported'] == 3
+    after = {t['id']: t for t in library.manage(1)}
+    assert all(after[t['id']] == t for t in before)
+    assert after['early']['status'] == 'candidate'
+    assert [t['id'] for t in library.list(1) if t['preferred']] == [seed['id']]
 
 
 def test_early_purpose_templates_are_searchable_as_sources_without_promotion(tmp_path):

@@ -1,4 +1,4 @@
-import { requestJson } from './client';
+import { requestBlobResponse, requestJson } from './client';
 import type { WordingInput, WordingTemplate } from './reportWording';
 
 type Paragraph = { id:string; text:string };
@@ -15,7 +15,7 @@ export type LibraryItem = WordingTemplate & {
   sources:{label:string; source:string; location?:string; original?:ChapterSource}[];
 };
 type FileResult = ReportSource | {location:string; error:string} | {location:string; skipped:true};
-type Action = 'archive'|'restore'|'undo_archive'|'prefer'|'unprefer'|'enable';
+type Action = 'archive'|'restore'|'prefer'|'unprefer'|'enable';
 
 const path = (projectId:string) => '/api/projects/' + encodeURIComponent(projectId) + '/report-workspace/authoring/wording';
 const post = (body:unknown) => ({ method:'POST', body:JSON.stringify(body) });
@@ -26,6 +26,22 @@ export const updateTemplate = (projectId:string, item:Pick<WordingTemplate,'id'|
 export const reviewSource = (projectId:string, chapter:number, digests:string[],
   candidate:Pick<WordingInput,'name'|'text'|'scenario'> | null) =>
   requestJson<WordingTemplate|null>(path(projectId) + '/review', post({chapter, digests, candidate}));
+
+export type PurposeImportPreview = {
+  token:string; new_templates:Pick<WordingTemplate,'name'|'text'|'scenario'>[]; skipped:number; errors:string[];
+};
+export const exportPurposeTemplates = (projectId:string) =>
+  requestBlobResponse(path(projectId) + '/purpose-templates/export');
+function packageUpload(file:File,token?:string) {
+  const body=new FormData();
+  body.append('file',file);
+  if (token) body.append('token',token);
+  return {method:'POST',body};
+}
+export const previewPurposeTemplates = (projectId:string,file:File) =>
+  requestJson<PurposeImportPreview>(path(projectId) + '/purpose-templates/preview',packageUpload(file));
+export const importPurposeTemplates = (projectId:string,file:File,token:string) =>
+  requestJson<{imported:number;skipped:number}>(path(projectId) + '/purpose-templates/import',packageUpload(file,token));
 
 type Selected = { file:File; location:string };
 export type Progress = { reports:ReportSource[]; failures:string[]; skipped:number; processed:number; total:number };
