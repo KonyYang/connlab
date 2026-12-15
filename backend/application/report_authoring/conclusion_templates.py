@@ -189,6 +189,11 @@ def drafts(context, *, confirmed, basis_review):
             text = text.replace('the tested items', 'the tested items ({{confirmed_scope}})', 1)
         if text != option['text']:
             option['draft_text'] = text
+        if basis_review:
+            # Keep the editable pattern and verified fields for explicit use.
+            # A disputed basis must not yield a precomposed Chapter 2 claim.
+            option.pop('draft', None)
+            continue
         fields = dict(values)
         if _SPECIFIED_AMBIENT.search(text):
             fields.pop('ambient', None)

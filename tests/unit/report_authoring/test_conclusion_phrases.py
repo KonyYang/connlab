@@ -35,6 +35,21 @@ def test_handwritten_patterns_are_reusable_but_do_not_count_as_evidence(scenario
             reviewed(body, [row('1', 'fail')], basis=ORIGINAL['specification']+' Section 9.7')
 
 
+def test_disputed_basis_keeps_manual_fields_without_proposing_completed_sentences(tmp_path):
+    patterns = WordingLibrary(tmp_path).list(2)
+    facts = dict(scenario='custom', values=dict(ORIGINAL, specification='手动阀'), reason='Check the basis')
+    context = choose(facts, patterns)
+    drafts(context, confirmed=True, basis_review='Check GS-12-1941')
+    assert not context.get('suggestion')
+    assert context['draft_values']['product'] == ORIGINAL['product']
+    assert context['draft_values']['max_rise'] == ORIGINAL['max_rise']
+    assert not {'specification', 'section', 'test_standard'} & context['draft_values'].keys()
+    assert any('{{specification}}' in option['text'] for option in context['templates'])
+    assert any('{{' not in option['text'] for option in context['templates'])
+    assert not any(option.get('draft') for option in context['templates'])
+    assert context['values']['specification'] == '手动阀'
+
+
 def test_cross_machine_import_retains_fixed_phrases_and_separates_three_scopes(tmp_path):
     first, second = WordingLibrary(tmp_path/'source'), WordingLibrary(tmp_path/'other')
     original_purpose = second.list(1)
