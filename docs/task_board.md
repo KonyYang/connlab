@@ -1376,7 +1376,7 @@
   "tasks": {
     "TASK_UI_3B_MATRIX_STEP_DEFINITION": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3b-261215\\connlab",
       "branch": "codex/ui3b-261215",
       "resources": [
@@ -1414,123 +1414,17 @@
         ],
         "activation_head": "ee0eb603402d30b38d445daf5b24d14d3c5390fa",
         "started_at": "2026-12-15T05:39:46.478876Z",
-        "updated_at": "2026-12-15T06:36:25.186130Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-15T07:28:11.137122Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3B_MATRIX_STEP_DEFINITION",
-          "subject": "cbd2701dbc4735b295a45ed0ce82a73bb3c76d26",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/main.py",
-            "backend/api/matrix_editor_preview_request.py",
-            "backend/api/matrix_editor_session_dtos.py",
-            "backend/api/routes_matrix_editor_session.py",
-            "backend/api/routes_matrix_revision_impact.py",
-            "backend/application/confirmed_matrix_fee_draft_line_builder.py",
-            "backend/application/confirmed_matrix_runtime_projection_service.py",
-            "backend/application/confirmed_matrix_test_record_preview_service.py",
-            "backend/application/matrix_editor_llcr_cr_record_projection.py",
-            "backend/application/matrix_editor_session_contracts.py",
-            "backend/application/matrix_editor_session_publication.py",
-            "backend/application/matrix_editor_session_service.py",
-            "backend/application/matrix_editor_test_record_document_generation_service.py",
-            "backend/application/matrix_revision_impact.py",
-            "backend/application/matrix_revision_impact_evidence.py",
-            "backend/application/matrix_revision_impact_signature.py",
-            "backend/application/matrix_step_cell_projection.py",
-            "backend/application/matrix_step_output.py",
-            "backend/application/matrix_step_output_fields.py",
-            "backend/application/matrix_step_output_intent.py",
-            "backend/application/matrix_step_output_workbook_fields.py",
-            "backend/application/matrix_step_output_workbooks.py",
-            "backend/application/matrix_step_quantity_authority_builder.py",
-            "backend/application/matrix_step_quantity_authority_comparison.py",
-            "backend/application/matrix_step_text_output.py",
-            "backend/application/matrix_step_text_overrides.py",
-            "backend/application/matrix_test_points_authority.py",
-            "backend/infrastructure/office/ir_dwv_record_workbook_gateway.py",
-            "backend/infrastructure/office/llcr_cr_record_workbook_layout.py",
-            "backend/infrastructure/office/test_record_document_gateway.py",
-            "backend/infrastructure/office/test_report_document_gateway.py",
-            "backend/infrastructure/storage/repositories/result_dataset.py",
-            "backend/modules/test_plan/matrix_step_sequence_validation.py",
-            "docs/operational/ui3a_step_semantics.md",
-            "frontend/src/api/client.ts",
-            "frontend/src/api/matrixDefinition.ts",
-            "frontend/src/features/matrix-editor/LlcrCrRecordDownloadAction.tsx",
-            "frontend/src/features/matrix-editor/MatrixAutoGrowTextarea.tsx",
-            "frontend/src/features/matrix-editor/MatrixDefinition.test.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.import.test.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.testSupport.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorXlsxExportButton.tsx",
-            "frontend/src/features/matrix-editor/MatrixGridRows.test.tsx",
-            "frontend/src/features/matrix-editor/MatrixGridRows.tsx",
-            "frontend/src/features/matrix-editor/MatrixGridSizing.test.tsx",
-            "frontend/src/features/matrix-editor/MatrixRevisionReview.tsx",
-            "frontend/src/features/matrix-editor/MatrixStepWorkspace.tsx",
-            "frontend/src/features/matrix-editor/matrixEditor.css",
-            "frontend/src/features/matrix-editor/matrixStepSemantics.test.ts",
-            "frontend/src/features/matrix-editor/matrixStepWorkspaceModel.ts",
-            "tests/fixtures/matrix_step_semantics.json",
-            "tests/integration/test_matrix_revision_impact.py",
-            "tests/integration/test_matrix_step_output_api.py",
-            "tests/unit/test_confirmed_matrix_suffix_compatibility.py",
-            "tests/unit/test_matrix_revision_evidence.py",
-            "tests/unit/test_matrix_revision_group_identity.py",
-            "tests/unit/test_matrix_step_sequence_validation.py",
-            "tests/unit/test_matrix_step_text_outputs.py",
-            "tests/unit/test_result_dataset_repository.py"
-          ],
-          "summary": "3B Matrix Editor unified UI, field-specific step intent and read-only output projection, guarded revision impact and stale review protection. Local acceptance pending.",
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Independent QA: 851 Python checks passed across 62 files, no skips, Starlette deprecation warning; no Office COM suite."
-            },
-            {
-              "status": "passed",
-              "evidence": "235 Matrix/Tools frontend tests incl. 80-row profile; tsc -b + production build"
-            },
-            {
-              "status": "passed",
-              "evidence": "Isolated 001 v6 to v7: 61 steps, force, LLCR, Mis-mating, keyboard, draft restore, signed review and unchanged v6 detail hashes. Offline HTML verified, 15 images, no external assets."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent plan3b scoped editor, real output adapters and revision review with version boundaries."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Feature and regression fixes on isolated branch; prior failures covered."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent review of final subject, historical suffix and concurrency regressions rechecked."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent QA: 851 Python checks passed across 62 files, no skips, Starlette deprecation warning; no Office COM suite.; browser verification of isolated 001 draft, review and new version; frontend and build passed"
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent clean subject, path, evidence and first-parent preflight. Writer to integrate."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "cbd2701dbc4735b295a45ed0ce82a73bb3c76d26",
-            "primary_before": "79f89975cdbbef4c268bfcd1550177f22798c6fd",
-            "integrated_head": "b2b85239feb30bbfa0667fbf02058872dd0e30a7",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "3B acceptance: protect Matrix edits during confirmation, recovery and failure; cover delayed first and revision submissions.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
