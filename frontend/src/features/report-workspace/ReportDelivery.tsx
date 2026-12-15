@@ -5,6 +5,7 @@ import { getReportDelivery, reviewReportConsistency, confirmReportRetainedConten
   type ReportDeliveryPreview, type InterimDeliveryScope, previewInterimDelivery, previewReportConsistency } from '../../api/reportAuthoringDelivery';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { boundResourceUrl } from '../../api/runtime';
+import { ReleaseConclusion } from './ReleaseConclusion';
 import { DeliveryScope } from './DeliveryScope';
 import { ReportVisualPreview } from './ReportVisualPreview';
 import { ReportIssueActions, type ReportIssueSection } from './ReportIssueActions';
@@ -66,13 +67,13 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     }
     return () => { sequence.current++; };
   }, [projectId, state.revision, refresh, scope, consistencyOnly, canConfirmDelivery]);
-  async function run(work: () => Promise<ReportAuthoringState>, preserveReview = false) {
+  async function run(work: () => Promise<ReportAuthoringState>, preserveReview = false, afterReview?:()=>void) {
     if (disabled || busy || state.project_id !== projectId) return;
     const release = beginOperation ? beginOperation() : () => undefined; if (!release) return;
     const token = ++sequence.current; setBusy(true); setError('');
     try {
       const next = await work();
-      if (token === sequence.current && next.project_id === projectId) { setConfirming(false); onChanged(next); }
+      if (token === sequence.current && next.project_id === projectId) { setConfirming(false); afterReview?.(); onChanged(next); }
     } catch (cause) {
       if (token === sequence.current) {
         setError(cause instanceof Error ? cause.message : 'Report save did not finish. Check status and resume.');
@@ -111,7 +112,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
         ...identity, ...(!consistencyOnly && preview?.customer_output_id ? {customer_output_id:preview.customer_output_id} : {}),
         ...(scope ? {delivery_scope:scope} : {}), consistency_sha256:review.sha256,decisions,
       }),true)} />}
-    {preview?.issues.some(issue => issue.code === 'conclusion_scope_changed') && chapterLinks?.has(2)
+    {consistencyOnly && preview?.issues.some(issue => issue.code === 'conclusion_scope_changed') && chapterLinks?.has(2)
       && !review?.items.some(item => item.chapter === 2) &&
       <ActionButton icon="reports" size="compact" type="button" disabled={disabled || busy || editingReasons} onClick={chapterLinks.get(2)}>Review Chapter 2 conclusions</ActionButton>}
   </>;
@@ -136,7 +137,12 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       onClick={() => setNewRevisionOf(operation.operation_id)}>Prepare next Interim revision</button>}
     {picker}{children}
   </section>;
-  const ready = !!(canConfirmDelivery && preview?.can_save && customer && preview.preview_sha256 && !editingReasons
+  const needsReview = !!preview?.issues.some(issue=>issue.code==='conclusion_scope_changed');
+  const checkPair = !!scope?.steps.length && !scope.conclusions_checked;
+  const showReview = canConfirmDelivery && !!preview && (needsReview || checkPair);
+  const issues = preview?.issues.filter(issue=>!showReview ||
+    !['conclusion_scope_changed','scope_review_required'].includes(issue.code));
+  const ready = !!(!showReview && canConfirmDelivery && preview?.can_save && customer && preview.preview_sha256 && !editingReasons
     && !review?.items.some(item => item.blocking || !item.reason?.trim()));
   return <section className="report-delivery" aria-label="Prepare delivery">
     <h3>{ready ? 'Complete delivery' : 'Delivery checks'}</h3>
@@ -152,9 +158,19 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul></details> : null}
     {!preview && !error && (canConfirmDelivery || !!scope) && (!scope || scope.steps.length > 0) &&
       <p role="status">Checking the current report pair…</p>}
-    {preview?.issues.length ? <ul aria-label="Required before delivery">{preview.issues.map((issue, index) =>
+    {issues?.length ? <ul aria-label="Required before delivery">{issues.map((issue, index) =>
       <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : ready && <p role="status">Delivery checks passed for the selected pair.</p>}
     {consistency}
+    {showReview && <ReleaseConclusion
+      key={JSON.stringify([state.revision,scope?.steps,refresh])}
+      projectId={projectId} state={state} outputId={internal.output_id} steps={scope?.steps ?? state.context.steps}
+      disabled={disabled || busy || editingReasons || (!!scope && !customer)} interim={!!scope}
+      reviewRequired={needsReview} edit={chapterLinks?.get(2)}
+      confirm={save=>{
+        const markPair = () => { if (scope) setScope({...scope,conclusions_checked:true}); };
+        if (save) void run(save,true,markPair);
+        else markPair();
+      }}/>}
     <ReportIssueActions issues={preview?.issues || []} onOpenSection={onOpenSection} disabled={disabled || busy} />
     {preview?.issues.some(item => item.code === 'content_review_required') && <fieldset disabled={disabled || busy}>
       <legend>Retained content of this project</legend><p>This confirmation cannot clear conflicting facts, missing results or inherited content from another project.</p>

@@ -435,38 +435,36 @@ it('shows when a previous customer copy needs updating after a header edit', () 
   expect(screen.getByText(/generate a new customer copy to include the current header/i)).toBeTruthy();
 });
 
-it('replaces legacy layout references with current evidence when reviewing Conclusions again', async () => {
+it('keeps layout references and confirmation out of the draft editor', async () => {
   const sources = [{source_id:'old', role:'layout_reference', file_name:'Historical.docx'},
     {source_id:'new', role:'evidence', file_name:'Current.pdf'}] as ReportAuthoringState['sources'];
   vi.mocked(api.saveWordChapter).mockResolvedValue(state);
   render(<WordChapterEditor state={{...state, sources}} chapter={{...chapter,
     review:{...chapter.review!, source_ids:['old']}}} projectId="p" disabled={false} onChanged={vi.fn()} />);
-  fireEvent.click(screen.getByLabelText('Confirm conclusion against selected evidence'));
-  fireEvent.click(screen.getByRole('button',{name:'Select all Matrix steps'}));
-  fireEvent.click(screen.getByText('Supporting source reports'));
+  fireEvent.click(await screen.findByText('Test results'));
+  await screen.findByText('Current test results and exceptions');
   expect(screen.queryByLabelText('Historical.docx')).toBeNull();
-  fireEvent.click(screen.getByLabelText('Current.pdf'));
-  fireEvent.click(screen.getByRole('button',{name:'Save chapter'}));
-  await screen.findByText('Chapter saved.');
-  expect(api.saveWordChapter).toHaveBeenCalledWith('p','copy',7,'head',[],expect.objectContaining({source_ids:['new']}));
+  expect(screen.queryByText('Supporting source reports')).toBeNull();
+  expect(screen.queryByLabelText('Confirm conclusion against selected evidence')).toBeNull();
+  expect(api.saveWordChapter).not.toHaveBeenCalled();
 });
 
-it('keeps text after a stale write, saves exact target with scoped evidence on retry', async () => {
+it('keeps text after a stale write, retries a draft without attesting the conclusion', async () => {
   const changed = vi.fn(); const dirty = vi.fn();
   vi.mocked(api.saveWordChapter).mockRejectedValueOnce(new Error('Current copy changed.')).mockResolvedValueOnce(state);
   render(<WordChapterEditor state={state} chapter={chapter} projectId="p" disabled={false} onChanged={changed} onDirtyChange={dirty} />);
   expect(screen.getByRole('alert').textContent).toMatch(/evidence changed/i);
   fireEvent.change(screen.getByLabelText('Conclusions'), {target:{value:'All five specimens passed.'}});
   expect(dirty).toHaveBeenLastCalledWith(true);
-  fireEvent.click(screen.getByLabelText('Confirm conclusion against selected evidence'));
-  fireEvent.click(screen.getByRole('button',{name:'Select all Matrix steps'}));
+  expect(screen.queryByLabelText('Confirm conclusion against selected evidence')).toBeNull();
+  expect(screen.getByText('Test results').closest('details')?.open).toBe(false);
   fireEvent.click(screen.getByRole('button',{name:'Save chapter'}));
   expect(await screen.findByText('Current copy changed.')).toBeTruthy();
   expect(screen.getByLabelText('Conclusions')).toHaveProperty('value','All five specimens passed.');
   fireEvent.click(screen.getByRole('button',{name:'Save chapter'}));
   await screen.findByText('Chapter saved.');
   expect(api.saveWordChapter).toHaveBeenLastCalledWith('p','copy',7,'head',[{id:'b1',text:'All five specimens passed.'}],
-    {scope:[{group_id:'g3',row_id:'force',step_token:'5'}],source_ids:[],note:''});
+    undefined);
   expect(changed).toHaveBeenCalledWith(state);
 });
 
@@ -563,15 +561,15 @@ it('previews selected evidence before replacing the conclusion or confirming it'
   const warning = 'Review Chapter 6 in Word for Group 3 / Step 4.';
   vi.mocked(api.previewConclusion).mockResolvedValue({text:'Group 3 results are awaiting confirmation.', warnings:[warning]});
   render(<WordChapterEditor state={state} chapter={chapter} projectId="p" disabled={false} onChanged={vi.fn()} />);
-  fireEvent.click(screen.getByText('Evidence supporting this conclusion'));
+  fireEvent.click(screen.getByText('Test results'));
   fireEvent.click(screen.getByRole('button',{name:'Select all Matrix steps'}));
-  fireEvent.click(screen.getByRole('button',{name:'Preview conclusion from selected steps'}));
+  fireEvent.click(screen.getByRole('button',{name:'Update preview'}));
   expect((await screen.findByText(warning)).closest('[role="alert"]')).not.toBeNull();
   expect(screen.getByText(/Referenced test evidence changed/)).toBeTruthy();
   fireEvent.click(await screen.findByRole('button',{name:'Use in selected paragraph'}));
   expect(screen.queryByText(warning)).toBeNull();
   expect(screen.getByLabelText('Conclusions')).toHaveProperty('value','Group 3 results are awaiting confirmation.');
-  expect(screen.getByLabelText('Confirm conclusion against selected evidence')).toHaveProperty('checked',false);
+  expect(screen.queryByLabelText('Confirm conclusion against selected evidence')).toBeNull();
   expect(api.saveWordChapter).not.toHaveBeenCalled();
 });
 
