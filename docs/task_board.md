@@ -1385,7 +1385,7 @@
   "tasks": {
     "TASK_REPORT_TABLES_20261215": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report45-261215\\connlab",
       "branch": "codex/report45-261215",
       "resources": [
@@ -1432,118 +1432,17 @@
         ],
         "activation_head": "ec32546ade9d69e571bc604e6dba64f68a3d903f",
         "started_at": "2026-12-15T08:13:21.374525Z",
-        "updated_at": "2026-12-15T09:15:39.831867Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-15T12:25:42.404465Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_TABLES_20261215",
-          "subject": "dcc1f2c2a7a1f53b50d3936fb8f7163e10622a86",
-          "scope_ok": true,
-          "summary": "Chapters 4 and 5 now use compact editable Word tables, shared save, linked notes, method figures and local Matrix comparisons with safeguards for original content.",
-          "changed_paths": [
-            "backend/api/routes_report_chapters.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/consistency.py",
-            "backend/application/report_authoring/methods.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/table_comparison.py",
-            "backend/application/report_authoring/tables.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/customer_copy.py",
-            "backend/infrastructure/office/report_authoring/customer_table_notes.py",
-            "backend/infrastructure/office/report_authoring/historical_layout.py",
-            "backend/infrastructure/office/report_authoring/matrix_fields.py",
-            "backend/infrastructure/office/report_authoring/matrix_sync.py",
-            "backend/infrastructure/office/report_authoring/pagination.py",
-            "backend/infrastructure/office/report_authoring/selective_import.py",
-            "backend/infrastructure/office/report_authoring/table_cells.py",
-            "backend/infrastructure/office/report_authoring/table_document.py",
-            "backend/infrastructure/office/report_authoring/table_objects.py",
-            "backend/infrastructure/office/report_authoring/table_objects_figures.py",
-            "backend/infrastructure/office/test_report_document_gateway.py",
-            "docs/operational/report_tables.md",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-            "frontend/src/features/report-workspace/MethodFigures.css",
-            "frontend/src/features/report-workspace/MethodFigures.test.tsx",
-            "frontend/src/features/report-workspace/MethodFigures.tsx",
-            "frontend/src/features/report-workspace/MethodTable.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportTablesEditor.test.tsx",
-            "frontend/src/features/report-workspace/ReportTablesEditor.tsx",
-            "frontend/src/features/report-workspace/ReportTablesGrid.tsx",
-            "frontend/src/features/report-workspace/ReportTablesNoteTemplate.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/reportTables.css",
-            "frontend/src/features/report-workspace/reportTables.ts",
-            "frontend/src/features/report-workspace/useReportTables.tsx",
-            "tests/integration/test_report_tables.py",
-            "tests/unit/report_authoring/test_table_fidelity.py",
-            "tests/unit/report_authoring/test_table_fidelity_comparison.py",
-            "tests/unit/report_authoring/test_table_objects.py",
-            "tests/unit/test_report_matrix_sync.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "Non-Office Python 899 passed, two optional local workbook cases skipped, one Office test excluded."
-            },
-            {
-              "status": "passed",
-              "summary": "Python including Word 900 passed, two optional cases skipped. Word cleanup emitted RPC diagnostics."
-            },
-            {
-              "status": "passed",
-              "summary": "Frontend 454 tests in 39 files passed and production build passed."
-            },
-            {
-              "status": "passed",
-              "summary": "Edge inspected both chapters in five isolated workspaces without page or API errors."
-            },
-            {
-              "status": "passed",
-              "summary": "Four isolated Word edits, saves, reopens and customer conversions verified with pagination and XML checks."
-            },
-            {
-              "status": "passed",
-              "summary": "Historical structural check of 55 Word documents from 18 projects, 58 description and 55 method tables."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Independent plan45 reviewed 3B integration, Word fidelity and the approved Chapters 4-5 scope."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and tested table authoring, fidelity, linked notes, figures, shared save and revision safeguards."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent review45 passed dcc1f2c2 after fixes for six P1 and two P2 findings."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent qa45 passed dcc1f2c2, including Edge and isolated Word output comparisons."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Independent integrator45 verified clean hosts, baseline, 44 reserved paths, exact reviewed subject and QA artifacts."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "dcc1f2c2a7a1f53b50d3936fb8f7163e10622a86",
-            "primary_before": "04d8c120063db133221f8442ae16a7f687f4aeef",
-            "integrated_head": "8eaba5eeafe7092e2847da797a2edf5c3d611519",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User requested compact Matrix differences, match and search for method reuse and contextual protected Word feedback before final acceptance.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
