@@ -22,6 +22,7 @@ def test_plain_qualitative_titles_use_the_projected_step(title):
     'No detriment', 'No damage', 'No damage observed', 'No visual damage', 'No visible damage or cracks', 'No deformation',
     'No evidence of mechanical damage', '未发现明显损坏', '未见损伤', '无明显异常', '未发生误插',
     'Mis-mating was not possible', 'No wrong mating was possible', '未发现破损', '未观察到任何缺陷', '未观察到损伤',
+    '没有发现明显缺陷', '未见明显变形', '无明显的变形', '未观察到任何缺陷或变形',
     'No detrimental', 'Different codes could not be engaged.',
 ])
 def test_common_observations_are_permitted_when_signed(value):
@@ -33,6 +34,7 @@ def test_common_observations_are_permitted_when_signed(value):
     'Pass', 'OK', 'Not OK', 'N.A.', '[Pending]', 'T.B.D.', '____', 'No observation recorded',
     'Out of spec', 'Failed', 'Not tested', 'Cracks found', 'No damage, but cracks found',
     'N.G.', 'Damage observed', '待确认', '不符合', '损坏', '不满足要求', '发现裂纹', '误插成功',
+    '发现明显缺陷', '发现明显变形', '未观察到缺陷，但发现变形',
     'Mis-mating possible', 'Could mate in the wrong orientation', 'Different codes could be engaged.',
     'LLCR = 0.2 mΩ', 'Mating force 110 N', 'IR ≥ 200 MΩ', '18.3 °C',
 ])
@@ -42,7 +44,8 @@ def test_placeholder_or_adverse_observation_cannot_be_signed_as_pass(value):
                                   outcome='pass'), 'No damage')
 
 
-@pytest.mark.parametrize('value', ['No observation', 'Not inspected', 'No test performed', 'Not checked', '未检查', '未进行测试'])
+@pytest.mark.parametrize('value', ['No observation', 'Not inspected', 'No test performed', 'Not checked', '未检查', '未进行测试',
+                                   '没有进行测试', '无数据', '没有观察结果'])
 @pytest.mark.parametrize('outcome', ['pass', 'fail'])
 def test_unperformed_inspection_cannot_support_a_verdict(value, outcome):
     with pytest.raises(ValueError):
@@ -62,7 +65,7 @@ def test_examination_does_not_match_other_titles(name):
     assert not ordinary_qualitative(step)
 
 
-@pytest.mark.parametrize('value', ['发现破损', 'Cracked housing', 'Different codes could be engaged.'])
+@pytest.mark.parametrize('value', ['发现破损', '发现明显变形', '发现明显缺陷', 'Cracked housing', 'Different codes could be engaged.'])
 def test_explicit_failure_is_recorded(value):
     validate_observation(dict(confirmed_by='Operator', observation=value, result=value, comment='Fail',
                               outcome='fail'), 'No damage')

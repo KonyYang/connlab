@@ -44,16 +44,20 @@ _INDETERMINATE = re.compile(
     r'n[./ ]?a|not applicable)\b|待核对|未测|待复核|不适用')
 _NOT_OBSERVED = re.compile(
     r'\b(?:no observations?|not (?:yet )?(?:checked|inspected|examined)|no tests? (?:was |were )?(?:performed|conducted)|'
-    r'no inspection (?:was )?(?:performed|conducted))\b|未检查|未检验|未观察|未做检查|未进行(?:检查|测试|试验|检验)')
+    r'no inspection (?:was )?(?:performed|conducted))\b'
+    r'|(?:未|没有)(?:进行|开展|实施|做|完成)?(?:检查|检验|观察|测试|试验)'
+    r'|(?:无|没有|缺少)(?:测试|试验|观察|检验)?(?:数据|结果)')
 _VERDICT_ONLY = re.compile(r'pass(?:ed)?|fail(?:ed)?|ok|n\.?g|通过|合格|不合格|未通过|无|none|null|[-._\s/]+')
+_VISUAL_DEFECT_ZH = r'(?:损伤|损坏|破损|裂纹|异常|缺陷|变形|裂痕|开裂|断裂)'
 _PASS_CONFLICT = re.compile(
     r'\b(?:fail(?:ed)?|reject(?:ed)?|unacceptable|deformed|defective|missing|not pass(?:ed)?)\b'
     r'|\b(?:mis[- ]?mating|wrong mating) (?:is |was )?(?:possible|successful|allowed)\b'
     r'|\b(?:could|can) mate in (?:the )?wrong (?:orientation|direction)\b'
     r'|\bdifferent codes (?:could be|can be|were|are) (?:engaged|mated)\b'
-    r'|损坏|破损|失败|不通过|不良|有裂痕|不满足|误插成功|可误插|发生误插')
+    r'|' + _VISUAL_DEFECT_ZH + r'|失败|不通过|不良|不满足|误插成功|可误插|发生误插')
 _ABSENT_VISUAL_DEFECT = re.compile(
-    r'(?:未见|未发现|未观察到|未发生|没有|未|无)(?:任何)?(?:明显|可见)?(?:损伤|损坏|破损|裂纹|异常|误插|缺陷)'
+    r'(?:(?:未|没有)(?:见|发现|观察到|发生|出现)?|无)(?:任何)?(?:明显|可见)?的?'
+    rf'(?:{_VISUAL_DEFECT_ZH}(?:(?:或|和|及){_VISUAL_DEFECT_ZH})*|误插)'
     r'|\b(?:no|without) visual (?:damage|defects?|cracks?)\b'
     r'|\bno (?:mis[- ]?mating|wrong mating)(?: (?:is|was))? (?:possible|allowed)\b')
 
