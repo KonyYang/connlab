@@ -1391,7 +1391,60 @@
       "closed_at": "2026-12-15T08:10:39.751301Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c1-261215\\connlab",
+      "branch": "codex/ui3c1-261215",
+      "resources": [
+        "report-authoring-read-model",
+        "ui3c1-browser-isolated",
+        "workbench-results-navigation"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION",
+        "summary": "3C-1 Read-only six-column Chapter 6 worksheet with exact Workbench navigation and restoration",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Phase B direction docs, read-only confirmed plan and safe existing Word display, Group + Step identity, explicit Workbench activation, return and unsaved group notes, isolated browser and regression tests. No new edits, imports, photos, persistence or Word writes.",
+        "scope_paths": [
+          "backend/api",
+          "backend/application/report_authoring",
+          "backend/application/confirmed_matrix_test_record_preview_service.py",
+          "backend/application/matrix_step_output_fields.py",
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/files",
+          "frontend/src/App.tsx",
+          "frontend/src/App.test.tsx",
+          "frontend/src/api",
+          "frontend/src/features/project-workbench",
+          "frontend/src/features/report-workspace",
+          "frontend/src/pages",
+          "frontend/src/workbench.css",
+          "tests/integration/test_results_worksheet.py",
+          "tests/unit/report_authoring",
+          "tests/unit/test_confirmed_matrix_test_record_preview_service.py",
+          "docs/operational/ui3a_step_semantics.md",
+          "docs/operational/report_tables.md",
+          "docs/operational/ui3c_results_worksheet.md",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/FRONTEND_GUIDE.md",
+          "PRODUCT.md",
+          "DESIGN.md"
+        ],
+        "risk_reasons": [
+          "Cross-workspace routing and report read architecture must isolate editable Word lifecycle and avoid misidentifying historical measurements."
+        ],
+        "activation_head": "f3ee79eb44aedff153da71abf49be6a247e429a6",
+        "started_at": "2026-12-15T13:08:58.098539Z",
+        "updated_at": "2026-12-15T13:08:58.098539Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
