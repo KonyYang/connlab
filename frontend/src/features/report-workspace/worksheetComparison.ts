@@ -40,5 +40,7 @@ export function compareGroup(plan: WorksheetPlan, group: WorksheetGroup, word?: 
   });
   const uncertain = hasWord && (!source || source.rows.length !== rows.length ||
     rows.some(row => row.unmatched));
-  return {headers, rows, uncertain, sources};
+  const planLabels = new Set(plan.groups.map(item => labelOf(item.label)));
+  const extra = word?.groups.filter(item => !planLabels.has(labelOf(item.label))) ?? [];
+  return {headers, rows, uncertain, sources, extra};
 }

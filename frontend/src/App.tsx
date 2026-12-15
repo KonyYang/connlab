@@ -1,6 +1,6 @@
 import { ActionButton } from "./components/common/Actions";
 import {getRuntimeEnvironment, storageNamespace} from "./runtimeEnvironment";
-import { LaunchWorksheet } from './features/project-workbench/worksheetNavigation';
+import { LaunchWorksheet, returnPosition } from './features/project-workbench/worksheetNavigation';
 import { readStepLink, stepQuery } from './features/report-workspace/stepLink';
 import { LegacyPlanningBoundary } from './features/tools/LegacyPlanningBoundary';
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps, type ReactElement } from "react";
@@ -230,15 +230,25 @@ function parseCurrentRoute(): Route {
   };
 }
 
+// The worksheet shares the report pathname. Dropping its query would mount the
+// live editor and synchronize Word as a side effect of returning from the sidebar.
+function projectVisit(route: Route) {
+  const {pathname, search} = window.location;
+  const worksheet = route.name === "projectReportWorkspace" && new URLSearchParams(search).get("worksheet") === "6";
+  const resume = worksheet && history.state?.connlabRuntimeScope === storageNamespace("history")
+    ? history.state?.matrixReturn : undefined;
+  return {path: worksheet ? pathname + search : pathname, resume};
+}
+
 export default function App(): ReactElement {
   const [route, setRoute] = useState<Route>(parseCurrentRoute);
   const resumeTemperatureWorkspace = useRef<boolean | null>(route.name === "temperatureRise" ? true : null);
   const navigationGeneration = useRef(0);
   const [intakeSession, setIntakeSession] =
     useState<IntakeSessionState>(loadIntakeSession);
-  const [lastProjectRoute, setLastProjectRoute] = useState<string | null>(() => {
+  const [lastProjectRoute, setLastProjectRoute] = useState(() => {
     const initialRoute = parseRoute(window.location.pathname);
-    return isProjectWorkspaceRoute(initialRoute) ? window.location.pathname : null;
+    return isProjectWorkspaceRoute(initialRoute) ? projectVisit(initialRoute) : null;
   });
   const [intakeInteractionLockReason, setIntakeInteractionLockReason] = useState<string | null>(null);
 
@@ -262,7 +272,7 @@ export default function App(): ReactElement {
 
   useEffect(() => {
     if (isProjectWorkspaceRoute(route)) {
-      setLastProjectRoute(window.location.pathname);
+      setLastProjectRoute(projectVisit(route));
     }
   }, [route]);
 
@@ -280,7 +290,8 @@ export default function App(): ReactElement {
     }
     if (path === "/reference" && route.name === "reference") return;
     if (path === "/projects" && route.name !== "projects" && lastProjectRoute) {
-      navigate(lastProjectRoute);
+      if (route.name === "projectReportWorkspace" && new URLSearchParams(window.location.search).get("worksheet") === "6") return;
+      navigate(lastProjectRoute.path, lastProjectRoute.resume ? {matrixReturn:lastProjectRoute.resume} : {});
       return;
     }
     if (path === "/tools") {
@@ -422,7 +433,13 @@ export default function App(): ReactElement {
               const origin = window.history.state;
               if (origin?.fromMatrix === route.projectId && origin.connlabRuntimeScope === storageNamespace('history')) {
                 window.history.back();
-              } else navigate(`/projects/${encodeURIComponent(route.projectId)}`);
+              } else {
+                const resume = origin?.connlabRuntimeScope === storageNamespace('history') && origin?.matrixReturn;
+                const path = `/projects/${encodeURIComponent(route.projectId)}`;
+                if (resume?.position?.step?.projectId === route.projectId) {
+                  navigate(path + resume.search, {worksheetOrigin:resume.position});
+                } else navigate(path);
+              }
             }}
             openReport={step => navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace` +
               (step ? '?' + stepQuery(step) : ''))} />
@@ -447,7 +464,10 @@ export default function App(): ReactElement {
         <LaunchWorksheet.Provider value={step => {
           const query = stepQuery(step);
           query.set('worksheet', '6');
-          navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace?${query}`, {fromMatrix:route.projectId});
+          navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace?${query}`, {
+            fromMatrix:route.projectId,
+            matrixReturn:{search:window.location.search, position:returnPosition(route.projectId)},
+          });
         }}>
         <ProjectWorkbenchPage
           projectId={route.projectId}

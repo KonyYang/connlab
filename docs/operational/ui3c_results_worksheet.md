@@ -7,7 +7,7 @@
 - 在已确认 Matrix 中单击步骤或聚焦后按 Enter，进入 Report 的第 6 章。分组按钮切表。目标行着色，焦点落在 Result。自动选中、悬停、Space、焦点移动及返回恢复都不跳转。未保存的 Group 说明必须先保存或改回原文，保存中的请求需先结束。
 - 跳转沿用项目、已确认 Matrix、组、行 ID 和完整步骤 token（含后缀）。浏览器返回或 Back to Workbench 恢复原历史项、滚动和焦点。Matrix 版本或身份不再唯一时提示重选。旧 Step Actions、Folder Actions、LTR、Group Completed 及正常报告入口仍可用。
 - [只读工作表](../../frontend/src/features/report-workspace/ResultsWorksheet.tsx) 单独加载。两个 GET 位于 `/api/projects/{id}/report-workspace/authoring/worksheet` 和其下的 `/word?matrix_id=…`。前者复用生成第 6 章的 [report_results](../../backend/application/matrix_step_output_fields.py)，结果和判定留空。后者读取磁盘 Word 的可见文本，保留 Step 或 No. 表头。两者都不启动 Office、不创建、同步或保存报告。
-- 准备稿未正式创建时只显示计划。替换准备期间核对原正式文件。未绑定的单一可靠候选和外部修改稿明确标注预览来源。按组、含后缀的步骤、测试项目保守比对。无法唯一匹配的原稿行单独展示，不能把旧 Pass 当作已确认事实。找不到可安全解析的表时仅显示计划及核对提示。Open full report 是显式进入原有报告流程，原流程的同步和保存规则不变。
+- 准备稿未正式创建时只显示计划。替换准备期间核对原正式文件。未绑定的单一可靠候选和外部修改稿明确标注预览来源。按组、含后缀的步骤、测试项目保守比对。已删除或改名的原组可在表下单独展开。无法唯一匹配的原稿行单独展示，不能把旧 Pass 当作已确认事实。找不到可安全解析的表时仅显示计划及核对提示。从侧栏 Projects 重返工作表仍保持只读和原始步骤身份。Open full report 是显式进入原有报告流程，原流程的同步和保存规则不变。
 - 本期只读，不提供输入、自动保存、工程确认、导入改造、图片编辑或 Word 写入。性能分开记录从主动激活到目标 Result 可见、到来源检查结束。安全可编辑时间从 3C-2 开始测量。隔离验证 001 的 13 组 24 项 61 步、历史后缀和人工稿、重复或缺失行、244 步及键盘和窄屏。
 
 ## 后续阶段的约束（尚未实施）

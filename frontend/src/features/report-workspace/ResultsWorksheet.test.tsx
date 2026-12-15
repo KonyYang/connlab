@@ -67,6 +67,16 @@ it.each(['duplicate','missing suffix','different test'])('keeps %s Word rows sep
   expect(original.parentElement!.textContent).toContain('Hand edited');
 });
 
+it('shows removed or renamed Word groups separately and never applies their results', async () => {
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...word.groups[0],label:'Old group'}]});
+  render(<ResultsWorksheet {...props}/>);
+  const raw = await screen.findByText(/Original Word table · Old group/);
+  expect(raw.closest('details')!.textContent).toContain('Hand edited');
+  const table = screen.getByRole('table',{name:'Test results for B'});
+  expect(table.textContent).not.toContain('Hand edited');
+  expect(table.textContent).not.toContain('Fail');
+});
+
 it('never guesses a changed Matrix or a duplicate full identity', async () => {
   const page = render(<ResultsWorksheet {...props} target={{...step,matrix:'old'}}/>);
   await screen.findByRole('alert');

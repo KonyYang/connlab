@@ -154,3 +154,45 @@ def test_merged_cells_cannot_supply_a_false_result_and_get_does_not_change_the_s
     word = ok(lab['client'].get(WORD))
     assert word['status'] == 'unavailable' and not word['groups'] and word['notice']
     assert path.read_bytes() == before and _stored(lab).revision == 0
+
+
+def test_shortened_group_heading_must_not_reassign_results_to_previous_group(lab):
+    path, _ = official_report(lab)
+    doc = Document(BytesIO(_source('Damaged')))
+    table = doc.tables[0]
+    table.cell(1, 5).text = 'Fail'
+    table._tbl.addprevious(doc.add_paragraph('Group G2 Results')._p)
+    doc.save(path)
+    before = path.read_bytes()
+    word = ok(lab['client'].get(WORD))
+    assert word['status'] == 'unavailable' and not word['groups'] and word['notice']
+    assert path.read_bytes() == before and _stored(lab).revision == 0
+
+
+def test_modified_second_result_table_cannot_make_the_first_verdict_look_unique(lab):
+    path, _ = official_report(lab)
+    doc = Document(BytesIO(_source()))
+    second = doc.tables[1]
+    second.cell(0, 4).text = 'Results'
+    second.cell(1, 4).text = 'Damaged'
+    second.cell(1, 5).text = 'Fail'
+    boundary = next(p for p in doc.paragraphs if p.text.startswith('7.'))
+    boundary._p.addprevious(doc.add_paragraph('Group G1 Test Results')._p)
+    boundary._p.addprevious(second._tbl)
+    doc.save(path)
+    before = path.read_bytes()
+    word = ok(lab['client'].get(WORD))
+    assert word['status'] == 'unavailable' and not word['groups'] and word['notice']
+    assert path.read_bytes() == before and _stored(lab).revision == 0
+
+
+def test_unrelated_six_column_measurements_below_group_do_not_hide_results(lab):
+    path, _ = official_report(lab)
+    doc = Document(BytesIO(_source()))
+    summary = doc.add_table(rows=2, cols=6)
+    for cell, label in zip(summary.rows[0].cells, ['No.', 'Sample', 'Max', 'Min', 'Avg', 'Stdev']):
+        cell.text = label
+    doc.tables[0]._tbl.addnext(summary._tbl)
+    doc.save(path)
+    word = ok(lab['client'].get(WORD))
+    assert [(g['label'], g['rows'][0][-1]) for g in word['groups']] == [('G1', 'Pass')]

@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {ApiRequestError, type Project} from '../../api/client';
-import {getWorksheet, getWorksheetWord, type WorksheetPlan, type WorksheetWord} from '../../api/resultsWorksheet';
+import {getWorksheet, getWorksheetWord, type WorksheetPlan, type WorksheetWord, type WordGroup} from '../../api/resultsWorksheet';
 import {ActionBar, ActionButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
 import type {StepLink} from './stepLink';
@@ -140,15 +140,23 @@ function Sheet({project, target, back, openReport, retry}: Props & {retry: () =>
             })}</tbody>
           </table>
         </div>
-        {comparison.uncertain && comparison.sources.map((source,index) =>
-          <details key={group.id + index} className="c6-original"><summary>Original Word table · {source.label} · {index+1}</summary>
-            <div className="c6-scroll"><table><TableHeader headers={source.headers}/>
-              <tbody>{source.rows.map((row,j) => <tr key={j}>{row.map((value,k) => <td key={k}>{value}</td>)}</tr>)}</tbody>
-            </table></div>
-          </details>)}
+        {comparison.uncertain && <OriginalTables key={'source:' + group.id} groups={comparison.sources}/>}
+        {comparison.extra.length > 0 && <details className="c6-original c6-warning">
+          <summary>Word tables outside this Matrix · {comparison.extra.length}</summary>
+          <OriginalTables groups={comparison.extra}/>
+        </details>}
       </>}
     </div>
   </section>;
+}
+
+function OriginalTables({groups}: {groups: WordGroup[]}) {
+  return <>{groups.map((source,index) =>
+    <details key={index} className="c6-original"><summary>Original Word table · {source.label} · {index+1}</summary>
+      <div className="c6-scroll"><table><TableHeader headers={source.headers}/>
+        <tbody>{source.rows.map((row,j) => <tr key={j}>{row.map((value,k) => <td key={k}>{value}</td>)}</tr>)}</tbody>
+      </table></div>
+    </details>)}</>;
 }
 
 function TableHeader({headers}: {headers: string[]}) {
