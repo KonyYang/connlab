@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1366,7 +1366,7 @@
         "report-word-outputs",
         "report-wording-templates"
       ],
-      "integrated_head": "02d7bdd4d8751090061d7290322b9d2cd3e0ce5c",
+      "integrated_head": "1ffea79097a79fd6962caa557c042697d24f7237",
       "task": {
         "task_id": "TASK_REPORT_WORDING_20261213",
         "summary": "Report Purpose and Conclusions: single editor, reusable wording, first Word generation with current evidence, folder import and versions",
@@ -1401,7 +1401,7 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-15T02:09:26.263815Z",
+        "updated_at": "2026-12-15T02:13:00.876585Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1411,7 +1411,64 @@
           "summary": "Round only the two Purpose template transfer arrow bends, preserving tips, direction, tray and behavior",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "version": 1,
+          "validation": [
+            {
+              "summary": "57 targeted frontend tests passed across Purpose and shared icon coverage.",
+              "status": "passed",
+              "evidence": "Purpose-Delivery-21/icons-tests.log"
+            },
+            {
+              "summary": "Exact final TypeScript and Vite production build ProjectReportWorkspacePage-DRhWKGwc.js.",
+              "status": "passed",
+              "evidence": "Purpose-Delivery-21/qa-final-frontend-build.log"
+            },
+            {
+              "summary": "Three isolated Edge checks covered rounded labeled desktop icons, 771px accessible icon-only controls, and the identical incoming icon in import confirmation. No Word or library writes and unchanged Word digest.",
+              "status": "passed",
+              "evidence": "Purpose-Delivery-21/qa-final-edge.log, Purpose-Delivery-21/qa-purpose-icons-trace.json"
+            }
+          ],
+          "subject": "794a92fdafff6d8f66324146d18b9d887d791500",
+          "summary": "Round the two Purpose template transfer arrow bends with tangent radius-4.5 arcs.",
+          "schema": "connlab.sol-task-report",
+          "roles": {
+            "integrator": {
+              "summary": "Verified clean master and registered task worktree, exact subject and scope, and final validation evidence.",
+              "status": "passed"
+            },
+            "qa": {
+              "summary": "Independent production build and real browser checks passed on the isolated project.",
+              "status": "passed"
+            },
+            "planner": {
+              "summary": "Independent plan scoped the two tangent arc changes.",
+              "status": "passed"
+            },
+            "reviewer": {
+              "summary": "Independent review verified tangent geometry and exact one-file scope.",
+              "status": "passed"
+            },
+            "developer": {
+              "summary": "Two SVG path lines in the shared frontend icon component committed. Targeted tests passed.",
+              "status": "passed"
+            }
+          },
+          "scope_ok": true,
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "794a92fdafff6d8f66324146d18b9d887d791500",
+            "primary_before": "68b08373e3a38dec82359f9c3b57783e75e6b3b8",
+            "integrated_head": "1ffea79097a79fd6962caa557c042697d24f7237",
+            "recovered": false
+          },
+          "changed_paths": [
+            "frontend/src/components/common/UiIcon.tsx"
+          ],
+          "task_id": "TASK_REPORT_WORDING_20261213"
+        }
       }
     }
   }
