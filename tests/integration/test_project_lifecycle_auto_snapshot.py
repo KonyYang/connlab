@@ -1,9 +1,14 @@
 from pathlib import Path
+from unittest.mock import Mock
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from backend.api.project_registry_access_guard import _commit_project_writes
+from backend.domain.project_library import ProjectLibraryConflict
+from backend.infrastructure.project_library import portability
+from backend.infrastructure.project_library.files import LibraryFiles
 from backend.infrastructure.storage.database import init_db
 from backend.infrastructure.storage.models import (
     LtrRecordModel,
@@ -11,10 +16,13 @@ from backend.infrastructure.storage.models import (
     ProjectOfficialWorkspaceRecordModel,
 )
 from backend.infrastructure.storage.models_project_library import ProjectLibraryMemberModel
+from backend.infrastructure.storage.repositories.project_library import ProjectLibraryRepository
 from backend.shared.config import Settings
 
 
-def test_committed_project_write_refreshes_the_portable_snapshot(tmp_path):
+def test_committed_project_write_refreshes_the_portable_snapshot(tmp_path, monkeypatch):
+    inventory = Mock(wraps=portability.project_inventory)
+    monkeypatch.setattr(portability, "project_inventory", inventory)
     root = tmp_path / "library"
     project_root = root / "Projects" / "DL-2026-11-013"
     business = project_root / "DL-2026-11-013 Connector"
@@ -60,7 +68,31 @@ def test_committed_project_write_refreshes_the_portable_snapshot(tmp_path):
             with _commit_project_writes(session, {"project-1": 1}, settings):
                 session.get(ProjectModel, "project-1").product_name = "After again"
 
-            assert snapshot.read_bytes() != first
+            second = snapshot.read_bytes()
+            assert second != first
+            history = snapshot.parent / "revisions"
+            assert sorted(p.read_bytes() for p in history.glob("*.json")) == sorted([first, second])
+            # One initial inventory, one verification after copying and a final status check per write.
+            assert inventory.call_count == 2 * 3
+
+            store = ProjectLibraryRepository(session)
+            service = portability.ProjectPortability(store, LibraryFiles(settings, destination_configured=True), settings)
+            member = store.member_for_project("project-1")
+            for invalid in ("stale", None):
+                with pytest.raises(ProjectLibraryConflict, match="Refresh the preparation review"):
+                    service.prepare(member, invalid)
+
+            copy_assets = portability.PortableAssets.copy_to
+
+            def change_during_copy(assets, target):
+                copy_assets(assets, target)
+                (business / "result.txt").write_text("changed", encoding="utf-8")
+
+            monkeypatch.setattr(portability.PortableAssets, "copy_to", change_during_copy)
+            with pytest.raises(ProjectLibraryConflict, match="changed while preparing"):
+                service.prepare_latest(member)
+            assert snapshot.read_bytes() == second
+            assert sorted(p.read_bytes() for p in history.glob("*.json")) == sorted([first, second])
     finally:
         engine.dispose()
 

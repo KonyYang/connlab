@@ -44,10 +44,19 @@ _INDETERMINATE = re.compile(
     r'\b(?:pending|on[ -]?going|in progress|incomplete|not (?:yet )?(?:completed?|tested|started|determined)|'
     r'n[./ ]?a|not applicable)\b|待核对|未测|待复核|不适用|条件未满足|条件不满足|未按要求|未覆盖全部')
 _NOT_OBSERVED = re.compile(
-    r'\b(?:no observations?|not (?:yet )?(?:checked|inspected|examined)|no tests? (?:was |were )?(?:performed|conducted)|'
-    r'no inspection (?:was )?(?:performed|conducted))\b'
-    r'|(?:未|没有)(?:进行|开展|实施|做|完成)?(?:检查|检验|观察|测试|试验)'
+    r'\b(?:no observations?|not (?:yet )?(?:checked|inspected|examined|executed|carried out|run)|'
+    r'(?:tests?|testing|inspection) (?:was )?not (?:yet )?done|did not (?:perform|conduct|execute) (?:the )?test|'
+    r'no (?:tests?|inspection) (?:was |were )?(?:performed|conducted|executed|carried out|run))\b'
+    r'|^未执行[。.!]?$'
+    r'|(?:未|没有)(?:进行|开展|实施|执行|做|完成)?\s*(?:本项|该项)?(?:检查|检验|观察|测试|试验)'
+    r'|(?:试验|测试|检查|检验)\s*(?:尚未|未|没有)(?:执行|开展|进行|实施)'
     r'|(?:无|没有|缺少)(?:测试|试验|观察|检验)?(?:数据|结果)')
+# A leading verdict may have a note. Avoid matching quoted/historical verdicts
+# within prose, "Pass criteria", or "Pass/fail" as the current decision.
+_CURRENT_VERDICT = re.compile(
+    r'^(?:(?:decision|verdict|result|判定|结论|结果)\s*:\s*)?'
+    r'(?:pass(?:ed)?|fail(?:ed)?|合格|不合格|通过|未通过|不通过)'
+    r'(?=\s*(?:$|[,;.:!。、(–—]|\n|-\s))')
 _VERDICT_ONLY = re.compile(r'pass(?:ed)?|fail(?:ed)?|ok|n\.?g|通过|合格|不合格|未通过|无|none|null|[-._\s/]+')
 _VISUAL_DEFECT_ZH = r'(?:损伤|损坏|破损|裂纹|异常|缺陷|变形|裂痕|开裂|断裂)'
 _PASS_CONFLICT = re.compile(
@@ -178,7 +187,7 @@ def ordinary_qualitative(step):
     return bool(intent and intent.criterion)
 
 
-_PLAN_ONLY = re.compile(r'\b(?:must|shall|should)\b|不得|禁止|严禁|不应')
+_PLAN_ONLY = re.compile(r'^not be (?:engaged?|mated?)\b|\b(?:must|shall|should)\b|不得|禁止|严禁|不应')
 _INCOMPLETE_TEST = re.compile(
     r'\b(?:not all|only (?:some|part|a subset)|partial(?:ly)? (?:tests?|coverage|samples?)|no test data|'
     r'not (?:applied|held|maintained|met|reached|achieved)|(?:load|force|duration|time) exceeded|'
@@ -209,9 +218,13 @@ def _engagement_matches(text, kind, outcome, condition):
 _ENGAGEMENT_NOTE = re.compile(
     r'engag|\b(?:mis[- ]?)?mat(?:ed?|ing)\b|\b(?:insert(?:ion|ed)?|reverse|wrong (?:way|orientation|direction))\b'
     r'|插合|接合|配合|误插|编码|插入|反插|反向|错插')
+# Require a sample unit or testing cue. Dates and unrelated references such
+# as "Figure 6/7" do not describe coverage.
+_SAMPLE_UNIT = r'(?:(?:samples?|specimens?|pcs?|pieces?|units?)(?![a-z])|件|个|样品|样本)'
+_COUNT = rf'(\d{{1,6}})\s*(?:{_SAMPLE_UNIT}\s*)?(?:/|(?:out )?of)\s*(\d{{1,6}})(?![\d/])'
 _SAMPLE_COUNT = re.compile(
-    r'(?<![\d/])(\d{1,6})\s*(?:/|of)\s*(\d{1,6})\s*(?:samples?|specimens?|件|个|样品)'
-    r'|(?:完成|测试|实测|tested)\s*(\d{1,6})\s*/\s*(\d{1,6})(?![\d/])')
+    rf'(?<![\d/]){_COUNT}\s*(?:{_SAMPLE_UNIT}|(?:tested|inspected)\b)'
+    rf'|(?:完成|测试|实测|已测|检验|tested|inspected)\s*{_COUNT}')
 
 
 def _partial_count(value):
@@ -233,7 +246,7 @@ def _check_comment(kind, outcome, comment, condition):
 
 
 def _check_engagement(kind, outcome, observation, result, condition):
-    if _PLAN_ONLY.search(observation):
+    if _PLAN_ONLY.search(_phrase(observation)):
         raise ValueError('Describe the actual observation. A test instruction alone cannot confirm a result.')
     for text in (observation, result):
         if not _engagement_matches(text, kind, outcome, condition):
@@ -267,8 +280,8 @@ def validate_observation(request, requirement, *, condition=''):
             or _VERDICT_ONLY.fullmatch(observation.strip('[]() .!。:;')) or _INDETERMINATE.fullmatch(observation)):
         raise ValueError('Describe the actual observation or reason for this decision.')
     if outcome in {'not_applicable', 'pending'}:
-        if any(re.fullmatch(r'pass(?:ed)?|fail(?:ed)?|合格|不合格|通过|未通过', _phrase(text))
-               for text in (result, comment)):
+        if any(_CURRENT_VERDICT.match(normalize('NFKC', request[key] or '').casefold().strip().lstrip(' .。;!'))
+               for key in ('result', 'comment')):
             raise ValueError('Review the report verdict before confirming Pending or N/A.')
         return
     if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', value)) for value in (observation, result, comment)):

@@ -24,6 +24,8 @@ Workbench 直达和完整 Report 的 [第 6 章](../../frontend/src/features/rep
 
 Matrix 预览、换版比较和工作表按[同一判据](../../backend/domain/results_worksheet.py)核查原始项目与当前步骤的有效要求。001 Aa2 检查不同编码能否接合，Aa3 检查同编码错误方向能否接合。80 N 上限和保持 6 秒保留在 Condition。确认区显示原条件，工程师应核实试验条件和样品范围。未按条件完成或覆盖不全时选 Pending 并说明原因。
 
+- 001 的禁止性要求 Not be engaged… 可沿用为适用的报告措辞。Actual observation 必须记录实际能否插合。外观检查中，No damage 可同时作为要求、结果和观察，不能仅凭文字相同就拒绝。
+- 显式未执行或覆盖不全（如 6/7 pcs tested）保留草稿，不能签认 Pass 或 Fail。Pending 显示 Pending review，N/A 显示 Not applicable。两者均不能同时在 Result 或 Comment 开头写当次 Pass、Fail 加备注。引用历史判定应注明来源。自由文字检查不能证明实际覆盖率。后续可按同版 Matrix 步骤样品分配与可追溯的已测样品核对，不能把组完成或组合数量当成逐步实测。
 - 观察和 Result 可分别填写。可选用对应的接合或未接合措辞，按实际情况明确选择 Fail 或 Pass。018、021 发行稿仅作措辞参考。仅写 No damage、错用另一检查的措辞、肯定和否定冲突、单独抄录力值均不足以确认。未识别的自由文字保留草稿，核对后再签认。旧判定重读时按现行规则检查，无法继续采用时只保留草稿和历史记录。
 - 031 人工稿还要求 1500 VDC 下无击穿或闪络，需核对全部判据。001 Ab4 的插入力和拔出力必须分别核对限值。定量、附加专业判据、方法或条件存在疑义时保留原文，不能套用普通定性确认。回归见[步骤预览](../../tests/integration/test_matrix_step_output_api.py)和[确认接口](../../tests/integration/test_worksheet_drafts.py)。
 
@@ -41,7 +43,7 @@ Matrix 预览、换版比较和工作表按[同一判据](../../backend/domain/r
 
 - [接口](../../backend/api/routes_worksheet_drafts.py) 沿用工作表前缀。GET /drafts?matrix_id=… 与 Word 核对并行。POST /drafts 只存文字、观察及比较基线，不解析 Word。POST /confirm 复用同一计划、保护和原稿读取服务，额外检查定性判据。两个入口共用[同一提交队列](../../frontend/src/features/report-workspace/worksheetEdits.ts)。
 - [行版本](../../backend/infrastructure/storage/repositories/results_worksheet.py) 在 SQLite 的 results_worksheet_revisions 表中追加。项目、Matrix、组、行、完整 token 和版本共同标识一条记录。项目内请求 UUID 和内容摘要用于重试。只读取当前版本，历史版本留存。初始化时增表，旧项目无草稿即为空。项目库快照包含版本历史，旧快照按空表兼容。无独立逐步执行记录，不新造测量来源。
-- 项目写锁忙（409 project_registry_busy）时允许原请求重试。若回执丢失，放弃输入后也要重读项目，不能沿用旧判定。已加入项目库且有工作目录时，沿用现有便携快照保护，资料量大时可能延长持锁和保存时间。
+- 项目写锁忙（409 project_registry_busy）时允许原请求重试。若回执丢失，放弃输入后也要重读项目，不能沿用旧判定。已加入项目库且有工作目录时，沿用现有便携快照保护，资料量大时可能延长持锁和保存时间。自动刷新在锁内复用首次采集，保留复制后复核、每次变更的归档和发布后回读。手工准备快照仍核对预览指纹。性能复验应在已入库隔离副本连续写十行，分别记录输入、请求和归档数、排队、末行至全部落盘、返回与重开恢复。
 - 版本冲突（409）不自动改写。并发编辑时比较本地和最新稿，明确采用最新稿或另存本地为新版本。Matrix 换版后保留旧数据，回 Workbench 重选。页签会话缓存只保护未完成提交，不当作服务端已保存版本，不自动重放确认。关闭窗口前需确认保存成功。
 - 验收分别记录目标 Result 可见、原稿和版本核对后可编辑、输入、草稿提交、切组及跨会话恢复。使用 001 无 Word、002 后缀和人工稿、重复行、244 步、双窗口、延迟或丢失响应和换版。核对第 4、5 章交叉编辑、连续键盘输入、720 像素窄屏、1366×768、1920×1080 和 125% 下完整测试名称、原文件及报告修订。
 

@@ -367,3 +367,58 @@ def test_applied_load_in_a_visual_step_requires_a_consistent_comment(lab):
     assert client.post(CONFIRM, json=confirm(comment='Pass, 100 N, 2 seconds')).status_code == 422
     assert row['condition'] == condition
     assert ok(client.post(CONFIRM, json=confirm(comment='Pass, 80N for 6s')))['decision']['outcome'] == 'pass'
+
+
+# Exercise the HTTP schema, service and recovery projection together. A newer
+# validator may hide an old signature, never overwrite its source revision.
+@pytest.mark.parametrize('criterion,change', [
+    (CODES, dict(comment='6/7 pcs tested')),
+    (CODES, dict(comment='Only 6 of 7 pcs tested')),
+    (CODES, dict(comment='未执行测试')),
+    (CODES, dict(comment='未执行试验')),
+    (CODES, dict(observation=CODES)),
+    (REVERSE, dict(observation=REVERSE)),
+    (CODES, dict(outcome='pending', comment='Pass, 80N for 6s')),
+    (CODES, dict(outcome='pending', comment='Pass, 7/7 samples')),
+    (REVERSE, dict(outcome='not_applicable', comment='Fail, reverse insertion possible')),
+])
+def test_current_and_legacy_signatures_require_observed_facts_and_consistent_verdicts(lab, criterion, change):
+    from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
+
+    client = lab['client']
+    title = 'Mis-mating' if criterion == REVERSE else 'Polarisation and coding'
+    inspection(lab, title, criterion, '80N max, Keep 6 second')
+    request = confirm(result=REVERSE if criterion == REVERSE else 'No engagement with different codes',
+                      observation='同编码反向无法插合' if criterion == REVERSE else '不同编码无法插合')
+    if 'outcome' in change:
+        request.update(observation='Awaiting a retest' if change['outcome'] == 'pending' else 'Outside customer scope')
+    request.update(change)
+    response = client.post(CONFIRM, json=request)
+    rows = ok(client.get(RECOVER))['rows']
+    assert (response.status_code, [r['decision']['outcome'] for r in rows]) == (422, [])
+    draft = {k: v for k, v in request.items() if k not in ('confirmed_by', 'outcome')}
+    unsig = ok(client.post(DRAFTS, json=draft))
+    assert unsig['decision'] is None
+    previous = dict(unsig, decision=dict(confirmed_by='Prior', confirmed_at='2026-12-15', outcome=request['outcome']))
+    with lab['factory']() as session:
+        session.query(ResultsWorksheetRevisionModel).one().payload_json = json.dumps(previous)
+        session.commit()
+    assert ok(client.get(RECOVER))['rows'] == [unsig]
+    assert ok(client.post(DRAFTS, json=draft)) == unsig
+    with lab['factory']() as session:
+        assert json.loads(session.query(ResultsWorksheetRevisionModel).one().payload_json) == previous
+
+
+def test_factual_observations_allow_approved_report_phrasing_and_complete_coverage(lab):
+    client = lab['client']
+    inspection(lab, 'Mis-mating', REVERSE)
+    row = ok(client.post(CONFIRM, json=confirm(result=REVERSE, observation='No reverse engagement.',
+                                               comment='Pass, 7/7 pcs tested')))
+    assert row['decision']['outcome'] == 'pass'
+    assert ok(client.get(RECOVER))['rows'] == [row]
+    for version, outcome, note in [(1, 'pending', 'Previous report: Pass, retest requested'),
+                                   (2, 'not_applicable', 'Reference only: Fail in the earlier qualification')]:
+        row = ok(client.post(CONFIRM, json=confirm(version, result='', observation='Scope under review',
+                                                   outcome=outcome, comment=note)))
+        assert row['decision']['outcome'] == outcome
+        assert ok(client.get(RECOVER))['rows'] == [row]
