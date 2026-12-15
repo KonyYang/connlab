@@ -100,13 +100,22 @@ describe("Matrix confirmation draft recovery", () => {
     expect(apiMocks.confirmMatrixEditorSession.mock.lastCall?.[1].expected_editor_draft_id).toBe("editor-draft-1");
   });
 
-  it("stops if inputs change during recovery and disables repeated confirmation", async () => {
+  it("locks inputs through session lookup, draft recovery and the single retry", async () => {
+    const lookup = createDeferred<ReturnType<typeof buildSessionSeed>>();
+    const retry = createDeferred<{ publish_status: string; message: string }>();
     apiMocks.confirmMatrixEditorSession.mockRejectedValueOnce(missingDraftError());
     const onBack = await openChangedMatrix();
+    apiMocks.fetchMatrixEditorSession.mockReturnValueOnce(lookup.promise);
+    apiMocks.confirmMatrixEditorSession.mockReturnValueOnce(retry.promise);
     const recoverySave = createDeferred<Awaited<ReturnType<typeof apiMocks.saveMatrixEditorSessionDraft>>>();
     apiMocks.saveMatrixEditorSessionDraft.mockReturnValueOnce(recoverySave.promise);
     fireEvent.click(screen.getByRole("button", { name: "Confirm Matrix" }));
+    await waitFor(() => expect(apiMocks.fetchMatrixEditorSession).toHaveBeenCalledTimes(2));
+    const input = screen.getByLabelText("Row 1 requirement") as HTMLTextAreaElement;
+    expect(input.disabled).toBe(true);
+    lookup.resolve(buildSessionSeed());
     await waitFor(() => expect(apiMocks.saveMatrixEditorSessionDraft).toHaveBeenCalledTimes(2));
+    expect(input.disabled).toBe(true);
     const busyButton = screen.getByRole("button", { name: "Confirming..." }) as HTMLButtonElement;
     expect(busyButton.disabled).toBe(true);
     fireEvent.click(busyButton);
@@ -114,10 +123,16 @@ describe("Matrix confirmation draft recovery", () => {
     recoverySave.resolve({ editor_draft_id: "recovered-draft", saved_payload_signature: "recovered-signature",
       active_confirmed_matrix_id: "confirmed-1", active_confirmed_revision: 3,
       draft_status: "current", draft_updated_at: "2026-10-02T01:01:00Z" });
-    await screen.findByText(/Matrix edits changed while saving/);
-    expect(apiMocks.confirmMatrixEditorSession).toHaveBeenCalledTimes(1);
-    expect((screen.getByLabelText("Row 1 requirement") as HTMLTextAreaElement).value).toBe("New requirement");
+    await waitFor(() => expect(apiMocks.confirmMatrixEditorSession).toHaveBeenCalledTimes(2));
+    expect(input.disabled).toBe(true);
+    expect(input.value).toBe("No detrimental condition");
+    expect(apiMocks.confirmMatrixEditorSession.mock.lastCall?.[1].rows[0].requirement).toBe(input.value);
+    fireEvent.click(busyButton);
     expect(onBack).not.toHaveBeenCalled();
+    retry.resolve({ publish_status: "published", message: "Confirmed" });
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+    expect(apiMocks.confirmMatrixEditorSession).toHaveBeenCalledTimes(2);
+    expect(apiMocks.saveMatrixEditorSessionDraft).toHaveBeenCalledTimes(2);
   });
 
   it("does not save or retry confirmation when the session check is unavailable", async () => {

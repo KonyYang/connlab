@@ -139,6 +139,54 @@ describe("useMatrixDraftPersistence", () => {
     expect(view.result.current.saveState).toBe("saved");
   });
 
+  it("queues only the latest project draft while the previous write is still in flight", async () => {
+    const view = renderPersistence({ payload: basePayload, signature: "base" });
+    act(() => view.result.current.hydrateSession({ baselineSignature: "base", hasEditorDraft: false, seed }));
+    let finish!: (response: typeof savedResponse) => void;
+    apiMocks.save.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const edit = (days: string) => view.rerender({
+      payload: { ...basePayload, post_test_buffer_days: days }, signature: days,
+    });
+    edit("1");
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    edit("2");
+    await act(() => vi.advanceTimersByTimeAsync(1200));
+    edit("3");
+    await act(() => vi.advanceTimersByTimeAsync(1200));
+    expect(apiMocks.save).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ ...savedResponse, saved_payload_signature: "previous" }));
+    expect(view.result.current.hasCurrentSavedDraft).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(apiMocks.save).toHaveBeenCalledTimes(2);
+    expect(apiMocks.save.mock.lastCall?.[1].post_test_buffer_days).toBe("3");
+    expect(view.result.current.buildConfirmRequest("engineer")).toMatchObject({
+      expected_saved_payload_signature: "saved-2", post_test_buffer_days: "3",
+    });
+    expect(view.result.current.hasCurrentSavedDraft).toBe(true);
+  });
+
+  it.each(["base", "new"])("saves %s after an older write fails without reporting its error on the newer edit", async signature => {
+    const view = renderPersistence({ payload: basePayload, signature: "base" });
+    act(() => view.result.current.hydrateSession({
+      baselineSignature: "base", hasEditorDraft: true,
+      seed: { ...seed, editor_draft_id: "draft-1", saved_payload_signature: "original" },
+    }));
+    let reject!: (error: Error) => void;
+    apiMocks.save.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    view.rerender({ payload: { ...basePayload, post_test_buffer_days: "1" }, signature: "earlier" });
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    const payload = signature === "base" ? basePayload : { ...basePayload, post_test_buffer_days: "2" };
+    view.rerender({ payload, signature });
+    await act(async () => reject(new Error("Old request interrupted")));
+    expect(view.result.current.hasCurrentSavedDraft).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(apiMocks.save).toHaveBeenCalledTimes(2);
+    expect(apiMocks.save.mock.lastCall?.[1].post_test_buffer_days).toBe(payload.post_test_buffer_days ?? null);
+    expect(view.result.current.hasCurrentSavedDraft).toBe(true);
+    expect(view.result.current.savedPayloadSignature).toBe("saved-2");
+    expect(view.onError).not.toHaveBeenCalled();
+  });
+
   it("autosaves an imported draft before the first confirmation", async () => {
     const view = renderPersistence({ payload: basePayload, signature: "base" });
     act(() => view.result.current.hydrateSession({ baselineSignature: "base", hasEditorDraft: true,

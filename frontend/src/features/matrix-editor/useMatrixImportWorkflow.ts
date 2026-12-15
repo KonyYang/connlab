@@ -294,13 +294,14 @@ export function useMatrixImportWorkflow({
       setSourceCandidates([]);
       setSourceCandidateTitle("Project source files");
       setSourceCandidateError(null);
-      setSourceCandidateLoading(true);
     }
-    const choice = await chooseMatrixImportSource();
+    setSourceCandidateLoading(true);
+    const choice = await chooseMatrixImportSource().finally(() => {
+      if (requestId === sourcePickerRequestRef.current) setSourceCandidateLoading(false);
+    });
     if (requestId !== sourcePickerRequestRef.current) {
       return;
     }
-    setSourceCandidateLoading(false);
     if (choice.kind === "browser") {
       if (!Array.isArray(choice.candidates)) {
         closeSourcePicker();
@@ -605,6 +606,8 @@ export function useMatrixImportWorkflow({
 
   return {
     actionBusy,
+    inProgress: sourceCandidateLoading || Boolean(sourcePicker) || openingPreview || actionBusy ||
+      dialogOpen || standardVersionChoice.isOpen || standardVersionChoice.busy,
     chooseSource,
     commitMessage,
     commitWarning,

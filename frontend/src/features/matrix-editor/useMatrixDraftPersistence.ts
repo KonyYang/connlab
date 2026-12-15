@@ -19,6 +19,7 @@ export type MatrixDraftSaveState = "idle" | "dirty" | "saving" | "saved" | "erro
 type MatrixDraftPersistenceOptions = {
   saveDraft?: typeof saveMatrixEditorSessionDraft;
   standalone?: boolean;
+  confirming?: boolean;
   currentPayload: ProjectMatrixDraftSaveRequest;
   currentSignature: string;
   draftLoading: boolean;
@@ -37,6 +38,7 @@ type HydrateSessionOptions = {
   seed: MatrixEditorSessionSeed;
 };
 
+const UNVERIFIED_DRAFT = Symbol("Unverified draft after an interrupted write");
 const AUTOSAVE_DELAY_MS = 800;
 const AUTOSAVE_CANCEL_WAIT_TIMEOUT_MS = 1500;
 
@@ -110,6 +112,7 @@ export function buildSessionDraftSaveRequest(
 export function useMatrixDraftPersistence({
   saveDraft = saveMatrixEditorSessionDraft,
   standalone = false,
+  confirming = false,
   currentPayload,
   currentSignature,
   draftLoading,
@@ -122,7 +125,8 @@ export function useMatrixDraftPersistence({
   sourcePreview,
 }: MatrixDraftPersistenceOptions) {
   const [saveState, setSaveState] = useState<MatrixDraftSaveState>("idle");
-  const [baselineSignature, setBaselineSignature] = useState<string | null>(null);
+  const [savingSignature, setSavingSignature] = useState<string | null>(null);
+  const [baselineSignature, setBaselineSignature] = useState<string | null | typeof UNVERIFIED_DRAFT>(null);
   const [activeConfirmedMatrixId, setActiveConfirmedMatrixId] = useState<string | null>(null);
   const [activeConfirmedRevision, setActiveConfirmedRevision] = useState<number | null>(null);
   const [sourceImportId, setSourceImportId] = useState<string | null>(null);
@@ -153,6 +157,9 @@ export function useMatrixDraftPersistence({
   onBackRef.current = onBackToWorkbench;
   onErrorRef.current = onError;
 
+  // A cancelled HTTP write can still reach the server. Queue newer edits behind a
+  // project save and re-evaluate them against its returned baseline, even on undo.
+  const waitingForEarlierSave = savingSignature !== null && savingSignature !== currentSignature;
   const hasUnsavedChanges =
     baselineSignature !== null && currentSignature !== baselineSignature;
   const hasCurrentSavedDraft =
@@ -193,6 +200,9 @@ export function useMatrixDraftPersistence({
       autosaveTimeoutRef.current = null;
     }
     if (
+      confirming ||
+      waitingForEarlierSave ||
+      (!standalone && autosaveInFlightRef.current !== null) ||
       !hasUnsavedChanges ||
       (!standalone && !projectId.trim()) ||
       (!standalone && !activeConfirmedMatrixId && (!sourceImportId || !sourceSnapshotId) && !hasManualMatrixContent) ||
@@ -223,6 +233,7 @@ export function useMatrixDraftPersistence({
         return;
       }
       setSaveState("saving");
+      if (!standalone) setSavingSignature(signatureToSave);
       autosaveAbortControllerRef.current?.abort();
       const autosaveAbortController = new AbortController();
       autosaveAbortControllerRef.current = autosaveAbortController;
@@ -246,14 +257,23 @@ export function useMatrixDraftPersistence({
             autosaveGenerationRef.current === generation &&
             !cancellingRef.current
           ) {
-            setSaveState("error");
-            onErrorRef.current(parseRequestError(error, "Autosave failed."));
+            if (!standalone && signatureToSave !== currentSignatureRef.current) {
+              // The interrupted request may have committed. Even an undo to the old
+              // baseline must get fresh tokens before the newer plan can be confirmed.
+              setSavedLocalSignature(null);
+              setBaselineSignature(UNVERIFIED_DRAFT);
+              setSaveState("dirty");
+            } else {
+              setSaveState("error");
+              onErrorRef.current(parseRequestError(error, "Autosave failed."));
+            }
           }
           return null;
         })
         .finally(() => {
           if (autosaveInFlightRef.current === saveRequest) {
             autosaveInFlightRef.current = null;
+            if (!standalone) setSavingSignature(null);
           }
           if (autosaveAbortControllerRef.current === autosaveAbortController) {
             autosaveAbortControllerRef.current = null;
@@ -274,6 +294,8 @@ export function useMatrixDraftPersistence({
     activeConfirmedMatrixId,
     activeConfirmedRevision,
     currentSignature,
+    confirming,
+    waitingForEarlierSave,
     draftLoading,
     hasUnsavedChanges,
     hasManualMatrixContent,
@@ -295,6 +317,7 @@ export function useMatrixDraftPersistence({
     autosaveAbortControllerRef.current?.abort();
     autosaveAbortControllerRef.current = null;
     autosaveInFlightRef.current = null;
+    setSavingSignature(null);
     latestAutosaveResultRef.current = null;
   };
 
