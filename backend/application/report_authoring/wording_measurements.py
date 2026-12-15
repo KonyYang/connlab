@@ -7,14 +7,14 @@ from backend.domain.temperature_data import round_current
 from backend.domain.temperature_rise import Measurement, stable_stage_endpoints
 from .results import decimal
 from .conclusion_draft import _outcome, step_locations
-from .wording_evidence import TEMPERATURE_RISE
+from .thermal_conditions import TEMPERATURE_RISE, rating_for, received_treatment, thermal_rows
 
 
 def _key(row):
     return row['group_id'], row['row_id'], row['step_token']
 
 
-def _selected(state, context, rows, result_id=None):
+def _selected(state, context, rows, targets, result_id=None):
     temperatures = {r['result_id']: r for r in state.results if r['kind'] in {'temperature', 'linked_temperature'}}
     selected = [(row, temperatures[key]) for row in rows for key in row.get('applied_result_ids', ())
                 if key in temperatures and (not result_id or key == result_id)]
@@ -25,7 +25,6 @@ def _selected(state, context, rows, result_id=None):
     row, result = selected[0]
     if result['kind'] == 'linked_temperature':
         raise ValueError('The linked temperature region has no verified sample and source-row mapping. Review it in Word.')
-    targets = [r for r in rows if TEMPERATURE_RISE.search(r.get('test_item', ''))]
     if (row not in targets or (not result_id and len(targets) != 1)
             or not context.get('matrix_id') or result.get('matrix_id') != context['matrix_id']
             or _key(result['target']) != _key(row)
@@ -35,7 +34,7 @@ def _selected(state, context, rows, result_id=None):
             or result.get('outcome') == 'not_applicable' or row.get('word_differences')
             or result['data'].get('missing') or result['data'].get('selection_confirmed') is False):
         raise ValueError('Review the selected temperature result against the current Matrix, samples and Word.')
-    return result
+    return row, result
 
 
 def _samples(data):
@@ -92,10 +91,12 @@ def _matches(expected, actual):
         isclose(float(a), float(decimal(b)), rel_tol=1e-12, abs_tol=1e-10) for a, b in zip(expected, actual))
 
 
-def _peak(data):
+def _peak(data, rating=None, *, claimed_pass=False):
     if data['quantity'] != 'measured_temperature_rise' or data['unit'] != '°C':
         raise ValueError('Confirm measured temperature rise in °C before using a temperature conclusion.')
     count = _samples(data)
+    if rating and len(data['sample_ids']) != rating.samples:
+        raise ValueError('Verify the number of measured samples against the Current Rating Matrix step.')
     candidates = []
     for point, stage, ambient, channels in _stages(data):
         # Use decimal source readings for display. Compare to the stored analysis
@@ -106,14 +107,30 @@ def _peak(data):
         if (point['current'] != stage.current or not _matches(rises, point['rises'])
                 or not _matches(maxima, point['sample_maxima']) or not _matches([peak], [point['maximum']])):
             raise ValueError(f'The temperature result differs from source row {stage.source_row}. Recheck the record.')
-        candidates.append((peak, stage.current, ambient, stage.source_row))
+        if not rating or decimal(stage.current) == rating.current:
+            candidates.append((peak, stage.current, ambient, stage.source_row))
+    if rating and len(candidates) != 1:
+        raise ValueError(f'Confirm a single measured stable row at the Matrix current of {rating.current} A.')
     largest = max(item[0] for item in candidates)
     peaks = [item for item in candidates if item[0] == largest]
     if len({(item[1], item[2]) for item in peaks}) > 1:
         raise ValueError('Equal maximum rises have different currents or ambient temperatures. Report them separately.')
     rise, current, ambient, row = peaks[0]
+    if rating and claimed_pass and (rise > rating.limit or (rise == rating.limit and not rating.inclusive)):
+        raise ValueError('Check the measured rise against the Matrix temperature limit at the specified current.')
     decimals = data['selection'].get('current_decimals', 0)
     return {'max_rise': f'{rise:f} °C', 'current': f'{current:.{decimals}f} A', 'ambient': f'{ambient:f} °C'}, row
+
+
+def rating_conflict(data, rating):
+    """A manually worded Pass must also agree with the measured point at the specified current."""
+    try:
+        _peak(data, rating, claimed_pass=True)
+    except ValueError as exc:
+        return str(exc)
+    except (KeyError, IndexError, TypeError, AttributeError, DecimalException, OverflowError):
+        return 'Check the source rows and sample mapping for the measured current.'
+    return ''
 
 
 def _earlier_step(steps, target, performed):
@@ -154,8 +171,9 @@ def _conditions(state, context, result, row, values):
         if not limit or decimal(limit[1]) <= 0:
             raise ValueError('Verify a strict airflow limit in m/s. Do not substitute a measured value or inclusive limit.')
         values['airflow_limit'] = limit[1] + ' m/s'
+    received = received_treatment(state, record, result)
     if treatment := record.get('preconditioning', '').strip():
-        if not _earlier_step(context['steps'], result['target'], treatment):
+        if not received and not _earlier_step(context['steps'], result['target'], treatment):
             raise ValueError('Match the confirmed preconditioning to an earlier Matrix step in this group.')
         values['preconditioning'] = treatment
     if comparison := record.get('rise_relation', '').strip():
@@ -164,20 +182,20 @@ def _conditions(state, context, result, row, values):
         values.update(rise_relation=comparison, max_rise=comparison + values['max_rise'])
 
 
-def measurement_facts(state, context, rows, *, details=None):
+def measurement_facts(state, context, rows, *, details=None, rules=None):
     """Return measured variables and review reasons, never a conformity decision."""
     try:
         selection = details if details and details.get('kind') == 'measurement' else {}
-        result = _selected(state, context, rows, selection.get('result_id'))
-        if result is None:
+        targets = thermal_rows(rows, rules)
+        selected = _selected(state, context, rows, targets, selection.get('result_id'))
+        if selected is None:
             return {}, []
-        values, row = _peak(result['data'])
-        if any(selection.get(k) for k in ('airflow_limit', 'preconditioning', 'rise_relation')):
+        chosen, result = selected
+        values, row = _peak(result['data'], rating_for(chosen, rules), claimed_pass=result.get('outcome') == 'pass')
+        if any(selection.get(k) for k in ('airflow_limit', 'preconditioning', 'preconditioning_origin', 'rise_relation')):
             context = dict(context, wording_conditions={result['result_id']: selection})
         _conditions(state, context, result, row, values)
-        targets = [r for r in rows if TEMPERATURE_RISE.search(r.get('test_item', ''))]
         if selection and (len(targets) > 1 or len(targets[0]['applied_result_ids']) > 1):
-            chosen = next(r for r in targets if result['result_id'] in r['applied_result_ids'])
             location = step_locations({chosen['group_label']: [chosen['step_token']]})
             if len(chosen['applied_result_ids']) > 1:
                 location += ' · samples ' + ', '.join(result['data']['sample_ids'])
@@ -215,10 +233,10 @@ def _check_treatment(text, treatment):
         raise ValueError('Check the confirmed preconditioning in the temperature sentence.')
 
 
-def check_measured_sentence(text, state, context, rows, details, *, product=''):
+def check_measured_sentence(text, state, context, rows, details, *, product='', rules=None):
     """Match observations again on review, including a manually changed short form."""
     extra = details.get('kind') == 'measurement'
-    targets = [r for r in rows if TEMPERATURE_RISE.search(r.get('test_item', ''))]
+    targets = thermal_rows(rows, rules)
     if product:
         # A rating in the current product name (e.g. PWR 200A) is not
         # an additional measured current. Do not remove arbitrary numbers.
@@ -235,7 +253,7 @@ def check_measured_sentence(text, state, context, rows, details, *, product=''):
     if product and (subject := _SUBJECT.search(text)):
         if not re.fullmatch(r'(?:product(?: connectors?)?|(?:tested |test )?samples|connectors?)', subject[1], re.I):
             raise ValueError('Check the product in the temperature conclusion against Basic Information.')
-    values, issues = measurement_facts(state, context, rows, details=details)
+    values, issues = measurement_facts(state, context, rows, details=details, rules=rules)
     if not values or issues:
         raise ValueError(' '.join(issues) or 'Verify the selected temperature result.')
     location = values.get('confirmed_scope')

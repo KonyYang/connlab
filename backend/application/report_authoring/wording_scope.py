@@ -2,7 +2,8 @@
 from datetime import date
 import re
 
-from .wording_evidence import TEMPERATURE_RISE, matrix_rules, mismatch
+from .wording_evidence import matrix_rules, mismatch
+from .thermal_conditions import TEMPERATURE_RISE, thermal_rows, received_treatment
 from .conclusion_draft import _outcome, check_cited_outcomes, conclusion_draft, step_locations
 from .delivery_scope import step_key, STEP_KEYS
 from .wording import POSITIVE_CLAIM, choose, purpose_facts
@@ -118,14 +119,19 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
         raise ValueError(f"Do not assert a pass for unresolved measurements. Check "
                          f"{pending['group_label']} / {pending['step_token']} in Section 6.")
     from .wording_measurements import check_measured_sentence
-    return check_measured_sentence(text, state, context, rows, details, product=product)
+    return check_measured_sentence(text, state, context, rows, details, product=product, rules=rules)
 
 
 def evidence_details(service, state, rows, details):
     """A supplement points to a specific current project record and adopted measurement."""
     if not details:
         return {}
-    details = {key: value.strip() for key, value in details.items() if value and value.strip()}
+    details = {key: value.strip() if isinstance(value, str) else value for key, value in details.items()
+               if value and (not isinstance(value, str) or value.strip())}
+    if ((details.get('preconditioning_origin') and details.get('kind') != 'measurement')
+            or (not details.get('preconditioning_origin') and
+                (details.get('received_samples_confirmed') or details.get('sample_ids')))):
+        raise ValueError('Use the received sample confirmation only with a preconditioned incoming batch.')
     if details.get('kind') == 'interim':
         if set(details) - {'kind','cutoff_date'}:
             raise ValueError('Only the cut-off date applies to an Interim summary.')
@@ -138,10 +144,11 @@ def evidence_details(service, state, rows, details):
         raise ValueError('Choose the evidence type.')
     if details['kind'] == 'measurement':
         result_id = details.get('result_id')
-        if (not any(r['result_id'] == result_id and r.get('kind') == 'temperature' for r in state.results)
+        result = next((r for r in state.results if r['result_id'] == result_id and r.get('kind') == 'temperature'), None)
+        if (not result
                 or sum(result_id in r.get('applied_result_ids', []) for r in rows) != 1):
             raise ValueError('Select a single applied temperature result in this scope.')
-        if not any(details.get(k) for k in ('airflow_limit', 'preconditioning', 'rise_relation')):
+        if not any(details.get(k) for k in ('airflow_limit', 'preconditioning', 'preconditioning_origin', 'rise_relation')):
             # Choosing a measured row doesn't require an extra document.
             return {'kind': 'measurement', 'result_id': result_id}
     if not details.get('source_id') or not details.get('locator'):
@@ -149,6 +156,8 @@ def evidence_details(service, state, rows, details):
     source = service._source(state, details['source_id'])
     if source.role in {'layout_reference','template','specification'}:
         raise ValueError('A layout or specification cannot confirm executed test conditions.')
+    if details['kind'] == 'measurement':
+        received_treatment(state, details, result)
     latest = next(s for s in reversed(state.sources) if service._source_family(s) == service._source_family(source))
     if latest.source_id != source.source_id:
         raise ValueError('Choose the latest confirmed version of the supporting record.')
@@ -158,7 +167,8 @@ def evidence_details(service, state, rows, details):
             raise ValueError('Identify the actual change and retested items.')
         return {k:details[k] for k in ('kind','source_id','locator','change','retest_scope')}
     return {k:v for k,v in details.items() if k in
-            {'kind','source_id','locator','result_id','airflow_limit','preconditioning','rise_relation'}}
+            {'kind','source_id','locator','result_id','airflow_limit','preconditioning','rise_relation',
+             'preconditioning_origin','sample_ids','received_samples_confirmed'}}
 
 
 def _natural_order(label):
@@ -225,10 +235,10 @@ def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=N
             scenario = 'retest'
             values.update({key: details[key] for key in ('change','retest_scope')})
         return dict(facts,scenario=scenario)
-    thermal = [row for row in rows if TEMPERATURE_RISE.search(row.get('test_item', ''))]
+    thermal = thermal_rows(rows, rules)
     if thermal:
         from .wording_measurements import measurement_facts
-        readings, issues = measurement_facts(state, context, rows, details=details)
+        readings, issues = measurement_facts(state, context, rows, details=details, rules=rules)
         values.update(readings)
     if thermal and (len(thermal) == len(rows) or details.get('kind') == 'measurement'
                     or TEMPERATURE_RISE.search(values.get('test_item', ''))):
