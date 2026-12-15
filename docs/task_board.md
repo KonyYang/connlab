@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_TABLES_20261215",
+    "task_id": "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION",
     "tier": "high_risk",
-    "subject": "e1847daeb4255ee56e4f124db78407eed1b89bff",
-    "summary": "Report Chapters 4 and 5: approved compact Matrix and method tables, Word fidelity, linked notes, images and one save",
+    "subject": "3e452c5b2e0f14cae81a9a95a25016f584134146",
+    "summary": "3C-1 Read-only six-column Chapter 6 worksheet with exact Workbench navigation and restoration",
     "disposition": "completed",
-    "decision_ref": "用户确认第4、5章最后一轮优化验收通过，正式关闭并释放主任务名额。保留真实项目回归材料，不启动其他任务。远端同步按用户要求另行通过发布检查。",
-    "closed_at": "2026-12-15T13:03:26.448712Z"
+    "decision_ref": "用户确认 3C-1 补充修复验收通过，关闭并接续 3C-2，完成后等待验收。",
+    "closed_at": "2026-12-15T14:41:35.659118Z"
   },
   "retained_history": [
     {
@@ -1389,126 +1389,76 @@
       "disposition": "completed",
       "decision_ref": "用户确认 3B Matrix Editor 统一设计、测试步骤定义优化及补充修复均已通过独立验收，正式批准仅本地关闭。不推送，不启动后续任务。",
       "closed_at": "2026-12-15T08:10:39.751301Z"
+    },
+    {
+      "task_id": "TASK_REPORT_TABLES_20261215",
+      "tier": "high_risk",
+      "subject": "e1847daeb4255ee56e4f124db78407eed1b89bff",
+      "summary": "Report Chapters 4 and 5: approved compact Matrix and method tables, Word fidelity, linked notes, images and one save",
+      "disposition": "completed",
+      "decision_ref": "用户确认第4、5章最后一轮优化验收通过，正式关闭并释放主任务名额。保留真实项目回归材料，不启动其他任务。远端同步按用户要求另行通过发布检查。",
+      "closed_at": "2026-12-15T13:03:26.448712Z"
     }
   ],
   "tasks": {
-    "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION": {
+    "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c1-261215\\connlab",
-      "branch": "codex/ui3c1-261215",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c2-261215\\connlab",
+      "branch": "codex/ui3c2-261215",
       "resources": [
         "report-authoring-read-model",
-        "ui3c1-browser-isolated",
-        "workbench-results-navigation"
+        "report-worksheet-browser",
+        "workbench-results-navigation",
+        "worksheet-drafts-db"
       ],
-      "integrated_head": "538f85ec628ff241a4afb186dc93e35ba0c969ad",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION",
-        "summary": "3C-1 Read-only six-column Chapter 6 worksheet with exact Workbench navigation and restoration",
+        "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
+        "summary": "3C-2 Shared Chapter 6 results worksheet, recoverable drafts and qualitative confirmation",
         "tier": "high_risk",
         "route": "full_chain",
-        "scope": "Phase B direction docs, read-only confirmed plan and safe existing Word display, Group + Step identity, explicit Workbench activation, return and unsaved group notes, isolated browser and regression tests. No new edits, imports, photos, persistence or Word writes.",
+        "scope": "One editable results worksheet for both entry points, versioned independent autosave, qualitative confirmation, existing Word and chapter protection, browser and regression verification. No Workbench redesign, new step execution records, import or Word update redesign.",
         "scope_paths": [
           "backend/api",
           "backend/application/report_authoring",
-          "backend/application/confirmed_matrix_test_record_preview_service.py",
-          "backend/application/matrix_step_output_fields.py",
+          "backend/application/matrix_result_intent.py",
+          "backend/domain/report_authoring.py",
+          "backend/domain/results_worksheet.py",
+          "backend/infrastructure/storage",
           "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/files",
+          "backend/infrastructure/files/report_authoring_assets.py",
+          "backend/infrastructure/project_library",
           "frontend/src/App.tsx",
           "frontend/src/App.test.tsx",
           "frontend/src/api",
-          "frontend/src/features/project-workbench",
           "frontend/src/features/report-workspace",
+          "frontend/src/features/project-workbench",
           "frontend/src/pages",
+          "frontend/src/components/layout",
+          "frontend/src/components/common",
           "frontend/src/workbench.css",
-          "tests/integration/test_results_worksheet.py",
+          "tests/integration",
           "tests/unit/report_authoring",
-          "tests/unit/test_confirmed_matrix_test_record_preview_service.py",
+          "tests/unit/test_database.py",
+          "tests/unit/test_results_worksheet.py",
+          "tests/unit/test_report_authoring.py",
+          "docs/operational/ui3c_results_worksheet.md",
           "docs/operational/ui3a_step_semantics.md",
           "docs/operational/report_tables.md",
-          "docs/operational/ui3c_results_worksheet.md",
           "docs/PROJECT_CONTEXT.md",
           "docs/FRONTEND_GUIDE.md",
           "PRODUCT.md",
           "DESIGN.md"
         ],
         "risk_reasons": [
-          "Cross-workspace routing and report read architecture must isolate editable Word lifecycle and avoid misidentifying historical measurements."
+          "Durable drafts and concurrency across separate routes, engineering confirmation, versioning and manual report protection."
         ],
-        "activation_head": "f3ee79eb44aedff153da71abf49be6a247e429a6",
-        "started_at": "2026-12-15T13:08:58.098539Z",
-        "updated_at": "2026-12-15T14:10:28.128448Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户要求在原 3C-1 任务复核并修复 Word 内容控件行冲突遗漏、符号丢失与自动步骤描述重复括号，补充后续验收约束。不得修改真实 Word 或提前开发 3C-2。",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION",
-          "subject": "3e452c5b2e0f14cae81a9a95a25016f584134146",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/matrix_step_output_fields.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/infrastructure/office/report_authoring/results_worksheet.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "tests/integration/test_results_worksheet.py"
-          ],
-          "summary": "3C-1 revision. Preserve controlled rows and recognized Symbol glyphs, require original Word review on unreliable content, avoid duplicate parentheses in generated descriptions, and document later acceptance criteria.",
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent c1revplan identified read-only Word boundaries, row conflicts, deleted rows, ambiguous symbols and preservation of explicit descriptions."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Main developer compared old and revised in-memory documents, fixed controlled rows, symbols, unreliable content and automatic suffixes. Added regression tests and recorded 3C-2/3 constraints only."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent c1review rechecked 3e452c5b and replayed in-memory Word conflicts, symbols, fallback and manual overrides. No blocking findings."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent c1qa checked clean 3e452c5b, backend and frontend regression, build and three isolated Chrome scenarios."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent c1integrator checked revision request, separate role evidence, clean worktrees, a0e58c2d merge base, 6 reserved paths, board-only primary delta and git diff --check."
-            }
-          },
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Developer reproduced 13 then 2 failing cases, resolved to 25 API and 11 component checks passing. Reviewed 159 steps across 001/002, both 002 Word inputs byte-identical."
-            },
-            {
-              "status": "passed",
-              "evidence": "Independent QA: 145 pytest checks over 11 modules, 83 Vitest checks across 7 files, TypeScript and Vite build passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "ConnLab-3C1/Revise/qa-results.json: Chrome 159 showed Unmatched with both Pass/Fail rows, preserved known F0A3, warned on unknown glyph, rendered Durability (a). 129 API calls, zero writes, sync, Office or revisions, synthetic Word unchanged. No COM or repeat performance run. Different ohm code points can still flag Matrix differences."
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "3e452c5b2e0f14cae81a9a95a25016f584134146",
-            "primary_before": "7da666b2052624b89c5e1988e86cb6388f4edc53",
-            "integrated_head": "538f85ec628ff241a4afb186dc93e35ba0c969ad",
-            "recovered": false
-          }
-        }
+        "activation_head": "40907c128b63ea49d5d6adf706ff6a3cdcdd2ef2",
+        "started_at": "2026-12-15T14:41:35.921962Z",
+        "updated_at": "2026-12-15T14:41:35.921962Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
