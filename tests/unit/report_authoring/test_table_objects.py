@@ -190,3 +190,13 @@ def test_method_figure_delete_guards_references_and_new_figure_round_trips():
     cleaned = _chapter(saved, 5, lambda ts: [{'id': ts[0]['id'], 'figures': ts[0]['figures'][:1]}], evidence)
     assert evidence['photo_slot_remap']['photo-5'] == 'photo-4'
     assert [g['caption'] for g in _chapter(cleaned, 5)[0]['figures']] == [groups[0]['caption']]
+
+
+@pytest.mark.parametrize("phrase", ["Figures 1, 2 and 4", "Figs. 1, 2, 4–6 and 8", "Figures 1 & 2, 4"])
+def test_removing_a_method_group_checks_the_full_reference_list(phrase):
+    doc = Document(BytesIO(_word()))
+    doc.paragraphs[-1].text = f"See {phrase} for probe placement."
+    raw = BytesIO()
+    doc.save(raw)
+    with pytest.raises(ValueError, match='referenced'):
+        _chapter(raw.getvalue(), 5, lambda ts: [{'id': ts[0]['id'], 'figures': []}])

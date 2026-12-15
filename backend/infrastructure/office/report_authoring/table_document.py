@@ -5,8 +5,8 @@ from zipfile import ZipFile
 from lxml import etree
 
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
-from .chapters import NS, PART, _block_remap, _directory, _heading, _replace, _root
-from .table_cells import write_rows
+from .chapters import NS, PART, _block_remap, _directory, _heading, _root
+from .table_cells import _paragraph_text, _write_paragraph, write_rows
 from .table_objects import inspect_objects, write_objects
 
 
@@ -38,7 +38,10 @@ def _apply_table(archive, root, chapter, edits, nodes, parts, removed, evidence)
                 raise ValueError('Select a plain report paragraph or use the linked note.')
             seen.add(ident)
             if edit['text'] != prose[ident]['text']:
-                _replace(nodes[ident], edit['text'])
+                expected = edit['text'].replace('\n', '\u2028')
+                _write_paragraph(nodes[ident], expected)
+                if _paragraph_text(nodes[ident]) != expected:
+                    raise ValueError('Keep the original Word formatting and edit this paragraph in Word.')
                 if _heading(nodes[ident]):
                     raise ValueError('Keep the chapter boundaries of the original report.')
                 changed = True

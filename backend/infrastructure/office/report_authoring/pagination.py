@@ -122,3 +122,26 @@ def _pagination_flag(element, container_name, name, enabled):
             index = next((i for i, child in enumerate(container) if etree.QName(child).localname in before), len(container))
         container.insert(index, flag)
     flag.set(f'{{{NS["w"]}}}val', '1' if enabled else '0')
+
+
+def protect_method_rows(root):
+    """Keep ordinary customer method rows intact. Preserve explicit and complex layout."""
+    from backend.application.report_authoring.methods import method_headers
+    from .chapters import W, _heading
+
+    number = None
+    for node in root.find('w:body', NS):
+        if heading := _heading(node):
+            number = heading[0]
+        if number != 5 or node.tag != W+'tbl':
+            continue
+        rows = node.findall('w:tr', NS)
+        if not rows or not method_headers([text(c) for c in rows[0].findall('w:tc', NS)]):
+            continue
+        for row in rows[2:]:
+            if row.xpath('./w:trPr/w:cantSplit|.//w:vMerge|.//w:gridSpan|.//w:tbl|.//w:drawing|.//w:object'
+                         '|.//w:pict|.//w:ins|.//w:del|.//w:pageBreakBefore|.//w:br[@w:type="page"]', namespaces=NS):
+                continue
+            cells = row.findall('w:tc', NS)
+            if len(cells) == 4 and all(len(text(c)) < 750 and len(c.findall('w:p', NS)) <= 8 for c in cells):
+                _pagination_flag(row, 'trPr', 'cantSplit', True)

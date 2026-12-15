@@ -45,7 +45,7 @@ def save_tables(service, project_id, output_id, request):
     groups = info.report.groups if info else ()
     chapters = WordChapters().inspect(path, table_objects=True)
     ancestors = list(service.document_review._ancestors(state, output))
-    stamps = compare_tables(chapters, groups, info and info.signature, retained(ancestors))
+    stamps = compare_tables(chapters, groups, info and info.table_signature, retained(ancestors))
     changes, evidence = _review_changes(chapters, request['chapters'], stamps)
 
     def validate():

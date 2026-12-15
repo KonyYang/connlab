@@ -10,7 +10,6 @@ from PIL import Image, ImageOps
 
 from . import sample_photo_layout as layout
 from .photo_slots import NS, RELS, TYPES, _xml, archive_slot_nodes
-from .sample_photo_numbers import _REFERENCE
 from .sample_photos import SamplePhotos, _unsupported
 from .table_cells import _paragraph_text, _write_paragraph
 
@@ -95,13 +94,25 @@ class FigureReader:
         return bool(recognized)
 
 
+_FIGURE = re.compile(r'(?:\bfig(?:ure)?s?\.?\s*|图\s*)(?=\d)', re.I)
+_ITEM = re.compile(r'(\d+)(?:\s*(?:[~～–—-]|to|至)\s*(\d+))?', re.I)
+_NEXT = re.compile(r'\s*(?:[,，、;；/]\s*(?:and\s+|&\s*)?|and\s+|[&和及]\s*)', re.I)
+
+
 def _numbers(text):
-    for match in _REFERENCE.finditer(text):
-        first = int(match['first'])
-        last = int(match['last'] or first)
-        if last < first or last - first > 5000:
-            raise ValueError('Review this complex figure range in Word before adding or removing illustrations.')
-        yield from range(first, last+1)
+    # Ranges and lists have different meanings. Use the same set for deletion and numbering.
+    for match in _FIGURE.finditer(text):
+        pos = match.end()
+        while item := _ITEM.match(text, pos):
+            first = int(item[1])
+            last = int(item[2] or first)
+            if last < first or last - first > 5000:
+                raise ValueError('Review this complex figure range in Word before adding or removing illustrations.')
+            yield from range(first, last+1)
+            separator = _NEXT.match(text, item.end())
+            if not separator:
+                break
+            pos = separator.end()
 
 
 def _remove_group(group, nodes, media):

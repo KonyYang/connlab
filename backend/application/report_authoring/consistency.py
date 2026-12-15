@@ -133,7 +133,7 @@ def compare(state, output, path, information, scope, sections):
                 from .table_comparison import retained, retained_wording
                 kept = retained(ReportDocumentReview._ancestors(state, output))
                 items.extend(i for i in _differences(plan, scope)
-                             if not retained_wording(i, information.signature, kept)
+                             if not retained_wording(i, information.table_signature, kept)
                              if not (information.basis_review and i['id'] == 'purpose' and not i['blocking']))
                 for number in (1, 2, 3, 4, 5, 6):
                     if number not in chapters:

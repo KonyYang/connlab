@@ -136,7 +136,7 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
       {origin && <small>From {origin.source_name} · Row {origin.source_row+1}</small>}
       {d && <button type="button" className="rt-matrix" aria-expanded={sameCell(compare,d)}
         onClick={()=>setCompare(sameCell(compare,d) ? undefined : position)}>
-        Matrix · {displayText(d.proposed) || '—'} ›
+        Matrix · {displayText(d.proposed) || '—'}&nbsp;›
       </button>}
     </Tag>;
   }

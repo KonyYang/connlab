@@ -272,7 +272,7 @@ def directory(service, project_id, output_id, revision):
                    and any(chapter['number'] in (0, 1, 2, 4, 5) for chapter in chapters) else None)
     if information and any(c['number'] in (4, 5) for c in chapters):
         from .table_comparison import compare_tables, retained
-        compare_tables(chapters, information.report.groups, information.signature,
+        compare_tables(chapters, information.report.groups, information.table_signature,
                        retained(service.document_review._ancestors(state, output)))
     for chapter in chapters:
         if chapter['number'] == 3:

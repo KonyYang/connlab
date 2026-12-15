@@ -333,11 +333,11 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
           {stats.expired.length > 0 && <p>Calibration expired: {stats.expired.join(", ")}</p>}
         </div>}{equipment}</>;
       }
-      case "photos": return <ReportPhotoSlots {...props} onChooseSources={() => choose("sources")} />;
-      case "facts": return <ReportFactUpdates {...props} />;
+      case "photos": return <ReportPhotoSlots {...toolProps} onChooseSources={() => choose("sources")} />;
+      case "facts": return <ReportFactUpdates {...toolProps} />;
       case "sources": return <ReportAuthoringPanel projectId={projectId} sharedState={state} onReuseReport={onReuseReport} disabled={disabled || dirty || interruptedSave} onOperationStart={beginOperation} onChanged={onChanged} />;
-      case "batch": return <ReportBatchPreparation {...props} />;
-      case "review": return <ReportDocumentReview {...props} />;
+      case "batch": return <ReportBatchPreparation {...toolProps} />;
+      case "review": return <ReportDocumentReview {...toolProps} />;
       case "wordingImport": return <WordingImport backLabel={importChapter===2 ? "Back to Conclusions" : "Back to Purpose"} projectId={projectId} onCandidateDone={clearToolEdits} onChange={()=>setAttempt(value=>value+1)}
         back={()=>void choose(chapters.find(item=>item.number===importChapter)?.id ?? "template")}/>;
       case "archivedConclusions":
@@ -566,10 +566,10 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
       {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
       {(tables.dirty || preparing || (chapter && !revisionChapter)) && <ActionBar label="Report changes" className="report-save-controls">
         {preparing && dirty && !equipmentChapter && <ActionButton icon="edit" variant="quiet" size="compact" type="button" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></ActionButton>}
-        {preparing && chapter?.number !== 3 && <ActionButton icon="file" type="button" disabled={disabled || !!stale || !!toolEdited || !chapterReady || (equipmentChapter && dirty)}
+        {preparing && chapter?.number !== 3 && <ActionButton icon="file" type="button" disabled={disabled || !!stale || !!toolEdited || !chapterReady || (equipmentChapter && dirty && !tables.dirty)}
           onClick={event=>void prepare('preview',event.currentTarget)}>Preview</ActionButton>}
         <ActionButton icon={creating ? "file" : "save"} type="button" variant={preparing || canSaveChapter ? 'primary' : 'secondary'}
-          disabled={disabled || !!stale || tables.stale || !chapterReady || (preparing ? !!toolEdited || !canWriteDraft || (equipmentChapter && dirty) : !canSaveChapter)}
+          disabled={disabled || !!stale || tables.stale || !chapterReady || (preparing ? !!toolEdited || !canWriteDraft || (equipmentChapter && dirty && !tables.dirty) : !canSaveChapter)}
           aria-label={creating ? 'Create report' : 'Save report'}
           onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</ActionButton>
       </ActionBar>}

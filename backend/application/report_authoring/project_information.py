@@ -46,6 +46,12 @@ class ProjectInformation:
     def signature(self):
         return digest([asdict(self.report), self.basic_confirmed])
 
+    @property
+    def table_signature(self):
+        # Purpose edits and sign-off details never change the confirmed method wording.
+        report = self.report
+        return digest([report.confirmed_matrix_id, report.applicable_specification, report.groups])
+
     def startup(self, template_hash):
         # Purpose can be saved in the same interaction. Compare its own revision separately.
         facts = replace(self.report, purpose_text='', purpose_revision=0,

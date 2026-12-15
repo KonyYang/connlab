@@ -2132,6 +2132,9 @@ it('retains note and method drafts across navigation and retries both in a singl
   edit('Report section','description');
   expect(screen.getByDisplayValue('Keep original')).toBeTruthy();
   edit('Note','Keep original wording');
+  fireEvent.click(screen.getByLabelText('More tools'));
+  fireEvent.click(screen.getByText('Document review'));
+  expect((await screen.findByRole('button',{name:/Inspect original coverage/}) as HTMLButtonElement).disabled).toBe(true);
   edit('Report section','purpose');
   expect(saveReportTables).not.toHaveBeenCalled();
   expect(saveWordChapter).not.toHaveBeenCalled();

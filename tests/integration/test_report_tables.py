@@ -98,6 +98,11 @@ def test_note_confirmation_is_bound_to_final_linked_word_text(tmp_path):
     original = source.read_bytes()
     field, = inspect_linked_notes(source, ProtectedWordPackageGateway())
     assert field['text'] == '* Cancelled as requested.'
+    from backend.infrastructure.office.report_authoring.customer_copy import CustomerReportCopy
+    adapter = CustomerReportCopy(converter=None, template=None)
+    assert adapter.inspect_content(source)['linked_table_notes'] == [field]
+    with pytest.raises(ValueError, match='linked table notes'):
+        adapter.generate(source, tmp_path / 'unreviewed.docx', ())
     target = tmp_path / 'review.docx'
     with pytest.raises(ValueError, match='linked table notes'):
         reviewed_table_notes(source, target, {})
@@ -138,3 +143,67 @@ def test_matrix_distinguishes_an_editorial_choice_from_test_basis_or_criteria():
                    dict(requirement='< 3 N'),dict(requirement='≤ 3 N after test')]:
         diffs, _ = plan(**change, kept=decisions)
         assert diffs[0]['impact']
+
+
+def test_table_introduction_does_not_silently_raise_plain_digit_to_power(tmp_path):
+    from backend.infrastructure.office.report_authoring.chapters import WordChapters
+    from backend.infrastructure.office.report_authoring.table_document import write_tables as apply
+
+    doc = Document()
+    doc.add_heading('5. Test methods/requirements', 1)
+    p = doc.add_paragraph('Limit 10')
+    p.add_run('6').font.superscript = True
+    p.add_run(' nA')
+    doc.add_table(2, 4)
+    path = tmp_path / 'source.docx'
+    doc.save(path)
+    chapter = next(c for c in WordChapters().inspect(path) if c['number'] == 5)
+    paragraph = chapter['blocks'][0]
+    assert paragraph['text'] == 'Limit 10⁶ nA'
+
+    def change(value, target):
+        return apply(path, target, {chapter['id']: [{'id': paragraph['id'], 'text': value}]}, {})
+
+    with pytest.raises(ValueError, match='superscript'):
+        change('Limit 107 nA', tmp_path / 'unsafe.docx')
+    target = tmp_path / 'safe.docx'
+    change('Limit 10⁷ nA', target)
+    assert Document(target).paragraphs[1].runs[1].font.superscript
+    assert Document(target).paragraphs[1].text == 'Limit 107 nA'
+
+
+def test_customer_keeps_short_method_rows_and_respects_explicit_pagination(tmp_path):
+    from backend.infrastructure.office.report_authoring.customer_copy import preserve_customer_table_starts
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    doc = Document()
+    doc.add_heading('5. Test methods/requirements', 1)
+    table = doc.add_table(4, 4)
+    for cell, label in zip(table.rows[0].cells, ('Test Items','Test Method','Condition','Requirement')):
+        cell.text = label
+    table.cell(3, 0).text = 'Current Rating'
+    table.rows[2]._tr.get_or_add_trPr().append(parse_xml(f'<w:cantSplit {nsdecls("w")} w:val="0"/>'))
+    doc.add_heading('6. Test results', 1)
+    doc.add_table(2, 4)
+    source, target = tmp_path / 'source.docx', tmp_path / 'customer.docx'
+    doc.save(source)
+    preserve_customer_table_starts(source, target)
+    method, result = Document(target).tables
+    assert method.rows[3]._tr.xpath('./w:trPr/w:cantSplit')
+    assert method.rows[2]._tr.xpath('./w:trPr/w:cantSplit/@w:val') == ['0']
+    assert not result.rows[1]._tr.xpath('./w:trPr/w:cantSplit')
+
+
+def test_editorial_approval_is_independent_of_purpose_but_bound_to_plan():
+    from types import SimpleNamespace
+    from backend.application.report_authoring.project_information import ProjectInformation
+
+    def key(**values):
+        data = dict(confirmed_matrix_id="M1", applicable_specification="S", groups=(), purpose_text="A")
+        return ProjectInformation(SimpleNamespace(**{**data, **values}), True, None, None, ()).table_signature
+
+    assert key() == key(purpose_text="B")
+    assert key() != key(confirmed_matrix_id="M2")
+    assert key() != key(applicable_specification="S2")
+    assert key() != key(groups=("1",))
