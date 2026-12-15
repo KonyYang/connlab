@@ -119,6 +119,20 @@ def test_purpose_title_uses_fixed_test_words_and_safe_differences_before_numberi
     assert 'airflow' in result['name'].lower() and 'temperature rise' not in result['name'].lower()
 
 
+@pytest.mark.parametrize('conditions', [
+    ('at ambient {{ambient}}', 'with airflow not exceeding {{airflow_limit}}', 'airflow'),
+    ('with airflow not exceeding {{airflow_limit}}', 'at ambient {{ambient}}', 'ambient'),
+    ('at {{ambient}}', 'at {{ambient}} per {{test_standard}}', 'test standard'),
+])
+def test_purpose_title_distinguishes_conditions_after_preconditioning(conditions):
+    earlier, later, difference = conditions
+    prefix = 'Temperature rise testing of {{product}} after {{preconditioning}} '
+    first = preview_template(1, prefix + earlier + '.', 'preconditioned', {}, [])
+    second = preview_template(1, prefix + later + '.', 'preconditioned', {}, [dict(first, chapter=1)])
+    assert not first['warnings'] and not second['warnings']
+    assert difference in second['name'].lower() and '(2)' not in second['name']
+
+
 def test_purpose_names_use_safe_distinctions_without_copying_project_values():
     values = dict(product='B24', specification='GS-78-56', test_item='Qualification test')
     options = seed_templates(1)

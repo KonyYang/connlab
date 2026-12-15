@@ -65,16 +65,17 @@ def _feature(subject, fixed, fields, customer):
 
 
 def _distinctions(fixed, fields):
-    for phrase in ('In accordance with', 'Assess conformance', 'Evaluate conformance',
-                   'Documents', 'Describes', 'Summarizes',
-                   'Verify', 'Assess', 'Review', 'Check'):
-        if re.search(r'\b' + phrase.lower() + r'\b', fixed):
-            yield phrase
-    for key, label in (('test_item', 'Test item'), ('test_name', 'Test name'),
-                       ('section', 'Specified section'), ('test_standard', 'Test standard'),
-                       ('specification', 'Specification'), ('cutoff_date', 'Cut-off date')):
+    for key, label in (('airflow_limit', 'Airflow limit'), ('ambient', 'Ambient temperature'),
+                       ('preconditioning', 'Preconditioning'), ('section', 'Specified section'),
+                       ('test_standard', 'Test standard'), ('specification', 'Specification'),
+                       ('retest_scope', 'Retest scope'), ('change', 'Change'), ('cutoff_date', 'Cut-off date'),
+                       ('test_item', 'Test item'), ('test_name', 'Test name')):
         if key in fields:
             yield label
+    for phrase in ('In accordance with', 'Assess conformance', 'Evaluate conformance',
+                   'Documents', 'Describes', 'Summarizes', 'Verify', 'Assess', 'Review', 'Check'):
+        if re.search(r'\b' + phrase.lower() + r'\b', fixed):
+            yield phrase
 
 
 def wording_title(fixed, fields, kind, customer, used):
@@ -92,8 +93,10 @@ def wording_title(fixed, fields, kind, customer, used):
     if title.casefold() not in used:
         return title
 
-    original = used[title.casefold()].replace('_', ' ')
-    for detail in _distinctions(fixed, fields):
+    original = used[title.casefold()]
+    # A field's label need not match its key, e.g. "Ambient temperature" vs {{ambient}}.
+    different = {key for key in fields if '{{' + key + '}}' not in original}
+    for detail in _distinctions(fixed, different):
         if detail.casefold() in title.casefold() or detail.casefold() in original:
             continue
         candidate = title + ' · ' + detail
