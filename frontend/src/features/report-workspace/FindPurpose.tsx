@@ -168,7 +168,8 @@ export function FindPurpose({context,current,selected:previewId,protectedBody,di
       <ActionButton variant="primary" size="compact" disabled={!canReplace}
         onClick={replace}>Replace Purpose</ActionButton>
     </div>}
-    {removal && <ReportDialog title={'Remove “'+removal.item.name+'”?'} compact busy={busy}
+    {/* While both buttons are disabled, keep keyboard focus in the dialog. */}
+    {removal && <ReportDialog title={'Remove “'+removal.item.name+'”?'} compact busy={busy} focusHeading={busy}
       returnFocusTarget={removal.trigger} onClose={cancelRemoval}>
       <p>This template will be removed from the Purpose list for all projects. Existing reports will stay unchanged.</p>
       {error && <p role="alert">{error}</p>}

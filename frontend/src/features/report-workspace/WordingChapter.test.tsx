@@ -430,9 +430,14 @@ it('keeps the template available for a retry if the confirmed removal fails',asy
   vi.mocked(updateTemplate).mockRejectedValueOnce(new Error('Library busy.')).mockResolvedValueOnce(template);
   vi.mocked(listWording).mockResolvedValueOnce({...facts,templates:[]});
   click('Remove Qualification');
-  click('Remove');
-  const dialog = within(screen.getByRole('dialog'));
+  const panel = screen.getByRole('dialog');
+  const dialog = within(panel);
+  const confirm = dialog.getByRole('button',{name:'Remove'});
+  confirm.focus();
+  fireEvent.click(confirm);
+  expect(panel.contains(document.activeElement)).toBe(true);
   expect((await dialog.findByRole('alert')).textContent).toBe('Library busy.');
+  expect(document.activeElement).toBe(dialog.getByRole('button',{name:'Cancel'}));
   expect(button('Qualification')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Undo removal'})).toBeNull();
   fireEvent.click(dialog.getByRole('button',{name:'Remove'}));

@@ -117,6 +117,7 @@
   flex:0 1 calc((100% - var(--cl-inset)) * .6);
 }
 .purpose-template-actions > .cl-action {margin-inline-start:auto}
+.report-workspace-page .purpose-find .report-workspace-dialog {max-width:440px}
 .purpose-template-feedback {display:grid;gap:var(--cl-gap);margin-block-start:var(--cl-gap)}
 .purpose-preview mark {box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .report-word-chapter .wording-chapter .purpose-preview input[type=text] {
