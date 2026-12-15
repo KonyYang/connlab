@@ -132,8 +132,9 @@ function formatMeasurement(part:PreviewPart,unit:string,next?:PreviewPart) {
   if (!next || next.key || next.filled) return;
   // Legacy templates sometimes supply the unit in the sentence itself.
   const trailing = next.value.replace(/^[ \t\u00a0]+/,'');
-  if (trailing.startsWith(unit) && !/^[a-z]/i.test(trailing.slice(unit.length))) {
-    next.value = trailing.slice(unit.length);
+  const suffix = unit==='°C' && trailing.startsWith('℃') ? '℃' : unit;
+  if (trailing.startsWith(suffix) && !/^\w/.test(trailing.slice(suffix.length))) {
+    next.value = trailing.slice(suffix.length);
   }
   const punctuation = next.value.match(/^[,.;:!?%)]+/)?.[0];
   if (punctuation) {

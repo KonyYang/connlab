@@ -120,8 +120,8 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   </>;
   const retry = <button type="button" className="report-editor-link" disabled={disabled || busy}
     onClick={() => { if (!editingReasons || window.confirm('Refresh checks and discard unrecorded reasons?')) setRefresh(value => value+1); }}>
-    {consistencyOnly ? 'Refresh chapter checks' : 'Refresh delivery checks'}</button>;
-  if (consistencyOnly) return <section className="report-delivery" aria-label="Check chapter consistency">
+    {compareInternal ? 'Refresh chapter checks' : 'Refresh delivery checks'}</button>;
+  if (compareInternal) return <section className="report-delivery" aria-label="Check chapter consistency">
     {picker}
     {preview?.issues.filter(issue => issue.code === 'conclusion_scope_changed').map(issue =>
       <p key={issue.code}>{issue.message}</p>)}
@@ -130,6 +130,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     {preview && !review && <p>Chapter comparison unavailable for this report. Check the current Word file and refresh.</p>}
     {error && <p role="alert">{error}</p>}
     {(preview || error) && retry}
+    {!busy && children}
   </section>;
   const saved = canConfirmDelivery && operation?.status === 'completed' && preview?.operation_matches_current;
   if (saved && (!scope || newRevisionOf !== operation.operation_id)) return <section className="report-delivery" aria-label="Saved reports">
@@ -158,8 +159,8 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     </>}
     {preview?.outside_pending?.length ? <details><summary>{preview.outside_pending.length} outstanding steps outside this scope</summary><ul>{preview.outside_pending.map(step =>
       <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul></details> : null}
-    {!preview && !error && (canConfirmDelivery || !!scope || compareInternal) && (!scope || scope.steps.length > 0) &&
-      <p role="status">{compareInternal ? 'Checking chapters…' : 'Checking the current report pair…'}</p>}
+    {!preview && !error && (canConfirmDelivery || !!scope) && (!scope || scope.steps.length > 0) &&
+      <p role="status">Checking the current report pair…</p>}
     {issues?.length ? <ul aria-label="Required before delivery">{issues.map((issue, index) =>
       <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : ready && <p role="status">Delivery checks passed for the selected pair.</p>}
     {consistency}

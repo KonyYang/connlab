@@ -65,6 +65,19 @@ def test_cross_machine_import_retains_fixed_phrases_and_separates_three_scopes(t
         assert item['draft'] == expected
 
 
+@pytest.mark.parametrize('unit', ['°C', '℃'])
+def test_old_measurement_templates_include_units_only_once_in_first_word_and_preview(unit):
+    text = ('The maximum temperature rise was {{max_rise}} '+unit+' at {{current}} A '
+            'with an ambient temperature of {{ambient}} '+unit+'.')
+    template = dict(id='legacy', chapter=2, text=text, name='Legacy rise', scenario='measured')
+    values = dict(ORIGINAL, max_rise='≤15.405 °C', current='44 A', ambient='24.192 °C')
+    context = choose(dict(scenario='measured',values=values), [template])
+    drafts(context, confirmed=True, basis_review='')
+    expected = 'The maximum temperature rise was ≤15.405 °C at 44 A with an ambient temperature of 24.192 °C.'
+    assert context['suggestion'] == context['templates'][0]['draft'] == expected
+    assert template['text'] == text
+
+
 @pytest.mark.parametrize('bad', [
     'The EK550 samples passed all tests.',
     'All tests met the requirements of GS-12-2113.',

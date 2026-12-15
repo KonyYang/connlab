@@ -255,6 +255,8 @@ def check_measured_sentence(text, state, context, rows, details, *, product='', 
         if (not re.fullmatch(r'(?:product(?: connectors?)?|(?:tested |test )?samples|connectors?)', subject[1], re.I)
                 and not same_product_reference(subject[1], product)):
             raise ValueError('Check the product in the temperature conclusion against Basic Information.')
+        # An already validated short model such as EK500A may resemble an ampere reading.
+        text = text[:subject.start(1)] + 'product' + text[subject.end(1):]
     values, issues = measurement_facts(state, context, rows, details=details, rules=rules)
     if not values or issues:
         raise ValueError(' '.join(issues) or 'Verify the selected temperature result.')

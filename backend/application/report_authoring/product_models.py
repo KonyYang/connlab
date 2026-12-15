@@ -8,8 +8,11 @@ from .sample_grid import visible
 _MODEL = re.compile(r'(?<![\w-])([a-zA-Z]{2,10})(?:\s*[-‐‑–])?\s*'
                     r'([0-9]{2,4}[a-zA-Z]?(?:\s*/\s*[0-9]{2,4}[a-zA-Z]?)*)(?![\w-])')
 _NON_MODEL = {'ASTM', 'AWG', 'DL', 'EIA', 'GS', 'IEC', 'ISO', 'MIL', 'PN', 'REV', 'UL',
-              'AT', 'AFTER', 'FOR', 'WITH', 'GROUP', 'STEP', 'CLAUSE', 'SECTION', 'LOT', 'SAMPLE'}
-_PART = re.compile(r'\b(?:p/?n|part(?:\s*(?:number|no\.?))?|lot)\s*[#:]?\s*$', re.I)
+              'AT', 'AFTER', 'FOR', 'WITH', 'GROUP', 'STEP', 'CLAUSE', 'SECTION', 'LOT', 'SAMPLE',
+              'CURRENT', 'DURATION', 'FORCE', 'VOLTAGE', 'FIGURE', 'TABLE', 'PAGE',
+              'THE', 'OF', 'TO', 'IN', 'AND', 'BY', 'ON', 'WAS', 'IS', 'AS'}
+_PART = re.compile(r'\b(?:p/?n\.?|part(?:\s*(?:number|no\.?))?|lot)\s*#?\s*:?\s*$', re.I)
+_UNIT = re.compile(r'\s*(?:°C|℃|[mk]?[avwΩn]|hours?|h|minutes?|mins?|seconds?|ms|s|mm|m/s)(?!\w)', re.I)
 
 
 def _models(text):
@@ -17,8 +20,10 @@ def _models(text):
         family = match[1].upper()
         # Spaced identifiers (CPI 500) are common, as are ordinary words
         # followed by a reading ("at 550 A") or a duration ("after 48 h").
+        spaced = match[0][len(family)].isspace()
         if (family in _NON_MODEL or _PART.search(text[:match.start()])
-                or (match[1].islower() and match[0][len(family)].isspace())):
+                or (spaced and (_UNIT.match(text, match.end()) or
+                                (match[1].islower() and len(family) > 3)))):
             continue
         for number in match[2].split('/'):
             yield family, number.strip().upper()

@@ -78,6 +78,8 @@
 
 ## 复验
 
+组装长报告时，按结果归属和内容指纹保存各个 Word 位置，减少同一份证据在当前版本中的重复记录。读取旧版逐条记录时仍按原位置和指纹核对。段落移动、删除或人工修改后，应重新检查实际对应关系。可运行 `py -m pytest tests/unit/report_authoring/test_applied_region_history.py tests/integration/test_live_report.py`。验证实际容量时须同时检查每个工步的原始证据和文件保存，不能只检查报告能否打开。
+
 仅使用隔离数据库、项目目录及业务文件副本。可从仓库根目录运行以下聚焦测试。
 
 ```powershell

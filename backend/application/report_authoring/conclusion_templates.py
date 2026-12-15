@@ -27,6 +27,10 @@ _TITLES = {
 }
 _TOKEN = re.compile(r'\{\{([a-z_]+)\}\}')
 _MEASURED = {'measured', 'measured_airflow', 'post_treatment'}
+_LEGACY_UNITS = re.compile(
+    r'(\{\{(?:max_rise|ambient)\}\})[ \t\u00a0]*(?:°C|℃)(?!\w)'
+    r'|(\{\{current\}\})[ \t\u00a0]*A(?!\w)'
+    r'|(\{\{airflow_limit\}\})[ \t\u00a0]*m/s(?!\w)')
 _ALL_TESTS = re.compile(r'\ball (?:the )?(?:specified |applicable )?(?:test items|tests)\b', re.I)
 _SAMPLE_SUBJECT = re.compile(r'(?:the )?(?:\{\{product\}\}|(?:tested )?samples) ', re.I)
 _SHORT_COMPLIANCE = re.compile(
@@ -129,7 +133,15 @@ def fixed_claim(text, scenario):
     return bool(re.search(r'\b(?:met|passed|complied|conformed|satisfied|completed)\b', text, re.I))
 
 
+def normalize_units(text, scenario):
+    if scenario in _MEASURED:
+        # Section 6 supplies the complete reading. Keep the original library text intact.
+        return _LEGACY_UNITS.sub(lambda match: match[match.lastindex], text)
+    return text
+
+
 def _measurement_scope(text, scenario, values):
+    text = normalize_units(text, scenario)
     if (scenario in _MEASURED and values.get('confirmed_scope') and values.get('max_rise')
             and '{{confirmed_scope}}' not in text):
         return text.rstrip('.') + ' ({{confirmed_scope}}).'

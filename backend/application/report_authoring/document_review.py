@@ -31,6 +31,10 @@ def _region_history(ancestry):
                         records[new] = {**item, 'region_id': new}
         decisions.update((item['region_id'], item) for item in output.get('region_decisions', []))
         applied.update((item['region_id'], item) for item in evidence.get('applied_regions', []))
+        for owner, hashes in evidence.get('applied_region_index', {}).items():
+            for fingerprint, locations in hashes.items():
+                for location in locations:
+                    applied[location] = dict(region_id=location, sha256=fingerprint, owned_result=owner)
     return decisions, applied
 
 

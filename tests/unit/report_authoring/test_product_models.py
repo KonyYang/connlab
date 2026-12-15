@@ -46,7 +46,8 @@ def test_product_model_review_needs_specific_support_and_expires_after_edit(text
     record = dict(sha256=result['sha256'], reasons={item['id']: reason})
     assert comparison(text, **references, review=record)['items'][0]['reason'] == reason
     assert not comparison(text, **references, review=record, sha='edited')['items'][0]['reason']
-    for invalid in ('Checked', ' | OK', 'N/A | approved', 'AR-007 | ', 'AR-007 | OK'):
+    for invalid in ('Checked', ' | OK', 'N/A | approved', 'AR-007 | ', 'AR-007 | OK', 'x | y',
+                    'Checked | reviewed', 'Verified | OK', '已检查 | 已确认'):
         record['reasons'][item['id']] = invalid
         assert not comparison(text, **references, review=record)['items'][0]['reason']
 
@@ -62,9 +63,20 @@ def test_product_model_review_needs_specific_support_and_expires_after_edit(text
     ('Section 12.1', dict(purpose='Section 10.1')),
     ('Tested to EIA-364 and IEC 607.', dict(title='EIA-365 and IEC 608')),
     ('Verified P/N EK550.', dict(title='EK500 Connectors')),
+    ('Verified P/N. EK550.', dict(title='EK500 Connectors')),
+    ('Part #: EK550.', dict(title='EK500 Connectors')),
+    ('Current 40 A', dict(title='Current 20 A')),
+    ('Duration 30 minutes', dict(title='Duration 20 minutes')),
+    ('Force 45N', dict(title='Force 50N')),
 ])
 def test_product_model_avoids_part_numbers_units_different_components_and_abbreviations(text, references):
     assert not comparison(text, **references)['items']
+
+
+@pytest.mark.parametrize('conclusion,title', [('ek 550 connectors at 550 A', 'EK500'), ('EK550','ek 500'),
+                                            ('cpi 510','CPI 500')])
+def test_lowercase_spaced_models_still_need_review(conclusion, title):
+    assert comparison(conclusion, title=title)['items']
 
 
 def test_product_model_short_form_in_compliance_and_measurement_review(measured):
@@ -89,3 +101,7 @@ def test_product_model_short_form_in_compliance_and_measurement_review(measured)
         for different in ('EK550 connectors', 'EK500 Power', 'Old connector'):
             with pytest.raises(ValueError, match='product'):
                 review(different)
+
+    for model in ('EK500A', 'PWR 200A'):
+        product = model + ' receptacle and plug'
+        temperature(model + ' connectors')

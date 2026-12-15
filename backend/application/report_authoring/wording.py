@@ -146,6 +146,8 @@ def validate_template(chapter, text, scenario):
     problems = []
     if chapter not in (1, 2) or scenario not in (PURPOSE if chapter == 1 else CONCLUSION) | SHARED:
         return ['Choose a scenario for this chapter.']
+    if chapter == 2:
+        text = conclusions.normalize_units(text, scenario)
     tokens = set(_TOKEN.findall(text))
     fixed = _TOKEN.sub(' ', text)
     if not text.strip() or '{' in fixed or '}' in fixed or tokens - LABELS.keys():

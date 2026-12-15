@@ -100,7 +100,9 @@ def _valid_reason(key, reason):
         return bool(reason.strip())
     source, _, explanation = reason.partition('|')
     fields = [''.join(c for c in value.casefold() if c.isalnum()) for value in (source, explanation)]
-    return fields[0] != fields[1] and all(field not in ('', 'ok', 'na', 'none', 'tbd') for field in fields)
+    generic = {'ok', 'na', 'none', 'tbd', 'checked', 'verified', 'approved', 'reviewed', 'confirmed',
+               '确认', '已确认', '已核对', '已检查', '已审核'}
+    return fields[0] != fields[1] and all(len(field) > 1 and field not in generic for field in fields)
 
 
 def compare(state, output, path, information, scope, sections):
