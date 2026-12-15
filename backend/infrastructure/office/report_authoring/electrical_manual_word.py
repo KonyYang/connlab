@@ -2,6 +2,7 @@
 import re
 
 from backend.domain.electrical_workbook_blocks import component_key
+from backend.domain.results_worksheet import DWV_OBSERVATION
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 
 NUMBER = r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
@@ -12,8 +13,6 @@ R_UNIT = r'(?-i:m?(?:[ΩΩ]|[oO]hms?))'
 STAGE = r'(?:(?:Initial|Final|After test)\s*[:,-]?\s*)?'
 PIN = r'(?:(?:Power|Signal)(?:\s+pins?)?\s*[:,-]?\s*)?'
 GRADE = r'(?:(?:Min(?:imum)?|Max(?:imum)?|Mean|Average)\.?\s*)?'
-DWV_OBSERVATION = (r'No (?:evidence of )?arc[- ]?over(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)'
-                   r'(?:no\s+)?(?:insulation )?breakdown|No breakdown')
 DWV_NOTE = re.compile(r'^' + STAGE + r'(?:' + DWV_OBSERVATION + r')[\s,;.:]+', re.I)
 LEGACY_RESULT = {
     'ir': STAGE + r'(?:(?:IR|insulation resistance)\s*[:=]?\s*)?' + BOUND + IR_UNIT,

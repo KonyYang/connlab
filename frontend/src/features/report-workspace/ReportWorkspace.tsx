@@ -25,7 +25,8 @@ import {ReportImport} from "./ReportImport";
 import {ProjectDetails,ReportStart,ReportTemplateInformation} from "./ReportStart";
 import {ReportChangeDialog,ReportInformationError} from "./ReportPreparation";
 import {retainWordSource,useReportPreparation} from "./useReportPreparation";
-import {StepReportEvidence,type StepLink} from './StepReportEvidence';
+import type {StepLink} from './stepLink';
+import {ReportResultsChapter} from './ReportResultsChapter';
 import {adoptCurrentReportWorkingCopy, liveReportAction, syncLiveReport, updateWorkingCopyLlcr, updateWorkingCopyEquipment, selectReportBase,
   downloadReportArtifact, downloadReportDraft, openReportOutput, type LiveAction, type ReportAuthoringState} from "../../api/reportAuthoring";
 import {useLiveReport} from "./useLiveReport";
@@ -71,6 +72,8 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
     setDirty(value);setRetained(kept);setEquipmentEdited(value && raw!==undefined);
   },[]);
   const [toolEdited,setToolEdited] = useState(false);
+  const [worksheetPending,setWorksheetPending] = useState(false);
+  const [showWorksheet,setShowWorksheet] = useState(false);
   const [handledLink,setHandledLink] = useState("");
   const [headerReturn,setHeaderReturn] = useState(returnToHeader);
   useEffect(()=>{ if (!evidenceStep) setHandledLink(""); },[evidenceStep]);
@@ -109,7 +112,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
 
   const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused || collision);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
-  const unsaved = dirty || toolEdited || revisionEditing;
+  const unsaved = dirty || toolEdited || revisionEditing || worksheetPending;
   const saveRef=useRef<ChapterHandle>(null);
   const discardPending=useCallback(()=>{
     saveRef.current?.discardPending();
@@ -119,13 +122,16 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
       onHeldPurpose();
     }
   },[projectId,onHeldPurpose]);
-  const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing,unsaved,discardPending);
+  // A result save owns its own version. Avoid replacing the working output
+  // during input or a failed save, without creating a Word chapter edit.
+  const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing || worksheetPending,unsaved,discardPending);
   const authoringState = session.state;
   const live = authoringState?.live;
   const blocked = !!session.notice || !live || live.protected || ['blocked','changed','folder'].includes(live.status);
   const preparing = live?.status==='preparing';
   const workingCopy = preparing || live?.status === 'current' ? authoringState?.outputs.at(-1) : undefined;
-  const locked = blocked || !!busyAction || session.loading;
+  const navigationBusy = !!busyAction || session.loading || !!collision;
+  const locked = blocked || !!busyAction || session.loading || worksheetPending;
   const readiness = state && deriveReportWorkspaceReadiness(state);
   const latestDataset = state?.datasets.at(-1) ?? null;
   const acceptAuthoringState = useCallback((next:ReportAuthoringState) => {
@@ -154,7 +160,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
   const compareProject = (chapter?:number) => {
     if (workingCopy) void preparation.preview({mode:'update',output_id:workingCopy.output_id},chapter);
   };
-  const leave = useReportLeaveGuard(finderError || revisionEditing || toolEdited || (activeDirty && !retained));
+  const leave = useReportLeaveGuard(worksheetPending || finderError || revisionEditing || toolEdited || (activeDirty && !retained));
   useEffect(() => {
     mounted.current=true;
     return () => {mounted.current=false;equipmentSequence.current++;};
@@ -173,7 +179,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
 
 
   async function fileAction(action:LiveAction,outputId?:string) {
-    if (!authoringState || busyAction || pageActionRef.current) return;
+    if (!authoringState || busyAction || worksheetPending || pageActionRef.current) return;
     setHistoryError('');setError(null);setMessage(null);setBusyAction('authoring');
     try {
       const next = await liveReportAction(projectId,action,authoringState.revision,outputId);
@@ -440,8 +446,8 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
     {message && <p role="status">{message}</p>}
     {(liveMessage || blocked && !session.loading) && <div className="report-live-notice" role={blocked ? 'alert' : 'status'}>
       <span>{liveMessage || (live?.protected ? 'This report is protected. Follow the project revision process before editing.' : 'Check the project report before continuing.')}</span>
-      {live?.status==='folder' && <ActionButton icon="folder" type="button" onClick={onBack}>Open project · Folder Actions → Create folder</ActionButton>}
-      {blocked && <ActionButton icon="refresh" size="compact" type="button" disabled={!!busyAction || session.loading || modal}
+      {live?.status==='folder' && <ActionButton icon="folder" type="button" onClick={() => leave(onBack)}>Open project · Folder Actions → Create folder</ActionButton>}
+      {blocked && <ActionButton icon="refresh" size="compact" type="button" disabled={!!busyAction || session.loading || modal || worksheetPending}
         onClick={() => {setError(null);session.reload();}}>{unsaved ? 'Reload and discard edits…' : 'Check again'}</ActionButton>}
     </div>}
     {(session.notice?.syncFailed && !unsaved || !!authoringState?.delivery && authoringState.delivery.status !== 'completed' && !workingCopy) && <DeliveryRecovery projectId={projectId}
@@ -462,7 +468,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
     {workingCopy && authoringState && <div className="report-live-editor" onChangeCapture={event => {
       const field=event.target as HTMLElement;
       if (field.matches('input:not([type="search"]),textarea,.wm-fields select')
-        && !field.closest('.rt-editor,.report-word-chapter,.report-equipment-editor,.report-editor-picker,.report-workspace-dialog,.customer-content-dialog')
+        && !field.closest('.report-results-worksheet,.rt-editor,.report-word-chapter,.report-equipment-editor,.report-editor-picker,.report-workspace-dialog,.customer-content-dialog')
         && !field.matches('[aria-label="LLCR result workbook"],[data-wording-scan]')) setToolEdited(true);
     }}>
       <ReportContentEditor saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
@@ -479,7 +485,9 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
         }}
         clearToolEdits={()=>setToolEdited(false)}
         revisionEditing={revisionEditing} onRevisionEditingChange={setRevisionEditing}
-        onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={!!busyAction || session.loading || !!collision} disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
+        onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={navigationBusy || worksheetPending}
+        worksheetDisabled={blocked || navigationBusy || interruptedSave} onWorksheetPendingChange={setWorksheetPending}
+        disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
         importActions={hasStaleEdits=><ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
@@ -521,7 +529,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
         </>} />
     </div>}
     {authoringState && canStart && <section className="report-entry report-landing" aria-label="Internal Report">
-      {authoringState.beginError && <p role="alert">{authoringState.beginError} <ActionButton icon="refresh" type="button" onClick={session.reload}>Retry standard template</ActionButton></p>}
+      {authoringState.beginError && <p role="alert">{authoringState.beginError} <ActionButton icon="refresh" type="button" disabled={worksheetPending} onClick={session.reload}>Retry standard template</ActionButton></p>}
       <ReportStart state={authoringState} preparation={preparation} disabled={locked}
         adoptPrevious={() => void runAction('authoring',async () => {
           const prior=live.legacy_source;
@@ -532,7 +540,17 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
         })}
         chooseExisting={() => wordPicker.current?.click()} begin={()=>void fileAction('begin')}/>
     </section>}
-    {!workingCopy && authoringState && evidenceStep && <StepReportEvidence projectId={projectId} step={evidenceStep} report={authoringState}/>}
+    {!workingCopy && !session.loading && (evidenceStep || authoringState?.context.matrix_id) && (
+      evidenceStep || showWorksheet
+        ? <section className="report-entry" aria-label="Test results">
+            <ReportResultsChapter key={JSON.stringify(evidenceStep)} projectId={projectId}
+              state={authoringState} step={evidenceStep} onPendingChange={setWorksheetPending}
+              disabled={navigationBusy || !!live?.protected || interruptedSave} />
+          </section>
+        : <ActionBar label="Matrix results"><ActionButton icon="reports" onClick={() => setShowWorksheet(true)}>
+            6. Test results
+          </ActionButton></ActionBar>
+    )}
     {!workingCopy && authoringState && authoringState.context.matrix_id && <details className="report-entry">
       <summary>Import Group and Step results</summary>
       <StepForceImport projectId={projectId} state={authoringState} disabled={locked} beginOperation={beginAuthoringOperation} onChanged={acceptAuthoringState}/>

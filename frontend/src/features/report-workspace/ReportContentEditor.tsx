@@ -26,7 +26,7 @@ import {readPending,clearPending} from "./pendingChapter";
 import { tableChapter, showMatrixComparison, useReportTables } from './useReportTables';
 import { WordChapterEditor, type ChapterHandle } from "./WordChapterEditor";
 import { SamplePreview } from "./SamplePreview";
-import { ReportGroupSteps } from "./ReportGroupSteps";
+import { ReportResultsChapter, ResultTool } from "./ReportResultsChapter";
 import type { ReportIssueSection } from "./ReportIssueActions";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
 import { StepForceImport } from "./StepForceImport";
@@ -94,6 +94,8 @@ type Props = {
   onPrepareAction?:(action:'preview'|'create',current:ReportAuthoringState,trigger:HTMLButtonElement)=>void;
   fileActions: ReactNode; onOpenReportInWord: (outputId: string) => void; leaveTool:()=>boolean; clearToolEdits?:()=>void; step?: StepLink | null;
   navigationBusy?:boolean;
+  worksheetDisabled:boolean;
+  onWorksheetPendingChange:(pending:boolean)=>void;
   onFinderError?:(failed:boolean)=>void;
   onHeldPurpose?:(draft?:{token:string;purposeKey:string})=>void;
   onDirtyChange: (dirty: boolean,retained?:boolean,rawEquipmentDraft?:string|null) => void;
@@ -110,7 +112,7 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -163,15 +165,18 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
     });
     if (!chapters.some(item => item.number !== 0)) {
       options.push(...dailySections.map(id => ({ id, label: sections[id], name: sections[id], number: undefined })));
+    } else if (!numberCounts.has(6) && (state.context.matrix_id || step)) {
+      options.push({id: "results", ...chapterLabel("6. Test results")});
     }
     return { chapters, options, numberCounts };
-  }, [currentChapters]);
+  }, [currentChapters, state.context.matrix_id, step]);
   const header = chapters.find(item => item.number === 0);
   const firstBodyChapter = chapters.find(item => item.number !== 0);
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
   const equipmentJump = showEquipment && chapters.find(item => item.number === 7);
   const fromStep = !showHeader && !showEquipment && linkKey && linkKey !== handledLink && (!pending || !!stale);
-  const chapter = (showHeader && header)
+  const resultsFallback = fromStep && currentChapters && !numberCounts.has(6);
+  const chapter = resultsFallback ? undefined : (showHeader && header)
     || equipmentJump
     || (fromStep && chapters.find(item => item.number === 6))
     || chapters.find(item => item.id === selection)
@@ -191,18 +196,19 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (showHeader && customer) { setCustomer(false); return; }
-    if (chapter && (showHeader || equipmentJump || (fromStep && chapter.number===6))) {
-      setSelection(chapter.id);
+    if (resultsFallback || (chapter && (showHeader || equipmentJump || (fromStep && chapter.number===6)))) {
+      const id = chapter?.id ?? "results";
+      setSelection(id);
       setHandledLink(linkKey);
-      try {runtimeLocalStorage.setItem(storageKey,chapter.id);} catch { /* Storage is optional. */ }
+      try {runtimeLocalStorage.setItem(storageKey,id);} catch { /* Storage is optional. */ }
       if (showHeader) {
         heading.current?.focus({preventScroll:true});
         onHeaderShown();
       }
       if (equipmentJump) onEquipmentShown?.();
     }
-  },[showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,storageKey,linkKey,setHandledLink]);
-  const section: Section = isSection(selection) ? selection : "llcr";
+  },[showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,resultsFallback,storageKey,linkKey,setHandledLink]);
+  const section: Section = resultsFallback ? "results" : isSection(selection) ? selection : "llcr";
   const activeId = chapter?.id ?? section;
   const inactiveEditor=useRef<ChapterHandle>(null);
   const [chapterDirty, setDirty] = useState(false);
@@ -354,7 +360,7 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
       case "results": return <>
         <ReportEvidenceResults {...props} />
         <details><summary>Import measurements</summary><ReportResultsImport {...props} /></details>
-        <details><summary>Import Tools result package</summary><ReportToolsPackageImport {...props} /></details>
+        <ResultTool label="Import Tools result package"><ReportToolsPackageImport {...props} /></ResultTool>
         <ReportResultUpdate {...props} locate={locateResult} />
       </>;
     }
@@ -366,6 +372,19 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
     details?.setAttribute('open','');
     details?.querySelector('summary')?.focus();
     if (resultId) setLocateResult({id:resultId});
+  }
+  function resultsContent() {
+    return <div ref={evidenceTools} className="report-step-tools">
+      <ReportResultsChapter key={linkKey} projectId={projectId} state={state} step={fromStep ? step : undefined}
+        disabled={worksheetDisabled} onPendingChange={onWorksheetPendingChange}
+        evidence={{...toolProps, onLocate: locateEvidence}} />
+      <ResultTool tool="force" label="Mating and unmating force workbook"><StepForceImport {...toolProps} /></ResultTool>
+      <div data-tool="electrical" className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
+      <details data-tool="llcr" open={selection === "llcr" || undefined}><summary>LLCR dataset and readings</summary>
+        <fieldset className="report-context-actions" disabled={dirty}>{content("llcr")}</fieldset></details>
+      <details data-tool="results" open={selection === "results" || undefined}><summary>Other test results and evidence</summary>
+        <fieldset className="report-context-actions" disabled={dirty}>{content("results")}</fieldset></details>
+    </div>;
   }
   async function refreshHeaderSources(item: ReportChapter) {
     const current = await getReportChapters(projectId, output.output_id, state.revision);
@@ -403,13 +422,7 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
       }} />;
     const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"] };
     return <>
-      {item.number === 6 && <div ref={evidenceTools} className="report-step-tools">
-        <ReportGroupSteps key={linkKey} {...toolProps} step={fromStep ? step : undefined} onLocate={locateEvidence} />
-        <details data-tool="force" className="report-measurements"><summary>Mating and unmating force workbook</summary><StepForceImport {...toolProps} /></details>
-        <div data-tool="electrical" className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
-        <details data-tool="llcr" open={selection === "llcr" || undefined}><summary>LLCR dataset and readings</summary><fieldset className="report-context-actions" disabled={dirty}>{content("llcr")}</fieldset></details>
-        <details data-tool="results" open={selection === "results" || undefined}><summary>Other test results and evidence</summary><fieldset className="report-context-actions" disabled={dirty}>{content("results")}</fieldset></details>
-      </div>}
+      {item.number === 6 && resultsContent()}
       {item.number === 6 ? <details><summary>Word chapter text</summary>{editor}</details> : editor}
       {item.number === 0 && savedHeaderOutput === output.output_id && <p role="status">Header saved.</p>}
       {item.number === 0 && officialCustomerToCheck && <p role="status">
@@ -531,11 +544,7 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
           </header>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <ActionButton icon="refresh" size="compact" type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</ActionButton></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word report. Its report tools are available below.</p>}
-          {chapter ? chapterContent(chapter) : <>
-            {fromStep && <ReportGroupSteps key={linkKey} {...toolProps} step={step} />}
-            {section === "results" && <><StepForceImport {...props}/><ElectricalWorkbookImport {...props}/></>}
-            {content(section)}
-          </>}
+          {chapter ? chapterContent(chapter) : section === "results" ? resultsContent() : content(section)}
         </section>
       </div>}
     <footer className="report-save-bar" hidden={customer}>

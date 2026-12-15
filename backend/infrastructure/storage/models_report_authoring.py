@@ -11,3 +11,21 @@ class ReportAuthoringRevisionModel(Base):
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.project_id"), nullable=False, index=True)
     revision: Mapped[int] = mapped_column(Integer, nullable=False)
     payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class ResultsWorksheetRevisionModel(Base):
+    """Immutable edits, including any decision signed against exactly these fields."""
+
+    __tablename__ = "results_worksheet_revisions"
+    __table_args__ = (UniqueConstraint("project_id", "request_id", name="uq_worksheet_request"),)
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.project_id"), primary_key=True)
+    matrix_id: Mapped[str] = mapped_column(ForeignKey("confirmed_matrix_versions.confirmed_matrix_id"), primary_key=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("confirmed_matrix_groups.confirmed_group_id"), primary_key=True)
+    row_id: Mapped[str] = mapped_column(ForeignKey("confirmed_matrix_rows.confirmed_row_id"), primary_key=True)
+    step_token: Mapped[str] = mapped_column(Text, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    request_id: Mapped[str] = mapped_column(Text)
+    request_sha256: Mapped[str] = mapped_column(Text)
+    saved_at: Mapped[str] = mapped_column(Text)
+    payload_json: Mapped[str] = mapped_column(Text)

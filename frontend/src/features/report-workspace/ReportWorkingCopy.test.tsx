@@ -1063,11 +1063,13 @@ it('keeps the manually chosen Step across chapters after following a Matrix link
     ]} as never);
     render(<ReportWorkspace projectId="P1" onBack={vi.fn()}
       evidenceStep={{projectId:'P1',matrix:'M1',group:'g',row:'r',token:'5'}}/>);
+    fireEvent.click(await screen.findByText('Step evidence and Word differences'));
     await screen.findByRole('button',{name:/Step 5/,expanded:true});
     fireEvent.click(screen.getByRole('button',{name:/Step 8/}));
     fireEvent.change(screen.getByLabelText('Report section'),{target:{value:'purpose'}});
     await waitFor(()=>expect(screen.getByLabelText('Report section')).toHaveProperty('value','purpose'));
     fireEvent.change(screen.getByLabelText('Report section'),{target:{value:'resultsChapter'}});
+    fireEvent.click(await screen.findByText('Step evidence and Word differences'));
     expect(await screen.findByRole('button',{name:/Step 8/,expanded:true})).toBeTruthy();
   } finally { coverage.mockRestore(); }
 });

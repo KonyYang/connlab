@@ -1,54 +1,60 @@
-import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, waitFor, render, screen, within} from '@testing-library/react';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {ApiRequestError, type Project} from '../../api/client';
-import {getWorksheet, getWorksheetWord, type WorksheetWord} from '../../api/resultsWorksheet';
+import {getWorksheetDrafts, saveWorksheetDraft, confirmWorksheetResult, type WorksheetDraft, getWorksheet, getWorksheetWord, type WorksheetWord} from '../../api/resultsWorksheet';
 import ResultsWorksheet from './ResultsWorksheet';
 
-vi.mock('../../api/resultsWorksheet', () => ({getWorksheet:vi.fn(), getWorksheetWord:vi.fn()}));
+vi.mock('../../api/resultsWorksheet', () => ({getWorksheetDrafts:vi.fn(), saveWorksheetDraft:vi.fn(),confirmWorksheetResult:vi.fn(),getWorksheet:vi.fn(), getWorksheetWord:vi.fn()}));
 
 const step = {projectId:'P1',matrix:'M6',group:'idB',row:'contact',token:'10(b)'};
 const project = {project_id:'P1',product_name:'Fixture'} as Project;
 const rows = ['10(a)','10(b)'].map(token => ({
-  token,row_id:'contact',test:'LLCR',requirement:'After ≤ 0.35 mΩ',description:'Final LLCR',
+  token,qualitative:false,row_id:'contact',test:'LLCR',requirement:'After ≤ 0.35 mΩ',description:'Final LLCR',
 }));
 const plan = {project_id:'P1',matrix_id:'M6',revision:6,
   groups:[{id:'idA',label:'A',rows}, {id:'idB',label:'B',rows}]};
 const manual = ['10(b)','LLCR','ΔR ≤ 0.35 mΩ','Manual description','Hand edited','Fail'];
 const word: WorksheetWord = {
-  project_id:'P1', matrix_id:'M6',status:'changed',notice:'External changes',file_name:'Report.docx',
+  project_id:'P1', matrix_id:'M6',status:'changed',basis:'a'.repeat(64),notice:'External changes',file_name:'Report.docx',
   groups:[{label:'B',headers:['No.','Test','Requirement','Step Description','Result','Comment'],
     rows:[manual,['10(a)','LLCR','','','Initial','']]}],
 };
 const props = {project, target:step, back:vi.fn(), openReport:vi.fn()};
 
+const empty = {project_id:'P1',matrix_id:'M6',editable:true,reason:'',rows:[]};
+const blank = {...word,status:'none' as const,basis:'none',notice:'',file_name:'',groups:[]};
 beforeEach(() => {
+  window.history.replaceState({}, '');
   vi.resetAllMocks();
+  vi.mocked(getWorksheetDrafts).mockResolvedValue(empty);
+  vi.mocked(saveWorksheetDraft).mockImplementation(async (_,req)=>({...req,version:req.expected_version+1,decision:null}));
   vi.mocked(getWorksheet).mockResolvedValue(plan);
   vi.mocked(getWorksheetWord).mockResolvedValue(word);
 });
 afterEach(cleanup);
 
 it('focuses the exact blank result and needs no Word output', async () => {
-  vi.mocked(getWorksheetWord).mockResolvedValue({...word,status:'none',notice:'',file_name:'',groups:[]});
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText(/No project Word report/);
   expect(screen.getByRole('table',{name:'Test results for B'})).toBeTruthy();
   expect(screen.getAllByRole('columnheader').length).toBe(6);
-  expect(screen.getByRole('cell',{name:'Step 10(b) Result'})).toBe(document.activeElement);
-  expect(screen.queryByRole('textbox')).toBeNull();
-  expect(screen.queryByText('Pass')).toBeNull();
+  expect(screen.getByRole('textbox',{name:'Step 10(b) Result'})).toBe(document.activeElement);
+  expect(screen.getAllByRole('textbox')).toHaveLength(4);
+  expect(screen.queryByDisplayValue('Pass')).toBeNull();
+  expect(textBox('Step 10(b) Comment').value).toBe('');
   fireEvent.click(screen.getByText('Back to Workbench'));
   expect(props.back).toHaveBeenCalledTimes(1);
 });
 
 it('preserves manual text, header and the differing Matrix requirement', async () => {
   render(<ResultsWorksheet {...props}/>);
-  const cell = await screen.findByText('Hand edited');
+  const cell = await screen.findByDisplayValue('Hand edited');
   const row = within(cell.closest('tr')!);
   expect(cell).toBe(document.activeElement);
   expect(row.getByText('ΔR ≤ 0.35 mΩ')).toBeTruthy();
   expect(row.getByText('After ≤ 0.35 mΩ')).toBeTruthy();
-  expect(row.getByText('Fail')).toBeTruthy();
+  expect(row.getByDisplayValue('Fail')).toBeTruthy();
   expect(screen.getByText('No.')).toBeTruthy();
   expect(screen.getByText('External changes')).toBeTruthy();
   fireEvent.click(screen.getByText('Open full report'));
@@ -99,7 +105,7 @@ it('late Word reads cannot steal focus or change the chosen group', async () => 
   expect(screen.getByRole('table',{name:'Test results for A'})).toBeTruthy();
   expect(screen.queryByText('Hand edited')).toBeNull();
   fireEvent.click(screen.getByText('Open full report'));
-  expect(props.openReport).toHaveBeenCalledWith(null);
+  expect(props.openReport).toHaveBeenCalledWith({...step,group:'idA',token:'10(a)'});
 });
 
 it('drops the stale plan if the confirmed revision changes during the Word read', async () => {
@@ -134,4 +140,170 @@ it('keeps contradictory LLCR rows available without attaching either verdict to 
     expect(source.textContent).toContain(text);
     expect(within(sheet).queryByText(text)).toBeNull();
   }
+});
+
+const textBox = (name = 'Step 10(b) Result') => screen.getByRole('textbox',{name}) as HTMLTextAreaElement;
+const enter = (value:string, input = textBox()) => fireEvent.change(input,{target:{value}});
+function qualitative() {
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
+  vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:plan.groups.map(g=>({...g,
+    rows:g.rows.map(r=>({...r,qualitative:true,test:'Visual inspection',requirement:'No damage'}))}))});
+}
+it('waits for both reads, then serializes changes without replaying an older input',async()=>{
+  qualitative();
+  let hydrate!: (data:typeof empty)=>void;
+  vi.mocked(getWorksheetDrafts).mockReturnValue(new Promise(resolve=>{hydrate=resolve;}));
+  let complete!:()=>void;
+  vi.mocked(saveWorksheetDraft).mockImplementationOnce((_,req)=>new Promise(resolve=>{
+    complete=()=>resolve({...req,version:1,decision:null});
+  }));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByRole('table');
+  expect(screen.queryByRole('textbox')).toBeNull();
+  await act(async()=>hydrate(empty));
+  enter('First');
+  fireEvent.blur(textBox());
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledTimes(1));
+  enter('Second');
+  enter('Pass',textBox('Step 10(b) Comment'));
+  expect(saveWorksheetDraft).toHaveBeenCalledTimes(1);
+  await act(async()=>complete());
+  await screen.findByText(/Draft saved/);
+  expect(saveWorksheetDraft).toHaveBeenLastCalledWith('P1',expect.objectContaining({
+    expected_version:1,step_token:'10(b)',result:'Second',comment:'Pass',observation:'',basis:'none',
+  }));
+  expect(textBox().value).toBe('Second');
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+  expect(getWorksheetWord).toHaveBeenCalledTimes(1);
+});
+it('respects composition and moves down in the same column only on a plain Enter',async()=>{
+  qualitative();
+  render(<ResultsWorksheet {...props}/>);
+  const first=await screen.findByRole('textbox',{name:'Step 10(a) Result'});
+  act(()=>first.focus());
+  fireEvent.compositionStart(first);
+  enter('无',first as HTMLTextAreaElement);
+  fireEvent.keyDown(first,{key:'Enter',keyCode:229});
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,550));});
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(first);
+  fireEvent.compositionEnd(first);
+  fireEvent.keyDown(first,{key:'Enter',shiftKey:true});
+  expect(document.activeElement).toBe(first);
+  fireEvent.keyDown(first,{key:'Enter'});
+  expect(document.activeElement).toBe(textBox());
+  await screen.findByText(/Draft saved/);
+});
+it('keeps local text after an error, retries the identical request, and blocks leaving',async()=>{
+  qualitative();
+  vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new Error('Offline'));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
+  enter('Retain this');
+  fireEvent.blur(textBox());
+  await screen.findByText(/Save failed/);
+  fireEvent.click(screen.getByText('Open full report'));
+  expect(props.openReport).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Retry save'}));
+  await screen.findByText(/Draft saved/);
+  expect(textBox().value).toBe('Retain this');
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0]).toEqual(vi.mocked(saveWorksheetDraft).mock.calls[1]);
+});
+it('shows both versions after a simultaneous save without an automatic overwrite',async()=>{
+  qualitative();
+  vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new ApiRequestError('Draft changed',409,null));
+  vi.mocked(getWorksheetDrafts).mockResolvedValueOnce(empty).mockResolvedValue({...empty,rows:[
+    {group_id:'idB',row_id:'contact',step_token:'10(b)',result:'Their note',comment:'',observation:'',
+      version:4,basis:'none',base_result:'',base_comment:'',decision:null}]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
+  enter('My note');
+  fireEvent.blur(textBox());
+  await screen.findByText(/Their note/);
+  expect(textBox().value).toBe('My note');
+  expect(saveWorksheetDraft).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button',{name:'Use latest'}));
+  expect(textBox().value).toBe('Their note');
+  expect(saveWorksheetDraft).toHaveBeenCalledTimes(1);
+});
+
+const saved:WorksheetDraft={group_id:'idB',row_id:'contact',step_token:'10(b)',version:2,basis:'none',
+  result:'No damage',comment:'Pass',observation:'No damage on housing',base_result:'',base_comment:'',
+  decision:{outcome:'pass',confirmed_at:'2026-12-15T08:00:00Z',confirmed_by:'QA'}};
+it('requires a separate verdict, locks both inputs during confirmation and invalidates on edit',async()=>{
+  qualitative();
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[{...saved,version:1,decision:null}]});
+  let release!:()=>void;
+  vi.mocked(confirmWorksheetResult).mockReturnValue(new Promise(resolve=>{release=()=>resolve(saved);}));
+  render(<ResultsWorksheet {...props}/>);
+  fireEvent.click(await screen.findByText('Confirm result'));
+  expect(textBox('Step 10(b) Comment').value).toBe('Pass');
+  expect((screen.getByLabelText('Decision') as HTMLSelectElement).value).toBe('');
+  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
+  fireEvent.change(screen.getByLabelText('Engineer'),{target:{value:'QA'}});
+  const submit=screen.getByText('Confirm observation').closest('button')!;
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  expect(confirmWorksheetResult).toHaveBeenCalledTimes(1);
+  expect(textBox().disabled).toBe(true);
+  expect(textBox('Step 10(b) Comment').disabled).toBe(true);
+  expect(screen.queryByText('Result confirmed')).toBeNull();
+  await act(async()=>release());
+  await screen.findByText('Decision · Pass');
+  enter('A crack');
+  expect(screen.queryByText('Decision · Pass')).toBeNull();
+  fireEvent.blur(textBox());
+  await screen.findByText('Draft saved');
+  expect(saveWorksheetDraft).toHaveBeenCalledWith('P1',expect.objectContaining({
+    expected_version:2,result:'A crack',observation:'No damage on housing',
+  }));
+  expect(confirmWorksheetResult).toHaveBeenCalledTimes(1);
+});
+it('suppresses a stale verdict when a first Word file arrives and never auto-adopts it',async()=>{
+  qualitative();
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[saved]});
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...word.groups[0],
+    rows:[['10(b)','Visual inspection','No damage','Final LLCR','Crack on latch','Fail']]}]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText(/Previous Word/);
+  expect(textBox().disabled).toBe(true);
+  expect(textBox().value).toBe('No damage');
+  expect(screen.getByText(/Current Word · Crack on latch/)).toBeTruthy();
+  expect(screen.queryByText('Result confirmed')).toBeNull();
+  expect(screen.queryByText('Decision · Pass')).toBeNull();
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Use current Word'));
+  expect(textBox().value).toBe('Crack on latch');
+  fireEvent.blur(textBox());
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledWith('P1',
+    expect.objectContaining({expected_version:2,basis:word.basis,base_result:'Crack on latch',comment:'Fail',observation:''})));
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+});
+it('undoes a quick choice and respects a locked project',async()=>{
+  qualitative();
+  const page=render(<ResultsWorksheet {...props}/>);
+  fireEvent.change(await screen.findByLabelText('Insert observation wording'),{target:{value:'No damage'}});
+  expect(textBox().value).toBe('No damage');
+  fireEvent.click(screen.getByRole('button',{name:'Undo quick selection'}));
+  expect(textBox().value).toBe('');
+  page.unmount();
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,editable:false,reason:'Project submitted',rows:[saved]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('Project submitted');
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByText('Confirm result')).toBeNull();
+});
+
+it('does not restore a previous signature after discarding a Matrix conflict',async()=>{
+  qualitative();
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[saved]});
+  vi.mocked(saveWorksheetDraft).mockRejectedValue(new ApiRequestError('Matrix changed',409,null));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('Decision · Pass');
+  enter('My note');
+  fireEvent.blur(textBox());
+  fireEvent.click(await screen.findByText('Discard local changes'));
+  expect(textBox().disabled).toBe(true);
+  expect(screen.queryByText('Decision · Pass')).toBeNull();
+  expect(screen.getByText('Recheck project')).toBeTruthy();
 });

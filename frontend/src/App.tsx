@@ -2,6 +2,7 @@ import { ActionButton } from "./components/common/Actions";
 import {getRuntimeEnvironment, storageNamespace} from "./runtimeEnvironment";
 import { LaunchWorksheet, returnPosition } from './features/project-workbench/worksheetNavigation';
 import { readStepLink, stepQuery } from './features/report-workspace/stepLink';
+import { useReportLeaveGuard } from './features/report-workspace/useReportLeaveGuard';
 import { LegacyPlanningBoundary } from './features/tools/LegacyPlanningBoundary';
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps, type ReactElement } from "react";
 import { AppShell } from "./components/layout/AppShell";
@@ -48,6 +49,12 @@ const ProjectBasicInformationPage = lazy(() =>
   }))
 );
 const ResultsWorksheet = lazy(() => import('./features/report-workspace/ResultsWorksheet'));
+
+function WorksheetRoute(props: ComponentProps<typeof ResultsWorksheet>) {
+  const [pending, setPending] = useState(false);
+  useReportLeaveGuard(pending);
+  return <ResultsWorksheet {...props} onPendingChange={setPending} />;
+}
 
 const ProjectWorkbenchPage = lazy(() =>
   import("./pages/ProjectWorkbenchPage").then((module) => ({
@@ -235,8 +242,10 @@ function parseCurrentRoute(): Route {
 function projectVisit(route: Route) {
   const {pathname, search} = window.location;
   const worksheet = route.name === "projectReportWorkspace" && new URLSearchParams(search).get("worksheet") === "6";
-  const resume = worksheet && history.state?.connlabRuntimeScope === storageNamespace("history")
-    ? history.state?.matrixReturn : undefined;
+  const resume = worksheet ? {
+    matrixReturn: history.state?.connlabRuntimeScope === storageNamespace("history") ? history.state.matrixReturn : undefined,
+    connlabWorksheetPosition: history.state?.connlabWorksheetPosition,
+  } : undefined;
   return {path: worksheet ? pathname + search : pathname, resume};
 }
 
@@ -289,9 +298,13 @@ export default function App(): ReactElement {
       return;
     }
     if (path === "/reference" && route.name === "reference") return;
+    if (route.name === "projectReportWorkspace") {
+      if (path === "/projects") return;
+      // The worksheet updates the current history entry as focus moves without changing the URL.
+      setLastProjectRoute(projectVisit(route));
+    }
     if (path === "/projects" && route.name !== "projects" && lastProjectRoute) {
-      if (route.name === "projectReportWorkspace" && new URLSearchParams(window.location.search).get("worksheet") === "6") return;
-      navigate(lastProjectRoute.path, lastProjectRoute.resume ? {matrixReturn:lastProjectRoute.resume} : {});
+      navigate(lastProjectRoute.path, lastProjectRoute.resume);
       return;
     }
     if (path === "/tools") {
@@ -427,7 +440,7 @@ export default function App(): ReactElement {
       {isProjectWorkspaceRoute(route) && 'projectId' in route ? <LegacyPlanningBoundary key={route.projectId} projectId={route.projectId}
         onTools={()=>navigate('/tools?planning=matrix')} onIntake={()=>navigate('/intake')}
         renderProject={route.name === "projectReportWorkspace" ? entryProject => projectParams.get('worksheet') === '6' ? (
-          <ResultsWorksheet key={route.projectId + window.location.search} project={entryProject}
+          <WorksheetRoute key={route.projectId + window.location.search} project={entryProject}
             target={readStepLink(route.projectId, window.location.search)}
             back={() => {
               const origin = window.history.state;

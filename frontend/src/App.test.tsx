@@ -188,11 +188,40 @@ vi.mock("./pages/ProjectFeeEvaluationPage", () => ({ ProjectFeeEvaluationPage: (
 vi.mock("./pages/ProjectReportWorkspacePage", () => ({ ProjectReportWorkspacePage: () => <section aria-label="Report" /> }));
 
 vi.mock("./features/report-workspace/ResultsWorksheet", () => ({
-  default: ({target,openReport}:{target:{token:string};openReport:(value:unknown)=>void}) =>
-    <button type="button" onClick={()=>openReport(target)}>Worksheet {target.token}</button>,
+  default: ({target,openReport,onPendingChange}:{
+    target:{token:string};openReport:(value:unknown)=>void;onPendingChange:(value:boolean)=>void;
+  }) => <>
+    <button type="button" onClick={()=>openReport(target)}>Worksheet {target.token}</button>
+    <button type="button" onClick={()=>onPendingChange(true)}>Begin worksheet save</button>
+    <button type="button" onClick={()=>onPendingChange(false)}>Finish worksheet save</button>
+  </>,
 }));
 
-it("resumes the exact read-only worksheet from Projects until full report is requested", async () => {
+it("guards unsaved worksheet input across the sidebar, refresh and the full editor on the same path",async()=>{
+  const origin="/projects/P2/report-workspace?matrix=M&group=B&row=R&step=3%28a%29&worksheet=6";
+  window.history.replaceState({}, "", origin);
+  const user=userEvent.setup();
+  const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
+  const unload=()=>window.dispatchEvent(new Event("beforeunload",{cancelable:true}));
+  try {
+    render(<App/>);
+    await user.click(await screen.findByText("Begin worksheet save"));
+    expect(unload()).toBe(false);
+    for (const target of ["Settings","Worksheet 3(a)"]) {
+      await user.click(screen.getByRole("button",{name:target}));
+      expect(window.location.pathname + window.location.search).toBe(origin);
+      expect(screen.queryByRole("region",{name:"Report"})).toBeNull();
+    }
+    expect(confirm).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByText("Finish worksheet save"));
+    expect(unload()).toBe(true);
+    await user.click(screen.getByText("Worksheet 3(a)"));
+    await screen.findByRole("region",{name:"Report"});
+    expect(confirm).toHaveBeenCalledTimes(2);
+  } finally {confirm.mockRestore();}
+});
+
+it("resumes the exact worksheet from Projects until full report is requested", async () => {
   const origin = "/projects/P2/report-workspace?matrix=M&group=B&row=R&step=3%28a%29&worksheet=6";
   window.history.replaceState({}, "", origin);
   const user = userEvent.setup();
@@ -200,11 +229,15 @@ it("resumes the exact read-only worksheet from Projects until full report is req
   const sidebar = within(screen.getByRole("navigation", {name:"Test sidebar"}));
   await screen.findByRole("button", {name:"Worksheet 3(a)"});
   for (const away of [false,true]) {
-    if (away) await user.click(sidebar.getByRole("button", {name:"Settings"}));
+    if (away) {
+      window.history.replaceState({...window.history.state,connlabWorksheetPosition:{step:{token:"5(b)"}}}, "");
+      await user.click(sidebar.getByRole("button", {name:"Settings"}));
+    }
     await user.click(sidebar.getByRole("button", {name:"Projects"}));
     expect(window.location.pathname + window.location.search).toBe(origin);
     await screen.findByRole("button", {name:"Worksheet 3(a)"});
     expect(screen.queryByRole("region", {name:"Report"})).toBeNull();
+    if (away) expect(window.history.state.connlabWorksheetPosition.step.token).toBe("5(b)");
   }
   await user.click(screen.getByRole("button", {name:"Worksheet 3(a)"}));
   await screen.findByRole("region", {name:"Report"});

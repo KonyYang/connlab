@@ -1,0 +1,71 @@
+"""Chapter 6 row revisions use the registry write guard, never the file-writing routes."""
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from backend.api.dependencies import get_worksheet_drafts
+from backend.application.current_report_update_service import CurrentReportFileConflictError
+from backend.application.report_authoring.worksheet_drafts import WorksheetLocked
+from backend.domain.report_authoring import ReportAuthoringConflict
+
+
+router = APIRouter(prefix='/worksheet')
+
+Identity = Annotated[str, Field(min_length=1, max_length=256)]
+Cell = Annotated[str, Field(max_length=16384)]
+Original = Annotated[str, Field(max_length=65536)]
+
+
+class DraftEdit(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    matrix_id: Identity
+    group_id: Identity
+    row_id: Identity
+    step_token: Identity
+    expected_version: int = Field(ge=0, strict=True)
+    request_id: UUID
+    result: Cell
+    comment: Cell
+    observation: Cell
+    basis: str = Field(pattern=r'^(?:none|[0-9a-f]{64})$')
+    base_result: Original
+    base_comment: Original
+
+
+class ConfirmObservation(DraftEdit):
+    outcome: Literal['pass', 'fail', 'not_applicable', 'pending']
+    confirmed_by: str = Field(min_length=1, max_length=120)
+
+
+def _request(action, *args, **kwargs):
+    try:
+        return action(*args, **kwargs)
+    except WorksheetLocked as exc:
+        raise HTTPException(423, str(exc)) from exc
+    except (ReportAuthoringConflict, CurrentReportFileConflictError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(404, 'Project not found.') from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(503, 'The worksheet is unavailable. Keep your edits and retry.') from exc
+
+
+@router.get('/drafts')
+def worksheet_drafts(project_id: str, matrix_id: str, response: Response, service=Depends(get_worksheet_drafts)):
+    response.headers['Cache-Control'] = 'no-store'
+    return _request(service.recover, project_id, matrix_id)
+
+
+@router.post('/drafts')
+def save_worksheet(project_id: str, edit: DraftEdit, service=Depends(get_worksheet_drafts)):
+    return _request(service.save, project_id, edit.model_dump(mode='json'))
+
+
+@router.post('/confirm')
+def confirm_observation(project_id: str, edit: ConfirmObservation, service=Depends(get_worksheet_drafts)):
+    return _request(service.save, project_id, edit.model_dump(mode='json'), confirm=True)

@@ -179,7 +179,16 @@
   outline-offset: 2px;
 }
 .report-editor-detail > :first-child { margin-top: 0; }
-.report-editor-detail details { margin-block: 10px; }
+.report-editor-detail details:not(:where(.report-results-worksheet *)) { margin-block: 10px; }
+.report-editor-detail:has(.report-results-worksheet) { padding: var(--cl-inset); }
+.report-results-worksheet .c6-sheet { border: 0; padding: 0; }
+.report-step-tools > :is(details, .report-measurements) > summary {
+  cursor: pointer;
+  color: var(--cl-accent-hover);
+  font-size: var(--cl-data);
+  font-weight: var(--cl-emphasis);
+  padding-block: 5px;
+}
 .report-start.report-header-project { border: 0; padding: 0 0 12px; }
 .report-start.report-header-project > header { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 8px 16px; }
 .report-start.report-header-project > header > .report-editor-link { margin: 0; }
@@ -196,7 +205,7 @@
 .report-editor-tabs button { white-space: nowrap; }
 .report-editor-picker select { background: var(--color-surface); color: inherit; border: 1px solid var(--color-border); border-radius: 6px; padding: 5px 8px; }
 .report-editor-detail fieldset { min-inline-size: 0; }
-.report-editor-detail button:not([class]) { padding: 7px 12px; color: inherit; background: #eef4fc; border: 1px solid var(--color-border); border-radius: 6px; }
+.report-editor-detail button:not([class], :where(.report-results-worksheet *)) { padding: 7px 12px; color: inherit; background: #eef4fc; border: 1px solid var(--color-border); border-radius: 6px; }
 @media (max-width: 540px) {
   .report-editor-tabs { padding-inline: 4px; }
 }
@@ -481,9 +490,9 @@
 .report-release-actions { margin-inline-end: auto; }
 .report-save-controls { justify-content: flex-end; margin-inline-start: auto; }
 .report-release-actions > button, .report-save-controls > button { max-width: 100%; white-space: normal; }
-.report-live-editor :is(textarea,input,select,button) { scroll-margin-bottom: 100px; }
+.report-live-editor :is(textarea,input,select,button):not(:where(.report-results-worksheet *)) { scroll-margin-bottom: 100px; }
 @media (max-width: 760px) {
-  .report-live-editor:has(.report-release-actions) :is(textarea,input,select,button) { scroll-margin-bottom: 170px; }
+  .report-live-editor:has(.report-release-actions) :is(textarea,input,select,button):not(:where(.report-results-worksheet *)) { scroll-margin-bottom: 170px; }
 }
 .report-import { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
 .report-import fieldset { display: grid; gap: 10px; padding: 12px; min-width: 0; border: 1px solid var(--color-border); }
