@@ -1,5 +1,5 @@
-import { ActionButton } from "../../components/common/Actions";
-import { useEffect, useState } from 'react';
+import { ActionButton, SearchField } from "../../components/common/Actions";
+import { type ReactNode, useEffect, useState } from 'react';
 import {
   getChapterPatterns, inspectChapterPatterns, type ChapterBlock, type ChapterEdit, type ChapterPattern, type MethodSource,
 } from '../../api/reportChapters';
@@ -37,37 +37,85 @@ function tests(patterns:ChapterPattern[]) {
   });
 }
 
-function MethodSelection({items,current,editable,use}: {
-  items:Candidate[];current:string[];editable:boolean[];use:(source:Candidate,columns:number[]) => void;
+// Compare only complete aliases supplied by the report service. A stage or
+// contact qualifier is useful in search, but never makes two methods equivalent.
+const searchText=(text:string)=>normalize(text).replace(/[\s,()‐‑–-]+/g,' ').trim();
+
+function methodChoices(items:Candidate[],current:string,aliases:string[][],query:string,all:boolean) {
+  const test=searchText(current);
+  const family=(name:string)=>aliases.find(group=>group.some(alias=>searchText(alias)===name));
+  const names=family(test)?.map(searchText) ?? [];
+  // Keep an identifier such as EIA-364-20 together. A different method plus 20 mV is not a match.
+  const words=query.split(/\s+/).map(searchText).filter(Boolean);
+  return items.flatMap((item,index)=>{
+    const name=searchText(item.values[0]);
+    const rank=!!test && name===test ? 0 : names.includes(name) ? 1 : 2;
+    if (!words.length && !all && rank===2) return [];
+    if (words.length) {
+      const {source_name,source_title,name:title}=item.pattern;
+      const fields=[source_name,source_title,title,...item.values,...(family(name) ?? [])].map(searchText);
+      if (!words.every(word=>fields.some(field=>field.includes(word)))) return [];
+    }
+    return [{item,index,rank}];
+  }).sort((a,b)=>a.rank-b.rank);
+}
+
+function MethodSelection({items,current,editable,use,aliases=[],cancel}: {
+  cancel?:ReactNode;
+  items:Candidate[];current:string[];editable:boolean[];aliases?:string[][];use:(source:Candidate,columns:number[]) => void;
 }) {
-  const [index,setIndex] = useState('');
+  const [index,setIndex] = useState<number>();
   const [selected,setSelected] = useState<number[]>([]);
-  const candidate = index ? items[Number(index)] : undefined;
+  const [query,setQuery]=useState('');
+  const [all,setAll]=useState(false);
+  const choices=methodChoices(items,current[0],aliases,query,all);
+  const choice=choices.find(item=>item.index===index) ?? choices[0];
+  const candidate=choice?.item;
+  function reset(next?:number) {
+    setIndex(next);
+    setSelected([]);
+  }
   const marked=(value:string)=>/[*#^][ \t]*$/m.test(value);
   const available = candidate ? [1,2,3].filter(c => editable[c] && !!candidate.values[c].trim() &&
     !marked(current[c]) && !marked(candidate.values[c]) && current[c] !== candidate.values[c]) : [];
   const columns = available.filter(c => selected.includes(c));
+  if (!items.length) return cancel;
   return <>
-    <label>Source test<select value={index} onChange={event => {setIndex(event.target.value);setSelected([]);}}>
-      <option value="">Choose a test…</option>
-      {items.map(({pattern,row,values},i) => <option key={i} value={i}>
-        {values[0]} · {pattern.source_name} · Row {row+1}
-      </option>)}
-    </select></label>
-    {candidate && <>
-      <p>{candidate.pattern.source_title} · {candidate.pattern.source_name} · Row {candidate.row+1}</p>
+    <div className="method-search">
+      <SearchField label="Search methods" placeholder="Search test, method, condition, limit or file"
+        value={query} onChange={event=>{setQuery(event.currentTarget.value);reset();}}/>
+      {!query.trim() && (all || choices.length<items.length) &&
+        <ActionButton size="compact" variant="quiet" onClick={()=>{setAll(!all);reset();}}>
+          {all?'Matching tests':'All tests'}
+        </ActionButton>}
+    </div>
+    {!choice ? <p>{query.trim()?'No methods match this search.':'No matching test. Search by keyword or view all tests.'}</p> :
+      <select className="cl-select" aria-label="Source test" value={choice.index}
+        onChange={event=>reset(Number(event.currentTarget.value))}>
+        {choices.map(({item:{pattern,row,values},index:i}) => <option key={i} value={i}>
+          {values[0]} · {pattern.source_name} · Row {row+1}
+        </option>)}
+      </select>}
+    {candidate && <div className="method-comparison">
+      <div className="method-difference method-head">
+        <span>Field</span><span>Current</span><span>Source</span>
+      </div>
       {[1,2,3].map(c => <div key={c} className="method-difference">
         <label><input type="checkbox" aria-label={'Use ' + headings[c]} disabled={!available.includes(c)}
           checked={columns.includes(c)} onChange={event => setSelected(event.target.checked ? [...selected,c] : selected.filter(x => x !== c))} />{headings[c]}</label>
         <div><small>Current</small>{displayText(current[c]) || '—'}</div>
         <div><small>Source</small>{displayText(candidate.values[c]) || '—'}
-          {(marked(current[c]) || marked(candidate.values[c])) && <small>Check the linked note in Word.</small>}
+          {(marked(current[c]) || marked(candidate.values[c])) && <span className="method-footnote">Check the linked note in Word.</span>}
         </div>
       </div>)}
-      {!available.length && <p>No different values can be copied into editable fields.</p>}
-      <ActionButton icon="copy" size="compact" type="button" disabled={!columns.length}
-        onClick={() => use(candidate,columns)}>Use selected fields</ActionButton>
-    </>}
+    </div>}
+    <div className="method-submit">
+      {candidate && <span>{!available.length ? 'No different values can be copied into editable fields.' :
+        choice.rank===2 ? 'Different test · Check applicability before use.' : ''}</span>}
+      {cancel}
+      {candidate && <ActionButton icon="copy" type="button" variant="primary" disabled={!columns.length}
+        onClick={() => use(candidate,columns)}>Use selected fields</ActionButton>}
+    </div>
   </>;
 }
 
@@ -107,7 +155,7 @@ export function MethodTable({projectId,block,rows,cells,change}: {
           aria-expanded={row === r} onClick={() => setRow(row === r ? undefined : r)}>
           {row === r ? 'Close source selection' : 'Reuse method for ' + test}
         </ActionButton>}
-        {row === r && <MethodSourcePicker projectId={projectId} current={values} history={history} remember={setHistory}
+        {row === r && <MethodSourcePicker projectId={projectId} current={values} aliases={block.method_aliases} history={history} remember={setHistory}
           editable={block.editable_cells[r]} use={({pattern,row:source_row,values:source},columns) => {
             update(r,columns,source,{block_id:block.id,row:r,source_row,source_name:pattern.source_name,
               source_sha256:pattern.source_sha256,source_title:pattern.source_title});
@@ -121,7 +169,9 @@ export function MethodTable({projectId,block,rows,cells,change}: {
   </div>;
 }
 
-export function MethodSourcePicker({projectId,current,editable,use,history,remember}: {
+export function MethodSourcePicker({projectId,current,editable,use,history,remember,aliases,cancel}: {
+  cancel?:ReactNode;
+  aliases?:string[][];
   history:ChapterPattern[]; remember:(items:ChapterPattern[])=>void;
   projectId:string; current:string[]; editable:boolean[];
   use:(source:Candidate,columns:number[])=>void;
@@ -156,8 +206,8 @@ export function MethodSourcePicker({projectId,current,editable,use,history,remem
     }} /></label>
     {libraryError && <p role="alert">{libraryError}</p>}
     {error && <p role="alert">{error}</p>}
-    {reading ? <p role="status">Reading test methods…</p> :
-      <MethodSelection key={saved.length + '-' + uploaded.length} items={tests([...uploaded,...saved])}
-        current={current} editable={editable} use={(source,columns)=>{remember(uploaded);use(source,columns);}} />}
+    {reading ? <><p role="status">Reading test methods…</p>{cancel}</> :
+      <MethodSelection cancel={cancel} key={saved.length + '-' + uploaded.length} items={tests([...uploaded,...saved])}
+        aliases={aliases} current={current} editable={editable} use={(source,columns)=>{remember(uploaded);use(source,columns);}} />}
   </div>;
 }

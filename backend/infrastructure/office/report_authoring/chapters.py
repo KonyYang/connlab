@@ -11,7 +11,7 @@ from .narrative import (
     accepted_text, apply_narrative, final_blocks, historical_paragraphs, narrative_block, narrative_edits,
 )
 from .sample_photos import SamplePhotos
-from .table_cells import _paragraph_text, _write_paragraph, cell_text, editable_cell, run_fragments, visible_rows, write_rows
+from .table_cells import _paragraph_text, _write_paragraph, cell_protection, cell_text, editable_cell, run_fragments, visible_rows, write_rows
 from .sample_grid import inspect_grid, write_grid
 from .sample_photo_layout import is_photo_table
 
@@ -123,9 +123,13 @@ def _block(node, index, number):
             rows = visible_rows(node)
             if not rows:
                 return None
-            flags = [[editable_cell(cell) for cell in row] for row in rows]
-            return dict(id=ident, kind='table', rows=[[cell_text(c) for c in row] for row in rows],
-                        layout=_layout(rows), editable_cells=flags, editable=any(any(row) for row in flags))
+            reasons = [[cell_protection(cell) for cell in row] for row in rows]
+            flags = [[reason is None for reason in row] for row in reasons]
+            block = dict(id=ident, kind='table', rows=[[cell_text(c) for c in row] for row in rows],
+                         layout=_layout(rows), editable_cells=flags, editable=any(any(row) for row in flags))
+            if any(any(row) for row in reasons):
+                block['protection'] = reasons
+            return block
         rows = _cells(current_equipment_table_xml(node) if number == 7 else node)
         flags = [[number in EDITABLE and all(x.tag in {W+'tcPr', W+'p'} for x in c)
                   and len(c.findall('w:p', NS)) == 1 and _plain(c.find('w:p', NS))

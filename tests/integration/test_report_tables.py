@@ -60,6 +60,9 @@ def test_save_both_tables_once_and_preserve_results(lab):
         latest = new['outputs'][-1]['output_id']
         result = read_chapters('P1', latest, new['revision'], service)['chapters']
         blocks = {c['number']: c['blocks'][0] for c in result if c['number'] in (4,5,6)}
+        aliases = blocks[5]['method_aliases']
+        assert any('llcr' in group and 'low level contact resistance' in group for group in aliases)
+        assert not any('random vibration' in group and 'sinusoidal vibration' in group for group in aliases)
         assert blocks[4]['rows'][-1][-1] == '3+2*'
         assert 'Two additional samples.' in blocks[4]['notes'][0]['text']
         assert blocks[5]['rows'][-1][-1] == 'Visual check\nInspect contacts'

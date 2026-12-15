@@ -1,8 +1,22 @@
 """Offer historical method wording separately from verified Matrix evidence."""
 import re
 
+from backend.modules.test_plan.method_template_library import METHOD_TEMPLATE_LIBRARY
+
 
 SAMPLE_QUANTITY = 'sample quantity'
+
+
+def method_search_aliases():
+    # Restrict search groups to interchangeable names. Planning families like vibration
+    # include distinct procedures. Search never changes the Matrix comparison key.
+    groups = {entry.family: list(entry.aliases) for entry in METHOD_TEMPLATE_LIBRARY
+              if entry.family in {'visual', 'llcr', 'mfg', 'shock'}}
+    groups['llcr'].extend(['contact resistance low level llcr', 'low level contact resistance llcr'])
+    groups['mfg'].extend(['mixed flowing gas corrosion', 'mixed flowing gas corrosion mfg'])
+    return [*groups.values(), ['ir', 'insulation resistance', 'insulation resistance ir'],
+            ['dwv', 'dielectric withstanding voltage', 'dielectric withstanding voltage dwv'],
+            ['random vibration', 'vibration random'], ['sinusoidal vibration', 'vibration sinusoidal']]
 
 
 def method_item_key(value):

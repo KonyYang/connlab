@@ -275,6 +275,11 @@ def directory(service, project_id, output_id, revision):
         compare_tables(chapters, information.report.groups, information.table_signature,
                        retained(service.document_review._ancestors(state, output)))
     for chapter in chapters:
+        if chapter['number'] == 5:
+            from .methods import method_search_aliases
+            for table in chapter['blocks']:
+                if table['kind'] == 'table':
+                    table['method_aliases'] = method_search_aliases()
         if chapter['number'] == 3:
             ancestors = list(service.document_review._ancestors(state, output))
             restore_grid(chapter, ancestors)
