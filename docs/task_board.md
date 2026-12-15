@@ -1394,7 +1394,7 @@
   "tasks": {
     "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c1-261215\\connlab",
       "branch": "codex/ui3c1-261215",
       "resources": [
@@ -1439,89 +1439,17 @@
         ],
         "activation_head": "f3ee79eb44aedff153da71abf49be6a247e429a6",
         "started_at": "2026-12-15T13:08:58.098539Z",
-        "updated_at": "2026-12-15T13:45:46.427533Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-15T13:54:31.911492Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION",
-          "subject": "a0e58c2d0fa02528b60421c591a43711e0016465",
-          "scope_ok": true,
-          "changed_paths": [
-            "PRODUCT.md",
-            "backend/api/dependencies.py",
-            "backend/api/routes_report_authoring.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/infrastructure/office/report_authoring/results_worksheet.py",
-            "docs/FRONTEND_GUIDE.md",
-            "docs/PROJECT_CONTEXT.md",
-            "docs/operational/ui3a_step_semantics.md",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/App.test.tsx",
-            "frontend/src/App.tsx",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/projectWorkbenchMatrixProjectionSelectors.ts",
-            "frontend/src/features/project-workbench/worksheetNavigation.ts",
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/StepReportEvidence.tsx",
-            "frontend/src/features/report-workspace/resultsWorksheet.css",
-            "frontend/src/features/report-workspace/stepLink.ts",
-            "frontend/src/features/report-workspace/worksheetComparison.ts",
-            "tests/integration/test_results_worksheet.py"
-          ],
-          "summary": "Read-only six-column Chapter 6 worksheet from confirmed Matrix, explicit step activation and Workbench return, safe saved Word text comparison, Phase B product direction.",
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent c1plan separated worksheet reading from the editing lifecycle and identified unsaved group notes and browser timing checks."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Main developer with c1backend and c1browserprep. Navigation and read APIs, isolated fixtures and product docs. 10 worksheet, 27 app and 9 API checks, build passed. Addressed review findings after 75f43fe1."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent c1review reproduced sidebar synchronization, ambiguous Word groups and missing legacy group text. Re-reviewed a0e58c2d, replayed in-memory Word cases and passed diff checks."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent c1qa checked clean a0e58c2d, affected regression suites, build, isolated Chrome navigation and read-only audit."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent c1integrator verified user scope, separate role evidence, parent chain, clean primary and task trees, all 23 paths under reservations, board-only primary delta and clean git diff --check."
-            }
-          },
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Backend 125 tests across 12 modules. Frontend 871 tests in 68 files. TypeScript and Vite build passed."
-            },
-            {
-              "status": "passed",
-              "evidence": "Chrome 159 isolated 001 without Word, 002 manual Word copy and 244 steps, 30 warm runs each. Result visible p95 124/433.5/204.2 ms, focus return p95 622.2/298.3/706 ms. Narrow table scrolls horizontally. 125% simulated with DPR."
-            },
-            {
-              "status": "passed",
-              "evidence": "ConnLab-3C1/qa-results.json: 3446 API calls, no writes, sync, Office calls or report revisions. Original and copy unchanged. Worksheet reads passed. Unrelated isolated folder and Chapter 2 previews had expected 404/409. No Office COM suite."
-            },
-            {
-              "status": "passed",
-              "evidence": "Developer checked 7 links in 5 documentation files and 159 step targets."
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a0e58c2d0fa02528b60421c591a43711e0016465",
-            "primary_before": "a58fdb8596a68819f396af8a298d172936ed1078",
-            "integrated_head": "7944c7d4cc30c16caf823fae7fe4ad1af912f948",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "用户要求在原 3C-1 任务复核并修复 Word 内容控件行冲突遗漏、符号丢失与自动步骤描述重复括号，补充后续验收约束。不得修改真实 Word 或提前开发 3C-2。",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
