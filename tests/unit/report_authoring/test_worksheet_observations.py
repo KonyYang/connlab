@@ -19,7 +19,7 @@ def test_plain_qualitative_titles_use_the_projected_step(title):
 
 
 @pytest.mark.parametrize('value', [
-    'No detriment', 'No damage', 'No visual damage', 'No visible damage or cracks', 'No deformation',
+    'No detriment', 'No damage', 'No damage observed', 'No visual damage', 'No visible damage or cracks', 'No deformation',
     'No evidence of mechanical damage', '未发现明显损坏', '未见损伤', '无明显异常', '未发生误插',
     'Mis-mating was not possible', 'No wrong mating was possible', '未发现破损',
     'No detrimental', 'Different codes could not be engaged.',
@@ -40,6 +40,20 @@ def test_placeholder_or_adverse_observation_cannot_be_signed_as_pass(value):
     with pytest.raises(ValueError):
         validate_observation(dict(confirmed_by='Lab A', result='No damage', observation=value, comment='Pass',
                                   outcome='pass'), 'No damage')
+
+
+@pytest.mark.parametrize('value', ['No observation', 'Not inspected', 'No test performed', '未检查'])
+@pytest.mark.parametrize('outcome', ['pass', 'fail'])
+def test_unperformed_inspection_cannot_support_a_verdict(value, outcome):
+    with pytest.raises(ValueError):
+        validate_observation(dict(confirmed_by='Operator', observation=value, result='No damage',
+                                  comment='', outcome=outcome), 'No damage')
+
+
+@pytest.mark.parametrize('outcome', ['pending', 'not_applicable'])
+def test_unperformed_inspection_can_explain_a_pending_or_excluded_test(outcome):
+    validate_observation(dict(confirmed_by='Operator', observation='未检查，客户取消', result='',
+                              comment='', outcome=outcome), 'No damage')
 
 
 @pytest.mark.parametrize('name', ['Inspection', 'Dimensional Examination', 'Examination and IR', 'Examination / DWV'])

@@ -6,7 +6,7 @@ from backend.application.current_report_update_service import CurrentReportFileC
 from backend.application.matrix_step_output_fields import report_results
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.results_worksheet import ordinary_qualitative
-from .first_report import preparing
+from .first_report import check_folder, preparing
 from .live import bound, latest
 
 
@@ -28,12 +28,39 @@ def worksheet_plan(matrices, project_id):
                 revision=snapshot.version.confirmed_revision, groups=groups)
 
 
+def _unbound_source(authoring, state, *, preparing_first=False):
+    live = authoring.live
+    if not preparing_first and not state.outputs and not authoring.sections.workspaces.get_by_project(state.project_id):
+        return 'none', None, None, ''
+    location = live._location(state)
+    if preparing_first:
+        check_folder(state, location)
+    candidates, uncertain = live._discover(location)
+    if not candidates and not uncertain:
+        if preparing_first:
+            # A standard/similar template has no original Word. An explicitly
+            # imported project original awaiting publication still needs review.
+            imported = state.live.get('selected_legacy') or any(
+                item.get('live_reason') == 'Imported report' and item.get('base_source_id') == state.base_source_id
+                for item in state.outputs)
+            if not imported:
+                return 'preparing', None, None, 'Report in preparation. No published Word results are shown.'
+        elif not state.outputs:
+            return 'none', None, None, ''
+    if len(candidates) == 1 and not uncertain:
+        path, data = candidates[0]
+        # The unpublished template digest says nothing about a newly arrived project Word.
+        if preparing_first or not state.outputs or latest(state).sha256 == sha256(data).hexdigest():
+            return 'unbound', path, data, 'Unlinked Word preview. Verify the file in Report before using it.'
+    return 'unbound', None, None, 'Select the current Word in Report. Only the Matrix plan is shown.'
+
+
 def _source(authoring, state):
     live = authoring.live
     if preparing(state):
         pending = state.live.get('replacement')
         if not pending:
-            return 'preparing', None, None, 'Report in preparation. No published Word results are shown.'
+            return _unbound_source(authoring, state, preparing_first=True)
         # A replacement draft holds a different output. Only its original binding is authoritative.
         target = next((item for item in state.outputs if item['output_id'] == pending['output_id']), None)
         if target is None or target['artifact']['sha256'] != pending['sha256']:
@@ -42,16 +69,7 @@ def _source(authoring, state):
     elif bound(state):
         binding, expected = state.live, latest(state).sha256
     else:
-        if not state.outputs and not authoring.sections.workspaces.get_by_project(state.project_id):
-            return 'none', None, None, ''
-        candidates, uncertain = live._discover(live._location(state))
-        if not candidates and not uncertain and not state.outputs:
-            return 'none', None, None, ''
-        if len(candidates) == 1 and not uncertain:
-            path, data = candidates[0]
-            if not state.outputs or latest(state).sha256 == sha256(data).hexdigest():
-                return 'unbound', path, data, 'Unlinked Word preview. Verify the file in Report before using it.'
-        return 'unbound', None, None, 'Select the current Word in Report. Only the Matrix plan is shown.'
+        return _unbound_source(authoring, state)
 
     location = live._location(state)
     path = location.bound(binding)

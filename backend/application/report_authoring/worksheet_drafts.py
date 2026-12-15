@@ -72,6 +72,8 @@ class WorksheetDrafts:
         return plan
 
     def _protection(self, project_id):
+        if not self.store.active_project(project_id):
+            return 'Restore this project before editing test results.'
         if reason := self.authoring.live.protection(project_id):
             return reason
         if self.authoring.delivery.receipts.active(project_id) or self.store.delivery_unfinished(project_id):

@@ -16,6 +16,7 @@ export type Entry = {
   retry?: Submission;
   latest?: WorksheetDraft;
   needsRefresh?: boolean;
+  uncertainWrite?: boolean;
 };
 export const rowKey = (row: WorksheetIdentity) => JSON.stringify([row.group_id,row.row_id,row.step_token]);
 export function rowValues(row:Row):Row {
@@ -31,9 +32,11 @@ function loaded(saved:WorksheetDraft):Entry {
 }
 const messageOf = (cause:unknown) => cause instanceof Error ? cause.message : 'Could not reach the project.';
 
-// One independent queue per full step identity. A response can advance the saved
+// Each step coalesces keystrokes independently. A response can advance the saved
 // version, but never supply the current input when the user has typed ahead.
 export class WorksheetEdits {
+  private sending=false;
+  private writes: Array<()=>Promise<void>>=[];
   private entries = new Map<string,Entry>();
   private timers = new Map<string,number>();
   private listeners = new Set<()=>void>();
@@ -56,6 +59,7 @@ export class WorksheetEdits {
     for (const timer of this.timers.values()) window.clearTimeout(timer);
     this.timers.clear();
     this.listeners.clear();
+    this.writes=[];
   }
   private recover() {
     // This is a tab-local safety copy of unacknowledged input only. A reload
@@ -100,11 +104,11 @@ export class WorksheetEdits {
     const current=this.entries.get(key);
     if (current?.needsRefresh || current?.status==='confirming' || current?.status==='conflict') return;
     const saving=current?.status==='saving';
-    if (!saving && current?.saved && sameText(value,current.saved) && !current.retry) {
+    if (!saving && current?.saved && !current.uncertainWrite && sameText(value,current.saved) && !current.retry) {
       this.update(key,loaded(current.saved));
       return;
     }
-    this.update(key,{value,saved:current?.saved,status:saving?'saving':'pending'});
+    this.update(key,{value,saved:current?.saved,uncertainWrite:current?.uncertainWrite,status:saving?'saving':'pending'});
     if (!saving && !this.composing.has(key)) this.schedule(key);
   }
   private schedule(key:string) {
@@ -115,19 +119,19 @@ export class WorksheetEdits {
     window.clearTimeout(this.timers.get(key));
     this.timers.delete(key);
     const entry=this.entries.get(key);
-    if (entry?.status==='pending' && !this.composing.has(key)) void this.send(entry);
+    if (entry?.status==='pending' && !this.composing.has(key)) this.send(entry);
   }
   retry(key:string) {
     const entry=this.entries.get(key);
-    if (entry?.status==='failed') void this.send(entry,entry.retry);
+    if (entry?.status==='failed') this.send(entry,entry.retry);
   }
   discard(key:string) {
     const entry=this.entries.get(key);
     if (entry?.status==='failed' || entry?.status==='rejected' || entry?.status==='conflict') {
       const saved=entry.latest ?? entry.saved;
-      // A missing latest version on 409 may mean a new Matrix or replacement
-      // Word. Dropping input must not re-enable a previously signed result.
-      if (entry.status==='conflict' && !entry.latest) {
+      // A missing acknowledgement can hide a committed edit. Never restore
+      // a previously signed result until the project has been rechecked.
+      if (!entry.latest && (entry.status==='conflict' || entry.status==='failed' || entry.uncertainWrite)) {
         this.update(key,{value:saved ? rowValues(saved) : {...entry.value,
           result:entry.value.base_result,comment:entry.value.base_comment,observation:''},needsRefresh:true});
       } else this.update(key,saved && loaded(saved));
@@ -136,24 +140,40 @@ export class WorksheetEdits {
   keepMine(key:string) {
     const entry=this.entries.get(key);
     if (entry?.status!=='conflict' || !entry.latest || entry.latest.basis!==entry.value.basis) return;
-    void this.send({value:entry.value,saved:entry.latest});
+    this.send({value:entry.value,saved:entry.latest});
   }
   confirm(value:Row,outcome:Outcome,confirmed_by:string) {
     const key=rowKey(value);
     const entry=this.entries.get(key);
     if (entry?.needsRefresh || this.composing.has(key) || (entry?.status && entry.status!=='pending' && entry.status!=='rejected')) return;
     const next={value,saved:entry?.saved};
-    void this.send(next,{...this.request(next),outcome,confirmed_by});
+    this.send(next,{...this.request(next),outcome,confirmed_by});
   }
   private request(entry:Entry):WorksheetWrite {
     return {...rowValues(entry.value),matrix_id:this.data.matrix_id,
       expected_version:entry.saved?.version ?? 0,request_id:crypto.randomUUID()};
   }
-  private async send(entry:Entry,request:Submission=this.request(entry)) {
+  private send(entry:Entry,request:Submission=this.request(entry)) {
+    this.update(rowKey(entry.value),{value:entry.value,saved:entry.saved,uncertainWrite:entry.uncertainWrite,
+      status:'outcome' in request?'confirming':'saving'});
+    this.writes.push(()=>this.transmit(entry,request));
+    void this.drain();
+  }
+  private async drain() {
+    // Registry locking is project-wide, including the automatic snapshot.
+    // Do not let Enter on the next row compete with the preceding POST.
+    if (this.sending) return;
+    this.sending=true;
+    try {
+      while (this.writes.length) await this.writes.shift()!();
+    } finally {
+      this.sending=false;
+    }
+  }
+  private async transmit(entry:Entry,request:Submission) {
     const key=rowKey(entry.value);
     const id=this.data.project_id;
     const confirm='outcome' in request;
-    this.update(key,{value:entry.value,saved:entry.saved,status:confirm?'confirming':'saving'});
     try {
       const saved=confirm ? await confirmWorksheetResult(id,request) : await saveWorksheetDraft(id,request);
       const unchanged=entry.saved && saved.version===entry.saved.version &&
@@ -176,7 +196,9 @@ export class WorksheetEdits {
       const value=this.entries.get(key)!.value;
       const message=messageOf(cause);
       const status=cause instanceof ApiRequestError ? cause.status : 0;
-      if (status===409) {
+      const detail=cause instanceof ApiRequestError ? cause.detail : null;
+      const busy=detail && typeof detail==='object' && 'code' in detail && detail.code==='project_registry_busy';
+      if (status===409 && !busy) {
         let latest;
         try {
           const remote=await getWorksheetDrafts(id,this.data.matrix_id);
@@ -188,6 +210,7 @@ export class WorksheetEdits {
       } else {
         const rejected=confirm && status===422;
         this.update(key,{value,saved:entry.saved,status:rejected?'rejected':'failed',message,
+          uncertainWrite:!rejected || entry.uncertainWrite,
           retry:sameText(value,request) && !rejected ? request : undefined});
       }
     }

@@ -127,7 +127,8 @@ def test_preparing_draft_cannot_obscure_or_impersonate_a_published_report(lab):
         ReportAuthoringRepository(session).save(replace(state, live=marker), state.revision)
         session.commit()
     draft = ok(client.get(WORD))
-    assert draft['status'] == 'preparing' and not draft['groups']
+    assert draft['status'] == 'unbound' and draft['basis'] not in ('none', '')
+    assert draft['groups'][0]['rows'][0][4] == 'Published after test'
     marker['replacement'] = dict(binding=state.live, output_id=state.outputs[-1]['output_id'],
                                  sha256=state.outputs[-1]['artifact']['sha256'])
     with lab['factory']() as session:

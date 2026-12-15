@@ -150,6 +150,56 @@ def test_specialist_source_blocks_confirmation_and_retires_old_decision(lab):
     assert _stored(lab).results == (result,)
 
 
+def test_preparation_rechecks_late_word_candidates_before_accepting_none(lab):
+    from tests.integration.test_live_report import empty
+    from tests.integration.test_report_first_entry import begin
+
+    folder, _ = empty(lab)
+    client = lab['client']
+    begin(client)
+    before = _stored(lab)
+    assert ok(client.get(WORD))['basis'] == 'none'
+    ok(client.post(CONFIRM, json=confirm()))
+
+    path = folder / 'DL-2026-05-001 Qualification Testing Report_Rev_A.docx'
+    source = _source('Operator original')
+    path.write_bytes(source)
+    assert client.post(CONFIRM, json=confirm(1)).status_code == 409
+    candidate = ok(client.get(WORD))
+    assert candidate['status'] == 'unbound' and candidate['basis'] not in ('none', '')
+    assert candidate['groups'][0]['rows'][0][4] == 'Operator original after test'
+    baseline = dict(basis=candidate['basis'], base_result='Operator original after test', base_comment='Pass')
+    assert ok(client.post(CONFIRM, json=confirm(1, **baseline)))['version'] == 2
+
+    another = path.with_name(path.name.replace('Rev_A', 'Rev_B'))
+    another.write_bytes(_source('Other report'))
+    for contents in (None, b'unreadable Word candidate'):
+        if contents:
+            another.write_bytes(contents)
+        uncertain = ok(client.get(WORD))
+        assert not uncertain['basis'] and not uncertain['groups'] and uncertain['notice']
+        assert client.post(CONFIRM, json=confirm(2, **baseline)).status_code == 409
+    assert path.read_bytes() == source and _stored(lab) == before
+
+
+def test_imported_project_original_in_preparation_cannot_be_treated_as_empty(lab):
+    from tests.integration.test_live_report import BASE, empty
+    from tests.integration.test_report_authoring_api import upload
+    from tests.integration.test_report_first_entry import begin
+
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    uploaded = ok(upload(lab, revision=state['revision'], content=_source()))
+    ok(client.post(BASE + '/base', json=dict(source_id=uploaded['sources'][-1]['source_id'],
+                                            expected_revision=uploaded['revision'], confirm_replace=True)))
+    before = _stored(lab)
+    word = ok(client.get(WORD))
+    assert not word['basis'] and not word['groups'] and word['notice']
+    assert client.post(CONFIRM, json=confirm()).status_code == 409
+    assert _stored(lab) == before and not list(folder.iterdir())
+
+
 def test_external_edit_during_confirmation_keeps_new_bytes_and_no_decision(lab):
     path, _ = official_report(lab)
     path.write_bytes(_source())
@@ -194,3 +244,31 @@ def test_word_basis_late_arrival_changed_and_duplicate_rows_do_not_adopt_word(la
     duplicate = ok(client.get(WORD))
     assert client.post(CONFIRM, json=confirm(3, **(baseline | dict(basis=duplicate['basis'])))).status_code == 409
     assert path.read_bytes() == content and _stored(lab) == original
+
+
+def test_draft_and_confirmation_obey_the_project_registry_and_busy_lock(lab):
+    from backend.infrastructure.files.generation_journal import GenerationJournal
+    from backend.infrastructure.storage.models import ProjectModel
+
+    client = lab['client']
+    journal = GenerationJournal(lab['settings'].data_dir / 'project_folder_generation')
+    with journal.lock('P1'):
+        for url, payload in [(DRAFTS, edit()), (CONFIRM, confirm())]:
+            busy = client.post(url, json=payload)
+            assert busy.status_code == 409 and busy.json()['detail']['code'] == 'project_registry_busy'
+    assert not ok(client.get(RECOVER))['rows']
+    with lab['factory']() as session:
+        previous = session.get(ProjectModel, 'P1').registry_revision
+    request = edit()
+    ok(client.post(DRAFTS, json=request))
+    ok(client.post(DRAFTS, json=request))
+    with lab['factory']() as session:
+        project = session.get(ProjectModel, 'P1')
+        assert project.registry_revision == previous + 1
+        project.registry_state = 'trash'
+        session.commit()
+    for url, payload in [(DRAFTS, edit(1)), (CONFIRM, confirm(1))]:
+        response = client.post(url, json=payload)
+        assert response.status_code == 409 and response.json()['detail']['code'] == 'project_registry_read_only'
+    recovered = ok(client.get(RECOVER))
+    assert not recovered['editable'] and recovered['rows'][0]['version'] == 1

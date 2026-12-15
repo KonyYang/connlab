@@ -6,6 +6,7 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.infrastructure.storage.models import ProjectModel
 from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixVersionModel
 from backend.infrastructure.storage.models_report_authoring import (
     ReportAuthoringRevisionModel, ResultsWorksheetRevisionModel as Revision,
@@ -20,6 +21,10 @@ class WorksheetRepository:
         report = ReportAuthoringRevisionModel
         return (select(report.payload_json).where(report.project_id == project_id)
                 .order_by(report.revision.desc()).limit(1).scalar_subquery())
+
+    def active_project(self, project_id):
+        state = select(ProjectModel.registry_state).where(ProjectModel.project_id == project_id)
+        return self.session.scalar(state) == 'active'
 
     def delivery_unfinished(self, project_id):
         delivery = func.json_extract(self._latest_report(project_id), '$.delivery')

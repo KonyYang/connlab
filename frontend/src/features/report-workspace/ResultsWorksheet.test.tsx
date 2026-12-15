@@ -307,3 +307,45 @@ it('does not restore a previous signature after discarding a Matrix conflict',as
   expect(screen.queryByText('Decision · Pass')).toBeNull();
   expect(screen.getByText('Recheck project')).toBeTruthy();
 });
+
+it('serializes different rows under the project write lock and treats registry busy as retryable',async()=>{
+  qualitative();
+  let release!:()=>void;
+  vi.mocked(saveWorksheetDraft)
+    .mockImplementationOnce((_,req)=>new Promise(resolve=>{release=()=>resolve({...req,version:1,decision:null});}))
+    .mockRejectedValueOnce(new ApiRequestError('Project busy',409,{code:'project_registry_busy'}));
+  render(<ResultsWorksheet {...props}/>);
+  const first=await screen.findByRole('textbox',{name:'Step 10(a) Result'});
+  enter('First',first as HTMLTextAreaElement);
+  fireEvent.blur(first);
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledTimes(1));
+  enter('Second');
+  fireEvent.blur(textBox());
+  expect(saveWorksheetDraft).toHaveBeenCalledTimes(1);
+  await act(async()=>release());
+  fireEvent.click(await screen.findByText('Retry save'));
+  await screen.findByText('Draft saved');
+  expect(saveWorksheetDraft).toHaveBeenCalledTimes(3);
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[1]).toEqual(vi.mocked(saveWorksheetDraft).mock.calls[2]);
+  expect(textBox().value).toBe('Second');
+  expect(getWorksheetDrafts).toHaveBeenCalledTimes(1);
+});
+
+it('requires a fresh read instead of showing a stale signature when an acknowledgement is lost',async()=>{
+  qualitative();
+  vi.mocked(getWorksheetDrafts).mockResolvedValueOnce({...empty,rows:[saved]}).mockResolvedValue({...empty,
+    rows:[{...saved,result:'Cracked',comment:'Fail',version:3,decision:null}]});
+  vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new Error('Response lost'));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('Decision · Pass');
+  enter('Cracked');
+  enter('Fail',textBox('Step 10(b) Comment'));
+  fireEvent.blur(textBox());
+  fireEvent.click(await screen.findByText('Discard local changes'));
+  expect(screen.queryByText('Decision · Pass')).toBeNull();
+  expect(textBox().disabled).toBe(true);
+  fireEvent.click(screen.getByText('Recheck project'));
+  await screen.findByDisplayValue('Cracked');
+  expect(textBox('Step 10(b) Comment').value).toBe('Fail');
+  expect(screen.queryByText('Decision · Pass')).toBeNull();
+});

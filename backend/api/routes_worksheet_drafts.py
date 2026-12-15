@@ -6,12 +6,16 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_worksheet_drafts
+from backend.api.project_registry_access_guard import require_registry_write_access
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.report_authoring.worksheet_drafts import WorksheetLocked
 from backend.domain.report_authoring import ReportAuthoringConflict
 
 
 router = APIRouter(prefix='/worksheet')
+# Some FastAPI versions preserve nested routers as a wrapper. The registry
+# scanner then cannot see these POSTs when it walks the parent router.
+_WRITES = [Depends(require_registry_write_access)]
 
 Identity = Annotated[str, Field(min_length=1, max_length=256)]
 Cell = Annotated[str, Field(max_length=16384)]
@@ -61,11 +65,11 @@ def worksheet_drafts(project_id: str, matrix_id: str, response: Response, servic
     return _request(service.recover, project_id, matrix_id)
 
 
-@router.post('/drafts')
+@router.post('/drafts', dependencies=_WRITES)
 def save_worksheet(project_id: str, edit: DraftEdit, service=Depends(get_worksheet_drafts)):
     return _request(service.save, project_id, edit.model_dump(mode='json'))
 
 
-@router.post('/confirm')
+@router.post('/confirm', dependencies=_WRITES)
 def confirm_observation(project_id: str, edit: ConfirmObservation, service=Depends(get_worksheet_drafts)):
     return _request(service.save, project_id, edit.model_dump(mode='json'), confirm=True)

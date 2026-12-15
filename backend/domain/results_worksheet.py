@@ -42,6 +42,9 @@ _SPECIALIST = re.compile(
 _INDETERMINATE = re.compile(
     r'\b(?:pending|on[ -]?going|in progress|incomplete|not (?:yet )?(?:completed?|tested|started|determined)|'
     r'n[./ ]?a|not applicable)\b|待核对|未测|待复核|不适用')
+_NOT_OBSERVED = re.compile(
+    r'\b(?:no observations?|not (?:yet )?inspected|no tests? (?:was |were )?(?:performed|conducted)|'
+    r'no inspection (?:was )?(?:performed|conducted))\b|未检查|未检验|未观察|未做检查|未进行检查')
 _VERDICT_ONLY = re.compile(r'pass(?:ed)?|fail(?:ed)?|ok|n\.?g|通过|合格|不合格|未通过|无|none|null|[-._\s/]+')
 _PASS_CONFLICT = re.compile(
     r'\b(?:fail(?:ed)?|reject(?:ed)?|unacceptable|deformed|defective|missing|not pass(?:ed)?)\b'
@@ -81,6 +84,8 @@ def validate_observation(request, requirement):
         raise ValueError('Describe the actual observation or reason for this decision.')
     if outcome in {'not_applicable', 'pending'}:
         return
+    if any(_NOT_OBSERVED.search(value) for value in (observation, result, comment)):
+        raise ValueError('An unperformed inspection cannot support Pass or Fail. Check the observation or keep it pending.')
     if _MEASURED.search(observation) or _MEASURED.search(result):
         raise ValueError('Use the specialist result workflow to confirm measurements and their units.')
     if (not any(c.isalpha() for c in result) or _VERDICT_ONLY.fullmatch(result.strip('[]() .!。:;'))
