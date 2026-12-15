@@ -186,6 +186,7 @@ def test_complete_sample_count_with_no_engagement():
     '6/7 samples tested', '仅测试部分样品', '80 N for 2 s', '6 / 7 PC tested', '6 of 7 pieces tested',
     'Only 6 out of 7 pcs tested', 'Test not executed', 'Testing was not carried out', 'No test performed',
     'Test not done', 'Did not perform the test', '未执行', '未做该项试验', '仅6件/7件已测试',
+    '6/7 samples已测试', '6/7 PCS已测试', '未执行 测试', '已测6/7', '已测 6/7',
     '试验未执行', '未执行该项试验', '尚未执行本项测试', '已测试 6/7 件', '6/7 个样品', '仅完成6/7',
 ])
 def test_incomplete_sample_or_unperformed_test_is_not_pass(comment):
@@ -196,7 +197,9 @@ def test_incomplete_sample_or_unperformed_test_is_not_pass(comment):
 
 
 @pytest.mark.parametrize('value', ['7/7 pcs tested', '7 of 7 pieces tested', '全部7件已执行测试', '7/7 samples tested',
-                                   '7 out of 7 pcs tested', 'Tested on 6/7/2026', 'Tested 6/7/2026', '7件/7件已测试', 'See Figure 6/7', 'Pass, 80N for 6s'])
+                                   '7 out of 7 pcs tested', 'Tested on 6/7/2026', 'Tested 6/7/2026',
+                                   '7件/7件已测试', 'See Figure 6/7', 'Pass, 80N for 6s', '7/7 samples已测试',
+                                   '7/7 PCS已测试', '已测 7/7', 'See Fig 6/7 schematic'])
 def test_coverage_recognizes_complete_counts_and_avoids_unrelated_fractions(value):
     validate_observation(dict(outcome='pass', observation='不同编码无法插合', result='No engagement with different codes',
                               comment=value, confirmed_by='QA'), 'Not be engaged with different codes',
@@ -205,7 +208,7 @@ def test_coverage_recognizes_complete_counts_and_avoids_unrelated_fractions(valu
 
 @pytest.mark.parametrize('field', ['comment', 'result'])
 @pytest.mark.parametrize('value', ['PASS, 7/7 tested', 'Fail — test repeated', 'Passed. See photo', '不合格，反向插入',
-                                   '通过，已测试', 'Decision: Fail', 'Pass: no damage', 'Pass；见图', 'Fail\nSee Figure 2'])
+                                   '通过，已测试', 'Decision: Fail', ';Pass.', 'Pass: no damage', 'Pass；见图', 'Fail\nSee Figure 2'])
 def test_explicit_current_verdict_with_a_note_conflicts_with_pending(field, value):
     request = dict(outcome='pending', observation='Awaiting a recheck', result='', comment='', confirmed_by='QA')
     with pytest.raises(ValueError):

@@ -48,8 +48,8 @@ _NOT_OBSERVED = re.compile(
     r'(?:tests?|testing|inspection) (?:was )?not (?:yet )?done|did not (?:perform|conduct|execute) (?:the )?test|'
     r'no (?:tests?|inspection) (?:was |were )?(?:performed|conducted|executed|carried out|run))\b'
     r'|^未执行[。.!]?$'
-    r'|(?:未|没有)(?:进行|开展|实施|执行|做|完成)?(?:本项|该项)?(?:检查|检验|观察|测试|试验)'
-    r'|(?:试验|测试|检查|检验)(?:尚未|未|没有)(?:执行|开展|进行|实施)'
+    r'|(?:未|没有)(?:进行|开展|实施|执行|做|完成)?\s*(?:本项|该项)?(?:检查|检验|观察|测试|试验)'
+    r'|(?:试验|测试|检查|检验)\s*(?:尚未|未|没有)(?:执行|开展|进行|实施)'
     r'|(?:无|没有|缺少)(?:测试|试验|观察|检验)?(?:数据|结果)')
 # A leading verdict may have a note. Avoid matching quoted/historical verdicts
 # within prose, "Pass criteria", or "Pass/fail" as the current decision.
@@ -220,11 +220,11 @@ _ENGAGEMENT_NOTE = re.compile(
     r'|插合|接合|配合|误插|编码|插入|反插|反向|错插')
 # Require a sample unit or testing cue. Dates and unrelated references such
 # as "Figure 6/7" do not describe coverage.
-_SAMPLE_UNIT = r'(?:(?:samples?|specimens?|pcs?|pieces?|units?)\b|件|个|样品|样本)'
+_SAMPLE_UNIT = r'(?:(?:samples?|specimens?|pcs?|pieces?|units?)(?![a-z])|件|个|样品|样本)'
 _COUNT = rf'(\d{{1,6}})\s*(?:{_SAMPLE_UNIT}\s*)?(?:/|(?:out )?of)\s*(\d{{1,6}})(?![\d/])'
 _SAMPLE_COUNT = re.compile(
     rf'(?<![\d/]){_COUNT}\s*(?:{_SAMPLE_UNIT}|(?:tested|inspected)\b)'
-    rf'|(?:完成|测试|实测|检验|tested|inspected)\s*{_COUNT}')
+    rf'|(?:完成|测试|实测|已测|检验|tested|inspected)\s*{_COUNT}')
 
 
 def _partial_count(value):
@@ -280,7 +280,7 @@ def validate_observation(request, requirement, *, condition=''):
             or _VERDICT_ONLY.fullmatch(observation.strip('[]() .!。:;')) or _INDETERMINATE.fullmatch(observation)):
         raise ValueError('Describe the actual observation or reason for this decision.')
     if outcome in {'not_applicable', 'pending'}:
-        if any(_CURRENT_VERDICT.match(normalize('NFKC', request[key] or '').casefold().strip())
+        if any(_CURRENT_VERDICT.match(normalize('NFKC', request[key] or '').casefold().strip().lstrip(' .。;!'))
                for key in ('result', 'comment')):
             raise ValueError('Review the report verdict before confirming Pending or N/A.')
         return
