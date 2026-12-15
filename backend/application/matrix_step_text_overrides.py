@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from backend.domain.project_matrix_draft_models import ProjectMatrixDraftStepTextOverride
 from backend.domain.confirmed_matrix_authority_models import ConfirmedMatrixStepTextOverride
+from backend.application.matrix_step_cell_projection import editor_cell_values
 from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
 
 if TYPE_CHECKING:
@@ -26,20 +27,22 @@ def updated_step_text_overrides(
     """Preserve omitted legacy fields, replace explicit lists, reject foreign tokens."""
     group_ids = {item.draft_group_id for item in groups}
     non_sample = {item.draft_row_id for item in rows if not item.is_sample_row}
+    mapped_items = tuple(replace(item,
+        draft_group_id=group_id_map.get(item.draft_group_id, item.draft_group_id),
+        draft_row_id=row_id_map.get(item.draft_row_id, item.draft_row_id),
+        step_suffix_note=(item.step_suffix_note or "").strip())
+        for item in (existing if incoming is None else incoming))
+    values = editor_cell_values(cells, mapped_items if incoming is None else ())
     valid = set()
-    for cell in cells:
-        if cell.draft_group_id not in group_ids or cell.draft_row_id not in non_sample:
+    for (group_id, row_id), value in values.items():
+        if group_id not in group_ids or row_id not in non_sample:
             continue
-        tokens, _ = parse_step_tokens(cell.cell_value)
-        valid.update((cell.draft_group_id, cell.draft_row_id, token.sequence,
+        tokens, _ = parse_step_tokens(value)
+        valid.update((group_id, row_id, token.sequence,
                       (token.suffix_note or "").strip()) for token in tokens)
     result = []
     seen = set()
-    for item in existing if incoming is None else incoming:
-        mapped = replace(item,
-            draft_group_id=group_id_map.get(item.draft_group_id, item.draft_group_id),
-            draft_row_id=row_id_map.get(item.draft_row_id, item.draft_row_id),
-            step_suffix_note=(item.step_suffix_note or "").strip())
+    for mapped in mapped_items:
         identity = (mapped.draft_group_id, mapped.draft_row_id, mapped.step_sequence, mapped.step_suffix_note)
         if identity not in valid:
             if incoming is None:

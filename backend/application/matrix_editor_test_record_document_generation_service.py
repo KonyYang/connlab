@@ -346,7 +346,7 @@ def _build_preview_groups(
             cell_value = _normalize_text((row.group_values or {}).get(group.group_key))
             if not cell_value:
                 continue
-            parsed_tokens, _warnings = parse_step_tokens(cell_value)
+            parsed_tokens, _warnings = parse_step_tokens(cell_value, normalize_editor_suffix=True)
             for token in parsed_tokens:
                 step_sources.append((token.sequence, token.raw_token, text_lookup.get((
                     group.group_key, row_order, token.sequence, (token.suffix_note or "").strip(),

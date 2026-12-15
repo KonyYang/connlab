@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import cases from "../../../../tests/fixtures/matrix_step_semantics.json";
 import type { EditableMatrixRow, GroupColumn } from "./matrixEditorDraftModel";
-import { buildSelectedGroupStepPreviewRows as preview } from "./matrixStepWorkspaceModel";
+import { buildSelectedGroupStepPreviewRows as preview, restoreStepTextOverrides } from "./matrixStepWorkspaceModel";
 
 const group: GroupColumn = { id: "g", name: "Aa", draftGroupId: null, sourceGroupSnapshotId: null,
   groupKey: "g", isSelected: true, isSourceBacked: false, sampleNote: null };
@@ -12,8 +13,38 @@ function row(item: string, requirement: string, token: string): EditableMatrixRo
 }
 
 describe("step intent before Matrix confirmation", () => {
+  it.each(cases)("shares the output projection for $test_item / $requirement", c => {
+    const steps = preview([row(c.test_item, c.requirement, c.tokens)], group, {});
+    expect(steps.map(s => s.requirementValue)).toEqual(c.expected);
+  });
+
+  it("keeps suffixes separate even while correcting conflicting sequences", () => {
+    const steps = preview([row("Visual", "Retain", "1(a), 1(b)")], group, {});
+    expect(steps.map(s => s.rawToken)).toEqual(["1(a)", "1(b)"]);
+    expect(new Set(steps.map(s => s.key)).size).toBe(2);
+  });
+  it.each(["2 (a)", "2（a）"])("keeps a canonical suffix for %s and follows a manual final limit", token => {
+    const rows = [row("LLCR", "Initial ≤0.2 mΩ; After ≤0.35 mΩ", "1," + token)];
+    const step = preview(rows, group, {})[1];
+    const requirement = "Initial ≤0.3 mΩ; Final ΔR ≤0.5 mΩ";
+    expect(preview(rows, group, {[step.key]:{requirement}})[1]).toMatchObject({
+      suffixNote: "(a)", descriptionValue: "Final ΔR", requirementValue: requirement,
+    });
+  });
+
+  it("restores legacy full-width markers only on the matching group, row and token", () => {
+    const rows = [row("Visual", "Retain", "1（a）,2(b),3")];
+    const entries = ["（a）", "", "（a）"].map((step_suffix_note, i) => ({
+      draft_group_id: "g", draft_row_id: "Visual", step_sequence: i + 1, step_suffix_note,
+      description: "Manual", requirement: "",
+    }));
+    const steps = preview(rows, group, restoreStepTextOverrides(entries, rows, [group]));
+    expect(steps.map(s => s.descriptionValue)).toEqual(["Manual","Visual","Visual"]);
+    expect(steps.map(s => s.requirementValue)).toEqual(["","Retain","Retain"]);
+  });
+
   it("retains the actual test name and each direction", () => {
-    const items = ["Mis-mating", "Mis mating", "MIS–MATING", "Mating/Withdraw force", "Mating Force", "Un-mating"];
+    const items = ["Mis-mating", "Mis mating", "MIS–MATING", "Mating/Withdraw force", "Mating Force", "Un-mating", "Dielectric Withstanding Voltage", "Insulation Resistance", "Contact Resistance"];
     const steps = preview(items.map((name, i) => row(name, "Original", String(i+1))), group, {});
     expect(steps.map(step => step.descriptionValue)).toEqual(items);
   });

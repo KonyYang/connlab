@@ -35,7 +35,7 @@ def draft_step_text_lookup(*, groups, rows, overrides):
         if item.group_key not in group_keys or not 1 <= item.row_order <= len(rows):
             raise ValueError("Matrix step text override references an unknown group or row.")
         row = rows[item.row_order - 1]
-        tokens, _ = parse_step_tokens((row.group_values or {}).get(item.group_key))
+        tokens, _ = parse_step_tokens((row.group_values or {}).get(item.group_key), normalize_editor_suffix=True)
         if row.is_sample_row or not any(
             token.sequence == item.step_sequence and (token.suffix_note or "").strip() == key[3]
             for token in tokens

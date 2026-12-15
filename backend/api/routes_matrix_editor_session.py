@@ -8,6 +8,8 @@ from backend.domain.project_matrix_draft_models import ProjectMatrixDraftStepTex
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from backend.api.matrix_editor_preview_request import draft_command
+from backend.application.matrix_step_output import preview_step_outputs
 from backend.api.dependencies import get_matrix_editor_session_service, get_project_schedule_service, get_session
 from backend.api.lifecycle_errors import (
     lifecycle_guard_not_found,
@@ -27,11 +29,11 @@ from backend.application.matrix_editor_session_service import (
     MatrixEditorSessionCell,
     MatrixEditorSessionDraftConflictError,
     MatrixEditorSessionDraftDiscardCommand,
-    MatrixEditorSessionDraftSaveCommand,
     MatrixEditorSessionError,
     MatrixEditorSessionGroup,
     MatrixEditorSessionNotFoundError,
     MatrixEditorSessionRow,
+    MatrixEditorSessionReviewChangedError,
     MatrixEditorSessionService,
 )
 
@@ -150,6 +152,15 @@ def get_matrix_editor_session_seed(
     )
 
 
+@router.post("/api/projects/{project_id}/matrix-editor/session/preview")
+def preview_matrix_step_outputs(project_id: str, request: MatrixEditorSessionDraftSaveRequest) -> dict:
+    """Compute document fields from submitted draft data without reading or changing project state."""
+    try:
+        return {"steps": preview_step_outputs(draft_command(project_id, request))}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.put(
     "/api/projects/{project_id}/matrix-editor/session/draft",
     response_model=MatrixEditorSessionDraftSaveResponse,
@@ -161,34 +172,7 @@ def save_matrix_editor_session_draft(
 ) -> MatrixEditorSessionDraftSaveResponse:
     """Autosave one Matrix Editor session draft in project scope."""
     try:
-        result = service.save_editor_draft(
-            MatrixEditorSessionDraftSaveCommand(
-                project_id=project_id,
-                expected_active_confirmed_matrix_id=request.expected_active_confirmed_matrix_id,
-                expected_active_confirmed_revision=request.expected_active_confirmed_revision,
-                source_document_path=request.source_document_path,
-                source_document_name=request.source_document_name,
-                source_format=request.source_format,
-                source_import_id=request.source_import_id,
-                source_snapshot_id=request.source_snapshot_id,
-                groups=_to_session_groups(request.groups),
-                rows=_to_session_rows(request.rows),
-                cells=_to_session_cells(request.cells),
-                point_profile=_to_point_profile(request.point_profile),
-                point_overrides=_to_point_overrides(request.point_overrides),
-                step_text_overrides=(tuple(ProjectMatrixDraftStepTextOverride(**item.model_dump()) for item in request.step_text_overrides)
-                                     if request.step_text_overrides is not None else None),
-                duration_authorities=_to_session_duration_authorities(
-                    request.duration_authorities
-                ),
-                pre_test_buffer_days=request.pre_test_buffer_days,
-                post_test_buffer_days=request.post_test_buffer_days,
-                sample_received_date=request.sample_received_date,
-                planned_test_start_date=request.planned_test_start_date,
-                planned_test_complete_date=request.planned_test_complete_date,
-                estimated_completion_date=request.estimated_completion_date,
-            )
-        )
+        result = service.save_editor_draft(draft_command(project_id, request))
     except MatrixEditorSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ProjectLifecycleWriteGuardNotFoundError as exc:
@@ -294,6 +278,8 @@ def confirm_matrix_editor_session(
             result = service.confirm_session(
                 MatrixEditorSessionConfirmCommand(
                     project_id=project_id,
+                    reviewed_matrix_id=request.reviewed_matrix_id,
+                    reviewed_signature=request.reviewed_signature,
                     expected_active_confirmed_matrix_id=request.expected_active_confirmed_matrix_id,
                     expected_active_confirmed_revision=request.expected_active_confirmed_revision,
                     source_document_path=request.source_document_path,
@@ -331,6 +317,8 @@ def confirm_matrix_editor_session(
                 expected_fingerprint=request.expected_legacy_schedule_fingerprint,
                 matrix_publish_status=result.publish_status,
             )
+    except MatrixEditorSessionReviewChangedError as exc:
+        raise HTTPException(status_code=409, detail={"code": "matrix_review_changed", "message": str(exc)}) from exc
     except MatrixEditorSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ProjectLifecycleWriteGuardNotFoundError as exc:

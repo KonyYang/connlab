@@ -107,6 +107,10 @@ class MatrixEditorSessionActiveChangedError(MatrixEditorSessionError):
     """Raised when active matrix changed while a session was open."""
 
 
+class MatrixEditorSessionReviewChangedError(MatrixEditorSessionError):
+    """The submitted changes no longer match the reviewed plan."""
+
+
 class MatrixEditorSessionDraftConflictError(MatrixEditorSessionError):
     """Raised when saved editor draft tokens are missing or stale."""
 
@@ -338,6 +342,8 @@ class MatrixEditorSessionConfirmCommand:
     expected_saved_payload_signature: str | None = None
     point_profile: MatrixPointProfile | None = None
     point_overrides: tuple[MatrixStepPointOverride, ...] | None = None
+    reviewed_matrix_id: str | None = None
+    reviewed_signature: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

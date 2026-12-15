@@ -41,6 +41,7 @@ from backend.application.matrix_editor_session_contracts import (
 from backend.application.matrix_editor_confirmed_snapshot_builder import (
     _build_confirmed_snapshot_from_session_draft,
 )
+from backend.application.matrix_revision_impact_signature import require_replacement_before_save, require_review_signature
 from backend.application.matrix_editor_session_signature import (
     _build_manual_preview_payload,
     build_project_matrix_draft_payload_signature,
@@ -204,6 +205,12 @@ class MatrixEditorSessionPublicationMixin:
             command.project_id,
             source_import_id,
         )
+        target = None
+        if command.reviewed_matrix_id is not None:
+            # Saving here rewrites the import. Check its prior state while it
+            # still contains any newer changes made by a different editor.
+            target = self._drafts.get(draft_record.project_matrix_draft_id) if draft_record else None
+            require_replacement_before_save(command, active, target)
         if draft_record is None:
             raise MatrixEditorSessionError(
                 "Source matrix draft is not available. Re-import and select groups again."
@@ -212,6 +219,7 @@ class MatrixEditorSessionPublicationMixin:
             command,
             draft_record.project_matrix_draft_id,
         )
+        require_review_signature(command, active, saved_snapshot, replacement=target)
         replacement_snapshot = _build_confirmed_snapshot_from_session_draft(
             draft=saved_snapshot,
             confirmed_by=confirmed_by,

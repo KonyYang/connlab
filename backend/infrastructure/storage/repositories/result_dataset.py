@@ -55,6 +55,16 @@ class ResultDatasetRepository:
         ).all()
         return tuple(_dataset_domain(row) for row in rows)
 
+    def latest_dataset(self, project_id: str) -> ResultDatasetRevision | None:
+        """Same revision as the Report workspace without loading historical measurements."""
+        row = self._session.scalar(
+            select(ResultDatasetRevisionModel)
+            .where(ResultDatasetRevisionModel.project_id == project_id)
+            .order_by(ResultDatasetRevisionModel.revision.desc())
+            .limit(1)
+        )
+        return _dataset_domain(row) if row is not None else None
+
     def next_dataset_revision(self, project_id: str, dataset_type: str) -> int:
         latest = self._session.scalar(
             select(func.max(ResultDatasetRevisionModel.revision)).where(

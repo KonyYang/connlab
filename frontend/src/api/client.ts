@@ -1878,6 +1878,8 @@ export type MatrixEditorSessionSeed = {
 };
 
 export type MatrixEditorSessionConfirmRequest = {
+  reviewed_matrix_id?: string;
+  reviewed_signature?: string;
   expected_active_confirmed_matrix_id?: string | null;
   expected_active_confirmed_revision?: number | null;
   expected_editor_draft_id?: string | null;
@@ -1907,7 +1909,7 @@ export type MatrixEditorSessionConfirmRequest = {
 
 export type MatrixEditorSessionDraftSaveRequest = Omit<
   MatrixEditorSessionConfirmRequest,
-  "confirmed_by" | "expected_editor_draft_id" | "expected_saved_payload_signature" |
+  "reviewed_matrix_id" | "reviewed_signature" | "confirmed_by" | "expected_editor_draft_id" | "expected_saved_payload_signature" |
   "expected_legacy_schedule_revision_id" | "expected_legacy_schedule_fingerprint"
 >;
 

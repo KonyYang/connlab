@@ -16,6 +16,9 @@ export type StepPreviewRow = {
   rawToken: string;
   suffixNote: string | null;
   rowId: string;
+  draftRowId: string;
+  manualDescription: boolean;
+  manualRequirement: boolean;
   sourceRequirement: string;
   sourceTestItem: string;
   sourceSection: string;
@@ -89,7 +92,12 @@ export function restoreStepTextOverrides(
     const group = groups.find((candidate) => (candidate.draftGroupId ?? candidate.id) === item.draft_group_id);
     const row = rows.find((candidate) => (candidate.draftRowId ?? candidate.id) === item.draft_row_id);
     if (!group || !row) continue;
-    result[stepOutputKey(group.id, item.step_sequence, row.id, item.step_suffix_note)] = {
+    const raw = item.step_suffix_note ?? "";
+    const suffix = raw.replace(/^（(\d+|[a-zA-Z])）$/, "($1)");
+    const key = stepOutputKey(group.id, item.step_sequence, row.id, suffix);
+    // A canonical entry has priority over its legacy full-width equivalent.
+    if (raw !== suffix && (result[key] || !(row.groups[group.id] ?? "").includes(raw))) continue;
+    result[key] = {
       description: item.description ?? undefined, requirement: item.requirement ?? undefined,
     };
   }
@@ -145,13 +153,6 @@ function validClause(clause: string, index: number): string | undefined {
   return clause;
 }
 
-function electricalLabel(item: string): string | undefined {
-  const normalized = item.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  if (/^(ir|insulation resistance)$/.test(normalized)) return "IR";
-  if (/^(dwv|dielectric withstanding voltage)$/.test(normalized)) return "DWV";
-  if (/^(cr|contact resistance( power)?)$/.test(normalized)) return "CR";
-}
-
 function projectLlcrSteps(rows: StepPreviewRow[], overrides: Record<string, StepOutputOverride>) {
   const stages = rows.filter(row => isLlcr(row.sourceTestItem));
   stages.forEach((row, index) => {
@@ -190,8 +191,8 @@ export function buildSelectedGroupStepPreviewRows(
       if (!parsed.isValid) {
         return [];
       }
-      return parsed.numbers.map((stepNo) => {
-        const token = parsed.tokens.find((item) => item.sequence === stepNo);
+      return parsed.tokens.map((token) => {
+        const stepNo = token.sequence;
         const key = stepOutputKey(selectedGroup.id, stepNo, row.id, token?.suffixNote ?? null);
         const override = stepOutputOverrides[key];
         const itemSectionMarker = row.section.match(/([*#]|[\uFF08(](?:\d+|[a-zA-Z])[\uFF09)])/)?.[1] ?? row.item.match(/([*#]|[\uFF08(](?:\d+|[a-zA-Z])[\uFF09)])/)?.[1] ?? null;
@@ -202,19 +203,27 @@ export function buildSelectedGroupStepPreviewRows(
           rawToken: token?.rawToken ?? `${stepNo}`,
           suffixNote: token?.suffixNote ?? null,
           rowId: row.id,
+          draftRowId: row.draftRowId ?? row.id,
+          manualDescription: override?.description !== undefined,
+          manualRequirement: override?.requirement !== undefined,
           sourceRequirement: row.requirement,
           sourceTestItem: row.item,
           sourceSection: row.section,
           sourceItemSectionNote: itemSectionMarker ? `Section: ${row.section}` : null,
           sourceStepNote: stepMarker ? `Step ${stepNo}${stepMarker}` : null,
           requirementValue: override?.requirement ?? row.requirement,
-          descriptionValue: override?.description ?? electricalLabel(row.item) ?? row.item,
+          descriptionValue: override?.description ?? row.item,
           rowIndex
         };
       });
     })
     .sort((left, right) => left.stepNo - right.stepNo || left.rowIndex - right.rowIndex);
-  const dedupedBaseRows = baseRows.filter((row, index, allRows) => allRows.findIndex((candidate) => candidate.stepNo === row.stepNo) === index);
+  const seen = new Set<string>();
+  const dedupedBaseRows = baseRows.filter(({ key }) => {
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 
   projectLlcrSteps(dedupedBaseRows, stepOutputOverrides);
   return dedupedBaseRows.map(({ rowIndex: _rowIndex, ...row }) => row);
@@ -224,7 +233,7 @@ export function extractMarkerKey(token: string | null | undefined): string | nul
   if (!token) {
     return null;
   }
-  const markerMatch = token.match(/[锛?](\d+|[a-zA-Z])[锛?]|([*#])/);
+  const markerMatch = token.match(/[（(](\d+|[a-zA-Z])[）)]|([*#])/);
   if (!markerMatch) {
     return null;
   }

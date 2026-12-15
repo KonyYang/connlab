@@ -19,6 +19,9 @@ from docx.table import _Cell
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
+from backend.application.matrix_step_output_fields import (
+    _format_sample_quantity, _normalize_group_number_label, _step_display_text, record_step_values,
+)
 from backend.application.confirmed_matrix_test_record_document_generation_service import (
     TestRecordHeaderMetadata,
 )
@@ -194,22 +197,8 @@ class TestRecordDocumentGateway:
         for row, step in zip(rows, ordered_steps, strict=True):
             if len(row) < 9:
                 raise ValueError("Template step table must contain at least 9 columns.")
-            _set_cell_text_preserve_format(row[0], _step_display_text(step))
-            description = getattr(step, "description", None)
-            _set_cell_text_preserve_format(
-                row[1], description if description is not None else _as_text(getattr(step, "test_item", ""))
-            )
-            _set_cell_text_preserve_format(row[2], _as_text(getattr(step, "method", "")))
-            _set_cell_text_preserve_format(row[3], _as_text(getattr(step, "condition", "")))
-            _set_cell_text_preserve_format(row[4], "")
-            _set_cell_text_preserve_format(row[5], "")
-            _set_cell_text_preserve_format(row[6], "")
-            _set_cell_text_preserve_format(row[7], "")
-            requirement_text = _as_text(getattr(step, "requirement", ""))
-            _set_cell_text_preserve_format(
-                row[8], getattr(step, "requirement", "") if getattr(step, "requirement_is_override", False)
-                else _remark_requirement_only_if_numeric(requirement_text)
-            )
+            for index, value in enumerate(record_step_values(step)):
+                _set_cell_text_preserve_format(row[index], value)
 
 
 def _open_test_record_template(template: Path) -> Document:
@@ -219,34 +208,6 @@ def _open_test_record_template(template: Path) -> Document:
         raise ValueError(
             f"Cannot open the Test Record template. Restore a valid Word .docx file at the following location.\n{template}"
         ) from exc
-
-
-def _remark_requirement_only_if_numeric(requirement_text: str) -> str:
-    text = requirement_text.strip()
-    if not text:
-        return ""
-    return text if _is_requirement_threshold_expression(text) else ""
-
-
-def _is_requirement_threshold_expression(text: str) -> bool:
-    normalized = text.strip()
-    if not normalized:
-        return False
-    if not re.search(r"\d", normalized):
-        return False
-    threshold_patterns = (
-        # Symbolic comparator with numeric value, optional unit.
-        r"(?:<=|>=|<|>|≤|≥)\s*\d+(?:\.\d+)?\s*(?:mΩ|mohm|ohm|v|mv|a|ma|n|kgf|℃|c|%)?",
-        # Verbal comparator with numeric value.
-        r"(?:shall\s+not\s+exceed|must\s+not\s+exceed|not\s+to\s+exceed|max(?:imum)?|"
-        r"not\s+less\s+than|min(?:imum)?)\s*[:=]?\s*\d+(?:\.\d+)?",
-        # Resistance-style change phrasing.
-        r"(?:delta\s*r|ΔR|change(?:\s+in\s+resistance)?)\s*(?:<=|>=|<|>|≤|≥|[:=])?\s*\d+(?:\.\d+)?",
-        # Initial/final style with threshold nearby.
-        r"(?:initial|final)\b[^.;,\n]{0,40}(?:<=|>=|<|>|≤|≥)\s*\d+(?:\.\d+)?",
-    )
-    combined = re.compile("|".join(threshold_patterns), re.IGNORECASE)
-    return combined.search(normalized) is not None
 
 
 def _paragraph_before_table(document: Document, table: Table) -> Paragraph:
@@ -520,45 +481,6 @@ def _update_group_paragraph(
     paragraph.runs[0].text = group_line
     for run in paragraph.runs[1:]:
         run.text = ""
-
-
-def _as_text(value: object) -> str:
-    if value is None:
-        return ""
-    return str(value)
-
-
-def _format_sample_quantity(group_label: str, expression: str) -> str:
-    raw = expression.strip()
-    match = re.search(r"\d+", raw)
-    if match is None:
-        return raw
-    number = match.group(0)
-    normalized = _normalize_group_number_label(group_label)
-    quantity = f"{raw} sets" if re.fullmatch(r"\d+", raw) else raw
-    return f"{quantity} (Group{normalized}-1#~{number}#)"
-
-
-def _normalize_group_number_label(group_label: str) -> str:
-    compact = re.sub(r"\s+", "", group_label).strip()
-    if not compact:
-        return "-"
-    prefixed = re.match(r"^(?:group|g(?=\d))(.+)$", compact, flags=re.IGNORECASE)
-    value = prefixed.group(1) if prefixed else compact
-    return value or "-"
-
-
-def _step_display_text(step: object) -> str:
-    sequence = getattr(step, "sequence", None)
-    if isinstance(sequence, int):
-        return str(sequence)
-    raw_token = _as_text(getattr(step, "raw_token", "")).strip()
-    if raw_token:
-        match = re.search(r"\d+", raw_token)
-        if match is not None:
-            return str(int(match.group(0)))
-        return raw_token
-    return _as_text(sequence)
 
 
 def _step_sort_key(step: object) -> tuple[int, int, str]:

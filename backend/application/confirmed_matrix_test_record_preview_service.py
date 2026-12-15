@@ -16,6 +16,7 @@ from backend.application.confirmed_matrix_step_quantity_projection import (
 from backend.domain.step_semantics import llcr_quantity, llcr_requirement
 from backend.domain import ConfirmedMatrixGroup, ConfirmedMatrixRow
 from backend.domain import ConfirmedMatrixSnapshot
+from backend.application.matrix_step_cell_projection import confirmed_cell_values
 from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
 
 
@@ -145,14 +146,12 @@ def _build_cell_lookup(
     groups_by_id: dict[str, object],
     rows_by_id: dict[str, object],
 ) -> dict[tuple[str, str], str]:
-    lookup: dict[tuple[str, str], str] = {}
     for cell in snapshot.cells:
         if cell.confirmed_group_id not in groups_by_id or cell.confirmed_row_id not in rows_by_id:
             raise ConfirmedMatrixTestRecordPreviewError(
                 "Confirmed matrix cell lineage is invalid."
             )
-        lookup[(cell.confirmed_group_id, cell.confirmed_row_id)] = cell.cell_value
-    return lookup
+    return confirmed_cell_values(snapshot)
 
 
 def _build_group_steps(

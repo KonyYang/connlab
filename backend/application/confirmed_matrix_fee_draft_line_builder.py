@@ -52,6 +52,7 @@ from backend.modules.fee_evaluation.fee_default_fill_common import (
     parse_primary_sample_quantity,
 )
 from backend.modules.fee_evaluation.fee_default_fill_models import FeeDurationAuthority
+from backend.application.matrix_step_cell_projection import confirmed_cell_values
 from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
 
 _ZERO = Decimal("0")
@@ -120,12 +121,10 @@ def _build_cell_lookup(
     groups_by_id: dict[str, ConfirmedMatrixGroup],
     rows_by_id: dict[str, ConfirmedMatrixRow],
 ) -> dict[tuple[str, str], str]:
-    lookup: dict[tuple[str, str], str] = {}
     for cell in snapshot.cells:
         if cell.confirmed_group_id not in groups_by_id or cell.confirmed_row_id not in rows_by_id:
             raise ConfirmedMatrixFeeDraftError("Confirmed matrix cell lineage is invalid.")
-        lookup[(cell.confirmed_group_id, cell.confirmed_row_id)] = cell.cell_value
-    return lookup
+    return confirmed_cell_values(snapshot)
 
 
 def build_group_lines(
