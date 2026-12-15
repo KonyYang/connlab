@@ -6,6 +6,7 @@ import re
 from backend.domain.temperature_data import round_current
 from backend.domain.temperature_rise import Measurement, stable_stage_endpoints
 from .results import decimal
+from .product_models import same_product_reference
 from .conclusion_draft import _outcome, step_locations
 from .thermal_conditions import TEMPERATURE_RISE, rating_for, received_treatment, thermal_rows
 
@@ -251,7 +252,8 @@ def check_measured_sentence(text, state, context, rows, details, *, product='', 
     if not extra and not (air or numeric_rise or re.search(r'°\s*C\b', text, re.I)):
         return False
     if product and (subject := _SUBJECT.search(text)):
-        if not re.fullmatch(r'(?:product(?: connectors?)?|(?:tested |test )?samples|connectors?)', subject[1], re.I):
+        if (not re.fullmatch(r'(?:product(?: connectors?)?|(?:tested |test )?samples|connectors?)', subject[1], re.I)
+                and not same_product_reference(subject[1], product)):
             raise ValueError('Check the product in the temperature conclusion against Basic Information.')
     values, issues = measurement_facts(state, context, rows, details=details, rules=rules)
     if not values or issues:

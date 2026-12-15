@@ -4,7 +4,7 @@ from tests.integration.test_internal_report_generation_api import official_repor
 import pytest
 
 
-def retain_original_note(monkeypatch, note):
+def retain_original_note(monkeypatch, *notes):
     from io import BytesIO
     from docx import Document
     from tests.integration import test_report_batch_assembly_api as batches
@@ -12,7 +12,8 @@ def retain_original_note(monkeypatch, note):
     def with_note(lab, **values):
         if values.get('role', 'original') == 'original':
             document = Document(BytesIO(values['content']))
-            document.add_paragraph(note)
+            for note in notes:
+                document.add_paragraph(note)
             stream = BytesIO(); document.save(stream)
             values['content'] = stream.getvalue()
         return original_upload(lab, **values)
@@ -49,6 +50,44 @@ def test_initialized_placeholders_block_delivery_and_cannot_be_waived_by_whole_r
     after = lab['client'].get(BASE+'/delivery').json()
     assert any(item['code'] == 'content_incomplete' for item in after['issues'])
     assert not after['can_save']
+
+
+def test_product_model_difference_requires_a_source_and_reason_even_after_full_evidence_review(lab, monkeypatch):
+    from tests.integration.test_qualification_wording import setup_resistance_steps
+    from tests.integration.test_report_consistency import chapter, identity, ok
+
+    retain_original_note(monkeypatch, '1. PURPOSE', 'Contact resistance testing on EK500 connectors.',
+                         '2. CONCLUSIONS', 'The measured results for EK550 connectors met the requirements.')
+    with lab['factory']() as session:
+        setup_resistance_steps(session)
+        session.commit()
+    state, *_ = ready_pair(lab, monkeypatch)
+    client = lab['client']
+    url, conclusion = chapter(client, state, 2)
+    steps = [{k: s[k] for k in ('group_id', 'row_id', 'step_token')} for s in state['context']['steps']]
+    state = ok(client.post(url, json=dict(expected_revision=state['revision'], chapter_id=conclusion['id'],
+                                          review=dict(scope=steps, source_ids=[state['results'][0]['source_id']],
+                                                      note='Checked both contact resistance measurements.'))))
+    ident = {**identity(state), 'customer_output_id': state['customer_outputs'][-1]['output_id']}
+    before = ok(client.post(BASE + '/delivery/preview', json=ident))
+    assert not before['can_save'] and [i['code'] for i in before['issues']] == ['report_consistency']
+    difference, = before['consistency']['items']
+    assert 'EK550' in difference['current'] and 'EK500' in difference['proposed']
+
+    def verify(reason):
+        return client.post(BASE + '/delivery/consistency-review', json=dict(
+            **ident, consistency_sha256=before['consistency']['sha256'],
+            decisions=[dict(id=difference['id'], reason=reason)]))
+
+    assert verify('Reviewed').status_code == 422
+    assert verify(' | These are aliases.').status_code == 422
+    assert verify('Drawing 123 | OK').status_code == 422
+    reason = 'Drawing 123 Rev A, p. 2 | EK550 is the customer designation of EK500.'
+    confirmed = ok(verify(reason))
+    assert identity(confirmed)['output_sha256'] == ident['output_sha256']
+    after = ok(client.get(BASE + '/delivery'))
+    assert after['can_save'], after['issues']
+    assert after['consistency']['items'][0]['reason'] == reason
 
 
 def test_historical_initial_draft_revision_note_is_not_an_unfilled_placeholder(lab, monkeypatch):

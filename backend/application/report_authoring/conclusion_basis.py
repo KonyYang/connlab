@@ -3,6 +3,7 @@ import re
 
 from .delivery_scope import step_key
 from .plan_review import _codes, _REV
+from .product_models import same_product_reference
 from .wording import _CLAUSE
 
 
@@ -60,8 +61,8 @@ def check_basis(text, rows, all_rows, outcomes, basis, rules, all_claim):
         _check_specification(text, values.get('specification', ''))
         subject = re.search(r'(?:^|[.!?] )The ((?:(?![.!?] ).)+?) successfully completed\b', text, re.I)
         if (subject and values.get('product')
-                and subject[1].casefold() not in ('samples', 'tested samples', 'test samples',
-                                                  ' '.join(values['product'].split()).casefold())):
+                and subject[1].casefold() not in ('samples', 'tested samples', 'test samples')
+                and not same_product_reference(subject[1], values['product'])):
             raise ValueError('Check the product in this conclusion against Basic Information.')
         single = re.search(r'\bsuccessfully completed the (.+?) test item\b', text, re.I)
         if single and single[1].casefold() != values.get('test_name', '').casefold():
