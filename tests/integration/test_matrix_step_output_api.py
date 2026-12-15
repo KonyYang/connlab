@@ -301,3 +301,14 @@ def test_inspection_intent_respects_acceptance_criterion_and_retains_load(client
     body['step_text_overrides'] = [dict(draft_group_id='draft-1', draft_row_id='r1', step_sequence=2,
                                          requirement=coding + ' and IR ≥100 MΩ')]
     assert preview(client, body)[0]['test_type'] == 'Composite'
+
+
+def test_retention_needs_a_force_limit_in_the_requirement_not_only_a_numeric_load(client):
+    body = payload(('Connector Retention Force', '≥ 330N', '5'),
+                   ('Connector Retention Force', 'Check after loading', '6'))
+    body['rows'][0]['condition'] = '25mm/min'
+    body['rows'][1]['condition'] = '330N'
+    measured, review = preview(client, body)
+    assert measured['test_type'] == 'Quantitative' and measured['quantity'] == 'Force'
+    assert not measured['directions']
+    assert review['test_type'] == 'Review' and not review['quantity']

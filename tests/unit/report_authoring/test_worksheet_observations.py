@@ -126,3 +126,42 @@ def test_an_explicit_report_verdict_conflicts_with_an_unresolved_decision(outcom
     with pytest.raises(ValueError):
         validate_observation(dict(confirmed_by='Lab A', result='', observation='Need a new test',
                                   comment='Pass', outcome=outcome), 'No damage')
+
+
+@pytest.mark.parametrize('change', [
+    dict(observation='不同编码不得插合'), dict(observation='Different codes must not be engaged'),
+    dict(comment='未保持6秒'), dict(comment='仅测试部分样品'), dict(comment='Not all samples tested'),
+    dict(comment='Pass, held for 2 s only'), dict(comment='Pass, 100 N, 2 seconds'),
+    dict(comment='条件未达到'), dict(comment='Only some samples were tested'),
+    dict(comment='Pass, force exceeded limit'), dict(comment='Load was not applied'),
+    dict(comment='只测了部分样品'), dict(comment='No test data'),
+    dict(comment='Required duration was not met'),
+])
+def test_plan_repetition_or_unmet_test_conditions_cannot_support_pass(change):
+    request = dict(result='No engagement with different codes', comment='Pass', observation='不同编码无法插合',
+                   confirmed_by='Engineer', outcome='pass')
+    with pytest.raises(ValueError):
+        validate_observation(request | change, 'Not be engaged with different codes', condition='80N max,Keep 6 second')
+
+
+@pytest.mark.parametrize('comment', ['通过。', '合格，符合所有要求', 'Pass.', 'Verdict: Passed', '检验通过'])
+def test_fail_conflicts_with_a_favorable_comment(comment):
+    with pytest.raises(ValueError):
+        validate_observation(dict(result='Different codes could be engaged', comment=comment,
+                                  observation='不同编码可插合', confirmed_by='Engineer', outcome='fail'),
+                             'Not be engaged with different codes')
+
+
+@pytest.mark.parametrize('comment', ['Pass', '80 N max, Keep 6 second', 'Pass, 80N for 6s'])
+def test_negative_finding_with_condition_note_does_not_invert_the_chinese_negation(comment):
+    validate_observation(dict(result='No reverse engagement', comment=comment, observation='同编码反向不可误插',
+                              confirmed_by='Engineer', outcome='pass'),
+                         'Not be engaged in the wrong way with same code', condition='80N max,Keep 6 second')
+
+
+def test_a_visual_inspection_after_a_defined_load_still_requires_a_visual_finding():
+    step = SimpleNamespace(test_item='Visual inspection', description='', requirement='No damage',
+                           condition='Apply a force of 80 N for 6 s', method='')
+    assert ordinary_qualitative(step)
+    step.requirement = 'No damage and force ≥ 80 N'
+    assert not ordinary_qualitative(step)

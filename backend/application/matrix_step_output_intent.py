@@ -53,6 +53,9 @@ def step_intents(group, *, delta_enabled: bool):
             quantity = "Force"
             if len(directions) > 1 and not directions.issubset(force_directions(step.requirement)):
                 warnings.append("Check both force limits. This step requires both directions.")
+        elif (re.fullmatch(r"(?:(?:connector|contact) )?retention force|(?:连接器|接触件)?保持力", item.strip(), re.I)
+              and re.fullmatch(r"\s*(?:[<>]=?|[≤≥])\s*\d+(?:\.\d+)?\s*N\s*", step.requirement, re.I)):
+            quantity = "Force"
         elif len(metrics) == 1:
             metric = next(iter(metrics))
             quantity = {"ir": "Insulation resistance", "dwv": "Withstand voltage"}.get(metric, "Resistance")
