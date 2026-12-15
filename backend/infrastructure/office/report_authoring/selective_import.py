@@ -4,16 +4,18 @@ from zipfile import ZipFile
 
 from docx.text.paragraph import Paragraph
 
-from backend.application.report_authoring.methods import method_headers
 from backend.application.report_authoring.purpose_wording import generated_purpose
 from backend.infrastructure.office.report_purpose import _chapter_body, write_purpose
 from backend.infrastructure.office.test_report_document_gateway import _validate_template_contract
 from .historical_layout import (
-    _additional_content, _matching_methods, _tables, history_options, reusable_detail, reviewable, sections, visible_plain,
+    _additional_content, _matching_methods, _tables, history_options, method_table_rows, readable_method,
+    reusable_detail, reviewable, sections, visible_plain,
 )
 from .matrix_fields import change_text, editable, protected
 from .matrix_sync import _chapters, _insert_end, _Plan, _summary, sync_matrix
 from .sample_mapping import sample_roles, table_title
+from .sample_content import repeat_header
+from .table_cells import cell_text, editable_cell, write_cell
 from .project_word_fields import PENDING, replace_text, update_headers, update_narrative, update_samples
 
 
@@ -119,12 +121,13 @@ def _samples(old, current, plan, *, matching_only=False):
 
 
 def _methods(document, old, current, plan):
-    source = _simple_table(old, 5, method_headers)
-    target = _simple_table(current, 5, method_headers)
-    if source is None:
+    source_marks, target_marks = {}, {}
+    source = method_table_rows(old, markers=source_marks)
+    target = method_table_rows(current, markers=target_marks)
+    if not source:
         plan.warnings.append('5. No unique compatible source methods table. Check methods manually.')
         return
-    if target is None:
+    if not target:
         chapter = _chapters(document.element.body, (5,)).get(5)
         if not chapter or _tables(current, 5):
             plan.warnings.append('5. Review the current methods table in Word before importing.')
@@ -132,9 +135,9 @@ def _methods(document, old, current, plan):
         # Early projects can lack a confirmed Matrix. Only explicit rows of plain method
         # text may populate the empty chapter. Later Matrix comparison remains mandatory.
         selected = []
-        for i, row in enumerate(source.rows[1:], 1):
-            values = [cell.text.strip() for cell in row.cells]
-            if (not values[0] or not all(_readable(cell) for cell in row.cells)
+        for i, (cells, values) in enumerate(source[1:], 1):
+            if (any(row == i for row, _ in source_marks)
+                    or not values[0] or not all(readable_method(c) for c in cells)
                     or not all(reviewable(value, plan) for value in values)):
                 continue
             if plan.choose(f'reuse.method.row.{i}', f'5. Add method · {values[0]}', '',
@@ -144,16 +147,29 @@ def _methods(document, old, current, plan):
             table = document.add_table(rows=0, cols=4)
             for values in [['Item', 'Test Method', 'Condition', 'Requirement'], *selected]:
                 for cell, text in zip(table.add_row().cells, values):
-                    cell.text = text
+                    write_cell(cell._tc, text)
+            repeat_header(table)
             _insert_end(chapter, [table._tbl])
         return
-    rows = [tuple(c.text.strip() for c in row.cells) for row in target.rows[1:]]
-    for values, _, source_index in _matching_methods(old, rows, plan):
+    rows = [values for _, values in target[1:]]
+    for values, old_values, source_index in _matching_methods(old, rows, plan):
         i = rows.index(values) + 1
         for j in range(1, 4):
-            label = f'5. {values[0]} · {target.cell(0, j).text} · row {i}'
-            _choose_cell(plan, f'reuse.method.{i}.{j}', label,
-                         target.cell(i, j), source.cell(source_index + 1, j))
+            proposed = old_values[j]
+            current_cell = target[i][0][j]._tc
+            before = cell_text(current_cell)
+            if not proposed or proposed == before or not reviewable(proposed, plan):
+                continue
+            label = f'5. {values[0]} · {target[0][1][j]} · row {i}'
+            if (source_index + 1, j) in source_marks or (i, j) in target_marks:
+                plan.warnings.append(f'{label} · Keep this field with its linked footnote.')
+                continue
+            if (not editable_cell(current_cell) or protected(current_cell)
+                    or not readable_method(source[source_index + 1][0][j])):
+                plan.warnings.append(f'{label} · Check structured text in Word.')
+                continue
+            if plan.choose(f'reuse.method.{i}.{j}', label, before, proposed, default=False) != before:
+                write_cell(current_cell, proposed)
 
 
 def _sequence(document, template, report, plan):

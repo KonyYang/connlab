@@ -684,6 +684,37 @@ def _fill_test_description_table(table: Table, report: TestReportDraftData) -> N
     for cell in final_row.cells:
         _set_cell_fill(cell, _SAMPLE_SIZE_FILL)
     _set_description_widths(table, len(groups), table_width_dxa)
+    _paginate_summary(table, sequence=True)
+
+
+def _paginate_summary(table: Table, *, sequence=False) -> None:
+    # Apply only to newly generated tables. Existing Word spacing and page
+    # decisions belong to the author and must survive individual cell changes.
+    repeat_header(table)
+    if not sequence:
+        return
+    rows = table._tbl.tr_lst
+    header = rows[1].get_or_add_trPr()
+    if header.find(qn("w:tblHeader")) is None:
+        header.append(OxmlElement("w:tblHeader"))
+    # Estimate lines using each column's final width, leaving room for the
+    # chapter title and notes. Let long tables paginate at row boundaries.
+    lines = 0
+    for row in rows:
+        lengths = []
+        for cell in row.tc_lst:
+            width = int(cell.tcPr.tcW.get(qn("w:w")))
+            chars = max(1, (width - 200) // 105)
+            value = "".join(cell.xpath(".//w:t/text()"))
+            lengths.append(max(1, (len(value) + chars - 1) // chars))
+        lines += max(lengths)
+    for i, row in enumerate(rows):
+        keep = (i < 2 or lines <= 34) and i < len(rows) - 1
+        for cell in row.tc_lst:
+            for node in cell.p_lst:
+                fmt = Paragraph(node, None).paragraph_format
+                fmt.space_before = fmt.space_after = Pt(0)
+                fmt.keep_with_next = keep
 
 
 def _fill_method_table(table: Table, report: TestReportDraftData) -> None:
@@ -693,6 +724,7 @@ def _fill_method_table(table: Table, report: TestReportDraftData) -> None:
         values = (*key, requirement)
         for cell, value in zip(table.rows[row_index].cells, values, strict=True):
             _set_cell_text(cell, value)
+    _paginate_summary(table)
 
 
 def _fill_result_blocks(

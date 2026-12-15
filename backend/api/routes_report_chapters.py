@@ -189,6 +189,64 @@ def draft_conclusion(project_id: str, output_id: str, request: ConclusionPreview
         raise _error(exc) from exc
 
 
+class Position(BaseModel):
+    row: int = Field(ge=0, lt=250)
+    column: int = Field(ge=0, lt=100)
+
+
+class TableNote(BaseModel):
+    id: str = Field(min_length=1, max_length=160)
+    text: Value
+    editable: bool
+    marker: str = Field(default='', max_length=16)
+    links: list[Position] = Field(default_factory=list, max_length=1000)
+    pattern_id: str | None = Field(default=None, max_length=160)
+
+
+class ImageChange(BaseModel):
+    id: str = Field(min_length=1, max_length=160)
+    row: int = Field(ge=0, le=100)
+    editable: bool
+    content: str | None = Field(default=None, max_length=28_000_000)
+
+
+class FigureChange(BaseModel):
+    id: str = Field(min_length=1, max_length=160)
+    caption: Value
+    editable: bool
+    images: list[ImageChange] = Field(min_length=1, max_length=40)
+
+
+class TableEdit(BaseModel):
+    text: Value | None = None
+    id: str = Field(min_length=1, max_length=100)
+    rows: Rows | None = None
+    keep: list[Position] = Field(default_factory=list, max_length=1000)
+    notes: list[TableNote] | None = Field(default=None, max_length=250)
+    figures: list[FigureChange] | None = Field(default=None, max_length=40)
+
+
+class TableChapter(BaseModel):
+    chapter_id: str = Field(min_length=1, max_length=100)
+    edits: list[TableEdit] = Field(min_length=1, max_length=20)
+    method_sources: list[MethodSource] = Field(default_factory=list, max_length=1000)
+
+
+class TableWrite(BaseModel):
+    expected_revision: int = Field(ge=0)
+    chapters: list[TableChapter] = Field(min_length=1, max_length=2)
+
+
+@router.post('/outputs/{output_id}/chapters/tables', dependencies=write)
+def write_tables(project_id: str, output_id: str, request: TableWrite, service=Depends(get_report_authoring_service)):
+    from backend.application.report_authoring.tables import save_tables
+    try:
+        save_tables(service, project_id, output_id, request.model_dump(exclude_none=True))
+        return _state(service, project_id)
+    except (LookupError, ValueError, OSError, RuntimeError) as exc:
+        raise _error(exc) from exc
+
+
 @router.post('/outputs/{output_id}/chapters', dependencies=write)
 def write_chapter(project_id: str, output_id: str, request: ChapterWrite, service=Depends(get_report_authoring_service)):
     try:
@@ -277,7 +335,7 @@ def inspect_patterns(project_id: str, chapter: int = Form(...), files: list[Uplo
                     raise ValueError('Choose historical reports totaling up to 120 MB.')
                 inspect_upload(filename, data, 'evidence', '')
                 path.write_bytes(data)
-                chapters = WordChapters().inspect(path)
+                chapters = WordChapters().inspect(path, method_sources=chapter == 5)
                 checksum = sha256(data).hexdigest()
                 options = list(candidates(chapters, filename, checksum, chapter))
                 if chapter == 5:

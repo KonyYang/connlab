@@ -1,6 +1,5 @@
 """Locate chapter boundaries and edit selected native Word text in a retained copy."""
-from bisect import bisect_right
-from difflib import SequenceMatcher
+from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
 import re
@@ -12,6 +11,7 @@ from .narrative import (
     accepted_text, apply_narrative, final_blocks, historical_paragraphs, narrative_block, narrative_edits,
 )
 from .sample_photos import SamplePhotos
+from .table_cells import _paragraph_text, _write_paragraph, cell_text, editable_cell, run_fragments, visible_rows, write_rows
 from .sample_grid import inspect_grid, write_grid
 from .sample_photo_layout import is_photo_table
 
@@ -109,13 +109,23 @@ def _block(node, index, number):
     if number in (1, 2) and node.tag not in (W+'tbl', W+'sectPr'):
         return narrative_block(node, ident, _plain(node))
     if node.tag == W + 'p':
-        value = _value(node)
+        value = _paragraph_text(node).replace('\u2028', '\n') if number in (4, 5) else _value(node)
         if not value.strip():
             return None
-        return dict(id=ident, kind='paragraph', text=value, editable=number in EDITABLE and _plain(node))
+        editable = number in EDITABLE and _plain(node)
+        if number in (4, 5) and node.xpath('.//w:ins | .//w:del | .//w:vanish | .//w:pPrChange | .//w:rPrChange', namespaces=NS):
+            editable = False
+        return dict(id=ident, kind='paragraph', text=value, editable=editable)
     if node.tag == W + 'tbl':
         if number == 3 and is_photo_table(node):
             return None
+        if number in (4, 5):
+            rows = visible_rows(node)
+            if not rows:
+                return None
+            flags = [[editable_cell(cell) for cell in row] for row in rows]
+            return dict(id=ident, kind='table', rows=[[cell_text(c) for c in row] for row in rows],
+                        layout=_layout(rows), editable_cells=flags, editable=any(any(row) for row in flags))
         rows = _cells(current_equipment_table_xml(node) if number == 7 else node)
         flags = [[number in EDITABLE and all(x.tag in {W+'tcPr', W+'p'} for x in c)
                   and len(c.findall('w:p', NS)) == 1 and _plain(c.find('w:p', NS))
@@ -154,6 +164,39 @@ def _directory(body):
     return chapters
 
 
+def _readable_insertion(tc):
+    # An inserted run may be copied as visible text without editing the
+    # original author's revision. All other cell safety checks still apply.
+    if tc.find('.//w:ins', NS) is None:
+        return False
+    cell = deepcopy(tc)
+    for old in cell.xpath('.//w:del|.//w:tcPrChange|.//w:pPrChange|.//w:rPrChange', namespaces=NS):
+        old.getparent().remove(old)
+    for insertion in cell.findall('.//w:ins', NS):
+        for child in list(insertion):
+            insertion.addprevious(child)
+        insertion.getparent().remove(insertion)
+    return editable_cell(cell)
+
+
+def _method_sources(body, chapters):
+    from .table_objects import linked_markers
+
+    for chapter in chapters:
+        if chapter['number'] != 5:
+            continue
+        for block in chapter['blocks']:
+            if block['kind'] != 'table':
+                continue
+            table = body[int(block['id'].split('-')[0])]
+            marks = linked_markers(table)
+            block['reusable_cells'] = [
+                [(i, j) not in marks and (block['editable_cells'][i][j] or _readable_insertion(cell))
+                 for j, cell in enumerate(row)]
+                for i, row in enumerate(visible_rows(table))
+            ]
+
+
 def _root(archive):
     return etree.fromstring(archive.read(PART), parser=etree.XMLParser(resolve_entities=False, no_network=True))
 
@@ -167,23 +210,7 @@ def _replace(p, value):
         nodes = [etree.SubElement(etree.SubElement(p, W+'r'), W+'t')]
     # Keep all unchanged text in the original styled runs. Insertions inherit the
     # nearest run's format; no runs, bookmarks, numbering or styles are recreated.
-    ends, offset = [], 0
-    for node in nodes:
-        offset += len(_token_value(node))
-        ends.append(offset)
-    fragments = [''] * len(nodes)
-    for op, start, stop, new_start, new_stop in SequenceMatcher(None, old, value, autojunk=False).get_opcodes():
-        first = min(bisect_right(ends, start), len(nodes)-1)
-        if op == 'equal':
-            cursor = start
-            for index in range(first, len(nodes)):
-                end = min(ends[index], stop)
-                fragments[index] += old[cursor:end]
-                cursor = end
-                if cursor == stop:
-                    break
-        elif op != 'delete':
-            fragments[first] += value[new_start:new_stop]
+    fragments = run_fragments([_token_value(node) for node in nodes], value)
     for node, fragment in zip(nodes, fragments):
         if fragment == _token_value(node):
             continue
@@ -230,9 +257,13 @@ def _block_remap(body, originals, written):
     for ident, node in originals.items():
         if ident in written:
             remap[ident] = [_id(positions[p], p) for p in written[ident]]
-        elif positions.get(node) != int(ident.removeprefix('after-').split('-')[0]):
+        elif node not in positions:
+            remap[ident] = []
+        else:
             prefix = 'after-' if ident.startswith('after-') else ''
-            remap[ident] = [prefix + _id(positions[node], node)] if node in positions else []
+            current = prefix + _id(positions[node], node)
+            if current != ident:
+                remap[ident] = [current]
     return remap
 
 
@@ -240,12 +271,17 @@ class WordChapters:
     def __init__(self, protected=None):
         self.protected = protected or ProtectedWordPackageGateway()
 
-    def inspect(self, source, *, header_reader=None):
+    def inspect(self, source, *, header_reader=None, table_objects=False, method_sources=False):
         with self.protected.readable_copy(source) as readable, ZipFile(readable) as archive:
             root = _root(archive)
             chapters = _directory(root.find('w:body', NS))
             if any(c['number'] == 3 for c in chapters):
                 SamplePhotos(archive, root, chapters)
+            if method_sources:
+                _method_sources(root.find('w:body', NS), chapters)
+            if table_objects:
+                from .table_objects import inspect_objects
+                inspect_objects(archive, root, chapters)
             if header_reader is not None:
                 chapters.insert(0, header_reader.inspect_archive(archive))
             return chapters
@@ -260,6 +296,11 @@ class WordChapters:
             chapter = next((c for c in chapters if c['id'] == chapter_id), None)
             if not chapter or chapter['number'] not in EDITABLE:
                 raise ValueError('Select an editable chapter from the current Word copy.')
+            if chapter['number'] in (4, 5):
+                from .table_objects import inspect_objects, write_objects
+                if any(e.get('notes') is not None or e.get('figures') is not None for e in edits):
+                    raise ValueError('Use the table editor to save linked notes and method illustrations.')
+                inspect_objects(archive, root, chapters, previews=False)
             structured = any(e.get('paragraphs') is not None for e in edits)
             if structured and chapter['number'] not in (1, 2):
                 raise ValueError('Only Purpose and Conclusions support paragraph boundaries.')
@@ -310,9 +351,18 @@ class WordChapters:
                 if edit.get('text') is not None:
                     if block['kind'] != 'paragraph':
                         raise ValueError('The selected block is not a paragraph.')
-                    changed |= _value(node) != edit['text']
-                    _replace(node, edit['text'])
+                    if chapter['number'] in (4, 5):
+                        value = edit['text'].replace('\n', '\u2028')
+                        if _paragraph_text(node) != value:
+                            _write_paragraph(node, value)
+                            changed = True
+                    else:
+                        changed |= _value(node) != edit['text']
+                        _replace(node, edit['text'])
                 if edit.get('rows') is not None:
+                    if chapter['number'] in (4, 5) and block['kind'] == 'table':
+                        changed |= write_rows(node, edit['rows'])
+                        continue
                     rows, new = _cells(node), edit['rows']
                     if block['kind'] != 'table' or len(rows) != len(new) or any(len(a) != len(b) for a,b in zip(rows,new)):
                         raise ValueError('Use the existing table dimensions to preserve its layout.')
@@ -326,6 +376,9 @@ class WordChapters:
                             changed |= _value(p) != value
                             _replace(p, value)
             parts = {}
+            if chapter['number'] in (4, 5):
+                nodes = {ident: node for ident, (_, node) in blocks.items()}
+                changed |= write_objects(archive, root, chapter, edits, nodes, parts, set())
             if paragraphs:
                 positions = {p: i for i, p in enumerate(root.xpath('//w:p', namespaces=NS))}
                 photo_result['paragraph_remap'] = {

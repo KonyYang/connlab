@@ -9,10 +9,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, expect, it, vi } from 'vitest';
 import {inspectProjectCustomerSource} from '../../api/customerContent';
 vi.mock('../../api/customerContent', () => ({inspectProjectCustomerSource:vi.fn()}));
-import { getReportChapters, saveWordChapter, type ReportChapter } from '../../api/reportChapters';
+import { getReportChapters, saveWordChapter, saveReportTables, type ReportChapter } from '../../api/reportChapters';
 vi.mock('../../api/reportChapters', async () => ({
   ...await vi.importActual<typeof import('../../api/reportChapters')>('../../api/reportChapters'),
-  getReportChapters:vi.fn(), saveWordChapter:vi.fn()
+  getReportChapters:vi.fn(), saveWordChapter:vi.fn(), saveReportTables:vi.fn()
 }));
 import * as api from '../../api/client';
 import * as batch from '../../api/reportAuthoringBatch';
@@ -2107,4 +2107,53 @@ it('resumes each tab’s own prepared Purpose even when another tab edits the sa
   expect(saveWordChapter).not.toHaveBeenCalled();
   await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
   sessionStorage.clear();
+});
+
+it('retains note and method drafts across navigation and retries both in a single Save report', async()=>{
+  function table(id:string,rows:string[][]) {
+    return {id,kind:'table' as const,rows,editable:true,editable_cells:rows.map(row=>row.map(()=>true)),notes:[],layout:[]};
+  }
+  const chapters:ReportChapter[]=[
+    {id:'description',number:4,title:'4. Test description',blocks:[
+      table('sequence',[['Test Item','Group 1'],['DWV','1'],['Sample size','3']])]},
+    {id:'methods',number:5,title:'5. Test methods',blocks:[
+      table('m',[['Test Items','Test Method','Condition','Requirement'],['DWV','EIA','DC','10⁶ nA']])]},
+    {id:'purpose',number:1,title:'1. Purpose',blocks:[]},
+  ];
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters});
+  vi.mocked(saveReportTables).mockRejectedValueOnce(new Error('The source Word file changed.'))
+    .mockResolvedValueOnce({...retained,revision:5});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button',{name:'Add note'}));
+  const edit=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  edit('Note','Keep original');
+  edit('Report section','methods');
+  edit('DWV · Condition','60 s DC');
+  edit('Report section','description');
+  expect(screen.getByDisplayValue('Keep original')).toBeTruthy();
+  edit('Note','Keep original wording');
+  fireEvent.click(screen.getByLabelText('More tools'));
+  fireEvent.click(screen.getByText('Document review'));
+  expect((await screen.findByRole('button',{name:/Inspect original coverage/}) as HTMLButtonElement).disabled).toBe(true);
+  edit('Report section','purpose');
+  expect(saveReportTables).not.toHaveBeenCalled();
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}));
+  expect(await screen.findByText('The source Word file changed.')).toBeTruthy();
+  edit('Report section','methods');
+  expect(screen.getByDisplayValue('60 s DC')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}));
+  await waitFor(()=>expect(saveReportTables).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(saveReportTables).mock.calls[1]).toMatchObject(['P1','W1',4,[
+    {chapter_id:'description',edits:[{notes:[{text:'Keep original wording'}]}]},
+    {chapter_id:'methods',edits:[{rows:[['Test Items','Test Method','Condition','Requirement'],['DWV','EIA','60 s DC','10⁶ nA']]}]},
+  ]]);
+});
+
+it('requires an explicit decision on a linked technical note only for the exact customer source', async()=>{
+  const {confirmedChoices}=await import('./CustomerContentDialog');
+  const inspection={fields:[],samples:[],temperatures:[],decisions:{},source_sha256:'hash',
+    linked_table_notes:[{id:'table-note-2',chapter:4,text:'* Cancelled at the sponsor’s request.'}]};
+  expect(confirmedChoices(inspection,{'table-note-1':'include'})).toBeNull();
+  expect(confirmedChoices(inspection,{'table-note-2':'include'})).toEqual({'table-note-2':'include'});
 });

@@ -3,6 +3,10 @@ import {useEffect, useId, useRef, useState} from 'react';
 import type {CustomerDecisionField, CustomerDecisions, CustomerDestination, CustomerInspection, CustomerSaveMode} from '../../api/customerContent';
 import './customerContentDialog.css';
 
+type Inspection = CustomerInspection & {
+  linked_table_notes?: {id:string;chapter:number;text:string}[];
+};
+
 function applies(field: CustomerDecisionField, choices: CustomerDecisions) {
   return !field.depends_on || choices[field.depends_on] !== 'omit';
 }
@@ -14,7 +18,7 @@ function confirmedValue(field: CustomerDecisionField, choices: CustomerDecisions
   return value;
 }
 
-export function confirmedChoices(inspection: CustomerInspection, choices: CustomerDecisions): CustomerDecisions | null {
+export function confirmedChoices(inspection: Inspection, choices: CustomerDecisions): CustomerDecisions | null {
   const result: CustomerDecisions = {};
   for (const field of inspection.fields) {
     if (!applies(field, choices)) continue;
@@ -22,11 +26,15 @@ export function confirmedChoices(inspection: CustomerInspection, choices: Custom
     if (value === null) return null;
     result[field.id] = value;
   }
+  for (const note of inspection.linked_table_notes ?? []) {
+    if (choices[note.id] !== 'include') return null;
+    result[note.id] = 'include';
+  }
   return result;
 }
 
 export function CustomerContentDialog({inspection, name, onGenerate, onCancel, destination, checkingDestination, destinationError, projectSave, draft}: {
-  inspection: CustomerInspection; name: string;
+  inspection: Inspection; name: string;
   onGenerate: (decisions: CustomerDecisions, mode?: CustomerSaveMode, draft?: CustomerDecisions) => void; onCancel: () => void;
   destination?: CustomerDestination; checkingDestination?: boolean; destinationError?: string; projectSave?: boolean; draft?: CustomerDecisions;
 }) {
@@ -111,6 +119,12 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
       </table>
     </section>}
     {pendingDetails.map(renderDetail)}
+    {inspection.linked_table_notes?.map(note=><label key={note.id} className="customer-detail-choice">
+      <strong>Chapter {note.chapter} · Include this linked note in the customer report</strong>
+      <span><input type="checkbox" checked={choices[note.id]==='include'}
+        onChange={e=>update(note.id,e.target.checked?'include':'')} /> {note.text}</span>
+      <small>To change the note or its marker, cancel and review the original table.</small>
+    </label>)}
     {!compact && <details className="customer-content-preview"><summary>Preview customer content</summary><section aria-label="Customer content preview">
       {inspection.samples.length > 0 && <table><caption>Sample description</caption><thead><tr>{['Description','Part number','Base material','Housing material'].map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{inspection.samples.filter(r => !r.decision_id || choices[r.decision_id] === 'keep').map((r,i) => <tr key={i}><td>{r.description}</td><td>{r.part_number}</td>
