@@ -1358,7 +1358,7 @@
   "tasks": {
     "TASK_REPORT_WORDING_20261213": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\wording-261213\\connlab",
       "branch": "codex/wording-261213",
       "resources": [
@@ -1401,92 +1401,17 @@
         ],
         "activation_head": "21d5d982fc0d06527003d4f51763bdf45c92bcaf",
         "started_at": "2026-12-13T14:44:33.584772Z",
-        "updated_at": "2026-12-15T00:12:23.332783Z",
+        "updated_at": "2026-12-15T00:32:15.157790Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_WORDING_20261213",
           "stage": "revision",
           "status": "running",
-          "summary": "Simplify both Purpose template dialogs to one editor, name new templates automatically and preserve existing names",
+          "summary": "Confirm removal of a Purpose template before archiving, retain cancellation, draft safety and Undo",
           "requires_user": false
         },
-        "report": {
-          "task_id": "TASK_REPORT_WORDING_20261213",
-          "changed_paths": [
-            "backend/application/report_authoring/wording.py",
-            "backend/infrastructure/files/report_wording.py",
-            "docs/operational/report_chapter_wording.md",
-            "frontend/src/api/reportWording.ts",
-            "frontend/src/features/report-workspace/FindPurpose.tsx",
-            "frontend/src/features/report-workspace/SaveWording.test.tsx",
-            "frontend/src/features/report-workspace/SaveWording.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx",
-            "frontend/src/features/report-workspace/findPurpose.css",
-            "frontend/src/features/report-workspace/saveWording.css",
-            "tests/integration/test_report_wording_library.py",
-            "tests/unit/report_authoring/test_wording.py",
-            "tests/unit/report_authoring/test_wording_library.py"
-          ],
-          "summary": "Simplify Purpose template dialogs, automatically name new templates, retain names on edits, reuse existing duplicates, and show eight compact entries with an aligned footer.",
-          "version": 1,
-          "subject": "4905b69e9d5953cb2790768301a1c4367790c883",
-          "schema": "connlab.sol-task-report",
-          "scope_ok": true,
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "4905b69e9d5953cb2790768301a1c4367790c883",
-            "primary_before": "73ab061f5f8904d7817efe9922c72a31cdc5f9bf",
-            "integrated_head": "f8791ac30b030944a79f7a3e3a67309ecea130ec",
-            "recovered": false
-          },
-          "validation": [
-            {
-              "summary": "138 targeted Python and 194 targeted frontend tests passed on c5ea0659. The final follow-up only changes Purpose footer CSS.",
-              "evidence": "Purpose-Delivery-16/qa-pytest.log, Purpose-Delivery-16/qa-frontend-tests.log",
-              "status": "passed"
-            },
-            {
-              "summary": "Exact final Vite production build ProjectReportWorkspacePage-BO5AjsLr.js.",
-              "evidence": "Purpose-Delivery-16/qa-final-build.log",
-              "status": "passed"
-            },
-            {
-              "summary": "On the exact final Edge build, verified eight single-line rows at four widths, aligned Next and Replace Purpose controls, and the single-field Qualification edit dialog.",
-              "evidence": "Purpose-Delivery-16/qa-final-layout-and-edit-trace.json",
-              "status": "passed"
-            },
-            {
-              "summary": "Before the CSS-only footer follow-up, isolated Edge verified creation, duplicate reuse and locating the existing template, edit naming, deletion and undo. Zero report chapter writes or page errors.",
-              "evidence": "Purpose-Delivery-16/template-density-and-dialog-trace.json, Purpose-Delivery-16/qa-edge.log",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "reviewer": {
-              "summary": "Independent review passed for manual inputs, archived duplicates, and final responsive footer CSS.",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Verified clean master and registered task worktree, exact subject and scope, and traceability between the behavioral and final CSS builds.",
-              "status": "passed"
-            },
-            "planner": {
-              "summary": "Scoped simplified template editing and deduplication with compact responsive pagination.",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "Implemented and committed the scoped backend, frontend, tests and documentation changes.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Independent test suites and isolated Edge validation passed. Final CSS was rechecked on its exact production build.",
-              "status": "passed"
-            }
-          }
-        }
+        "report": null
       }
     }
   }
