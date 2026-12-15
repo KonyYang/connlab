@@ -1403,7 +1403,7 @@
   "tasks": {
     "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c2-261215\\connlab",
       "branch": "codex/ui3c2-261215",
       "resources": [
@@ -1412,7 +1412,7 @@
         "workbench-results-navigation",
         "worksheet-drafts-db"
       ],
-      "integrated_head": "400b00edccfabee7a64f34076f15d9713d1819b0",
+      "integrated_head": "e360ada8a08af72d3615a1c075ee1c39048e3ac6",
       "task": {
         "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
         "summary": "3C-2 Shared Chapter 6 results worksheet, recoverable drafts and qualitative confirmation",
@@ -1434,7 +1434,7 @@
         ],
         "activation_head": "40907c128b63ea49d5d6adf706ff6a3cdcdd2ef2",
         "started_at": "2026-12-15T14:41:35.921962Z",
-        "updated_at": "2026-12-15T23:34:43.281285Z",
+        "updated_at": "2026-12-15T23:54:28.151952Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1444,7 +1444,76 @@
           "summary": "用户要求继续3C-2补充复核未执行、缺样、要求复述和Pending、N/A状态，实测在库连续十行草稿并安全减少重复工作。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "roles": {
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent r2finish checked the exact eight paths, clean worktrees, review, logs, browser results, and board-only primary changes since ee047a13."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent r2qa and r2uiqa verified 28a93a77 including database and snapshot safety, browser recovery and status, building and type checking."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent r2review found mixed-script count and punctuation regressions. All seven review failures were fixed and the complete 28a93a77 change cleared."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Root implemented focused changes and tests. r2bench supplied an isolated 002 baseline. Released 018 and 021 wording was checked, with no transfer of decisions."
+            },
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent r2plan checked the qualitative and snapshot boundaries and proposed regression coverage."
+            }
+          },
+          "version": 1,
+          "changed_paths": [
+            "backend/domain/results_worksheet.py",
+            "backend/infrastructure/project_library/portability.py",
+            "docs/operational/ui3c_results_worksheet.md",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "tests/integration/test_project_lifecycle_auto_snapshot.py",
+            "tests/integration/test_worksheet_drafts.py",
+            "tests/unit/report_authoring/test_worksheet_observations.py"
+          ],
+          "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
+          "scope_ok": true,
+          "subject": "28a93a774cc6e7b6c30f9b415ede14c0f89b784c",
+          "summary": "3C-2 Revise. Guard incomplete sample coverage, unperformed tests, instruction-only observations and unresolved verdicts. Distinguish Pending and N/A and reuse the initial locked snapshot capture.",
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "28a93a774cc6e7b6c30f9b415ede14c0f89b784c",
+            "primary_before": "24cb16b96ac4f8bdb873e475bb295914a4fce7dc",
+            "integrated_head": "e360ada8a08af72d3615a1c075ee1c39048e3ac6",
+            "recovered": false
+          },
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "ConnLab-3C2/rev-r2-*.log and r2-ui-*.log. Nine incorrect signatures reproduced on prior API and recovery, then rejected, hidden on legacy reads without changing history. Two status failures and duplicate capture regression resolved. Review 7 failing to 238 passing focused checks."
+            },
+            {
+              "status": "passed",
+              "evidence": "r2-qa-python.log and r2-qa-python-three-recheck.log. 490 passed initially. Three sandbox hard link failures passed in fresh authorized isolated rerun. 493 tests total plus 65 independent in-memory checks."
+            },
+            {
+              "status": "passed",
+              "evidence": "r2-qa-vitest.log and r2-qa-build.log. 488 passed, TypeScript and Vite build passed. Nonblocking act and Starlette deprecation warnings."
+            },
+            {
+              "status": "passed",
+              "evidence": "r2qa2-results.json. Chrome 001 isolated. Nine rejected confirmations retained unsigned text. Pending and N/A distinguished, valid Pass and Fail reopened. Other groups unchanged. No Office or Word revisions."
+            },
+            {
+              "status": "passed",
+              "evidence": "r2-perf-*-results.json. Isolated enrolled 002 ten-row runs retained 10 locked snapshots and 10 restored rows, 40 to 30 full captures. Last input to all saved (ms), initial and serial repeat respectively 42258, 47414.3, 46527.6, 69009.9. Serial POST median 4828.8 to 3924.3 ms. New run first two requests took 17.0 and 20.1 s. No stable improvement in final wait, backlog remains."
+            }
+          ],
+          "schema": "connlab.sol-task-report"
+        }
       }
     },
     "TASK_TOOLS_LIST_20261216": {
