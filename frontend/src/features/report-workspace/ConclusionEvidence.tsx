@@ -1,24 +1,10 @@
-import { useState } from 'react';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import type { ReportCoverage } from '../../api/reportAuthoringBatch';
-import type { ConclusionDetails, ConclusionReview, ReportChapter, ScopeStep, previewConclusion } from '../../api/reportChapters';
+import type { ConclusionDetails, ScopeStep } from '../../api/reportChapters';
 import type { WordingContext } from '../../api/reportWording';
-import { ActionButton } from '../../components/common/Actions';
-import { StepEvidenceDetail } from './StepReportEvidence';
-import { WordingDifference } from './WordingPreview';
-import { displayText } from './wordingBody';
 
 export const stepKey = (step: ScopeStep) => JSON.stringify([step.group_id, step.row_id, step.step_token]);
-const scopeStep = ({group_id,row_id,step_token}:ScopeStep) => ({group_id,row_id,step_token});
 type Row = ReportCoverage['rows'][number];
-type Preview = Awaited<ReturnType<typeof previewConclusion>>;
-type Props = {
-  projectId:string; state:ReportAuthoringState; chapter:ReportChapter; current:string;
-  coverage:ReportCoverage|null; coverageError:string; editable:boolean; busy:boolean;
-  review:ConclusionReview; update:(next:Partial<ConclusionReview>)=>void;
-  preview:()=>void; proposal?:Preview; apply:(text:string,pattern?:string)=>void;
-  viewResults?:()=>void; pending:boolean;
-};
 
 function outcomes(row:Row, state:ReportAuthoringState) {
   const values = (row.evidence ?? []).filter(item=>item.status === 'applied' && row.applied_result_ids.includes(item.result_id)).map(item=>item.outcome);
@@ -29,7 +15,9 @@ function outcomes(row:Row, state:ReportAuthoringState) {
   return [...new Set(values.filter(Boolean))].join(', ') || '—';
 }
 
-function resultStatus(rows:Row[],failed:Row[],hasResults:boolean) {
+export function resultStatus(rows:Row[],all:Row[],state:ReportAuthoringState,stale:boolean) {
+  const failed = all.filter(row=>/fail/i.test(outcomes(row,state)));
+  const hasResults = all.some(row=>row.result_ids.length>0);
   const issues:string[] = [];
   function describe(group:Row[],label:string,action:string) {
     if (!group.length) return;
@@ -50,7 +38,8 @@ function resultStatus(rows:Row[],failed:Row[],hasResults:boolean) {
   describe(unapplied,unapplied.length===1 ? 'unapplied result' : 'unapplied results','Apply in Section 6');
   describe(changed,changed.length===1 ? 'step' : 'steps','Review in Section 6');
   describe(review,review.length===1 ? 'step needs review' : 'steps need review','Review in Section 6');
-  return {issues,changed:changed.length>0};
+  if (stale || changed.length) issues.unshift('Evidence changed · Recheck this scope');
+  return {message:issues.join(' • '),failed:failed.length>0};
 }
 
 function ResultLabel({value}:{value:string}) {
@@ -83,8 +72,31 @@ export function EvidenceTable({rows,state,context}:{rows:Row[];state:ReportAutho
   </div>;
 }
 
-export function SpecialConditions({details,rows,state,change}:{details?:ConclusionDetails;rows:Row[];state:ReportAuthoringState;
-  change:(next?:ConclusionDetails)=>void}) {
+// Suggest only the literal wording in this saved Chapter 2. The user must
+// still select the condition and cite the applicable supporting record.
+function savedConditions(kind:ConclusionDetails['kind'],text:string):ConclusionDetails {
+  const result:ConclusionDetails={kind};
+  const unique=(pattern:RegExp)=>{
+    const matches=[...text.matchAll(pattern)];
+    const value=matches.length===1 ? matches[0][1]?.trim() : undefined;
+    return value && !/[\[\]{}]/.test(value) ? value : undefined;
+  };
+  if (kind==='interim') result.cutoff_date=unique(/\bas of\s+(\d{4}-\d{2}-\d{2})\b/gi);
+  if (kind==='retest') {
+    result.retest_scope=unique(/\bresults for ([^.\n]+?) after [^\n]+? are presented in Section 6\b/gi);
+    result.change=unique(/\bresults for [^.\n]+? after ([^\n]+?) are presented in Section 6\b/gi);
+  }
+  if (kind==='measurement') {
+    result.airflow_limit=unique(/\bair\s*flow\s+(?:below|less than|<)\s*(\d+(?:\.\d+)?\s*m\/s)\b/gi);
+    result.preconditioning=unique(/\bafter ([^,\n]+?)(?=,\s*the maximum (?:temperature )?rise| exposure were energized)/gi);
+    const relation=unique(/\b(?:temperature )?rise\b[^.,\n]*?(≤|<)\s*\d+(?:\.\d+)?\s*°C\b/gi);
+    if (relation==='≤' || relation==='<') result.rise_relation=relation;
+  }
+  return result;
+}
+
+export function SpecialConditions({details,rows,state,change,text}:{details?:ConclusionDetails;rows:Row[];state:ReportAuthoringState;
+  text:string;change:(next?:ConclusionDetails)=>void}) {
   const sources = state.sources.filter(source=>!['template','layout_reference','specification'].includes(source.role));
   const results = (state.results ?? []).filter(result=>result.kind === 'temperature' && !!result.result_id &&
     rows.some(row=>row.applied_result_ids.includes(result.result_id!)));
@@ -98,8 +110,10 @@ export function SpecialConditions({details,rows,state,change}:{details?:Conclusi
   return <div className="wording-fields">
     <label>Conclusion type<select value={details?.kind || ''} onChange={e=>{
       const kind = e.target.value as ConclusionDetails['kind'];
-      change(!kind ? undefined : kind === 'measurement' && results.length === 1
-        ? {kind,result_id:results[0].result_id} : {kind});
+      if (!kind) return change(undefined);
+      const next = savedConditions(kind,text);
+      if (kind==='measurement' && results.length===1) next.result_id=results[0].result_id;
+      change(next);
     }}>
       <option value="">From the selected results</option>
       <option value="interim">Interim</option><option value="retest">Retest</option>
@@ -109,7 +123,7 @@ export function SpecialConditions({details,rows,state,change}:{details?:Conclusi
     {details?.kind === 'retest' && <>{input('retest_scope','Retest scope')}{input('change','Change before retest')}</>}
     {details?.kind === 'measurement' && <>
       {(results.length!==1 || details.result_id!==results[0].result_id) && <label>Applied temperature result<select value={details.result_id ?? ''}
-        onChange={e=>change({kind:'measurement',result_id:e.target.value || undefined})}>
+        onChange={e=>change({...savedConditions('measurement',text),result_id:e.target.value || undefined})}>
         <option value="">Select the same sample range and conditions</option>
         {results.map(item=><option value={item.result_id} key={item.result_id}>
           {item.target.group_label} / {item.target.step_token} · {item.data.sheet_name} · {item.data.sample_ids?.join(', ')}
@@ -142,87 +156,5 @@ export function SpecialConditions({details,rows,state,change}:{details?:Conclusi
       </label>}
       {details.kind === 'measurement' && <small>Link the record for the same samples and conditions. Choose “From the selected results” if no extra conditions are recorded.</small>}
     </>}
-  </div>;
-}
-
-export function ConclusionEvidence(props:Props) {
-  const {projectId,state,chapter,coverage,coverageError,review,update,current,proposal} = props;
-  const {scope,details} = review;
-  const steps = state.context.steps;
-  const selected = new Set(scope.map(stepKey));
-  const rows = coverage?.rows.filter(row=>selected.has(stepKey(row))) ?? [];
-  const context = proposal?.wording ?? (!props.pending ? chapter.wording : undefined);
-  const advanced = !!chapter.wording;
-  const all = coverage?.rows ?? [];
-  const failed = all.filter(row=>/fail/i.test(outcomes(row,state)));
-  const {issues,changed} = resultStatus(selected.size ? rows : all,failed,all.some(row=>row.result_ids.length>0));
-  const stale = changed || chapter.review?.status==='stale' || (props.pending && chapter.wording?.draft_stale);
-  if (stale) issues.unshift(changed ? 'Evidence changed' :
-    props.pending ? 'Evidence changed · Update preview' : 'Evidence changed · Recheck before release');
-  else if (props.pending) issues.push('Conditions changed · Update preview');
-  const status = issues.join(' • ') || context?.reason || coverageError;
-  const exceptional = !!status ||
-    ['interim','exception','retest','measured','measured_airflow','post_treatment'].includes(context?.scenario ?? '');
-  const [expanded,setExpanded] = useState(false);
-  const [scopeExpanded,setScopeExpanded] = useState(!scope.length || !!details);
-  const draft = context?.reason || (advanced && !context && props.pending) ? undefined :
-    proposal?.text ?? (advanced && exceptional ? context?.suggestion : undefined);
-  const passedSummary = rows.some(row=>row.status === 'not_applicable')
-    ? 'All applicable items passed' : 'All selected items passed';
-  const summary = context?.scenario === 'all_pass' || context?.scenario === 'tested_pass' ? passedSummary :
-    context?.scenario === 'interim' ? 'Interim' : context?.values.max_rise ? 'Measured temperature rise' : '';
-  const evidence = <>
-    {coverageError && (!advanced || coverageError!==status) && <p role="status">{coverageError}</p>}
-    {advanced && !!rows.length && <EvidenceTable rows={rows} state={state} context={context}/>}
-    {context?.reason && context.reason!==status && <p className="wording-warning">{context.reason}</p>}
-    {props.viewResults && <ActionButton icon="reports" size="compact" variant="quiet" onClick={props.viewResults}>
-      View results</ActionButton>}
-    {coverage && <details><summary>Current test results and exceptions</summary>
-      {(selected.size ? rows : coverage.rows).map(row=>
-        <details key={stepKey(row)}><summary>{row.group_label} · {row.step_token} · {row.test_item} · {row.status.replaceAll('_',' ')}</summary>
-          <StepEvidenceDetail coverage={coverage} entry={row} projectId={projectId} report={state}/>
-          {state.results?.filter(r=>r.result_id && row.usable_result_ids.includes(r.result_id)).map(r=>
-            <p key={r.result_id}>{r.outcome} · {r.acceptance_reason}</p>)}
-        </details>)}
-    </details>}
-  </>;
-  const controls = <div className="wording-scope">
-    <ActionButton icon="list" size="compact" onClick={()=>update({scope:steps.map(scopeStep),details:undefined})}>
-      Select all Matrix steps</ActionButton>
-    {steps.map(step=><label key={stepKey(step)}><input type="checkbox" checked={selected.has(stepKey(step))}
-      onChange={e=>update({scope:e.target.checked ? [...scope,scopeStep(step)] :
-        scope.filter(s=>stepKey(s)!==stepKey(step)),details:undefined})}/>{step.group_label} · {step.step_token} · {step.test_item}</label>)}
-    {advanced && <SpecialConditions details={details} rows={rows} state={state} change={next=>update({details:next})}/>}
-    {props.editable && <ActionButton icon="reports" size="compact" disabled={props.busy || !scope.length}
-      onClick={props.preview}>Update preview</ActionButton>}
-  </div>;
-  return <div className="wording-evidence">
-    <details open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
-      <summary><span>Test results</span>{' '}{advanced && status &&
-        <span role="status" className="wording-result-status" data-failed={!!failed.length}>{status}</span>}</summary>
-      {advanced && <p>{scope.length} of {steps.length} steps in scope{summary && ' · '+summary}</p>}
-      {evidence}
-      {advanced ? <details open={scopeExpanded} onToggle={event=>setScopeExpanded(event.currentTarget.open)}>
-        <summary>Scope and special conditions</summary>{controls}</details>
-        : controls}
-      {!!proposal?.warnings?.length && <ul role="alert">
-        {proposal.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul>}
-      {expanded && props.editable && draft && draft !== current && <div className="wording-warning">
-        {advanced && !!failed.length && <strong role="alert">
-          Review failures before release · {failed.map(row=>row.group_label+' / '+row.step_token+' · '+row.test_item).join(', ')}
-        </strong>}
-        {advanced && current && !!failed.length && <div className="wording-difference">
-          <span>Replacing entire conclusion</span><del>{displayText(current)}</del>
-          <span>Proposed</span><ins>{displayText(draft)}</ins>
-        </div>}
-        {(!advanced || !current || !failed.length) && <p>{displayText(draft)}</p>}
-        {advanced && current && !failed.length && <WordingDifference before={current} after={draft}/>}
-        {/* Keep the evidence-only fallback for a revision with no matching template. */}
-        {!context?.templates.some(item=>item.id===context.selected_id && item.rendered===draft) &&
-          <ActionButton icon="copy" size="compact" onClick={()=>props.apply(draft,context?.selected_id)}>
-            {advanced ? 'Use revision' : 'Use in selected paragraph'}</ActionButton>}
-      </div>}
-    </details>
-    {/* Confirmation and supporting citations belong to ReleaseConclusion for the saved Word version. */}
   </div>;
 }

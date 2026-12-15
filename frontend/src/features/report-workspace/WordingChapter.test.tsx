@@ -2,19 +2,19 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../../api/runtime.testHelpers';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
-import { previewConclusion, saveWordChapter, type ReportChapter } from '../../api/reportChapters';
+import { saveWordChapter, type ReportChapter } from '../../api/reportChapters';
 import { listWording, previewWording, saveWording, type WordingContext } from '../../api/reportWording';
 import { conclusionTemplates, exportPurposeTemplates, importPurposeTemplates, previewPurposeTemplates, updateTemplate } from '../../api/reportWordingLibrary';
 import { WordChapterEditor } from './WordChapterEditor';
 import { purposeSessionKey } from './purposeSession';
+import { keepPending,readPending } from './pendingChapter';
 import { runtimeSessionStorage } from '../../runtimeEnvironment';
 
 vi.mock('../../api/reportWording', async ()=>({
   ...await vi.importActual<typeof import('../../api/reportWording')>('../../api/reportWording'),
   listWording:vi.fn(), previewWording:vi.fn(), saveWording:vi.fn(),
 }));
-vi.mock('../../api/reportChapters', () => ({saveWordChapter: vi.fn(), previewConclusion:vi.fn(), getChapterPatterns: async () => []}));
-vi.mock('../../api/reportAuthoringBatch', () => ({getReportCoverage: async () => ({rows: []})}));
+vi.mock('../../api/reportChapters', () => ({saveWordChapter: vi.fn(), getChapterPatterns: async () => []}));
 vi.mock('../../api/reportWordingLibrary', async()=>({
   ...await vi.importActual<typeof import('../../api/reportWordingLibrary')>('../../api/reportWordingLibrary'),
   conclusionTemplates:{download:vi.fn(),preview:vi.fn(),upload:vi.fn()},
@@ -815,86 +815,13 @@ const riseFacts:WordingContext = {origin:'system',scenario:'measured',values:rea
     counts:{ready:1},pending_mappings:[]}};
 const conclusion:ReportChapter = {id:'c2',number:2,title:'Conclusions',blocks:[paragraph('c',rise)],wording:riseFacts};
 const confirm = 'Confirm conclusion against selected evidence';
-const draft = 'Update preview';
 const previewRegion = ()=>within(screen.getByRole('region',{name:'Current project preview'}));
-function openConditions(){
-  const results=screen.getByText('Test results');
-  if (!results.closest('details')?.open) fireEvent.click(results);
-  const section=screen.getByText('Scope and special conditions');
-  if (!section.closest('details')?.open) fireEvent.click(section);
-  return section;
-}
 function interim(cutoff_date:string){
   const values={cutoff_date,statement:'testing was in progress.'};
   const text='As of '+cutoff_date+', testing was in progress.';
   return {text,wording:{...riseFacts,selected_id:'interim',scenario:'interim',suggestion:text,values,draft_values:values,
     templates:[{id:'interim',chapter:2,scenario:'interim',name:'Interim',text:'As of {{cutoff_date}}, {{statement}}'}]}};
 }
-
-it('keeps scope selection open through zero and undoes the applied evidence along with the wording',async()=>{
-  const alternate = {...target,group_id:'group-b',step_token:'4'};
-  const another = {...step,...alternate,group_label:'B'};
-  const coverage = {...riseFacts.coverage!,rows:[...riseFacts.coverage!.rows,
-    {...riseFacts.coverage!.rows[0],...another,applied_result_ids:['second']}]};
-  const {body} = show({...conclusion,wording:{...riseFacts,coverage}},false,
-    {...working,context:{...working.context,steps:[step,another]}});
-  const next = 'The maximum rise was 29.32 °C at 540 A with an ambient temperature of 70 °C.';
-  const values={max_rise:'29.32 °C',current:'540 A',ambient:'70 °C'};
-  vi.mocked(previewConclusion).mockResolvedValue({text:next,wording:{...riseFacts,scope:[alternate],coverage,
-    values,draft_values:values,suggestion:next}});
-  const section=openConditions();
-  const first=screen.getByLabelText('A · 3 · Temperature rise');
-  const second=screen.getByLabelText('B · 4 · Temperature rise');
-  fireEvent.click(first);
-  fireEvent.click(second);
-  expect(section.closest('details')?.open).toBe(true);
-  expect(previewRegion().queryByText('18.60 °C')).toBeNull();
-  click(draft);
-  await previewRegion().findByText('29.32 °C');
-  expect(body.value).toBe(rise);
-  click('Replace Conclusions');
-  expect(body.value).toBe(next);
-  fireEvent.click(first);
-  fireEvent.click(second);
-  const later='The maximum rise was ≤18.60 °C at 320 A.';
-  vi.mocked(previewConclusion).mockResolvedValue({text:later,wording:{...riseFacts,scope:[target],coverage,
-    templates:[{...measured,text:'The maximum rise was {{max_rise}} at {{current}}.'}],
-    draft_values:{...reading,max_rise:'≤18.60 °C'},suggestion:later}});
-  click(draft);
-  await previewRegion().findByText('≤18.60 °C');
-  click('Replace Conclusions');
-  expect(body.value).toBe(later);
-  click('Undo');
-  expect(body.value).toBe(rise);
-  expect(first).toHaveProperty('checked',true);
-  expect(second).toHaveProperty('checked',false);
-  expect(previewRegion().getByText('18.60 °C')).toBeTruthy();
-  expect(previewRegion().queryByText('29.32 °C')).toBeNull();
-  expect(screen.queryByLabelText(confirm)).toBeNull();
-  expect(saveWordChapter).not.toHaveBeenCalled();
-});
-
-it('restores the last applied interim cut-off and preserves unsaved edits after a second revision',async()=>{
-  const {body} = show(conclusion,false,working);
-  openConditions();
-  fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'interim'}});
-  async function revise(date:string) {
-    fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:date}});
-    vi.mocked(previewConclusion).mockResolvedValue(interim(date));
-    click(draft);
-    await previewRegion().findByText(date);
-    click('Replace Conclusions');
-  }
-  await revise('2026-12-11');
-  const manual = body.value+' Laboratory note.';
-  fireEvent.change(body,{target:{value:manual}});
-  await revise('2026-12-12');
-  await revise('2026-12-13');
-  click('Undo');
-  expect(body.value).toBe(manual);
-  expect(screen.getByLabelText('Cut-off date')).toHaveProperty('value','2026-12-11');
-  expect(screen.queryByLabelText(confirm)).toBeNull();
-});
 
 const short = 'The samples successfully completed the tested items and met the specified requirements.';
 const shortTemplate = {id:'s',chapter:2,name:'Samples · Short',scenario:'tested_pass',text:short};
@@ -972,7 +899,7 @@ it('keeps the existing Word table outside a chapter replacement',()=>{
   expect(body.value).toBe('Note.\n[Table 1]');
 });
 
-it('keeps the failed step visible, with an explicit choice between a draft and the evidence statement',()=>{
+it('allows exception wording and another draft without placing evidence review in the editor',()=>{
   const text = 'Group A / Step 3 did not meet the requirements.';
   const failed = {...riseFacts.coverage!.rows[0],evidence:[{result_id:'actual',component:'external_reference',
     source:'Current file',locator:'1',outcome:'fail',status:'applied' as const,reason:''}]};
@@ -982,7 +909,7 @@ it('keeps the failed step visible, with an explicit choice between a draft and t
   const {body} = show({...conclusion,blocks:[paragraph('c',original)],
     wording:{...riseFacts,origin:'manual',scenario:'exception',values,draft_values:values,selected_id:exception.id,
       suggestion:text,templates:[shortTemplate,exception],coverage:{...riseFacts.coverage!,rows:[failed]}}},false,working);
-  expect(screen.getByText(/Failed step/i).textContent).toContain('A / 3');
+  expect(screen.queryByText(/Failed step/i)).toBeNull();
   expect(body.value).toBe(original);
   expect(screen.queryByRole('button',{name:'Use revision'})).toBeNull();
   click('Replace Conclusions');
@@ -993,7 +920,7 @@ it('keeps the failed step visible, with an explicit choice between a draft and t
   click('Replace Conclusions');
   expect(body.value).toBe(short);
   expect(screen.queryByLabelText(confirm)).toBeNull();
-  expect(screen.getByText(/Failed step/i).textContent).toContain('A / 3');
+  expect(screen.queryByText(/Failed step/i)).toBeNull();
 });
 
 it('marks the narrower evidence scope in the draft but saves only the reusable sentence',async()=>{
@@ -1060,80 +987,47 @@ it.each(['current','stale'] as const)('keeps reviewed text even if the automatic
   expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
 });
 
-it('keeps test results collapsed in normal editing, including after a manual edit',async()=>{
+it('omits test results in normal editing, including after a manual edit',async()=>{
   const current='All selected tests passed.';
   const {body}=show({...conclusion,blocks:[paragraph('c',current)],
     wording:{...riseFacts,scenario:'tested_pass',suggestion:current,values:{},draft_values:{}}},false,working);
-  expect(screen.getByText('Test results').closest('details')?.open).toBe(false);
+  expect(screen.queryByText('Test results')).toBeNull();
   fireEvent.change(body,{target:{value:'Reviewed wording.'}});
   expect(screen.queryByLabelText(confirm)).toBeNull();
   click('Save chapter');
   await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[{id:'c',text:'Reviewed wording.'}],undefined));
 });
 
-it('binds measured conditions to one applied result and keeps the supporting record in a draft without confirming it',async()=>{
-  const {body} = show(conclusion,false,working);
-  expect(previewRegion().getByText('18.60 °C')).toBeTruthy();
-  expect(body.value).not.toMatch(/airflow|passed/i);
-  openConditions();
-  fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'measurement'}});
-  expect(screen.queryByText(/Not applied/)).toBeNull();
-  expect(screen.queryByText('History.docx')).toBeNull();
-  fireEvent.change(screen.getByLabelText('Confirmed airflow strictly below'),{target:{value:'0.50 m/s'}});
-  fireEvent.change(screen.getByLabelText('Recorded rise relation'),{target:{value:'≤'}});
-  fireEvent.change(screen.getByLabelText('Supporting record'),{target:{value:'verified'}});
-  fireEvent.change(screen.getByLabelText('Location in supporting record'),{target:{value:'Log 3'}});
-  const text = 'A rise of ≤18.60 °C was measured at 320 A, 50 °C ambient and airflow below 0.50 m/s.';
-  const values={...reading,max_rise:'≤18.60 °C',airflow_limit:'0.50 m/s'};
-  const flow={id:'flow',name:'Temperature rise · Airflow',chapter:2,scenario:'measured_airflow',
-    text:'A rise of {{max_rise}} was measured at {{current}}, {{ambient}} ambient and airflow below {{airflow_limit}}.'};
-  vi.mocked(previewConclusion).mockResolvedValue({text,wording:{...riseFacts,selected_id:'flow',suggestion:text,
-    scenario:'measured_airflow',values,draft_values:values,templates:[measured,flow]}});
-  click(draft);
-  await previewRegion().findByText('≤18.60 °C');
-  expect(previewConclusion).toHaveBeenCalledWith('p','copy',7,[target],conditions);
-  expect(body.value).toBe(rise);
-  click('Replace Conclusions');
-  expect(body.value).toBe(text);
-  expect(screen.queryByLabelText(confirm)).toBeNull();
+it('retains adopted conditions on a manual edit without repeating the evidence form or confirmation',async()=>{
+  const report={...conclusion,wording:{...riseFacts,details:conditions}};
+  const {body,view}=show(report,false,working);
+  const text=body.value+' Note.';
+  fireEvent.change(body,{target:{value:text}});
+  view.unmount();
+  const restored=show(report,false,working);
+  expect(restored.body.value).toBe(text);
+  expect(screen.queryByLabelText('Conclusion type')).toBeNull();
   click('Save chapter');
-  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[{id:'c',text,pattern_id:'flow'}],
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[{id:'c',text}],
     undefined,undefined,undefined,{scope:[target],details:conditions}));
 });
 
-it('ties incoming preconditioning to the chosen samples and clears attestation on source changes',async()=>{
+it.each([true,false])('keeps an earlier pending condition only for a matching current Matrix step: %s',async valid=>{
+  const first=show(conclusion,false,working);
+  const text=rise+' Uncommitted note.';
+  fireEvent.change(first.body,{target:{value:text}});
+  first.view.unmount();
+  const pending=readPending('p','copy',7)!;
+  const scope=[valid ? target : {...target,row_id:'removed'}];
+  const legacy={...pending,scope,details:conditions};
+  keepPending('p',legacy,pending.token);
+  const restored=show(conclusion,false,working);
+  expect(restored.body.value).toBe(text);
+  restored.view.unmount();
   show(conclusion,false,working);
-  openConditions();
-  fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'measurement'}});
-  fireEvent.change(screen.getByLabelText('Completed preconditioning'),{target:{value:'Salt spray'}});
-  fireEvent.change(screen.getByLabelText('Supporting record'),{target:{value:'verified'}});
-  fireEvent.change(screen.getByLabelText('Location in supporting record'),{target:{value:'Request p. 1'}});
-  const incoming = screen.getByLabelText(/Received after treatment/);
-  fireEvent.click(incoming);
-  expect(incoming.textContent || incoming.parentElement?.textContent).toContain('A1');
-  vi.mocked(previewConclusion).mockResolvedValue({text:rise,wording:riseFacts});
-  click('Update preview');
-  await waitFor(()=>expect(previewConclusion).toHaveBeenCalledWith('p','copy',7,[target],expect.objectContaining({
-    preconditioning_origin:'received',sample_ids:['A1'],received_samples_confirmed:true,
-    result_id:'actual',source_id:'verified',locator:'Request p. 1',preconditioning:'Salt spray'
-  })));
-  fireEvent.change(screen.getByLabelText('Supporting record'),{target:{value:''}});
-  expect(screen.getByLabelText(/Received after treatment/)).toHaveProperty('checked',false);
-});
-
-it('withdraws the previous interim suggestion when the operator changes the cut-off date',async()=>{
-  const {body} = show(conclusion,false,working);
-  openConditions();
-  fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'interim'}});
-  fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-13'}});
-  vi.mocked(previewConclusion).mockResolvedValue(interim('2026-12-13'));
-  click(draft);
-  await previewRegion().findByText('2026-12-13');
-  expect(previewConclusion).toHaveBeenCalledWith('p','copy',7,[target],{kind:'interim',cutoff_date:'2026-12-13'});
-  fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-14'}});
-  expect(previewRegion().queryByText('2026-12-13')).toBeNull();
-  expect(screen.queryByLabelText(confirm)).toBeNull();
-  expect(body.value).toBe(rise);
+  click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',[{id:'c',text}],undefined,
+    ...(valid ? [undefined,undefined,{scope,details:conditions}] : [])));
 });
 
 it('keeps the template editor open on an edit conflict and retains the report draft', async()=>{
@@ -1210,66 +1104,42 @@ it('opens a saved interim draft on its own page without reordering the common te
   expect(body.value).toBe(text);
 });
 
-it.each([false,true])('undoes a series of conclusion trials after reopening, with manual original %s',async manual=>{
-  const {body,view}=show(conclusion,false,working);
-  const original=manual ? rise+' Engineer note.' : rise;
-  if (manual) fireEvent.change(body,{target:{value:original}});
+it.each(['saved','manual','edited trial'])('restores the %s baseline after consecutive trials across page changes',mode=>{
+  const alternate={...shortTemplate,id:'other',name:'Other',text:'The results are in Section 6.'};
+  const report={...conclusion,wording:{...riseFacts,templates:[measured,shortTemplate,alternate]}};
+  const {body,view}=show(report,false,working);
+  if (mode==='edited trial') { click(shortTemplate.name);click('Replace Conclusions'); }
+  if (mode!=='saved') fireEvent.change(body,{target:{value:body.value+' Engineer note.'}});
+  const original=body.value;
   body.setSelectionRange(1,4,'backward');
-  openConditions();
-  fireEvent.change(screen.getByLabelText('Conclusion type'),{target:{value:'interim'}});
-  fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-15'}});
-  vi.mocked(previewConclusion).mockResolvedValue(interim('2026-12-15'));
-  click(draft);
-  await previewRegion().findByText('2026-12-15');
+  click(shortTemplate.name);
   click('Replace Conclusions');
-  expect(body.value).toContain('2026-12-15');
   view.unmount();
-  const restored=show(conclusion,false,working);
-  expect(restored.body.value).toContain('2026-12-15');
-  openConditions();
-  fireEvent.change(screen.getByLabelText('Cut-off date'),{target:{value:'2026-12-16'}});
-  vi.mocked(previewConclusion).mockResolvedValue(interim('2026-12-16'));
-  click(draft);
-  await previewRegion().findByText('2026-12-16');
+  const restored=show(report,false,working);
+  click(alternate.name);
   click('Replace Conclusions');
-  expect(restored.body.value).toContain('2026-12-16');
-  expect(!!screen.queryByRole('button',{name:'Discard edits'})).toBe(manual);
+  expect(restored.body.value).toBe(alternate.text);
+  expect(!!screen.queryByRole('button',{name:'Discard edits'})).toBe(mode!=='saved');
   restored.view.unmount();
-  const reopened=show(conclusion,false,working);
-  expect(reopened.body.value).toContain('2026-12-16');
+  const reopened=show(report,false,working);
   click('Undo');
   expect(reopened.body.value).toBe(original);
   expect([reopened.body.selectionStart,reopened.body.selectionEnd,reopened.body.selectionDirection]).toEqual([1,4,'backward']);
-  openConditions();
-  expect(screen.getByLabelText('Conclusion type')).toHaveProperty('value','');
-  expect(previewRegion().getByText('18.60 °C')).toBeTruthy();
 });
 
-it('distinguishes waiting for results, partial coverage and results awaiting adoption at the collapsed heading',()=>{
-  const ready=riseFacts.coverage!.rows[0];
-  const missing={...ready,status:'missing' as const,applied_result_ids:[],usable_result_ids:[],result_ids:[]};
-  const other={...step,group_id:'group-b',group_label:'B',step_token:'4'};
-  const summary=()=>screen.getByText('Test results').closest('summary')!.textContent;
-  const open=(rows:typeof ready[])=>show({...conclusion,wording:{...riseFacts,scope:rows,
-    coverage:{...riseFacts.coverage!,complete:false,rows}}},false,{...working,context:{...working.context,steps:rows}});
-  const waiting=open([missing]);
-  expect(summary()).toMatch(/1 step awaiting results.*A \/ 3.*Record in Section 6/);
-  waiting.view.unmount();
-  const partial=open([ready,{...missing,...other}]);
-  expect(summary()).toMatch(/1 missing result.*B \/ 4.*Record in Section 6/);
-  partial.view.unmount();
-  const pending=open([{...ready,applied_result_ids:[]}]);
-  expect(summary()).toMatch(/1 unapplied result.*A \/ 3.*Apply in Section 6/);
-  pending.view.unmount();
-  const stale={result_id:'old',status:'stale' as const,outcome:'fail',component:'llcr',source:'Earlier LLCR',locator:'1',reason:''};
-  open([{...ready,status:'needs_review',evidence:[stale]}]);
-  expect(summary()).toMatch(/Evidence changed.*1 step.*A \/ 3.*Review in Section 6/);
-  expect(summary()).not.toMatch(/failed/i);
-});
-
-it('announces changed evidence even if the proposed wording no longer has a current preview',()=>{
-  show({...conclusion,wording:{...riseFacts,draft_stale:true}},false,working);
-  expect(screen.getByText('Test results').closest('summary')?.textContent).toMatch(/Evidence changed.*Update preview/);
+it('withholds stale readings without blocking manual entries or sending old draft conditions',async()=>{
+  const {body}=show({...conclusion,blocks:[paragraph('c','Existing draft.')],
+    wording:{...riseFacts,draft_stale:true,details:conditions}},false,working);
+  expect(body.value).toBe('Existing draft.');
+  expect(screen.queryByText('Test results')).toBeNull();
+  expect(screen.queryByText(/Evidence changed|Update preview|Use revision/)).toBeNull();
+  expect(previewRegion().queryByText('18.60 °C')).toBeNull();
+  fireEvent.change(previewRegion().getByLabelText('Maximum rise'),{target:{value:'≤20.10'}});
+  click('Replace Conclusions');
+  expect(body.value).toMatch(/≤20.10 °C/);
+  click('Save chapter');
+  await waitFor(()=>expect(saveWordChapter).toHaveBeenCalledWith('p','copy',7,'c2',
+    [expect.objectContaining({text:body.value})],undefined));
 });
 
 it('shows a compact editable measurement with its unit, preserves precision, and keeps the source of resolved fields',()=>{

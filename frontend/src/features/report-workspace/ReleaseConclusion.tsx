@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActionButton } from '../../components/common/Actions';
-import { getReportChapters, saveWordChapter, type ReportChapter, type ScopeStep } from '../../api/reportChapters';
+import { getReportChapters, previewConclusion, saveWordChapter, type ReportChapter, type ScopeStep } from '../../api/reportChapters';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
-import { EvidenceTable, SpecialConditions, stepKey } from './ConclusionEvidence';
+import { EvidenceTable, SpecialConditions, resultStatus, stepKey } from './ConclusionEvidence';
 
 type Props = {
   projectId:string; state:ReportAuthoringState; outputId:string; steps:ScopeStep[];
-  disabled:boolean; interim:boolean; reviewRequired:boolean; edit?:()=>void;
+  disabled:boolean; interim:boolean; reviewRequired:boolean; edit?:()=>void; viewResults?:()=>void;
   confirm:(save? : ()=>Promise<ReportAuthoringState>)=>void;
 };
 
@@ -35,16 +35,48 @@ export function ReleaseConclusion(props:Props) {
   return <ReviewForm {...props} chapter={chapter}/>;
 }
 
-function ReviewForm({projectId,outputId,state,steps,chapter,interim,confirm,disabled,edit}:Props & {chapter:ReportChapter}) {
-  const scope = steps.map(({group_id,row_id,step_token})=>({group_id,row_id,step_token}));
+// Resolve an explicit choice independently of the saved sentence. Never
+// present a peak from one run as the evidence for another run.
+function useMeasurement(projectId:string,outputId:string,revision:number,scope:ScopeStep[],id?:string) {
+  const [reading,setReading] = useState<{id:string;value?:string;error?:string}>();
+  useEffect(()=>{
+    if (!id) return;
+    let active=true;
+    previewConclusion(projectId,outputId,revision,scope,{kind:'measurement',result_id:id}).then(result=>{
+      if (!active) return;
+      const values=result.wording?.values;
+      if (!values?.max_rise) {
+        setReading({id,error:result.wording?.reason || 'Check this measurement in Section 6.'});
+        return;
+      }
+      const value=[values.confirmed_scope,'Maximum rise '+values.max_rise,values.current,
+        values.ambient && 'Measured ambient '+values.ambient].filter(Boolean).join(' · ');
+      setReading({id,value});
+    }).catch(error=>{
+      if (active) setReading({id,error:error instanceof Error ? error.message : 'Check this measurement in Section 6.'});
+    });
+    return ()=>{active=false;};
+  },[projectId,outputId,revision,scope,id]);
+  if (id) return reading?.id===id ? reading : {pending:true};
+}
+
+function ReviewForm({projectId,outputId,state,steps,chapter,interim,confirm,disabled,edit,viewResults}:Props & {chapter:ReportChapter}) {
+  const scope = useMemo(()=>steps.map(({group_id,row_id,step_token})=>({group_id,row_id,step_token})),[steps]);
   const selected = new Set(scope.map(stepKey));
   const sources = state.sources.filter(source=>!['template','layout_reference','specification'].includes(source.role));
-  const rows = chapter.wording?.coverage?.rows.filter(row=>selected.has(stepKey(row))) ?? [];
+  const all = chapter.wording?.coverage?.rows ?? [];
+  const rows = all.filter(row=>selected.has(stepKey(row)));
   const previous = chapter.review;
   const sameScope = (list?:ScopeStep[])=>list?.length===selected.size && list.every(s=>selected.has(stepKey(s)));
-  const [details,setDetails] = useState(()=>sameScope(chapter.wording?.scope) && !chapter.wording?.draft_stale
-    ? chapter.wording?.details : undefined);
-  const [ids,setIds] = useState(()=>sameScope(previous?.scope) && previous?.status==='current'
+  const context = sameScope(chapter.wording?.scope) && !chapter.wording?.draft_stale ? chapter.wording : undefined;
+  const status = resultStatus(rows,all,state,previous?.status==='stale' || !!chapter.wording?.draft_stale);
+  const text = chapter.blocks.flatMap(block=>block.kind==='paragraph' ? [block.text] : []).join('\n');
+  const reviewed = previous?.status==='current' && !chapter.wording?.draft_stale && sameScope(previous.scope);
+  const [details,setDetails] = useState(()=>reviewed ? previous.details : context?.details);
+  const measurementId = details?.kind==='measurement' ? details.result_id : undefined;
+  const reading = useMeasurement(projectId,outputId,state.revision,scope,
+    measurementId && measurementId!==context?.details?.result_id ? measurementId : undefined);
+  const [ids,setIds] = useState(()=>reviewed
     ? sources.filter(s=>previous.source_ids.includes(s.source_id)).map(s=>s.source_id) : []);
   const [note,setNote] = useState(()=>sameScope(previous?.scope) ? previous?.note ?? '' : '');
   function record() {
@@ -57,11 +89,15 @@ function ReviewForm({projectId,outputId,state,steps,chapter,interim,confirm,disa
     {chapter.blocks.map(block=>block.kind==='paragraph' && block.text.trim()
       ? <p key={block.id}>{block.text}</p> : null)}
     {chapter.blocks.some(block=>block.kind==='table') && <p>Check the existing conclusion table in Word.</p>}
-    {!!rows.length && <details><summary>Test results</summary>
-      <EvidenceTable rows={rows} state={state} context={sameScope(chapter.wording?.scope) ? chapter.wording : undefined}/>
+    {!rows.length && status.message && <p role="status" className="wording-result-status">{status.message}</p>}
+    {!!rows.length && <details><summary><span>Test results</span>{status.message &&
+      <span role="status" className="wording-result-status" data-failed={status.failed}>{status.message}</span>}</summary>
+      <EvidenceTable rows={rows} state={state} context={reading ? undefined : context}/>
     </details>}
-    <details><summary>Supporting source reports</summary>
-      <SpecialConditions state={state} rows={rows} details={details} change={setDetails}/>
+    <details><summary><span>Supporting source reports</span> · Special conditions</summary>
+      <SpecialConditions state={state} rows={rows} details={details} text={text} change={setDetails}/>
+      {reading && ('pending' in reading ? <p role="status">Reading the selected result…</p> :
+        reading.error ? <p role="alert">{reading.error}</p> : <p>{reading.value}</p>)}
       {sources.map(source=><label key={source.source_id}><input type="checkbox"
         checked={ids.includes(source.source_id) || details?.source_id===source.source_id}
         disabled={details?.source_id===source.source_id}
@@ -71,7 +107,9 @@ function ReviewForm({projectId,outputId,state,steps,chapter,interim,confirm,disa
     </details>
     <div className="wording-row">
       {edit && <ActionButton type="button" variant="quiet" size="compact" icon="edit" onClick={edit}>Edit Conclusions</ActionButton>}
-      <ActionButton type="button" icon="reports" size="compact" disabled={!scope.length}
+      {viewResults && (status.message || reading && 'error' in reading && reading.error) &&
+        <ActionButton type="button" variant="quiet" size="compact" icon="reports" onClick={viewResults}>View results</ActionButton>}
+      <ActionButton type="button" icon="reports" size="compact" disabled={!scope.length || !!reading && 'pending' in reading}
         onClick={record}>{interim?'Confirm both conclusions':'Confirm conclusion'}</ActionButton>
     </div>
   </fieldset>;

@@ -114,17 +114,21 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
         ...identity, ...(!compareInternal && preview?.customer_output_id ? {customer_output_id:preview.customer_output_id} : {}),
         ...(scope ? {delivery_scope:scope} : {}), consistency_sha256:review.sha256,decisions,
       }),true)} />}
-    {consistencyOnly && preview?.issues.some(issue => issue.code === 'conclusion_scope_changed') && chapterLinks?.has(2)
-      && !review?.items.some(item => item.chapter === 2) &&
-      <ActionButton icon="reports" size="compact" type="button" disabled={disabled || busy || editingReasons} onClick={chapterLinks.get(2)}>Review Chapter 2 conclusions</ActionButton>}
   </>;
+  const needsReview = !!preview?.issues.some(issue=>issue.code==='conclusion_scope_changed');
+  const awaitingCustomer = needsReview && (compareInternal || !canConfirmDelivery);
+  const hasCopy = state.customer_outputs?.some(item=>item.parent_output_id===internal.output_id);
+  const nextReview = awaitingCustomer && <div className="wording-row">
+    <p>{!hasCopy && 'Create the customer copy first. '}Run Check customer report, then confirm Conclusions in Review for release.</p>
+    {chapterLinks?.has(6) && <ActionButton icon="reports" size="compact" type="button"
+      disabled={disabled || busy || editingReasons} onClick={chapterLinks.get(6)}>View results</ActionButton>}
+  </div>;
   const retry = <button type="button" className="report-editor-link" disabled={disabled || busy}
     onClick={() => { if (!editingReasons || window.confirm('Refresh checks and discard unrecorded reasons?')) setRefresh(value => value+1); }}>
     {compareInternal ? 'Refresh chapter checks' : 'Refresh delivery checks'}</button>;
   if (compareInternal) return <section className="report-delivery" aria-label="Check chapter consistency">
     {picker}
-    {preview?.issues.filter(issue => issue.code === 'conclusion_scope_changed').map(issue =>
-      <p key={issue.code}>{issue.message}</p>)}
+    {nextReview}
     {!preview && !error && (!scope || !!scope.steps.length) && <p role="status">Checking chapters…</p>}
     {consistency}
     {preview && !review && <p>Chapter comparison unavailable for this report. Check the current Word file and refresh.</p>}
@@ -140,11 +144,10 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       onClick={() => setNewRevisionOf(operation.operation_id)}>Prepare next Interim revision</button>}
     {picker}{children}
   </section>;
-  const needsReview = !!preview?.issues.some(issue=>issue.code==='conclusion_scope_changed');
   const checkPair = !!scope?.steps.length && !scope.conclusions_checked;
   const showReview = canConfirmDelivery && !!preview && (needsReview || checkPair);
-  const issues = preview?.issues.filter(issue=>!showReview ||
-    !['conclusion_scope_changed','scope_review_required'].includes(issue.code));
+  const issues = preview?.issues.filter(issue=>!((showReview || awaitingCustomer) && issue.code==='conclusion_scope_changed')
+    && !(showReview && issue.code==='scope_review_required'));
   const ready = !!(!showReview && canConfirmDelivery && preview?.can_save && customer && preview.preview_sha256 && !editingReasons
     && !review?.items.some(item => item.blocking || !item.reason?.trim()));
   return <section className="report-delivery" aria-label="Prepare delivery">
@@ -164,11 +167,12 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     {issues?.length ? <ul aria-label="Required before delivery">{issues.map((issue, index) =>
       <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : ready && <p role="status">Delivery checks passed for the selected pair.</p>}
     {consistency}
+    {nextReview}
     {showReview && <ReleaseConclusion
       key={JSON.stringify([state.revision,scope?.steps,refresh])}
       projectId={projectId} state={state} outputId={internal.output_id} steps={scope?.steps ?? state.context.steps}
       disabled={disabled || busy || editingReasons || (!!scope && !customer)} interim={!!scope}
-      reviewRequired={needsReview} edit={chapterLinks?.get(2)}
+      reviewRequired={needsReview} edit={chapterLinks?.get(2)} viewResults={!onOpenSection ? chapterLinks?.get(6) : undefined}
       confirm={save=>{
         const markPair = () => { if (scope) setScope({...scope,conclusions_checked:true}); };
         if (save) void run(save,true,markPair);
