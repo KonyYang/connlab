@@ -54,13 +54,20 @@ function sizing(block:TableBlock, sequence:boolean, columns:number) {
   return {widths:[first,...weights.map(width=>(100-first)*width/total)], minimum:Math.max(390,230+total)};
 }
 
-function MatrixComparison({difference, value, editable, close, keep, useMatrix}: {
-  difference:TableDifference; value:string; editable:boolean; close:()=>void; keep?:()=>void; useMatrix:()=>void;
+// The server classified the loaded Word value. Its wording-only decision does
+// not apply to a new unsaved value, even if the original was explicitly kept.
+function differenceKind(difference:TableDifference,edited:boolean) {
+  return difference.impact ? 'technical difference' : edited ? 'edited value to review' : 'wording difference';
+}
+
+function MatrixComparison({difference, value, edited, editable, close, keep, useMatrix}: {
+  difference:TableDifference; value:string; edited:boolean; editable:boolean; close:()=>void; keep?:()=>void; useMatrix:()=>void;
 }) {
   return <div className="rt-compare">
     <div><strong>Report</strong> {displayText(value) || '—'}</div>
     <div><strong>Matrix</strong> {displayText(difference.proposed) || '—'}</div>
-    {difference.impact && <div>{difference.impact}</div>}
+    {difference.impact ? <div>{difference.impact}</div> :
+      edited && <div>Check the edited value against the Matrix before release.</div>}
     {!editable && <div>Protected Word content. Check this difference in Word.</div>}
     <div className="rt-controls">
       {editable && <ActionButton size="compact" onClick={useMatrix}>Use Matrix</ActionButton>}
@@ -122,7 +129,9 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
     const withMarker=(next:string)=>suffix && next.endsWith(suffix) ? next : next+suffix;
     const hint=!writable && block.editable ? protectionHint(block.protection?.[r]?.[c]) : undefined;
     const expanded=sameCell(protectedCell,position);
-    const differenceLabel=d && ('Matrix '+(d.impact?'technical difference':'wording difference')+' · '+label);
+    const edited=value!==block.rows[r][c];
+    const differenceLabel=d && ('Matrix '+differenceKind(d,edited)+' · '+label);
+    const warn=d && (d.impact || edited);
     return <Tag key={c} colSpan={width} rowSpan={height} aria-label={header ? label : undefined}
       className={[!start && 'rt-first', d && sameCell(compare,d) && 'rt-comparing', selected && 'rt-linked', headerLinked && 'rt-marked'].filter(Boolean).join(' ')}
       title={hint}
@@ -134,18 +143,18 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
       <div className="rt-value">
         {writable ? <ReportTableText label={label} value={text} change={next=>setValue(r,c,withMarker(next))}
           focus={()=>choose(position)} /> : hint ?
-          <button type="button" className="rt-locked" title={hint} aria-label={'Read-only · '+label+' · '+text}
+          <button type="button" className="rt-locked" title={hint} aria-label={'Read-only · '+(header ? label : label+' · '+value)}
             aria-expanded={expanded} onClick={()=>showProtection(expanded ? undefined : position)}
             onBlur={()=>showProtection(undefined)}
             onKeyDown={e=>{if(e.key==='Escape') showProtection(undefined);}}>
-            {displayText(text)} <UiIcon name="lock"/>
+            {displayText(text)}{suffix && <sup>{suffix}</sup>} <UiIcon name="lock"/>
           </button> : <span>{displayText(text)}</span>}
-        {suffix && <sup>{suffix}</sup>}
-        {d && <button type="button" className={'rt-matrix'+(d.impact?' rt-technical':'')}
+        {!hint && suffix && <sup>{suffix}</sup>}
+        {d && <button type="button" className={'rt-matrix'+(warn?' rt-technical':'')}
           title={differenceLabel} aria-label={differenceLabel+' · '+(displayText(d.proposed)||'—')}
           aria-expanded={sameCell(compare,d)} onKeyDown={e=>{if(e.key==='Escape') setCompare(undefined);}}
           onClick={()=>setCompare(sameCell(compare,d) ? undefined : position)}>
-          <span aria-hidden="true">{d.impact?'!':'≠'}</span>
+          <span aria-hidden="true">{warn?'!':'≠'}</span>
         </button>}
       </div>
       {hint && expanded && <small role="status">{hint}</small>}
@@ -156,6 +165,7 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
     </Tag>;
   }
   const review=difference && <MatrixComparison difference={difference} editable={canAdopt(difference)}
+      edited={rows[difference.row][difference.column]!==block.rows[difference.row][difference.column]}
       value={rows[difference.row][difference.column]} close={()=>setCompare(undefined)}
       keep={!difference.impact && rows[difference.row][difference.column]===block.rows[difference.row][difference.column]
         ? ()=>action(difference,true) : undefined}

@@ -114,6 +114,11 @@ it('keeps a wording-only difference only for the exact text and does not dismiss
   expect(screen.queryByRole('button',{name:/Matrix.*Dry/})).toBeNull();
   fireEvent.change(screen.getByLabelText('LLCR · Condition'),{target:{value:'Revised'}});
   expect(changed.mock.lastCall![0].methods.keep).toBeUndefined();
+  fireEvent.click(screen.getByRole('button',{name:/Matrix.*edited.*Dry/i}));
+  expect(screen.queryByRole('button',{name:'Keep report'})).toBeNull();
+  expect(screen.getByText(/check the edited value/i)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('LLCR · Condition'),{target:{value:'Dry'}});
+  expect(screen.getByRole('button',{name:/Matrix.*wording.*Dry/i})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:/Matrix.*VAC/}));
   expect(screen.getByText('Review the voltage type before release.')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Keep report'})).toBeNull();
@@ -207,10 +212,12 @@ it('shows visible line breaks for F1519 while preserving their Word kinds after 
 it('displays the F0687 group header marker only once on its note',()=>{
   const block=sequence('a');
   block.rows[1][1]='1*';
+  block.editable_cells[1][1]=false;
   block.notes=[{id:'note',text:'Tests cancelled.',editable:true,marker:'*',links:[{row:1,column:1}]}];
   editor(4,[block]);
   expect(screen.getByLabelText('Note for Group 1')).toBeTruthy();
   expect(screen.getByText('Group 1 *')).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Read-only · 1*'}).textContent?.trim()).toBe('1*');
 });
 
 it('links a group number in the last header row only and never touches the other sequence system',()=>{

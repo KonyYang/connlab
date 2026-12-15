@@ -1,4 +1,5 @@
 import { ActionButton, SearchField } from "../../components/common/Actions";
+import { UiIcon } from '../../components/common/UiIcon';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
   getChapterPatterns, inspectChapterPatterns, type ChapterBlock, type ChapterEdit, type ChapterPattern, type MethodSource,
@@ -29,6 +30,8 @@ export function methodSources(cells:MethodCell[],edits:Record<string,ChapterEdit
 }
 
 type Candidate = {pattern:ChapterPattern; row:number; values:string[]};
+const sourceLabel=({pattern,row,values}:Candidate)=>values[0]+' · '+pattern.source_name+' · Row '+(row+1);
+
 function tests(patterns:ChapterPattern[]) {
   return patterns.flatMap(pattern => {
     if (!pattern.source_sha256 || !pattern.rows || !isMethodTable({rows:pattern.rows,layout:pattern.layout ?? []})) return [];
@@ -82,7 +85,7 @@ function MethodSelection({items,current,editable,use,aliases=[],cancel}: {
   if (!items.length) return cancel;
   return <>
     <div className="method-search">
-      <SearchField label="Search methods" placeholder="Search test, method, condition, limit or file"
+      <SearchField label="Search methods" placeholder="Search methods or files"
         value={query} onChange={event=>{setQuery(event.currentTarget.value);reset();}}/>
       {!query.trim() && (all || choices.length<items.length) &&
         <ActionButton size="compact" variant="quiet" onClick={()=>{setAll(!all);reset();}}>
@@ -90,12 +93,13 @@ function MethodSelection({items,current,editable,use,aliases=[],cancel}: {
         </ActionButton>}
     </div>
     {!choice ? <p>{query.trim()?'No methods match this search.':'No matching test. Search by keyword or view all tests.'}</p> :
-      <select className="cl-select" aria-label="Source test" value={choice.index}
-        onChange={event=>reset(Number(event.currentTarget.value))}>
-        {choices.map(({item:{pattern,row,values},index:i}) => <option key={i} value={i}>
-          {values[0]} · {pattern.source_name} · Row {row+1}
-        </option>)}
-      </select>}
+      <div className="method-origin">
+        <span aria-hidden="true">{sourceLabel(choice.item)}</span><UiIcon name="chevron-down"/>
+        <select className="cl-select" aria-label="Source test" value={choice.index}
+          onChange={event=>reset(Number(event.currentTarget.value))}>
+          {choices.map(({item,index:i})=><option key={i} value={i}>{sourceLabel(item)}</option>)}
+        </select>
+      </div>}
     {candidate && <div className="method-comparison">
       <div className="method-difference method-head">
         <span>Field</span><span>Current</span><span>Source</span>

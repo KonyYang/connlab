@@ -108,7 +108,7 @@
 }
 .rt-value { display: flex; align-items: start; min-width: 0; }
 .rt-value > :first-child { white-space: pre-wrap; flex: 1 1 auto; }
-.rt-value > sup { font-size: .94em; line-height: 1; color: var(--cl-accent); }
+.rt-value sup { font-size: .94em; line-height: 1; color: var(--cl-accent); }
 .report-word-chapter .rt-editor .rt-sequence .rt-value:has(sup) { justify-content: center; }
 .report-word-chapter .rt-editor .rt-sequence .rt-value:has(sup) > :first-child { flex: 0 1 auto; width: max-content; }
 .report-word-chapter .rt-editor .rt-sequence .rt-value:has(sup) .rt-text { position: relative; }

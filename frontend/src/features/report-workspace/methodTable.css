@@ -13,7 +13,21 @@
 .method-source { gap: 10px; container-type: inline-size; }
 .report-word-chapter .method-source > label:not(:has(> input[type=checkbox])) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .method-source input[type=file] { flex: 1 1 220px; max-width: 100%; min-width: 0; }
-.method-source select.cl-select { min-width: 0; width: 100%; text-overflow: ellipsis; }
+/* Keep the native picker and its keyboard behavior. A wrapping label exposes the
+   revision and source row even when the chosen file name exceeds the control. */
+.method-origin {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 9px;
+  min-height: var(--cl-control);
+  border: 1px solid var(--cl-control-border);
+  border-radius: 6px;
+}
+.method-origin:focus-within { outline: 2px solid var(--cl-accent); outline-offset: 2px; }
+.method-origin select.cl-select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .method-search,.method-submit { display: flex; align-items: center; gap: 10px; }
 .report-word-chapter .method-search label.cl-search { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--cl-gap); }
 .method-comparison { border: 1px solid var(--cl-line); border-radius: var(--cl-radius); overflow: hidden; }
