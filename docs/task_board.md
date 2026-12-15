@@ -1420,15 +1420,12 @@
         "route": "full_chain",
         "scope": "One editable results worksheet for both entry points, versioned independent autosave, qualitative confirmation, existing Word and chapter protection, browser and regression verification. No Workbench redesign, new step execution records, import or Word update redesign.",
         "scope_paths": [
-          "backend/application/matrix_step_output_intent.py",
-          "backend/application/report_authoring/results_worksheet.py",
-          "backend/application/report_authoring/worksheet_drafts.py",
           "backend/domain/results_worksheet.py",
+          "backend/infrastructure/project_library/portability.py",
           "docs/operational/ui3c_results_worksheet.md",
-          "frontend/src/api/resultsWorksheet.ts",
           "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-          "frontend/src/features/report-workspace/WorksheetCells.tsx",
-          "tests/integration/test_matrix_step_output_api.py",
+          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+          "tests/integration/test_project_lifecycle_auto_snapshot.py",
           "tests/integration/test_worksheet_drafts.py",
           "tests/unit/report_authoring/test_worksheet_observations.py"
         ],
@@ -1437,7 +1434,7 @@
         ],
         "activation_head": "40907c128b63ea49d5d6adf706ff6a3cdcdd2ef2",
         "started_at": "2026-12-15T14:41:35.921962Z",
-        "updated_at": "2026-12-15T23:25:15.668620Z",
+        "updated_at": "2026-12-15T23:34:43.281285Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
