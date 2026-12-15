@@ -54,13 +54,14 @@ export function purposeChoices(context:WordingContext,query:string) {
       .join('').replace(/\s+/g,' ').trim().replace(/^this report summarizes (?:the )?/i,'');
     const labels = item.source_labels ?? [];
     const sources = labels.map(searchable);
-    const index = [name,...sources,searchable([scenarioLabels[item.scenario],wording,item.rendered,item.draft].join(' '))].join(' ');
+    const aliases = (item.name_aliases ?? []).map(searchable);
+    const index = [name,...aliases,...sources,searchable([scenarioLabels[item.scenario],wording,item.rendered,item.draft].join(' '))].join(' ');
     if (!terms.every(term=>index.includes(term))) return [];
     const sourceIndex = needle ? sources.findIndex(label=>(' '+label+' ').includes(' '+needle+' ')) : -1;
     const summary = sourceIndex>=0 ? labels[sourceIndex].split(/[/\\]/).at(-1) ?? wording : wording;
     // An explicit name or source match takes priority. With an empty search,
     // the current scenario and the chosen template lead the results.
-    const relevance = !needle ? 0 : name===needle ? 3 : sourceIndex>=0 && /\d/.test(needle) ? 2 : name.includes(needle) ? 1 : 0;
+    const relevance = !needle ? 0 : name===needle || aliases.includes(needle) ? 3 : sourceIndex>=0 && /\d/.test(needle) ? 2 : name.includes(needle) ? 1 : 0;
     const fit = item.id===context.selected_id ? 3 : item.scenario===context.scenario ? (item.preferred ? 2 : 1) : 0;
     return [{item,summary,relevance,fit}];
   }).sort((a,b)=>b.relevance-a.relevance || b.fit-a.fit ||
