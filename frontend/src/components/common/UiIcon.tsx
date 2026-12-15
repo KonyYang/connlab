@@ -287,13 +287,13 @@ const PATHS: Record<UiIconName, ReactElement> = {
   ),
   "tray-import": (
     <>
-      <path d="M3 5h9v11m-4-4 4 4 4-4" />
+      <path d="M3 5H7.5A4.5 4.5 0 0 1 12 9.5V16m-4-4 4 4 4-4" />
       {TRAY}
     </>
   ),
   "tray-export": (
     <>
-      <path d="M12 16V7h9m-4-4 4 4-4 4" />
+      <path d="M12 16V11.5A4.5 4.5 0 0 1 16.5 7H21m-4-4 4 4-4 4" />
       {TRAY}
     </>
   ),
