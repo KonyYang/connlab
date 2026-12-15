@@ -46,6 +46,19 @@ def rating(measured):
     return state, context, rows
 
 
+def test_current_rating_compliance_checks_bare_current_against_the_corresponding_measured_stage(rating):
+    state, context, rows = rating
+    rows[0].update(status='ready')
+    rows[0]['evidence'][0]['outcome'] = 'pass'
+    text = 'The samples met the specified requirements.'
+    rule = dict(condition='500A', method='EIA-364-70D', requirement='ΔT ≤ 17⁰C')
+    check_review(text, dict(rows=rows), rows, {}, state, context, rules=rules(**rule))
+    for change in (dict(requirement='ΔT < 17⁰C'), dict(condition='480A'), dict(condition='490A'),
+                   dict(method='EIA-364-23'), dict(quantity='3'), dict(condition='500A / 480A')):
+        with pytest.raises(ValueError, match='conflicts|match this test'):
+            check_review(text, dict(rows=rows), rows, {}, state, context, rules=rules(**{**rule, **change}))
+
+
 def test_received_batch_is_linked_to_a_project_source_and_one_adopted_result(rating):
     state, _, rows = rating
     assert checked(state, rows) == DETAILS

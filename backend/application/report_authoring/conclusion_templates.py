@@ -27,6 +27,11 @@ _TITLES = {
 }
 _TOKEN = re.compile(r'\{\{([a-z_]+)\}\}')
 _MEASURED = {'measured', 'measured_airflow', 'post_treatment'}
+_ALL_TESTS = re.compile(r'\ball (?:the )?(?:specified |applicable )?(?:test items|tests)\b', re.I)
+_SAMPLE_SUBJECT = re.compile(r'(?:the )?(?:\{\{product\}\}|(?:tested )?samples) ', re.I)
+_SHORT_COMPLIANCE = re.compile(
+    r'(?:met|satisfied|complied with|conformed to) (?:the )?(?:(?:specified|applicable) )?requirements'
+    r'(?: of (?:afci product specification )?\{\{specification\}\})?[.!]?', re.I)
 _SPECIFIED_AMBIENT = re.compile(
     r'\b(?:prescribed|nominal|specified|required|target|setpoint|elevated)\b[^,.\n]{0,60}\{\{ambient\}\}'
     r'|\{\{ambient\}\}\s+(?:prescribed|nominal|specified|required|target|setpoint|elevated)\s+ambient\b', re.I)
@@ -96,14 +101,14 @@ def for_reuse(text, values):
 def claim_kind(text):
     """Recognize the scope in the sentence after removing project-specific values."""
     body = ' '.join(text.lower().split())
-    if re.search(r'\ball (?:the )?(?:test items|tests)\b', body):
+    if _ALL_TESTS.search(body):
         if '{{section}}' in body or re.search(r'\b(?:section|clause)\s*\d', body):
             return 'section_pass'
         return 'all_pass'
-    if re.fullmatch(r'(?:the )?(?:(?:tested )?samples|\{\{product\}\}) (?:met|satisfied) '
-                    r'(?:the )?(?:specified )?requirements[.!]?', body):
+    subject = _SAMPLE_SUBJECT.match(body)
+    if subject and _SHORT_COMPLIANCE.fullmatch(body, subject.end()):
         return 'tested_pass'
-    if re.search(r'\b(?:tested items|the test items)\b', body):
+    if re.search(r'\b(?:tested items|the test items|tests (?:performed|conducted))\b', body):
         return 'tested_pass'
     if re.search(r'\btest item\b', body):
         return 'single_pass'
@@ -114,7 +119,8 @@ def fixed_claim(text, scenario):
     """Only reusable subjects and matching scope can supply a fixed compliance sentence."""
     if scenario not in _ORDINARY or '{{statement}}' in text or scenario != claim_kind(text):
         return False
-    if not re.match(r'(?i)^(?:the\s+)?(?:\{\{product\}\}|(?:tested\s+)?samples)\s+', text.strip()):
+    body = ' '.join(text.split())
+    if not (_SAMPLE_SUBJECT.match(body) or _ALL_TESTS.match(body)):
         return False
     if ('{{section}}' in text) != (scenario == 'section_pass'):
         return False

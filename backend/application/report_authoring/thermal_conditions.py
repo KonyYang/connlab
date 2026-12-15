@@ -18,8 +18,8 @@ class Rating:
     inclusive: bool
 
 
-def rating_for(row, rules):
-    """Only the explicit Method 2 current and ΔT limit identify this Matrix variant."""
+def rating_for(row, rules, *, compliance=False):
+    """Check a fixed current against its ΔT limit without inferring Method 2 for numeric drafts."""
     if not CURRENT_RATING.fullmatch(row.get('test_item', '')):
         return None
     rule = (rules or {}).get(step_key(row), ())
@@ -27,7 +27,9 @@ def rating_for(row, rules):
         return None
     condition, requirement, quantity, method = (str(value or '').strip() for value in rule)
     specified = re.fullmatch(r'Method\s*2(?:\s*[,，;:]\s*|\s+)(\d+(?:\.\d+)?)\s*A(?:\s*DC)?', condition, re.I)
-    limit = re.fullmatch(r'(?:[Δ∆]\s*T|temperature rise)\s*(<=|≤|<)\s*(\d+(?:\.\d+)?)\s*(?:℃|°\s*C)',
+    if compliance and not specified:
+        specified = re.fullmatch(r'(\d+(?:\.\d+)?)\s*A(?:\s*DC)?', condition, re.I)
+    limit = re.fullmatch(r'(?:[Δ∆]\s*T|temperature rise)\s*(<=|≤|<)\s*(\d+(?:\.\d+)?)\s*(?:℃|[°⁰]\s*C)',
                          requirement, re.I)
     if (not re.fullmatch(r'EIA[- ]*364[- ]*70D', method, re.I)
             or not specified or not limit or not re.fullmatch(r'\d{1,5}', quantity)):

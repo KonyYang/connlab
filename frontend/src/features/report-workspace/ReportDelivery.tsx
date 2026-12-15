@@ -26,6 +26,8 @@ export function ReportDelivery(props: DeliveryProps) {
 
 function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOperation, children, canConfirmDelivery = true, onOpenSection, chapterLinks, consistencyOnly }: DeliveryProps) {
   const [scope, setScope] = useState<InterimDeliveryScope | null>(null);
+  // Make internal chapter conflicts visible before the customer disclosure check.
+  const compareInternal = consistencyOnly || (!canConfirmDelivery && !scope && !!chapterLinks);
   const [preview, setPreview] = useState<ReportDeliveryPreview | null>(null);
   const [newRevisionOf, setNewRevisionOf] = useState('');
   const [error, setError] = useState('');
@@ -49,15 +51,15 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     const token = ++sequence.current;
     setEditingReasons(false); setPreview(null); setError(''); setConfirming(false); setContentChecked(false); setNotes(''); setBusy(false);
     const internal = state.outputs.at(-1);
-    if ((canConfirmDelivery || scope || consistencyOnly) && state.project_id === projectId
+    if ((canConfirmDelivery || scope || compareInternal) && state.project_id === projectId
         && (!state.delivery || state.delivery.status === 'completed') && (!scope || scope.steps.length)) {
       const customerId = state.customer_outputs?.filter(item => item.parent_output_id === internal?.output_id).at(-1)?.output_id;
       const identity = internal?.artifact && { expected_revision: state.revision,
         output_id: internal.output_id, output_sha256: internal.artifact.sha256 };
       // StrictMode replays the effect; only its active run should acquire the preview request's project lock.
       queueMicrotask(() => {
-        if (token !== sequence.current || (consistencyOnly && !identity)) return;
-        const request = consistencyOnly && identity
+        if (token !== sequence.current || (compareInternal && !identity)) return;
+        const request = compareInternal && identity
           ? previewReportConsistency(projectId, { ...identity, ...(scope ? { delivery_scope: scope } : {}) })
           : scope && identity ? previewInterimDelivery(projectId, { ...identity, customer_output_id: customerId, delivery_scope: scope })
           : getReportDelivery(projectId);
@@ -66,7 +68,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
       });
     }
     return () => { sequence.current++; };
-  }, [projectId, state.revision, refresh, scope, consistencyOnly, canConfirmDelivery]);
+  }, [projectId, state.revision, refresh, scope, compareInternal, canConfirmDelivery]);
   async function run(work: () => Promise<ReportAuthoringState>, preserveReview = false, afterReview?:()=>void) {
     if (disabled || busy || state.project_id !== projectId) return;
     const release = beginOperation ? beginOperation() : () => undefined; if (!release) return;
@@ -109,7 +111,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     {review && <ConsistencyReview key={review.sha256} review={review} chapterLinks={chapterLinks}
       disabled={disabled || busy} onEditing={setEditingReasons}
       onSubmit={decisions => void run(() => reviewReportConsistency(projectId,{
-        ...identity, ...(!consistencyOnly && preview?.customer_output_id ? {customer_output_id:preview.customer_output_id} : {}),
+        ...identity, ...(!compareInternal && preview?.customer_output_id ? {customer_output_id:preview.customer_output_id} : {}),
         ...(scope ? {delivery_scope:scope} : {}), consistency_sha256:review.sha256,decisions,
       }),true)} />}
     {consistencyOnly && preview?.issues.some(issue => issue.code === 'conclusion_scope_changed') && chapterLinks?.has(2)
@@ -156,8 +158,8 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     </>}
     {preview?.outside_pending?.length ? <details><summary>{preview.outside_pending.length} outstanding steps outside this scope</summary><ul>{preview.outside_pending.map(step =>
       <li key={JSON.stringify([step.group_id, step.row_id, step.step_token])}>Group {step.group_label} · Step {step.step_token} · {step.test_item}</li>)}</ul></details> : null}
-    {!preview && !error && (canConfirmDelivery || !!scope) && (!scope || scope.steps.length > 0) &&
-      <p role="status">Checking the current report pair…</p>}
+    {!preview && !error && (canConfirmDelivery || !!scope || compareInternal) && (!scope || scope.steps.length > 0) &&
+      <p role="status">{compareInternal ? 'Checking chapters…' : 'Checking the current report pair…'}</p>}
     {issues?.length ? <ul aria-label="Required before delivery">{issues.map((issue, index) =>
       <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : ready && <p role="status">Delivery checks passed for the selected pair.</p>}
     {consistency}
