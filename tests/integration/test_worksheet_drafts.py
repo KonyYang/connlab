@@ -357,3 +357,13 @@ def test_legacy_signature_is_rechecked_on_recovery_and_unchanged_save(lab):
     assert client.post(CONFIRM, json=confirm(1, result='No damage', observation='No damage')).status_code == 422
     with lab['factory']() as session:
         assert json.loads(session.query(ResultsWorksheetRevisionModel).one().payload_json) == previous
+
+
+def test_applied_load_in_a_visual_step_requires_a_consistent_comment(lab):
+    client = lab['client']
+    condition = 'Apply a force of 80 N for 6 s'
+    row = inspection(lab, 'Visual inspection', 'No damage', condition)
+    assert row['qualitative']
+    assert client.post(CONFIRM, json=confirm(comment='Pass, 100 N, 2 seconds')).status_code == 422
+    assert row['condition'] == condition
+    assert ok(client.post(CONFIRM, json=confirm(comment='Pass, 80N for 6s')))['decision']['outcome'] == 'pass'

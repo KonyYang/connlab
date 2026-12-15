@@ -165,3 +165,18 @@ def test_a_visual_inspection_after_a_defined_load_still_requires_a_visual_findin
     assert ordinary_qualitative(step)
     step.requirement = 'No damage and force ≥ 80 N'
     assert not ordinary_qualitative(step)
+
+
+@pytest.mark.parametrize('comment', ['Can be inserted in reverse', 'Reverse insertion possible',
+                                     'Only 2 of 3 samples tested', '2/3 samples tested', '仅完成2/3'])
+def test_reverse_insertion_or_explicit_incomplete_count_needs_review(comment):
+    with pytest.raises(ValueError):
+        validate_observation(dict(result='Not be engaged in the wrong way with same code', comment=comment,
+                                  observation='No reverse engagement', confirmed_by='Engineer', outcome='pass'),
+                             'Not be engaged in the wrong way with same code', condition='80N max,Keep 6 second')
+
+
+def test_complete_sample_count_with_no_engagement():
+    validate_observation(dict(result='No engagement with different codes', comment='3 of 3 samples tested',
+                              observation='不同编码无法插合', confirmed_by='Engineer', outcome='pass'),
+                         'Not be engaged with different codes', condition='80N max,Keep 6 second')

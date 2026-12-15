@@ -71,6 +71,7 @@ def _normalized(value):
 class InspectionIntent:
     category: str
     criterion: str = ''  # Empty when the plan needs specialist or manual review.
+    condition: str = ''
 
 
 ENGAGEMENT_WORDINGS = {
@@ -106,6 +107,7 @@ _POSITIVE = {
     'reverse': re.compile(
         rf'(?:engagement|mating|engaged|mated) {_WRONG}(?: {_SAME})?'
         rf'|(?:the )?same code (?:could be|can be|was) (?:engaged|mated) {_WRONG}'
+        r'|(?:can|could) be inserted in reverse|reverse insertion (?:is |was )?possible'
         rf'|{_ZH_WRONG}{_ZH_YES}|reverse engagement'),
 }
 # Short observations take their scope from the confirmed requirement only.
@@ -168,7 +170,7 @@ def inspection_intent(step):
     applied = _LOAD.fullmatch(condition)
     if _specialist(condition) and not (applied and (expected or applied[2])):
         return InspectionIntent('Review')
-    return InspectionIntent('Qualitative', expected or 'visual')
+    return InspectionIntent('Qualitative', expected or 'visual', step.condition if expected or applied else '')
 
 
 def ordinary_qualitative(step):
@@ -204,25 +206,44 @@ def _engagement_matches(text, kind, outcome, condition):
     return bool(rule.fullmatch(phrase) or short.fullmatch(phrase))
 
 
-def _check_engagement(kind, outcome, observation, result, comment, condition):
+_ENGAGEMENT_NOTE = re.compile(
+    r'engag|\b(?:mis[- ]?)?mat(?:ed?|ing)\b|\b(?:insert(?:ion|ed)?|reverse|wrong (?:way|orientation|direction))\b'
+    r'|插合|接合|配合|误插|编码|插入|反插|反向|错插')
+_SAMPLE_COUNT = re.compile(
+    r'(?<![\d/])(\d{1,6})\s*(?:/|of)\s*(\d{1,6})\s*(?:samples?|specimens?|件|个|样品)'
+    r'|(?:完成|测试|实测|tested)\s*(\d{1,6})\s*/\s*(\d{1,6})(?![\d/])')
+
+
+def _partial_count(value):
+    for match in _SAMPLE_COUNT.finditer(value):
+        checked, total = (int(n) for n in match.groups() if n is not None)
+        if checked != total or not total:
+            return True
+    return False
+
+
+def _check_comment(kind, outcome, comment, condition):
+    note = re.sub(r'^(?:pass|fail|通过|未通过|不?合格)\s*[,;:. ]\s*', '', comment)
+    if kind and _ENGAGEMENT_NOTE.search(note):
+        if not _engagement_matches(note, kind, outcome, condition):
+            raise ValueError('Review the engagement description in Comment before confirming.')
+    elif (kind or condition) and (_LOAD_NOTE.search(note) or _MEASURED.search(note)):
+        if not _matches_load(condition, note):
+            raise ValueError('Check the load and hold time in Comment against the Matrix condition.')
+
+
+def _check_engagement(kind, outcome, observation, result, condition):
     if _PLAN_ONLY.search(observation):
         raise ValueError('Describe the actual observation. A test instruction alone cannot confirm a result.')
     for text in (observation, result):
         if not _engagement_matches(text, kind, outcome, condition):
             raise ValueError('Check both Actual observation and Result. Describe whether engagement occurred '
                              'for the specified codes and orientation, or select Pending.')
-    if re.search(r'engag|\b(?:mis[- ]?)?mat(?:ed?|ing)\b|插合|接合|配合|误插|编码|插入|反插', comment):
-        if not _engagement_matches(comment, kind, outcome, condition):
-            raise ValueError('Review the engagement description in Comment before confirming.')
-    elif _LOAD_NOTE.search(comment) or _MEASURED.search(comment):
-        note = re.sub(r'^(?:pass|fail|通过|未通过|不?合格)\s*[,;:. ]\s*', '', comment)
-        if not _matches_load(condition, note):
-            raise ValueError('Check the load and hold time in Comment against the Matrix condition.')
 
 
 def _check_verdict(outcome, texts, *, engagement):
     for value in texts:
-        if PLACEHOLDER.search(value) or _INDETERMINATE.search(value) or _INCOMPLETE_TEST.search(value):
+        if PLACEHOLDER.search(value) or _INDETERMINATE.search(value) or _INCOMPLETE_TEST.search(value) or _partial_count(value):
             raise ValueError('Resolve the incomplete observation or report text before confirming.')
         remaining = ABSENT_DEFECT.sub(' ', _ABSENT_VISUAL_DEFECT.sub(' ', value))
         adverse = ADVERSE_RESULT.search(remaining) or _PASS_CONFLICT.search(remaining)
@@ -253,8 +274,9 @@ def validate_observation(request, requirement, *, condition=''):
     if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', value)) for value in (observation, result, comment)):
         raise ValueError('An unperformed inspection cannot support Pass or Fail. Check the observation or keep it pending.')
     kind = engagement_criterion(requirement)
+    _check_comment(kind, outcome, comment, condition)
     if kind:
-        _check_engagement(kind, outcome, observation, result, comment, condition)
+        _check_engagement(kind, outcome, observation, result, condition)
     elif _MEASURED.search(observation) or _MEASURED.search(result):
         raise ValueError('Use the specialist result workflow to confirm measurements and their units.')
     if not any(c.isalpha() for c in result) or _VERDICT_ONLY.fullmatch(result.strip('[]() .!。:;')):
