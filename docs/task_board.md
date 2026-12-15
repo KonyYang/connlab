@@ -1394,7 +1394,7 @@
   "tasks": {
     "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c1-261215\\connlab",
       "branch": "codex/ui3c1-261215",
       "resources": [
@@ -1402,7 +1402,7 @@
         "ui3c1-browser-isolated",
         "workbench-results-navigation"
       ],
-      "integrated_head": "7944c7d4cc30c16caf823fae7fe4ad1af912f948",
+      "integrated_head": "538f85ec628ff241a4afb186dc93e35ba0c969ad",
       "task": {
         "task_id": "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION",
         "summary": "3C-1 Read-only six-column Chapter 6 worksheet with exact Workbench navigation and restoration",
@@ -1439,7 +1439,7 @@
         ],
         "activation_head": "f3ee79eb44aedff153da71abf49be6a247e429a6",
         "started_at": "2026-12-15T13:08:58.098539Z",
-        "updated_at": "2026-12-15T13:54:31.911492Z",
+        "updated_at": "2026-12-15T14:10:28.128448Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1449,7 +1449,66 @@
           "summary": "用户要求在原 3C-1 任务复核并修复 Word 内容控件行冲突遗漏、符号丢失与自动步骤描述重复括号，补充后续验收约束。不得修改真实 Word 或提前开发 3C-2。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION",
+          "subject": "3e452c5b2e0f14cae81a9a95a25016f584134146",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/matrix_step_output_fields.py",
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/infrastructure/office/report_authoring/results_worksheet.py",
+            "docs/operational/ui3c_results_worksheet.md",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "tests/integration/test_results_worksheet.py"
+          ],
+          "summary": "3C-1 revision. Preserve controlled rows and recognized Symbol glyphs, require original Word review on unreliable content, avoid duplicate parentheses in generated descriptions, and document later acceptance criteria.",
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent c1revplan identified read-only Word boundaries, row conflicts, deleted rows, ambiguous symbols and preservation of explicit descriptions."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Main developer compared old and revised in-memory documents, fixed controlled rows, symbols, unreliable content and automatic suffixes. Added regression tests and recorded 3C-2/3 constraints only."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent c1review rechecked 3e452c5b and replayed in-memory Word conflicts, symbols, fallback and manual overrides. No blocking findings."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent c1qa checked clean 3e452c5b, backend and frontend regression, build and three isolated Chrome scenarios."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent c1integrator checked revision request, separate role evidence, clean worktrees, a0e58c2d merge base, 6 reserved paths, board-only primary delta and git diff --check."
+            }
+          },
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Developer reproduced 13 then 2 failing cases, resolved to 25 API and 11 component checks passing. Reviewed 159 steps across 001/002, both 002 Word inputs byte-identical."
+            },
+            {
+              "status": "passed",
+              "evidence": "Independent QA: 145 pytest checks over 11 modules, 83 Vitest checks across 7 files, TypeScript and Vite build passed."
+            },
+            {
+              "status": "passed",
+              "evidence": "ConnLab-3C1/Revise/qa-results.json: Chrome 159 showed Unmatched with both Pass/Fail rows, preserved known F0A3, warned on unknown glyph, rendered Durability (a). 129 API calls, zero writes, sync, Office or revisions, synthetic Word unchanged. No COM or repeat performance run. Different ohm code points can still flag Matrix differences."
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "3e452c5b2e0f14cae81a9a95a25016f584134146",
+            "primary_before": "7da666b2052624b89c5e1988e86cb6388f4edc53",
+            "integrated_head": "538f85ec628ff241a4afb186dc93e35ba0c969ad",
+            "recovered": false
+          }
+        }
       }
     }
   }
