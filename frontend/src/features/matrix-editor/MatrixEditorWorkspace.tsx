@@ -191,6 +191,8 @@ export function MatrixEditorWorkspace({
   const [groupColumns, setGroupColumns] = useState<GroupColumn[]>(() => buildInitialGroupColumns());
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  // Removed columns may still have keyed overrides. Never recycle their identities in this session.
+  const retiredGroups = useRef<Pick<GroupColumn, "id" | "groupKey">[]>([]);
   const [, setLastMessage] = useState<string>("");
   const [, setUndoStack] = useState<MatrixSnapshot[]>([]);
   const [contextMenu, setContextMenu] = useState<MatrixContextMenu | null>(null);
@@ -1102,7 +1104,7 @@ export function MatrixEditorWorkspace({
   const addGroup = (): void => {
     markUnsaved();
     pushSnapshot();
-    const identity = allocateManualGroupIdentity(groupColumns);
+    const identity = allocateManualGroupIdentity([...groupColumns, ...retiredGroups.current]);
     const nextId = identity.id;
     setGroupColumns((previous) => [
       ...previous,
@@ -1136,7 +1138,7 @@ export function MatrixEditorWorkspace({
     }
     markUnsaved();
     pushSnapshot();
-    const identity = allocateManualGroupIdentity(groupColumns);
+    const identity = allocateManualGroupIdentity([...groupColumns, ...retiredGroups.current]);
     const nextId = identity.id;
     const insertAt = direction === "left" ? currentIndex : currentIndex + 1;
     setGroupColumns((previous) => {
@@ -1173,7 +1175,7 @@ export function MatrixEditorWorkspace({
     markUnsaved();
     pushSnapshot();
     const sourceGroup = groupColumns[currentIndex];
-    const identity = allocateManualGroupIdentity(groupColumns);
+    const identity = allocateManualGroupIdentity([...groupColumns, ...retiredGroups.current]);
     const nextId = identity.id;
     setGroupColumns((previous) => {
       const next = [...previous];
@@ -1214,6 +1216,7 @@ export function MatrixEditorWorkspace({
     }
     markUnsaved();
     pushSnapshot();
+    if (targetGroup) retiredGroups.current.push({ id: groupId, groupKey: targetGroup.groupKey });
     setGroupColumns((previous) => previous.filter((group) => group.id !== groupId));
     setEditableRows((previous) =>
       previous.map((row) => {
@@ -1455,7 +1458,7 @@ export function MatrixEditorWorkspace({
     }
   };
 
-  const onConfirmMatrix = async (reviewed = false): Promise<void> => {
+  const onConfirmMatrix = async (reviewed?: MatrixImpact): Promise<void> => {
     if (standalone) {if (await draftPersistence.retainPlanning()) onEvaluateFees?.(); return;}
     if (isLifecycleReadonly) {
       setConfirmActiveMessage(lifecycleReadonlyView.message);
@@ -1470,6 +1473,7 @@ export function MatrixEditorWorkspace({
       }
       return;
     }
+    let signature = reviewed?.review_signature;
     if (activeConfirmedMatrixId && !reviewed) {
       const request = new AbortController();
       reviewRequest.current = request;
@@ -1483,6 +1487,12 @@ export function MatrixEditorWorkspace({
             impact.active_confirmed_revision !== activeConfirmedRevision) {
           setConfirmActiveState("error");
           setConfirmActiveMessage("Matrix authority changed. Reload before reviewing this revision.");
+          return;
+        }
+        signature = impact.review_signature;
+        if (!signature) {
+          setConfirmActiveState("error");
+          setConfirmActiveMessage("Incomplete revision check. Reload before confirming.");
           return;
         }
         if (impact.changes.length || impact.warnings.length || impact.before_steps !== impact.after_steps) {
@@ -1500,7 +1510,8 @@ export function MatrixEditorWorkspace({
       }
     }
     setReview(null);
-    const authority = activeConfirmedMatrixId ? { reviewed_matrix_id: activeConfirmedMatrixId } : {};
+    const authority = activeConfirmedMatrixId
+      ? { reviewed_matrix_id: activeConfirmedMatrixId, reviewed_signature: signature } : {};
     const buildUnifiedConfirmRequest = (
       expectedMatrixId: string | null,
       expectedRevision: number | null,
@@ -1573,6 +1584,12 @@ export function MatrixEditorWorkspace({
         return;
       }
       setConfirmActiveState("error");
+      if (error instanceof ApiRequestError && error.status === 409 &&
+          error.detail && typeof error.detail === "object" && "code" in error.detail &&
+          error.detail.code === "matrix_review_changed") {
+        setConfirmActiveMessage("The plan changed after review. Reload and check the current draft before confirming.");
+        return;
+      }
       setConfirmActiveMessage(parseRequestError(error, "Confirm failed."));
     }
   };
@@ -2269,7 +2286,7 @@ export function MatrixEditorWorkspace({
         </ActionBar>
       </footer>
       {review && <MatrixRevisionReview impact={review} cancel={() => setReview(null)}
-        disabled={!canPublishActiveMatrix} confirm={() => void onConfirmMatrix(true)} />}
+        disabled={!canPublishActiveMatrix} confirm={() => void onConfirmMatrix(review)} />}
     </section>
   );
 }

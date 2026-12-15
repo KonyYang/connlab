@@ -155,6 +155,25 @@ def _build_cell_lookup(
     return lookup
 
 
+def _confirmed_cell_tokens(value, group_id, row_id, text_lookup, quantity_lookup):
+    """Keep exact identities recorded by the old parser, within this snapshot and cell only."""
+    tokens, _ = parse_step_tokens(value)
+
+    def stored(token):
+        key = (group_id, row_id, token.sequence, token.suffix_note or "")
+        return key in text_lookup or key in quantity_lookup
+
+    if not any(token.suffix_note and not stored(token) for token in tokens):
+        return tokens
+    legacy, _ = parse_step_tokens(value, normalize_editor_suffix=False)
+    if len(tokens) != len(legacy) or len(set(legacy)) != len(legacy):
+        return tokens
+    return tuple(
+        old if new.sequence == old.sequence and not stored(new) and stored(old) else new
+        for new, old in zip(tokens, legacy, strict=True)
+    )
+
+
 def _build_group_steps(
     *,
     group: ConfirmedMatrixGroup,
@@ -169,7 +188,9 @@ def _build_group_steps(
         cell_value = _normalize_text(cell_lookup.get((group.confirmed_group_id, row.confirmed_row_id)))
         if not cell_value:
             continue
-        parsed_tokens, _warnings = parse_step_tokens(cell_value)
+        parsed_tokens = _confirmed_cell_tokens(
+            cell_value, group.confirmed_group_id, row.confirmed_row_id, text_lookup, quantity_lookup,
+        )
         for token in parsed_tokens:
             step_sources.append((token.sequence, token.raw_token, text_lookup.get((
                 group.confirmed_group_id, row.confirmed_row_id,

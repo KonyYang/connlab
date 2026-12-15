@@ -28,12 +28,13 @@ def review_matrix_revision(
     session: Session = Depends(get_session),
 ) -> dict:
     try:
-        active, draft, quantity_revision = service.revision_inputs(draft_command(project_id, request))
+        active, draft, quantity_revision, signature = service.revision_inputs(draft_command(project_id, request))
         evidence = revision_evidence(
             active, ProjectOutputRecordRepository(session),
             ReportAuthoringRepository(session), ResultDatasetRepository(session),
         )
-        return revision_impact(active, draft, evidence, quantity_revision=quantity_revision)
+        impact = revision_impact(active, draft, evidence, quantity_revision=quantity_revision)
+        return {**impact, "review_signature": signature}
     except MatrixEditorSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except MatrixEditorSessionActiveChangedError as exc:

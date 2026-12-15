@@ -8,6 +8,9 @@ from dataclasses import dataclass
 
 _TOKEN_SPLIT_RE = re.compile(r"[,，、\u040e\u045e;\s]+")
 _TOKEN_PARSE_RE = re.compile(r"^(?P<number>\d+)(?P<suffix>.*)$")
+_EDITOR_SUFFIX = re.compile(
+    r"(?<=\d)[^\S\r\n]*(?:[（(](\d+|[a-zA-Z])[）)]|([*#]))(?=$|[,，、\u040e\u045e;\s])"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,13 +22,18 @@ class ParsedStepToken:
     suffix_note: str | None
 
 
-def parse_step_tokens(value: str | None) -> tuple[tuple[ParsedStepToken, ...], tuple[str, ...]]:
+def parse_step_tokens(
+    value: str | None, *, normalize_editor_suffix: bool = True,
+) -> tuple[tuple[ParsedStepToken, ...], tuple[str, ...]]:
     """Parse step tokens separated by common comma, semicolon, or whitespace separators."""
     if value is None:
         return (), ("Step token is missing.",)
     normalized = value.strip()
     if not normalized:
         return (), ("Step token is missing.",)
+    # Only normalize recognized editor suffixes for matching. Keep source cells and other notes intact.
+    if normalize_editor_suffix:
+        normalized = _EDITOR_SUFFIX.sub(lambda match: match[2] or f"({match[1]})", normalized)
     parsed: list[ParsedStepToken] = []
     warnings: list[str] = []
     for token in (part.strip() for part in _TOKEN_SPLIT_RE.split(normalized) if part.strip()):

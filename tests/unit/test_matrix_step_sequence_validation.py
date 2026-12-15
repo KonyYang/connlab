@@ -35,6 +35,16 @@ def test_parse_step_tokens_uses_numeric_raw_token_and_preserves_suffix_note() ->
     assert [item.suffix_note for item in parsed] == ["(a)", "(b)", "#", "*"]
 
 
+def test_editor_suffix_spacing_preserves_token_boundaries_and_other_notes():
+    parsed, warnings = parse_step_tokens("1 2 (a) 3（2）;4 （B） 5 # 6 * 7（long）")
+    assert warnings == ()
+    assert [item.sequence for item in parsed] == list(range(1, 8))
+    assert [item.suffix_note for item in parsed] == [None, "(a)", "(2)", "(B)", "#", "*", "（long）"]
+    parsed, warnings = parse_step_tokens("1\n(a), 2, #")
+    assert len(warnings) == 2
+    assert [item.suffix_note for item in parsed] == [None, None]
+
+
 def test_parse_step_tokens_reports_invalid_values() -> None:
     parsed, warnings = parse_step_tokens("A, B")
     assert parsed == ()

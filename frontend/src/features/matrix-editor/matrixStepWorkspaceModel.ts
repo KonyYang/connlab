@@ -92,7 +92,12 @@ export function restoreStepTextOverrides(
     const group = groups.find((candidate) => (candidate.draftGroupId ?? candidate.id) === item.draft_group_id);
     const row = rows.find((candidate) => (candidate.draftRowId ?? candidate.id) === item.draft_row_id);
     if (!group || !row) continue;
-    result[stepOutputKey(group.id, item.step_sequence, row.id, item.step_suffix_note)] = {
+    const raw = item.step_suffix_note ?? "";
+    const suffix = raw.replace(/^（(\d+|[a-zA-Z])）$/, "($1)");
+    const key = stepOutputKey(group.id, item.step_sequence, row.id, suffix);
+    // A canonical entry has priority over its legacy full-width equivalent.
+    if (raw !== suffix && (result[key] || !(row.groups[group.id] ?? "").includes(raw))) continue;
+    result[key] = {
       description: item.description ?? undefined, requirement: item.requirement ?? undefined,
     };
   }

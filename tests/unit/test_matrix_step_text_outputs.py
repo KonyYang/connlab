@@ -47,6 +47,31 @@ def test_confirmed_step_text_overrides_only_exact_step_after_derived_defaults():
     assert source.rows[0].requirement == "Initial: 10; Delta: 20"
 
 
+def test_legacy_confirmed_cell_retains_original_suffix_when_the_override_uses_that_identity():
+    for raw, legacy in (("2（a）", "（a）"), ("2 (a)", "")):
+        source = snapshot()
+        source.cells[0].cell_value = f"1,{raw},3"
+        source.step_text_overrides[0].step_suffix_note = legacy
+        result = ConfirmedMatrixTestRecordPreviewService(confirmed_store=Store(source)).build_preview(
+            BuildConfirmedMatrixTestRecordPreviewCommand(project_id="P1")
+        )
+        step = result.groups[0].steps[1]
+        assert step.description == " Only this step " and step.requirement == ""
+        assert (step.suffix_note or "") == legacy
+
+
+def test_legacy_suffix_cannot_reuse_a_different_token_in_the_same_cell():
+    source = snapshot()
+    source.cells[0].cell_value = "1,2,2 (a)"
+    source.step_text_overrides[0].step_suffix_note = ""
+    result = ConfirmedMatrixTestRecordPreviewService(confirmed_store=Store(source)).build_preview(
+        BuildConfirmedMatrixTestRecordPreviewCommand(project_id="P1")
+    )
+    first, second = result.groups[0].steps[1:]
+    assert first.description == " Only this step "
+    assert second.suffix_note == "(a)" and second.description != first.description
+
+
 def test_formal_matcher_requires_exact_step_text_and_normalizes_sample_row_positions():
     source = snapshot()
     matcher = ConfirmedMatrixTestRecordAuthorityMatcher(Store(source))

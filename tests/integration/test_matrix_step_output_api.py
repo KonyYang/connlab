@@ -236,3 +236,48 @@ def test_low_level_suffix_is_one_llcr_metric_not_a_compound_cr_and_llcr_test(cli
     ))
     assert [step["test_type"] for step in (initial, after)] == ["Quantitative", "Quantitative"]
     assert after["quantity"] == "Absolute R" and after["stage"] == "After"
+
+
+def test_overridden_llcr_phase_and_individual_field_resets_match_preview(client):
+    body = payload(("LLCR", "Initial ≤0.2mΩ; After ≤0.35mΩ", "1,2"))
+    edited = dict(draft_group_id="draft-1", draft_row_id="r1", step_sequence=2,
+                  requirement="Initial ≤0.3 mΩ; Final ΔR ≤0.5 mΩ", description="Manual label")
+    body["step_text_overrides"] = [edited]
+    after = preview(client, body)[1]
+    assert after["stage"] == "Final" and after["quantity"] == "ΔR" and after["baseline"].endswith("Step 1")
+    assert after["requirement"] == edited["requirement"] and edited["requirement"] in after["outputs"]["report_6"]
+    assert after["description"] == "Manual label"
+
+
+def test_default_description_follows_the_requirement_that_will_stay_on_reset(client):
+    body = payload(("LLCR", "Initial ≤0.2mΩ; After ≤0.35mΩ", "1,2"))
+    edited = dict(draft_group_id="draft-1", draft_row_id="r1", step_sequence=2,
+                  requirement="Final ΔR ≤0.5 mΩ", description="Manual label")
+    body["step_text_overrides"] = [edited]
+    after = preview(client, body)[1]
+    body["step_text_overrides"] = [dict(edited, description=None)]
+    restored = preview(client, body)[1]
+    assert after["default_description"] == restored["description"] == "Final ΔR"
+    assert restored["requirement"] == edited["requirement"]
+    body["step_text_overrides"] = [dict(edited, requirement=None)]
+    restored = preview(client, body)[1]
+    assert after["default_requirement"] == restored["requirement"] == "After ≤0.35mΩ"
+    assert restored["description"] == "Manual label"
+
+
+@pytest.mark.parametrize("raw", ["2 (a)", "2（a）"])
+def test_step_suffix_uses_editor_identity_without_rewriting_cell(client, raw):
+    from backend.api.matrix_editor_preview_request import draft_command
+    from backend.api.matrix_editor_session_dtos import MatrixEditorSessionDraftSaveRequest
+    from backend.application.matrix_step_output import draft_snapshot
+
+    body = payload(("Visual", "No cracks", raw))
+    body["step_text_overrides"] = [dict(draft_group_id="draft-1", draft_row_id="r1",
+                                        step_sequence=2, step_suffix_note="(a)", description="Custom")]
+    step, = preview(client, body)
+    assert step["step_suffix_note"] == "(a)" and step["description"] == "Custom"
+    snapshot = draft_snapshot(draft_command("P1", MatrixEditorSessionDraftSaveRequest(**body)))
+    assert snapshot.cells[0].cell_value == raw
+    body["step_text_overrides"] = []
+    default, = preview(client, body)
+    assert default["step_suffix_note"] == "(a)" and default["description"] == "Visual"

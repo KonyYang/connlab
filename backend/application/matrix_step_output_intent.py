@@ -6,7 +6,7 @@ from backend.application.confirmed_matrix_test_record_preview_service import is_
 from backend.application.matrix_test_points_authority import electrical_test_kind
 from backend.domain.electrical_workbook_blocks import step_families
 from backend.domain.force_semantics import force_directions, is_mis_mating
-from backend.domain.step_semantics import llcr_quantity
+from backend.domain.step_semantics import llcr_quantity, llcr_requirement
 
 _PHASE = re.compile(r"^\s*(initial|final|after)\b", re.I)
 
@@ -16,7 +16,8 @@ def _resistance(step, index, warnings):
     if quantity is None:
         warnings.append("Review the original LLCR requirement. A unique resistance limit is not available.")
         return "", ""
-    phase = _PHASE.match(step.requirement)
+    # A manual override can retain both clauses. Resolve stage and quantity from the same one.
+    phase = _PHASE.match(llcr_requirement(step.requirement, index) or "")
     stage = phase[1].title() if phase else ""
     return stage, "Absolute R" if quantity == "absolute" else "ΔR"
 

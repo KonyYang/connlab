@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { expect, it, vi } from "vitest";
 import { apiMocks, buildSessionSeed, installMatrixEditorWorkspaceTestLifecycle } from "./MatrixEditorWorkspace.testSupport";
 import { MatrixEditorWorkspace } from "./MatrixEditorWorkspace";
+import { ApiRequestError } from "../../api/client";
 
 installMatrixEditorWorkspaceTestLifecycle();
 
@@ -40,7 +41,29 @@ it("requests one read-only projection for the draft and discards stale output", 
   expect(apiMocks.generateMatrixEditorTestRecordDraftDownload).not.toHaveBeenCalled();
 });
 
-const impact = {active_confirmed_matrix_id:"confirmed-1",active_confirmed_revision:3,
+it("never revives deleted manual samples and overrides on a new same-name group", async () => {
+  render(<MatrixEditorWorkspace projectId="P1" onBackToWorkbench={vi.fn()} />);
+  const source = await screen.findByLabelText("Include group 1");
+  const add = () => {
+    fireEvent.contextMenu(source.closest("th")!);
+    fireEvent.click(screen.getByRole("button", {name:"Insert right"}));
+    const name = screen.getByLabelText(/Group manual_group_\d+ name/);
+    fireEvent.change(name, {target:{value:"New"}});
+    fireEvent.click(name);
+    fireEvent.change(screen.getByLabelText("Row 1 New"), {target:{value:"1"}});
+    return name;
+  };
+  const name = add();
+  fireEvent.change(screen.getByLabelText("Samples New"), {target:{value:"15+15"}});
+  fireEvent.change(screen.getByLabelText("Step 1 description"), {target:{value:"Do not copy"}});
+  fireEvent.contextMenu(name.closest("th")!);
+  fireEvent.click(screen.getByRole("button", {name:"Delete group"}));
+  add();
+  expect(screen.getByLabelText("Samples New")).toHaveProperty("value", "");
+  expect(screen.getByLabelText("Step 1 description")).toHaveProperty("value", "Visual Examination");
+});
+
+const impact = {active_confirmed_matrix_id:"confirmed-1",active_confirmed_revision:3,review_signature:"verified-plan",
   before_steps:1,after_steps:1,changes:[{group:"1",step:"1",test_item:"Visual",
   fields:[{kind:"Requirement",before:"Original limit",after:"Check again"}],links:["Mapped evidence"]}],
   inventory:[{label:"Word",detail:"Review the retained report"}],warnings:[]};
@@ -50,7 +73,7 @@ async function startReview() {
   fireEvent.change(await screen.findByLabelText("Step 1 requirement"), {target:{value:"Check again"}});
   const confirm = screen.getByRole("button", {name:"Confirm Matrix"});
   await waitFor(() => expect(confirm).toHaveProperty("disabled",false), {timeout:1800});
-  fireEvent.click(confirm);
+  await act(async () => { fireEvent.click(confirm); });
 }
 
 it("reviews changed values and existing associations before publishing the reviewed version", async () => {
@@ -59,9 +82,9 @@ it("reviews changed values and existing associations before publishing the revie
   expect(await screen.findByText("Original limit")).toBeTruthy();
   expect(screen.getByText("Mapped evidence")).toBeTruthy();
   expect(apiMocks.confirmMatrixEditorSession).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button",{name:"Confirm revision"}));
+  await act(async () => { fireEvent.click(screen.getByRole("button",{name:"Confirm revision"})); });
   await waitFor(() => expect(apiMocks.confirmMatrixEditorSession).toHaveBeenCalledWith("P1",
-    expect.objectContaining({reviewed_matrix_id:"confirmed-1"})));
+    expect.objectContaining({reviewed_matrix_id:"confirmed-1",reviewed_signature:"verified-plan"})));
 });
 
 it("does not confirm when the comparison belongs to a different version", async () => {
@@ -69,6 +92,24 @@ it("does not confirm when the comparison belongs to a different version", async 
   await startReview();
   expect(await screen.findByText(/Matrix authority changed/)).toBeTruthy();
   expect(apiMocks.confirmMatrixEditorSession).not.toHaveBeenCalled();
+});
+
+it("rejects an incomplete review even if the matrix id is the same", async () => {
+  apiMocks.matrixImpact.mockResolvedValueOnce({...impact, review_signature:""});
+  await startReview();
+  expect(await screen.findByText(/Incomplete revision check/)).toBeTruthy();
+  expect(apiMocks.confirmMatrixEditorSession).not.toHaveBeenCalled();
+});
+
+it("does not retry or overwrite when measurements changed after review", async () => {
+  apiMocks.matrixImpact.mockResolvedValueOnce(impact);
+  apiMocks.confirmMatrixEditorSession.mockRejectedValueOnce(
+    new ApiRequestError("Stale", 409, {code:"matrix_review_changed"}));
+  await startReview();
+  fireEvent.click(await screen.findByRole("button", {name:"Confirm revision"}));
+  expect(await screen.findByText(/plan changed after review/)).toBeTruthy();
+  expect(apiMocks.confirmMatrixEditorSession).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText("Step 1 requirement")).toHaveProperty("value","Check again");
 });
 
 it("discards a comparison that finishes after further edits", async () => {

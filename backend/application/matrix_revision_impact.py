@@ -114,8 +114,15 @@ def _quantity_fields(quantities):
             "Test points per sample": item.test_points_per_sample or "",
             "Readings per point": item.readings_per_point or "",
             "Contacts per sample": item.contact_points_per_sample or "",
-            "Contact plan": " · ".join(f"{f.family_label}: {f.count_per_sample}" for f in plan.families
-                                       if f.included) if plan and plan.included else "",
+            "Readings per sample": (plan.readings_per_sample or "") if plan else "",
+            "Contact plan": " · ".join(filter(None, (
+                plan.contact_kind, plan.coverage_status, "Included" if plan.included else "Excluded",
+                plan.exclusion_reason, "Manual" if plan.is_override else "Auto",
+            ))) if plan else "",
+            "Contact families": " · ".join(
+                f"{f.record_prefix} {f.family_label}: {f.count_per_sample}" + ("" if f.included else " (excluded)")
+                for f in plan.families
+            ) if plan else "",
         }
     return fields
 
@@ -177,8 +184,12 @@ def _step_summary(step):
     if not step:
         return ""
     # A newly introduced test may change the sample plan at the same time.
-    return " · ".join([step.item, *(f"{key}: {step.fields[key]}" for key in
-                                  ("Samples", "Method", "Condition", "Requirement", "Baseline") if step.fields[key])])
+    summary = [step.item]
+    for key in ("Samples", "Method", "Condition", "Requirement", "Baseline", "Test points per sample",
+                "Readings per point", "Contacts per sample", "Readings per sample", "Contact plan", "Contact families"):
+        if step.fields.get(key):
+            summary.append(f"{key}: {step.fields[key]}")
+    return " · ".join(summary)
 
 
 def _step_changes(previous, incoming, links):
@@ -271,7 +282,7 @@ def revision_impact(active: ConfirmedMatrixSnapshot | None, draft: MatrixEditorS
         warnings.append(f"Check group identity for {labels}. Only the unique group keys match within this source. "
                         "Definitions were compared without linking results or evidence.")
     if quantity_revision:
-        warnings.append("The saved step quantities or contact plan differ. Review the measurement setup before confirming.")
+        warnings.append("Saved measurement settings or their source differ. Check the measurement plan before confirming.")
     if active and not changes and _build_signature_from_confirmed(active) != _build_signature_from_session_payload(draft):
         changes.append({"group": "", "step": "", "test_item": "Matrix plan", "links": [],
                         "fields": [{"kind": "Source detail", "before": "Confirmed", "after": "Changed"}]})

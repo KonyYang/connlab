@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from backend.api.main import app
 from backend.domain.enums import ProjectOutputKind, ProjectOutputSource, ProjectOutputStatus
+from backend.domain.matrix_contact_measurement_models import MatrixStepContactPlan, contact_plan_to_json
 from backend.domain.models import ProjectOutputRecord
 from backend.domain.report_authoring import ReportAuthoringState, ReportMapping
 from backend.infrastructure.storage.models_project_matrix_draft import ProjectMatrixDraftStepQuantityModel
@@ -152,8 +153,13 @@ def test_reviewed_revision_confirm_preserves_history_and_requires_new_review_aft
     payload = _request(client.get(BASE).json())
     payload["rows"][0]["method"] = "Revised method"
     before = _review(client, payload)
+    unsaved = dict(payload, confirmed_by="QA", reviewed_matrix_id=before["active_confirmed_matrix_id"],
+                   reviewed_signature=before["review_signature"])
+    conflict = client.post(BASE + "/confirm", json=unsaved)
+    assert conflict.status_code == 409 and conflict.json()["detail"]["code"] == "matrix_editor_draft_conflict"
     saved = client.put(BASE + "/draft", json=payload).json()
     confirm = dict(payload, confirmed_by="QA", reviewed_matrix_id=before["active_confirmed_matrix_id"],
+                   reviewed_signature=before["review_signature"],
                    expected_editor_draft_id=saved["editor_draft_id"],
                    expected_saved_payload_signature=saved["saved_payload_signature"])
     response = client.post(BASE + "/confirm", json=confirm)
@@ -238,15 +244,131 @@ def test_saved_quantity_only_revision_still_requires_review(project):
     client, factory, _ = project
     assert client.post("/api/projects/P1/matrix-revisions").status_code == 201
     seed = client.get(BASE).json()
-    with factory.begin() as session:
-        item = session.scalar(select(ProjectMatrixDraftStepQuantityModel).where(
-            ProjectMatrixDraftStepQuantityModel.project_matrix_draft_id == seed["editor_draft_id"]
-        ))
-        item.test_points_per_sample = "9"
-    impact = _review(client, _request(seed))
+    _edit_points(factory, seed["editor_draft_id"], "9")
+    payload = _request(seed)
+    impact = _review(client, payload)
     assert "9" in str(impact["changes"])
     assert "Test points" in str(impact["changes"])
     assert impact["before_steps"] == impact["after_steps"] == 1
+    _edit_points(factory, seed["editor_draft_id"], "8")
+    stale = client.post(BASE + "/confirm", json=_confirm_request(payload, seed, impact))
+    assert stale.status_code == 409 and stale.json()["detail"]["code"] == "matrix_review_changed"
+    renewed = _review(client, payload)
+    accepted = client.post(BASE + "/confirm", json=_confirm_request(payload, seed, renewed))
+    assert accepted.status_code == 200 and accepted.json()["publish_status"] == "published"
+
+
+def _edit_points(factory, draft_id, count):
+    with factory.begin() as session:
+        item = session.scalar(select(ProjectMatrixDraftStepQuantityModel).where(
+            ProjectMatrixDraftStepQuantityModel.project_matrix_draft_id == draft_id
+        ))
+        item.test_points_per_sample = count
+
+
+def _confirm_request(payload, saved, review):
+    return dict(payload, confirmed_by="QA", reviewed_matrix_id=review["active_confirmed_matrix_id"],
+                reviewed_signature=review["review_signature"],
+                expected_editor_draft_id=saved["editor_draft_id"],
+                expected_saved_payload_signature=saved["saved_payload_signature"])
+
+
+def test_review_includes_saved_points_alongside_method_change(project):
+    client, factory, _ = project
+    assert client.post("/api/projects/P1/matrix-revisions").status_code == 201
+    seed = client.get(BASE).json()
+    _edit_points(factory, seed["editor_draft_id"], "9")
+    payload = _request(seed)
+    payload["rows"][0]["method"] = "Different method"
+    saved = client.put(BASE + "/draft", json=payload).json()
+    impact = _review(client, payload)
+    fields = {f["kind"]: f["after"] for c in impact["changes"] for f in c["fields"]}
+    assert fields["Method"] == "Different method"
+    assert fields["Test points per sample"] == "9"
+    response = client.post(BASE + "/confirm", json=_confirm_request(payload, saved, impact))
+    assert response.status_code == 200 and response.json()["publish_status"] == "published"
+    with factory() as session:
+        new = ConfirmedMatrixAuthorityRepository(session).get_active_by_project("P1")
+        assert new.step_quantities[0].test_points_per_sample == "9"
+
+
+@pytest.mark.parametrize("edit", ["points", "method", "missing"])
+def test_review_signature_prevents_confirming_a_different_saved_revision(project, edit):
+    client, factory, active = project
+    payload = _request(client.get(BASE).json())
+    payload["rows"][0]["method"] = "Reviewed method"
+    saved = client.put(BASE + "/draft", json=payload).json()
+    review = _review(client, payload)
+    if edit == "points":
+        _edit_points(factory, saved["editor_draft_id"], "11")
+    if edit == "method":
+        payload["rows"][0]["method"] = "Unreviewed method"
+        saved = client.put(BASE + "/draft", json=payload).json()
+    request = _confirm_request(payload, saved, review)
+    if edit == "missing":
+        request.pop("reviewed_signature")
+    response = client.post(BASE + "/confirm", json=request)
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "matrix_review_changed"
+    with factory() as session:
+        assert ConfirmedMatrixAuthorityRepository(session).get_active_by_project("P1") == active
+    reviewed_again = _review(client, payload)
+    assert reviewed_again["review_signature"]
+    if edit != "missing":
+        assert review["review_signature"] != reviewed_again["review_signature"]
+    assert client.post(BASE + "/confirm", json=_confirm_request(payload, saved, reviewed_again)).status_code == 200
+
+
+def test_saved_contact_plan_and_schedule_use_same_authority_after_autosave_rekeys_rows(project):
+    client, factory, _ = project
+    payload = _request(client.get(BASE).json())
+    payload["estimated_completion_date"] = "2026-09-13"
+    saved = client.put(BASE + "/draft", json=payload).json()
+    before = _review(client, payload)
+    with factory.begin() as session:
+        item = session.scalar(select(ProjectMatrixDraftStepQuantityModel).where(
+            ProjectMatrixDraftStepQuantityModel.project_matrix_draft_id == saved["editor_draft_id"]
+        ))
+        assert item.draft_row_id != payload["rows"][0]["draft_row_id"]
+        item.contact_plan_json = contact_plan_to_json(MatrixStepContactPlan(
+            contact_kind="llcr", coverage_status="eligible", included=True, exclusion_reason=None,
+            is_override=True, readings_per_sample="12", families=(),
+        ))
+    rejected = client.post(BASE + "/confirm", json=_confirm_request(payload, saved, before))
+    assert rejected.status_code == 409 and rejected.json()["detail"]["code"] == "matrix_review_changed"
+    current = _review(client, payload)
+    fields = {f["kind"]: f["after"] for c in current["changes"] for f in c["fields"]}
+    assert fields["Estimated completion date"] == "2026-09-13"
+    assert fields["Readings per sample"] == "12"
+    assert client.post(BASE + "/confirm", json=_confirm_request(payload, saved, current)).status_code == 200
+
+
+def test_replacing_source_rechecks_measurements_before_superseding_matrix(project, tmp_path):
+    client, factory, active = project
+    source = _seed_source_import("P1", tmp_path, source_document_name="new.docx")
+    created = client.post("/api/projects/P1/matrix-drafts", json={
+        "source_import_id": source, "selected_group_keys": ["g1"],
+    })
+    assert created.status_code == 201
+    seed = client.get(BASE).json()
+    payload = dict(_request(seed), source_import_id=source, source_snapshot_id=seed["editor_source_snapshot_id"])
+    payload["rows"][0]["method"] = "New source"
+    saved = client.put(BASE + "/draft", json=payload).json()
+    reviewed = _review(client, payload)
+    imported = client.get(BASE).json()["editor_draft"]
+    with factory.begin() as session:
+        session.add(ProjectMatrixDraftStepQuantityModel(
+            draft_step_quantity_id="new-points", project_matrix_draft_id=saved["editor_draft_id"],
+            draft_group_id=imported["groups"][0]["draft_group_id"], draft_row_id=imported["rows"][0]["draft_row_id"],
+            step_sequence=1, raw_token="1", test_points_per_sample="8", source="manual",
+            review_required=False, updated_at=active.version.confirmed_at,
+        ))
+    rejected = client.post(BASE + "/confirm", json=_confirm_request(payload, saved, reviewed))
+    assert rejected.status_code == 409 and rejected.json()["detail"]["code"] == "matrix_review_changed"
+    with factory() as session:
+        assert ConfirmedMatrixAuthorityRepository(session).get_active_by_project("P1") == active
+    renewed = _review(client, payload)
+    assert "Test points per sample: 8" in str(renewed["changes"])
+    assert client.post(BASE + "/confirm", json=_confirm_request(payload, saved, renewed)).status_code == 200
 
 
 def test_llcr_delta_baseline_shares_preview_identity(project):
@@ -262,17 +384,25 @@ def test_llcr_delta_baseline_shares_preview_identity(project):
 
 
 def test_malformed_historical_receipt_does_not_report_zero_or_block_review(project):
-    client, factory, _ = project
+    client, factory, active = project
+    target = dict(group_id=active.groups[0].confirmed_group_id, row_id=active.rows[0].confirmed_row_id,
+                  step_token="1", test_item="Visual Examination", group_label="1")
     with factory.begin() as session:
         ReportAuthoringRepository(session).save(ReportAuthoringState(
             "P1", outputs=({"operation": "result_update", "evidence": {}},),
+            results=(dict(result_id="retained", matrix_id=active.version.confirmed_matrix_id, target=target,
+                          kind="mechanical_qualitative", outcome="fail", data={}),),
         ), 0)
     payload = _request(client.get(BASE).json())
     payload["rows"][0]["method"] = "Changed"
     result = _review(client, payload)
     assert "Changed" in str(result["changes"])
     assert "could not be verified" in str(result["warnings"])
-    assert "0 stored results" not in str(result["inventory"])
+    assert "1 stored results" in str(result["inventory"])
+    assert "Word links unverified" in str(result["inventory"])
+    assert "0 linked to Word" not in str(result["inventory"])
+    links = str(result["changes"][0]["links"])
+    assert "fail" in links and "Word" not in links
 
 
 def test_first_edition_review_does_not_create_a_draft_and_unknown_project_is_rejected(tmp_path):

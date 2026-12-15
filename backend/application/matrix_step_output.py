@@ -108,22 +108,30 @@ def _fields(step, group, sequence, methods, result, workbook, intent):
     }
 
 
+def _field_defaults(snapshot, projection, field):
+    """Reset one field while retaining the other field's influence on generated text."""
+    if not any(getattr(item, field) is not None for item in snapshot.step_text_overrides):
+        return projection
+    overrides = tuple(replace(item, **{field: None}) for item in snapshot.step_text_overrides)
+    return project_confirmed_matrix(replace(snapshot, step_text_overrides=overrides))
+
+
 def preview_step_outputs(command: MatrixEditorSessionDraftSaveCommand) -> list[dict]:
     snapshot = draft_snapshot(command)
     projection = project_confirmed_matrix(snapshot)
-    defaults = (project_confirmed_matrix(replace(snapshot, step_text_overrides=()))
-                if snapshot.step_text_overrides else projection)
+    descriptions = _field_defaults(snapshot, projection, "description")
+    requirements = _field_defaults(snapshot, projection, "requirement")
     methods = report_methods(projection.groups)
     workbooks = workbook_outputs(snapshot)
     profile = snapshot.version.point_profile
     group_ids = {group.group_key: group.draft_group_id for group in snapshot.groups}
     output = []
-    for group, original in zip(projection.groups, defaults.groups, strict=True):
+    for group, labels, limits in zip(projection.groups, descriptions.groups, requirements.groups, strict=True):
         sequences = report_sequences(group)
         intents = step_intents(group, delta_enabled=profile is None or profile.delta_r_enabled)
         seen = set()
-        for step, default, result, intent in zip(
-            group.steps, original.steps, report_results(group), intents, strict=True,
+        for step, label, limit, result, intent in zip(
+            group.steps, labels.steps, limits.steps, report_results(group), intents, strict=True,
         ):
             suffix = (step.suffix_note or "").strip()
             key = (step.confirmed_group_id, step.confirmed_row_id, step.sequence, suffix)
@@ -135,8 +143,8 @@ def preview_step_outputs(command: MatrixEditorSessionDraftSaveCommand) -> list[d
             output.append({
                 "draft_group_id": group_ids[group.group_key], "draft_row_id": step.confirmed_row_id,
                 "step_sequence": step.sequence, "step_suffix_note": suffix,
-                "default_description": default.description if default.description is not None else default.test_item,
-                "default_requirement": default.requirement,
+                "default_description": label.description if label.description is not None else label.test_item,
+                "default_requirement": limit.requirement,
                 "description": step.description if step.description is not None else step.test_item,
                 "requirement": step.requirement, **intent,
                 "baseline": workbook.baseline if intent["quantity"] == "ΔR" else "",

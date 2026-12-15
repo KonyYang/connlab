@@ -33,6 +33,7 @@ from backend.application.matrix_editor_session_service import (
     MatrixEditorSessionGroup,
     MatrixEditorSessionNotFoundError,
     MatrixEditorSessionRow,
+    MatrixEditorSessionReviewChangedError,
     MatrixEditorSessionService,
 )
 
@@ -278,6 +279,7 @@ def confirm_matrix_editor_session(
                 MatrixEditorSessionConfirmCommand(
                     project_id=project_id,
                     reviewed_matrix_id=request.reviewed_matrix_id,
+                    reviewed_signature=request.reviewed_signature,
                     expected_active_confirmed_matrix_id=request.expected_active_confirmed_matrix_id,
                     expected_active_confirmed_revision=request.expected_active_confirmed_revision,
                     source_document_path=request.source_document_path,
@@ -315,6 +317,8 @@ def confirm_matrix_editor_session(
                 expected_fingerprint=request.expected_legacy_schedule_fingerprint,
                 matrix_publish_status=result.publish_status,
             )
+    except MatrixEditorSessionReviewChangedError as exc:
+        raise HTTPException(status_code=409, detail={"code": "matrix_review_changed", "message": str(exc)}) from exc
     except MatrixEditorSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ProjectLifecycleWriteGuardNotFoundError as exc:

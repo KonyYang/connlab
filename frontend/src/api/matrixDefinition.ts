@@ -19,6 +19,7 @@ export type StepProjection = {
 };
 
 export type MatrixImpact = {
+  review_signature: string;
   active_confirmed_matrix_id: string | null;
   active_confirmed_revision: number | null;
   before_steps: number;

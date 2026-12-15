@@ -351,7 +351,7 @@ export function installMatrixEditorWorkspaceTestLifecycle(): void {
     apiMocks.matrixImpact.mockReset().mockImplementation(async (_, draft) => ({
       active_confirmed_matrix_id: draft.expected_active_confirmed_matrix_id,
       active_confirmed_revision: draft.expected_active_confirmed_revision,
-      before_steps: 1, after_steps: 1, changes: [], inventory: [], warnings: [],
+      before_steps: 1, after_steps: 1, changes: [], inventory: [], warnings: [], review_signature: "test-signature",
     }));
     apiMocks.previewSteps.mockReset().mockResolvedValue({steps:[]});
     sourcePickerMocks.hasDesktop.mockReturnValue(false);
