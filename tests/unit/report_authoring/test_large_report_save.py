@@ -11,8 +11,11 @@ from backend.shared.config import Settings
 from tests.unit.test_confirmed_matrix_authority_repository import _seed_project
 
 
-@pytest.mark.parametrize('spill,readonly', [(None, False), (0, False), (800, True)])
-def test_independent_read_during_large_publish_and_connection_reuse(tmp_path, spill, readonly):
+@pytest.mark.parametrize('spill,cache_size,readonly', [
+    (None, None, False), (0, None, False), (800, None, True), (None, 1024, False),
+    (None, 512, True), (800, 1024, True),
+])
+def test_independent_read_during_large_publish_and_connection_reuse(tmp_path, spill, cache_size, readonly):
     db = tmp_path / 'review.sqlite3'
     settings = Settings(database_path=db, data_dir=tmp_path/'data', projects_dir=tmp_path/'projects',
                         templates_dir=tmp_path/'templates')
@@ -24,6 +27,8 @@ def test_independent_read_during_large_publish_and_connection_reuse(tmp_path, sp
             _seed_project(setup)
             setup.commit()
         with engine.connect() as conn:
+            if cache_size is not None:
+                conn.exec_driver_sql(f'PRAGMA cache_size={cache_size}')
             if spill is not None:
                 conn.exec_driver_sql(f'PRAGMA cache_spill={spill}')
             original = conn.exec_driver_sql('PRAGMA cache_spill').scalar_one()
@@ -60,5 +65,8 @@ def test_independent_read_during_large_publish_and_connection_reuse(tmp_path, sp
             assert observed == [0]
         with engine.connect() as conn:
             assert conn.exec_driver_sql('PRAGMA cache_spill').scalar_one() == original
+            if spill and cache_size:
+                conn.exec_driver_sql('PRAGMA cache_size=32')
+                assert conn.exec_driver_sql('PRAGMA cache_spill').scalar_one() == spill
     finally:
         engine.dispose()

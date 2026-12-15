@@ -20,15 +20,17 @@ def _allow_independent_guard_read(session):
     # Use the same checked-out handle even when a failed flush has put the ORM
     # session into pending rollback. Restore it before commit/rollback returns it to the pool.
     with closing(connection.connection.driver_connection.cursor()) as cursor:
-        original = cursor.execute('PRAGMA cache_spill').fetchone()[0]
-        if not original:
+        enabled = cursor.execute('PRAGMA cache_spill').fetchone()[0]
+        if not enabled:
             yield
             return
         cursor.execute('PRAGMA cache_spill=OFF')
         try:
             yield
         finally:
-            cursor.execute(f'PRAGMA cache_spill={int(original)}')
+            # The reported number may be the cache size rather than the spill
+            # threshold. Toggle the flag back without replacing the threshold.
+            cursor.execute('PRAGMA cache_spill=ON')
 
 
 class ReportAuthoringRepository:
