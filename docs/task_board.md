@@ -1367,7 +1367,7 @@
   "tasks": {
     "TASK_REPORT_CONCLUSIONS_20261215": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\conclusions-261215\\connlab",
       "branch": "codex/conclusions-261215",
       "resources": [
@@ -1407,118 +1407,17 @@
         ],
         "activation_head": "e2f31a1d6c994a6d652c4bdd0842fe2493e8003d",
         "started_at": "2026-12-15T02:49:21.966237Z",
-        "updated_at": "2026-12-15T03:54:42.898828Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-15T04:06:30.393670Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_CONCLUSIONS_20261215",
-          "subject": "57bee336ad2997f039d6b3e3d10c896660854459",
-          "summary": "Independent Conclusions templates, editable drafts and release-time evidence review. Original Word structures retained. Local acceptance only.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/project_registry_access_guard.py",
-            "backend/api/routes_report_chapters.py",
-            "backend/api/routes_report_wording.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/conclusion_basis.py",
-            "backend/application/report_authoring/conclusion_templates.py",
-            "backend/application/report_authoring/purpose_transfer.py",
-            "backend/application/report_authoring/thermal_conditions.py",
-            "backend/application/report_authoring/wording.py",
-            "backend/application/report_authoring/wording_evidence.py",
-            "backend/application/report_authoring/wording_measurements.py",
-            "backend/application/report_authoring/wording_scope.py",
-            "backend/application/report_authoring/wording_workflow.py",
-            "backend/infrastructure/files/report_wording.py",
-            "backend/infrastructure/files/report_wording_import.py",
-            "docs/operational/report_chapter_wording.md",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/api/reportWording.ts",
-            "frontend/src/api/reportWordingLibrary.ts",
-            "frontend/src/features/report-workspace/ArchivedPurposeTemplates.tsx",
-            "frontend/src/features/report-workspace/ConclusionEvidence.tsx",
-            "frontend/src/features/report-workspace/DeliveryScope.tsx",
-            "frontend/src/features/report-workspace/FindPurpose.tsx",
-            "frontend/src/features/report-workspace/PurposeLibraryTransfer.tsx",
-            "frontend/src/features/report-workspace/ReleaseConclusion.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.tsx",
-            "frontend/src/features/report-workspace/SaveWording.test.tsx",
-            "frontend/src/features/report-workspace/SaveWording.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx",
-            "frontend/src/features/report-workspace/WordingManager.test.tsx",
-            "frontend/src/features/report-workspace/purposeSearch.test.ts",
-            "frontend/src/features/report-workspace/purposeSearch.ts",
-            "frontend/src/features/report-workspace/reportAuthoringPanel.css",
-            "tests/integration/test_qualification_wording.py",
-            "tests/integration/test_report_chapter_edit.py",
-            "tests/integration/test_report_wording_library.py",
-            "tests/unit/report_authoring/test_conclusion_review.py",
-            "tests/unit/report_authoring/test_received_preconditioning.py",
-            "tests/unit/report_authoring/test_wording.py",
-            "tests/unit/report_authoring/test_wording_failure_review.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "1181 passed, 3 skipped (symlinks and 2 optional workbooks), 1 Office test selected separately.",
-              "name": "Report, delivery and project regression"
-            },
-            {
-              "status": "passed",
-              "summary": "446 tests in 43 files. TypeScript and Vite build passed.",
-              "name": "Frontend"
-            },
-            {
-              "status": "passed",
-              "summary": "9 DOCX reopen and conclusion-page checks matched. Installed Word conversion passed with RPC diagnostics on cleanup. Edge draft recovery, template round trip and single review with invalidation verified.",
-              "name": "Isolated Word and Edge"
-            },
-            {
-              "status": "passed",
-              "summary": "8 isolated drafts, 2025-11-073 partial results and 09-031 actual thermal data to customer Word. 11-001 PDF and 09-082 protected workbook checked separately, no direct raw-row automation claimed.",
-              "name": "Business cases"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "agent": "planner_conclusions"
-            },
-            "developer": {
-              "status": "passed",
-              "agent": "root, dev_library, dev_editor, dev_evidence"
-            },
-            "reviewer": {
-              "status": "passed",
-              "agent": "review_conclusions",
-              "summary": "All 4 review findings resolved. Exact 45 paths, 228 backend tests and protected paragraph checks."
-            },
-            "qa": {
-              "status": "passed",
-              "agent": "gate_conclusions, qa_release, qa_thermal",
-              "summary": "Conclusions-Review-01: gate, release, thermal, word-preview and Conclusions.html"
-            },
-            "integrator": {
-              "status": "passed",
-              "agent": "integrator_conclusions",
-              "summary": "Clean reviewed task HEAD, common base, board-only primary change, scope and evidence verified."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "57bee336ad2997f039d6b3e3d10c896660854459",
-            "primary_before": "12357c64d16552a2e8d8c1bdd4c7ed3eae40cf15",
-            "integrated_head": "f62a4873c682009ab9e93e662ab23cea1ae0c774",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User acceptance revision: locate EK model conflicts before release, concise results, inline temperature units, trial Undo, independent custom wording, full real qualification replay.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
