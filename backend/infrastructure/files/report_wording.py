@@ -226,9 +226,15 @@ class WordingLibrary(ChapterPatterns):
             raise ValueError('Use Save as variant for different conditions. Existing usage belongs to the original scenario.')
         # Check the live library inside the write transaction, even after a clean preview.
         adding_purpose = chapter == 1 and not current and not candidate
-        key = purpose_template_key(pattern['text']) if adding_purpose else _key(pattern)
-        duplicate = next((e for e in entries if not e.get('legacy') and e['scenario'] == scenario
-                          and (purpose_template_key(e['text']) if adding_purpose else _key(e)) == key), None)
+        eligible = (e for e in entries if not e.get('legacy') and e['scenario'] == scenario)
+        if adding_purpose:
+            # Older libraries can contain both archived and active typography variants.
+            key = purpose_template_key(pattern['text'])
+            matches = (e for e in eligible if purpose_template_key(e['text']) == key)
+            duplicate = min(matches, key=lambda e: e['status'] != 'available', default=None)
+        else:
+            key = _key(pattern)
+            duplicate = next((e for e in eligible if _key(e) == key), None)
         if duplicate and previous and duplicate['id'] != current:
             raise ValueError('This wording already exists in another series. Use that template instead.')
         if duplicate and duplicate['status'] == 'archived' and not candidate:

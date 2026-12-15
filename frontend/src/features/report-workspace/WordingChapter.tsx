@@ -31,11 +31,13 @@ function sameEdits(left:Edits, right:Edits) {
   return left === right || JSON.stringify(left) === JSON.stringify(right);
 }
 
-function isRecordedTemplateDraft(blocks:ChapterBlock[], saved:Body, edits:Edits, previews:unknown) {
+function isRecordedTemplateDraft(blocks:ChapterBlock[], saved:Body, edits:Edits, previews:unknown, exactReplacement=false) {
   const patternId = Object.values(edits).find(edit=>edit.pattern_id)?.pattern_id;
   if (!patternId || !previews || typeof previews !== 'object' || !Object.hasOwn(previews,patternId)) return false;
   const text = (previews as Record<string, unknown>)[patternId];
   if (typeof text !== 'string' || wordingBody(blocks,edits).text !== text) return false;
+  // A verified current Undo can span an earlier change of paragraph anchors.
+  if (exactReplacement) return true;
   const replay = applyRange(saved,{},changedRange(saved.text,text),patternId);
   return !!replay && sameEdits(edits,replay);
 }
@@ -188,7 +190,12 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     if (!purpose || !context || templateToEdit) return;
     const id = Object.values(edits).find(edit=>edit.pattern_id)?.pattern_id ?? context.selected_id;
     const item = id && context.templates.find(option=>option.id===id);
-    if (item && composePurpose(item,context,{}).text === body.reusable) return item;
+    if (!item) return;
+    if (composePurpose(item,context,{}).text === body.reusable) return item;
+    // Manual preview entries belong to the report. Reuse the recorded application
+    // only while its whole text and template identity still match the draft.
+    if (body.text === body.reusable && isRecordedTemplateDraft(
+      blocks,original,edits,session?.fields.appliedPreview,templateUndo?.templateReplacement)) return item;
   }
   const editorContent = <div className="wording-chapter">
     {context && editable && !purpose && <ActionBar label={label+' wording'}>

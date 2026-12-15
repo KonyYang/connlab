@@ -61,6 +61,20 @@ def test_legacy_wording_is_read_only_until_review_and_does_not_duplicate_seeds(t
     assert {s['id'] for s in patterns.list(1)} == {'one', 'two'}
 
 
+def test_new_purpose_uses_available_match_before_equivalent_archived_title(tmp_path):
+    library = WordingLibrary(tmp_path)
+    item = dict(chapter=1, name='Earlier', text='Review {{product}} .', scenario='custom')
+    archived = library.save(item, project_id='A')
+    library.change(1, archived['id'], 'archive')
+    active = library.save(dict(item, name='Current', text='Check {{product}}.'), project_id='B')
+    # Both spellings could coexist before Word spacing was normalized on add.
+    current = library.save(dict(item, name='Current', text='Review {{product}}.',
+                                version_of=active['id']), project_id='B')
+    linked = library.save(item, project_id='C')
+    assert linked['reused'] and linked['id'] == current['id'] and linked['name'] == 'Current'
+    assert all(row['id'] != archived['id'] for row in library.list(1))
+
+
 def test_review_of_legacy_purpose_with_a_report_number_does_not_require_renaming(tmp_path):
     library = WordingLibrary(tmp_path)
     old_name = 'DL-2026-10-002 test'

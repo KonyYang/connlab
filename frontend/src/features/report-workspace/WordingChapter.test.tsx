@@ -548,6 +548,29 @@ it('allows replacement with an editable unresolved field, Undo, save and reopen'
   expect(screen.getByText(basisReason)).toBeTruthy();
 });
 
+it.each([false,true])('reuses manual preview fields but keeps later edits, earlier paragraph removed: %s',async removed=>{
+  const blocks = removed ? [paragraph('one','First.'),paragraph('two','Initial.')] : purpose.blocks;
+  const {body} = show({...purpose,blocks,wording:conflict});
+  if (removed) fireEvent.change(body,{target:{value:'Initial.',selectionStart:0,selectionEnd:0}});
+  vi.mocked(previewWording).mockImplementation(async (_,input)=>({...template,text:input.text,warnings:[]}));
+  const field = screen.getByRole('textbox',{name:'Specification'});
+  fireEvent.change(field,{target:{value:'GS-12-9001 Rev A'}});
+  click('Replace Purpose');
+  fireEvent.change(field,{target:{value:'GS-12-9001 Rev B'}});
+  click('Save as template');
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(screen.getByLabelText('Wording')).toHaveProperty('value','Check [Product] to [Specification].');
+  expect(previewWording).toHaveBeenLastCalledWith('p',{chapter:1,text:template.text,scenario:'qualification',values:{}});
+  click('Cancel');
+  const edited = 'Check B24 to GS-12-9001 Rev A. Additional scope.';
+  fireEvent.change(body,{target:{value:edited}});
+  click('Save as template');
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(previewWording).toHaveBeenLastCalledWith('p',{chapter:1,text:edited,scenario:'auto',values:conflict.values});
+  expect(body.value).toBe(edited);
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
 it('uses the latest manual preview value on one click and preserves unsaved work on Undo',async()=>{
   const {body,dirty} = show({...purpose,wording:conflict});
   await finderReady();
