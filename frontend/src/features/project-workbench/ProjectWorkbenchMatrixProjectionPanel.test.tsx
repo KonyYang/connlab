@@ -1,3 +1,6 @@
+import {bindRuntime,clearRuntimeBinding} from '../../runtimeEnvironment';
+import {LaunchWorksheet} from './worksheetNavigation';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiRequestError } from "../../api/client";
@@ -142,6 +145,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
 
   afterEach(() => {
     cleanup();
+    clearRuntimeBinding();
+    history.replaceState(null, "", "/");
     vi.clearAllMocks();
   });
 
@@ -395,7 +400,49 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByRole("button", { name: "3" })).toBeTruthy();
   });
 
-  it("displays numeric-only labels for suffixed confirmed tokens", async () => {
+  it('activates the full identity only on click/Enter and protects the group draft', async () => {
+    bindRuntime({schema_version:1,environment:'development',instance_id:'test',default_output_paths:{}});
+    history.replaceState({other:'retained'},'', '/projects/P1?batch=selected');
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const link = {projectId:'P1',matrix:'cm-1',group:'ga',row:'r1',token:'3(a)'};
+    apiMocks.fetchConfirmedMatrixTestRecordPreview.mockResolvedValue({
+      project_id: "P1", confirmed_matrix_id: "cm-1", preview_status: "ready",
+      groups: [{group_key:"g1",group_label:"Group 1",sample_quantity_expression:"3",step_count:2,
+        steps:['3','3(a)'].map(raw_token => ({sequence:3,raw_token,confirmed_group_id:'ga',
+          confirmed_row_id:'r1',report_step_token:raw_token,test_item:"Visual",section:"6",method:"View",condition:"",requirement:""}))}],
+    });
+    const view = <LaunchWorksheet.Provider value={open}>
+      <ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>
+    </LaunchWorksheet.Provider>;
+    const page = render(view);
+    const target = await screen.findByRole('button',{name:'3(a)'});
+    target.focus();
+    await user.hover(target);
+    await user.keyboard(' ');
+    expect(open).not.toHaveBeenCalled();
+    const note = screen.getByRole('textbox',{name:'Group 1 description'}) as HTMLTextAreaElement;
+    fireEvent.change(note,{target:{value:'Keep this draft'}});
+    await user.click(target);
+    expect(open).not.toHaveBeenCalled();
+    expect(note.value).toBe('Keep this draft');
+    expect(apiMocks.updateGroupCompletion).not.toHaveBeenCalled();
+    fireEvent.change(note,{target:{value:''}});
+    await user.click(target);
+    expect(open).toHaveBeenCalledWith(link);
+    expect(history.state.other).toBe('retained');
+    expect(location.search).toBe('?batch=selected');
+    page.unmount();
+    render(view);
+    const returned = await screen.findByRole('button',{name:'3(a)'});
+    await waitFor(() => expect(document.activeElement).toBe(returned));
+    expect(open).toHaveBeenCalledTimes(1);
+    await user.keyboard('{Enter}');
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenLastCalledWith(link);
+  });
+
+  it("retains the full suffix even if the preview has no deep-link identity", async () => {
     apiMocks.fetchConfirmedMatrixTestRecordPreview.mockResolvedValue({
       project_id: "P1",
       confirmed_matrix_id: "cm-1",
@@ -424,8 +471,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1" />);
 
     await screen.findByRole("columnheader", { name: "Group 1" });
-    expect(screen.getByRole("button", { name: "3" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "3(a)" })).toBeNull();
+    expect(screen.getByRole("button", { name: "3(a)" })).toBeTruthy();
   });
 
   it("keeps LLCR in one row when step requirements differ", async () => {

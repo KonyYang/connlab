@@ -67,7 +67,7 @@ ConnLab must not look or behave like:
 4. Familiarity before novelty. Use standard product patterns: sidebar, top bar, table, badges, focused action panels, clear empty states.
 5. Preview before write. Folder and file operations must show preview or conflict state before execution.
 6. Matrix before output. Matrix is the execution authority map; Test Record, Report, Fee Evaluation, and Approval Package are derived outputs.
-7. Step before report. Step-level execution state, data, images, evidence, and lifecycle events must be structured before report automation expands.
+7. [Phase 3 workflow](docs/operational/ui3c_results_worksheet.md). Workbench shows progress, exceptions and shortcuts. Matrix Editor defines the plan. Chapter 6 owns result editing, evidence, photos and engineering decisions. Tools handles specialist analysis. Execution without reliable records stays unknown. The worksheet can start before Word exists.
 8. Setup supports execution. Folder, source materials, approval package, and fee evaluation should be status entries or setup surfaces, not the Workbench main visual priority once Matrix authority exists.
 
 ## Accessibility & Inclusion

@@ -3,14 +3,9 @@ import { WordVerdictDifference, type EvidenceActions } from './WordVerdictDiffer
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 
+import {stepQuery, type StepLink} from './stepLink';
 export type LocateEvidence = (tool:'force'|'electrical'|'llcr'|'results'|'sources',resultId?:string) => void;
-export type StepLink = { projectId: string; matrix: string; group: string; row: string; token: string };
-
-export function readStepLink(projectId: string, search: string): StepLink | null {
-  const params = new URLSearchParams(search);
-  const matrix = params.get('matrix'), group = params.get('group'), row = params.get('row'), token = params.get('step');
-  return matrix && group && row && token ? { projectId, matrix, group, row, token } : null;
-}
+export {readStepLink, type StepLink} from './stepLink';
 
 const labels = { missing: 'No confirmed evidence linked', ready: 'Evidence ready for reporting',
   needs_review: 'Evidence needs review', not_applicable: 'Not applicable' };
@@ -45,7 +40,7 @@ export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocat
 }) {
   const dataset = coverage.llcr_dataset;
   const step = { matrix: coverage.matrix_id, group: entry.group_id, row: entry.row_id, token: entry.step_token };
-  const params = new URLSearchParams({matrix: step.matrix, group: step.group, row: step.row, step: step.token});
+  const params = stepQuery({...step, projectId});
   const href = '/projects/' + encodeURIComponent(projectId) + '/report-workspace?' + params;
   const pending = coverage.pending_mappings.filter(m => m.matrix_id === step.matrix && m.group_id === step.group && m.row_id === step.row && m.step_token === step.token);
   return <section aria-label="Selected step report evidence">

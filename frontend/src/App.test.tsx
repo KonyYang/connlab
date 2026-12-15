@@ -187,6 +187,30 @@ vi.mock("./pages/ProjectWorkbenchPage", () => ({
 vi.mock("./pages/ProjectFeeEvaluationPage", () => ({ ProjectFeeEvaluationPage: () => <section aria-label="Fee Evaluation" /> }));
 vi.mock("./pages/ProjectReportWorkspacePage", () => ({ ProjectReportWorkspacePage: () => <section aria-label="Report" /> }));
 
+vi.mock("./features/report-workspace/ResultsWorksheet", () => ({
+  default: ({target,openReport}:{target:{token:string};openReport:(value:unknown)=>void}) =>
+    <button type="button" onClick={()=>openReport(target)}>Worksheet {target.token}</button>,
+}));
+
+it("resumes the exact read-only worksheet from Projects until full report is requested", async () => {
+  const origin = "/projects/P2/report-workspace?matrix=M&group=B&row=R&step=3%28a%29&worksheet=6";
+  window.history.replaceState({}, "", origin);
+  const user = userEvent.setup();
+  render(<App />);
+  const sidebar = within(screen.getByRole("navigation", {name:"Test sidebar"}));
+  await screen.findByRole("button", {name:"Worksheet 3(a)"});
+  for (const away of [false,true]) {
+    if (away) await user.click(sidebar.getByRole("button", {name:"Settings"}));
+    await user.click(sidebar.getByRole("button", {name:"Projects"}));
+    expect(window.location.pathname + window.location.search).toBe(origin);
+    await screen.findByRole("button", {name:"Worksheet 3(a)"});
+    expect(screen.queryByRole("region", {name:"Report"})).toBeNull();
+  }
+  await user.click(screen.getByRole("button", {name:"Worksheet 3(a)"}));
+  await screen.findByRole("region", {name:"Report"});
+  expect(window.location.search).toBe("?matrix=M&group=B&row=R&step=3%28a%29");
+});
+
 it.each(["matrix-editor", "fee-evaluation", "basic-information", "report-workspace"])(
   "scopes the folder button to the project on the %s page", async suffix => {
     window.history.replaceState({}, "", `/projects/P2/${suffix}`);

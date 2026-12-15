@@ -4,7 +4,8 @@ import logging
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
-from backend.api.dependencies import get_report_authoring_service
+from backend.api.dependencies import get_report_authoring_service, get_worksheet_matrices, get_worksheet_reader
+from backend.application.report_authoring.results_worksheet import worksheet_plan, worksheet_word
 from backend.api.routes_report_candidates import router as candidates_router
 from backend.api.routes_live_report import router as live_router
 from backend.api.report_authoring_schemas import ProjectInformationPreview, ProjectInformationApply
@@ -208,6 +209,25 @@ def upload_source(project_id: str, role: str = Form(...), expected_revision: int
     try:
         service.add_source(project_id, role=role, file_name=file.filename or "", content=content, expected_revision=expected_revision)
         return _state(service, project_id)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.get('/worksheet')
+def get_worksheet(project_id: str, response: Response, matrices=Depends(get_worksheet_matrices)):
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        return worksheet_plan(matrices, project_id)
+    except (LookupError, ValueError) as exc:
+        raise _error(exc) from exc
+
+
+@router.get('/worksheet/word')
+def get_worksheet_word(project_id: str, matrix_id: str, response: Response, service=Depends(get_report_authoring_service),
+                       reader=Depends(get_worksheet_reader)):
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        return worksheet_word(service, reader, project_id, matrix_id)
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc
 

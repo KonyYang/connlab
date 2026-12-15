@@ -1,5 +1,7 @@
 import { ActionButton } from "./components/common/Actions";
 import {getRuntimeEnvironment, storageNamespace} from "./runtimeEnvironment";
+import { LaunchWorksheet, returnPosition } from './features/project-workbench/worksheetNavigation';
+import { readStepLink, stepQuery } from './features/report-workspace/stepLink';
 import { LegacyPlanningBoundary } from './features/tools/LegacyPlanningBoundary';
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps, type ReactElement } from "react";
 import { AppShell } from "./components/layout/AppShell";
@@ -45,6 +47,8 @@ const ProjectBasicInformationPage = lazy(() =>
     default: module.ProjectBasicInformationPage,
   }))
 );
+const ResultsWorksheet = lazy(() => import('./features/report-workspace/ResultsWorksheet'));
+
 const ProjectWorkbenchPage = lazy(() =>
   import("./pages/ProjectWorkbenchPage").then((module) => ({
     default: module.ProjectWorkbenchPage,
@@ -226,15 +230,25 @@ function parseCurrentRoute(): Route {
   };
 }
 
+// The worksheet shares the report pathname. Dropping its query would mount the
+// live editor and synchronize Word as a side effect of returning from the sidebar.
+function projectVisit(route: Route) {
+  const {pathname, search} = window.location;
+  const worksheet = route.name === "projectReportWorkspace" && new URLSearchParams(search).get("worksheet") === "6";
+  const resume = worksheet && history.state?.connlabRuntimeScope === storageNamespace("history")
+    ? history.state?.matrixReturn : undefined;
+  return {path: worksheet ? pathname + search : pathname, resume};
+}
+
 export default function App(): ReactElement {
   const [route, setRoute] = useState<Route>(parseCurrentRoute);
   const resumeTemperatureWorkspace = useRef<boolean | null>(route.name === "temperatureRise" ? true : null);
   const navigationGeneration = useRef(0);
   const [intakeSession, setIntakeSession] =
     useState<IntakeSessionState>(loadIntakeSession);
-  const [lastProjectRoute, setLastProjectRoute] = useState<string | null>(() => {
+  const [lastProjectRoute, setLastProjectRoute] = useState(() => {
     const initialRoute = parseRoute(window.location.pathname);
-    return isProjectWorkspaceRoute(initialRoute) ? window.location.pathname : null;
+    return isProjectWorkspaceRoute(initialRoute) ? projectVisit(initialRoute) : null;
   });
   const [intakeInteractionLockReason, setIntakeInteractionLockReason] = useState<string | null>(null);
 
@@ -258,7 +272,7 @@ export default function App(): ReactElement {
 
   useEffect(() => {
     if (isProjectWorkspaceRoute(route)) {
-      setLastProjectRoute(window.location.pathname);
+      setLastProjectRoute(projectVisit(route));
     }
   }, [route]);
 
@@ -276,7 +290,8 @@ export default function App(): ReactElement {
     }
     if (path === "/reference" && route.name === "reference") return;
     if (path === "/projects" && route.name !== "projects" && lastProjectRoute) {
-      navigate(lastProjectRoute);
+      if (route.name === "projectReportWorkspace" && new URLSearchParams(window.location.search).get("worksheet") === "6") return;
+      navigate(lastProjectRoute.path, lastProjectRoute.resume ? {matrixReturn:lastProjectRoute.resume} : {});
       return;
     }
     if (path === "/tools") {
@@ -411,7 +426,24 @@ export default function App(): ReactElement {
       )}
       {isProjectWorkspaceRoute(route) && 'projectId' in route ? <LegacyPlanningBoundary key={route.projectId} projectId={route.projectId}
         onTools={()=>navigate('/tools?planning=matrix')} onIntake={()=>navigate('/intake')}
-        renderProject={route.name === "projectReportWorkspace" ? entryProject => (
+        renderProject={route.name === "projectReportWorkspace" ? entryProject => projectParams.get('worksheet') === '6' ? (
+          <ResultsWorksheet key={route.projectId + window.location.search} project={entryProject}
+            target={readStepLink(route.projectId, window.location.search)}
+            back={() => {
+              const origin = window.history.state;
+              if (origin?.fromMatrix === route.projectId && origin.connlabRuntimeScope === storageNamespace('history')) {
+                window.history.back();
+              } else {
+                const resume = origin?.connlabRuntimeScope === storageNamespace('history') && origin?.matrixReturn;
+                const path = `/projects/${encodeURIComponent(route.projectId)}`;
+                if (resume?.position?.step?.projectId === route.projectId) {
+                  navigate(path + resume.search, {worksheetOrigin:resume.position});
+                } else navigate(path);
+              }
+            }}
+            openReport={step => navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace` +
+              (step ? '?' + stepQuery(step) : ''))} />
+        ) : (
           <ReportRoute entryProject={entryProject}
             onOpenBasicInformation={() => {
               window.history.replaceState({
@@ -429,6 +461,14 @@ export default function App(): ReactElement {
           />
         ) : undefined}>
       {route.name === "projectDetail" && (
+        <LaunchWorksheet.Provider value={step => {
+          const query = stepQuery(step);
+          query.set('worksheet', '6');
+          navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace?${query}`, {
+            fromMatrix:route.projectId,
+            matrixReturn:{search:window.location.search, position:returnPosition(route.projectId)},
+          });
+        }}>
         <ProjectWorkbenchPage
           projectId={route.projectId}
           onBack={() => {
@@ -450,6 +490,7 @@ export default function App(): ReactElement {
           onOpenSettings={() => navigate("/settings")}
           onBrowseProjectFiles={() => navigate(`/reference?entry=${encodeURIComponent(`project:${route.projectId}`)}`)}
         />
+        </LaunchWorksheet.Provider>
       )}
       {route.name === "projectMatrixEditor" && (
         <ProjectMatrixEditorPage
