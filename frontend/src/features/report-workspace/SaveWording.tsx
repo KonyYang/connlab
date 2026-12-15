@@ -134,7 +134,7 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
     const timer = window.setTimeout(()=>{
       const proposal = original ? {text:original.text,scenario:original.scenario,values:{}}
         : {...request,values:purpose && source ? {} : context.values};
-      previewWording(projectId,{chapter,...proposal}).then(data=>{
+      previewWording(projectId,{chapter,...proposal,...(purpose && source ? {version_of:source.id} : {})}).then(data=>{
         if (live) setResult(data);
       }).catch(reason=>{if (live) setError(errorMessage(reason));})
         .finally(()=>{if (live) setChecking(false);});
@@ -157,7 +157,7 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
   const similar = !checking && result?.similar;
   const identical = !!similar && similar.text.trim().replace(/\s+/g,' ') === content.trim().replace(/\s+/g,' ');
   const variant = similar && !identical;
-  const title = purpose ? source?.name.trim() || result?.name || '' : name ?? result?.name ?? '';
+  const title = (purpose ? result?.name : name ?? result?.name) ?? '';
   const locked = busy || checking || !!error || !result || !title.trim() || !content.trim() || !!result.warnings.length;
   function insert(value:string, range = selection) {
     const {start,end} = range ?? {start:content.length,end:content.length};
@@ -169,7 +169,7 @@ export function SaveWording({chapter,projectId,text,context,close,saved,useExist
     try {
       const versionOf = source?.id ?? (version && variant ? similar.id : undefined);
       const template = await saveWording(projectId,{chapter,name:title.trim(),scenario:result.scenario,text:content,
-        ...(versionOf ? {version_of:versionOf} : {})});
+        ...(purpose ? {auto_name:true} : {}), ...(versionOf ? {version_of:versionOf} : {})});
       const count = content.split('\n').filter(value=>value.trim()).length;
       if (!active.current) return;
       if (source) saved('Template updated.',template);

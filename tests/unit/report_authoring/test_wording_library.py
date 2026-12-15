@@ -61,6 +61,37 @@ def test_legacy_wording_is_read_only_until_review_and_does_not_duplicate_seeds(t
     assert {s['id'] for s in patterns.list(1)} == {'one', 'two'}
 
 
+def test_saved_generic_titles_gain_searchable_wording_without_rewriting_versions(tmp_path):
+    library = WordingLibrary(tmp_path)
+    saved = library.save(dict(chapter=1, name='Other wording (2)', text='Visual inspection of {{product}}.',
+                              scenario='custom'), project_id='A')
+    custom = library.save(dict(chapter=1, name='My house style', text='Review {{product}}.', scenario='custom'),
+                          project_id='B')
+    current = {item['id']:item for item in library.list(1)}
+    assert current[saved['id']]['name'] == 'Visual inspection'
+    assert 'Other wording (2)' in current[saved['id']]['name_aliases']
+    assert current[custom['id']]['name'] == 'My house style'
+    revised = library.save(dict(chapter=1, name='Other wording (2)', scenario='custom', auto_name=True,
+                                version_of=saved['id'], text='Contact resistance of {{product}}.'), project_id='A')
+    assert revised['name'] == 'Contact resistance'
+    latest = next(i for i in library.manage(1) if i['id'] == revised['id'])
+    assert latest['history'][0]['name'] == 'Other wording (2)'
+    assert {'Other wording (2)', 'Visual inspection'} <= set(latest['name_aliases'])
+
+
+def test_automatic_saves_recheck_simultaneous_title_proposals_and_keep_scope(tmp_path):
+    library = WordingLibrary(tmp_path)
+    proposal = dict(chapter=1, scenario='custom', name='Visual inspection', auto_name=True)
+    first = library.save(dict(proposal, text='Visual inspection of {{product}}.'), project_id='A')
+    other = library.save(dict(proposal, text='This report describes the visual inspection of {{product}}.'),
+                         project_id='B')
+    assert first['name'] == 'Visual inspection'
+    assert other['name'] == 'Visual inspection · Describes'
+    assert first['scenario'] == other['scenario'] == 'custom'
+    duplicate = library.save(dict(proposal, text=other['text']), project_id='C')
+    assert duplicate['reused'] and duplicate['id'] == other['id'] and duplicate['name'] == other['name']
+
+
 def test_new_purpose_uses_available_match_before_equivalent_archived_title(tmp_path):
     library = WordingLibrary(tmp_path)
     item = dict(chapter=1, name='Earlier', text='Review {{product}} .', scenario='custom')

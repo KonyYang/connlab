@@ -34,7 +34,7 @@ it('shows green field labels directly in the Purpose editor and preserves their 
   await waitFor(()=>expect(save).toHaveProperty('disabled',false));
   fireEvent.click(save);
   await waitFor(()=>expect(saveWording).toHaveBeenCalledWith('current',{
-    chapter:1, name:'My wording', scenario:'auto', text:'Verify {{product}} to {{specification}}.',
+    chapter:1, auto_name:true, name:'My wording', scenario:'auto', text:'Verify {{product}} to {{specification}}.',
   }));
 });
 
@@ -55,7 +55,7 @@ it('uses the last preview name even when resuming a Purpose draft with a blank l
   await waitFor(()=>expect(save).toHaveProperty('disabled',false));
   fireEvent.click(save);
   await waitFor(()=>expect(saved).toHaveBeenCalledWith('Template saved with 1 paragraph.',{
-    id:'saved', chapter:1, name:'Specified section', scenario:'custom', text:'See section.',
+    id:'saved', chapter:1, auto_name:true, name:'Specified section', scenario:'custom', text:'See section.',
   }));
 });
 

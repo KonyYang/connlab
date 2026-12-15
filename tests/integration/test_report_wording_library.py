@@ -70,6 +70,30 @@ def test_save_preview_and_version_routes_leave_project_untouched(lab):
     assert [item['version'] for item in active if item['preferred']] == [2]
 
 
+def test_purpose_title_updates_on_edit_preserving_search_history_and_identity(lab):
+    client = lab['client']
+    active = lambda: client.get(URL, params={'chapter': 1}).json()
+    seed = next(t for t in active() if t['id'] == 'seed-p01')
+    assert seed['name'] == 'Qualification · AFCI product specification'
+    assert 'Qualification' in seed['name_aliases']
+    source = dict(chapter=1, scenario='qualification', text=seed['text'], version_of=seed['id'])
+    preview = client.post(URL + '/preview', json=dict(source, text=source['text'].replace('summarizes','describes'))).json()
+    assert preview['name'] == seed['name']
+    unchanged = client.post(URL, json=dict(source, name='Qualification', auto_name=True)).json()
+    assert unchanged['id'] == seed['id'] and unchanged['version'] == 1
+    revised = dict(source, text='Qualification testing on {{product}} in accordance with {{specification}}.')
+    proposal = client.post(URL + '/preview', json=revised).json()
+    assert proposal['name'] != seed['name'] and 'named specification' in proposal['name'].lower()
+    updated = client.post(URL, json=dict(revised, name=seed['name'], auto_name=True)).json()
+    assert updated['name'] == proposal['name'] and updated['version'] == 2
+    current = next(t for t in active() if t['id'] == updated['id'])
+    assert seed['name'] in current['name_aliases'] and 'Qualification' in current['name_aliases']
+    assert current['series'] == seed['series']
+    duplicate = client.post(URL, json=dict(revised, name='Other', auto_name=True, version_of=None)).json()
+    assert duplicate['reused'] and duplicate['name'] == updated['name'] and duplicate['id'] == updated['id']
+    assert client.get('/api/projects/P1/report-workspace/purpose').json()['revision'] == 0
+
+
 def test_add_purpose_reuses_the_saved_entry_and_keeps_distinct_fields_and_paragraphs(lab):
     client = lab['client']
     body = "Assess {{product}} under {{specification}} for the customer's special requirements."

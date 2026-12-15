@@ -7,7 +7,7 @@ import sqlite3
 from uuid import uuid4
 
 from backend.application.report_authoring.wording import (
-    purpose_template_key, purpose_template_name, seed_templates, validate_template,
+    project_earlier_purpose_titles, purpose_template_key, purpose_template_name, seed_templates, validate_template,
 )
 from .report_chapter_patterns import ChapterPatterns
 
@@ -133,6 +133,8 @@ class WordingLibrary(ChapterPatterns):
                                 paired_purposes=pairs.get(series, {}), events=events[series],
                                 status='archived' if status == 'archived_candidate' else status,
                                 was_candidate=status == 'archived_candidate', sources=sources[series], history=rows[:-1][::-1]))
+        if chapter == 1:
+            project_earlier_purpose_titles(entries)
         return entries
 
     @staticmethod
@@ -212,11 +214,13 @@ class WordingLibrary(ChapterPatterns):
         current = pattern.get('version_of')
         entries = self._entries(db, chapter, details=bool(current))
         previous = self._current(entries, current) if current else None
-        # Early Purpose titles could come from a report filename. Keep it in history only.
-        if (chapter == 1 and previous and previous.get('legacy') and
-                pattern['name'].strip() == previous['name'].strip() and _UNSAFE_NAME.search(pattern['name'])):
+        # Re-evaluate against the write snapshot. Another save can claim the preview title.
+        legacy_name = (previous and previous.get('legacy') and pattern['name'].strip() == previous['name'].strip()
+                       and _UNSAFE_NAME.search(pattern['name']))
+        automatic = chapter == 1 and bool(pattern.get('auto_name') or legacy_name)
+        if automatic:
             active = [item for item in entries if item['status'] == 'available']
-            pattern = dict(pattern, name=purpose_template_name(pattern['text'], scenario, active))
+            pattern = dict(pattern, name=purpose_template_name(pattern['text'], scenario, active, current))
         _check(pattern)
         if previous and previous['status'] == 'archived':
             raise ValueError('Restore this template before editing it.')
@@ -251,6 +255,11 @@ class WordingLibrary(ChapterPatterns):
             # A superseded wording may later be saved as an independent variant.
             item['id'] = uuid4().hex
             item['series'] = previous['series'] if previous else item['id']
+            if automatic:
+                item['auto_name'] = True
+            if chapter == 1 and previous and not previous.get('legacy'):
+                names = [previous['name'], *previous.get('name_aliases', [])]
+                item['name_aliases'] = list(dict.fromkeys(n for n in names if n != item['name']))
             db.execute('INSERT INTO patterns VALUES (?,?,?)', (item['id'], chapter, json.dumps(item, ensure_ascii=False)))
             db.execute('INSERT INTO wording_event(series,action) VALUES (?,?)',
                        (item['series'], 'Saved v' + str(item['version'])))

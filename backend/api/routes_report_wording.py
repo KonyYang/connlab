@@ -25,6 +25,7 @@ Text = Annotated[str, Field(max_length=20000)]
 
 class Proposal(BaseModel):
     chapter: Chapter
+    version_of: str | None = Field(default=None, min_length=1, max_length=64)
     text: Text
     scenario: str = Field(default='auto', max_length=60)
     values: dict[str, Text] = Field(default_factory=dict, max_length=40)
@@ -38,6 +39,7 @@ class ReusableText(BaseModel):
 
 class Template(ReusableText):
     chapter: Chapter
+    auto_name: bool = False
     version_of: str | None = Field(default=None, min_length=1, max_length=64)
     preferred: bool | None = None
 
@@ -98,7 +100,8 @@ def manage(chapter: int = Query(ge=1, le=2), store: WordingLibrary = Depends(lib
 
 @router.post('/preview')
 def preview(data: Proposal, store: WordingLibrary = Depends(library)):
-    return preview_template(data.chapter, data.text, data.scenario, data.values, store.list(data.chapter))
+    return preview_template(data.chapter, data.text, data.scenario, data.values, store.list(data.chapter),
+                            version_of=data.version_of)
 
 
 @router.post('', dependencies=write)

@@ -151,7 +151,7 @@ it('uses the entire unsaved chapter in two clicks, without changing the draft or
   expect(previewWording).toHaveBeenCalledWith('p',{chapter:1,text:entered,scenario:'auto',values:facts.values});
   click('Save template');
   await screen.findByText(/Template saved with 2 paragraphs/);
-  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,name:template.name,text:reusable.text,scenario:'qualification'});
+  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,auto_name:true,name:template.name,text:reusable.text,scenario:'qualification'});
   expect(saveWordChapter).not.toHaveBeenCalled();
   expect(body.value).toBe(entered);
   expect(dirty).toHaveBeenLastCalledWith(true,true);
@@ -222,7 +222,7 @@ it('can create a plain wording template with an empty Purpose',async()=>{
   await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
   click('Save template');
   await screen.findByText('Template saved with 1 paragraph.');
-  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,name:template.name,scenario:'custom',text:template.text});
+  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,auto_name:true,name:template.name,scenario:'custom',text:template.text});
   expect(body.value).toBe('');
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
@@ -348,11 +348,13 @@ it('allows a line to be removed from the saved template while retaining the orig
 
 it('edits a row without applying it and previews the saved version on its original page',async()=>{
   const existing = {...template,id:'earlier',name:'Earlier variant',version:3,text:'Verify {{product}} to {{specification}}.'};
-  const updated = {...existing,id:'new-version',text:'Review {{product}} to {{specification}}.'};
+  const updated = {...existing,id:'new-version',name:'Qualification · named specification',
+    name_aliases:[existing.name],text:'Review {{product}} to {{specification}}.'};
   const library = Array.from({length:7},(_,i)=>({...template,id:'alternative-'+i,name:'Alternate '+i}));
   const {body} = show({...purpose,wording:{...facts,templates:[template,...library,existing]}});
   fireEvent.change(body,{target:{value:'Keep manual Purpose.'}});
-  vi.mocked(previewWording).mockImplementation(async (_,input)=>({...template,text:input.text,warnings:[]}));
+  vi.mocked(previewWording).mockImplementation(async (_,input)=>({...template,text:input.text,
+    name:input.text===existing.text ? existing.name : updated.name,warnings:[]}));
   vi.mocked(saveWording).mockResolvedValue(updated);
   vi.mocked(listWording).mockResolvedValue({...facts,templates:[template,...library,updated]});
   click('Next');click('Edit Earlier variant');
@@ -365,12 +367,13 @@ it('edits a row without applying it and previews the saved version on its origin
   await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
   click('Save template');
   await screen.findByText('Template updated.');
-  expect(button(existing.name).getAttribute('aria-pressed')).toBe('true');
+  expect(button(updated.name).getAttribute('aria-pressed')).toBe('true');
+  expect(vi.mocked(previewWording).mock.lastCall![1]).toMatchObject({version_of:existing.id});
   expect(screen.getByText('Page 2 / 2')).toBeTruthy();
-  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,name:existing.name,text:updated.text,
+  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,auto_name:true,name:updated.name,text:updated.text,
     scenario:'qualification',version_of:existing.id});
   fireEvent.change(screen.getByRole('searchbox',{name:'Search templates'}),{target:{value:existing.name}});
-  expect(button(existing.name).textContent).toContain('Review');
+  expect(button(updated.name).textContent).toContain('Review');
   expect(body.value).toBe('Keep manual Purpose.');
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
@@ -938,7 +941,7 @@ it('keeps the template editor open on an edit conflict and retains the report dr
   click('Save template');
   await screen.findByText(/Original version changed/);
   expect(screen.getByRole('dialog',{name:'Edit template'})).toBeTruthy();
-  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,scenario:'qualification',name:template.name,text:revised.text,version_of:'phrase'});
+  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,auto_name:true,scenario:'qualification',name:template.name,text:revised.text,version_of:'phrase'});
   expect(body.value).toBe('Initial.');
   expect(saveWordChapter).not.toHaveBeenCalled();
 });

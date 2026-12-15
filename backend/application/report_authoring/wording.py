@@ -2,6 +2,7 @@
 from difflib import SequenceMatcher
 import re
 
+from .purpose_titles import wording_title
 from .purpose_wording import purpose_specification, PENDING
 
 SCENARIOS = {
@@ -88,12 +89,20 @@ _SEEDS = (
 
 def seed_templates(chapter):
     prefix = 'p' if chapter == 1 else 'c'
-    return [dict(id='seed-'+code, chapter=chapter, scenario=scenario, version=1,
-                 name=SCENARIOS[scenario] + {'c05': ' · concise', 'p-named': ' · named specification',
-                                             'p-clause': ' · named specification'}.get(code, ''),
-                 text=text, source_title='ConnLab', source_name='', source_sha256='',
-                 conditions=scenario, rows=None, layout=None, preferred=False, uses=0)
-            for code, scenario, text in _SEEDS if code.startswith(prefix) and chapter in (1, 2)]
+    templates = []
+    for code, scenario, text in _SEEDS:
+        if chapter not in (1, 2) or not code.startswith(prefix):
+            continue
+        suffix = {'c05': ' · concise', 'p-named': ' · named specification',
+                  'p-clause': ' · named specification'}.get(code, '')
+        name = SCENARIOS[scenario] + suffix
+        item = dict(id='seed-'+code, chapter=chapter, scenario=scenario, version=1,
+                    name=name, text=text, source_title='ConnLab', source_name='', source_sha256='',
+                    conditions=scenario, rows=None, layout=None, preferred=False, uses=0)
+        if chapter == 1:
+            item.update(name=purpose_template_name(text, scenario, templates), name_aliases=[name])
+        templates.append(item)
+    return templates
 
 
 _TOKEN = re.compile(r'\{\{([a-z_]+)\}\}')
@@ -275,44 +284,54 @@ def purpose_template_key(text):
     return re.sub(r' (?=[,.;:!?](?:\s|$))', '', text)
 
 
-def purpose_template_name(text, scenario, templates):
-    """Use generic field labels, never fragments of the original project text."""
-    names = set()
+def purpose_template_name(text, scenario, templates, version_of=None):
+    used = {}
     key = purpose_template_key(text)
     for item in templates:
         if item.get('chapter') != 1 or not item.get('name'):
             continue
         if item['scenario'] == scenario and purpose_template_key(item['text']) == key:
             return item['name']
-        names.add(item['name'].casefold())
+        if not version_of or item.get('id') != version_of:
+            used[item['name'].casefold()] = item['text'].casefold()
 
-    tokens = set(_TOKEN.findall(text))
-    # A label can describe a custom template without changing its eligibility.
+    return _body_title(text, scenario, used)
+
+
+def _body_title(text, scenario, used):
+    # A title can describe fields without changing eligibility for automatic use.
     kind = _infer(1, text) if scenario == 'custom' else scenario
-    if 'preconditioning' in tokens:
-        kind = 'preconditioned'
-    elif kind == 'custom' and 'specification' in tokens:
-        kind = 'test'
-    title = SCENARIOS.get(kind, SCENARIOS['custom'])
-
-    if 'specification' in tokens and 'afci product specification' not in text.casefold():
-        title += ' · named specification'
-    elif 'airflow_limit' in tokens:
-        title += ' · airflow limit'
-    elif 'ambient' in tokens and kind != 'temperature':
-        title += ' · ambient temperature'
-    elif title.casefold() in names and 'test_item' in tokens:
-        title += ' · test item'
-
-    candidate = title
-    number = 2
-    while candidate.casefold() in names:
-        candidate = f'{title} ({number})'
-        number += 1
-    return candidate
+    fixed = ' '.join(_TOKEN.sub('…', text).casefold().split())
+    return wording_title(fixed, set(_TOKEN.findall(text)), kind, bool(_CUSTOM.search(fixed)), used)
 
 
-def preview_template(chapter, text, scenario, values, templates):
+_OLD_SUFFIX = re.compile(r'(?: · (?:named specification|airflow limit|ambient temperature|test item))?(?: \(\d+\))?$')
+
+
+def project_earlier_purpose_titles(entries):
+    """Keep original versions intact. Only reinterpret old category labels in the current list."""
+    used, earlier = {}, []
+    for item in entries:
+        if item.get('legacy'):
+            continue
+        if (not item.get('auto_name') and not item['id'].startswith('seed-')
+                and _OLD_SUFFIX.sub('', item['name']) in SCENARIOS.values()):
+            earlier.append(item)
+        elif item['status'] == 'available':
+            used[item['name'].casefold()] = item['text'].casefold()
+
+    # The whole collection shares one name index. Avoid rescanning and
+    # normalizing every previous body for each old row on every keystroke.
+    for item in earlier:
+        title = _body_title(item['text'], item['scenario'], used)
+        if title != item['name']:
+            item['name_aliases'] = [*item.get('name_aliases', []), item['name']]
+            item['name'] = title
+        if item['status'] == 'available':
+            used[title.casefold()] = item['text'].casefold()
+
+
+def preview_template(chapter, text, scenario, values, templates, *, version_of=None):
     historical = not values and scenario in ('auto', None, '')
     if chapter == 1 and not historical:
         fields = {name.casefold(): '{{' + key + '}}' for key, name in LABELS.items()}
@@ -336,8 +355,8 @@ def preview_template(chapter, text, scenario, values, templates):
         concerns = []
     warnings = concerns + validate_template(chapter, redacted, scenario)
     name = SCENARIOS[scenario]
-    if chapter == 1 and not historical:
-        name = purpose_template_name(redacted, scenario, templates)
+    if chapter == 1:
+        name = purpose_template_name(redacted, scenario, templates, version_of)
     result = {'text':redacted, 'name':name, 'scenario':scenario, 'warnings':warnings}
     same = [item for item in templates if item.get('scenario') == scenario and item.get('chapter') == chapter]
     normalize = lambda value: ' '.join(value.split()).casefold()

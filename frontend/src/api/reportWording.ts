@@ -50,9 +50,10 @@ export function scenariosFor(chapter: number): string[] {
     : ['all_pass', 'tested_pass', 'section_pass', 'single_pass', 'measured', 'measured_airflow', 'post_treatment', 'exception']), ...common];
 }
 export type WordingInput = {
-  chapter:number; name:string; text:string; scenario:string; version_of?:string; preferred?:boolean;
+  chapter:number; name:string; text:string; scenario:string; version_of?:string; preferred?:boolean; auto_name?:boolean;
 };
 export type WordingTemplate = WordingInput & {
+  name_aliases?:string[];
   id:string; series?:string; version?:number; reused?:boolean; source_labels?:string[]; uses?:number; last_used?:string; rendered?:string; draft?:string; reason?:string;
 };
 export type WordingContext = {
@@ -70,7 +71,7 @@ export async function listWording(projectId:string, chapter:number, outputId:str
   if (!context) throw new Error('Refresh the report to load the current wording.');
   return context;
 }
-export function previewWording(projectId:string, input:{ chapter:number; text:string; scenario:string; values:Record<string,string> }) {
+export function previewWording(projectId:string, input:{ chapter:number; text:string; scenario:string; values:Record<string,string>; version_of?:string }) {
   return requestJson<WordingPreview>(endpoint(projectId) + '/preview', {method:'POST', body:JSON.stringify(input)});
 }
 export function saveWording(projectId:string, input:WordingInput) {

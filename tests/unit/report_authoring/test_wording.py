@@ -87,6 +87,38 @@ def test_fixed_verdict_and_old_values_cannot_be_reused(unsafe):
     assert validate_template(2, unsafe, "custom")
 
 
+def test_purpose_titles_highlight_the_clause_basis_and_conditions():
+    starters = seed_templates(1)
+    names = {item['id']: item['name'] for item in starters}
+    assert len(set(names.values())) == len(starters) == 12
+    assert names['seed-p01'] == 'Qualification · AFCI product specification'
+    assert names['seed-p02'] == 'Test · AFCI product specification'
+    assert names['seed-p03'] == 'Qualification · Specified section'
+    assert names['seed-p04'] == 'Qualification · Section & test standard'
+    assert names['seed-p06'] == 'Test · Customer special requirements'
+    assert names['seed-p07'] == 'Temperature rise · Ambient temperature'
+    assert names['seed-p08'] == 'Preconditioning · Customer requirements'
+    assert seed_templates(2)[0]['name'] == 'All applicable items passed'
+    for item in starters:
+        assert preview_template(1, item['text'], item['scenario'], {}, [])['name'] == item['name']
+
+
+def test_purpose_title_uses_fixed_test_words_and_safe_differences_before_numbering():
+    values = dict(product='CPI 500', specification='GS-78-56')
+    options = seed_templates(1)
+    sentence = 'This report documents the qualification testing conducted on CPI 500 ' \
+               'to assess conformance to AFCI product specification GS-78-56.'
+    result = preview_template(1, sentence, 'auto', values, options)
+    assert 'documents' in result['name'].lower() and '(2)' not in result['name']
+    assert 'CPI' not in result['name'] and 'GS-' not in result['name']
+    for subject in ('Visual inspection', 'Contact resistance', 'Mating force'):
+        result = preview_template(1, subject+' of {{product}} for Acme Corporation.', 'custom', {}, [])
+        assert subject in result['name'] and 'Acme' not in result['name']
+    result = preview_template(1, 'Review {{product}} at {{ambient}} with airflow below {{airflow_limit}}.',
+                              'custom', {}, [])
+    assert 'airflow' in result['name'].lower() and 'temperature rise' not in result['name'].lower()
+
+
 def test_purpose_names_use_safe_distinctions_without_copying_project_values():
     values = dict(product='B24', specification='GS-78-56', test_item='Qualification test')
     options = seed_templates(1)
