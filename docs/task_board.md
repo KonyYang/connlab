@@ -1373,7 +1373,53 @@
       "closed_at": "2026-12-15T02:20:50.304369Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_3B_MATRIX_STEP_DEFINITION": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3b-261215\\connlab",
+      "branch": "codex/ui3b-261215",
+      "resources": [
+        "ui3b-browser",
+        "ui3b-isolated-001"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3B_MATRIX_STEP_DEFINITION",
+        "summary": "Matrix Editor unified UI, step definitions, read-only output previews and revision impact",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "3B only. Matrix UI, shared semantics, read-only projection and confirmation review, targeted tests and guidance. No execution storage or result adoption.",
+        "scope_paths": [
+          "frontend/src/features/matrix-editor",
+          "frontend/src/pages/ProjectMatrixEditorPage.tsx",
+          "frontend/src/components",
+          "frontend/src/api",
+          "frontend/src/styles.css",
+          "backend/api",
+          "backend/application",
+          "backend/domain",
+          "backend/modules/test_plan",
+          "backend/infrastructure/storage",
+          "backend/infrastructure/office",
+          "tests/unit",
+          "tests/integration",
+          "tests/fixtures",
+          "docs/operational/ui3a_step_semantics.md",
+          "docs/FRONTEND_GUIDE.md",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [
+          "Confirmed Matrix authority, downstream report and workbook semantics, revision review and historical evidence protection"
+        ],
+        "activation_head": "ee0eb603402d30b38d445daf5b24d14d3c5390fa",
+        "started_at": "2026-12-15T05:39:46.478876Z",
+        "updated_at": "2026-12-15T05:39:46.478876Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
