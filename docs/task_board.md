@@ -1385,7 +1385,7 @@
   "tasks": {
     "TASK_REPORT_TABLES_20261215": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\report45-261215\\connlab",
       "branch": "codex/report45-261215",
       "resources": [
@@ -1393,7 +1393,7 @@
         "report45-isolated",
         "report45-word"
       ],
-      "integrated_head": "8eaba5eeafe7092e2847da797a2edf5c3d611519",
+      "integrated_head": "0a78d124498af7011e6163851a2d40b9719d33cc",
       "task": {
         "task_id": "TASK_REPORT_TABLES_20261215",
         "summary": "Report Chapters 4 and 5: approved compact Matrix and method tables, Word fidelity, linked notes, images and one save",
@@ -1432,7 +1432,7 @@
         ],
         "activation_head": "ec32546ade9d69e571bc604e6dba64f68a3d903f",
         "started_at": "2026-12-15T08:13:21.374525Z",
-        "updated_at": "2026-12-15T12:25:42.404465Z",
+        "updated_at": "2026-12-15T12:51:02.307149Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1442,7 +1442,77 @@
           "summary": "User requested compact Matrix differences, match and search for method reuse and contextual protected Word feedback before final acceptance.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_TABLES_20261215",
+          "subject": "e1847daeb4255ee56e4f124db78407eed1b89bff",
+          "scope_ok": true,
+          "summary": "Revised Chapters 4 and 5 to show Matrix differences on demand, find and reuse selected method fields, and explain protected Word content in context.",
+          "changed_paths": [
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/methods.py",
+            "backend/infrastructure/office/report_authoring/chapters.py",
+            "backend/infrastructure/office/report_authoring/table_cells.py",
+            "frontend/src/api/reportChapters.ts",
+            "frontend/src/features/report-workspace/MethodTable.tsx",
+            "frontend/src/features/report-workspace/ReportTablesEditor.test.tsx",
+            "frontend/src/features/report-workspace/ReportTablesGrid.tsx",
+            "frontend/src/features/report-workspace/TableProtection.tsx",
+            "frontend/src/features/report-workspace/methodTable.css",
+            "frontend/src/features/report-workspace/reportTables.css",
+            "tests/integration/test_report_tables.py",
+            "tests/unit/report_authoring/test_table_fidelity.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "Non-Office Python 900 passed, two optional local workbook cases skipped, one Office integration test excluded."
+            },
+            {
+              "status": "passed",
+              "summary": "Frontend 457 tests in 39 files passed and production build passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Edge checked isolated 07-115, 09-018, 07-013 and 2025-11-073 reports with no browser errors or table writes. Original hashes unchanged."
+            },
+            {
+              "status": "passed",
+              "summary": "Separate 07-115 isolated save and Word 16.0 read-only reopen. Only one LLCR condition changed among 1158 cells. Specification 23E, original limits and 44 A retained."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Independent plan45b reviewed the three requested adjustments."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented contextual Matrix differences, historical method matching and protected Word feedback. 20 targeted backend and 56 frontend cases passed."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent review45b passed e1847dae after fixing draft comparison status and narrow viewport filenames."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent qa45 passed e1847dae, including Edge in four isolated workspaces without writes."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Independent integrator45 verified clean hosts, revision baseline, 13 reserved paths, exact reviewed subject and QA artifacts."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "e1847daeb4255ee56e4f124db78407eed1b89bff",
+            "primary_before": "00eb94f9c07ccdcfca7ae86e08ddf58c4d7911c4",
+            "integrated_head": "0a78d124498af7011e6163851a2d40b9719d33cc",
+            "recovered": false
+          }
+        }
       }
     }
   }
