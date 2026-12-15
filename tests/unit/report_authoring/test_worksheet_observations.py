@@ -21,7 +21,7 @@ def test_plain_qualitative_titles_use_the_projected_step(title):
 @pytest.mark.parametrize('value', [
     'No detriment', 'No damage', 'No damage observed', 'No visual damage', 'No visible damage or cracks', 'No deformation',
     'No evidence of mechanical damage', '未发现明显损坏', '未见损伤', '无明显异常', '未发生误插',
-    'Mis-mating was not possible', 'No wrong mating was possible', '未发现破损',
+    'Mis-mating was not possible', 'No wrong mating was possible', '未发现破损', '未观察到任何缺陷', '未观察到损伤',
     'No detrimental', 'Different codes could not be engaged.',
 ])
 def test_common_observations_are_permitted_when_signed(value):
@@ -42,7 +42,7 @@ def test_placeholder_or_adverse_observation_cannot_be_signed_as_pass(value):
                                   outcome='pass'), 'No damage')
 
 
-@pytest.mark.parametrize('value', ['No observation', 'Not inspected', 'No test performed', '未检查'])
+@pytest.mark.parametrize('value', ['No observation', 'Not inspected', 'No test performed', 'Not checked', '未检查', '未进行测试'])
 @pytest.mark.parametrize('outcome', ['pass', 'fail'])
 def test_unperformed_inspection_cannot_support_a_verdict(value, outcome):
     with pytest.raises(ValueError):

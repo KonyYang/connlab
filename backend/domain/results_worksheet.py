@@ -43,8 +43,8 @@ _INDETERMINATE = re.compile(
     r'\b(?:pending|on[ -]?going|in progress|incomplete|not (?:yet )?(?:completed?|tested|started|determined)|'
     r'n[./ ]?a|not applicable)\b|待核对|未测|待复核|不适用')
 _NOT_OBSERVED = re.compile(
-    r'\b(?:no observations?|not (?:yet )?inspected|no tests? (?:was |were )?(?:performed|conducted)|'
-    r'no inspection (?:was )?(?:performed|conducted))\b|未检查|未检验|未观察|未做检查|未进行检查')
+    r'\b(?:no observations?|not (?:yet )?(?:checked|inspected|examined)|no tests? (?:was |were )?(?:performed|conducted)|'
+    r'no inspection (?:was )?(?:performed|conducted))\b|未检查|未检验|未观察|未做检查|未进行(?:检查|测试|试验|检验)')
 _VERDICT_ONLY = re.compile(r'pass(?:ed)?|fail(?:ed)?|ok|n\.?g|通过|合格|不合格|未通过|无|none|null|[-._\s/]+')
 _PASS_CONFLICT = re.compile(
     r'\b(?:fail(?:ed)?|reject(?:ed)?|unacceptable|deformed|defective|missing|not pass(?:ed)?)\b'
@@ -53,7 +53,7 @@ _PASS_CONFLICT = re.compile(
     r'|\bdifferent codes (?:could be|can be|were|are) (?:engaged|mated)\b'
     r'|损坏|破损|失败|不通过|不良|有裂痕|不满足|误插成功|可误插|发生误插')
 _ABSENT_VISUAL_DEFECT = re.compile(
-    r'(?:未见|未发现|未发生|没有|未|无)(?:明显|可见)?(?:损伤|损坏|破损|裂纹|异常|误插)'
+    r'(?:未见|未发现|未观察到|未发生|没有|未|无)(?:任何)?(?:明显|可见)?(?:损伤|损坏|破损|裂纹|异常|误插|缺陷)'
     r'|\b(?:no|without) visual (?:damage|defects?|cracks?)\b'
     r'|\bno (?:mis[- ]?mating|wrong mating)(?: (?:is|was))? (?:possible|allowed)\b')
 
@@ -84,7 +84,7 @@ def validate_observation(request, requirement):
         raise ValueError('Describe the actual observation or reason for this decision.')
     if outcome in {'not_applicable', 'pending'}:
         return
-    if any(_NOT_OBSERVED.search(value) for value in (observation, result, comment)):
+    if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', value)) for value in (observation, result, comment)):
         raise ValueError('An unperformed inspection cannot support Pass or Fail. Check the observation or keep it pending.')
     if _MEASURED.search(observation) or _MEASURED.search(result):
         raise ValueError('Use the specialist result workflow to confirm measurements and their units.')
