@@ -1,4 +1,35 @@
 """Offer historical method wording separately from verified Matrix evidence."""
+import re
+
+
+SAMPLE_QUANTITY = 'sample quantity'
+
+
+def method_item_key(value):
+    """Only complete aliases match. A stage or qualifier still distinguishes a test."""
+    name = ' '.join(value.casefold().split())
+    plain = re.sub(r'[\s,()\-–]+', ' ', name).strip()
+    if plain in {'contact resistance low level', 'contact resistance low level llcr',
+                 'low level contact resistance', 'low level contact resistance llcr'}:
+        return 'llcr'
+    return name
+
+
+def sequence_item_key(value):
+    name = re.sub(r'\s*/\s*', '/', method_item_key(value))
+    if re.fullmatch(r'samples?\s*(?:size|quantity|qty\.?)\s*(?:\(sets?\))?', name):
+        return SAMPLE_QUANTITY
+    return name
+
+
+def preserve_marker(current, proposed, marker):
+    """Return None when the new value cannot retain this note unambiguously."""
+    if not marker or current == proposed:
+        return proposed
+    if not proposed or re.search(r'[*#^]$', proposed):
+        return None
+    plain = current.removesuffix(marker).rstrip()
+    return proposed + current[len(plain):]
 
 
 def method_headers(values):
@@ -20,8 +51,13 @@ def method_tables(chapters, filename, checksum):
             continue
         for block in chapter['blocks']:
             if _method_table(block):
+                rows = block['rows']
+                mask = block.get('reusable_cells', block.get('editable_cells'))
+                if mask:
+                    rows = [[text if allowed else '' for text, allowed in zip(row, flags, strict=True)]
+                            for row, flags in zip(rows, mask, strict=True)]
                 yield dict(kind='method_table', chapter=5, name='Test methods', conditions='',
-                           text='Test methods and requirements', rows=block['rows'], layout=block['layout'],
+                           text='Test methods and requirements', rows=rows, layout=block['layout'],
                            source_name=filename, source_sha256=checksum, source_title=chapter['title'])
 
 

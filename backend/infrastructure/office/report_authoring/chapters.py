@@ -1,4 +1,5 @@
 """Locate chapter boundaries and edit selected native Word text in a retained copy."""
+from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
 import re
@@ -163,6 +164,39 @@ def _directory(body):
     return chapters
 
 
+def _readable_insertion(tc):
+    # An inserted run may be copied as visible text without editing the
+    # original author's revision. All other cell safety checks still apply.
+    if tc.find('.//w:ins', NS) is None:
+        return False
+    cell = deepcopy(tc)
+    for old in cell.xpath('.//w:del|.//w:tcPrChange|.//w:pPrChange|.//w:rPrChange', namespaces=NS):
+        old.getparent().remove(old)
+    for insertion in cell.findall('.//w:ins', NS):
+        for child in list(insertion):
+            insertion.addprevious(child)
+        insertion.getparent().remove(insertion)
+    return editable_cell(cell)
+
+
+def _method_sources(body, chapters):
+    from .table_objects import linked_markers
+
+    for chapter in chapters:
+        if chapter['number'] != 5:
+            continue
+        for block in chapter['blocks']:
+            if block['kind'] != 'table':
+                continue
+            table = body[int(block['id'].split('-')[0])]
+            marks = linked_markers(table)
+            block['reusable_cells'] = [
+                [(i, j) not in marks and (block['editable_cells'][i][j] or _readable_insertion(cell))
+                 for j, cell in enumerate(row)]
+                for i, row in enumerate(visible_rows(table))
+            ]
+
+
 def _root(archive):
     return etree.fromstring(archive.read(PART), parser=etree.XMLParser(resolve_entities=False, no_network=True))
 
@@ -237,12 +271,14 @@ class WordChapters:
     def __init__(self, protected=None):
         self.protected = protected or ProtectedWordPackageGateway()
 
-    def inspect(self, source, *, header_reader=None, table_objects=False):
+    def inspect(self, source, *, header_reader=None, table_objects=False, method_sources=False):
         with self.protected.readable_copy(source) as readable, ZipFile(readable) as archive:
             root = _root(archive)
             chapters = _directory(root.find('w:body', NS))
             if any(c['number'] == 3 for c in chapters):
                 SamplePhotos(archive, root, chapters)
+            if method_sources:
+                _method_sources(root.find('w:body', NS), chapters)
             if table_objects:
                 from .table_objects import inspect_objects
                 inspect_objects(archive, root, chapters)

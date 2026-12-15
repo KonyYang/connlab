@@ -11,7 +11,9 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 from lxml import etree
 
-from backend.application.report_authoring.methods import method_headers
+from backend.application.report_authoring.methods import (
+    method_headers, method_item_key, preserve_marker, sequence_item_key,
+)
 from backend.infrastructure.office import test_report_document_gateway as gateway
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.chapters import _heading
@@ -198,9 +200,7 @@ def _description_cells(table, sole_group=None, markers=None):
         if len(row) != len(groups) + 1:
             return {}
         title = _unmarked(cell_text(row[0]).strip(), markers.get((i, 0)))
-        item = _key(title)
-        if re.fullmatch(r"samples?\s+size\s*\(sets\)", item):
-            item = "sample size(sets)"
+        item = sequence_item_key(title)
         if not item:
             return {}
         for j, ((label, group), cell) in enumerate(zip(columns, row)):
@@ -230,10 +230,10 @@ def _sequence_details(plan, current, proposed, sole_group, markers):
             # Never detach the note while adopting a Matrix value.
             if _unmarked(old, marker) == new:
                 continue
-            if not new or re.search(r"[*#^]$", new):
+            new = preserve_marker(old, new, marker)
+            if new is None:
                 plan.issue(4, f"4. {item} · {group} has a linked note. Review its marker before changing the sequence.")
                 continue
-            new += marker
         group_label = group if group.casefold().startswith("group ") else "Group " + group
         label = f"4. {item} · {group_label}"
         if not editable_cell(cell) or protected(cell):
@@ -401,11 +401,11 @@ def _compatible_methods(table, report):
     if table is not None:
         for row in unmarked_rows(_rows(table), linked_markers(table))[1:]:
             if len(row) >= 3:
-                methods.setdefault(_key(row[0]), set()).add(tuple(map(normalized, row[1:3])))
+                methods.setdefault(method_item_key(row[0]), set()).add(tuple(map(normalized, row[1:3])))
     proposed = {}
     for group in report.groups:
         for step in group.steps:
-            proposed.setdefault(_key(step.test_item), set()).add(_method_pair(step))
+            proposed.setdefault(method_item_key(step.test_item), set()).add(_method_pair(step))
     # Chapter 5 does not identify which Group used each alternative. When those
     # alternatives change, even a surviving method cannot prove a row is unchanged.
     for item, previous in methods.items():
@@ -448,10 +448,10 @@ def _sync_rows(plan, key, current, fresh, group, methods):
             continue
         before = previous[token]
         step = group.steps[index]
-        previous_methods = methods.get(_key(step.test_item))
+        previous_methods = methods.get(method_item_key(step.test_item))
         method_changed = (_has_evidence(rows[token]) if previous_methods is None else
                           _method_pair(step) not in previous_methods)
-        identity_changed = _key(before[1]) != _key(values[1])
+        identity_changed = method_item_key(before[1]) != method_item_key(values[1])
         requirement_changed = normalized(before[2]) != normalized(values[2])
         if not (identity_changed or requirement_changed or method_changed):
             for column, name in ((2, "requirement formatting"), (3, "description")):
@@ -478,7 +478,7 @@ def _sync_rows(plan, key, current, fresh, group, methods):
         if identity_changed or requirement_changed:
             reasons.append("test or requirement changed")
         plan.method_dependencies["matrix:" + ident] = (
-            location, _key(step.test_item), method_changed, requirement_changed, identity_changed)
+            location, method_item_key(step.test_item), method_changed, requirement_changed, identity_changed)
         reason = ", ".join(reasons)
         if plan.choose(ident, f"{location} ({reason}, replace row and clear results)",
                        _display([before]), proposed, False, blocking=identity_changed or requirement_changed,
@@ -629,7 +629,7 @@ def _dependencies(plan, report, selected):
         if items and issue.get("group_label"):
             relevant = any(
                 _key(gateway._test_sequence_group_label(group.group_label)) == _key(issue["group_label"])
-                and _key(step.test_item) in items
+                and method_item_key(step.test_item) in items
                 and ("step_token" not in issue or _key(step.display_token) == _key(issue["step_token"]))
                 for group in report.groups for step in group.steps
             )
@@ -723,7 +723,7 @@ def guard_method_edit(source, target, report):
     for group in report.groups:
         label = _key(gateway._test_sequence_group_label(group.group_label))
         for step in group.steps:
-            item, pair = _key(step.test_item), _method_pair(step)
+            item, pair = method_item_key(step.test_item), _method_pair(step)
             if pair not in old.get(item, ()) and (new_table is None or pair in new.get(item, ())):
                 affected.add((label, _key(step.display_token), item))
     if not affected:
@@ -737,7 +737,7 @@ def guard_method_edit(source, target, report):
                 if len(row.tc_lst) != 6:
                     continue
                 token, item = (_value(cell).strip() for cell in row.tc_lst[:2])
-                if (_key(group_label), _key(token), _key(item)) in affected and _has_evidence(row):
+                if (_key(group_label), _key(token), method_item_key(item)) in affected and _has_evidence(row):
                     raise ValueError(
                         f"Group {group_label} / Step {token} contains results or supporting evidence. "
                         "Use the Matrix comparison to review the method and affected Chapter 6 rows together."

@@ -335,7 +335,7 @@ def inspect_patterns(project_id: str, chapter: int = Form(...), files: list[Uplo
                     raise ValueError('Choose historical reports totaling up to 120 MB.')
                 inspect_upload(filename, data, 'evidence', '')
                 path.write_bytes(data)
-                chapters = WordChapters().inspect(path)
+                chapters = WordChapters().inspect(path, method_sources=chapter == 5)
                 checksum = sha256(data).hexdigest()
                 options = list(candidates(chapters, filename, checksum, chapter))
                 if chapter == 5:

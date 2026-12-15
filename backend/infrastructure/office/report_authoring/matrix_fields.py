@@ -5,6 +5,7 @@ import re
 from docx.oxml import parse_xml
 from lxml import etree
 
+from backend.application.report_authoring.methods import method_item_key, preserve_marker
 from .chapters import _plain, _replace
 from .table_cells import editable_cell, visible_rows, write_cell
 
@@ -29,15 +30,15 @@ def _matching_rows(number, old, new):
     start = 2 if number == 4 else 1
     if len(old) != len(new) or old[:start] != new[:start]:
         return False
-    if any(len(a) != len(b) or not a or a[0] != b[0] for a,b in zip(old[start:], new[start:])):
+    if any(len(a) != len(b) or not a or method_item_key(a[0]) != method_item_key(b[0]) for a,b in zip(old[start:], new[start:])):
         return False
-    items = Counter(row[0].casefold() for row in old[start:])
+    items = Counter(method_item_key(row[0]) for row in old[start:])
     if number == 4:
         groups = [v.casefold() for v in old[1][1:]]
         return bool(all(groups) and len(set(groups)) == len(groups) and max(items.values(), default=0) == 1)
     # Multiple alternatives for one item have no Group column. A positional
     # match is meaningful only while their method and condition stay identical.
-    return all(items[a[0].casefold()] == 1 or a[1:3] == b[1:3] for a,b in zip(old[1:],new[1:]))
+    return all(items[method_item_key(a[0])] == 1 or a[1:3] == b[1:3] for a,b in zip(old[1:],new[1:]))
 
 
 def _grid(table):
@@ -80,18 +81,22 @@ def details(plan, number, table, fresh, old, new, markers):
         for j, (current, proposed) in enumerate(zip(before, after)):
             if current == proposed:
                 continue
+            if number == 5 and j == 0:
+                # An equivalent item heading is not a proposed wording change.
+                new[i] = (current, *new[i][1:])
+                continue
             column = "Group " + new[1][j] if number == 4 else new[0][j]
             label = f"{number}. {before[0]} · {column}"
-            if number == 5 and sum(row[0] == plain[i][0] for row in new) > 1:
+            if number == 5 and sum(method_item_key(row[0]) == method_item_key(plain[i][0]) for row in new) > 1:
                 label += f" ({before[1]}, {before[2]})"
             if (i, j) in markers:
                 # Keep the note on the same visible cell, including any space
                 # before its marker. An empty or conflicting value is ambiguous.
-                if not proposed or re.search(r"[*#^]$", proposed):
+                proposed = preserve_marker(current, proposed, markers[i, j])
+                if proposed is None:
                     plan.issue(number, f"{label} has a linked note. Check the marker in Word.")
                     new[i] = (*new[i][:j], current, *new[i][j+1:])
                     continue
-                proposed += current[len(plain[i][j]):]
                 new[i] = (*new[i][:j], proposed, *new[i][j+1:])
                 if proposed == current:
                     continue
@@ -104,7 +109,7 @@ def details(plan, number, table, fresh, old, new, markers):
             fields.append(dict(id=ident, label=label, current=current, proposed=proposed,
                                default=False, blocking=blocking))
             if number == 5:
-                plan.field_items[ident] = (" ".join(plain[i][0].split()).casefold(), j)
+                plan.field_items[ident] = (method_item_key(plain[i][0]), j)
             if plan.selected and (ident in plan.selected or f"matrix:{number}" in plan.selected):
                 write_cell(cell, proposed)
     return fields
