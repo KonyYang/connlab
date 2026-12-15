@@ -5,7 +5,7 @@ import { ActionBar, ActionButton, IconButton } from '../../components/common/Act
 import { applyRange, changedRange, protectedMessage, wordingBody, type Body, type Edits } from './wordingBody';
 import { WordingText } from './WordingText';
 import { FindPurpose } from './FindPurpose';
-import { readablePurpose } from './purposeSearch';
+import { composePurpose, readablePurpose } from './purposeSearch';
 import { UseWording } from './UseWording';
 import { PurposeSession, usePurposeField } from './purposeSession';
 import { SaveWording, type TemplateDraft } from './SaveWording';
@@ -182,6 +182,14 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       onChange(visibleUndo.before); setUndo(undefined); setNotice(''); setError('');
     }}>Undo</ActionButton>
   </div>;
+  // Re-saving an unchanged application must keep its original variable boundaries
+  // and conditions, even when this project's test item sounds like another scenario.
+  function appliedTemplate() {
+    if (!purpose || !context || templateToEdit) return;
+    const id = Object.values(edits).find(edit=>edit.pattern_id)?.pattern_id ?? context.selected_id;
+    const item = id && context.templates.find(option=>option.id===id);
+    if (item && composePurpose(item,context,{}).text === body.reusable) return item;
+  }
   const editorContent = <div className="wording-chapter">
     {context && editable && !purpose && <ActionBar label={label+' wording'}>
       <ActionButton icon="library" disabled={needsPreview} aria-expanded={panel === 'use'}
@@ -213,10 +221,10 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     </div>}
     {context && !needsPreview && panel === 'save' && <SaveWording chapter={chapter.number!} projectId={projectId}
       text={body.reusable} context={context} close={close}
-      draft={draft} onDraft={purpose ? setDraft : undefined} target={templateToEdit}
+      draft={draft} onDraft={purpose ? setDraft : undefined} target={templateToEdit} applied={appliedTemplate()}
       returnFocusTarget={trigger.current} useExisting={selectTemplate} saved={(message,saved)=>{
         close();setNotice(message);
-        if (purpose && templateToEdit) setSelected(saved.id);
+        if (purpose && (templateToEdit || saved.reused)) setSelected(saved.id);
         void refresh();
       }}/>}
     {refreshError && <div role="alert">{refreshError}

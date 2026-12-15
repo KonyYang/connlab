@@ -268,6 +268,50 @@ def _historical(chapter, text, scenario):
     return 'The '+subject+' {{statement}}'+citation+'.', []
 
 
+def purpose_template_key(text):
+    """Normalize Word typography without flattening paragraphs, soft breaks or fields."""
+    text = text.strip().casefold().replace('’', "'").replace('\r\n', '\n')
+    text = re.sub(r'[ \t\u00a0\u202f]+', ' ', text)
+    return re.sub(r' (?=[,.;:!?](?:\s|$))', '', text)
+
+
+def purpose_template_name(text, scenario, templates):
+    """Use generic field labels, never fragments of the original project text."""
+    names = set()
+    key = purpose_template_key(text)
+    for item in templates:
+        if item.get('chapter') != 1 or not item.get('name'):
+            continue
+        if item['scenario'] == scenario and purpose_template_key(item['text']) == key:
+            return item['name']
+        names.add(item['name'].casefold())
+
+    tokens = set(_TOKEN.findall(text))
+    # A label can describe a custom template without changing its eligibility.
+    kind = _infer(1, text) if scenario == 'custom' else scenario
+    if 'preconditioning' in tokens:
+        kind = 'preconditioned'
+    elif kind == 'custom' and 'specification' in tokens:
+        kind = 'test'
+    title = SCENARIOS.get(kind, SCENARIOS['custom'])
+
+    if 'specification' in tokens and 'afci product specification' not in text.casefold():
+        title += ' · named specification'
+    elif 'airflow_limit' in tokens:
+        title += ' · airflow limit'
+    elif 'ambient' in tokens and kind != 'temperature':
+        title += ' · ambient temperature'
+    elif title.casefold() in names and 'test_item' in tokens:
+        title += ' · test item'
+
+    candidate = title
+    number = 2
+    while candidate.casefold() in names:
+        candidate = f'{title} ({number})'
+        number += 1
+    return candidate
+
+
 def preview_template(chapter, text, scenario, values, templates):
     historical = not values and scenario in ('auto', None, '')
     if chapter == 1 and not historical:
@@ -291,7 +335,10 @@ def preview_template(chapter, text, scenario, values, templates):
     else:
         concerns = []
     warnings = concerns + validate_template(chapter, redacted, scenario)
-    result = {'text':redacted, 'name':SCENARIOS[scenario], 'scenario':scenario, 'warnings':warnings}
+    name = SCENARIOS[scenario]
+    if chapter == 1 and not historical:
+        name = purpose_template_name(redacted, scenario, templates)
+    result = {'text':redacted, 'name':name, 'scenario':scenario, 'warnings':warnings}
     same = [item for item in templates if item.get('scenario') == scenario and item.get('chapter') == chapter]
     normalize = lambda value: ' '.join(value.split()).casefold()
     matches = [(SequenceMatcher(None, normalize(redacted), normalize(item['text'])).ratio(), item) for item in same]

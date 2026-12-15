@@ -87,6 +87,31 @@ def test_fixed_verdict_and_old_values_cannot_be_reused(unsafe):
     assert validate_template(2, unsafe, "custom")
 
 
+def test_purpose_names_use_safe_distinctions_without_copying_project_values():
+    values = dict(product='B24', specification='GS-78-56', test_item='Qualification test')
+    options = seed_templates(1)
+    sentence = 'This report describes the Qualification test conducted on B24 in accordance with GS-78-56.'
+    proposal = preview_template(1, sentence, 'auto', values, options)
+    assert not proposal['warnings']
+    assert proposal['name'] == 'Qualification · named specification'
+    variant = dict(proposal, chapter=1)
+    options.append(variant)
+    second = preview_template(1, sentence.replace('describes', 'documents'), 'auto', values, options)
+    assert second['name'] != proposal['name']
+    assert second['name'].startswith('Qualification')
+    assert 'B24' not in second['name'] and 'GS-' not in second['name']
+    assert preview_template(1, sentence, 'auto', values, options)['name'] == proposal['name']
+
+
+def test_purpose_names_reflect_replacement_fields_without_changing_conditions():
+    text = 'Test {{product}} after {{preconditioning}}.'
+    result = preview_template(1, text, 'custom', {}, [])
+    assert result['name'] == 'After preconditioning' and result['scenario'] == 'custom'
+    ambient = preview_template(1, 'Test {{product}} at {{ambient}}.', 'custom', {}, [])
+    assert 'Temperature rise' not in ambient['name']
+    assert preview_template(2, '{{statement}}.', 'custom', {}, [])['name'] == 'Other wording'
+
+
 def test_every_starter_is_a_well_formed_template():
     for chapter in (1, 2):
         for item in seed_templates(chapter):

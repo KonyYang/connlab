@@ -70,6 +70,25 @@ def test_save_preview_and_version_routes_leave_project_untouched(lab):
     assert [item['version'] for item in active if item['preferred']] == [2]
 
 
+def test_add_purpose_reuses_the_saved_entry_and_keeps_distinct_fields_and_paragraphs(lab):
+    client = lab['client']
+    body = "Assess {{product}} under {{specification}} for the customer's special requirements."
+    pattern = dict(chapter=1, name='Example', text=body, scenario='custom')
+    saved = client.post(URL, json=pattern).json()
+    duplicate = client.post(URL, json=dict(pattern, name='Alternate title',
+        text=body.replace('Assess ', 'ASSESS\u00a0  ').replace("'", "’").replace('.', ' .'))).json()
+    assert duplicate['reused'] is True and duplicate['id'] == saved['id']
+    assert duplicate['name'] == saved['name'] and duplicate['version'] == 1
+    assert not saved.get('reused')
+    texts = (body.replace('under', '\nunder'), body.replace('under', '\u2028under'),
+             body.replace('{{specification}}', '{{test_standard}}'))
+    distinct = [client.post(URL, json=dict(pattern, text=text)).json() for text in texts]
+    assert len({saved['id'], *(item['id'] for item in distinct)}) == 4
+    templates = client.get(URL, params={'chapter':1}).json()
+    assert sum(item['id'] == saved['id'] for item in templates) == 1
+    assert not any('reused' in item for item in templates)
+
+
 def test_purpose_auto_recognizes_project_specification_before_classifying_reusable_wording(lab):
     result = lab['client'].post(URL + '/preview', json={
         'chapter': 1, 'scenario': 'auto',

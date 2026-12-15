@@ -61,6 +61,20 @@ def test_legacy_wording_is_read_only_until_review_and_does_not_duplicate_seeds(t
     assert {s['id'] for s in patterns.list(1)} == {'one', 'two'}
 
 
+def test_review_of_legacy_purpose_with_a_report_number_does_not_require_renaming(tmp_path):
+    library = WordingLibrary(tmp_path)
+    old_name = 'DL-2026-10-002 test'
+    ChapterPatterns(tmp_path).import_early_purpose(dict(id='early', name=old_name,
+        text='Check the original samples.', source_name='', source_sha256=''))
+    edit = dict(chapter=1, name=old_name, text='Check {{product}}.', scenario='custom')
+    with pytest.raises(ValueError, match='generic name'):
+        library.save(edit, project_id='A')
+    saved = library.save(dict(edit, version_of='early'), project_id='A')
+    assert saved['name'] and 'DL-' not in saved['name']
+    reviewed = next(item for item in library.manage(1) if item['id'] == saved['id'])
+    assert reviewed['history'][0]['name'] == old_name
+
+
 def test_early_purpose_templates_are_searchable_as_sources_without_promotion(tmp_path):
     from backend.infrastructure.files.report_wording_import import WordingImport
 

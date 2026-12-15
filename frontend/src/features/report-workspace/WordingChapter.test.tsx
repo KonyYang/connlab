@@ -144,7 +144,10 @@ it('uses the entire unsaved chapter in two clicks, without changing the draft or
   vi.mocked(saveWording).mockResolvedValue(reusable);
   vi.mocked(listWording).mockResolvedValue(facts);
   click('Save as template');
-  await waitFor(()=>expect(screen.getByRole('textbox',{name:'Name'})).toHaveProperty('value','Qualification'));
+  const dialog = within(screen.getByRole('dialog',{name:'Save as template'}));
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(dialog.getAllByRole('textbox')).toEqual([dialog.getByRole('textbox',{name:'Wording'})]);
+  expect(dialog.queryByText('Wording')).toBeNull();
   expect(previewWording).toHaveBeenCalledWith('p',{chapter:1,text:entered,scenario:'auto',values:facts.values});
   click('Save template');
   await screen.findByText(/Template saved with 2 paragraphs/);
@@ -152,6 +155,32 @@ it('uses the entire unsaved chapter in two clicks, without changing the draft or
   expect(saveWordChapter).not.toHaveBeenCalled();
   expect(body.value).toBe(entered);
   expect(dirty).toHaveBeenLastCalledWith(true,true);
+});
+
+it('locates the existing template after a duplicate save without overwriting the report or its undo',async()=>{
+  const variable = {...template,id:'generic',name:'Standard test',scenario:'test',
+    text:'{{test_item}} conducted on {{product}} per {{specification}}.'};
+  const current = {...facts,values:{...facts.values,test_item:'Qualification test'},draft_values:{...facts.values,test_item:'Qualification test'},
+    templates:[template,variable]};
+  const {body} = show({...purpose,wording:current});
+  vi.mocked(previewWording).mockResolvedValue({...variable,warnings:[]});
+  vi.mocked(saveWording).mockResolvedValue({...variable,reused:true});
+  vi.mocked(listWording).mockResolvedValue(current);
+  click('Standard test');
+  click('Replace Purpose');
+  const applied = body.value;
+  expect(applied).toBe('Qualification test conducted on B24 per GS-B.');
+  fireEvent.change(screen.getByRole('searchbox',{name:'Search templates'}),{target:{value:'Check'}});
+  click('Save as template');
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(previewWording).toHaveBeenCalledWith('p',{chapter:1,text:variable.text,scenario:'test',values:{}});
+  click('Save template');
+  await screen.findByText('Already saved as Standard test.');
+  await waitFor(()=>expect(button('Standard test').getAttribute('aria-pressed')).toBe('true'));
+  expect(body.value).toBe(applied);
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  click('Undo');
+  expect(body.value).toBe('Initial.');
 });
 
 it('edits fixed wording and marks a replacement field in the template only', async () => {
@@ -319,22 +348,29 @@ it('allows a line to be removed from the saved template while retaining the orig
 
 it('edits a row without applying it and previews the saved version on its original page',async()=>{
   const existing = {...template,id:'earlier',name:'Earlier variant',version:3,text:'Verify {{product}} to {{specification}}.'};
-  const updated = {...existing,id:'new-version',name:'Earlier wording'};
+  const updated = {...existing,id:'new-version',text:'Review {{product}} to {{specification}}.'};
   const library = Array.from({length:7},(_,i)=>({...template,id:'alternative-'+i,name:'Alternate '+i}));
   const {body} = show({...purpose,wording:{...facts,templates:[template,...library,existing]}});
   fireEvent.change(body,{target:{value:'Keep manual Purpose.'}});
-  vi.mocked(previewWording).mockResolvedValue({...existing,warnings:[]});
+  vi.mocked(previewWording).mockImplementation(async (_,input)=>({...template,text:input.text,warnings:[]}));
   vi.mocked(saveWording).mockResolvedValue(updated);
   vi.mocked(listWording).mockResolvedValue({...facts,templates:[template,...library,updated]});
-  click('Next');click('Next');click('Edit Earlier variant');
-  expect(screen.getByRole('dialog',{name:'Edit template'})).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('Name'),{target:{value:updated.name}});
+  click('Next');click('Edit Earlier variant');
+  const dialog = within(screen.getByRole('dialog',{name:'Edit template'}));
+  const wording = dialog.getByRole('textbox',{name:'Wording'});
+  expect(dialog.getAllByRole('textbox')).toEqual([wording]);
+  expect(dialog.queryByText('Wording')).toBeNull();
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  fireEvent.change(wording,{target:{value:'Review [Product] to [Specification].'}});
   await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
   click('Save template');
-  await waitFor(()=>expect(button('Earlier wording').getAttribute('aria-pressed')).toBe('true'));
-  expect(screen.getByText('Page 3 / 3')).toBeTruthy();
-  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,name:updated.name,text:existing.text,
+  await screen.findByText('Template updated.');
+  expect(button(existing.name).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('Page 2 / 2')).toBeTruthy();
+  expect(saveWording).toHaveBeenCalledWith('p',{chapter:1,name:existing.name,text:updated.text,
     scenario:'qualification',version_of:existing.id});
+  fireEvent.change(screen.getByRole('searchbox',{name:'Search templates'}),{target:{value:existing.name}});
+  expect(button(existing.name).textContent).toContain('Review');
   expect(body.value).toBe('Keep manual Purpose.');
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
@@ -586,7 +622,7 @@ it('finds a saved template by a linked report while keeping the project preview 
 });
 
 it('pages through saved templates without changing the pending preview or writing Word',async()=>{
-  const templates = Array.from({length:10},(_,i)=>({...template,id:'tpl-'+(i+1),
+  const templates = Array.from({length:18},(_,i)=>({...template,id:'tpl-'+(i+1),
     name:'Example wording '+(i+1),text:'Test '+(i+1)+' uses {{product}} to {{specification}}.',rendered:undefined}));
   const wording = {...facts,templates,selected_id:'tpl-1',draft_values:{product:'B24'}};
   const chapter = {...purpose,wording};
@@ -595,16 +631,19 @@ it('pages through saved templates without changing the pending preview or writin
   const prev = ()=>pager().getByRole('button',{name:'Prev'});
   const next = ()=>pager().getByRole('button',{name:'Next'});
   const spec = ()=>within(screen.getByRole('region',{name:'Current project preview'})).getByRole('textbox',{name:'Specification'});
-  expect(pager().getByText('Showing 1–4 of 10')).toBeTruthy();
+  expect(pager().getByText('Showing 1–8 of 18')).toBeTruthy();
+  expect(screen.getAllByRole('button',{name:/^Example wording /})).toHaveLength(8);
+  expect(button('Edit Example wording 8')).toBeTruthy();
+  expect(button('Remove Example wording 8')).toBeTruthy();
   expect(prev()).toHaveProperty('disabled',true);
   fireEvent.change(spec(),{target:{value:'GS-12 Rev A'}});
   fireEvent.click(next());
-  expect(pager().getByText('Showing 5–8 of 10')).toBeTruthy();
+  expect(pager().getByText('Showing 9–16 of 18')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Example wording 1',exact:true})).toBeNull();
   expect(spec()).toHaveProperty('value','GS-12 Rev A');
   expect(first.body.value).toBe('Initial.');
   fireEvent.click(next());
-  expect(pager().getByText('Showing 9–10 of 10')).toBeTruthy();
+  expect(pager().getByText('Showing 17–18 of 18')).toBeTruthy();
   expect(next()).toHaveProperty('disabled',true);
   first.view.unmount();
 
@@ -614,9 +653,9 @@ it('pages through saved templates without changing the pending preview or writin
   fireEvent.click(next());
   expect(pager().getByText('Page 3 / 3')).toBeTruthy();
   fireEvent.click(prev());
-  fireEvent.click(screen.getByRole('button',{name:'Example wording 5',exact:true}));
+  fireEvent.click(button('Example wording 9'));
   expect(spec()).toHaveProperty('value','');
-  expect(screen.getByRole('button',{name:'Example wording 5',exact:true}).getAttribute('aria-pressed')).toBe('true');
+  expect(button('Example wording 9').getAttribute('aria-pressed')).toBe('true');
   const search = screen.getByRole('searchbox',{name:'Search templates'});
   fireEvent.change(search,{target:{value:'Example wording'}});
   expect(pager().getByText('Page 1 / 3')).toBeTruthy();
@@ -630,17 +669,19 @@ it('pages through saved templates without changing the pending preview or writin
 
 it('restores an unsaved template draft on return but discards it on explicit Cancel',async()=>{
   const chapter={...purpose,wording:facts};
-  vi.mocked(previewWording).mockResolvedValue({...template,warnings:[]});
+  vi.mocked(previewWording).mockImplementation(async (_,input)=>({...template,text:input.text,warnings:[]}));
   const {view}=show(chapter);
   click('Save as template');
-  fireEvent.change(await screen.findByLabelText('Name'),{target:{value:'My new template'}});
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  fireEvent.change(screen.getByLabelText('Wording'),{target:{value:'My unsaved wording.'}});
   view.unmount();
   show(chapter);
-  expect(await screen.findByLabelText('Name')).toHaveProperty('value','My new template');
-  expect(screen.getByRole('dialog',{name:'Save as template'})).toBeTruthy();
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(screen.getByLabelText('Wording')).toHaveProperty('value','My unsaved wording.');
   click('Cancel');
   click('Save as template');
-  await waitFor(()=>expect(screen.getByLabelText('Name')).toHaveProperty('value','Qualification'));
+  await waitFor(()=>expect(button('Save template')).toHaveProperty('disabled',false));
+  expect(screen.getByLabelText('Wording')).toHaveProperty('value','Initial.');
   expect(saveWording).not.toHaveBeenCalled();
   expect(saveWordChapter).not.toHaveBeenCalled();
 });
