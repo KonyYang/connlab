@@ -80,7 +80,7 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
   const {spans,headers,columns}=geometry;
   const title=sequence ? 'Test sequence' : 'Test methods';
   const linked=highlighted?.links ?? [];
-  const differences=(block.differences ?? []).map(d=>sequence ? alignMarker(d,block,notes) : d).filter(({row,column,proposed})=>
+  const differences=(block.differences ?? []).map(d=>alignMarker(d,block,notes)).filter(({row,column,proposed})=>
     rows[row]?.[column]!==undefined && rows[row][column]!==proposed && !edit?.keep?.some(at(row,column)));
   const difference=differences.find(d=>sameCell(compare,d));
 
@@ -92,7 +92,7 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
   function canAdopt(d:TableDifference) {
     const marker=linkedNote(notes,d)?.marker;
     return !d.protected && block.editable && block.editable_cells[d.row]?.[d.column] &&
-      (!marker || (sequence && d.proposed!==marker));
+      (!marker || d.proposed!==marker);
   }
   function action(d:TableDifference,keep:boolean) {
     setCompare(undefined);
@@ -166,7 +166,8 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
     {reuse && <ReportDialog title={'Reuse method for '+rows[reuse.row][0]} busy={false}
       returnFocusTarget={reuse.trigger} onClose={()=>setReuse(undefined)}>
       <MethodSourcePicker projectId={draft.projectId} current={rows[reuse.row]} history={history} remember={setHistory}
-        editable={block.editable_cells[reuse.row]} use={({pattern,row:source_row,values},fields)=>{
+        editable={block.editable_cells[reuse.row].map((allowed,column)=>
+          allowed && !linkedNote(notes,{row:reuse.row,column}))} use={({pattern,row:source_row,values},fields)=>{
           const row=reuse.row;
           const origin={block_id:block.id,row,source_row,source_name:pattern.source_name,
             source_sha256:pattern.source_sha256,source_title:pattern.source_title};

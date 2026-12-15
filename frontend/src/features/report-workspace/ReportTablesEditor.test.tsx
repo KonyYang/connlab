@@ -211,3 +211,83 @@ it('displays the F0687 group header marker only once on its note',()=>{
   expect(screen.getByLabelText('Note for Group 1')).toBeTruthy();
   expect(screen.getByText('Group 1 *')).toBeTruthy();
 });
+
+it('links a group number in the last header row only and never touches the other sequence system',()=>{
+  const first=sequence('first'), second=sequence('second');
+  first.rows[1][1]='1*';second.rows[1][1]='1';
+  first.notes=[{id:'n1',text:'First system.',editable:true,marker:'*',links:[{row:1,column:1}]}];
+  const changed=editor(4,[first,second]);
+  const grid=within(screen.getAllByRole('table')[1]);
+  fireEvent.focus(grid.getByRole('textbox',{name:'Test Sequence'}));
+  expect(screen.queryByRole('button',{name:/Add note for/})).toBeNull();
+  fireEvent.focus(grid.getByRole('textbox',{name:'1'}));
+  fireEvent.click(screen.getByRole('button',{name:'Add note for Group 1'}));
+  const fields=screen.getAllByLabelText('Note for Group 1');
+  fireEvent.change(fields[1],{target:{value:'Second system.'}});
+  const latest=()=>changed.mock.lastCall![0];
+  expect(latest().first).toBeUndefined();
+  expect(latest().second.rows[1][1]).toBe('1*');
+  expect(latest().second.notes[0]).toMatchObject({marker:'*',links:[{row:1,column:1}]});
+  fireEvent.click(screen.getByRole('button',{name:'Delete note'}));
+  expect(latest()).toEqual({});
+  expect(screen.getByDisplayValue('First system.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Undo'}));
+  expect(latest().second.rows[1][1]).toBe('1*');
+  expect(latest().second.notes[0].text).toBe('Second system.');
+});
+
+it('skips a flat Test Sequence heading but accepts an alphanumeric group on a flat table',()=>{
+  editor(4,[table('a',[['Test Items','Test Sequence'],['Check','1']]),
+    table('b',[['Test Items','Group 6a','Group 6b'],['Check','2','3']])]);
+  fireEvent.focus(screen.getByRole('textbox',{name:'Test Sequence'}));
+  expect(screen.queryByRole('button',{name:/Add note for/})).toBeNull();
+  fireEvent.focus(screen.getByRole('textbox',{name:'Group 6a'}));
+  fireEvent.click(screen.getByRole('button',{name:'Add note for Group 6a'}));
+  expect(screen.getByLabelText('Note for Group 6a')).toBeTruthy();
+});
+
+it('preserves Chapter 5 footnotes through Matrix adoption and does not recreate deleted markers',()=>{
+  const first=methods(), second=methods();
+  second.id='second';
+  second.rows[1][1]+='^';
+  second.notes=[{id:'abc',text:'Scope of this procedure.',editable:true,marker:'^',links:[{row:1,column:1}]}];
+  second.differences=[{row:1,column:1,proposed:'EIA-364-23D^'}];
+  const changed=editor(5,[first,second]);
+  const adopt=()=>{
+    fireEvent.click(screen.getByRole('button',{name:/Matrix.*23D/}));
+    fireEvent.click(screen.getByRole('button',{name:'Use Matrix'}));
+  };
+  adopt();
+  expect(changed.mock.lastCall![0].second.rows[1][1]).toBe('EIA-364-23D^');
+  expect(changed.mock.lastCall![0].methods).toBeUndefined();
+  fireEvent.focus(screen.getByDisplayValue('Scope of this procedure.'));
+  fireEvent.click(screen.getByRole('button',{name:'Delete note'}));
+  fireEvent.change(screen.getAllByLabelText('LLCR · Test Method')[1],{target:{value:'Changed'}});
+  adopt();
+  expect(changed.mock.lastCall![0].second.rows[1][1]).toBe('EIA-364-23D');
+  expect(changed.mock.lastCall![0].second.notes).toEqual([]);
+});
+
+it('prevents historical reuse over a linked field and skips unsafe or marked sources field by field',async()=>{
+  const block=methods();
+  block.rows[1][1]+='*';
+  block.notes=[{id:'abc',text:'Current procedure.',editable:true,marker:'*',links:[{row:1,column:1}]}];
+  const changed=editor(5,[block]);
+  vi.mocked(api.inspectChapterPatterns).mockResolvedValueOnce([{kind:'method_table',chapter:5,name:'Methods',text:'',
+    conditions:'',source_name:'Other.docx',source_title:'5. Methods',source_sha256:'a'.repeat(64),
+    rows:[methods().rows[0],['LLCR','IEC','Wet#',''],['LLCR','EIA','After cycle*','Earlier limit^^'],
+      ['LLCR','IEC','Contact #2','Other limit*']],layout:[]}]);
+  fireEvent.focus(screen.getByLabelText('LLCR · Condition'));
+  fireEvent.click(screen.getByRole('button',{name:'Reuse method for LLCR'}));
+  fireEvent.change(screen.getByLabelText('Word templates or reports'),{target:{files:[new File(['word'],'Other.docx')]}});
+  const source=await screen.findByLabelText('Source test');
+  for (const value of ['0','1']) {
+    fireEvent.change(source,{target:{value}});
+    for (const box of screen.getAllByRole('checkbox')) expect(box).toHaveProperty('disabled',true);
+    expect(screen.getByRole('button',{name:'Use selected fields'})).toHaveProperty('disabled',true);
+  }
+  fireEvent.change(source,{target:{value:'2'}});
+  fireEvent.click(screen.getByRole('checkbox',{name:'Use Condition'}));
+  fireEvent.click(screen.getByRole('button',{name:'Use selected fields'}));
+  expect(changed.mock.lastCall![0].methods.rows[1]).toEqual(['LLCR','EIA-364-23E*','Contact #2','10 mΩ']);
+});

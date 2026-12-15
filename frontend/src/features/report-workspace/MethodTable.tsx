@@ -43,7 +43,9 @@ function MethodSelection({items,current,editable,use}: {
   const [index,setIndex] = useState('');
   const [selected,setSelected] = useState<number[]>([]);
   const candidate = index ? items[Number(index)] : undefined;
-  const available = candidate ? [1,2,3].filter(c => editable[c] && !!candidate.values[c].trim() && current[c] !== candidate.values[c]) : [];
+  const marked=(value:string)=>/[*#^][ \t]*$/m.test(value);
+  const available = candidate ? [1,2,3].filter(c => editable[c] && !!candidate.values[c].trim() &&
+    !marked(current[c]) && !marked(candidate.values[c]) && current[c] !== candidate.values[c]) : [];
   const columns = available.filter(c => selected.includes(c));
   return <>
     <label>Source test<select value={index} onChange={event => {setIndex(event.target.value);setSelected([]);}}>
@@ -58,7 +60,9 @@ function MethodSelection({items,current,editable,use}: {
         <label><input type="checkbox" aria-label={'Use ' + headings[c]} disabled={!available.includes(c)}
           checked={columns.includes(c)} onChange={event => setSelected(event.target.checked ? [...selected,c] : selected.filter(x => x !== c))} />{headings[c]}</label>
         <div><small>Current</small>{displayText(current[c]) || '—'}</div>
-        <div><small>Source</small>{displayText(candidate.values[c]) || '—'}</div>
+        <div><small>Source</small>{displayText(candidate.values[c]) || '—'}
+          {(marked(current[c]) || marked(candidate.values[c])) && <small>Check the linked note in Word.</small>}
+        </div>
       </div>)}
       {!available.length && <p>No different values can be copied into editable fields.</p>}
       <ActionButton icon="copy" size="compact" type="button" disabled={!columns.length}

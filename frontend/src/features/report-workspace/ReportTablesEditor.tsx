@@ -55,7 +55,12 @@ function ReportTable({draft,block,index,figures}:{
   const [noteId,focusNote]=useState<string>();
   const [undo,setUndo]=useState<Undo>();
   const highlighted=notes.find(note=>note.id===noteId);
-  const link=sequence && active && active.row>=geometry.headers && active.column>0 ? active : undefined;
+  // Only an actual group label may take a header footnote. Single-group tables
+  // sometimes have a plain "Test Sequence" heading with no group row.
+  const groupHeader=active && active.row===geometry.headers-1 &&
+    geometry.spans[active.row][active.column].width===1 && geometry.spans[active.row][active.column].height===1 &&
+    /^(?:group\s*#?\s*)?(?:\d+[a-z]*|[a-z]{1,3}\d*)[*#^]{0,2}$/i.test(rows[active.row][active.column].trim());
+  const link=sequence && active && (active.row>=geometry.headers || groupHeader) && active.column>0 ? active : undefined;
   const existing=link && linkedNote(notes,link);
   const marker=availableMarker(rows,notes);
   const canLink=link && marker && !existing && block.editable && block.editable_cells[link.row]?.[link.column] &&
