@@ -30,7 +30,7 @@ export type ReportTableNote = {id:string; text:string; editable:boolean; marker?
 export type MethodImage = {id:string; editable:boolean; row:number; preview?:string; content?:string};
 export type MethodFigure = {id:string; caption:string; editable:boolean; images:MethodImage[]};
 export type ChapterBlock = ParagraphBlock | ReportHeaderField |
-  { id: string; editable: boolean; kind: 'table'; notes?:ReportTableNote[]; figures?:MethodFigure[]; differences?:TableDifference[]; sample_grid?:SampleGridState; rows: string[][]; layout: CellLayout[][]; editable_cells: boolean[][] };
+  { id: string; editable: boolean; kind: 'table'; protection?:(string|null)[][]; method_aliases?:string[][]; notes?:ReportTableNote[]; figures?:MethodFigure[]; differences?:TableDifference[]; sample_grid?:SampleGridState; rows: string[][]; layout: CellLayout[][]; editable_cells: boolean[][] };
 export type HeaderSources = {
   source_sha256:string; basic_confirmed:boolean; pending:boolean;
   project:{report_number:string;title:string;requestor:string};

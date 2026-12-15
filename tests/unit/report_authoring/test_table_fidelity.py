@@ -46,6 +46,7 @@ def test_final_cells_skip_deleted_rows_and_tables_and_join_deleted_marks(tmp_pat
     block, = chapter["blocks"]
     assert block["rows"] == [["Item"], ["Visual inspection"]]
     assert block["editable_cells"] == [[False], [False]]
+    assert block["protection"] == [["revision"], ["revision"]]
 
 
 def test_method_cells_retain_scripts_breaks_multiple_paragraphs_and_revisions(tmp_path):
@@ -208,3 +209,22 @@ def test_import_method_selects_the_visible_row_and_round_trips_scripts_and_parag
     assert len(row.cells[1].paragraphs) == 2
     assert row.cells[1].text == fields["reuse.method.1.1"]["proposed"]
     assert [cell.text for cell in row.cells[2:]] == [cell.text for cell in Document(source).tables[2].rows[1].cells[2:]]
+
+
+def test_protection_feedback_follows_the_native_word_cell_decision(tmp_path):
+    source = tmp_path / "mixed.docx"
+    doc = Document()
+    doc.add_heading("5. TEST METHODS", 1)
+    table = doc.add_table(1, 5)
+    cells = table.rows[0].cells
+    cells[0].text = "Plain"
+    cells[1].paragraphs[0].add_run()._r.append(OxmlElement("w:sym"))
+    cells[2].paragraphs[0].add_run()._r.append(OxmlElement("w:fldChar"))
+    cells[3].paragraphs[0].add_run("ABC").font.superscript = True
+    cells[4].add_table(1, 1)
+    doc.add_table(1, 1).cell(0, 0).text = "No warnings"
+    doc.save(source)
+    first, second = WordChapters().inspect(source)[0]["blocks"]
+    assert first["editable_cells"] == [[True, False, False, False, False]]
+    assert first["protection"] == [[None, "symbol", "field", "script", "nested"]]
+    assert "protection" not in second

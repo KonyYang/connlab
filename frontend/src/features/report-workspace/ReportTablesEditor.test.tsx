@@ -85,7 +85,7 @@ it('keeps the first item in an implicit single-group table and skips protected c
   block.notes=undefined;
   const changed=editor(4,[block]);
   expect(screen.getAllByRole('columnheader')).toHaveLength(2);
-  expect(screen.getByRole('cell',{name:'Visual Examination'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:/Read-only.*Visual Examination/})).toBeTruthy();
   fireEvent.change(screen.getByDisplayValue('1'),{target:{value:'1, 3'}});
   expect(changed.mock.lastCall![0].implicit.rows[1]).toEqual(['Visual Examination','1, 3']);
   expect(screen.queryByRole('button',{name:'Add note'})).toBeNull();
@@ -114,6 +114,11 @@ it('keeps a wording-only difference only for the exact text and does not dismiss
   expect(screen.queryByRole('button',{name:/Matrix.*Dry/})).toBeNull();
   fireEvent.change(screen.getByLabelText('LLCR · Condition'),{target:{value:'Revised'}});
   expect(changed.mock.lastCall![0].methods.keep).toBeUndefined();
+  fireEvent.click(screen.getByRole('button',{name:/Matrix.*edited.*Dry/i}));
+  expect(screen.queryByRole('button',{name:'Keep report'})).toBeNull();
+  expect(screen.getByText(/check the edited value/i)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('LLCR · Condition'),{target:{value:'Dry'}});
+  expect(screen.getByRole('button',{name:/Matrix.*wording.*Dry/i})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:/Matrix.*VAC/}));
   expect(screen.getByText('Review the voltage type before release.')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Keep report'})).toBeNull();
@@ -167,6 +172,7 @@ it('offers reuse only for the active row and copies no historical conditions or 
   expect(changed.mock.lastCall![1]).toHaveLength(1);
   fireEvent.focus(screen.getByLabelText('DWV · Test Method'));
   fireEvent.click(screen.getByRole('button',{name:'Reuse method for DWV'}));
+  fireEvent.click(await screen.findByRole('button',{name:'All tests'}));
   expect(await screen.findByRole('option',{name:/Earlier.docx/})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
   fireEvent.change(screen.getByLabelText('LLCR · Test Method'),{target:{value:'My wording'}});
@@ -206,10 +212,12 @@ it('shows visible line breaks for F1519 while preserving their Word kinds after 
 it('displays the F0687 group header marker only once on its note',()=>{
   const block=sequence('a');
   block.rows[1][1]='1*';
+  block.editable_cells[1][1]=false;
   block.notes=[{id:'note',text:'Tests cancelled.',editable:true,marker:'*',links:[{row:1,column:1}]}];
   editor(4,[block]);
   expect(screen.getByLabelText('Note for Group 1')).toBeTruthy();
   expect(screen.getByText('Group 1 *')).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Read-only · 1*'}).textContent?.trim()).toBe('1*');
 });
 
 it('links a group number in the last header row only and never touches the other sequence system',()=>{
@@ -290,4 +298,75 @@ it('prevents historical reuse over a linked field and skips unsafe or marked sou
   fireEvent.click(screen.getByRole('checkbox',{name:'Use Condition'}));
   fireEvent.click(screen.getByRole('button',{name:'Use selected fields'}));
   expect(changed.mock.lastCall![0].methods.rows[1]).toEqual(['LLCR','EIA-364-23E*','Contact #2','10 mΩ']);
+});
+
+it('keeps the Matrix proposal out of the table until opened and distinguishes technical differences',()=>{
+  const block=methods();
+  block.differences=[{row:1,column:1,proposed:'EIA-364-23D',impact:'Review the method before release.'},
+    {row:1,column:2,proposed:'Dry.'}];
+  const changed=editor(5,[block]);
+  expect(screen.queryByText(/23D/)).toBeNull();
+  expect(screen.queryByText(/Dry\./)).toBeNull();
+  const diff=screen.getByRole('button',{name:/Matrix.*technical.*23D/i});
+  expect(screen.getByRole('button',{name:/Matrix.*wording.*Dry/i})).toBeTruthy();
+  fireEvent.click(diff);
+  expect(screen.getByText(/23D/)).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Keep report'})).toBeNull();
+  fireEvent.keyDown(diff,{key:'Escape'});
+  expect(screen.queryByText(/23D/)).toBeNull();
+  expect(changed).not.toHaveBeenCalled();
+});
+
+it('explains one protected table once and gives local read-only feedback only on demand',()=>{
+  const revisions=methods();
+  revisions.editable=false;
+  revisions.editable_cells=revisions.rows.map(row=>row.map(()=>false));
+  revisions.protection=revisions.rows.map(row=>row.map(()=>'revision'));
+  const partial={...methods(),id:'partial'};
+  partial.editable_cells[2][3]=false;
+  partial.protection=[[],[],[null,null,null,'symbol']];
+  const changed=editor(5,[revisions,partial]);
+  expect(screen.getAllByText(/tracked changes/i)).toHaveLength(1);
+  expect(screen.queryByText(/Word symbol/)).toBeNull();
+  const locked=screen.getByRole('button',{name:/read-only.*DWV.*Requirement/i});
+  expect(locked.title).toMatch(/Word symbol/);
+  fireEvent.click(locked);
+  expect(screen.getByText(/Word symbol/)).toBeTruthy();
+  fireEvent.keyDown(locked,{key:'Escape'});
+  expect(screen.queryByText(/Word symbol/)).toBeNull();
+  expect(changed).not.toHaveBeenCalled();
+});
+
+it('ranks exact and complete aliases, searches all sources, resets selection and retains the actual source row',async()=>{
+  const block=methods();
+  block.method_aliases=[['LLCR','Low-level contact resistance']];
+  vi.mocked(api.getChapterPatterns).mockResolvedValueOnce([{kind:'method_table',chapter:5,name:'Methods',text:'',
+    conditions:'',source_name:'Other.docx',source_title:'5. Methods',source_sha256:'b'.repeat(64),
+    rows:[block.rows[0],['LLCR Power','IEC','Hot','3 mΩ'],['Low-level contact resistance','EIA','Wet','8 mΩ'],
+      ['LLCR','EIA-364-23D','20 mV','2 mΩ'],['IR','Test B','500 VDC','12 GΩ'],
+      ['DWV','EIA-364-20F','1000 VDC','No arc']],layout:[]}]);
+  const changed=editor(5,[block]);
+  fireEvent.focus(screen.getByLabelText('LLCR · Condition'));
+  fireEvent.click(screen.getByRole('button',{name:'Reuse method for LLCR'}));
+  const source=await screen.findByLabelText('Source test') as HTMLSelectElement;
+  expect([...source.options].map(o=>o.text.split(' · ')[0])).toEqual(['LLCR','Low-level contact resistance']);
+  expect(screen.getByText('EIA-364-23D')).toBeTruthy();
+  expect(screen.queryByRole('checkbox',{checked:true})).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox',{name:'Use Condition'}));
+  const search=screen.getByRole('searchbox',{name:'Search methods'});
+  fireEvent.change(search,{target:{value:'other 500 vdc'}});
+  expect(screen.getByText('12 GΩ')).toBeTruthy();
+  expect(screen.queryByRole('checkbox',{checked:true})).toBeNull();
+  expect(screen.getByRole('button',{name:'Use selected fields'})).toHaveProperty('disabled',true);
+  fireEvent.change(search,{target:{value:'EIA-364-20'}});
+  expect([...source.options].map(o=>o.text.split(' · ')[0])).toEqual(['DWV']);
+  expect(screen.getByText('No arc')).toBeTruthy();
+  fireEvent.change(search,{target:{value:'not found'}});
+  expect(screen.queryByText('12 GΩ')).toBeNull();
+  fireEvent.change(search,{target:{value:''}});
+  fireEvent.change(screen.getByLabelText('Source test'),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('checkbox',{name:'Use Condition'}));
+  fireEvent.click(screen.getByRole('button',{name:'Use selected fields'}));
+  expect(changed.mock.lastCall![0].methods.rows[1]).toEqual(['LLCR','EIA-364-23E','Wet','10 mΩ']);
+  expect(changed.mock.lastCall![1][0].origin.source_row).toBe(2);
 });

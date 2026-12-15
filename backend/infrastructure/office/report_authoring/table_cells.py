@@ -91,13 +91,36 @@ def _inserted(token):
     return token.getparent().getparent().tag == W+"ins"
 
 
-def editable_cell(tc):
-    if tc.find("w:p", NS) is None or _PROTECTED(tc):
-        return False
+_REVISION_TAGS = {W+name for name in (
+    "ins", "del", "moveFrom", "moveTo", "cellIns", "cellMerge", "tcPrChange", "pPrChange", "rPrChange",
+)}
+_REASON = {W+tag: reason for tag, reason in {
+    "vMerge": "merge", "tbl": "nested", "drawing": "object", "object": "object", "pict": "object",
+    "fldChar": "field", "fldSimple": "field", "instrText": "field", "hyperlink": "field",
+    "sym": "symbol", "vanish": "hidden", "br": "break", "sectPr": "break", "sdt": "control",
+}.items()}
+
+
+def cell_protection(tc):
+    """Describe exactly the edit guard used by the writer, including parent row revisions."""
+    protected = _PROTECTED(tc)
+    if any(node.tag in _REVISION_TAGS for node in protected):
+        return "revision"
+    if protected:
+        return next((_REASON[node.tag] for node in protected if node.tag in _REASON), "structure")
+    if tc.find("w:p", NS) is None:
+        return "structure"
     tokens = _VISIBLE(tc)
     if tokens and all(_inserted(t) for t in tokens):
-        return False
-    return all(not (script := _script(t)) or _representable(t.text or "", script) for t in tokens)
+        return "revision"
+    if any((script := _script(t)) and not _representable(t.text or "", script) for t in tokens):
+        return "script"
+    return None
+
+
+def editable_cell(tc):
+    return cell_protection(tc) is None
+
 
 
 def run_fragments(parts, value):

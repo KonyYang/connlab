@@ -1,5 +1,7 @@
 import { Fragment, useState, type KeyboardEvent } from 'react';
 import type { ChapterPattern, ReportTableNote, TableDifference, TablePosition } from '../../api/reportChapters';
+import { UiIcon } from '../../components/common/UiIcon';
+import { protectionHint, ReadOnlyTable } from './TableProtection';
 import { ActionButton } from '../../components/common/Actions';
 import { isMethodTable, MethodSourcePicker } from './MethodTable';
 import { displayText } from './wordingBody';
@@ -52,13 +54,20 @@ function sizing(block:TableBlock, sequence:boolean, columns:number) {
   return {widths:[first,...weights.map(width=>(100-first)*width/total)], minimum:Math.max(390,230+total)};
 }
 
-function MatrixComparison({difference, value, editable, close, keep, useMatrix}: {
-  difference:TableDifference; value:string; editable:boolean; close:()=>void; keep?:()=>void; useMatrix:()=>void;
+// The server classified the loaded Word value. Its wording-only decision does
+// not apply to a new unsaved value, even if the original was explicitly kept.
+function differenceKind(difference:TableDifference,edited:boolean) {
+  return difference.impact ? 'technical difference' : edited ? 'edited value to review' : 'wording difference';
+}
+
+function MatrixComparison({difference, value, edited, editable, close, keep, useMatrix}: {
+  difference:TableDifference; value:string; edited:boolean; editable:boolean; close:()=>void; keep?:()=>void; useMatrix:()=>void;
 }) {
   return <div className="rt-compare">
     <div><strong>Report</strong> {displayText(value) || '—'}</div>
     <div><strong>Matrix</strong> {displayText(difference.proposed) || '—'}</div>
-    {difference.impact && <div>{difference.impact}</div>}
+    {difference.impact ? <div>{difference.impact}</div> :
+      edited && <div>Check the edited value against the Matrix before release.</div>}
     {!editable && <div>Protected Word content. Check this difference in Word.</div>}
     <div className="rt-controls">
       {editable && <ActionButton size="compact" onClick={useMatrix}>Use Matrix</ActionButton>}
@@ -74,6 +83,7 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
   const geometry=tableGeometry(block,sequence);
   const {widths,minimum}=sizing(block,sequence,geometry.columns);
   const [compare,setCompare]=useState<TablePosition>();
+  const [protectedCell,showProtection]=useState<TablePosition>();
   const [history,setHistory]=useState<ChapterPattern[]>([]);
   const [reuse,setReuse]=useState<{row:number;trigger:HTMLElement}>();
   const edit=draft.edits[block.id];
@@ -117,30 +127,45 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
     const suffix=marker && value.trimEnd().endsWith(marker) ? value.slice(value.trimEnd().length-marker.length) : '';
     const text=suffix ? value.slice(0,-suffix.length) : value;
     const withMarker=(next:string)=>suffix && next.endsWith(suffix) ? next : next+suffix;
+    const hint=!writable && block.editable ? protectionHint(block.protection?.[r]?.[c]) : undefined;
+    const expanded=sameCell(protectedCell,position);
+    const edited=value!==block.rows[r][c];
+    const differenceLabel=d && ('Matrix '+differenceKind(d,edited)+' · '+label);
+    const warn=d && (d.impact || edited);
     return <Tag key={c} colSpan={width} rowSpan={height} aria-label={header ? label : undefined}
-      className={[!start && 'rt-first', d && 'rt-diff', selected && 'rt-linked', headerLinked && 'rt-marked'].filter(Boolean).join(' ')}
-      title={writable ? undefined : 'Protected Word content'}
+      className={[!start && 'rt-first', d && sameCell(compare,d) && 'rt-comparing', selected && 'rt-linked', headerLinked && 'rt-marked'].filter(Boolean).join(' ')}
+      title={hint}
       onClick={event=>{
         if (event.target!==event.currentTarget) return;
         if (writable) event.currentTarget.querySelector('textarea')?.focus();
-        else choose(position);
+        else if (hint) showProtection(expanded ? undefined : position);
       }}>
       <div className="rt-value">
         {writable ? <ReportTableText label={label} value={text} change={next=>setValue(r,c,withMarker(next))}
-          focus={()=>choose(position)} /> : <span>{displayText(text)}</span>}
-        {suffix && <sup>{suffix}</sup>}
+          focus={()=>choose(position)} /> : hint ?
+          <button type="button" className="rt-locked" title={hint} aria-label={'Read-only · '+(header ? label : label+' · '+value)}
+            aria-expanded={expanded} onClick={()=>showProtection(expanded ? undefined : position)}
+            onBlur={()=>showProtection(undefined)}
+            onKeyDown={e=>{if(e.key==='Escape') showProtection(undefined);}}>
+            {displayText(text)}{suffix && <sup>{suffix}</sup>} <UiIcon name="lock"/>
+          </button> : <span>{displayText(text)}</span>}
+        {!hint && suffix && <sup>{suffix}</sup>}
+        {d && <button type="button" className={'rt-matrix'+(warn?' rt-technical':'')}
+          title={differenceLabel} aria-label={differenceLabel+' · '+(displayText(d.proposed)||'—')}
+          aria-expanded={sameCell(compare,d)} onKeyDown={e=>{if(e.key==='Escape') setCompare(undefined);}}
+          onClick={()=>setCompare(sameCell(compare,d) ? undefined : position)}>
+          <span aria-hidden="true">{warn?'!':'≠'}</span>
+        </button>}
       </div>
+      {hint && expanded && <small role="status">{hint}</small>}
       {methods && !header && !c && active?.row===r && block.editable && block.editable_cells[r]?.slice(1).some(Boolean) &&
         <ActionButton icon="library" variant="quiet" size="compact" aria-label={'Reuse method for '+test}
           onClick={event=>setReuse({row:r,trigger:event.currentTarget})}>Reuse method…</ActionButton>}
       {origin && <small>From {origin.source_name} · Row {origin.source_row+1}</small>}
-      {d && <button type="button" className="rt-matrix" aria-expanded={sameCell(compare,d)}
-        onClick={()=>setCompare(sameCell(compare,d) ? undefined : position)}>
-        Matrix · {displayText(d.proposed) || '—'}&nbsp;›
-      </button>}
     </Tag>;
   }
   const review=difference && <MatrixComparison difference={difference} editable={canAdopt(difference)}
+      edited={rows[difference.row][difference.column]!==block.rows[difference.row][difference.column]}
       value={rows[difference.row][difference.column]} close={()=>setCompare(undefined)}
       keep={!difference.impact && rows[difference.row][difference.column]===block.rows[difference.row][difference.column]
         ? ()=>action(difference,true) : undefined}
@@ -152,6 +177,7 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
     </tr>;
   }
   return <>
+    <ReadOnlyTable block={block}/>
     <div className={'rt-scroll '+(sequence ? 'rt-sequence' : 'rt-methods')}>
       <table aria-label={title+' '+index} style={{minWidth:minimum}}>
         {!!widths.length && <colgroup>{widths.map((value,i)=><col key={i} style={{width:value+'%'}}/>)}</colgroup>}
@@ -165,7 +191,8 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
     {difference && difference.row<headers && review}
     {reuse && <ReportDialog title={'Reuse method for '+rows[reuse.row][0]} busy={false}
       returnFocusTarget={reuse.trigger} onClose={()=>setReuse(undefined)}>
-      <MethodSourcePicker projectId={draft.projectId} current={rows[reuse.row]} history={history} remember={setHistory}
+      <MethodSourcePicker projectId={draft.projectId} cancel={<ActionButton onClick={()=>setReuse(undefined)}>Cancel</ActionButton>}
+        aliases={block.method_aliases} current={rows[reuse.row]} history={history} remember={setHistory}
         editable={block.editable_cells[reuse.row].map((allowed,column)=>
           allowed && !linkedNote(notes,{row:reuse.row,column}))} use={({pattern,row:source_row,values},fields)=>{
           const row=reuse.row;
@@ -179,7 +206,6 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
           updateTable(draft,block,{rows:updateCellRows(rows,row,fields,values)},remaining);
           setReuse(undefined);
         }}/>
-      <ActionButton onClick={()=>setReuse(undefined)}>Cancel</ActionButton>
     </ReportDialog>}
   </>;
 }
