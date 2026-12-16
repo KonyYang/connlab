@@ -7,6 +7,38 @@ from backend.domain.report_result_semantics import display, electrical_measureme
 from backend.domain.temperature_data import column_letter
 
 
+# A source that names two steps or has an incomplete suffix requires an explicit choice.
+STEP_PUNCTUATION = str.maketrans('（）［］：＃，、；／＆－', '()[]:#,,;/&-')
+# Detect an explicit reference even when its punctuation cannot be parsed.
+# Otherwise a single candidate or "Initial" could silently select its parent.
+STEP_REFERENCE = re.compile(r'\bsteps?(?=\d|\b)(?=[\W_]*(?:(?:no|number)(?=\d|\b)[\W_]*)?(?:\d|\(|\[))')
+STEP_TOKEN = re.compile(
+    r'\s*\.?\s*(?:(?:no|number)\.?\s*)?[:#]?\s*'
+    r'(\d+(?:[a-z]+|\s*\(\s*[a-z0-9]+\s*\))?)(?=$|[\s,:;)]|\.(?!\w))'
+)
+UNRESOLVED_STEP_TAIL = re.compile(
+    r'\s+(?:[b-z]\b|a\b(?!\s+[a-z]{2,}))|\s*(?:\(|\[)|'
+    r'\s*(?:[/&,;–—-]|and\b|or\b|to\b|through\b)\s*(?:\d|\(|\[|[a-z]\b)'
+)
+
+
+def electrical_step_key(value):
+    return re.sub(r'\s*([()])\s*', r'\1', value.strip().casefold().translate(STEP_PUNCTUATION))
+
+
+def explicit_step(value):
+    """Return a complete reference, an empty string if absent, or None if ambiguous."""
+    stage = value.casefold().translate(STEP_PUNCTUATION)
+    reference = STEP_REFERENCE.search(stage)
+    if not reference:
+        return ''
+    tail = stage[reference.end():]
+    token = STEP_TOKEN.match(tail)
+    if token and not STEP_REFERENCE.search(tail) and not UNRESOLVED_STEP_TAIL.match(tail[token.end():]):
+        return electrical_step_key(token[1])
+    return None
+
+
 def at(sheet, row, col):
     if 1 <= row <= len(sheet.rows) and 1 <= col <= len(sheet.rows[row - 1]):
         return sheet.rows[row - 1][col - 1]

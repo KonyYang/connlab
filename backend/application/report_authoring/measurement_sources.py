@@ -8,8 +8,8 @@ from backend.domain.measurement_import import extract
 from backend.domain.report_authoring import ReportSource, ReportAuthoringConflict
 from .worksheet_drafts import _digest
 
-# V1 omitted header evidence. Keep its audit records, but never replay its parse as V2.
-PROFILE = 'worksheet.ir-dwv.v2'
+# Earlier profiles did not check all out-of-table observations. Keep their audit history.
+PROFILE = 'worksheet.ir-dwv.v3'
 _LIMIT = 256 * 1024 * 1024
 _PROJECT = re.compile(r'DL-\d{4}-\d{2}-\d{3}(?:[a-z][a-z0-9]*)?(?![a-z0-9])', re.I)
 

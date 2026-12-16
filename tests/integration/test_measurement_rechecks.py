@@ -141,7 +141,8 @@ def test_scope_saved_for_matching_stages_not_inferred_from_observations(electric
     assert summaries(electrical) == {"1": "confirmed", "3": "confirmed", "5": "review"}
 
 
-def test_legacy_parse_is_not_proof_even_with_matching_bytes(electrical, lab):
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_legacy_parse_is_not_proof_even_with_matching_bytes(electrical, lab, version):
     from backend.infrastructure.storage.models_report_authoring import MeasurementSourceRevisionModel
     import json
 
@@ -151,7 +152,7 @@ def test_legacy_parse_is_not_proof_even_with_matching_bytes(electrical, lab):
     with lab["factory"]() as db:
         original = db.query(MeasurementSourceRevisionModel).one()
         meta = json.loads(original.metadata_json)
-        meta["profile"] = "worksheet.ir-dwv.v1"
+        meta["profile"] = f"worksheet.ir-dwv.{version}"
         original.metadata_json = json.dumps(meta)
         db.commit()
     assert all(r["status"] == "review" for r in review(electrical)["rows"])
@@ -174,3 +175,59 @@ def test_unassigned_failure_note_cannot_keep_a_current_pass_for_that_measurement
     assert ir["status"] == "review" and any("Notes!A1" in s for s in ir["issues"])
     assert dwv["status"] == "confirmed"
     assert summaries(electrical) == {"1": "review", "2": "confirmed"}
+
+
+def _outside_record(location, text):
+    wb = load_workbook(BytesIO(revised()))
+    if location == "Notes":
+        wb.create_sheet(location)["A1"] = text
+    else:
+        sheet = wb[location]
+        sheet.append(["Max"])
+        sheet.append([text])
+    out = BytesIO()
+    wb.save(out)
+    wb.close()
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(("location", "note", "metric"), [
+    ("Group G1", "Remarks: IR test failed", "ir"),
+    ("Group G1", "Remarks: Group G1 Step 1 IR test failed", "ir"),
+    ("Group G1", "Remarks: IR retest", "ir"),
+    ("Group G1", "Test result: FAIL", "ir"),
+    ("Group G2", "Remarks: DWV test failed", "dwv"),
+    ("Notes", "DWV: 击穿", "dwv"),
+    ("Notes", "DWV breakdown observed", "dwv"),
+])
+@pytest.mark.parametrize("signed_first", [False, True], ids=["import", "revision"])
+def test_outside_record_blocks_only_its_metric_in_confirm_and_recovery(electrical, location, note, metric, signed_first):
+    updated = _outside_record(location, note)
+    if signed_first:
+        _, sign = prepare(electrical, revised())
+        saved = ok(electrical.post(BASE + "/confirm", json=sign))
+        assert saved["saved"] == 2
+        result = upload(electrical, ("test.xlsx", updated))
+    else:
+        preview, sign = prepare(electrical, updated)
+        assert next(r for r in preview["rows"] if r["metric"] == metric)["suggested"] == "pending"
+        result = ok(electrical.post(BASE + "/confirm", json=sign))
+        assert result["saved"] == 1 and len(result["skipped"]) == 1
+    for table in (result, review(electrical)):
+        for index, row in enumerate(table["rows"]):
+            if row["metric"] == metric:
+                assert row["status"] == "review" and not row["confirmed_by"]
+            else:
+                assert row["status"] == "confirmed"
+                if signed_first:
+                    assert row["confirmed_at"] == saved["rows"][index]["confirmed_at"]
+    assert summaries(electrical) == ({"1": "review", "2": "confirmed"} if metric == "ir"
+                                    else {"1": "confirmed", "2": "review"})
+
+
+def test_header_can_flag_a_different_groups_measurement(electrical):
+    view, sign = prepare(electrical, revised(ir_note="Group G2 Step 2 DWV test failed"))
+    signed = ok(electrical.post(BASE + "/confirm", json=sign))
+    assert signed["saved"] == 1 and len(signed["skipped"]) == 1
+    assert view["rows"][1]["suggested"] == "pending"
+    assert summaries(electrical) == {"1": "confirmed", "2": "review"}
