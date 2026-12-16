@@ -1444,15 +1444,16 @@
         "route": "sol_direct",
         "scope": "Only standalone Tools presentation, mechanical review readiness and local batch details, no parser, persistence or Report changes.",
         "scope_paths": [
-          "frontend/src/pages/ToolsPage.tsx",
+          "frontend/src/App.temperatureNavigation.test.tsx",
+          "frontend/src/features/tools",
           "frontend/src/pages/ToolsPage.test.tsx",
-          "frontend/src/tools.css",
-          "frontend/src/features/tools"
+          "frontend/src/pages/ToolsPage.tsx",
+          "frontend/src/tools.css"
         ],
         "risk_reasons": [],
         "activation_head": "5d593d40014042f254d37f03475248777ec5412d",
         "started_at": "2026-12-15T23:09:18.398416Z",
-        "updated_at": "2026-12-15T23:09:18.398416Z",
+        "updated_at": "2026-12-16T05:29:20.505357Z",
         "checkpoint": null,
         "report": null
       }
