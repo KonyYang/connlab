@@ -1448,7 +1448,7 @@
   "tasks": {
     "TASK_SETTINGS_LIST_20261216": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\settings-261216\\connlab",
       "branch": "codex/settings-261216",
       "resources": [
@@ -1456,7 +1456,7 @@
         "settings-external-resources",
         "settings-qa-41973"
       ],
-      "integrated_head": "bc106861d86c73c1fe29e6971adf2ea19fe17a2a",
+      "integrated_head": "2ca71f6848c7294bcc78359d3aeb31b96768a6a0",
       "task": {
         "task_id": "TASK_SETTINGS_LIST_20261216",
         "summary": "Settings grouped paths, per-row drafts and checked save",
@@ -1502,7 +1502,7 @@
         ],
         "activation_head": "5ca6645c59e80e7a6fd9fe9f9e4f1e981fb088c5",
         "started_at": "2026-12-16T10:57:56.297692Z",
-        "updated_at": "2026-12-16T11:29:09.923616Z",
+        "updated_at": "2026-12-16T11:36:48.441809Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1512,7 +1512,64 @@
           "summary": "User accepted Settings revision for LTR identity across checked save and revalidation",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "version": 1,
+          "changed_paths": [
+            "backend/application/external_resource_service.py",
+            "backend/infrastructure/office/excel_com_readonly_tabular_gateway.py",
+            "tests/integration/test_external_resource_api.py",
+            "tests/unit/test_external_resource_service.py"
+          ],
+          "scope_ok": true,
+          "validation": [
+            {
+              "status": "passed",
+              "name": "135 Python tests passed with one deprecation warning"
+            },
+            {
+              "status": "passed",
+              "name": "4 valid and 6 invalid workbook API checks with DB and TOML protection"
+            },
+            {
+              "status": "passed",
+              "name": "Edge same-path replacement and Retry recovery without path writes"
+            }
+          ],
+          "subject": "bb249d2eb7f6a0c2f924945ba08913f7038c6c38",
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "bb249d2eb7f6a0c2f924945ba08913f7038c6c38",
+            "primary_before": "6a70893f7a9e5cba1360b0da8fbd5cedaa69ce22",
+            "integrated_head": "2ca71f6848c7294bcc78359d3aeb31b96768a6a0",
+            "recovered": false
+          },
+          "roles": {
+            "reviewer": {
+              "summary": "Independent re-review passed.",
+              "status": "passed"
+            },
+            "developer": {
+              "summary": "Implemented scoped LTR checks and self-reviewed.",
+              "status": "passed"
+            },
+            "integrator": {
+              "summary": "Verified clean trees, scope, QA evidence and shared parent before guarded local integration.",
+              "status": "passed"
+            },
+            "planner": {
+              "summary": "Verified annual sheet write columns.",
+              "status": "passed"
+            },
+            "qa": {
+              "summary": "Independent tests, API verification and Edge passed.",
+              "status": "passed"
+            }
+          },
+          "task_id": "TASK_SETTINGS_LIST_20261216",
+          "schema": "connlab.sol-task-report",
+          "summary": "Validate LTR annual sheet structure on checked save and revalidation."
+        }
       }
     }
   }
