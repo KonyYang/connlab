@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
+    "task_id": "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION",
     "tier": "high_risk",
-    "subject": "9de6866fef2653b9f98af04b422a1de1b9d42bde",
-    "summary": "3C-2B 第6章普通定性结果快速填写、集中确认与保存性能优化",
+    "subject": "7933941af4225d49a00a92c60d010c8bc8aba1a5",
+    "summary": "3C-3 Workbench 全宽项目进度总览与导航性能优化",
     "disposition": "completed",
-    "decision_ref": "User accepted 3C-2B including final duration protection and requests local close and independent main 3C-3, no push",
-    "closed_at": "2026-12-16T03:35:20.557480Z"
+    "decision_ref": "用户请求验收闭3C-3。已复核集成版本 7933941a、180 轮原始性能记录、进度与导航保护。验收通过，沿用本任务不推送的范围，仅本地关闭 3C-3。",
+    "closed_at": "2026-12-16T05:04:27.222135Z"
   },
   "retained_history": [
     {
@@ -1416,6 +1416,15 @@
       "disposition": "completed",
       "decision_ref": "用户已验收 3C-2，明确授权本地 CloseAndSubmit 接续 3C-2B，不推送。",
       "closed_at": "2026-12-16T00:15:51.040567Z"
+    },
+    {
+      "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
+      "tier": "high_risk",
+      "subject": "9de6866fef2653b9f98af04b422a1de1b9d42bde",
+      "summary": "3C-2B 第6章普通定性结果快速填写、集中确认与保存性能优化",
+      "disposition": "completed",
+      "decision_ref": "User accepted 3C-2B including final duration protection and requests local close and independent main 3C-3, no push",
+      "closed_at": "2026-12-16T03:35:20.557480Z"
     }
   ],
   "tasks": {
@@ -1446,150 +1455,6 @@
         "updated_at": "2026-12-15T23:09:18.398416Z",
         "checkpoint": null,
         "report": null
-      }
-    },
-    "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c3-261216\\connlab",
-      "branch": "codex/ui3c3-261216",
-      "resources": [
-        "report-authoring-read-model",
-        "workbench-browser-ui3c3"
-      ],
-      "integrated_head": "d744f03063ad530110b7fc10a265b8ce199c446a",
-      "task": {
-        "task_id": "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION",
-        "summary": "3C-3 Workbench 全宽项目进度总览与导航性能优化",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Workbench project management, confirmed and draft Matrix, lifecycle, evidence-based read-only progress, compact search and filters, precise round trip to the existing Chapter 6 results editor, safe unsaved input and revision handling, isolated benchmarks and QA. No new step persistence, result editing, 3D or real project changes.",
-        "scope_paths": [
-          "frontend/src/features/project-workbench",
-          "frontend/src/pages/ProjectWorkbenchPage.tsx",
-          "frontend/src/pages/ProjectWorkbenchPage.test.tsx",
-          "frontend/src/App.tsx",
-          "frontend/src/App.test.tsx",
-          "frontend/src/workbench.css",
-          "frontend/src/api/client.ts",
-          "frontend/src/api/resultsWorksheet.ts",
-          "frontend/src/api/runtime.ts",
-          "frontend/src/api/workbenchProgress.ts",
-          "frontend/src/features/report-workspace/stepLink.ts",
-          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-          "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-          "frontend/src/features/report-workspace/useWorksheet.ts",
-          "frontend/src/components/common/UiIcon.tsx",
-          "backend/api/routes_worksheet_drafts.py",
-          "backend/application/report_authoring/worksheet_drafts.py",
-          "backend/application/report_authoring/workbench_progress.py",
-          "backend/application/report_authoring/results_worksheet.py",
-          "backend/api/routes_confirmed_matrix_runtime_projection.py",
-          "backend/application/confirmed_matrix_runtime_projection_service.py",
-          "tests/integration/test_worksheet_drafts.py",
-          "tests/integration/test_results_worksheet.py",
-          "tests/integration/test_workbench_progress.py",
-          "docs/operational/ui3c_results_worksheet.md",
-          "docs/FRONTEND_GUIDE.md"
-        ],
-        "risk_reasons": [
-          "Cross-workspace navigation lifetime, engineering status provenance, protection of unsaved group notes, signed results and Matrix revisions."
-        ],
-        "activation_head": "35e2e5978b48df12e15006314394c346ff5009d9",
-        "started_at": "2026-12-16T03:35:20.825340Z",
-        "updated_at": "2026-12-16T04:23:33.449745Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION",
-          "subject": "7933941af4225d49a00a92c60d010c8bc8aba1a5",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/FRONTEND_GUIDE.md",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/App.test.tsx",
-            "frontend/src/App.tsx",
-            "frontend/src/features/project-workbench/MatrixStep.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchActiveMatrixWorkspace.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchCloseConfirmation.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchExecutionConsole.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLifecycleSections.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/RecordStepWorkspacePanel.test.tsx",
-            "frontend/src/features/project-workbench/TestReportDraftButton.tsx",
-            "frontend/src/features/project-workbench/editorDraftPreview.test.ts",
-            "frontend/src/features/project-workbench/editorDraftPreview.ts",
-            "frontend/src/features/project-workbench/groupEditGuard.ts",
-            "frontend/src/features/project-workbench/matrixProgress.ts",
-            "frontend/src/features/project-workbench/overviewReads.ts",
-            "frontend/src/features/project-workbench/projectWorkbenchMatrixProjectionSelectors.ts",
-            "frontend/src/features/project-workbench/useProjectRuntimeConsoleModel.ts",
-            "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
-            "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
-            "frontend/src/features/project-workbench/workbenchMatrix.css",
-            "frontend/src/features/project-workbench/workbenchShell.css",
-            "frontend/src/features/project-workbench/worksheetNavigation.ts",
-            "frontend/src/pages/ProjectWorkbenchPage.test.tsx",
-            "frontend/src/pages/ProjectWorkbenchPage.tsx"
-          ],
-          "summary": "3C-3 Workbench full-width Matrix, read-only progress, protected group notes and precise Chapter 6 return across search, filters and scroll. Retain project controls and a single results editor. No backend, execution persistence, 3D features or real business changes.",
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent c3_plan traced the read and navigation paths, authority and isolated acceptance boundaries."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Root, c3_model and c3_shell implemented the overview, exact return and lifecycle reads, added regression cases and fixed review findings."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent c3_review verified all four findings resolved and rechecked 7933941a."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent c3_gate, c3_uiqa and c3_bench verified the final frontend, browser behavior and comparable isolated timings."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent c3_integrate checked reviewed subject, clean master and task, 29 scoped files, board-only master delta, independent Tools reservation, QA hashes and browser timing samples."
-            }
-          },
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "Failing cases before fixes covered panel behavior and loss of group notes on close or another group response. Affected regressions passed. Git diff and relative links checked.",
-              "name": "Focused regressions"
-            },
-            {
-              "status": "passed",
-              "evidence": "qa-frontend-final.log at 7933941a. 1898 passed, 1 optional Matrix profiling test skipped. TypeScript and production build passed. No backend changes.",
-              "name": "Frontend QA"
-            },
-            {
-              "status": "passed",
-              "evidence": "qa-7933941a-r1-results.json. 12/12 isolated Chrome cases including suffixed steps, Word conflicts, scrolling, dirty notes, completion and 23 Chapter 6 confirmations with 0/13 groups completed. 125% equivalent viewport. External file, LTR and Office writes excluded. Simulated stale history. No new same-group write revision.",
-              "name": "Browser QA"
-            },
-            {
-              "status": "passed",
-              "evidence": "ConnLab-3C3-Acceptance.html and ConnLab-3C3-benchmark.csv. Chrome 159, 1366x768, 2 warmups and 30 samples per project per version. 001/002/244 step return P95 from 505.1/373.7/936.8 to 68.9/63.4/150.7 ms. Return requests from 28/27/28 to 14 each. 002 Chapter 6 safe editing P95 still 1218.3 ms with Word verification.",
-              "name": "Navigation benchmark"
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "7933941af4225d49a00a92c60d010c8bc8aba1a5",
-            "primary_before": "1e17e6d1a753f8ba5cce2f048c9ed1aec7af8cd9",
-            "integrated_head": "d744f03063ad530110b7fc10a265b8ce199c446a",
-            "recovered": false
-          }
-        }
       }
     }
   }
