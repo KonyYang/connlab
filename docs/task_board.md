@@ -1430,7 +1430,7 @@
   "tasks": {
     "TASK_TOOLS_LIST_20261216": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\tools-261216\\connlab",
       "branch": "codex/tools-261216",
       "resources": [
@@ -1453,60 +1453,17 @@
         "risk_reasons": [],
         "activation_head": "5d593d40014042f254d37f03475248777ec5412d",
         "started_at": "2026-12-15T23:09:18.398416Z",
-        "updated_at": "2026-12-16T05:38:42.686837Z",
-        "checkpoint": null,
-        "report": {
-          "changed_paths": [
-            "frontend/src/App.temperatureNavigation.test.tsx",
-            "frontend/src/features/tools/BatchResults.tsx",
-            "frontend/src/features/tools/EncryptionTool.test.tsx",
-            "frontend/src/features/tools/EncryptionTool.tsx",
-            "frontend/src/features/tools/EquipmentListTool.tsx",
-            "frontend/src/features/tools/MechanicalSummaryTool.test.tsx",
-            "frontend/src/features/tools/MechanicalSummaryTool.tsx",
-            "frontend/src/features/tools/ToolLabel.tsx",
-            "frontend/src/features/tools/ToolsFeedback.tsx",
-            "frontend/src/features/tools/ToolsReportHeader.tsx",
-            "frontend/src/features/tools/mechanicalSummaryReview.ts",
-            "frontend/src/pages/ToolsPage.test.tsx",
-            "frontend/src/pages/ToolsPage.tsx",
-            "frontend/src/tools.css"
-          ],
-          "subject": "31f47d40f8bbaf488a87ce63403ccb3d94b88705",
-          "roles": {
-            "developer": {
-              "summary": "Implemented and self-reviewed scoped changes, keyboard, narrow layouts and real Office readback.",
-              "status": "passed"
-            }
-          },
-          "scope_ok": true,
-          "summary": "Standalone Tools grouped list, inline mechanical review and encryption details. 07-005 and 09-031 copies verified with QA labels. No production writes.",
+        "updated_at": "2026-12-16T06:55:23.999113Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TOOLS_LIST_20261216",
-          "schema": "connlab.sol-task-report",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "31f47d40f8bbaf488a87ce63403ccb3d94b88705",
-            "primary_before": "c1f36736736a7ffea80936f4d59955e3d420244c",
-            "integrated_head": "02eaac08d970e4440ff9ce433311b9da7779f754",
-            "recovered": false
-          },
-          "validation": [
-            {
-              "status": "passed",
-              "name": "65 frontend cases and production build"
-            },
-            {
-              "status": "passed",
-              "name": "75 backend tests"
-            },
-            {
-              "status": "passed",
-              "name": "Edge isolated PDFs, worksheets, mixed sources, real Excel and ZIP readback and five batch outcomes"
-            }
-          ]
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "Approved Tools P1: empty quantitative sheet readiness and in-progress review on rescan",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
