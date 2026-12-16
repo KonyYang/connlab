@@ -1441,7 +1441,7 @@
     },
     "TASK_UI_3C2B_QUALITATIVE_RESULTS": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c2b-261216\\connlab",
       "branch": "codex/ui3c2b-261216",
       "resources": [
@@ -1484,98 +1484,17 @@
         ],
         "activation_head": "fdcf08f1fbdbcbb0a94e6ef43de59fa637537bd4",
         "started_at": "2026-12-16T00:15:51.483651Z",
-        "updated_at": "2026-12-16T00:55:20.242608Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-16T01:58:46.334276Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
-          "subject": "bbe5e191c455fe77c5ba650a18513a7c960d838a",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/project_registry_access_guard.py",
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/project_library/automatic_snapshot.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/worksheet_batch.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/domain/results_worksheet.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WorksheetBatch.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetBatch.tsx",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/features/report-workspace/WorksheetLeader.tsx",
-            "frontend/src/features/report-workspace/resultsWorksheet.css",
-            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "frontend/src/features/report-workspace/worksheetReplies.ts",
-            "frontend/src/features/report-workspace/worksheetScope.ts",
-            "tests/integration/test_results_worksheet.py",
-            "tests/integration/test_worksheet_batch.py",
-            "tests/integration/test_worksheet_drafts.py",
-            "tests/unit/report_authoring/test_worksheet_observations.py",
-            "tests/unit/test_project_automatic_snapshot_service.py"
-          ],
-          "summary": "3C-2B. Record normal qualitative observations by reviewed test scope in both Chapter 6 entry points, use the local Project Leader, preserve per-row history and coalesce writes under the project lock.",
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent bplan checked the confirmed Matrix, sample allocations, history, retry and source boundaries."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Root, bqueue and bui implemented protected single and grouped operations, coalesced manual saves and snapshot repair. bbench measured isolated Chrome baselines."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent br_ui and br_backend cleared the UI and service changes after repeat-click, unsent edit, incomplete scope, sample note and stale decision fixes. Backend rechecked through bbe5e191, frontend unchanged since 8b57bb93."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent b_qa and b_uiqa verified service regressions, React, production build, isolated database and browser workflows including final 001 and 244-step checks."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent b_integrate verified reviewed ancestry, the clean task and primary checkouts, all 28 reserved paths, QA logs, Chrome evidence, and the board-only primary delta."
-            }
-          },
-          "validation": [
-            {
-              "status": "passed",
-              "name": "Backend",
-              "evidence": "418 tests in the initial run. 304 final affected tests plus 119 unaffected tests give 423 distinct passes. Coverage note cases now reject incomplete observations and retain the complete control."
-            },
-            {
-              "status": "passed",
-              "name": "Frontend",
-              "evidence": "531 tests in 47 files passed. tsc -b and production build passed. React act and Starlette deprecation warnings noted."
-            },
-            {
-              "status": "passed",
-              "name": "Chrome",
-              "evidence": "001 Rev.6 isolated copy. 23 selected, 38 excluded, four actions, two transactions, one confirmation. Reopen, exception, double-click and 3-of-4 concurrent confirmation passed."
-            },
-            {
-              "status": "passed",
-              "name": "Portable snapshots",
-              "evidence": "002 member copy. Ten manual rows used one request and snapshot, 3.22/2.97 s after last input. Ten grouped rows used two requests and snapshots, 6.40/6.13 s total. Both rounds restored ten rows. No Office calls or Word edits."
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "bbe5e191c455fe77c5ba650a18513a7c960d838a",
-            "primary_before": "3d3d3ffa643ceaa24b86b1e8b2b4e1fd250b1e8f",
-            "integrated_head": "6c17c045e956a68cf59779594a3e1e118d3496ba",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User acceptance feedback for 3C-2B. Unify explicit non-execution and partial coverage checks across manual and batch decisions and recovery. Preserve individual review, drafts, approved UX and autosave. Revalidate locally and leave open.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
