@@ -18,6 +18,7 @@ export type Entry = {
   saveBatch?: WorksheetBatch;
   latest?: WorksheetDraft;
   needsRefresh?: boolean;
+  recheckInput?: boolean;
   uncertainWrite?: boolean;
 };
 function loaded(saved:WorksheetDraft):Entry {
@@ -102,13 +103,24 @@ export class WorksheetEdits {
   private update(key:string, entry?:Entry) {
     this.publish(next=>{if(entry) next.set(key,entry);else next.delete(key);});
   }
+  private localInput() {
+    return Array.from(this.entries.values()).filter(e=>e.status)
+      .map(e=>({value:e.value,version:e.saved?.version ?? 0}));
+  }
+  get canRecheckInput() {
+    const affected=Array.from(this.entries.values()).filter(e=>e.status);
+    if (this.locked || this.composing.size || !affected.some(e=>e.recheckInput) ||
+        affected.some(e=>e.status!=='conflict')) return false;
+    // A reload is safe only if the tab-local recovery copy holds every edit.
+    try { return tab.getItem(this.backup)===JSON.stringify(this.localInput()); }
+    catch { return false; }
+  }
   private publish(apply?:(next:Map<string,Entry>)=>void) {
     if (this.stopped) return;
     this.entries=new Map(this.entries);
     apply?.(this.entries);
     if (!this.listeners.size) return;
-    const pending=Array.from(this.entries.values()).filter(e=>e.status)
-      .map(e=>({value:e.value,version:e.saved?.version ?? 0}));
+    const pending=this.localInput();
     try {
       if (pending.length) tab.setItem(this.backup,JSON.stringify(pending));
       else tab.removeItem(this.backup);
@@ -263,6 +275,7 @@ export class WorksheetEdits {
           if (conflict && !rejected) {
             const latest=remote?.get(key);
             next.set(key,{value,saved,status:'conflict',message,
+              recheckInput:'rows' in request && !!remote && (latest?.version ?? 0)===row.expected_version,
               latest:latest && latest.version>row.expected_version?latest:undefined});
           } else {
             const retry=sameText(value,row) && !rejected;

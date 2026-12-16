@@ -95,14 +95,23 @@ function ScopeDetails({rows,review,locked,toggle}:{
   </details>;
 }
 
-function ConfirmScope({included,locked,busy,confirm,issue}:{
+function ConfirmScope({included,locked,busy,confirm,issue,fresh}:{
+  fresh:boolean;
   included:Preview[];locked:boolean;busy:boolean;confirm:(signer:string)=>void;issue:string;
 }) {
   const leader=useWorksheetLeader(issue);
+  // The new button can occupy Fill's screen position. A double-click must
+  // not turn an unsigned suggestion into an engineering decision.
+  const [armed,arm]=useState(!fresh);
+  useLayoutEffect(()=>{
+    if (!fresh) return;
+    const timer=window.setTimeout(()=>arm(true),600);
+    return ()=>window.clearTimeout(timer);
+  },[fresh]);
   return <>
     <WorksheetLeader leader={leader} locked={locked}/>
     <ActionButton size="compact" icon="save" variant="primary" busy={busy}
-      disabled={locked || !included.length || !leader.signer}
+      disabled={!armed || locked || !included.length || !leader.signer}
       onClick={()=>confirm(leader.signer)}>Confirm {count(included.length,'result')}</ActionButton>
   </>;
 }
@@ -174,7 +183,7 @@ export function WorksheetBatch({plan,group,word,blocked,edits,pending,initial,cl
       {review ? <>
         <ActionButton icon="undo" size="compact" disabled={locked || !included.length}
           onClick={()=>submit('remove',included)}>Undo suggestions</ActionButton>
-        <ConfirmScope included={included} locked={locked} issue={edits.batchIssue}
+        <ConfirmScope fresh={initial==='fill'} included={included} locked={locked} issue={edits.batchIssue}
           busy={edits.batchBusy && action.current?.type==='confirm'} confirm={signer=>submit('confirm',included,signer)}/>
       </> : <ActionButton size="compact" variant="primary" icon="insert" busy={edits.batchBusy}
         disabled={locked || !included.length} onClick={()=>submit('suggest',included)}>

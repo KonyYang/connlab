@@ -273,3 +273,29 @@ it('retains a newly typed observation if the setting changes just before confirm
   expect(edits.snapshot.get(rowKey(value))!.saved?.decision?.confirmed_by).toBe('Current');
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
 });
+
+
+it('lets the engineer recheck a renamed project without discarding a combined manual save',async()=>{
+  const edits=store();
+  const updated={...empty,review_token:'updated'};
+  vi.mocked(getWorksheetDrafts).mockResolvedValue(updated);
+  vi.mocked(submitWorksheetBatch).mockRejectedValueOnce(new ApiRequestError('Project or Matrix changed.',409,null));
+  edits.change(row(1));
+  edits.change(row(2));
+  await next();
+  expect(edits.canRecheckInput).toBe(true);
+  edits.stop();
+  const reopened=new WorksheetEdits(updated);
+  reopened.subscribe(()=>{});
+  for (const i of [1,2]) expect(reopened.snapshot.get(rowKey(row(i)))).toMatchObject({
+    status:'failed',value:{result:'Test '+i},
+  });
+  await next();
+  expect(submitWorksheetBatch).toHaveBeenCalledOnce();
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+  reopened.retry(rowKey(row(1)));
+  await next();
+  expect(reopened.snapshot.get(rowKey(row(1)))?.saved?.result).toBe('Test 1');
+  expect(reopened.snapshot.get(rowKey(row(2)))?.value.result).toBe('Test 2');
+  expect(reopened.canRecheckInput).toBe(false);
+});

@@ -9,7 +9,7 @@ export function useWorksheetLeader(issue?:string) {
   const {profile,loaded,busy,error}=useCurrentProfile();
   const name=profile?.display_name?.trim() ?? '';
   const normalized=name.normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
-  const placeholder=/\b(?:t[\s._‐–—-]*b[\s._‐–—-]*[cd]|unknown|unconfirmed|to be (?:confirmed|determined|defined|decided|verified|tested|assigned))\b|待确认|待定|待测|未完成|未测试|未确认|_{2,}/u;
+  const placeholder=/\b(?:t[\s._‐–—-]*b[\s._‐–—-]*[cd]|unknown|unconfirmed|to[\s_‐–—-]+be[\s_‐–—-]+(?:confirmed|determined|defined|decided|verified|tested|assigned)|awaiting (?:confirmation|results?)|not (?:yet )?(?:confirmed|available|performed|conducted|measured|recorded)|no (?:results?|data|observations? recorded))\b|待确认|待定|待测|未完成|未测试|未确认|_{2,}/u;
   const valid=!/^(?:lab user|n\/?a|none|null|未设置|匿名)$/.test(normalized) && Array.from(name).length<=80 && !placeholder.test(normalized) &&
     /\p{L}/u.test(name) && !/[\x00-\x1f\x7f\ud800-\udfff]/u.test(name);
   const [seen,remember]=useState(valid?name:'');

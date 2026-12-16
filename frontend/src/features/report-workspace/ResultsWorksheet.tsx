@@ -139,6 +139,12 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
           <ActionButton size="compact" icon="refresh" disabled={pending} onClick={retry}>Recheck project</ActionButton>
         </div>}
         {edits?.data.reason && <div className="c6-warning">{edits.data.reason}</div>}
+        {problem && edits?.canRecheckInput && <div role="alert" className="c6-warning">
+          Review the project again. Unsent text will stay in this tab for you to check.
+          <ActionButton size="compact" icon="refresh" onClick={()=>{ if (edits.canRecheckInput) retry(); }}>
+            Recheck and keep input
+          </ActionButton>
+        </div>}
         {problem && problem!==current && <div role="alert" className="c6-warning">
           <ActionButton icon="edit" size="compact" onClick={()=>{
             const local=problem.value;

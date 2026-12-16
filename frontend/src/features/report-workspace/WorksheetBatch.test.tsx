@@ -70,6 +70,10 @@ it('fills the chosen scope once, locks while sending and signs the exact untouch
     .toEqual([['Aa','1','No damage','Pass','No damage'],['Aa','3(a)','No damage','Pass','No damage'],['Ab','1','No damage','Pass','No damage']]);
   expect(screen.queryByText(/Decision · Pass/)).toBeNull();
   expect(screen.getByText('Cheng')).toBeTruthy();
+  // A second click at the fill button's coordinates cannot sign the new drafts.
+  click('Confirm 3 results');
+  expect(api).toHaveBeenCalledTimes(1);
+  await waitFor(()=>expect(button('Confirm 3 results').disabled).toBe(false));
   click('Confirm 3 results');
   await screen.findByText('3 results confirmed');
   expect(api).toHaveBeenCalledTimes(2);
@@ -138,7 +142,7 @@ it('keeps an ambiguous response locked, retries the identical scope and restores
   await waitFor(()=>expect(screen.queryByText('Retry snapshot')).toBeNull());
   expect(retryWorksheetSnapshot).toHaveBeenCalledWith('P');
   expect(api).toHaveBeenCalledTimes(2);
-  expect(button('Confirm 2 results').disabled).toBe(false);
+  await waitFor(()=>expect(button('Confirm 2 results').disabled).toBe(false));
 });
 
 it('excludes changed Word descriptions and original comments even when the result is blank',async()=>{

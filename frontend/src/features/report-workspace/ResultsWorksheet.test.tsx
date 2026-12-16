@@ -412,7 +412,7 @@ it('reuses the displayed leader and factual result without a second entry',async
   }));
   await screen.findByText('Decision · Pass');
 });
-it.each(['Lab   User','TBD','[Unknown]','1234'])('keeps ordinary drafts available but never signs with %s',async name=>{
+it.each(['Lab   User','TBD','[Unknown]','1234','Not available','Awaiting confirmation','To-be-assigned'])('keeps ordinary drafts available but never signs with %s',async name=>{
   profile.profile.display_name=name;
   qualitative();
   render(<ResultsWorksheet {...props}/>);

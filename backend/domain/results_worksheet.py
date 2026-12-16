@@ -318,6 +318,18 @@ _ALLOCATION = re.compile(r'(?:[1-9][0-9]*(?:\s*\([a-z]+\))*|\([1-9][0-9]*[a-z]+\
 _PHASE = re.compile(r'\b(initial|final|after|intermediate)\b|初始|最终|中间', re.I)
 
 
+def _normal_context(step):
+    # An explicit exception in Matrix prose takes precedence over a familiar title.
+    texts = tuple(_phrase(s) for s in (step.condition, step.description, step.method))
+    if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', s)) for s in texts):
+        return False
+    try:
+        _check_verdict('pass', texts, engagement=False)
+    except ValueError:
+        return False
+    return True
+
+
 def normal_inspection(step, intent, position, size, samples):
     """Describe planned coverage, without inferring execution from Matrix position."""
     if not intent or not intent.criterion:
@@ -340,8 +352,7 @@ def normal_inspection(step, intent, position, size, samples):
                else ENGAGEMENT_WORDINGS[kind][0])
     if (wording and phase != 'Unspecified'
             and all(_ALLOCATION.fullmatch(part.strip()) for part in _normalized(samples).split('+'))
-            and not _INCOMPLETE_TEST.search(_phrase(step.condition))
-            and not PLACEHOLDER.search(_phrase(step.condition)) and not _INDETERMINATE.search(_phrase(step.condition))):
+            and _normal_context(step)):
         fields['normal_result'] = wording
     return fields
 

@@ -235,3 +235,16 @@ def test_normal_scope_keeps_combinations_and_requires_clear_sample_coverage(samp
     row = normal_inspection(step, inspection_intent(step), 0, 2, samples)
     assert row['phase'] == 'Final' and row['samples'] == samples
     assert bool(row.get('normal_result')) == eligible
+
+
+@pytest.mark.parametrize('field', ['condition', 'description'])
+@pytest.mark.parametrize('note', ['未执行试验', '未执行测试', 'not executed', 'Only 6 of 7 pcs tested',
+                                  '6/7 pcs tested', 'Fail', 'No observation'])
+def test_annotated_exception_in_plan_cannot_receive_normal_suggestion(field, note):
+    from backend.domain.results_worksheet import normal_inspection, inspection_intent
+
+    step = SimpleNamespace(test_item='Visual', description='Final visual', requirement='No damage',
+                           condition='7/7 samples tested', method='')
+    assert normal_inspection(step, inspection_intent(step), 1, 2, '7')['normal_result']
+    setattr(step, field, note)
+    assert not normal_inspection(step, inspection_intent(step), 1, 2, '7').get('normal_result')

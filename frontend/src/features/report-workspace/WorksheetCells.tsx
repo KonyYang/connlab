@@ -105,7 +105,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         {field && entry && !unmatched && baseIsWord(props.word) && (text!==value[field] || stale) &&
           <details className="c6-note"><summary>Word original</summary>{text || '(blank)'}</details>}
         {i===4 && unmatched && <span className="c6-difference">Unmatched</span>}
-        {i===5 && entry?.saved?.suggestion_id && !entry.status && !review && !decision &&
+        {i===5 && entry?.saved?.suggestion_id && !entry.status && !unmatched && !decision &&
           <span className="c6-verdict">Suggested draft</span>}
         {i===5 && verdict && <span className="c6-verdict" data-outcome={verdict}
           title={decision ? decision.confirmed_by+' · '+decision.confirmed_at : undefined}>{verdict==='Review again'?verdict:'Decision · '+verdict}</span>}
