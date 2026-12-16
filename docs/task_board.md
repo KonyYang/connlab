@@ -1457,14 +1457,14 @@
   "tasks": {
     "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1b-261216\\connlab",
       "branch": "codex/ui3d1b-261216",
       "resources": [
         "llcr-cr-results",
         "report-measurement-import"
       ],
-      "integrated_head": "a49565da312425bb93935fa970d26281d68d29ac",
+      "integrated_head": "9a305c35af7d3b99b5e0e6591d678b9841f71d1b",
       "task": {
         "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
         "summary": "3D-1B 第6章 LLCR、CR 专业测量统一导入、多阶段计算、统计核对及报告预览",
@@ -1498,7 +1498,7 @@
         ],
         "activation_head": "c41df7b20480218aedad2171ea410fbc157d3a1a",
         "started_at": "2026-12-16T14:10:08.872090Z",
-        "updated_at": "2026-12-16T16:05:08.382674Z",
+        "updated_at": "2026-12-16T23:04:11.074883Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1508,7 +1508,86 @@
           "summary": "User 2026-12-17. Recheck compound LLCR remarks, treatment conflicts and signed evidence reuse, including IR and DWV.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
+          "subject": "1f3d8438e38e355f2d43223ec8d470bc29b7f3f9",
+          "summary": "3D-1B revision scopes compound adverse notes and conflicting treatments to the applicable measurements. Reopen and reimport recheck legacy LLCR, CR, IR and DWV signatures against retained originals while protecting unaffected evidence and drafts.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/application/report_authoring/measurement_recheck.py",
+            "backend/application/report_authoring/measurement_review.py",
+            "backend/application/report_authoring/measurement_sources.py",
+            "backend/application/report_authoring/measurement_summary.py",
+            "backend/application/report_authoring/resistance_review.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/domain/measurement_facts.py",
+            "backend/domain/measurement_import.py",
+            "backend/domain/resistance_evidence.py",
+            "backend/domain/resistance_import.py",
+            "backend/domain/resistance_review.py",
+            "backend/domain/resistance_workbook_blocks.py",
+            "docs/operational/ui3d1b_resistance_import.md",
+            "tests/integration/test_measurement_revalidation.py",
+            "tests/integration/test_measurement_stage_notes.py",
+            "tests/unit/test_measurement_annotations.py",
+            "tests/unit/test_resistance_phase.py"
+          ],
+          "validation": [
+            {
+              "check": "Regression and independent Python QA",
+              "status": "passed",
+              "result": "Pre-fix cases reproduced wrong-stage recommendations, conflicting treatments and stale signatures. At 1f3d8438 independent QA recorded 766 passes, one optional single-group IR sample skipped and one Starlette deprecation warning. No frontend code changed in this revision."
+            },
+            {
+              "check": "Historical workbooks and isolated 018 comparison",
+              "status": "passed",
+              "result": "The before and after logs for 15 workbooks from 018, 021, 07-013 and 031 matched byte for byte. In-memory 018 Group D Final adverse notes now leave Initial valid and require review of Final. Thermal Shock versus Humidity requires review even with Step 6. Simple Final still matches."
+            },
+            {
+              "check": "Browser and signature reuse",
+              "status": "passed",
+              "result": "Chrome on an isolated reconstructed 018 plan confirmed two steps together. Changing the Final note kept Step 2 confirmed and returned Step 6 to review, including after reopening. Treatment conflict and identical-content reuse checked. No Office calls or report revision changes. Three 404s were folder/latest reads. Snapshot latency remains deferred to 3D-1E."
+            },
+            {
+              "check": "Portable restoration",
+              "status": "passed",
+              "result": "Two isolated stores verified source versions, original files, raw readings, signatures, drafts and worksheet state after transfer. Final remained pending with no active signature while Initial stayed confirmed. Source store and transport package unchanged."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "detail": "b1r_plan independently reproduced and scoped the revision."
+            },
+            "developer": {
+              "status": "passed",
+              "detail": "root, b1r_phase and b1r_legacy implemented the fixes and regressions."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "rev_scope_review and rev_sign_review independently reviewed the corrections, including legacy shared-header reuse at 3a6e0718 and labelled follow-up findings at 1f3d8438."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "rev_chrome_qa, rev_recovery_qa and rev_python_qa verified browser behavior, isolated transfer and targeted Python regressions on the final candidate."
+            },
+            "integrator": {
+              "status": "passed",
+              "detail": "b1r_int_1f3d verified branch and worktree identity, both clean states, the 18 in-scope changes, links, evidence and the board-only primary delta from 1fcaa723 to ccf4f4f1."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "1f3d8438e38e355f2d43223ec8d470bc29b7f3f9",
+            "primary_before": "ccf4f4f11e8587408e0006b61349d47eed5c1d64",
+            "integrated_head": "9a305c35af7d3b99b5e0e6591d678b9841f71d1b",
+            "recovered": false
+          }
+        }
       }
     }
   }
