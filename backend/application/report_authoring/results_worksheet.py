@@ -29,11 +29,12 @@ def worksheet_plan(matrices, project_id):
                 row['condition'] = intent.condition
             if criterion in ENGAGEMENT_WORDINGS:
                 row['wordings'] = ENGAGEMENT_WORDINGS[criterion]
-            row.update(normal_inspection(step, intent, len(rows), len(group.steps), group.sample_quantity_expression))
+            row.update(normal_inspection(
+                step, intent, len(rows), len(group.steps), group.sample_quantity_expression,
+                sample_note=allocations.get(step.confirmed_group_id, ''),
+            ))
             if row.get('normal_result') and step.condition:
                 row['condition'] = step.condition
-            if criterion and step.confirmed_group_id in allocations:
-                row['sample_note'] = allocations[step.confirmed_group_id]
             rows.append(row)
         groups.append(dict(id=group.steps[0].confirmed_group_id, label=group.group_label, rows=rows))
     return dict(project_id=preview.project_id, matrix_id=preview.confirmed_matrix_id,

@@ -85,6 +85,10 @@ def _current_decision(draft, row, linked):
     if draft['decision']:
         if step_key(draft) in linked:
             return dict(draft, decision=None)
+        scope = draft.get('reviewed_scope')
+        if scope and (row.get('normal_result') != draft['result']
+                      or any(row.get(key, '') != value for key, value in scope.items())):
+            return dict(draft, decision=None)
         try:
             _validate({**draft, **draft['decision']}, row)
         except ValueError:

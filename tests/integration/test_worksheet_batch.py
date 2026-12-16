@@ -260,3 +260,46 @@ def test_no_op_in_mixed_autosave_is_still_acknowledged_on_retry(lab):
     assert first['rows'][0] == original and len(first['rows']) == 3
     assert ok(client.post(BATCH, json=command)) == first
     assert count(lab)[0] == 3
+
+
+@pytest.mark.parametrize('note, eligible', [
+    ('6/7 pcs tested', False), ('未执行试验', False), ('7/7 pcs tested', True),
+    ('(d) 5pcs for LLCR test another 5pcs loose connector for DWV test.', True),
+])
+def test_matrix_sample_notes_gate_suggestions_and_cannot_be_bypassed_on_confirmation(lab, note, eligible):
+    client = lab['client']
+    leader(lab)
+    token = scope(lab)
+    ok(client.post(BATCH, json=prepare(token)))
+    with lab['factory']() as db:
+        group = db.get(ConfirmedMatrixGroupModel, 'cmg-cmv-1-1')
+        group.sample_quantity_expression = '5+5(d)' if note.startswith('(d)') else '7'
+        group.sample_note = note
+        db.commit()
+    row = ok(client.get(PLAN))['groups'][0]['rows'][0]
+    assert row['sample_note'] == note
+    token = ok(client.get(RECOVER))['review_token']
+    result = ok(client.post(BATCH, json=prepare(token, 'confirm', version=1)))
+    assert len(result['rows']) == (3 if eligible else 0)
+    assert len(result['skipped']) == (0 if eligible else 3)
+    assert bool(row.get('normal_result')) == eligible
+    assert all(bool(r['decision']) == eligible for r in ok(client.get(RECOVER))['rows'])
+
+
+def test_recovery_suppresses_a_contradicted_batch_without_changing_immutable_versions(lab):
+    client = lab['client']
+    leader(lab)
+    token = scope(lab)
+    ok(client.post(BATCH, json=prepare(token)))
+    signed = ok(client.post(BATCH, json=prepare(token, 'confirm', version=1)))
+    assert len(signed['rows']) == 3 and all(r['decision'] for r in signed['rows'])
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixGroupModel, 'cmg-cmv-1-1').sample_note = 'Only 6 of 7 pcs tested'
+        db.commit()
+    recovered = ok(client.get(RECOVER))['rows']
+    assert len(recovered) == 3 and not any(r['decision'] for r in recovered)
+    assert count(lab)[0] == 6
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixGroupModel, 'cmg-cmv-1-1').sample_note = None
+        db.commit()
+    assert all(r['decision'] for r in ok(client.get(RECOVER))['rows'])

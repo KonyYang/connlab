@@ -318,9 +318,9 @@ _ALLOCATION = re.compile(r'(?:[1-9][0-9]*(?:\s*\([a-z]+\))*|\([1-9][0-9]*[a-z]+\
 _PHASE = re.compile(r'\b(initial|final|after|intermediate)\b|初始|最终|中间', re.I)
 
 
-def _normal_context(step):
+def _normal_context(step, sample_note):
     # An explicit exception in Matrix prose takes precedence over a familiar title.
-    texts = tuple(_phrase(s) for s in (step.condition, step.description, step.method))
+    texts = tuple(_phrase(s) for s in (step.condition, step.description, step.method, sample_note))
     if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', s)) for s in texts):
         return False
     try:
@@ -330,7 +330,7 @@ def _normal_context(step):
     return True
 
 
-def normal_inspection(step, intent, position, size, samples):
+def normal_inspection(step, intent, position, size, samples, *, sample_note=''):
     """Describe planned coverage, without inferring execution from Matrix position."""
     if not intent or not intent.criterion:
         return {}
@@ -348,11 +348,13 @@ def normal_inspection(step, intent, position, size, samples):
     elif kind == 'visual' and size > 1:
         phase = 'Initial' if position == 0 else 'Final' if position == size - 1 else 'Intermediate'
     fields = dict(category=category, phase=phase, samples=samples)
+    if sample_note:
+        fields['sample_note'] = sample_note
     wording = (_VISUAL_NORMAL.get(_phrase(step.requirement)) if kind == 'visual'
                else ENGAGEMENT_WORDINGS[kind][0])
     if (wording and phase != 'Unspecified'
             and all(_ALLOCATION.fullmatch(part.strip()) for part in _normalized(samples).split('+'))
-            and _normal_context(step)):
+            and _normal_context(step, sample_note)):
         fields['normal_result'] = wording
     return fields
 
