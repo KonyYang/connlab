@@ -3,7 +3,7 @@ from decimal import Decimal, InvalidOperation
 import re
 
 from backend.domain.electrical_workbook_blocks import addr, at, clean, electrical_blocks, electrical_reading, group_label, step_families
-from backend.domain.measurement_facts import record_header, record_note
+from backend.domain.measurement_facts import record_header, record_note, unresolved_metrics
 from backend.domain.measurement_import_rules import (
     _DIELECTRIC, _NONE, complete_condition, evaluate,
 )
@@ -157,24 +157,58 @@ def _reading(metric, raw, unit, voltage, duration):
     return electrical_reading(metric, raw, unit, voltage, duration)
 
 
-def _plain_notes(sheet):
-    """An unrelated text-only sheet should not invalidate unchanged measurements."""
-    if group_label(sheet.sheet_name) or step_families({"test_item": sheet.sheet_name}):
-        return False
-    for row in sheet.rows:
-        for value in row:
+def _notes_page(sheet, alerts):
+    """Keep the first unresolved reference per group and metric, including unscoped ones."""
+    title = sheet.sheet_name
+    group = group_label(title).casefold()
+    plain = not (group or step_families({"test_item": title}))
+    for metric in unresolved_metrics(title):
+        alerts.setdefault((group, metric), (title, title))
+    for i, row in enumerate(sheet.rows, 1):
+        for j, value in enumerate(row, 1):
             if value is None:
                 continue
+            text = clean(value)
             if not isinstance(value, str) or re.search(
                 r"sample id|item/process|request no|^units$|Ω|(?:^|\d)\s*[mnµμu]A\b|^[<>≤≥=]?\s*\d+(?:\.\d*)?$",
-                clean(value), re.I,
+                text, re.I,
             ):
-                return False
-    return True
+                plain = False
+            if not isinstance(value, str):
+                continue
+            metrics = list(unresolved_metrics(text))
+            named = group_label(text).casefold()
+            if named and not metrics:
+                plain = False
+            for metric in metrics:
+                alerts.setdefault((named or group, metric), (f"{title}!{addr(i, j)}", text))
+    return plain
+
+
+def _link_notes(blocks, alerts, warnings):
+    # There is no reliable row mapping for detached notes. Hold the applicable
+    # group and measurement, or all candidates if the note gives no group.
+    unused = set(alerts)
+    first_by_metric = {}
+    for key in alerts:
+        first_by_metric.setdefault(key[1], key)
+    for block in blocks:
+        group = (block["group"] or block["sheet_group"]).casefold()
+        metric = block["metric"]
+        # An unidentified group can later be mapped to any applicable step.
+        specific = (group, metric) if group else first_by_metric.get(metric)
+        for key in dict.fromkeys((specific, ("", metric))):
+            if key in alerts:
+                locator, text = alerts[key]
+                block["facts"][locator] = text
+                block["issues"].append(f"Review the separate failure or retest record at {locator}.")
+                unused.discard(key)
+    for key in sorted(unused):
+        warnings.append(f"Check the unassigned test record at {alerts[key][0]}.")
 
 
 def extract(tables):
-    blocks, warnings = {}, []
+    blocks, warnings, alerts = {}, [], {}
     for sheet in tables:
         incomplete = []
         areas = dict(_areas(sheet, warnings, incomplete))
@@ -183,7 +217,7 @@ def extract(tables):
         except ArithmeticError:
             warnings.append(f"{sheet.sheet_name}: Numeric values outside the supported range.")
             continue
-        if not found and (areas or incomplete or not _plain_notes(sheet)):
+        if not found and (not _notes_page(sheet, alerts) or areas or incomplete):
             warnings.append(f"{sheet.sheet_name}: No supported IR/DWV block found.")
         checks = {}
         found_anchors = {b["anchor"] for b in found}
@@ -214,4 +248,6 @@ def extract(tables):
             for row in block["records"]:
                 complete_condition(row)
             blocks[key] = block
+    if alerts:
+        _link_notes(blocks.values(), alerts, warnings)
     return {"blocks": list(blocks.values()), "warnings": list(dict.fromkeys(warnings))}

@@ -113,3 +113,36 @@ def test_retest_note_above_process_and_one_after_generated_specs_are_preserved()
     assert ir["retest"] and dwv["retest"] and not dwv["breakdown_sources"]
     form = (("Retest",),) + _form()
     assert all(block["retest"] for block in extract([replace(sample(), rows=form)])["blocks"])
+
+
+@pytest.mark.parametrize(("note", "blocked"), [
+    ("Group 2 Step 10(a): IR test failed", {"ir"}),
+    ("Group 2 Step 10(a): DWV retest failed", {"dwv"}),
+    ("Test result: FAIL", {"ir", "dwv"}),
+    ("Retest", {"ir", "dwv"}),
+    ("No failure observed", set()),
+])
+def test_free_text_sheet_never_hides_an_unresolved_adverse_record(note, blocked):
+    readings = sample()
+    page = replace(readings, sheet_name="Notes", rows=((note,),))
+    old = extract([readings])["blocks"]
+    imported = extract([readings, page])
+    for previous, block in zip(old, imported["blocks"], strict=True):
+        if block["metric"] in blocked:
+            assert any("Notes!A1" in reason for reason in block["issues"])
+            decision = evaluate(block, target(block["metric"]), dict(
+                verify_scope=True, observation="no_breakdown" if block["metric"] == "dwv" else "",
+            ))
+            assert decision["suggested"] == "pending"
+        else:
+            assert previous == block
+
+
+def test_unidentified_form_cannot_bypass_the_affected_group_by_manual_mapping():
+    original = sample()
+    table = replace(original, sheet_name="Records",
+                    rows=(("Item/Process: IR & DWV",), *original.rows[1:]))
+    note = replace(original, sheet_name="Notes", rows=(("Group 2: DWV test failed",),))
+    ir, dwv = extract([table, note])["blocks"]
+    assert not ir["issues"]
+    assert any("Notes!A1" in issue for issue in dwv["issues"])

@@ -85,6 +85,18 @@ def _applicable(text, metric):
             yield part
 
 
+def _risks(note):
+    return bool(_REPEAT.search(_NO_REPEAT.sub(" ", note))), bool(_ADVERSE.search(_ABSENT.sub(" ", note)))
+
+
+def unresolved_metrics(text):
+    """A separate notes sheet can disqualify an observation, never establish a Pass."""
+    if any(_risks(text)):
+        for metric in ("ir", "dwv"):
+            if any(any(_risks(part)) for part in _applicable(text, metric)):
+                yield metric
+
+
 def record_note(block, pos, raw):
     """Retain the relevant clauses for both the evidence display and the block fingerprint."""
     note = _NOTE.sub("", raw)
@@ -93,9 +105,10 @@ def record_note(block, pos, raw):
     note = "; ".join(_applicable(note, block["metric"]))
     if not note:
         return ""
-    if _REPEAT.search(_NO_REPEAT.sub(" ", note)):
+    repeat, adverse = _risks(note)
+    if repeat:
         block["retest"] = True
-    if _ADVERSE.search(_ABSENT.sub(" ", note)):
+    if adverse:
         block["issues"].append(f"Review the recorded failure or anomaly at {pos}.")
     if not note.isdigit() and note.casefold() != "test/test condition":
         block["facts"][pos] = note

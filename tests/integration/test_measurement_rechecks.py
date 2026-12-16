@@ -158,3 +158,19 @@ def test_legacy_parse_is_not_proof_even_with_matching_bytes(electrical, lab):
     assert summaries(electrical) == {"1": "review", "2": "review"}
     new = upload(electrical, ("test.xlsx", data))
     assert len(new["sources"]) == 2 and all(r["status"] != "confirmed" for r in new["rows"])
+
+
+def test_unassigned_failure_note_cannot_keep_a_current_pass_for_that_measurement(electrical):
+    data = revised()
+    _, sign = prepare(electrical, data)
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 2
+    wb = load_workbook(BytesIO(data))
+    wb.create_sheet("Notes")["A1"] = "Group G1 Step 1: IR test failed"
+    out = BytesIO()
+    wb.save(out)
+    wb.close()
+    result = upload(electrical, ("test.xlsx", out.getvalue()))
+    ir, dwv = result["rows"]
+    assert ir["status"] == "review" and any("Notes!A1" in s for s in ir["issues"])
+    assert dwv["status"] == "confirmed"
+    assert summaries(electrical) == {"1": "review", "2": "confirmed"}
