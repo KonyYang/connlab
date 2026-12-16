@@ -91,6 +91,8 @@ def section_issues(section: dict) -> list[str]:
         if not section.get('tables'):
             issues.append('Confirm the sample/part layout and qualitative results.')
     else:
+        if not section['rows']:
+            issues.append('No usable force measurements. Select the corresponding instrument PDF or exclude this file.')
         missing = [row['curve'] for row in section['rows'] if not row['sample'].strip()]
         if missing:
             issues.append('Enter the sample for curve ' + ', '.join(missing) + '.')

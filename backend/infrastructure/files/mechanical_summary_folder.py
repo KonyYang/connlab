@@ -163,6 +163,13 @@ def analyze_folder(files: list[tuple[str, bytes]]) -> dict:
                     except ValueError:
                         ignored.append({'file': name + ' / ' + sheet['name'], 'reason': 'No supported instrument measurement region on this worksheet'})
                         continue
+                    # The worksheet reader extracts curve annotations for qualitative review.
+                    # A filename hint alone cannot supply quantitative force measurements.
+                    if sheet_kind not in {'qualitative', 'polarisation', 'protection'}:
+                        raise ValueError(
+                            f"Sheet {index} ({sheet['name']}): no usable {KINDS[sheet_kind]} measurement rows. "
+                            "Choose the matching instrument PDF or exclude this workbook and rescan."
+                        )
                     candidates.append({'kind': sheet_kind, 'sheet': index, 'rows': [], 'raw_cells': cells,
                                        'raw_curves': curves, 'tables': [], 'source_text': _worksheet_metadata(sheet['rows']), 'force_fields': [], 'force_field': '', 'type_required': sheet_kind == 'qualitative'})
                 if not candidates and kind:

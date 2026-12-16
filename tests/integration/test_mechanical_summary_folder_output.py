@@ -119,3 +119,28 @@ def test_paginated_pdf_keeps_curve_above_second_page_statistics():
             red_pixels=sum(count for count,(r,g,b) in image.convert('RGB').getcolors(image.width*image.height) if r>220 and g<30 and b<30)
         assert red_pixels>1000, 'The second-page curve must not be cropped above the statistics heading'
     finally:book.close()
+
+
+def test_quantitative_filename_does_not_make_curve_annotations_exportable(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from backend.api.routes_tools_mechanical_summary import router
+    from backend.infrastructure.files import mechanical_summary_folder as reader
+
+    sheet = {'name': 'Data', 'rows': [['Curve', 'Fmax'], ['', '[N]'], ['1', 100], ['2', 200]]}
+    monkeypatch.setattr(reader, 'inspect_workbook', lambda *_: {'sheets': [sheet]})
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app)
+    base = '/api/tools/mechanical-summary/folder/'
+    name = 'DL-2026-09-031 MFUMF.xls'
+    files = [('files', (name, b'instrument'))]
+    preview = client.post(base + 'preview', files=files).json()
+    assert not preview['ready'] and not preview['sections']
+    assert preview['errors'][0]['file'] == name
+    assert 'Sheet 1 (Data)' in preview['errors'][0]['message']
+    for action in ('generate', 'export-package'):
+        assert client.post(base + action, files=files).status_code == 422
+    valid = client.post(base + 'preview', files=[('files', ('protection electric shock.xls', b'instrument'))]).json()
+    assert not valid['errors'] and valid['sections'][0]['raw_curves'] == ['1', '2']
+    assert not valid['ready']

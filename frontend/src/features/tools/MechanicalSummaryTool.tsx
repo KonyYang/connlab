@@ -1,7 +1,7 @@
 import { catalog, ToolLabel } from "./ToolLabel";
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { exportMechanicalReportPackage, generateMechanicalFolder, previewMechanicalFolder, type FolderAnalysis, type FolderSection, type ReportTable } from '../../api/mechanicalSummary';
-import { informationFields, qualitative, reviewFor, resizeTable, savedReview, saveReview, sectionReady, validTable, reviewHint, reviewReady } from './mechanicalSummaryReview';
+import { informationFields, qualitative, reviewFor, resizeTable, savedReview, saveReview, sectionReady, validTable, reviewHint, reviewReady, restoreDraft } from './mechanicalSummaryReview';
 import { ToolsFeedback } from './ToolsFeedback';
 
 const labels = (value: string) => value.split(/[,，;；\n]+/).map(v => v.trim()).filter(Boolean);
@@ -82,6 +82,7 @@ export function MechanicalSummaryTool(): ReactElement {
   const request = useRef(0);
   const running = useRef(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [scanId, setScanId] = useState(0);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [analysis, setAnalysis] = useState<FolderAnalysis>();
   const [stage, setStage] = useState('');
@@ -103,10 +104,13 @@ export function MechanicalSummaryTool(): ReactElement {
     setNotice(saveReview(result) ? 'Confirmed details are saved for this project and unchanged source records on this computer.' :
       'Workbook downloaded. Confirmations could not be saved on this computer.');
   }
-  async function choose(selected: File[]) {
+  async function choose(selected: File[], previous?: FolderAnalysis) {
     if (!selected.length || running.current) return;
     const supported = selected.filter(file => /\.(pdf|xlsx?)$/i.test(file.name));
-    setFiles(supported); setAnalysis(undefined); setDownloaded(''); setReportPackage(''); setNotice(''); setError('');
+    if (!previous) {
+      setFiles(supported); setAnalysis(undefined); setDownloaded(''); setReportPackage(''); setNotice('');
+    }
+    setError('');
     if (!supported.length) { setError('No PDF or Excel records in this folder. Select the test-results folder.'); return; }
     running.current = true;
     const token = ++request.current;
@@ -114,13 +118,20 @@ export function MechanicalSummaryTool(): ReactElement {
     try {
       let result = await previewMechanicalFolder(supported);
       if (token !== request.current) return;
-      const saved = savedReview(result);
+      // Excluding a bad file must not resurrect previously saved confirmations.
+      const saved = previous ? undefined : savedReview(result);
+      if (previous) result = restoreDraft(previous, result);
       if (saved) {
         try { result = await previewMechanicalFolder(supported, saved); }
         catch { setNotice('Saved confirmations could not be applied. Please review the unresolved details.'); }
       }
       if (token !== request.current) return;
+      if (previous) {
+        setFiles(supported);
+        setDownloaded(''); setReportPackage(''); setNotice('');
+      }
       const first = result.sections.find(section => !sectionReady(section));
+      setScanId(token);
       setExpanded(first ? [first.id] : []);
       setAnalysis(result);
       if (result.ready && reviewReady(result)) await download(supported, result, token);
@@ -182,9 +193,9 @@ export function MechanicalSummaryTool(): ReactElement {
           {next && <button type="button" disabled={busy} onClick={() => jumpTo(next.id)}>Next pending record</button>}
         </div>
         {analysis.errors.map(item => <div key={item.file} className="tools-feedback-error"><p>{item.file}: {item.message}</p>
-          <button type="button" disabled={busy || files.length < 2} onClick={() => void choose(files.filter(f => (f.webkitRelativePath || f.name) !== item.file))}>Exclude this file and rescan</button></div>)}
+          <button type="button" disabled={busy || files.length < 2} onClick={() => void choose(files.filter(f => (f.webkitRelativePath || f.name) !== item.file), analysis)}>Exclude this file and rescan</button></div>)}
         {!analysis.sections.length && !analysis.errors.length && <p role="alert">No supported measurements found. Choose a test-results folder.</p>}
-        {analysis.sections.map((section, index) => <details className="mechanical-source" key={section.id}
+        {analysis.sections.map((section, index) => <details className="mechanical-source" key={scanId + ':' + section.id}
           open={expanded.includes(section.id)}>
           <summary id={'record-' + section.id} onClick={event => {
             event.preventDefault();
