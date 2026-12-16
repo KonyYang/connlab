@@ -107,20 +107,27 @@ def options(block, targets):
     return choices, None, message
 
 
-def dataset_steps(ws, project, matrix):
+def dataset_steps(ws, project, matrix, targets):
     """The selected legacy Dataset retains ownership. Nothing is copied or resigned."""
     sections = ws.authoring.sections
     if not sections or not hasattr(sections, "current_llcr_dataset"):
         return set()
     current, _ = sections.current_llcr_dataset(project, matrix)
-    blocked = set()
-    for entry in current.payload.entries if current else ():
-        token = entry.matrix_step_token
-        identity = (entry.confirmed_group_id, entry.confirmed_row_id)
-        blocked.add((*identity, token))
-        # Older Source Step projections wrapped an already parenthesized
-        # suffix a second time. Claim that exact suffix only, never the parent.
-        old = re.fullmatch(r"(\d+)\((\([a-zA-Z0-9]+\))\)", token)
-        if old and int(old[1]) == entry.matrix_step_sequence:
-            blocked.add((*identity, old[1] + old[2]))
+    if not current:
+        return set()
+    claims = {(e.confirmed_group_id, e.confirmed_row_id, e.matrix_step_sequence, e.matrix_step_token)
+              for e in current.payload.entries}
+    blocked = {(group, row, token) for group, row, _, token in claims}
+    # The former Source Step format wraps the entire suffix, including
+    # punctuation. Project each actual target forward, never strip or guess
+    # an old suffix (e.g. '*' and '#' are distinct from the unsuffixed step).
+    for target in targets.values():
+        token = target["step_token"]
+        match = re.fullmatch(r"(\d+)(\D.*)", token)
+        if not match or "llcr" not in target["metrics"]:
+            continue
+        number, suffix = match.groups()
+        identity = target["group_id"], target["row_id"]
+        if (*identity, int(number), f"{number}({suffix})") in claims:
+            blocked.add((*identity, token))
     return blocked

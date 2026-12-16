@@ -123,7 +123,7 @@ class Review:
         self.drafts = {step_key(d): d for d in ws.store.rows(project, matrix)}
         self.linked = ws.store.associated_steps(project, matrix)
         if any(b['metric'] == 'llcr' for s in self.sources for b in s['blocks']):
-            self.linked = self.linked | dataset_steps(ws, project, matrix)
+            self.linked = self.linked | dataset_steps(ws, project, matrix, self.targets)
         self.common = _digest([ws._review_token(self.plan), self.dl, self.targets, self.word['basis'], self.leader])
         self.usable = {s['id'] for s in self.canonical.values() if s['current'] and _verified(ws, project, s)}
 
@@ -244,6 +244,12 @@ def _decide(ctx, rows, edits, selected, stamps, now):
             continue
         signing = key in selected
         if signing:
+            # A concurrent re-sign can leave identical ΔR readings but a
+            # different initial approval. A preview cannot adopt it silently.
+            base = row.get('baseline_id')
+            if base and rows[base]['status'] == 'confirmed' and _digest(rows[base]) != stamps.get(base):
+                skipped.append(key + ' · Initial confirmation changed. Check the reference again.')
+                continue
             if row['status'] not in ('ready', 'fail'):
                 skipped.append(key + ' · Resolve the measurement issues first.')
                 continue

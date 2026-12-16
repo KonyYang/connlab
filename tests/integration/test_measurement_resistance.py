@@ -361,24 +361,31 @@ def test_initial_reconfirmed_under_other_allocation_cannot_revive_previous_delta
     assert [r["status"] for r in recovered(electrical)["measurements"]] == ["confirmed", "review"]
 
 
-def test_legacy_projection_suffix_claim_is_scoped_to_one_exact_step(electrical, lab, monkeypatch):
+@pytest.mark.parametrize("suffix", ["(a)", "*", "#", "a", "(b)"])
+def test_legacy_projection_suffix_claim_is_scoped_to_one_exact_step(electrical, lab, monkeypatch, suffix):
     from types import SimpleNamespace
     from backend.application.report_authoring.sections import WorkingReportSections
+    from backend.application.confirmed_matrix_llcr_cr_record_projection import _source_step
+
     _plan(lab)
+    token = "2" + suffix
     with lab["factory"]() as db:
-        db.get(ConfirmedMatrixCellModel, "cmc-cmv-1-1").cell_value = "2(a),6"
+        db.get(ConfirmedMatrixCellModel, "cmc-cmv-1-1").cell_value = token + ",6"
         db.commit()
     plan = ok(electrical.get(PLAN))
-    assert plan["groups"][0]["rows"][0]["token"] == "2(a)"
+    assert plan["groups"][0]["rows"][0]["token"] == token
+
     def old_claim(*_):
         entry = SimpleNamespace(confirmed_group_id="cmg-cmv-1-1", confirmed_row_id="cmr-cmv-1-1",
-                                matrix_step_token="2((a))", matrix_step_sequence=2)
+                                matrix_step_token=_source_step(SimpleNamespace(raw_token="2",
+                                    step_sequence=2, step_suffix_note=suffix)), matrix_step_sequence=2)
         return SimpleNamespace(payload=SimpleNamespace(entries=[entry])), ""
     monkeypatch.setattr(WorkingReportSections, "current_llcr_dataset", old_claim)
-    wb = load_workbook(BytesIO(readings()))
-    wb["P"]["B10"] = wb["Summary"]["B3"] = "Step 2(a) Initial LLCR"
-    current = upload(electrical, ("signed.xlsx", _bytes(wb)))
-    assert current["rows"][0]["step_token"] == "2(a)"
+    first = upload(electrical, ("signed.xlsx", readings()))
+    target = next(item for item in first["targets"] if item["step_token"] == token and "llcr" in item["metrics"])
+    check = choice(first["rows"][0], target_id=target["id"], reason="Checked suffix")
+    current = ok(electrical.post(BASE + "/preview", json=command(first, [check])))
+    assert current["rows"][0]["step_token"] == token
     assert any("specialist" in err for err in current["rows"][0]["issues"])
     assert not any("specialist" in err for err in current["rows"][1]["issues"])
 
@@ -410,3 +417,26 @@ def test_mixed_v3_source_scans_missing_grids_once_and_preserves_dwv(electrical, 
         assert current["rows"][-1]["status"] == "confirmed"
         assert len(current["sources"]) == 2
     assert any(r["status"] == "confirmed" and r["step_token"] == "2" for r in recovered(electrical)["measurements"])
+
+
+def test_stale_delta_selection_does_not_adopt_a_new_initial_signature(electrical, lab):
+    from tests.integration.test_worksheet_drafts import edit
+    _plan(lab, delta=True)
+    preview, sign = prepare(electrical, readings(delta=True))
+    first, delta = preview["rows"]
+    signed = ok(electrical.post(BASE + "/confirm", json=command(preview, sign["rows"], [first["id"]])))
+    assert signed["saved"] == 1
+    old = command(signed, [], [delta["id"]])
+    initial = recovered(electrical)["rows"][0]
+    ok(electrical.post(PLAN + "/drafts", json=edit(initial["version"], step_token="2",
+                       result="Review initial log", observation="", comment="")))
+    latest = review(electrical)
+    changed = [choice(latest["rows"][0], verify_scope=True, reason="New initial approval")]
+    updated = ok(electrical.post(BASE + "/preview", json=command(latest, changed)))
+    approved = ok(electrical.post(BASE + "/confirm", json=command(updated, changed, [first["id"]])))
+    assert approved["saved"] == 1 and approved["rows"][1]["status"] == "ready"
+    stale = ok(electrical.post(BASE + "/confirm", json=old))
+    assert stale["saved"] == 0 and stale["skipped"]
+    assert recovered(electrical)["measurements"][1]["status"] == "review"
+    retry = command(stale, [], [delta["id"]])
+    assert ok(electrical.post(BASE + "/confirm", json=retry))["saved"] == 1

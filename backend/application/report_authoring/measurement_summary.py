@@ -32,7 +32,7 @@ def recover(ws, store, project, matrix, overview=False):
     drafts = {step_key(d): d for d in result['rows']}
     blocked = {step_key(d) for d in result['blocked']}
     if identity_ok and any(b['metric'] == 'llcr' for s in sources for b in s['blocks']):
-        blocked.update(dataset_steps(ws, project, matrix))
+        blocked.update(dataset_steps(ws, project, matrix, targets))
     mapped = []
     for source in canonical.values():
         if not source['current']:

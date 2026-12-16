@@ -2,37 +2,34 @@
 from collections import defaultdict
 import re
 
-from .electrical_workbook_blocks import addr, clean, explicit_step, group_label, step_families
-from .measurement_facts import _GUIDANCE, outside_findings
+from .electrical_workbook_blocks import addr, clean, explicit_step, group_label
+from .measurement_facts import _GUIDANCE, _METRIC, _RESISTANCE, measurement_clauses, outside_findings
 from .results_worksheet import _execution_issue
 from .measurement_import import _link_notes, _locate_findings, extract
 from .resistance_import import extract_resistance
 
 
-_TEST = re.compile(r"(?<![a-z])(?:llcr|cr|(?:low[ -]level )?contact resistance)(?![a-z])", re.I)
 _FIRST = re.compile(r"\binitial\b", re.I)
 _PHASE = re.compile(r"\b(initial|final)\b", re.I)
 
 
 def _risks(text):
-    # A verdict about the next named test must not consume or override the
-    # preceding observation. Leave commas within a single observation intact.
-    parts = re.split(r"[;\n；。]|(?:[,，]|\band\b)\s*(?=(?:llcr|cr|ir|dwv)\b)", text, flags=re.I)
-    for clause in parts:
+    for clause in measurement_clauses(text):
         clause = clause.strip()
         if not clause:
             continue
-        kinds = step_families({"test_item": clause})
-        if kinds and not kinds.intersection({"cr", "llcr"}):
+        kinds = {"llcr" if match[1] else "cr" for match in _RESISTANCE.finditer(clause)}
+        electrical = _METRIC.search(clause)
+        if not kinds and electrical:
             continue
-        note = _TEST.sub("", clause).strip(" .:：")
+        note = _RESISTANCE.sub("", clause).strip(" .:：")
         if _GUIDANCE.search(note):
             continue
         if _execution_issue(condition="", description=note, method="", sample_note=""):
             yield clause, kinds, False, True
             continue
-        for metric, repeat, failure in outside_findings(_TEST.sub("test", clause)):
-            if not metric:
+        for metric, repeat, failure in outside_findings(_RESISTANCE.sub("test ", clause)):
+            if not metric or (kinds and electrical):
                 yield clause, kinds, repeat, failure
 
 

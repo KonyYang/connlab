@@ -2,8 +2,10 @@
 import pytest
 
 from backend.application.report_authoring.measurement_sources import project_mismatch
+from backend.domain.resistance_evidence import extract_measurements
 from backend.domain.resistance_import import extract_resistance
 from backend.domain.resistance_review import evaluate_resistance
+from tests.unit.test_measurement_import import sample
 from tests.unit.test_resistance_import import raw, sheet, summary
 
 
@@ -393,3 +395,61 @@ def test_explicit_step_prefix_does_not_change_the_only_measured_final_stage_limi
     source = evidence(stage="Step 2 Final LLCR")
     review = evaluate_resistance(source, target, {})
     assert review["suggested"] == outcome
+
+
+def _mixed_notes(text, *, header=False):
+    cr = sheet("CR", [
+        [], [None, None, "Unit(mV)"], [None, None, "No.", "P1", "S7"],
+        [None, None, "1#", 21.1, 19.66], [],
+        [None, None, "Current(A)", "Power:", 140, "Signal:", 1],
+        [None, None, "Unit(mΩ)", "Group 8"], [None, None, None, "Power Pin", "Signal Pin"],
+        [None, None, "No.", "P1", "S7"], [None, None, "1#", .15071428571428572, 19.66],
+    ])
+    notes = [sample(note=text)] if header else [sample(), sheet("Notes", [[text]])]
+    return extract_measurements([raw(), summary(), cr, *notes])["blocks"]
+
+
+@pytest.mark.parametrize(("text", "affected"), [
+    ("LLCR failed but IR passed", {"llcr"}),
+    ("IR passed but LLCR failed", {"llcr"}),
+    ("LLCR failed, insulation resistance passed", {"llcr"}),
+    ("LLCR测试失败，IR通过", {"llcr"}),
+    ("LLCR failed, IR passed", {"llcr"}),
+    ("LLCR failed but CR passed", {"llcr"}),
+    ("LLCR passed but CR failed", {"cr"}),
+    ("LLCR/IR failed", {"llcr", "ir"}),
+    ("LLCR and IR failed", {"llcr", "ir"}),
+    ("IR failed but LLCR passed", {"ir"}),
+    ("IR测试不合格，LLCR通过", {"ir"}),
+    ("DWV breakdown observed but LLCR passed", {"dwv"}),
+    ("No LLCR failure observed but IR passed", set()),
+    ("Instructions: if LLCR fails, IR must be checked", set()),
+])
+def test_mixed_notes_preserve_the_sources_and_dispositions_of_independent_tests(text, affected):
+    before = _mixed_notes("")
+    blocks = _mixed_notes(text)
+    assert {b["metric"] for b in blocks} == {"llcr", "cr", "ir", "dwv"}
+    assert {b["metric"] for b in blocks if b["issues"]} == affected
+    for old, block in zip(before, blocks, strict=True):
+        if block["metric"] not in affected:
+            assert block == old
+        else:
+            assert block["facts"]["Notes!A1"] == text
+    first = next(b for b in blocks if b["metric"] == "llcr")
+    target = plan(samples="2", expected_points={"P": ["1", "2"]}, stage_count=3)
+    assert evaluate_resistance(first, target, {})["suggested"] == ("pending" if "llcr" in affected else "pass")
+
+
+@pytest.mark.parametrize(("text", "affected"), [
+    ("LLCR failed but IR passed", {"llcr"}),
+    ("IR passed but LLCR failed", {"llcr"}),
+    ("IR failed but LLCR passed", {"ir"}),
+    ("LLCR测试失败，IR通过", {"llcr"}),
+    ("LLCR测试失败但IR通过", {"llcr"}),
+    ("IR测试失败但LLCR通过", {"ir"}),
+    ("LLCR passed, flashover observed", {"dwv"}),
+    ("LLCR passed, no flashover observed", set()),
+])
+def test_same_mixed_verdicts_in_electrical_form_do_not_cross_tests(text, affected):
+    blocks = _mixed_notes(text, header=True)
+    assert {b["metric"] for b in blocks if b["issues"]} == affected

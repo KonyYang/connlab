@@ -3,6 +3,7 @@ import re
 
 from backend.domain.electrical_workbook_blocks import addr, at, clean
 from backend.domain.measurement_import_rules import _DIELECTRIC, _NONE
+from backend.domain.results_worksheet import _execution_issue
 
 
 _EQUIPMENT = re.compile(r"instrument(?: id| no\.?)?|gau?ge id|last cal\.?|cal due\.?|仪器(?:名称|编号)", re.I)
@@ -14,6 +15,12 @@ _NOTE = re.compile(r"^(?:remarks?|observations?|observed|result|备注|观察|�
 _METRIC = re.compile(
     r"(?<![a-z])(?:(ir|insulation resistance|绝缘电阻)|(dwv|dielectric withstand(?:ing)?(?: voltage)?|耐压))(?![a-z])", re.I,
 )
+_RESISTANCE = re.compile(
+    r"(?<![a-z])(?:(llcr|low[ -]level contact resistance|contact resistance,\s*low level)"
+    r"|(cr|contact resistance))(?![a-z])", re.I,
+)
+_SEPARATOR = re.compile(r"[,，]\s*(?:(?:and|but)\s+)?|\b(?:and|but)\b\s*|但(?:是)?\s*", re.I)
+_PASS = re.compile(r"(?<![a-z])pass(?:ed)?(?![a-z])|通过|合格", re.I)
 # Remove an explicit denial only where it occurs. A later failure in the same
 # cell still matters, even after a passing retest or a manual declaration.
 _FINDING = r"(?:failures?|failed|abnormal(?:ity|ities)?|anomal(?:y|ies))"
@@ -70,16 +77,36 @@ def record_header(block, sheet, area):
                 facts[pos] = f"{equipment[col]}: {raw}"
 
 
+def measurement_clauses(text):
+    """Split adjacent verdicts. A shared subject such as 'LLCR and IR failed' stays together."""
+    for part in re.split(r"[;\n；。]|(?<=\.)\s+", text):
+        start = 0
+        if _RESISTANCE.search(part) and not _GUIDANCE.search(_NOTE.sub("", part.strip())):
+            for marker in _SEPARATOR.finditer(part):
+                if not (_METRIC.match(part, marker.end()) or _RESISTANCE.match(part, marker.end())):
+                    continue
+                previous = part[start:marker.start()]
+                if (any(pattern.search(previous) for pattern in (_PASS, _ADVERSE, _REPEAT, _EVENT))
+                        or _execution_issue(condition="", description=previous, method="", sample_note="")):
+                    yield previous
+                    start = marker.end()
+        yield part[start:]
+
+
 def _applicable(text, metric):
     # A generic verdict belongs to both tests. Named verdicts, including
     # "Sample #1 failed IR test", affect only the indicated measurement.
     text = re.sub(r"((?:pass|fail)(?:ed)?|通过|合格)\s*(?:[,，]|but|and)\s*(?=ir|dwv|耐压|绝缘电阻)",
                   r"\1;", text, flags=re.I)
-    for part in re.split(r"[;\n；。]|(?<=\.)\s+", text):
+    for part in measurement_clauses(text):
         part = part.strip()
         if not part:
             continue
         metrics = {"ir" if m[1] else "dwv" for m in _METRIC.finditer(part)}
+        if not metrics and _RESISTANCE.search(part):
+            if not _EVENT.search(_NEGATED_EVENT.sub(" ", part)):
+                continue
+            metrics = {"dwv"}  # An explicit dielectric event still needs review on a mixed form.
         if not metrics and (_NONE.fullmatch(part.rstrip(".")) or
                             re.fullmatch(rf"{_DIELECTRIC}|未?击穿|闪络", part.rstrip("."), re.I)):
             metrics = {"dwv"}
@@ -113,7 +140,7 @@ def outside_findings(text):
     """Yield (metric, retest, adverse) for records outside the normal header."""
     if not (_ADVERSE.search(text) or _REPEAT.search(text) or _EVENT.search(text)):
         return
-    for part in re.split(r"[;\n；。]|(?<=\.)\s+", text):
+    for part in measurement_clauses(text):
         note = re.sub(r"^(?:notes?|说明)\s*[:：]\s*", "", _NOTE.sub("", part.strip()), flags=re.I).strip(" .")
         if not note or _GUIDANCE.search(note):
             continue
@@ -125,6 +152,8 @@ def outside_findings(text):
             continue
         if event:
             yield "dwv", repeat, True
+        if not named and _RESISTANCE.search(note):
+            continue
         if (repeat or adverse) and not named and not event:
             yield "", repeat, adverse  # Unqualified verdict on the current form only.
         elif (repeat or adverse) and named:
