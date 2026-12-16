@@ -78,7 +78,8 @@ def _validate(request, row):
     if not row['qualitative']:
         raise ValueError('Use the specialist result workflow for this test or combined requirement.')
     validate_observation(request, row['requirement'], condition=row.get('condition', ''),
-                         sample_note=row.get('sample_note', ''))
+                         sample_note=row.get('sample_note', ''), description=row.get('description', ''),
+                         method=row.get('method', ''))
 
 
 def _current_decision(draft, row, linked):

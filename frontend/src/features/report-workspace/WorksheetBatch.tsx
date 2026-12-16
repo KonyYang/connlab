@@ -82,8 +82,10 @@ function ScopeDetails({rows,review,locked,toggle}:{
         return <div key={row.key+i} className="c6-item" data-excluded={!!reason}>
           <strong>{name}</strong>
           <span>{step.test} · {step.phase || 'Unspecified'}<br/>Samples · {step.samples || 'Not specified'}{step.sample_note && <><br/>{step.sample_note}</>}</span>
-          <span>{step.requirement || 'Check requirement'}{step.condition && <><br/>{step.condition}</>}</span>
-          <span>{reason || value.result}</span>
+          <span>{step.requirement || 'Check requirement'}{step.condition && <><br/>{step.condition}</>}
+            {step.execution_issue && <><br/>{step.description}{step.method && <><br/>{step.method}</>}</>}
+          </span>
+          <span>{reason==='Incomplete testing'?step.execution_issue:reason || value.result}</span>
           {(!reason || include) && <ActionButton size="compact" icon={include?'plus':'close'} variant="quiet"
             disabled={locked} aria-label={(include?'Include ':'Exclude ')+name}
             title={review?'Remove this unsigned suggestion':undefined} onClick={()=>toggle(row)}>

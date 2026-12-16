@@ -159,3 +159,20 @@ it('excludes changed Word descriptions and original comments even when the resul
   expect(screen.getByText(/Word content × 2/)).toBeTruthy();
   expect(api).not.toHaveBeenCalled();
 });
+
+
+it('shows why an incomplete step cannot join the other normal suggestions',async()=>{
+  const issue='Step Description indicates incomplete testing or sample coverage. Check the Matrix before recording Pass or Fail.';
+  const excluded={...final,normal_result:undefined,description:'6/7 pcs tested',execution_issue:issue};
+  vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:[{...plan.groups[0],rows:[step,excluded]}]});
+  open();
+  await screen.findByText('Fill normal results');
+  click('Fill normal results');
+  expect(screen.getByText('1 selected')).toBeTruthy();
+  expect(screen.getByText(/Incomplete testing/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Review steps'));
+  expect(await screen.findByText(issue)).toBeTruthy();
+  expect(screen.getByText('Review steps').closest('details')!.textContent).toContain('6/7 pcs tested');
+  expect(screen.queryByRole('button',{name:'Include Aa · 3(a)'})).toBeNull();
+  expect(api).not.toHaveBeenCalled();
+});

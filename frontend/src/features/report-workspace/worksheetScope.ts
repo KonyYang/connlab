@@ -15,7 +15,8 @@ export function worksheetCandidates(plan:WorksheetPlan,word:WorksheetWord,blocke
     const step=match.step;
     const reason=match.unmatched || match.differences.includes(2) || match.differences.includes(3) ? 'Check Word' :
       base.result || base.comment ? 'Word content' : blocked.has(key) ? 'Linked data' :
-      !step.qualitative ? 'Specialist review' : !step.normal_result?.trim() ? 'Individual review' : '';
+      step.execution_issue ? 'Incomplete testing' : !step.qualitative ? 'Specialist review' :
+      !step.normal_result?.trim() ? 'Individual review' : '';
     return {group,step,base,key,reason};
   }));
   const keys=new Set<string>();

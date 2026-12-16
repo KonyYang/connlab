@@ -23,6 +23,9 @@ function localTime(iso:string) {
 function baseIsWord(word?:WorksheetWord) {
   return !!word?.basis && word.basis!=='none';
 }
+function blockedDecision(step:Match['step'],outcome?:string) {
+  return !!step.execution_issue && (outcome==='pass' || outcome==='fail');
+}
 function outcome(entry?:Entry) {
   if (entry?.status) return entry.saved?.decision ? 'Review again' : '';
   return entry?.saved?.decision ? labels[entry.saved.decision.outcome] : '';
@@ -91,7 +94,8 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   const {step,values,baseline,differences,unmatched}=match;
   const {value,allowed,locked,review,stale}=context(props);
   const decision=entry?.saved?.decision;
-  const verdict=review ? (decision?'Review again':'') : outcome(entry);
+  const checkMatrix=step.execution_issue && (!decision || blockedDecision(step,decision.outcome));
+  const verdict=checkMatrix?'':review ? (decision?'Review again':'') : outcome(entry);
   return <tr className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
     {values.map((text,i)=>{
       const field=i===4?'result':i===5?'comment':undefined;
@@ -105,7 +109,8 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         {field && entry && !unmatched && baseIsWord(props.word) && (text!==value[field] || stale) &&
           <details className="c6-note"><summary>Word original</summary>{text || '(blank)'}</details>}
         {i===4 && unmatched && <span className="c6-difference">Unmatched</span>}
-        {i===5 && entry?.saved?.suggestion_id && !entry.status && !unmatched && !decision &&
+        {i===5 && checkMatrix && !unmatched && <span className="c6-verdict" title={step.execution_issue}>Check Matrix</span>}
+        {i===5 && !checkMatrix && entry?.saved?.suggestion_id && !entry.status && !unmatched && !decision &&
           <span className="c6-verdict">Suggested draft</span>}
         {i===5 && verdict && <span className="c6-verdict" data-outcome={verdict}
           title={decision ? decision.confirmed_by+' · '+decision.confirmed_at : undefined}>{verdict==='Review again'?verdict:'Decision · '+verdict}</span>}
@@ -125,6 +130,7 @@ function ObservationReview({value,match,locked,ready,entry,edits}:{
   const key=rowKey(value);
   const follows=value.observation_mode==='result';
   const reason=choice==='pending' || choice==='not_applicable';
+  const blocked=(id:string)=>blockedDecision(match.step,id);
   const independent=!follows || separate || reason;
   const observation=independent ? (follows?'':value.observation) : value.result;
   const status=entry?.status;
@@ -133,6 +139,10 @@ function ObservationReview({value,match,locked,ready,entry,edits}:{
     <div className="c6-criteria">
       <strong>Requirement</strong> {match.step.requirement || 'Not specified'}
       {match.step.condition && <> · <strong>Condition</strong> {match.step.condition}</>}
+      {match.step.sample_note && <> · <strong>Sample note</strong> {match.step.sample_note}</>}
+      {match.step.method && <> · <strong>Method</strong> {match.step.method}</>}
+      {match.step.execution_issue && match.differences.includes(3) &&
+        <> · <strong>Matrix description</strong> {match.step.description}</>}
     </div>
     {independent ? <>
       <label className="c6-observation">{reason?'Reason for decision':'Actual observation'}
@@ -155,13 +165,13 @@ function ObservationReview({value,match,locked,ready,entry,edits}:{
     <label>Decision<select aria-label="Decision" value={choice} disabled={locked}
       onChange={event=>choose(event.target.value as Outcome|'')}>
       <option value="">Select…</option>
-      {Object.entries(labels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      {Object.entries(labels).map(([id,label])=><option key={id} value={id} disabled={blocked(id)}>{label}</option>)}
     </select></label>
     <WorksheetLeader leader={leader} locked={locked}/>
     <ActionButton icon="save" variant="primary" size="compact" busy={confirming}
-      disabled={!ready || !choice || !leader.signer || !observation.trim() ||
+      disabled={!ready || !choice || blocked(choice) || !leader.signer || !observation.trim() ||
         status==='failed' || status==='saving' || (!status && entry?.saved?.decision?.outcome===choice)}
-      onClick={()=>{if (choice && leader.signer) {
+      onClick={()=>{if (choice && !blocked(choice) && leader.signer) {
         edits.confirm({...value,observation},choice,leader.signer);
         choose('');
       }}}>Confirm observation</ActionButton>
@@ -216,7 +226,10 @@ export function WorksheetTools(props:Common & {batchOpen:boolean}) {
         </ActionButton>}
     </div>}
     {note && <div className="c6-note">{note}</div>}
-    {decision && !pending && !review && <div className="c6-note">
+    {!props.batchOpen && match.step.execution_issue && <div className="c6-warning" role="status">
+      {match.step.execution_issue}
+    </div>}
+    {decision && !pending && !review && !blockedDecision(match.step,decision.outcome) && <div className="c6-note">
       {labels[decision.outcome]} · {decision.confirmed_by} · {localTime(decision.confirmed_at)} · {value.observation}
     </div>}
     {expanded && !props.batchOpen && allowed && !review &&

@@ -34,6 +34,8 @@ def _source(service, plan, command):
 
 def _normal_values(action, item, previous, row, batch_id):
     values = _values(item)
+    if issue := row.get('execution_issue'):
+        raise ValueError(issue)
     wording = row.get('normal_result')
     if (not wording or values['result'] != wording or values['observation'] != wording
             or values.get('observation_mode') != 'result' or values['comment'] != 'Pass'):

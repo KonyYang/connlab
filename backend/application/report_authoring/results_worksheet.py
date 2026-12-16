@@ -25,16 +25,14 @@ def worksheet_plan(matrices, project_id):
             criterion = intent.criterion if intent else ''
             row = dict(row_id=step.confirmed_row_id, token=str(step.sequence) + (step.suffix_note or ''),
                        test=fields[1], requirement=fields[2], description=fields[3], qualitative=bool(criterion))
-            if intent and intent.condition:
-                row['condition'] = intent.condition
+            if criterion and step.condition:
+                row['condition'] = step.condition
             if criterion in ENGAGEMENT_WORDINGS:
                 row['wordings'] = ENGAGEMENT_WORDINGS[criterion]
             row.update(normal_inspection(
                 step, intent, len(rows), len(group.steps), group.sample_quantity_expression,
                 sample_note=allocations.get(step.confirmed_group_id, ''),
             ))
-            if row.get('normal_result') and step.condition:
-                row['condition'] = step.condition
             rows.append(row)
         groups.append(dict(id=group.steps[0].confirmed_group_id, label=group.group_label, rows=rows))
     return dict(project_id=preview.project_id, matrix_id=preview.confirmed_matrix_id,

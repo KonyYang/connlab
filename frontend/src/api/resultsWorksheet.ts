@@ -4,6 +4,7 @@ export type WorksheetRow = {
   row_id: string; token: string; test: string; requirement: string; description: string; qualitative: boolean;
   condition?: string; wordings?: string[]; normal_result?: string;
   phase?: string; samples?: string; sample_note?: string; category?: string;
+  execution_issue?: string; method?: string;
 };
 export type WorksheetGroup = {id: string; label: string; rows: WorksheetRow[]};
 export type WorksheetPlan = {

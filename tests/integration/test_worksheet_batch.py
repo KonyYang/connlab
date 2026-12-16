@@ -8,6 +8,7 @@ from backend.application.project_library.automatic_snapshot import AutomaticPort
 from backend.infrastructure.storage.models import ProjectModel
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
     ConfirmedMatrixCellModel, ConfirmedMatrixGroupModel, ConfirmedMatrixRowModel,
+    ConfirmedMatrixStepTextOverrideModel,
 )
 from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
 from tests.integration.test_internal_report_generation_api import lab, official_report
@@ -313,3 +314,116 @@ def test_recovery_suppresses_a_contradicted_batch_without_changing_immutable_ver
         db.get(ConfirmedMatrixGroupModel, 'cmg-cmv-1-1').sample_note = None
         db.commit()
     assert all(r['decision'] for r in ok(client.get(RECOVER))['rows'])
+
+
+def _set_inspection_context(lab, field, text):
+    # Simulate current Matrix facts for already-signed rows in this disposable project only.
+    with lab['factory']() as db:
+        if field == 'sample_note':
+            db.get(ConfirmedMatrixGroupModel, 'cmg-cmv-1-1').sample_note = text
+        elif field == 'description':
+            for sequence, suffix in ((1, ''), (10, '(a)'), (10, '(b)')):
+                db.add(ConfirmedMatrixStepTextOverrideModel(
+                    confirmed_matrix_id='cmv-1', confirmed_group_id='cmg-cmv-1-1',
+                    confirmed_row_id='cmr-cmv-1-1', step_sequence=sequence,
+                    step_suffix_note=suffix, description=text,
+                ))
+        else:
+            setattr(db.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1'), field, text)
+        db.commit()
+
+
+@pytest.mark.parametrize('field,text', [
+    ('sample_note', '未测'), ('sample_note', '未完成'),
+    ('sample_note', 'Not tested'), ('sample_note', 'Test not performed'),
+    ('condition', '未执行测试'), ('description', '6/7 pcs tested'), ('method', 'Not tested'),
+])
+def test_incomplete_matrix_context_blocks_new_and_recovered_verdicts(lab, field, text):
+    client = lab['client']
+    leader(lab)
+    scope(lab)
+    passed = confirm(confirmed_by='Test Owner', result='No damage', observation='No damage')
+    signed = ok(client.post(CONFIRM, json=passed))
+    assert signed['decision']['outcome'] == 'pass'
+    _set_inspection_context(lab, field, text)
+    plan = ok(client.get(PLAN))
+    rows = plan['groups'][0]['rows']
+    assert all(r['qualitative'] and not r.get('normal_result') for r in rows)
+    recovered = ok(client.get(RECOVER))
+    batch = prepare(recovered['review_token'], steps=('10(a)', '10(b)'))
+    excluded = ok(client.post(BATCH, json=batch))
+    assert not excluded['rows'] and len(excluded['skipped']) == 2
+
+    positive = client.post(CONFIRM, json={**passed, 'request_id': str(uuid4()), 'step_token': '10(a)'})
+    negative = client.post(CONFIRM, json=confirm(
+        step_token='10(b)', outcome='fail', result='Cracks observed', observation='Cracked housing',
+        comment='Fail', confirmed_by='Test Owner',
+    ))
+    after = ok(client.get(RECOVER))['rows']
+    outcomes = [r['decision']['outcome'] if r['decision'] else None for r in after]
+    assert (positive.status_code, negative.status_code, outcomes) == (422, 422, [None])
+    assert recovered['rows'] == after == [dict(signed, decision=None)]
+    assert client.post(CONFIRM, json=passed).status_code == 422
+    draft = {key: value for key, value in passed.items() if key not in ('confirmed_by', 'outcome')}
+    unchanged = ok(client.post(DRAFTS, json=dict(draft, request_id=str(uuid4()), expected_version=1)))
+    assert unchanged == after[0]
+    assert count(lab)[0] == 1
+    for row in rows:
+        assert row[field] == text
+        assert row['execution_issue'] == positive.json()['detail'] == negative.json()['detail']
+    assert all(r['reason'] == rows[0]['execution_issue'] for r in excluded['skipped'])
+    assert not lab['writer'].reports
+
+
+def test_step_specific_gap_only_skips_the_affected_suffix_after_fresh_review(lab):
+    client = lab['client']
+    leader(lab)
+    token = scope(lab)
+    ok(client.post(BATCH, json=prepare(token)))
+    with lab['factory']() as db:
+        db.add(ConfirmedMatrixStepTextOverrideModel(
+            confirmed_matrix_id='cmv-1', confirmed_group_id='cmg-cmv-1-1',
+            confirmed_row_id='cmr-cmv-1-1', step_sequence=10,
+            step_suffix_note='(b)', description='6/7 pcs tested',
+        ))
+        db.commit()
+    assert client.post(BATCH, json=prepare(token, 'confirm', version=1)).status_code == 409
+    fresh = ok(client.get(RECOVER))['review_token']
+    reviewed = ok(client.post(BATCH, json=prepare(fresh, 'confirm', version=1)))
+    assert [r['step_token'] for r in reviewed['rows']] == ['1', '10(a)']
+    assert [r['step_token'] for r in reviewed['skipped']] == ['10(b)']
+    assert 'Step Description' in reviewed['skipped'][0]['reason']
+    current = {r['step_token']: r for r in ok(client.get(RECOVER))['rows']}
+    assert all(current[t]['decision']['outcome'] == 'pass' for t in ('1', '10(a)'))
+    assert not current['10(b)']['decision'] and current['10(b)']['version'] == 1
+    assert count(lab)[0] == 5
+
+
+def test_current_matrix_gap_preserves_drafts_unresolved_decisions_and_manual_fail_history(lab):
+    client = lab['client']
+    leader(lab)
+    scope(lab)
+    _set_inspection_context(lab, 'sample_note', '7/7 pcs tested. See Figure 6/7.')
+    _set_inspection_context(lab, 'requirement', 'Housing shall remain intact')
+    row = ok(client.get(PLAN))['groups'][0]['rows'][0]
+    assert row['qualitative'] and not row.get('normal_result') and not row.get('execution_issue')
+    original = ok(client.post(CONFIRM, json=confirm(
+        confirmed_by='Test Owner', outcome='fail', result='Cracks observed',
+        observation='Cracked housing', comment='Fail',
+    )))
+    _set_inspection_context(lab, 'sample_note', '未测')
+    assert ok(client.get(RECOVER))['rows'] == [dict(original, decision=None)]
+    for token, outcome, reason in [('10(a)', 'pending', 'Awaiting retest'),
+                                   ('10(b)', 'not_applicable', 'Customer excluded this test')]:
+        draft = edit(step_token=token, result='', observation=reason, comment='')
+        assert ok(client.post(DRAFTS, json=draft))['observation'] == reason
+        request = dict(draft, expected_version=1, request_id=str(uuid4()), outcome=outcome, confirmed_by='Test Owner')
+        assert ok(client.post(CONFIRM, json=request))['decision']['outcome'] == outcome
+    after = {r['step_token']: r for r in ok(client.get(RECOVER))['rows']}
+    assert after['1'] == dict(original, decision=None)
+    assert after['10(a)']['decision']['outcome'] == 'pending'
+    assert after['10(b)']['decision']['outcome'] == 'not_applicable'
+    assert count(lab)[0] == 5
+    _set_inspection_context(lab, 'sample_note', '7/7 pcs tested. See Figure 6/7.')
+    assert original in ok(client.get(RECOVER))['rows']
+    assert count(lab)[0] == 5

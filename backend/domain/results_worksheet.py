@@ -9,10 +9,14 @@ from backend.domain.force_semantics import is_mis_mating
 
 DWV_OBSERVATION = (r'No (?:evidence of )?arc[- ]?over(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)'
                    r'(?:no\s+)?(?:insulation )?breakdown|No breakdown')
+# These execution markers also appear among the broader report placeholders.
+# A note such as "TBD" about a secondary detail alone does not prove a skipped test.
+_NOT_PERFORMED = r'not (?:yet )?(?:performed|conducted|measured)'
+_NOT_FINISHED = r'incomplete|on[ -]?going|in progress|not (?:yet )?(?:completed?|tested|started)'
 PLACEHOLDER = re.compile(
     r'\b(?:t[\s._‐–—-]*b[\s._‐–—-]*[cd]|to[\s_‐–—-]+be[\s_‐–—-]+'
     r'(?:confirmed|determined|defined|decided|verified|tested|assigned)|'
-    r'awaiting (?:confirmation|results?)|not (?:yet )?(?:confirmed|available|performed|conducted|measured|recorded)|'
+    rf'awaiting (?:confirmation|results?)|{_NOT_PERFORMED}|not (?:yet )?(?:confirmed|available|recorded)|'
     r'no (?:results?|data|observations? recorded)|unconfirmed|unknown)\b'
     r'|待确认|待定|待测|未完成|未测试|未确认|[≤≥=<>]\s*_|_{2,}')
 _DEFECT = (r'(?:failures?|damage[ds]?|detriment|cracks?|cracked|(?:insulation )?breakdowns?|'
@@ -41,13 +45,14 @@ _SPECIALIST = re.compile(
     r'breakdown|flashover|durability|retention|vibration|humidity|thermal|measurement|measured)\b'
     r'|电阻|电压|电流|耐压|温升|绝缘|插拔力|保持力|拉力|测量|振动|湿热', re.I)
 _INDETERMINATE = re.compile(
-    r'\b(?:pending|on[ -]?going|in progress|incomplete|not (?:yet )?(?:completed?|tested|started|determined)|'
+    rf'\b(?:pending|{_NOT_FINISHED}|not (?:yet )?determined|'
     r'n[./ ]?a|not applicable)\b|待核对|未测|待复核|不适用|条件未满足|条件不满足|未按要求|未覆盖全部')
 _NOT_OBSERVED = re.compile(
-    r'\b(?:no observations?|not (?:yet )?(?:checked|inspected|examined|executed|carried out|run)|'
+    rf'\b(?:{_NOT_PERFORMED}|{_NOT_FINISHED}|no observations?|'
+    r'not (?:yet )?(?:checked|inspected|examined|executed|carried out|run)|'
     r'(?:tests?|testing|inspection) (?:was )?not (?:yet )?done|did not (?:perform|conduct|execute) (?:the )?test|'
     r'no (?:tests?|inspection) (?:was |were )?(?:performed|conducted|executed|carried out|run))\b'
-    r'|^未执行[。.!]?$'
+    r'|^未执行[。.!]?$|未测|待测|未完成|未覆盖全部|条件不满足|未按要求'
     r'|(?:未|没有)(?:进行|开展|实施|执行|做|完成)?\s*(?:本项|该项)?(?:检查|检验|观察|测试|试验)'
     r'|(?:试验|测试|检查|检验)\s*(?:尚未|未|没有)(?:执行|开展|进行|实施)'
     r'|(?:无|没有|缺少)(?:测试|试验|观察|检验)?(?:数据|结果)')
@@ -235,6 +240,24 @@ def _partial_count(value):
     return False
 
 
+# A clearly attributed quotation describes a different report, not this run.
+# Never discard the rest of the field or exempt an unattributed quotation.
+_HISTORY_QUOTE = re.compile(
+    r'(?:^|[;。,.]\s*)(?:(?:previous|prior|historical) report|历史报告|上次报告)\s*:\s*'
+    r'(?:“[^“”]*”|"[^"]*")')
+
+
+def _execution_issue(*, condition, description, method, sample_note):
+    """Keep evidence of non-execution separate from eligibility for suggested wording."""
+    for label, raw in (('Sample note', sample_note), ('Condition', condition),
+                       ('Step Description', description), ('Method', method)):
+        text = _HISTORY_QUOTE.sub(' ', _phrase(raw)).strip(' .。;!,')
+        if (_partial_count(text) or _INCOMPLETE_TEST.search(text)
+                or _NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', text))):
+            return f'{label} indicates incomplete testing or sample coverage. Check the Matrix before recording Pass or Fail.'
+    return ''
+
+
 def _check_comment(kind, outcome, comment, condition):
     note = re.sub(r'^(?:pass|fail|通过|未通过|不?合格)\s*[,;:. ]\s*', '', comment)
     if kind and _ENGAGEMENT_NOTE.search(note):
@@ -269,7 +292,7 @@ def _check_verdict(outcome, texts, *, engagement):
                 raise ValueError('A negative finding alone cannot support Fail. Describe the defect.')
 
 
-def validate_observation(request, requirement, *, condition='', sample_note=''):
+def validate_observation(request, requirement, *, condition='', sample_note='', description='', method=''):
     """Guard the engineer's explicit decision. Never infer a verdict from wording."""
     signer, observation, result, comment = (_normalized(request[key]) for key in
                                             ('confirmed_by', 'observation', 'result', 'comment'))
@@ -284,9 +307,9 @@ def validate_observation(request, requirement, *, condition='', sample_note=''):
                for key in ('result', 'comment')):
             raise ValueError('Review the report verdict before confirming Pending or N/A.')
         return
-    note = _normalized(sample_note)
-    if _partial_count(note) or _INCOMPLETE_TEST.search(note) or _NOT_OBSERVED.search(note):
-        raise ValueError('Review the incomplete sample allocation in Matrix before recording Pass or Fail.')
+    issue = _execution_issue(condition=condition, description=description, method=method, sample_note=sample_note)
+    if issue:
+        raise ValueError(issue)
     if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', value)) for value in (observation, result, comment)):
         raise ValueError('An unperformed inspection cannot support Pass or Fail. Check the observation or keep it pending.')
     kind = engagement_criterion(requirement)
@@ -324,7 +347,8 @@ _PHASE = re.compile(r'\b(initial|final|after|intermediate)\b|初始|最终|中�
 def _normal_context(step, sample_note):
     # An explicit exception in Matrix prose takes precedence over a familiar title.
     texts = tuple(_phrase(s) for s in (step.condition, step.description, step.method, sample_note))
-    if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', s)) for s in texts):
+    # Conflicting history still needs individual review, even when it is clearly quoted.
+    if any(_NOT_OBSERVED.search(match[0]) for text in texts for match in _HISTORY_QUOTE.finditer(text)):
         return False
     try:
         _check_verdict('pass', texts, engagement=False)
@@ -353,6 +377,13 @@ def normal_inspection(step, intent, position, size, samples, *, sample_note=''):
     fields = dict(category=category, phase=phase, samples=samples)
     if sample_note:
         fields['sample_note'] = sample_note
+    issue = _execution_issue(condition=step.condition, description=step.description,
+                             method=step.method, sample_note=sample_note)
+    if issue:
+        fields['execution_issue'] = issue
+        if step.method:
+            fields['method'] = step.method
+        return fields
     wording = (_VISUAL_NORMAL.get(_phrase(step.requirement)) if kind == 'visual'
                else ENGAGEMENT_WORDINGS[kind][0])
     if (wording and phase != 'Unspecified'

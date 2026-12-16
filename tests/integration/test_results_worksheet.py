@@ -59,7 +59,7 @@ def test_worksheet_without_word_and_exact_projection_identity(lab):
     first = plan['groups'][0]
     assert first['id'] == 'cmg-cmv-1-1'
     assert first['rows'][0] == dict(row_id='cmr-cmv-1-1', token='1', test='Visual',
-                                    requirement='R1', description='Visual', qualitative=True,
+                                    requirement='R1', description='Visual', condition='C1', qualitative=True,
                                     category='Visual', phase='Initial', samples=projection['groups'][0]['sample_quantity_expression'])
     assert [r['token'] for r in first['rows']] == ['1', '10(a)', '10(b)']
     for group, original in zip(plan['groups'], projection['groups'], strict=True):
