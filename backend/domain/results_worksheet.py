@@ -269,7 +269,7 @@ def _check_verdict(outcome, texts, *, engagement):
                 raise ValueError('A negative finding alone cannot support Fail. Describe the defect.')
 
 
-def validate_observation(request, requirement, *, condition=''):
+def validate_observation(request, requirement, *, condition='', sample_note=''):
     """Guard the engineer's explicit decision. Never infer a verdict from wording."""
     signer, observation, result, comment = (_normalized(request[key]) for key in
                                             ('confirmed_by', 'observation', 'result', 'comment'))
@@ -284,6 +284,9 @@ def validate_observation(request, requirement, *, condition=''):
                for key in ('result', 'comment')):
             raise ValueError('Review the report verdict before confirming Pending or N/A.')
         return
+    note = _normalized(sample_note)
+    if _partial_count(note) or _INCOMPLETE_TEST.search(note) or _NOT_OBSERVED.search(note):
+        raise ValueError('Review the incomplete sample allocation in Matrix before recording Pass or Fail.')
     if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', value)) for value in (observation, result, comment)):
         raise ValueError('An unperformed inspection cannot support Pass or Fail. Check the observation or keep it pending.')
     kind = engagement_criterion(requirement)

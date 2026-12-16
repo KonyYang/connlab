@@ -298,6 +298,16 @@ def test_recovery_suppresses_a_contradicted_batch_without_changing_immutable_ver
         db.commit()
     recovered = ok(client.get(RECOVER))['rows']
     assert len(recovered) == 3 and not any(r['decision'] for r in recovered)
+    original = prepare(token, 'confirm', steps=('1',), version=2)['rows'][0]
+    for signer in ('Test Owner', 'Replacement Owner'):
+        leader(lab, signer)
+        retry = original | dict(confirmed_by=signer, outcome='pass', request_id=str(uuid4()))
+        assert client.post(CONFIRM, json=retry).status_code == 422
+        assert client.post(CONFIRM, json=retry | {'comment': 'Pass, inspected'}).status_code == 422
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixGroupModel, 'cmg-cmv-1-1').sample_note = 'Different allocation'
+        db.commit()
+    assert client.post(CONFIRM, json=retry).status_code == 422
     assert count(lab)[0] == 6
     with lab['factory']() as db:
         db.get(ConfirmedMatrixGroupModel, 'cmg-cmv-1-1').sample_note = None

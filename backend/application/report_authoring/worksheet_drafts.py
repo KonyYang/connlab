@@ -77,7 +77,8 @@ def _check_original(plan, group, row, word, request, *, normal=False):
 def _validate(request, row):
     if not row['qualitative']:
         raise ValueError('Use the specialist result workflow for this test or combined requirement.')
-    validate_observation(request, row['requirement'], condition=row.get('condition', ''))
+    validate_observation(request, row['requirement'], condition=row.get('condition', ''),
+                         sample_note=row.get('sample_note', ''))
 
 
 def _current_decision(draft, row, linked):
@@ -163,7 +164,8 @@ class WorksheetDrafts:
             _validate(request, row)
             word = worksheet_word(self.authoring, self.reader, project_id, matrix_id, confirming=True)
             _check_original(plan, group, row, word, request)
-            if key in self.store.associated_steps(project_id, matrix_id):
+            linked = self.store.associated_steps(project_id, matrix_id)
+            if key in linked:
                 raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
         # Keep retries and unchanged writes idempotent, including on a legacy row.
         unchanged = previous and _values(previous) == values
@@ -173,6 +175,10 @@ class WorksheetDrafts:
                     return _current_decision(previous, row, self.store.associated_steps(project_id, matrix_id))
                 return previous
             signed = previous['decision']
+            if signed and previous.get('reviewed_scope') and request['outcome'] == 'pass':
+                # A fresh request or a renamed leader must not revive an invalid batch receipt.
+                if not _current_decision(previous, row, linked)['decision']:
+                    raise ValueError('The reviewed scope changed. Check the samples and observation before confirming.')
             if (signed and signed['outcome'] == request['outcome']
                     and signed['confirmed_by'] == request['confirmed_by'].strip()):
                 return previous
