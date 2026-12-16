@@ -6,6 +6,9 @@ import ResultsWorksheet from './ResultsWorksheet';
 
 vi.mock('../../api/resultsWorksheet', () => ({getWorksheetDrafts:vi.fn(), saveWorksheetDraft:vi.fn(),confirmWorksheetResult:vi.fn(),getWorksheet:vi.fn(), getWorksheetWord:vi.fn()}));
 
+const profile=vi.hoisted(()=>({profile:{display_name:'QA'},loaded:true,busy:false,error:null}));
+vi.mock('../../currentUser',()=>({useCurrentProfile:()=>profile,refreshCurrentProfile:vi.fn()}));
+
 const step = {projectId:'P1',matrix:'M6',group:'idB',row:'contact',token:'10(b)'};
 const project = {project_id:'P1',product_name:'Fixture'} as Project;
 const rows = ['10(a)','10(b)'].map(token => ({
@@ -24,6 +27,7 @@ const props = {project, target:step, back:vi.fn(), openReport:vi.fn()};
 const empty = {project_id:'P1',matrix_id:'M6',editable:true,reason:'',rows:[]};
 const blank = {...word,status:'none' as const,basis:'none',notice:'',file_name:'',groups:[]};
 beforeEach(() => {
+  profile.profile.display_name='QA';
   window.history.replaceState({}, '');
   vi.resetAllMocks();
   vi.mocked(getWorksheetDrafts).mockResolvedValue(empty);
@@ -170,7 +174,7 @@ it('waits for both reads, then serializes changes without replaying an older inp
   await act(async()=>complete());
   await screen.findByText(/Draft saved/);
   expect(saveWorksheetDraft).toHaveBeenLastCalledWith('P1',expect.objectContaining({
-    expected_version:1,step_token:'10(b)',result:'Second',comment:'Pass',observation:'',basis:'none',
+    expected_version:1,step_token:'10(b)',result:'Second',comment:'Pass',observation:'Second',basis:'none',
   }));
   expect(textBox().value).toBe('Second');
   expect(confirmWorksheetResult).not.toHaveBeenCalled();
@@ -240,7 +244,7 @@ it('requires a separate verdict, locks both inputs during confirmation and inval
   expect(textBox('Step 10(b) Comment').value).toBe('Pass');
   expect((screen.getByLabelText('Decision') as HTMLSelectElement).value).toBe('');
   fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
-  fireEvent.change(screen.getByLabelText('Engineer'),{target:{value:'QA'}});
+  expect(screen.queryByLabelText('Engineer')).toBeNull();
   const submit=screen.getByText('Confirm observation').closest('button')!;
   fireEvent.click(submit);
   fireEvent.click(submit);
@@ -367,7 +371,8 @@ it('offers the applicable engagement observations without preselecting a result 
   expect(textBox('Step 10(b) Comment').value).toBe('');
   fireEvent.click(screen.getByText('Confirm result'));
   expect(screen.getByText(/80N max,Keep 6 second/)).toBeTruthy();
-  expect(textBox('Actual observation').value).toBe('');
+  expect(screen.queryByLabelText('Actual observation')).toBeNull();
+  expect(screen.getByText('Separate observation')).toBeTruthy();
   expect((screen.getByLabelText('Decision') as HTMLSelectElement).value).toBe('');
   expect(confirmWorksheetResult).not.toHaveBeenCalled();
   await screen.findByText(/Draft saved/);
@@ -387,4 +392,50 @@ it.each([
   expect(screen.getByRole('status').textContent).toBe('Draft saved');
   act(()=>textBox().focus());
   expect(screen.getByRole('status').textContent).toBe(label);
+});
+
+it('reuses the displayed leader and factual result without a second entry',async()=>{
+  qualitative();
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
+  enter('No damage');
+  await screen.findByText('Draft saved');
+  fireEvent.click(screen.getByText('Confirm result'));
+  expect(screen.queryByText('Use Result')).toBeNull();
+  expect(screen.queryByLabelText('Engineer')).toBeNull();
+  expect(screen.queryByLabelText('Actual observation')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
+  vi.mocked(confirmWorksheetResult).mockResolvedValueOnce({...saved,comment:'',observation:'No damage',observation_mode:'result'});
+  fireEvent.click(screen.getByText('Confirm observation'));
+  expect(confirmWorksheetResult).toHaveBeenCalledWith('P1',expect.objectContaining({
+    confirmed_by:'QA',observation_mode:'result',observation:'No damage',result:'No damage',
+  }));
+  await screen.findByText('Decision · Pass');
+});
+it.each(['Lab   User','TBD','[Unknown]','1234'])('keeps ordinary drafts available but never signs with %s',async name=>{
+  profile.profile.display_name=name;
+  qualitative();
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
+  enter('No damage');
+  await screen.findByText('Draft saved');
+  fireEvent.click(screen.getByText('Confirm result'));
+  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
+  expect(screen.getByText('Set Project Leader')).toBeTruthy();
+  expect(screen.getByText('Confirm observation').closest('button')).toHaveProperty('disabled',true);
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+});
+
+it('requires explicit review of a changed local leader before signing',async()=>{
+  qualitative();
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[{...saved,decision:null}]});
+  const page=render(<ResultsWorksheet {...props}/>);
+  fireEvent.click(await screen.findByText('Confirm result'));
+  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
+  profile.profile.display_name='New leader';
+  page.rerender(<ResultsWorksheet {...props}/>);
+  expect(screen.getByText('Confirm observation').closest('button')).toHaveProperty('disabled',true);
+  fireEvent.click(screen.getByText('Use updated leader · New leader'));
+  expect(screen.getByText('Confirm observation').closest('button')).toHaveProperty('disabled',false);
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
 });

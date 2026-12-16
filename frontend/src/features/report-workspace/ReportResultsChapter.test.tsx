@@ -29,6 +29,11 @@ vi.mock('../../api/resultsWorksheet', () => ({
   saveWorksheetDraft:vi.fn(), confirmWorksheetResult:vi.fn(),
 }));
 
+vi.mock('../../currentUser',()=>({
+  useCurrentProfile:()=>({profile:{display_name:'Reviewer'},loaded:true,busy:false,error:null}),
+  refreshCurrentProfile:vi.fn(),
+}));
+
 const project = {project_id:'P',product_name:'Connector'} as Project;
 const target = {projectId:'P',matrix:'M',group:'b',row:'v',token:'3(a)'};
 const report:ReportAuthoringState = {
@@ -104,9 +109,9 @@ it('recovers the same confirmed step in the full editor and after reopening with
   expect(screen.getByText('v1')).toBeTruthy();
   expect(screen.getAllByRole('table',{name:'Test results for B'})).toHaveLength(1);
   fireEvent.click(button('Confirm result'));
-  fireEvent.click(button('Use Result'));
+  expect(screen.queryByText('Use Result')).toBeNull();
   edit('Decision','pass');
-  edit('Engineer','Reviewer');
+  expect(screen.queryByLabelText('Engineer')).toBeNull();
   fireEvent.click(button('Confirm observation'));
   await screen.findByText('Decision · Pass');
   expect(worksheet.confirmWorksheetResult).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
@@ -186,7 +191,7 @@ it('protects unsaved Chapters 4 and 5 through a delayed save, recovery and confi
     act(()=>field.focus());
     fireEvent.change(field,{target:{value:'Cracked'}});
     fireEvent.blur(field);
-    expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce();
+    await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce());
     expect(button('4. Test description')).toHaveProperty('disabled',true);
     expect(button('Save report')).toHaveProperty('disabled',true);
     expect(screen.getByLabelText('Report section')).toHaveProperty('disabled',true);
@@ -203,9 +208,9 @@ it('protects unsaved Chapters 4 and 5 through a delayed save, recovery and confi
     await screen.findByText('Draft saved');
     expect(worksheet.getWorksheetWord).toHaveBeenCalledOnce();
     fireEvent.click(button('Confirm result'));
-    fireEvent.click(button('Use Result'));
+    expect(screen.queryByText('Use Result')).toBeNull();
     edit('Decision','fail');
-    edit('Engineer','Reviewer');
+    expect(screen.queryByLabelText('Engineer')).toBeNull();
     fireEvent.click(button('Confirm observation'));
     await screen.findByText('Decision · Fail');
     expect(screen.getByText('Unsaved report tables')).toBeTruthy();

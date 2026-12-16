@@ -8,6 +8,7 @@ import {compareGroup, locateTarget} from './worksheetComparison';
 import {initialStep, rememberStep, useWorksheet} from './useWorksheet';
 import {rowKey, type Entry} from './worksheetEdits';
 import {identify, WorksheetRow, WorksheetTools} from './WorksheetCells';
+import {BatchNotice, WorksheetBatch} from './WorksheetBatch';
 import './resultsWorksheet.css';
 
 type Navigation = {
@@ -58,7 +59,15 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
   const confirmed=!!current?.saved?.decision && !!word?.basis && current.value.basis===word.basis &&
     !!active && !active.unmatched && !active.differences.includes(2) &&
     current.value.base_result===active.values[4] && current.value.base_comment===active.values[5];
-  const {pending,problem,label}=statusOf(entries,confirmed ? current.saved?.decision?.outcome : undefined);
+  const {pending:unsaved,problem,label}=statusOf(entries,confirmed ? current.saved?.decision?.outcome : undefined);
+  const writeLocked=!!(edits?.batchBusy || edits?.batchRetryable || edits?.snapshotBusy);
+  const pending=unsaved || writeLocked;
+  const [batch,setBatch]=useState<'fill'|'review'>();
+  const [receipt,showReceipt]=useState('');
+  useLayoutEffect(()=>{ if (unsaved) showReceipt(''); },[unsaved]);
+  const closeBatch=useCallback((message='')=>{setBatch(undefined);showReceipt(message);},[]);
+  const normal=useMemo(()=>plan?.groups.some(g=>g.rows.some(r=>r.normal_result)),[plan]);
+  const suggestions=Array.from(entries.values()).some(e=>e.saved?.suggestion_id && !e.saved.decision && !e.status && !e.needsRefresh);
   const blocked=useMemo(()=>new Set(edits?.data.blocked?.map(rowKey)),[edits]);
   const tab=useRef<HTMLButtonElement>(null);
   const table=useRef<HTMLDivElement>(null);
@@ -101,7 +110,7 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
       <div className="c6-identity">{[project.display_project_id || project.project_no, project.product_name].filter(Boolean).join(' · ')}</div>
       <ActionButton icon="reports" disabled={pending} onClick={()=>navigation.openReport(selected ?? null)}>Open full report</ActionButton>
     </header>}
-    <div className="c6-sheet" data-worksheet="" data-word-state={state}>
+    <div className="c6-sheet" data-worksheet="" data-word-state={state} data-batch-busy={!!edits?.batchBusy}>
       <div className="c6-title">{navigation && <h2>6. Test Results</h2>}
         {plan && <span>Matrix Rev.{plan.revision}</span>}
         {word && <span className="c6-source"><UiIcon name={word.groups.length?'file':'grid'}/>
@@ -109,7 +118,7 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
             word.groups.length?'Word text · '+word.file_name:'Matrix plan only'}</span>}
         {readOnly ? <span className="c6-readonly"><UiIcon name="lock"/>Read only</span> :
           word && <span className="c6-state">
-            <span className="c6-status" role="status" data-error={!!problem}>{label}</span>
+            <span className="c6-status" role="status" data-error={!!problem}>{edits?.batchBusy?'Saving batch…':label}</span>
             {current?.saved && <span>v{current.saved.version}</span>}
             <span>Word unchanged</span>
           </span>}
@@ -124,7 +133,8 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
         </ActionBar>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
-        {current?.needsRefresh && <div className="c6-warning" role="alert">
+        {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved} retry={retry}/>}
+        {current?.needsRefresh && !edits?.batchIssue && <div className="c6-warning" role="alert">
           The project changed. Recheck Word and the current Matrix before editing.
           <ActionButton size="compact" icon="refresh" disabled={pending} onClick={retry}>Recheck project</ActionButton>
         </div>}
@@ -137,10 +147,22 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
         </div>}
         <div className="c6-label"><h3>{/^group\s/i.test(group.label)?group.label:'Group '+group.label} Test Results</h3>
           <span>{group.rows.length} {group.rows.length===1?'step':'steps'}</span>
-          <span className="c6-keys">Enter ↓ · Shift + Enter new line · Tab → · Ctrl + Z undo</span>
+          {!batch && <>
+            <span className="c6-keys">Enter ↓ · Shift + Enter new line · Tab → · Ctrl + Z undo</span>
+            {word && !readOnly && <>
+              {receipt && !pending && <span className="c6-receipt" role="status">{receipt}</span>}
+              {normal && <ActionButton icon="insert" size="compact" disabled={pending}
+                onClick={()=>setBatch('fill')}>Fill normal results</ActionButton>}
+              {suggestions && <ActionButton icon="list" size="compact" disabled={pending}
+                onClick={()=>setBatch('review')}>Review suggestions</ActionButton>}
+            </>}
+          </>}
         </div>
         {comparison.uncertain && <div className="c6-warning" role="alert">Word rows differ or cannot be matched uniquely. Unmatched steps show the plan only.</div>}
-        <WorksheetTools key={activeKey} match={active} group={group.id} word={word} edits={edits}
+        {batch && edits && word && <WorksheetBatch edits={edits} plan={plan} group={group}
+          word={word} blocked={blocked} initial={batch} pending={!!disabled || pending} close={closeBatch}/>}
+        <WorksheetTools key={activeKey+batch} batchOpen={!!batch} writeLocked={writeLocked}
+          match={active} group={group.id} word={word} edits={edits}
           disabled={disabled} blocked={blocked.has(activeKey)} entry={current}/>
         <div className="c6-scroll" ref={table} key={group.id}>
           <table aria-label={'Test results for '+group.label}>
@@ -149,7 +171,7 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
               const key=rowKey(identify(group.id,match));
               return <WorksheetRow key={index} match={match} group={group.id} word={word} edits={edits}
                 entry={entries.get(key)} blocked={blocked.has(key)} selected={match===active}
-                select={select} disabled={disabled}/>;
+                select={select} disabled={disabled} writeLocked={writeLocked}/>;
             })}</tbody>
           </table>
         </div>

@@ -25,12 +25,14 @@ class AutomaticPortableSnapshotService:
         if member is None or self._store.workspace(project_id) is None:
             return AutomaticSnapshotResult("skipped")
         try:
-            self._portability.prepare_latest(
+            published = self._portability.prepare_latest(
                 member,
                 locked=locked,
                 project_locked=project_locked,
                 persist_member=False,
             )
+            if published.get('status') != 'current':
+                raise ValueError('The published snapshot did not pass its read-back check.')
         except Exception as exc:  # Business data is already committed; snapshot remains retryable.
             message = str(exc) or exc.__class__.__name__
             logger.warning("Automatic portable snapshot failed for project %s: %s", project_id, message)

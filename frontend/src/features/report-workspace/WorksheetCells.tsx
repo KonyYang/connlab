@@ -1,6 +1,7 @@
 import {memo, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react';
 import type {Outcome, WorksheetIdentity, WorksheetWord} from '../../api/resultsWorksheet';
 import {ActionButton, IconButton} from '../../components/common/Actions';
+import {WorksheetLeader, useWorksheetLeader} from './WorksheetLeader';
 import type {compareGroup} from './worksheetComparison';
 import {rowKey, type Entry, type Row, type WorksheetEdits} from './worksheetEdits';
 
@@ -11,7 +12,8 @@ export function identify(group:string,match:Match):WorksheetIdentity {
 export function original(group:string,match:Match,word?:WorksheetWord):Row {
   const [result,comment]=match.values.slice(4);
   return {...identify(group,match),basis:word?.basis ?? '',base_result:result,base_comment:comment,
-    result,comment,observation:''};
+    result,comment,observation:'',
+    ...(match.step.qualitative && !result && !comment ? {observation_mode:'result' as const} : {})};
 }
 const labels:Record<Outcome,string>={pass:'Pass',fail:'Fail',not_applicable:'N/A',pending:'Pending'};
 function localTime(iso:string) {
@@ -27,14 +29,17 @@ function outcome(entry?:Entry) {
 }
 type Common = {
   match:Match; group:string; word?:WorksheetWord; edits?:WorksheetEdits; disabled?:boolean;
-  entry?:Entry; blocked:boolean;
+  entry?:Entry; blocked:boolean; writeLocked?:boolean;
 };
-function context({match,group,word,edits,disabled,entry,blocked}:Common) {
+function context({match,group,word,edits,disabled,entry,blocked,writeLocked}:Common) {
   const base=original(group,match,word);
-  const value=entry?.value ?? base;
+  const raw=entry?.value ?? base;
+  // Legacy independent observations stay independent even if the wording happens to match.
+  const value=match.step.qualitative && !raw.observation_mode && !raw.observation && !raw.base_result && !raw.base_comment
+    ? {...raw,observation_mode:'result' as const} : raw;
   const stale=!!entry && (value.basis!==base.basis || value.base_result!==base.result || value.base_comment!==base.comment);
   const allowed=!!(edits?.data.editable && !disabled && word?.basis && word.status!=='unavailable' && !match.unmatched);
-  const locked=entry?.needsRefresh || stale || entry?.status==='confirming' || entry?.status==='conflict';
+  const locked=writeLocked || entry?.needsRefresh || stale || entry?.status==='confirming' || entry?.status==='conflict';
   const review=!word?.basis || stale || blocked || match.unmatched || match.differences.includes(2);
   return {base,value,stale,allowed,locked,review,key:rowKey(base)};
 }
@@ -100,6 +105,8 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         {field && entry && !unmatched && baseIsWord(props.word) && (text!==value[field] || stale) &&
           <details className="c6-note"><summary>Word original</summary>{text || '(blank)'}</details>}
         {i===4 && unmatched && <span className="c6-difference">Unmatched</span>}
+        {i===5 && entry?.saved?.suggestion_id && !entry.status && !review && !decision &&
+          <span className="c6-verdict">Suggested draft</span>}
         {i===5 && verdict && <span className="c6-verdict" data-outcome={verdict}
           title={decision ? decision.confirmed_by+' · '+decision.confirmed_at : undefined}>{verdict==='Review again'?verdict:'Decision · '+verdict}</span>}
         {differences.includes(i) && <details className="c6-difference"><summary>Matrix differs</summary>
@@ -109,33 +116,85 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   </tr>;
 });
 
-export function WorksheetTools(props:Common) {
+function ObservationReview({value,match,locked,ready,entry,edits}:{
+  value:Row;match:Match;locked:boolean;ready:boolean;entry?:Entry;edits:WorksheetEdits;
+}) {
+  const leader=useWorksheetLeader(entry?.message);
+  const [choice,choose]=useState<Outcome|''>('');
+  const [separate,showSeparate]=useState(false);
+  const key=rowKey(value);
+  const follows=value.observation_mode==='result';
+  const reason=choice==='pending' || choice==='not_applicable';
+  const independent=!follows || separate || reason;
+  const observation=independent ? (follows?'':value.observation) : value.result;
+  const status=entry?.status;
+  const confirming=status==='confirming';
+  return <div className="c6-review">
+    <div className="c6-criteria">
+      <strong>Requirement</strong> {match.step.requirement || 'Not specified'}
+      {match.step.condition && <> · <strong>Condition</strong> {match.step.condition}</>}
+    </div>
+    {independent ? <>
+      <label className="c6-observation">{reason?'Reason for decision':'Actual observation'}
+        <textarea aria-label="Actual observation" placeholder={reason?'Explain this decision':'Describe the observed outcome'}
+          rows={2} value={observation} disabled={locked} maxLength={16384}
+          onChange={event=>edits.change({...value,observation:event.target.value,observation_mode:'separate'})}
+          onCompositionStart={()=>edits.compose(key,true)} onCompositionEnd={()=>edits.compose(key,false)}
+          onBlur={()=>{edits.compose(key,false);edits.flush(key);}}/>
+      </label>
+      {!reason && <ActionButton icon="undo" size="compact" disabled={locked}
+        onClick={()=>{
+          showSeparate(false);
+          if (!follows) edits.change({...value,observation:value.result,observation_mode:'result'});
+        }}>{follows?'Cancel':'Replace with Result'}</ActionButton>}
+    </> : <div className="c6-follow">
+      <span>Observation follows Result</span>
+      <ActionButton icon="edit" size="compact" variant="quiet" disabled={locked}
+        onClick={()=>showSeparate(true)}>Separate observation</ActionButton>
+    </div>}
+    <label>Decision<select aria-label="Decision" value={choice} disabled={locked}
+      onChange={event=>choose(event.target.value as Outcome|'')}>
+      <option value="">Select…</option>
+      {Object.entries(labels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+    </select></label>
+    <WorksheetLeader leader={leader} locked={locked}/>
+    <ActionButton icon="save" variant="primary" size="compact" busy={confirming}
+      disabled={!ready || !choice || !leader.signer || !observation.trim() ||
+        status==='failed' || status==='saving' || (!status && entry?.saved?.decision?.outcome===choice)}
+      onClick={()=>{if (choice && leader.signer) {
+        edits.confirm({...value,observation},choice,leader.signer);
+        choose('');
+      }}}>Confirm observation</ActionButton>
+  </div>;
+}
+
+export function WorksheetTools(props:Common & {batchOpen:boolean}) {
   const {edits,entry,match,blocked}=props;
   const {value,key,base,locked,review,allowed,stale}=context(props);
   const [expanded,expand]=useState(false);
-  const [operator,setOperator]=useState('');
-  const [choice,choose]=useState<Outcome|''>('');
-  const [shortcut,remember]=useState<{field:Field;before:string;after:string}>();
+  const [shortcut,remember]=useState<{before:Row;after:Row}>();
   function replace(field:Field,text:string) {
     if (!text || !edits || value[field]===text) return;
-    remember({field,before:value[field],after:text});
     edits.change({...value,[field]:text});
+    const after=edits.snapshot.get(key)?.value;
+    if (after) remember({before:value,after});
   }
   const pending=entry?.status;
-  const confirming=pending==='confirming';
   const decision=entry?.saved?.decision;
-  const ready=allowed && !locked && !review && match.step.qualitative;
+  const ready=allowed && !locked && !review && match.step.qualitative && !props.batchOpen;
   const status=entry?.status;
   const latest=entry?.latest;
   const note=blocked?'Professional data linked. Check the source in the full report.':
     match.differences.includes(2)?'Requirements differ. Check the Matrix and Word before confirming.':'';
   if (!edits) return null;
   return <>
-    <div className="c6-tools">
+    {!props.batchOpen && <div className="c6-tools">
       <span className="c6-step-name"><strong>Step {match.step.token}</strong> · {match.step.test}</span>
-      {allowed && !locked && shortcut && value[shortcut.field]===shortcut.after &&
+      {allowed && !locked && shortcut && value.result===shortcut.after.result &&
+        value.comment===shortcut.after.comment && value.observation===shortcut.after.observation &&
+        value.observation_mode===shortcut.after.observation_mode &&
         <IconButton label="Undo quick selection" icon="undo" onClick={()=>{
-          edits.change({...value,[shortcut.field]:shortcut.before});
+          edits.change(shortcut.before);
           remember(undefined);
         }}/>}
       {ready && <select aria-label="Insert observation wording" value="" onChange={event=>{
@@ -151,49 +210,27 @@ export function WorksheetTools(props:Common) {
         <option value="">Comment…</option><option>Pass</option><option>Fail</option><option>N/A</option>
       </select>}
       {allowed && match.step.qualitative && !review &&
-        <ActionButton icon="edit" size="compact" variant={expanded?'secondary':'primary'}
+        <ActionButton icon="edit" size="compact" variant="secondary"
           aria-expanded={expanded} disabled={locked} onClick={()=>expand(!expanded)}>
           {expanded?'Close review':'Confirm result'}
         </ActionButton>}
-    </div>
+    </div>}
     {note && <div className="c6-note">{note}</div>}
     {decision && !pending && !review && <div className="c6-note">
       {labels[decision.outcome]} · {decision.confirmed_by} · {localTime(decision.confirmed_at)} · {value.observation}
     </div>}
-    {expanded && allowed && !review && <div className="c6-review">
-      <div className="c6-criteria">
-        <strong>Requirement</strong> {match.step.requirement || 'Not specified'}
-        {match.step.condition && <> · <strong>Condition</strong> {match.step.condition}</>}
-      </div>
-      <label>Actual observation
-        <textarea aria-label="Actual observation" rows={2} value={value.observation} disabled={locked} maxLength={16384}
-          onChange={event=>edits.change({...value,observation:event.target.value})}
-          onCompositionStart={()=>edits.compose(key,true)} onCompositionEnd={()=>edits.compose(key,false)}
-          onBlur={()=>{edits.compose(key,false);edits.flush(key);}}/>
-      </label>
-      <ActionButton icon="copy" size="compact" disabled={locked || !value.result.trim()}
-        onClick={()=>edits.change({...value,observation:value.result})}>Use Result</ActionButton>
-      <label>Decision<select aria-label="Decision" value={choice} disabled={locked}
-        onChange={event=>choose(event.target.value as Outcome|'')}>
-        <option value="">Select…</option>
-        {Object.entries(labels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
-      </select></label>
-      <label>Engineer<input aria-label="Engineer" value={operator} disabled={locked} maxLength={120}
-        onChange={event=>setOperator(event.target.value)}/></label>
-      <ActionButton icon="save" variant="primary" size="compact" busy={confirming}
-        disabled={!ready || !choice || !operator.trim() || !value.observation.trim() ||
-          status==='failed' || status==='saving' || (!status && decision?.outcome===choice)}
-        onClick={()=>{if (choice) {edits.confirm(value,choice,operator.trim());choose('');}}}>Confirm observation</ActionButton>
-    </div>}
+    {expanded && !props.batchOpen && allowed && !review &&
+      <ObservationReview value={value} match={match} locked={locked} ready={ready} entry={entry} edits={edits}/>}
     {stale && <div className="c6-warning" role="alert">
       Word has changed. Compare both versions before using the draft. No decision is carried over.
       <div>Previous Word · {value.base_result || '(blank)'} · {value.base_comment || '(blank)'}</div>
       <div>Current Word · {base.result || '(blank)'} · {base.comment || '(blank)'}</div>
       <div>Draft · {value.result} · {value.comment} · {value.observation}</div>
-      {allowed && !entry?.needsRefresh && (!status || status==='failed') && <ActionButton icon="file" size="compact" onClick={()=>edits.change(base)}>
+      {allowed && !entry?.needsRefresh && (!status || status==='failed') && <ActionButton icon="file" size="compact" disabled={props.writeLocked} onClick={()=>edits.change(base)}>
         Use current Word</ActionButton>}
-      {allowed && !entry?.needsRefresh && (!status || status==='failed') && <ActionButton icon="refresh" size="compact" onClick={()=>
-        edits.change({...base,result:value.result,comment:value.comment,observation:value.observation})}>
+      {allowed && !entry?.needsRefresh && (!status || status==='failed') && <ActionButton icon="refresh" size="compact" disabled={props.writeLocked} onClick={()=>
+        edits.change({...base,result:value.result,comment:value.comment,observation:value.observation,
+          observation_mode:value.observation_mode ?? 'separate'})}>
         Keep draft against this Word</ActionButton>}
     </div>}
     {entry && (status==='conflict' || status==='failed' || status==='rejected') && <div role="alert" className="c6-warning">

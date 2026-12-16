@@ -5,7 +5,7 @@ from backend.application.confirmed_matrix_test_record_preview_service import pro
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.matrix_step_output_fields import report_results
 from backend.domain.report_authoring import ReportAuthoringConflict
-from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, inspection_intent
+from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, inspection_intent, normal_inspection
 from .first_report import check_folder, preparing
 from .live import bound, latest
 
@@ -15,6 +15,7 @@ def worksheet_plan(matrices, project_id):
     if snapshot is None:
         raise LookupError('No confirmed Matrix.')
     preview = project_confirmed_matrix(snapshot)
+    allocations = {g.confirmed_group_id: g.sample_note for g in snapshot.groups if g.sample_note}
     groups = []
     for group in preview.groups:
         rows = []
@@ -28,6 +29,11 @@ def worksheet_plan(matrices, project_id):
                 row['condition'] = intent.condition
             if criterion in ENGAGEMENT_WORDINGS:
                 row['wordings'] = ENGAGEMENT_WORDINGS[criterion]
+            row.update(normal_inspection(step, intent, len(rows), len(group.steps), group.sample_quantity_expression))
+            if row.get('normal_result') and step.condition:
+                row['condition'] = step.condition
+            if criterion and step.confirmed_group_id in allocations:
+                row['sample_note'] = allocations[step.confirmed_group_id]
             rows.append(row)
         groups.append(dict(id=group.steps[0].confirmed_group_id, label=group.group_label, rows=rows))
     return dict(project_id=preview.project_id, matrix_id=preview.confirmed_matrix_id,
