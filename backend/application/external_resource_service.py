@@ -16,6 +16,7 @@ from backend.domain import (
     ExternalResourceValidationStatus,
 )
 from backend.infrastructure.office import OfficeFacade
+from backend.infrastructure.office.excel_com_readonly_tabular_gateway import read_first_rows
 from backend.infrastructure.office.excel_tabular_layout import ExcelTabularLayout
 
 
@@ -107,7 +108,7 @@ class ExternalResourceService:
             worksheet_name=normalized_worksheet,
         )
         if checked:
-            failure = self._validation_failure(resource, candidate=True)
+            failure = self._validation_failure(resource)
             if failure:
                 raise ValueError(failure)
             resource = replace(resource, validation_status=ExternalResourceValidationStatus.VALID,
@@ -165,7 +166,7 @@ class ExternalResourceService:
             raise ExternalResourceNotFoundError(f"External resource is no longer registered: {resource_type.value}")
         return current
 
-    def _validation_failure(self, resource: ExternalResource, *, candidate: bool = False) -> str | None:
+    def _validation_failure(self, resource: ExternalResource) -> str | None:
         """Return a failure reason, or None when the resource is valid."""
         path = resource.path
         if resource.resource_type is ExternalResourceType.PROJECT_FOLDER_TEMPLATE:
@@ -194,7 +195,7 @@ class ExternalResourceService:
             ExternalResourceType.STANDARD_RECORD_EXCEL,
             ExternalResourceType.EQUIPMENT_CALIBRATION_EXCEL,
         }:
-            return self._excel_failure(resource, candidate=candidate)
+            return self._excel_failure(resource)
         return f"Unsupported resource type: {resource.resource_type.value}"
 
     def _word_failure(self, path: Path) -> str | None:
@@ -210,7 +211,6 @@ class ExternalResourceService:
     def _excel_failure(
         self,
         resource: ExternalResource,
-        *, candidate: bool,
     ) -> str | None:
         """Return why an Excel resource cannot be read."""
         path = resource.path
@@ -219,21 +219,7 @@ class ExternalResourceService:
             return f"Expected an Excel file (.xlsx or .xls): {path}"
         try:
             if resource.resource_type is ExternalResourceType.LTR_WORKBOOK:
-                if suffix == ".xls":
-                    if not candidate:
-                        return None if path.stat().st_size > 0 else f"Excel file is empty: {path}"
-                    with path.open("rb") as stream:
-                        if stream.read(8) != bytes.fromhex("D0CF11E0A1B11AE1"):
-                            raise ValueError("Invalid Excel .xls file. Select the original LTR workbook.")
-                    names = self._worksheet_names(path)
-                else:
-                    names = self._office.read_excel_workbook(path).readable_sheet_names
-                if not names:
-                    return "LTR workbook has no readable worksheets."
-                # Use the same annual-sheet rule as LtrWorkbookCompatibilityService.
-                if candidate and not any(re.fullmatch(r"\d{4}", name) for name in names):
-                    return "No annual year sheet found. Choose an LTR workbook with a sheet such as 2026."
-                return None
+                return _ltr_header_failure(path)
             self._probe_excel_resource(path, resource)
         except (OSError, RuntimeError, ValueError, BadZipFile) as exc:
             return f"Excel file is not readable: {exc}"
@@ -258,6 +244,23 @@ class ExternalResourceService:
             )
         if not result.valid:
             raise ValueError(result.failure_reason or "Excel structure probe failed.")
+
+
+def _ltr_header_failure(path: Path) -> str | None:
+    # The writer can target any four-digit annual sheet, even one with no registrations yet.
+    headers = read_first_rows(path, lambda name: re.fullmatch(r"\d{4}", name) is not None, 7)
+    if not headers:
+        return "No annual year sheet found. Choose an LTR workbook with a sheet such as 2026."
+
+    def normalized(value: object) -> str:
+        return "".join(str(value).split()).casefold()
+
+    for year, row in headers.items():
+        for index, cell, expected in ((3, "D1", "DL"), (4, "E1", "Project Type"), (6, "G1", "Test Item")):
+            if len(row) <= index or normalized(row[index]) != normalized(expected):
+                return (f"Invalid LTR sheet {year}: {cell} must be '{expected}'. "
+                        "Choose the registration workbook or restore its original headers.")
+    return None
 
 
 def _folder_template_failure(path: Path) -> str | None:

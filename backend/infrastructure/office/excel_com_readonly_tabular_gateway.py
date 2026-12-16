@@ -7,7 +7,7 @@ import re
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 
 import xlrd
 
@@ -53,6 +53,44 @@ class LegacyExcelReadError(ExternalExcelTabularGatewayError):
 
 class LegacyExcelCleanupError(ExternalExcelTabularGatewayError):
     """Raised when a successful read cannot cleanly release Excel."""
+
+
+def read_first_rows(
+    path: Path, include: Callable[[str], bool], columns: int,
+) -> dict[str, tuple[object, ...]]:
+    """Read absolute cells from row 1, independent of Excel's UsedRange origin."""
+    from openpyxl import load_workbook
+
+    result: dict[str, tuple[object, ...]] = {}
+    try:
+        if path.suffix.lower() == ".xls":
+            book = xlrd.open_workbook(str(path), on_demand=True)
+            try:
+                for name in book.sheet_names():
+                    if include(name):
+                        sheet = book.sheet_by_name(name)
+                        result[name] = tuple(sheet.row_values(0, 0, columns)) if sheet.nrows else ()
+            finally:
+                book.release_resources()
+        else:
+            with path.open("rb") as stream:
+                workbook = load_workbook(stream, read_only=True, data_only=True, keep_links=False)
+                try:
+                    for worksheet in workbook.worksheets:
+                        if include(worksheet.title):
+                            rows = worksheet.iter_rows(min_row=1, max_row=1, min_col=1,
+                                                       max_col=columns, values_only=True)
+                            result[worksheet.title] = next(rows, ())
+                finally:
+                    workbook.close()
+    except OSError:
+        raise
+    except Exception as exc:
+        # Do not expose parser diagnostics or cell contents in the operator message.
+        raise ExternalExcelTabularGatewayError(
+            "Cannot read the workbook headers. Choose a readable original .xls or .xlsx file."
+        ) from exc
+    return result
 
 
 class ExcelReadonlyLifecyclePort(Protocol):
