@@ -1450,14 +1450,14 @@
     },
     "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c3-261216\\connlab",
       "branch": "codex/ui3c3-261216",
       "resources": [
         "report-authoring-read-model",
         "workbench-browser-ui3c3"
       ],
-      "integrated_head": null,
+      "integrated_head": "d744f03063ad530110b7fc10a265b8ce199c446a",
       "task": {
         "task_id": "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION",
         "summary": "3C-3 Workbench 全宽项目进度总览与导航性能优化",
@@ -1497,9 +1497,99 @@
         ],
         "activation_head": "35e2e5978b48df12e15006314394c346ff5009d9",
         "started_at": "2026-12-16T03:35:20.825340Z",
-        "updated_at": "2026-12-16T03:35:20.825340Z",
+        "updated_at": "2026-12-16T04:23:33.449745Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION",
+          "subject": "7933941af4225d49a00a92c60d010c8bc8aba1a5",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/FRONTEND_GUIDE.md",
+            "docs/operational/ui3c_results_worksheet.md",
+            "frontend/src/App.test.tsx",
+            "frontend/src/App.tsx",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchActiveMatrixWorkspace.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchCloseConfirmation.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchExecutionConsole.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLifecycleSections.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/RecordStepWorkspacePanel.test.tsx",
+            "frontend/src/features/project-workbench/TestReportDraftButton.tsx",
+            "frontend/src/features/project-workbench/editorDraftPreview.test.ts",
+            "frontend/src/features/project-workbench/editorDraftPreview.ts",
+            "frontend/src/features/project-workbench/groupEditGuard.ts",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "frontend/src/features/project-workbench/overviewReads.ts",
+            "frontend/src/features/project-workbench/projectWorkbenchMatrixProjectionSelectors.ts",
+            "frontend/src/features/project-workbench/useProjectRuntimeConsoleModel.ts",
+            "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
+            "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
+            "frontend/src/features/project-workbench/workbenchMatrix.css",
+            "frontend/src/features/project-workbench/workbenchShell.css",
+            "frontend/src/features/project-workbench/worksheetNavigation.ts",
+            "frontend/src/pages/ProjectWorkbenchPage.test.tsx",
+            "frontend/src/pages/ProjectWorkbenchPage.tsx"
+          ],
+          "summary": "3C-3 Workbench full-width Matrix, read-only progress, protected group notes and precise Chapter 6 return across search, filters and scroll. Retain project controls and a single results editor. No backend, execution persistence, 3D features or real business changes.",
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent c3_plan traced the read and navigation paths, authority and isolated acceptance boundaries."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Root, c3_model and c3_shell implemented the overview, exact return and lifecycle reads, added regression cases and fixed review findings."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent c3_review verified all four findings resolved and rechecked 7933941a."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent c3_gate, c3_uiqa and c3_bench verified the final frontend, browser behavior and comparable isolated timings."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent c3_integrate checked reviewed subject, clean master and task, 29 scoped files, board-only master delta, independent Tools reservation, QA hashes and browser timing samples."
+            }
+          },
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "Failing cases before fixes covered panel behavior and loss of group notes on close or another group response. Affected regressions passed. Git diff and relative links checked.",
+              "name": "Focused regressions"
+            },
+            {
+              "status": "passed",
+              "evidence": "qa-frontend-final.log at 7933941a. 1898 passed, 1 optional Matrix profiling test skipped. TypeScript and production build passed. No backend changes.",
+              "name": "Frontend QA"
+            },
+            {
+              "status": "passed",
+              "evidence": "qa-7933941a-r1-results.json. 12/12 isolated Chrome cases including suffixed steps, Word conflicts, scrolling, dirty notes, completion and 23 Chapter 6 confirmations with 0/13 groups completed. 125% equivalent viewport. External file, LTR and Office writes excluded. Simulated stale history. No new same-group write revision.",
+              "name": "Browser QA"
+            },
+            {
+              "status": "passed",
+              "evidence": "ConnLab-3C3-Acceptance.html and ConnLab-3C3-benchmark.csv. Chrome 159, 1366x768, 2 warmups and 30 samples per project per version. 001/002/244 step return P95 from 505.1/373.7/936.8 to 68.9/63.4/150.7 ms. Return requests from 28/27/28 to 14 each. 002 Chapter 6 safe editing P95 still 1218.3 ms with Word verification.",
+              "name": "Navigation benchmark"
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "7933941af4225d49a00a92c60d010c8bc8aba1a5",
+            "primary_before": "1e17e6d1a753f8ba5cce2f048c9ed1aec7af8cd9",
+            "integrated_head": "d744f03063ad530110b7fc10a265b8ce199c446a",
+            "recovered": false
+          }
+        }
       }
     }
   }
