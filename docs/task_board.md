@@ -1457,7 +1457,7 @@
   "tasks": {
     "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1b-261216\\connlab",
       "branch": "codex/ui3d1b-261216",
       "resources": [
@@ -1498,107 +1498,17 @@
         ],
         "activation_head": "c41df7b20480218aedad2171ea410fbc157d3a1a",
         "started_at": "2026-12-16T14:10:08.872090Z",
-        "updated_at": "2026-12-16T15:14:56.612234Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-16T16:05:08.382674Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
-          "subject": "1fcaa72383fbc4d6c718b368b805f4efd0ff18d3",
-          "summary": "3D-1B adds LLCR and CR evidence to shared Chapter 6 import, confirmation and recovery. It checks per-stage readings, baseline dependencies, current and statistics, protects existing results, and previews section and appendix content without writing Word.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/application/report_authoring/electrical_workbooks.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/measurement_sources.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/measurement_targets.py",
-            "backend/application/report_authoring/resistance_review.py",
-            "backend/application/report_authoring/resistance_targets.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/domain/measurement_facts.py",
-            "backend/domain/resistance_evidence.py",
-            "backend/domain/resistance_import.py",
-            "backend/domain/resistance_import_layout.py",
-            "backend/domain/resistance_import_statistics.py",
-            "backend/domain/resistance_review.py",
-            "backend/domain/resistance_review_limits.py",
-            "backend/domain/resistance_workbook_blocks.py",
-            "backend/infrastructure/office/llcr_result_workbook_gateway.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "docs/operational/ui3d1b_resistance_import.md",
-            "frontend/src/api/measurementImport.ts",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/report-workspace/MeasurementImport.test.tsx",
-            "frontend/src/features/report-workspace/MeasurementImport.tsx",
-            "frontend/src/features/report-workspace/MeasurementSources.tsx",
-            "frontend/src/features/report-workspace/MeasurementTable.tsx",
-            "frontend/src/features/report-workspace/ResistanceImport.test.tsx",
-            "frontend/src/features/report-workspace/ResistanceMeasurements.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/measurementImport.css",
-            "frontend/src/features/report-workspace/useMeasurementReview.ts",
-            "tests/integration/test_measurement_resistance.py",
-            "tests/unit/test_llcr_result_workbook_gateway.py",
-            "tests/unit/test_resistance_import.py",
-            "tests/unit/test_resistance_review.py"
-          ],
-          "validation": [
-            {
-              "check": "Regression and independent Python QA",
-              "status": "passed",
-              "result": "Regression cases exposed mixed test failures, legacy step suffixes and stale initial signatures before correction. At 1fcaa723 independent QA recorded 771 passes, one optional local single-group IR sample skipped and one Starlette deprecation warning."
-            },
-            {
-              "check": "Frontend, typecheck and build",
-              "status": "passed",
-              "result": "All 559 report tests in 45 files passed with two React act warnings. TypeScript and the production Vite build passed."
-            },
-            {
-              "check": "Portable recovery and source replacement",
-              "status": "passed",
-              "result": "Two isolated stores retained the original XLSX, receipt, drafts and signatures. Changing the baseline blocked stale and delta-only confirmations. Reconfirmation advanced both versions to 2, leaving the first store unchanged. A first probe incorrectly equated summary and detail labels. The corrected probe checked signed facts."
-            },
-            {
-              "check": "Workbook comparisons and browser QA",
-              "status": "passed",
-              "result": "The two 07-013 LLCR copies yielded 24 stages and 2016 readings each. Repeated labels and mismatched statistics stayed visible. Chrome retained two confirmations on a reconstructed 018 plan. With actual 07-013 requirements, all 24 stages stayed in review. Separate synthetic controls confirmed one CR and four LLCR stages, with the four returning to review after a baseline edit. The three runs logged no Office calls or report revisions. All eight HTTP 404s were empty folder history lookups."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "b_planner_new independently evaluated common source handling, confirmation authority, existing tables and recovery risks."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "root, b_parse, b_rules and b_front implemented the shared workflow, regression tests and corrections."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "b_ui_review rechecked seven changes through 35b9ac12. b_review passed 1fcaa723 after mixed-failure, step suffix and baseline fixes. Ambiguous slash-separated English notes may require extra review."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "b_qa_final checked Python and isolated transfer. b_uiqa_final verified the report suites, build and three Chrome scenarios on the reviewed subject."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "b_integrator_final verified clean registered trees, branch identity, the 37 reserved changes, documentation links, review and QA evidence, and board-only primary changes between c41df7b2 and e86125f3."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "1fcaa72383fbc4d6c718b368b805f4efd0ff18d3",
-            "primary_before": "e86125f372c794944316fd1e365965e44b315a9a",
-            "integrated_head": "a49565da312425bb93935fa970d26281d68d29ac",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User 2026-12-17. Recheck compound LLCR remarks, treatment conflicts and signed evidence reuse, including IR and DWV.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
