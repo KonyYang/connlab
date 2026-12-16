@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION",
-    "tier": "high_risk",
-    "subject": "7933941af4225d49a00a92c60d010c8bc8aba1a5",
-    "summary": "3C-3 Workbench 全宽项目进度总览与导航性能优化",
+    "task_id": "TASK_TOOLS_LIST_20261216",
+    "tier": "micro",
+    "subject": "3e44122aeb6eb17f760c20363961fc24fd28e8f0",
+    "summary": "Standalone Tools grouped action rows and inline review feedback",
     "disposition": "completed",
-    "decision_ref": "用户请求验收闭3C-3。已复核集成版本 7933941a、180 轮原始性能记录、进度与导航保护。验收通过，沿用本任务不推送的范围，仅本地关闭 3C-3。",
-    "closed_at": "2026-12-16T05:04:27.222135Z"
+    "decision_ref": "User confirmed Tools closure, publication deferred by approval review",
+    "closed_at": "2026-12-16T07:08:53.214658Z"
   },
   "retained_history": [
     {
@@ -1425,94 +1425,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted 3C-2B including final duration protection and requests local close and independent main 3C-3, no push",
       "closed_at": "2026-12-16T03:35:20.557480Z"
+    },
+    {
+      "task_id": "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION",
+      "tier": "high_risk",
+      "subject": "7933941af4225d49a00a92c60d010c8bc8aba1a5",
+      "summary": "3C-3 Workbench 全宽项目进度总览与导航性能优化",
+      "disposition": "completed",
+      "decision_ref": "用户请求验收闭3C-3。已复核集成版本 7933941a、180 轮原始性能记录、进度与导航保护。验收通过，沿用本任务不推送的范围，仅本地关闭 3C-3。",
+      "closed_at": "2026-12-16T05:04:27.222135Z"
     }
   ],
-  "tasks": {
-    "TASK_TOOLS_LIST_20261216": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\tools-261216\\connlab",
-      "branch": "codex/tools-261216",
-      "resources": [
-        "tools-browser-261216"
-      ],
-      "integrated_head": "472f94c729376df8f6afecc5249e0e78985f9deb",
-      "task": {
-        "task_id": "TASK_TOOLS_LIST_20261216",
-        "summary": "Standalone Tools grouped action rows and inline review feedback",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Only standalone Tools presentation, mechanical review readiness and local batch details, no parser, persistence or Report changes.",
-        "scope_paths": [
-          "backend/application/mechanical_summary_folder.py",
-          "backend/infrastructure/files/mechanical_summary_folder.py",
-          "frontend/src/App.temperatureNavigation.test.tsx",
-          "frontend/src/features/tools",
-          "frontend/src/pages/ToolsPage.test.tsx",
-          "frontend/src/pages/ToolsPage.tsx",
-          "frontend/src/tools.css",
-          "tests/integration/test_mechanical_summary_folder_output.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "5d593d40014042f254d37f03475248777ec5412d",
-        "started_at": "2026-12-15T23:09:18.398416Z",
-        "updated_at": "2026-12-16T07:04:04.088739Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_TOOLS_LIST_20261216",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Approved Tools P1: empty quantitative sheet readiness and in-progress review on rescan",
-          "requires_user": false
-        },
-        "report": {
-          "subject": "3e44122aeb6eb17f760c20363961fc24fd28e8f0",
-          "version": 1,
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed scoped changes, review state and export validation."
-            }
-          },
-          "changed_paths": [
-            "backend/application/mechanical_summary_folder.py",
-            "backend/infrastructure/files/mechanical_summary_folder.py",
-            "frontend/src/features/tools/MechanicalSummaryTool.test.tsx",
-            "frontend/src/features/tools/MechanicalSummaryTool.tsx",
-            "frontend/src/features/tools/mechanicalSummaryReview.ts",
-            "tests/integration/test_mechanical_summary_folder_output.py"
-          ],
-          "summary": "P1 empty quantitative sheet blocked on preview, Excel and ZIP. Exclusion rescan keeps manual inputs on unchanged records.",
-          "scope_ok": true,
-          "task_id": "TASK_TOOLS_LIST_20261216",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "3e44122aeb6eb17f760c20363961fc24fd28e8f0",
-            "primary_before": "7439c434a66abe20af445d18b4f2e42675102ee7",
-            "integrated_head": "472f94c729376df8f6afecc5249e0e78985f9deb",
-            "recovered": false
-          },
-          "validation": [
-            {
-              "name": "67 frontend cases and production build",
-              "status": "passed"
-            },
-            {
-              "name": "38 backend tests",
-              "status": "passed"
-            },
-            {
-              "name": "07-005 Edge rescan and 18 rows XLSX + ZIP readback, 09-031 renamed in memory, valid worksheets and mixed input",
-              "status": "passed"
-            }
-          ],
-          "schema": "connlab.sol-task-report"
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
