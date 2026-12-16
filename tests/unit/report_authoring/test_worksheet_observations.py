@@ -285,3 +285,50 @@ def test_visual_timing_comment_cannot_contradict_explicit_duration(condition):
                    outcome='pass', comment='Pass, inspected for 2 s')
     with pytest.raises(ValueError, match='hold time'):
         validate_observation(request, 'No damage', condition=condition)
+
+
+@pytest.mark.parametrize('condition,note', [
+    ('Keep 6 seconds', '6 s'), ('Keep 6 seconds', 'inspected for 6 s'),
+    ('保持6秒', '保持6秒'), ('Hold 6.0 sec', '6 seconds'),
+    ('Keep 1 minute', '60 s'),
+])
+@pytest.mark.parametrize('outcome,observation', [('pass', 'No damage'), ('fail', 'Cracked housing')])
+def test_visual_duration_matches_the_entire_timing_note(condition, note, outcome, observation):
+    request = dict(confirmed_by='QA', outcome=outcome, observation=observation,
+                   result=observation, comment=f'{outcome.title()}，{note}')
+    validate_observation(request, 'Housing shall remain intact', condition=condition)
+
+
+@pytest.mark.parametrize('condition,note', [
+    ('保持6秒', '保持2秒'), ('Keep 6 seconds', '6 min'), ('Keep 6 seconds', '0.6 s'),
+    ('Keep 6 seconds', '2 s, inspected for 6 s'), ('Keep 6 seconds', '80 N for 6 s'),
+    ('80 N max, Keep 6 seconds', '6 s'), ('80 N max, Keep 6 seconds', '100 N for 6 s'),
+    ('80 N max, Keep 6 seconds', '80 N for 2 s'),
+])
+def test_visual_duration_never_accepts_a_partial_or_mismatched_condition(condition, note):
+    request = dict(confirmed_by='QA', observation='Cracked housing', result='Cracked housing',
+                   outcome='fail', comment='Fail, ' + note)
+    with pytest.raises(ValueError):
+        validate_observation(request, 'Housing shall remain intact', condition=condition)
+
+
+def test_equal_visual_duration_does_not_resolve_a_conflicting_observation_or_execution_gap():
+    request = dict(confirmed_by='QA', observation='No damage', result='No damage',
+                   outcome='pass', comment='Pass, 6 s')
+    for note in ('未测', '6/7 pcs tested'):
+        with pytest.raises(ValueError, match='Sample note'):
+            validate_observation(request, 'Housing shall remain intact', condition='Keep 6 seconds', sample_note=note)
+    with pytest.raises(ValueError, match='cannot support Fail'):
+        validate_observation(dict(request, outcome='fail', comment='Fail, 6 s'),
+                             'Housing shall remain intact', condition='Keep 6 seconds')
+
+
+@pytest.mark.parametrize('outcome,observation', [('pass', 'No damage'), ('fail', 'Cracked housing')])
+def test_visual_duration_does_not_consume_a_decimal_point_after_the_verdict(outcome, observation):
+    request = dict(confirmed_by='QA', outcome=outcome, observation=observation, result=observation)
+    for suffix in ('. 6 s', ', 6.0 s'):
+        validate_observation(dict(request, comment=outcome.title() + suffix),
+                             'Housing shall remain intact', condition='Keep 6 seconds')
+    with pytest.raises(ValueError, match='hold time'):
+        validate_observation(dict(request, comment=outcome.title() + ' .6 s'),
+                             'Housing shall remain intact', condition='Keep 6 seconds')

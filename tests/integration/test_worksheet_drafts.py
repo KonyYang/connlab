@@ -430,3 +430,38 @@ def test_factual_observations_allow_approved_report_phrasing_and_complete_covera
                                                    outcome=outcome, comment=note)))
         assert row['decision']['outcome'] == outcome
         assert ok(client.get(RECOVER))['rows'] == [row]
+
+
+@pytest.mark.parametrize('condition,comment,outcome,valid', [
+    ('Keep 6 seconds', 'Pass, 6 s', 'pass', True),
+    ('Keep 6 seconds', 'Pass, inspected for 6 s', 'pass', True),
+    ('保持6秒', 'Pass，保持6秒', 'pass', True),
+    ('Keep 6 seconds', 'Fail, inspected for 6 s', 'fail', True),
+    ('Keep 6 seconds', 'Pass, 2 s', 'pass', False),
+    ('保持6秒', 'Fail，保持2秒', 'fail', False),
+])
+def test_visual_duration_rechecks_legacy_decisions_without_rewriting_history(lab, condition, comment, outcome, valid):
+    from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
+
+    client = lab['client']
+    requirement = 'Housing shall remain intact'
+    result = 'No damage' if outcome == 'pass' else 'Cracked housing'
+    # Earlier worksheets omitted this non-suggested visual condition at sign-off.
+    inspection(lab, 'Visual Inspection', requirement, '')
+    values = dict(result=result, observation=result, comment=comment)
+    request = confirm(outcome=outcome, **values)
+    signed = ok(client.post(CONFIRM, json=request))
+    assert signed['decision']['outcome'] == outcome
+    row = inspection(lab, 'Visual Inspection', requirement, condition)
+    assert row['condition'] == condition and not row.get('normal_result')
+
+    expected = signed if valid else dict(signed, decision=None)
+    assert ok(client.get(RECOVER))['rows'] == [expected]
+    assert ok(client.post(DRAFTS, json=edit(1, **values))) == expected
+    replay = client.post(CONFIRM, json=request)
+    if valid:
+        assert ok(replay) == signed
+    else:
+        assert replay.status_code == 422
+    with lab['factory']() as session:
+        assert json.loads(session.query(ResultsWorksheetRevisionModel).one().payload_json) == signed
