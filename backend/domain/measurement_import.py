@@ -171,9 +171,9 @@ def _note_owner(areas, row, col):
     band = [(first, anchor, header) for anchor, (first, left, header, right) in areas.items()
             if left <= col < right]
     if not band:
-        return ""
+        return "", False
     first, anchor, header = max((item for item in band if item[0] <= row), default=min(band))
-    return None if first <= row < header else anchor
+    return anchor, first <= row < header
 
 
 def _group(block):
@@ -196,13 +196,35 @@ def _locate_findings(text, group):
             yield next(iter(named)) if len(named) == 1 else "", explicit_step(clause), signal
 
 
+def _apply_finding(local, alerts, title, owner, pos, text, finding):
+    anchor, header = owner
+    scope, step, (named, repeat, adverse) = finding
+    for metric in (named,) if named else ("ir", "dwv"):
+        block = local.get((anchor, metric))
+        if not named and not block and anchor and not step and not _named_groups(text):
+            continue  # A generic verdict on a single-test form cannot implicate the absent test.
+        if (not block or (scope and scope != _group(block)) or step is None
+                or (step and explicit_step(block["stage"]) != step)
+                or (not scope and _named_groups(text))):
+            # A position alone cannot disprove an explicit cross-reference.
+            alerts.setdefault((scope, metric, step), (f"{title}!{pos}", text))
+        elif not header:
+            block["facts"][pos] = text
+            if repeat:
+                block["retest"] = True
+            if adverse:
+                block["issues"].append(f"Review the recorded failure or anomaly at {pos}.")
+
+
 def _scan_notes(sheet, areas, local, alerts):
     """Check textual findings even when this sheet also contains valid readings."""
     title = sheet.sheet_name
     group = group_label(title).casefold()
-    plain = not (group or step_families({"test_item": title}))
-    for metric, _, _ in outside_findings(title):
-        alerts.setdefault((group, metric, explicit_step(title)), (title, title))
+    notes_title = re.search(r"\b(?:notes?|remarks?)\b|备注", title, re.I)
+    plain = bool(notes_title) or not (group or step_families({"test_item": title}))
+    for named, _, _ in outside_findings(title):
+        for metric in (named,) if named else ("ir", "dwv"):
+            alerts.setdefault((group, metric, explicit_step(title)), (title, title))
     for i, row in enumerate(sheet.rows, 1):
         for j, value in enumerate(row, 1):
             if value is None:
@@ -216,22 +238,8 @@ def _scan_notes(sheet, areas, local, alerts):
                 text, re.I,
             ):
                 plain = False
-            for scope, step, (metric, repeat, adverse) in _locate_findings(text, group):
-                anchor = _note_owner(areas, i, j)
-                if anchor is None:
-                    continue
-                pos = addr(i, j)
-                block = local.get((anchor, metric))
-                if (not block or (scope and scope != _group(block)) or step is None
-                        or (step and explicit_step(block["stage"]) not in ("", step))
-                        or (not scope and _named_groups(text))):
-                    alerts.setdefault((scope, metric, step), (f"{title}!{pos}", text))
-                    continue
-                block["facts"][pos] = text
-                if repeat:
-                    block["retest"] = True
-                if adverse:
-                    block["issues"].append(f"Review the recorded failure or anomaly at {pos}.")
+            for finding in _locate_findings(text, group):
+                _apply_finding(local, alerts, title, _note_owner(areas, i, j), addr(i, j), text, finding)
     return plain
 
 

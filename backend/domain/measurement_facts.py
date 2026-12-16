@@ -101,10 +101,10 @@ _NEGATED_EVENT = re.compile(
 )
 _GUIDANCE = re.compile(
     r"^(?:(?:ir|dwv)\s+)?(?:requirements?|instructions?|example|template|criteria)\s*[:：]|"
-    r"^(?:if\b|如发生|若发生|要求[:：]|说明[:：])|^(?:(?:ir|dwv|test|sample)\s+)?(?:shall|must)\b", re.I,
+    r"^(?:if\b|如发生|若发生|要求[:：])|^(?:(?:ir|dwv|test|sample)\s+)?(?:shall|must)\b", re.I,
 )
 _TEST_CONTEXT = re.compile(
-    r"\b(?:test(?:ing)?|sample|specimen|group|step|result|observed|recorded|detected)\b|"
+    r"\b(?:test(?:ing)?|sample|specimen|group|step|result|observed|occurred|recorded|detected)\b|"
     r"\bre[ -]?test(?:ed|ing)?\b|测试|试验|样品|测量|复测|重测|复试|替代记录|替换记录|击穿|闪络|拉弧", re.I,
 )
 
@@ -114,7 +114,7 @@ def outside_findings(text):
     if not (_ADVERSE.search(text) or _REPEAT.search(text) or _EVENT.search(text)):
         return
     for part in re.split(r"[;\n；。]|(?<=\.)\s+", text):
-        note = _NOTE.sub("", part.strip()).strip(" .")
+        note = re.sub(r"^(?:notes?|说明)\s*[:：]\s*", "", _NOTE.sub("", part.strip()), flags=re.I).strip(" .")
         if not note or _GUIDANCE.search(note):
             continue
         repeat, adverse = _risks(note)
@@ -125,9 +125,11 @@ def outside_findings(text):
             continue
         if event:
             yield "dwv", repeat, True
-        if repeat or adverse:
+        if (repeat or adverse) and not named and not event:
+            yield "", repeat, adverse  # Unqualified verdict on the current form only.
+        elif (repeat or adverse) and named:
             for metric in ("ir", "dwv"):
-                if event and (metric == "dwv" or not named):
+                if event and metric == "dwv":
                     continue
                 for clause in _applicable(note, metric):
                     if any(signals := _risks(clause)):

@@ -119,6 +119,7 @@ def test_retest_note_above_process_and_one_after_generated_specs_are_preserved()
     ("Group 2 Step 10(a): IR test failed", {"ir"}),
     ("Group 2 Step 10(a): DWV retest failed", {"dwv"}),
     ("Test result: FAIL", {"ir", "dwv"}),
+    ("说明：IR测试不合格", {"ir"}), ("Notes: FAIL", {"ir", "dwv"}),
     ("Retest", {"ir", "dwv"}),
     ("No failure observed", set()),
 ])
@@ -192,7 +193,7 @@ def test_footer_applies_to_one_form_and_metric(note, metric, repeat):
 
 @pytest.mark.parametrize("note", [
     "DWV: 击穿", "DWV breakdown observed", "Flashover observed", "耐压出现闪络",
-    "DWV test failed, must retest", "DWV: 击穿，复测通过",
+    "DWV test failed, must retest", "DWV: 击穿，复测通过", "Breakdown occurred", "Flashover occurred",
     "DWV arc-over", "No breakdown observed; DWV flashover observed", "未击穿，但发生闪络",
 ])
 def test_detached_dielectric_event_holds_only_dwv_even_with_normal_declaration(note):
@@ -251,3 +252,25 @@ def test_stacked_forms_respect_explicit_step_suffix_and_do_not_share_a_footer(lo
     assert len(blocks) == 4
     for block in blocks:
         assert bool(block["issues"]) == (block["metric"] == "ir" and block["stage"] == affected)
+
+
+@pytest.mark.parametrize("title", ["DWV Notes", "Group 2 Notes", "Group 2 备注"])
+def test_named_notes_sheet_is_not_an_incomplete_workbook(title):
+    original = sample()
+    sheet = replace(original, sheet_name=title, rows=(("DWV: 击穿",),))
+    data = extract([original, sheet])
+    assert not data["warnings"]
+    ir, dwv = data["blocks"]
+    assert ir == extract([original])["blocks"][0] and dwv["issues"]
+
+
+@pytest.mark.parametrize("pos", ["header", "footer"])
+def test_explicit_reference_on_unlabelled_form_cannot_clear_another_possible_step(pos):
+    form = sample()
+    text = "Remarks: Group 2 Step 10(a) IR test failed"
+    first = (("Item/Process: IR DWV testing",), (text if pos == "header" else "",), *form.rows[2:])
+    rows = tuple(r + (None,) * (5 - len(r)) + s for r, s in zip(first, form.rows, strict=True))
+    if pos == "footer":
+        rows += ((text,),)
+    blocks = extract([replace(form, rows=rows)])["blocks"]
+    assert [bool(b["issues"]) for b in blocks] == [True, False, True, False]

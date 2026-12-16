@@ -195,6 +195,7 @@ def _outside_record(location, text):
     ("Group G1", "Remarks: IR test failed", "ir"),
     ("Group G1", "Remarks: Group G1 Step 1 IR test failed", "ir"),
     ("Group G1", "Remarks: IR retest", "ir"),
+    ("Group G1", "Test result: FAIL", "ir"),
     ("Group G2", "Remarks: DWV test failed", "dwv"),
     ("Notes", "DWV: 击穿", "dwv"),
     ("Notes", "DWV breakdown observed", "dwv"),
@@ -222,3 +223,11 @@ def test_outside_record_blocks_only_its_metric_in_confirm_and_recovery(electrica
                     assert row["confirmed_at"] == saved["rows"][index]["confirmed_at"]
     assert summaries(electrical) == ({"1": "review", "2": "confirmed"} if metric == "ir"
                                     else {"1": "confirmed", "2": "review"})
+
+
+def test_header_can_flag_a_different_groups_measurement(electrical):
+    view, sign = prepare(electrical, revised(ir_note="Group G2 Step 2 DWV test failed"))
+    signed = ok(electrical.post(BASE + "/confirm", json=sign))
+    assert signed["saved"] == 1 and len(signed["skipped"]) == 1
+    assert view["rows"][1]["suggested"] == "pending"
+    assert summaries(electrical) == {"1": "confirmed", "2": "review"}
