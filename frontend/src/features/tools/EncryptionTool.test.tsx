@@ -142,3 +142,36 @@ it("remembers a confirmed mode and keeps release storage separate", async () => 
   await user.click(screen.getByRole("button", { name: "Encrypt files in a folder…", exact: true }));
   expect(encryptLocalFolder).toHaveBeenCalledTimes(3);
 });
+
+it.each([
+  [0, 0, 0, 'No files to process'],
+  [0, 0, 1, '1 skipped'],
+  [0, 1, 0, '1 failed'],
+  [1, 0, 0, '1 encrypted'],
+  [1, 1, 1, '1 skipped'],
+] as const)('shows folder outcomes %s/%s/%s and keeps full paths', async (succeeded, failed, skipped, message) => {
+  const folder = 'D:/' + 'Long folder/'.repeat(40) + 'Records';
+  const entries = [
+    ...(skipped ? [{file:'skip.xlsx', status:'Skipped', reason:'Excel files must start with DL-YYYY-MM-NNN.'}] : []),
+    ...(failed ? [{file:'bad.docx', status:'Failed', reason:'Access denied'}] : []),
+    ...(succeeded ? [{file:'ok.docx', status:'Encrypted', reason:'', output:'ok_Secured.docx'}] : []),
+  ];
+  vi.mocked(encryptLocalFolder).mockResolvedValue({cancelled:false, folder, entries, summary:{succeeded,failed,skipped}});
+  const user = userEvent.setup();
+  render(<EncryptionTool />);
+  await showChoices();
+  await user.click(screen.getByRole('menuitem', {name:/Encrypt files in a folder/}));
+  expect((await screen.findByRole('status')).textContent).toContain(message);
+  await user.click(screen.getByRole('button', {name:'Copy path'}));
+  expect(await navigator.clipboard.readText()).toBe(folder);
+  if (!entries.length) return;
+  if (failed && !succeeded) expect(screen.getByText('bad.docx')).toBeTruthy();
+  else await user.click(screen.getByRole('button', {name:/View details|View outputs/}));
+  if (skipped) expect(screen.getByText(/Check the project ID/)).toBeTruthy();
+  if (failed && skipped) expect(screen.getAllByRole('row')[1].textContent).toContain('bad.docx');
+  if (succeeded && failed) {
+    expect(screen.queryByText('ok_Secured.docx')).toBeNull();
+    await user.click(screen.getByRole('button',{name:/Output paths/}));
+  }
+  if (succeeded) expect(screen.getByText('ok_Secured.docx')).toBeTruthy();
+});

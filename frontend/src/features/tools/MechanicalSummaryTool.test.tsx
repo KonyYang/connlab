@@ -26,7 +26,7 @@ describe('Mechanical Summary folder workflow', () => {
     const picker=screen.getByLabelText('Select mechanical test folder') as HTMLInputElement;
     expect(picker.hasAttribute('webkitdirectory')).toBe(true);
     const click=vi.spyOn(picker,'click');
-    fireEvent.click(screen.getByRole('button',{name:'Mechanical Summary',exact:true}));
+    fireEvent.click(screen.getByRole('button',{name:'Mechanical force summary',exact:true}));
     expect(click).toHaveBeenCalledOnce();
     fireEvent.change(picker,{target:{files:[new File(['data'],'force.pdf')]}});
     expect(await screen.findByText('new-summary.xlsx')).toBeTruthy();
@@ -42,7 +42,7 @@ describe('Mechanical Summary folder workflow', () => {
     expect(generate).not.toHaveBeenCalled();
     fireEvent.change(picker,{target:{files:[]}});
     await userEvent.type(sample,'#3');
-    fireEvent.click(screen.getByRole('button',{name:'Generate Summary'}));
+    fireEvent.click(screen.getByRole('button',{name:'Generate Excel Summary'}));
     expect(await screen.findByText('new-summary.xlsx')).toBeTruthy();
     expect(generate.mock.calls[0][1]?.sections['abc:0'].rows).toEqual([{curve:'1.20',sample:'#3',colour:'',part:''}]);
   });
@@ -62,15 +62,15 @@ describe('Mechanical Summary folder workflow', () => {
     const source = new File(['data'], 'force.pdf');
     fireEvent.change(screen.getByLabelText('Select mechanical test folder'), { target: { files: [source] } });
     const sample = await screen.findByLabelText('Sample for curve 1.20');
-    expect(screen.getByRole('button', { name: 'Export for Report' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Export for Report (.zip)' }).hasAttribute('disabled')).toBe(true);
     await userEvent.type(sample, '#3');
-    fireEvent.click(screen.getByRole('button', { name: 'Export for Report' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export for Report (.zip)' }));
     expect(await screen.findByText('Mechanical_ReportResults.zip')).toBeTruthy();
     expect(exportMechanicalReportPackage).toHaveBeenCalledWith([source], expect.objectContaining({
       sections: { 'abc:0': expect.objectContaining({ rows: [{ curve: '1.20', sample: '#3', colour: '', part: '' }] }) },
     }));
     expect(generate).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Generate Summary' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Generate Excel Summary' })).toBeTruthy();
     expect(screen.getByText(/In Report preparation/)).toBeTruthy();
   });
   it('retains the review after a package export failure and supports retry', async () => {
@@ -78,10 +78,10 @@ describe('Mechanical Summary folder workflow', () => {
     render(<MechanicalSummaryTool/>);
     fireEvent.change(screen.getByLabelText('Select mechanical test folder'), { target: { files: [new File(['data'], 'force.pdf')] } });
     await screen.findByText('new-summary.xlsx');
-    fireEvent.click(screen.getByRole('button', { name: 'Export for Report' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export for Report (.zip)' }));
     expect((await screen.findByRole('alert')).textContent).toContain('The source could not be verified');
     expect(screen.getByLabelText('Sample for curve 1.20')).toHaveProperty('value', '#1');
-    fireEvent.click(screen.getByRole('button', { name: 'Export for Report' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export for Report (.zip)' }));
     expect(await screen.findByText('Mechanical_ReportResults.zip')).toBeTruthy();
   });
   it('does not download an exported package after leaving the tool', async () => {
@@ -91,7 +91,7 @@ describe('Mechanical Summary folder workflow', () => {
     fireEvent.change(screen.getByLabelText('Select mechanical test folder'), { target: { files: [new File(['data'], 'force.pdf')] } });
     await screen.findByText('new-summary.xlsx');
     vi.mocked(HTMLAnchorElement.prototype.click).mockClear();
-    fireEvent.click(screen.getByRole('button', { name: 'Export for Report' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export for Report (.zip)' }));
     await screen.findByText('Preparing report package…');
     view.unmount();
     await act(async () => finish({ blob: new Blob(['zip']), fileName: 'stale.zip' }));
@@ -116,4 +116,40 @@ it('does not apply saved confirmations from another project or changed source', 
   expect((await screen.findByLabelText('Sample for curve 1.20') as HTMLInputElement).value).toBe('');
   expect(preview).toHaveBeenCalledOnce();
   expect(generate).not.toHaveBeenCalled();
+});
+
+it('reviews only the first pending record, keeps focus and checks a mixed worksheet before export', async () => {
+  const data = analysis('');
+  const force = data.sections[0];
+  Object.assign(force, {kind:'mating', rows:[{...force.rows[0], mating:46.3, withdraw:-48.8}]});
+  data.sections.push({...force, id:'def:1', sheet:1, source:'test/protection.xls', name:'Protection',
+    kind:'protection', rows:[], raw_curves:['3'], issues:['Layout required']});
+  preview.mockResolvedValueOnce({...data, ready:true});
+  render(<MechanicalSummaryTool />);
+  fireEvent.change(screen.getByLabelText('Select mechanical test folder'), {target:{files:[new File(['data'],'force.pdf'), new File(['sheet'],'protection.xls')]}});
+  const sample = await screen.findByLabelText('Sample for curve 1.20');
+  expect(screen.getByText('Mating (N)')).toBeTruthy();
+  expect(screen.getByText('Withdrawal (N)')).toBeTruthy();
+  expect(screen.getByText('-48.8')).toBeTruthy();
+  expect(generate).not.toHaveBeenCalled();
+  const records = screen.getByRole('region').querySelectorAll('details.mechanical-source');
+  expect(Array.from(records, node=>node.hasAttribute('open'))).toEqual([true,false]);
+  await userEvent.type(sample,'#3');
+  expect(document.activeElement).toBe(sample);
+  expect(screen.getByRole('button',{name:'Generate Excel Summary'}).hasAttribute('disabled')).toBe(true);
+  await userEvent.click(screen.getByRole('button',{name:'Next pending record'}));
+  expect(records[1].hasAttribute('open')).toBe(true);
+  await userEvent.click(screen.getByRole('button', {name:'Add report table'}));
+  for (const [label,value] of [['Sample rows','A'],['Report columns','B'],['Curve per row','9']]) {
+    const field = screen.getByLabelText(new RegExp(label));
+    fireEvent.change(field,{target:{value}});fireEvent.blur(field);
+  }
+  await userEvent.selectOptions(screen.getByLabelText('A / B result'),'Pass');
+  const confirm = screen.getByLabelText(/I confirm/);
+  expect(confirm.hasAttribute('disabled')).toBe(true);
+  const curves = screen.getByLabelText(/Curve per row/);
+  fireEvent.change(curves,{target:{value:'3'}});fireEvent.blur(curves);
+  await userEvent.click(confirm);
+  expect(screen.getByRole('button',{name:'Generate Excel Summary'}).hasAttribute('disabled')).toBe(false);
+  expect(screen.getByRole('button',{name:'Export for Report (.zip)'}).hasAttribute('disabled')).toBe(false);
 });

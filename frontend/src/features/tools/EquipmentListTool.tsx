@@ -1,3 +1,4 @@
+import { catalog, ToolLabel } from "./ToolLabel";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { updateStandaloneEquipmentList, type EquipmentReview } from "../../api/client";
 import { EquipmentSourceDialog, type EquipmentSourceSelection } from "./EquipmentSourceDialog";
@@ -62,9 +63,9 @@ export function EquipmentListTool(): ReactElement {
         if (running.current || !file) return;
         setReport(file); clearFeedback(); setDialogOpen(true);
       }} />
-    <button ref={openButton} className="primary-action tools-picker-action" type="button" title="Select an internal report to update its equipment list." disabled={busy || dialogOpen}
+    <button ref={openButton} className="tool-row" aria-label={catalog.equipment.title} type="button" title="Select an internal report to update its equipment list." disabled={busy || dialogOpen}
       onClick={() => reportInput.current?.click()}>
-      Updated Report Equipments
+      <ToolLabel id="equipment" />
     </button>
     {dialogOpen && report && <EquipmentSourceDialog reportName={report.name} busy={busy} error={error}
       returnFocus={openButton} onCancel={() => { if (!running.current) setDialogOpen(false); }} onUpdate={run}

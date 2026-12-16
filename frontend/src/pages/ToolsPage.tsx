@@ -4,7 +4,7 @@ import { EquipmentListTool } from "../features/tools/EquipmentListTool";
 import { ToolsReportHeader } from "../features/tools/ToolsReportHeader";
 import { MechanicalSummaryTool } from "../features/tools/MechanicalSummaryTool";
 import { EncryptionTool } from "../features/tools/EncryptionTool";
-import { ToolsFeedbackTarget } from "../features/tools/ToolsFeedback";
+import { catalog, ToolLabel, customerAction } from "../features/tools/ToolLabel";
 import "../tools.css";
 import { MatrixEditorWorkspace } from '../features/matrix-editor/MatrixEditorWorkspace';
 import { ToolsFeeWorkspace } from '../features/tools/ToolsFeeWorkspace';
@@ -15,29 +15,29 @@ export function ToolsPage({
 }: { onOpenTemperatureRise?: () => void } = {}): ReactElement {
   const [planning, setPlanning] = useState<'matrix' | 'fee' | null>(() => new URLSearchParams(window.location.search).has('planning') ? 'matrix' : null);
   const [planningKey,setPlanningKey] = useState(0);
-  const [feedbackTarget, setFeedbackTarget] = useState<HTMLDivElement | null>(null);
   if (planning === 'matrix') return <MatrixEditorWorkspace key={planningKey} standalone projectId="" onBackToWorkbench={()=>setPlanning(null)} onEvaluateFees={()=>setPlanning('fee')} onNewPlanningMatrix={() => {
     if (window.confirm('Clear this Tools Matrix and its fee estimate? Download any files you want to retain first.')) {
       clearPlanningSession(); setPlanningKey(value=>value+1);
     }
   }} />;
   if (planning === 'fee') return <ToolsFeeWorkspace onBack={()=>setPlanning('matrix')} />;
-  return (
-    <ToolsFeedbackTarget value={feedbackTarget}><section className="tools-page" aria-label="Tools">
-      <div className="tools-grid" role="group" aria-label="Tool actions">
-        <article className="tools-action-group" aria-label="Matrix and Fee planning"><button type="button" className="primary-action tools-picker-action" onClick={()=>setPlanning('matrix')}>Matrix and Fee planning</button></article>
-        <EquipmentListTool />
+  return <section className="tools-page" aria-label="Tools">
+    <section><h2>Planning &amp; analysis</h2>
+      <div className="tool-list">
+        <button type="button" className="tool-row" aria-label={catalog.plan.title} onClick={()=>setPlanning('matrix')}><ToolLabel id="plan" /></button>
         <MechanicalSummaryTool />
-        <article className="tools-action-group" aria-label="Temperature Rise">
-          <button className="primary-action tools-picker-action" type="button" title="Open the temperature rise and derating workspace." onClick={onOpenTemperatureRise}>Drawing T-rise</button>
-        </article>
-        <article className="tools-action-group" aria-label="Internal Report → Customer Report">
-          <CustomerReportDownload tools />
-        </article>
-        <ToolsReportHeader />
-        <EncryptionTool />
+        <button type="button" className="tool-row" aria-label={catalog.rise.title} onClick={onOpenTemperatureRise}><ToolLabel id="rise" /></button>
       </div>
-      <div className="tools-feedback-stack" ref={setFeedbackTarget} />
-    </section></ToolsFeedbackTarget>
-  );
+    </section>
+    <section><h2>Reports</h2>
+      <div className="tool-list">
+        <EquipmentListTool />
+        <ToolsReportHeader />
+        <article className="tools-action-group" aria-label="Internal Report → Customer Report">
+          <CustomerReportDownload tools renderActions={customerAction} />
+        </article>
+      </div>
+    </section>
+    <section><h2>File protection</h2><div className="tool-list"><EncryptionTool /></div></section>
+  </section>;
 }

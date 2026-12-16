@@ -1,6 +1,7 @@
+import { catalog, ToolLabel } from "./ToolLabel";
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { exportMechanicalReportPackage, generateMechanicalFolder, previewMechanicalFolder, type FolderAnalysis, type FolderSection, type ReportTable } from '../../api/mechanicalSummary';
-import { informationFields, qualitative, reviewFor, resizeTable, savedReview, saveReview, sectionReady, tableReady } from './mechanicalSummaryReview';
+import { informationFields, qualitative, reviewFor, resizeTable, savedReview, saveReview, sectionReady, validTable, reviewHint, reviewReady } from './mechanicalSummaryReview';
 import { ToolsFeedback } from './ToolsFeedback';
 
 const labels = (value: string) => value.split(/[,，;；\n]+/).map(v => v.trim()).filter(Boolean);
@@ -15,7 +16,7 @@ function ReportTableEditor({ table, change, remove }: { table: ReportTable; chan
     <label>Report columns (comma-separated) <input defaultValue={table.columns.join(', ')}
       placeholder="Receptacle, Header — or Board / Orange, Board / Black"
       onBlur={e => change(resizeTable(table, table.samples, labels(e.target.value)))} /></label>
-    <label>Curve per row (optional, comma-separated) <input defaultValue={table.curves.join(', ')}
+    <label>Curve per row (optional, comma-separated) <input key={JSON.stringify([table.samples, table.columns, table.diagonal])} defaultValue={table.curves.join(', ')}
       onBlur={e => change({ ...table, curves: labels(e.target.value) })} /></label>
     <label><input type="checkbox" checked={table.diagonal}
       onChange={e => change(resizeTable(table, table.samples, table.columns, e.target.checked))} />Polarisation diagonal; other combinations are not applicable</label>
@@ -36,7 +37,7 @@ function ReportTableEditor({ table, change, remove }: { table: ReportTable; chan
 function SectionEditor({ section, change }: { section: FolderSection; change: (s: FolderSection) => void }) {
   function setTables(tables: ReportTable[]) { change({ ...section, tables, qualitative_confirmed: false }); }
   return <>
-    <p>{section.source}</p>
+
     {section.type_required && <label>Test type <select value={section.kind} onChange={e => {
       const name = e.target.value === 'polarisation' ? 'Polarisation & Mis-mating' : 'Protection electric shock';
       change({ ...section, kind: e.target.value, name, qualitative_confirmed: false,
@@ -44,7 +45,7 @@ function SectionEditor({ section, change }: { section: FolderSection; change: (s
     }}><option value="qualitative">Select test type</option>
       <option value="polarisation">Polarisation & Mis-mating</option><option value="protection">Protection electric shock</option>
     </select></label>}
-    {section.source_text && <details><summary>View original record</summary><pre className="mechanical-source-values">{section.source_text}</pre></details>}
+    {section.source_text && <details><summary>View extracted text</summary><pre className="mechanical-source-values">{section.source_text}</pre></details>}
     {qualitative(section) ? <>
       <p>{section.raw_curves?.length} original curves retained: {section.raw_curves?.join(', ')}. Confirm the report sample/part layout independently.</p>
       {section.tables.map((table, i) => <ReportTableEditor key={i} table={table}
@@ -53,23 +54,23 @@ function SectionEditor({ section, change }: { section: FolderSection; change: (s
       <button type="button" onClick={() => setTables([...section.tables, { title: section.kind === 'protection' ? 'contact not touched by test finger' : 'Polarisation',
         row_heading: '', column_heading: '', columns: [], samples: [], results: [], diagonal: section.kind === 'polarisation', curves: [] }])}>Add report table</button>
       <label><input type="checkbox" checked={section.qualitative_confirmed || false}
-        disabled={!section.tables.length || !section.tables.every(tableReady)}
+        disabled={!section.tables.length || section.tables.length > 12 || !section.tables.every(t => validTable(t, section))}
         onChange={e => change({ ...section, qualitative_confirmed: e.target.checked })} />I confirm this project's report layout and results.</label>
     </> : <>
-      <div className="mechanical-source-values"><table><thead><tr><th>Curve</th><th>Sample</th><th>Colour</th><th>Part</th><th>{section.force_fields.length ? 'FEnd section / FEnd section 1 (N)' : 'Recorded force (N)'}</th></tr></thead>
-        <tbody>{section.rows.map((row, i) => <tr key={row.curve}><td>{row.curve}</td>
-          {(['sample', 'colour', 'part'] as const).map(field => <td key={field}><input
+      <div className="mechanical-source-values force-readings"><table><thead><tr><th>Curve</th><th>Sample</th><th>Colour</th><th>Part</th>{section.kind === 'mating' ? <><th>Mating (N)</th><th>Withdrawal (N)</th></> : <th>{section.force_fields.length ? 'FEnd section / FEnd section 1 (N)' : 'Recorded force (N)'}</th>}</tr></thead>
+        <tbody>{section.rows.map((row, i) => <tr key={row.curve}><td data-label="Curve">{row.curve}</td>
+          {(['sample', 'colour', 'part'] as const).map(field => <td key={field} data-label={field}><input
             aria-label={`${field === 'sample' ? 'Sample' : field === 'colour' ? 'Colour' : 'Part'} for curve ${row.curve}`}
-            value={row[field]} placeholder={field === 'sample' ? 'Required' : 'If recorded'}
+            aria-invalid={field === 'sample' && !row.sample.trim()} value={row[field]} placeholder={field === 'sample' ? 'Required' : 'Optional'}
             onChange={e => change({ ...section, rows: section.rows.map((old, j) => j === i ? { ...old, [field]: e.target.value } : old) })} /></td>)}
-          <td>{section.kind === 'mating' ? `${row.mating} / ${row.withdraw}` : section.force_fields.length ? `${row.end_section} / ${row.end_section1}` : row.value}</td></tr>)}</tbody></table></div>
+          {section.kind === 'mating' ? <><td data-label="Mating (N)">{row.mating}</td><td data-label="Withdrawal (N)">{row.withdraw}</td></> : <td data-label={section.force_fields.length ? 'FEnd / FEnd 1 (N)' : 'Force (N)'}>{section.force_fields.length ? `${row.end_section} / ${row.end_section1}` : row.value}</td>}</tr>)}</tbody></table></div>
       {section.force_fields.length > 0 && <label>Recorded hold-force field <select value={section.force_field}
         onChange={e => change({ ...section, force_field: e.target.value })}>
         <option value="">Select field</option>{section.force_fields.map(field => <option key={field}>{field}</option>)}</select></label>}
       {section.kind === 'mating' && <label><input type="checkbox" checked={section.withdraw_magnitude}
-        onChange={e => change({ ...section, withdraw_magnitude: e.target.checked })} />Display withdraw force as magnitude; retain the original signed record</label>}
+        onChange={e => change({ ...section, withdraw_magnitude: e.target.checked })} />Display withdrawal force as magnitude; retain the original signed record</label>}
     </>}
-    <details><summary>Eight test information fields</summary><p>Missing information remains Not recorded. Enter only confirmed information; dates use YYYY-MM-DD.</p>
+    <details><summary>Test information (8 fields)</summary><p>Missing information remains Not recorded. Enter only confirmed information; dates use YYYY-MM-DD.</p>
       {informationFields.map(field => <label key={field}>{field}<input value={section.information[field] || ''}
         onChange={e => change({ ...section, information: { ...section.information, [field]: e.target.value } })} /></label>)}
     </details>
@@ -81,6 +82,7 @@ export function MechanicalSummaryTool(): ReactElement {
   const request = useRef(0);
   const running = useRef(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [expanded, setExpanded] = useState<string[]>([]);
   const [analysis, setAnalysis] = useState<FolderAnalysis>();
   const [stage, setStage] = useState('');
   const [error, setError] = useState('');
@@ -118,10 +120,10 @@ export function MechanicalSummaryTool(): ReactElement {
         catch { setNotice('Saved confirmations could not be applied. Please review the unresolved details.'); }
       }
       if (token !== request.current) return;
-      result = { ...result, sections: result.sections.map(section => ({ ...section,
-        qualitative_confirmed: qualitative(section) && section.tables.length > 0 && section.issues.length === 0 })) };
+      const first = result.sections.find(section => !sectionReady(section));
+      setExpanded(first ? [first.id] : []);
       setAnalysis(result);
-      if (result.ready) await download(supported, result, token);
+      if (result.ready && reviewReady(result)) await download(supported, result, token);
     } catch (cause) { if (token === request.current) setError(cause instanceof Error ? cause.message : 'Could not read the test folder.'); }
     finally { if (token === request.current) { setStage(''); running.current = false; } }
   }
@@ -153,13 +155,22 @@ export function MechanicalSummaryTool(): ReactElement {
     setAnalysis(old => old && ({ ...old, sections: old.sections.map((s, i) => i === index ? section : s) }));
     setDownloaded(''); setReportPackage(''); setError('');
   }
-  const ready = analysis && !analysis.errors.length && analysis.sections.length > 0 && analysis.sections.every(sectionReady);
+  const ready = analysis && reviewReady(analysis);
+  const next = analysis?.sections.find(s => !sectionReady(s) && !expanded.includes(s.id));
+  function jumpTo(id: string) {
+    setExpanded(ids => [...ids, id]);
+    requestAnimationFrame(() => {
+      const heading = document.getElementById('record-' + id);
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView?.({ block: 'center' });
+    });
+  }
   return <article className="tools-action-group" aria-label="Mechanical Summary">
     <input ref={picker} type="file" hidden multiple disabled={busy} aria-label="Select mechanical test folder"
       onChange={e => { const selected = Array.from(e.target.files || []); e.target.value = ''; void choose(selected); }} />
-    <button type="button" className="primary-action tools-picker-action" disabled={busy}
+    <button type="button" className="tool-row" aria-label={catalog.force.title} disabled={busy}
       title="Choose a test-results folder to generate a new summary. Only unresolved details need your input."
-      onClick={() => picker.current?.click()}>Mechanical Summary</button>
+      onClick={() => picker.current?.click()}><ToolLabel id="force" /></button>
     {(analysis || busy || error) && <ToolsFeedback><section className="tools-action-feedback mechanical-summary-review" aria-label="Mechanical Summary Review">
       {stage && <p role="status">{stage}</p>}
       {error && <p className="tools-feedback-error" role="alert">{error}</p>}
@@ -167,19 +178,28 @@ export function MechanicalSummaryTool(): ReactElement {
       {reportPackage && <p role="status" aria-label="Downloaded Report Package">{reportPackage}</p>}
       {notice && <p>{notice}</p>}
       {analysis && <>
-        <p>{analysis.project || 'Selected folder'} · {analysis.sections.length} test records</p>
+        <div className="record-actions"><strong>{analysis.project || 'Selected folder'} · {analysis.sections.length} test records</strong>
+          {next && <button type="button" disabled={busy} onClick={() => jumpTo(next.id)}>Next pending record</button>}
+        </div>
         {analysis.errors.map(item => <div key={item.file} className="tools-feedback-error"><p>{item.file}: {item.message}</p>
-          <button type="button" disabled={busy} onClick={() => void choose(files.filter(f => (f.webkitRelativePath || f.name) !== item.file))}>Exclude this file and rescan</button></div>)}
-        {!ready && <p>Complete the unresolved details below. Unknown test information may remain Not recorded.</p>}
-        {analysis.sections.map((section, index) => <details className="mechanical-source" key={section.id} open={section.issues.length > 0 || undefined}>
-          <summary>{section.name} — {sectionReady(section) ? 'Ready' : 'Details needed'}</summary>
+          <button type="button" disabled={busy || files.length < 2} onClick={() => void choose(files.filter(f => (f.webkitRelativePath || f.name) !== item.file))}>Exclude this file and rescan</button></div>)}
+        {!analysis.sections.length && !analysis.errors.length && <p role="alert">No supported measurements found. Choose a test-results folder.</p>}
+        {analysis.sections.map((section, index) => <details className="mechanical-source" key={section.id}
+          open={expanded.includes(section.id)}>
+          <summary id={'record-' + section.id} onClick={event => {
+            event.preventDefault();
+            setExpanded(ids => ids.includes(section.id) ? ids.filter(id => id !== section.id) : [...ids, section.id]);
+          }}>
+            {section.kind === 'mating' ? 'Mating & withdrawal force' : section.name} <span>{section.source}{section.sheet != null && ' · Sheet ' + section.sheet}</span>
+            <span className={sectionReady(section) ? 'tools-feedback-success' : 'tools-feedback-warning'}>{reviewHint(section)}</span>
+          </summary>
           <fieldset disabled={busy}><SectionEditor section={section} change={s => change(index, s)} /></fieldset>
         </details>)}
         {analysis.ignored.length > 0 && <details><summary>{analysis.ignored.length} files excluded from generation</summary>
           {analysis.ignored.map((item, i) => <p key={i}>{item.file}: {item.reason}</p>)}</details>}
-        {!downloaded && <button type="button" className="primary-action tools-picker-action" disabled={busy || !ready} onClick={() => void generate()}>Generate Summary</button>}
-        <button type="button" disabled={busy || !ready} onClick={() => void exportForReport()}>Export for Report</button>
-        <p>Optional: download a reviewed results package. In Report preparation, retain it as a Tools results package, then choose the project’s Matrix Group / Step. This does not publish a report.</p>
+        <div className="record-actions"><span>{reportPackage ? 'In Report preparation, retain the ZIP as a Tools results package and select the Matrix group and step.' : 'Export for Report creates a ZIP for report preparation.'}</span>
+        {!downloaded && <button type="button" className="primary-action tools-picker-action" disabled={busy || !ready} onClick={() => void generate()}>Generate Excel Summary</button>}
+        <button type="button" disabled={busy || !ready} onClick={() => void exportForReport()}>Export for Report (.zip)</button></div>
       </>}
     </section></ToolsFeedback>}
   </article>;

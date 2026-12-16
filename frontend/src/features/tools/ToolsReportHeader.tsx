@@ -1,3 +1,4 @@
+import { catalog, ToolLabel } from "./ToolLabel";
 import {useRef,useState} from 'react';
 import {inspectStandaloneReportHeader,saveStandaloneReportHeader,
   type ChapterEdit,type StandaloneReportHeader} from '../../api/reportChapters';
@@ -71,8 +72,8 @@ export function ToolsReportHeader() {
       event.target.value='';
       if (selected && !busy) void open(selected);
     }}/>
-    <button ref={launch} type="button" className="primary-action tools-picker-action" disabled={!!file}
-      onClick={()=>picker.current?.click()}>Edit Report…</button>
+    <button ref={launch} type="button" className="tool-row" aria-label={catalog.header.title} disabled={!!file}
+      onClick={()=>picker.current?.click()}><ToolLabel id="header" /></button>
     {file && <ReportDialog title="Edit report header" busy={busy} focusHeading
       returnFocusTarget={launch.current} onClose={()=>setFile(undefined)}>
       <div className="report-word-chapter tools-report-header">
