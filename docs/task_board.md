@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_TOOLS_LIST_20261216",
-    "tier": "micro",
-    "subject": "3e44122aeb6eb17f760c20363961fc24fd28e8f0",
-    "summary": "Standalone Tools grouped action rows and inline review feedback",
+    "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
+    "tier": "high_risk",
+    "subject": "2d11536204a0131b1fcb081e6ee5530f1d960a74",
+    "summary": "3D-1A 第6章统一导入基础及 IR/DWV 核对与集中确认",
     "disposition": "completed",
-    "decision_ref": "User confirmed Tools closure, publication deferred by approval review",
-    "closed_at": "2026-12-16T07:08:53.214658Z"
+    "decision_ref": "User explicitly accepted the final 3D-1A revision after independent verification and approved local closure only. No remote push.",
+    "closed_at": "2026-12-16T10:54:39.173926Z"
   },
   "retained_history": [
     {
@@ -1434,128 +1434,18 @@
       "disposition": "completed",
       "decision_ref": "用户请求验收闭3C-3。已复核集成版本 7933941a、180 轮原始性能记录、进度与导航保护。验收通过，沿用本任务不推送的范围，仅本地关闭 3C-3。",
       "closed_at": "2026-12-16T05:04:27.222135Z"
+    },
+    {
+      "task_id": "TASK_TOOLS_LIST_20261216",
+      "tier": "micro",
+      "subject": "3e44122aeb6eb17f760c20363961fc24fd28e8f0",
+      "summary": "Standalone Tools grouped action rows and inline review feedback",
+      "disposition": "completed",
+      "decision_ref": "User confirmed Tools closure, publication deferred by approval review",
+      "closed_at": "2026-12-16T07:08:53.214658Z"
     }
   ],
-  "tasks": {
-    "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1a-261216\\connlab",
-      "branch": "codex/ui3d1a-261216",
-      "resources": [
-        "ui3d1a-isolated-browser",
-        "ui3d1a-project-library"
-      ],
-      "integrated_head": "d9755ae7ecfbb9a8ab3012e7409b7a3841519f25",
-      "task": {
-        "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
-        "summary": "3D-1A 第6章统一导入基础及 IR/DWV 核对与集中确认",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Unified Chapter 6 source import and professional IR/DWV review with shared typed evidence, versioned persistence, portable restore, independent protected batch decisions, real isolated browser and regression coverage. No 3D-1B, Word writes or delivery changes.",
-        "scope_paths": [
-          "backend/api",
-          "backend/application/report_authoring",
-          "backend/domain",
-          "backend/infrastructure/storage",
-          "backend/infrastructure/project_library",
-          "backend/infrastructure/files",
-          "backend/infrastructure/office/report_authoring",
-          "frontend/src/features/report-workspace",
-          "frontend/src/features/project-workbench/matrixProgress.ts",
-          "frontend/src/features/project-workbench/overviewReads.ts",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-          "frontend/src/api",
-          "frontend/src/pages/ReportWorkspacePage.tsx",
-          "tests/unit",
-          "tests/integration",
-          "docs/operational",
-          "docs/FRONTEND_GUIDE.md"
-        ],
-        "risk_reasons": [
-          "Additive schema and portable project snapshots",
-          "Shared report evidence and batch engineering decisions"
-        ],
-        "activation_head": "0b3e144aa36316da4e96c9738b206d20fa22daec",
-        "started_at": "2026-12-16T07:23:46.862464Z",
-        "updated_at": "2026-12-16T10:44:19.295175Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User acceptance Revise 2: protect IR and DWV failures, dielectric events and retests outside parsed regions, on first import and version recovery. Local only.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
-          "subject": "2d11536204a0131b1fcb081e6ee5530f1d960a74",
-          "summary": "3D-1A Revise 2 checks failure, dielectric events, retests and replacements beyond IR/DWV form headers and on separate notes sheets. Ambiguous references require review. Re-import v1 and v2 evidence for v3 checks.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/electrical_workbooks.py",
-            "backend/application/report_authoring/measurement_sources.py",
-            "backend/domain/electrical_workbook_blocks.py",
-            "backend/domain/measurement_facts.py",
-            "backend/domain/measurement_import.py",
-            "docs/operational/ui3d1a_measurement_import.md",
-            "tests/integration/test_measurement_rechecks.py",
-            "tests/unit/test_measurement_facts.py"
-          ],
-          "validation": [
-            {
-              "result": "33 initially failing targeted checks. Final independent QA ran six affected files with 287 passed, two optional external workbook checks skipped, one Starlette deprecation warning. No UI changes.",
-              "status": "passed",
-              "check": "Regression and independent QA"
-            },
-            {
-              "result": "18 before/after cases using the same 108 readings. Out-of-table IR or DWV failure and IR retest retain seven unaffected blocks. Explicit Step 3 with no reliable source stage retains five DWV blocks. Unscoped DWV breakdown retains three IR blocks.",
-              "status": "passed",
-              "check": "07-013 workbook comparisons"
-            },
-            {
-              "result": "Three isolated runs with actual workbook readings and simulated matching criteria and assignments. First batch saved two and skipped six. Reopened specialist and summary counts matched 8 to 7 to 2 and 8 to 5 on replacement. Original sources and frozen database unchanged. Zero Office calls or official report revisions.",
-              "status": "passed",
-              "check": "Isolated import, batch confirmation and revision recovery"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "detail": "d1footplan independently reproduced the omitted records and evaluated version and recovery boundaries.",
-              "status": "passed"
-            },
-            "developer": {
-              "detail": "root added failing regressions, scoped parsing and a new parser profile, then addressed independent findings.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "detail": "d1footreview rechecked fixes on 2d115362. All 47 independent memory comparisons passed.",
-              "status": "passed"
-            },
-            "qa": {
-              "detail": "d1footqa passed the targeted suite and 14 additional memory comparisons at 2d115362.",
-              "status": "passed"
-            },
-            "integrator": {
-              "detail": "d1footintegrator verified clean registered trees, eight reserved changed paths, board-only primary changes after 3d241554, matching subject and QA logs, and three isolated API runs.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "2d11536204a0131b1fcb081e6ee5530f1d960a74",
-            "primary_before": "0886270fb56059b37441fae2882f96426cb3200a",
-            "integrated_head": "d9755ae7ecfbb9a8ab3012e7409b7a3841519f25",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
