@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION",
+    "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
     "tier": "high_risk",
-    "subject": "3e452c5b2e0f14cae81a9a95a25016f584134146",
-    "summary": "3C-1 Read-only six-column Chapter 6 worksheet with exact Workbench navigation and restoration",
+    "subject": "28a93a774cc6e7b6c30f9b415ede14c0f89b784c",
+    "summary": "3C-2 Shared Chapter 6 results worksheet, recoverable drafts and qualitative confirmation",
     "disposition": "completed",
-    "decision_ref": "用户确认 3C-1 补充修复验收通过，关闭并接续 3C-2，完成后等待验收。",
-    "closed_at": "2026-12-15T14:41:35.659118Z"
+    "decision_ref": "用户已验收 3C-2，明确授权本地 CloseAndSubmit 接续 3C-2B，不推送。",
+    "closed_at": "2026-12-16T00:15:51.040567Z"
   },
   "retained_history": [
     {
@@ -1398,124 +1398,18 @@
       "disposition": "completed",
       "decision_ref": "用户确认第4、5章最后一轮优化验收通过，正式关闭并释放主任务名额。保留真实项目回归材料，不启动其他任务。远端同步按用户要求另行通过发布检查。",
       "closed_at": "2026-12-15T13:03:26.448712Z"
+    },
+    {
+      "task_id": "TASK_UI_3C1_RESULTS_WORKSHEET_NAVIGATION",
+      "tier": "high_risk",
+      "subject": "3e452c5b2e0f14cae81a9a95a25016f584134146",
+      "summary": "3C-1 Read-only six-column Chapter 6 worksheet with exact Workbench navigation and restoration",
+      "disposition": "completed",
+      "decision_ref": "用户确认 3C-1 补充修复验收通过，关闭并接续 3C-2，完成后等待验收。",
+      "closed_at": "2026-12-15T14:41:35.659118Z"
     }
   ],
   "tasks": {
-    "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c2-261215\\connlab",
-      "branch": "codex/ui3c2-261215",
-      "resources": [
-        "report-authoring-read-model",
-        "report-worksheet-browser",
-        "workbench-results-navigation",
-        "worksheet-drafts-db"
-      ],
-      "integrated_head": "e360ada8a08af72d3615a1c075ee1c39048e3ac6",
-      "task": {
-        "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
-        "summary": "3C-2 Shared Chapter 6 results worksheet, recoverable drafts and qualitative confirmation",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "One editable results worksheet for both entry points, versioned independent autosave, qualitative confirmation, existing Word and chapter protection, browser and regression verification. No Workbench redesign, new step execution records, import or Word update redesign.",
-        "scope_paths": [
-          "backend/domain/results_worksheet.py",
-          "backend/infrastructure/project_library/portability.py",
-          "docs/operational/ui3c_results_worksheet.md",
-          "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-          "tests/integration/test_project_lifecycle_auto_snapshot.py",
-          "tests/integration/test_worksheet_drafts.py",
-          "tests/unit/report_authoring/test_worksheet_observations.py"
-        ],
-        "risk_reasons": [
-          "Durable drafts and concurrency across separate routes, engineering confirmation, versioning and manual report protection."
-        ],
-        "activation_head": "40907c128b63ea49d5d6adf706ff6a3cdcdd2ef2",
-        "started_at": "2026-12-15T14:41:35.921962Z",
-        "updated_at": "2026-12-15T23:54:28.151952Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户要求继续3C-2补充复核未执行、缺样、要求复述和Pending、N/A状态，实测在库连续十行草稿并安全减少重复工作。",
-          "requires_user": false
-        },
-        "report": {
-          "roles": {
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent r2finish checked the exact eight paths, clean worktrees, review, logs, browser results, and board-only primary changes since ee047a13."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent r2qa and r2uiqa verified 28a93a77 including database and snapshot safety, browser recovery and status, building and type checking."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent r2review found mixed-script count and punctuation regressions. All seven review failures were fixed and the complete 28a93a77 change cleared."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Root implemented focused changes and tests. r2bench supplied an isolated 002 baseline. Released 018 and 021 wording was checked, with no transfer of decisions."
-            },
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent r2plan checked the qualitative and snapshot boundaries and proposed regression coverage."
-            }
-          },
-          "version": 1,
-          "changed_paths": [
-            "backend/domain/results_worksheet.py",
-            "backend/infrastructure/project_library/portability.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "tests/integration/test_project_lifecycle_auto_snapshot.py",
-            "tests/integration/test_worksheet_drafts.py",
-            "tests/unit/report_authoring/test_worksheet_observations.py"
-          ],
-          "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
-          "scope_ok": true,
-          "subject": "28a93a774cc6e7b6c30f9b415ede14c0f89b784c",
-          "summary": "3C-2 Revise. Guard incomplete sample coverage, unperformed tests, instruction-only observations and unresolved verdicts. Distinguish Pending and N/A and reuse the initial locked snapshot capture.",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "28a93a774cc6e7b6c30f9b415ede14c0f89b784c",
-            "primary_before": "24cb16b96ac4f8bdb873e475bb295914a4fce7dc",
-            "integrated_head": "e360ada8a08af72d3615a1c075ee1c39048e3ac6",
-            "recovered": false
-          },
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "ConnLab-3C2/rev-r2-*.log and r2-ui-*.log. Nine incorrect signatures reproduced on prior API and recovery, then rejected, hidden on legacy reads without changing history. Two status failures and duplicate capture regression resolved. Review 7 failing to 238 passing focused checks."
-            },
-            {
-              "status": "passed",
-              "evidence": "r2-qa-python.log and r2-qa-python-three-recheck.log. 490 passed initially. Three sandbox hard link failures passed in fresh authorized isolated rerun. 493 tests total plus 65 independent in-memory checks."
-            },
-            {
-              "status": "passed",
-              "evidence": "r2-qa-vitest.log and r2-qa-build.log. 488 passed, TypeScript and Vite build passed. Nonblocking act and Starlette deprecation warnings."
-            },
-            {
-              "status": "passed",
-              "evidence": "r2qa2-results.json. Chrome 001 isolated. Nine rejected confirmations retained unsigned text. Pending and N/A distinguished, valid Pass and Fail reopened. Other groups unchanged. No Office or Word revisions."
-            },
-            {
-              "status": "passed",
-              "evidence": "r2-perf-*-results.json. Isolated enrolled 002 ten-row runs retained 10 locked snapshots and 10 restored rows, 40 to 30 full captures. Last input to all saved (ms), initial and serial repeat respectively 42258, 47414.3, 46527.6, 69009.9. Serial POST median 4828.8 to 3924.3 ms. New run first two requests took 17.0 and 20.1 s. No stable improvement in final wait, backlog remains."
-            }
-          ],
-          "schema": "connlab.sol-task-report"
-        }
-      }
-    },
     "TASK_TOOLS_LIST_20261216": {
       "slot": "micro",
       "state": "running",
@@ -1541,6 +1435,56 @@
         "activation_head": "5d593d40014042f254d37f03475248777ec5412d",
         "started_at": "2026-12-15T23:09:18.398416Z",
         "updated_at": "2026-12-15T23:09:18.398416Z",
+        "checkpoint": null,
+        "report": null
+      }
+    },
+    "TASK_UI_3C2B_QUALITATIVE_RESULTS": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c2b-261216\\connlab",
+      "branch": "codex/ui3c2b-261216",
+      "resources": [
+        "report-authoring-read-model",
+        "report-worksheet-browser",
+        "worksheet-drafts-db",
+        "worksheet-portable-snapshots"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
+        "summary": "3C-2B 第6章普通定性结果快速填写、集中确认与保存性能优化",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Shared chapter 6 single and multi-group normal observations, local leader, stage and sample review, per-row protected batch transactions, autosave coalescing, portable snapshot recovery, QA and measurements. No Word writes, Workbench redesign, 3D or real project changes.",
+        "scope_paths": [
+          "backend/api/routes_worksheet_drafts.py",
+          "backend/api/project_registry_access_guard.py",
+          "backend/api/dependencies.py",
+          "backend/application/report_authoring/worksheet_drafts.py",
+          "backend/application/report_authoring/worksheet_batch.py",
+          "backend/application/report_authoring/results_worksheet.py",
+          "backend/application/project_library/automatic_snapshot.py",
+          "backend/domain/results_worksheet.py",
+          "backend/infrastructure/storage/repositories/results_worksheet.py",
+          "backend/infrastructure/storage/models_report_authoring.py",
+          "backend/infrastructure/project_library/ownership.py",
+          "frontend/src/api/resultsWorksheet.ts",
+          "frontend/src/features/report-workspace",
+          "docs/operational/ui3c_results_worksheet.md",
+          "tests/integration/test_worksheet_drafts.py",
+          "tests/integration/test_worksheet_batch.py",
+          "tests/integration/test_results_worksheet.py",
+          "tests/integration/test_project_lifecycle_auto_snapshot.py",
+          "tests/unit/report_authoring/test_worksheet_observations.py",
+          "tests/unit/test_project_automatic_snapshot_service.py"
+        ],
+        "risk_reasons": [
+          "Engineering decisions, grouped transactions with partial conflicts and replay, project registry lock and snapshot recovery."
+        ],
+        "activation_head": "fdcf08f1fbdbcbb0a94e6ef43de59fa637537bd4",
+        "started_at": "2026-12-16T00:15:51.483651Z",
+        "updated_at": "2026-12-16T00:15:51.483651Z",
         "checkpoint": null,
         "report": null
       }
