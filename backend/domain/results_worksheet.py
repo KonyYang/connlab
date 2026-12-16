@@ -11,10 +11,11 @@ DWV_OBSERVATION = (r'No (?:evidence of )?arc[- ]?over(?:\s*,\s*(?:(?:and|or)\s+)
                    r'(?:no\s+)?(?:insulation )?breakdown|No breakdown')
 # These execution markers also appear among the broader report placeholders.
 # A note such as "TBD" about a secondary detail alone does not prove a skipped test.
+_TO_BE = r'to[\s_‐–—-]+be[\s_‐–—-]+'
 _NOT_PERFORMED = r'not (?:yet )?(?:performed|conducted|measured)'
 _NOT_FINISHED = r'incomplete|on[ -]?going|in progress|not (?:yet )?(?:completed?|tested|started)'
 PLACEHOLDER = re.compile(
-    r'\b(?:t[\s._‐–—-]*b[\s._‐–—-]*[cd]|to[\s_‐–—-]+be[\s_‐–—-]+'
+    rf'\b(?:t[\s._‐–—-]*b[\s._‐–—-]*[cd]|{_TO_BE}'
     r'(?:confirmed|determined|defined|decided|verified|tested|assigned)|'
     rf'awaiting (?:confirmation|results?)|{_NOT_PERFORMED}|not (?:yet )?(?:confirmed|available|recorded)|'
     r'no (?:results?|data|observations? recorded)|unconfirmed|unknown)\b'
@@ -52,7 +53,8 @@ _NOT_OBSERVED = re.compile(
     r'not (?:yet )?(?:checked|inspected|examined|executed|carried out|run)|'
     r'(?:tests?|testing|inspection) (?:was )?not (?:yet )?done|did not (?:perform|conduct|execute) (?:the )?test|'
     r'no (?:tests?|inspection) (?:was |were )?(?:performed|conducted|executed|carried out|run))\b'
-    r'|^未执行[。.!]?$|未测|待测|未完成|未覆盖全部|条件不满足|未按要求'
+    rf'|^(?:未执行|待测|{_TO_BE}tested)[。.!]?$'
+    r'|未测|未完成|未覆盖全部|条件不满足|未按要求'
     r'|(?:未|没有)(?:进行|开展|实施|执行|做|完成)?\s*(?:本项|该项)?(?:检查|检验|观察|测试|试验)'
     r'|(?:试验|测试|检查|检验)\s*(?:尚未|未|没有)(?:执行|开展|进行|实施)'
     r'|(?:无|没有|缺少)(?:测试|试验|观察|检验)?(?:数据|结果)')
@@ -263,8 +265,10 @@ def _check_comment(kind, outcome, comment, condition):
     if kind and _ENGAGEMENT_NOTE.search(note):
         if not _engagement_matches(note, kind, outcome, condition):
             raise ValueError('Review the engagement description in Comment before confirming.')
-    elif (kind or condition) and (_LOAD_NOTE.search(note) or _MEASURED.search(note)):
-        if not _matches_load(condition, note):
+    elif kind or condition:
+        # Descriptive context such as "After test" specifies no hold time.
+        check_time = kind or _LOAD.fullmatch(_phrase(condition))
+        if (_MEASURED.search(note) or (check_time and _LOAD_NOTE.search(note))) and not _matches_load(condition, note):
             raise ValueError('Check the load and hold time in Comment against the Matrix condition.')
 
 

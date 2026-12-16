@@ -336,6 +336,7 @@ def _set_inspection_context(lab, field, text):
 @pytest.mark.parametrize('field,text', [
     ('sample_note', '未测'), ('sample_note', '未完成'),
     ('sample_note', 'Not tested'), ('sample_note', 'Test not performed'),
+    ('sample_note', 'To be tested'),
     ('condition', '未执行测试'), ('description', '6/7 pcs tested'), ('method', 'Not tested'),
 ])
 def test_incomplete_matrix_context_blocks_new_and_recovered_verdicts(lab, field, text):
@@ -427,3 +428,27 @@ def test_current_matrix_gap_preserves_drafts_unresolved_decisions_and_manual_fai
     _set_inspection_context(lab, 'sample_note', '7/7 pcs tested. See Figure 6/7.')
     assert original in ok(client.get(RECOVER))['rows']
     assert count(lab)[0] == 5
+
+
+@pytest.mark.parametrize('sample_note,comment', [
+    ('7/7 pcs tested', 'Pass, inspected for 30 s'),
+    ('待测样品分配：3+3件，全部已测试', 'Pass'),
+])
+def test_individual_visual_observation_remains_valid_with_non_load_context(lab, sample_note, comment):
+    client = lab['client']
+    leader(lab)
+    with lab['factory']() as db:
+        step = db.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1')
+        step.requirement = 'Housing shall remain intact'
+        step.condition = 'After test'
+        group = db.get(ConfirmedMatrixGroupModel, 'cmg-cmv-1-1')
+        group.sample_quantity_expression = '3+3' if '3+3' in sample_note else '7'
+        group.sample_note = sample_note
+        db.commit()
+    request = confirm(confirmed_by='Test Owner', result='No damage', observation='No damage', comment=comment)
+    signed = ok(client.post(CONFIRM, json=request))
+    assert signed['decision']['outcome'] == 'pass'
+    assert ok(client.get(RECOVER))['rows'] == [signed]
+    _set_inspection_context(lab, 'condition', '80 N max, Keep 6 seconds')
+    mismatch = dict(request, request_id=str(uuid4()), expected_version=1, comment='Pass, 80 N for 2 s')
+    assert client.post(CONFIRM, json=mismatch).status_code == 422
