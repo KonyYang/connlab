@@ -3,7 +3,9 @@ from collections import defaultdict
 from decimal import Decimal
 import re
 
-from backend.domain.electrical_workbook_blocks import clean, electrical_step_key, explicit_step, step_families
+from backend.domain.electrical_workbook_blocks import (
+    STEP_PUNCTUATION, STEP_REFERENCE, STEP_TOKEN, clean, electrical_step_key, explicit_step, step_families,
+)
 from backend.domain.llcr_statistics import statistic_matches
 from backend.domain.measurement_import_rules import _check_scope
 from backend.domain.report_result_semantics import display, number
@@ -46,35 +48,61 @@ def _coverage(block, target, review, issues, notes):
 
 
 def _phase(text):
-    # An explicit step or group may precede the treatment. Keep its identity
-    # check separate from comparing the phase and the treatment name.
-    stage = resistance_stage(clean(text))
-    if match := re.search(r"\b(?:initial|after|final)\b", stage):
-        return stage[match.start():]
-    return ""
+    # The limit selector needs only the timing, even for a prefixed Step.
+    markers = re.findall(r"\b(?:initial|after|final)\b", resistance_stage(clean(text)))
+    if "initial" in markers and "final" in markers:
+        return None  # A single reading cannot represent both endpoints.
+    return markers[0] if markers else ""
+
+
+_STEP_LABEL = re.compile(STEP_REFERENCE.pattern + STEP_TOKEN.pattern)
+
+
+def _treatment(text):
+    # "Final LLCR after X" and "After X" name the same treatment. Keep its
+    # qualifiers, but do not compare an already verified Step as part of X.
+    stage = resistance_stage(clean(text).translate(STEP_PUNCTUATION))
+    marker = re.search(r"\b(after|before)\b", stage)
+    if not marker:
+        # A delimited endpoint suffix is also an explicit qualification.
+        # Leave unqualified legacy captions and bare Step references alone.
+        suffix = re.search(r"\b(?:initial|final)\s*(?:[:–—-]\s*|\(\s*)(.+)", stage)
+        if not suffix:
+            return ""
+        name = _STEP_LABEL.sub("", suffix[1]).rstrip(") ").strip()
+        return f"after {name}" if name else ""
+    name = _STEP_LABEL.sub("", stage[marker.end():])
+    # A trailing separator may introduce the Step. A leading minus belongs to the condition.
+    name = re.sub(r"\(\s*\)", "", name).lstrip(" ,;:").rstrip(" ,;:.–—-")
+    if stage[:marker.start()].rstrip().endswith("("):
+        name = name.removesuffix(")").strip()
+    if name in {"", "test", "testing"}:
+        return ""
+    return f"{marker[1]} {name}"
 
 
 def resistance_phase_issue(block, target):
-    source_step = explicit_step(block["stage"])
-    if source_step != "" and source_step != electrical_step_key(target["step_token"]):
+    labels = (block["stage"], target["description"], target["test_item"])
+    token = electrical_step_key(target["step_token"])
+    if any(explicit_step(clean(label)) not in ("", token) for label in labels):
         return True
     if resistance_metric_conflict(block["metric"], block["stage"]):
         return True
-    position = target["stage_index"]
-    last = position == target["stage_count"] - 1
-    source = _phase(block["stage"])
-    plan = _phase(target["description"]) or _phase(target["test_item"])
     if re.search(r"[Δ∆]\s*r\b|\bdelta\s*r\b", clean(target["description"]), re.I) and block["quantity"] != "delta":
         return True
-    if re.match(r"initial\b", source):
-        return position != 0 or bool(re.match(r"(after|final)\b", plan))
-    if re.match(r"final\b", source):
-        return not last or bool(re.match(r"initial\b", plan))
-    if re.match(r"after\b", source):
-        # Chronology alone cannot identify the treatment (two intermediate
-        # measurements can have the same numerical limits).
-        return bool(re.match(r"initial\b", plan) or re.match(r"after\s+", plan) and source != plan)
-    return False
+
+    phases = {_phase(label) for label in labels} - {""}
+    if None in phases:
+        return True
+    if "initial" in phases and (target["stage_index"] != 0 or len(phases) > 1):
+        return True
+    if "final" in phases and target["stage_index"] != target["stage_count"] - 1:
+        return True
+
+    # A generic historical endpoint adds no treatment. Never let it mask
+    # explicit disagreements between the source and the Matrix fields.
+    treatments = {_treatment(label) for label in (*labels, target.get("condition"))}
+    return len(treatments - {""}) > 1
 
 
 def _identity(block, target, review, issues):

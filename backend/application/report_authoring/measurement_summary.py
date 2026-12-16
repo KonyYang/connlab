@@ -1,11 +1,12 @@
-"""Light worksheet summaries. Do not open Word or deserialize any reading table here."""
+"""Load the small block index. Only legacy signatures need their workbook rechecked."""
 from backend.domain.report_authoring import ReportAuthoringConflict
 from .delivery_scope import step_key
 from .resistance_review import baseline_applies
 from .resistance_targets import dataset_steps
+from .measurement_recheck import SourceChecks
 from .measurement_sources import source_index
-from .measurement_targets import bind, claim_counts, electrical_targets
-from .measurement_review import _digest, _ident, _latest, _prior_versions, _verified
+from .measurement_targets import _different_stage, bind, claim_counts, electrical_targets
+from .measurement_review import _digest, _ident, _latest, _prior_versions
 
 
 def recover(ws, store, project, matrix, overview=False):
@@ -26,6 +27,7 @@ def recover(ws, store, project, matrix, overview=False):
         source['blocks'] = source.get('index', [])
     _, canonical = source_index(sources)
     links = _prior_versions(sources, canonical)
+    checks = SourceChecks(ws, project, number, canonical)
     latest = _latest(store.reviews(project, matrix))
     plan = ws._plan(project, matrix)
     targets = electrical_targets(ws.matrices.get_active_by_project(project), plan, ws.read_points)
@@ -39,32 +41,29 @@ def recover(ws, store, project, matrix, overview=False):
             continue
         for block in source['blocks']:
             key = source['id'] + ':' + block['block_id']
-            while key not in latest and key in links:
-                key = links[key]
-            old = latest.get(key)
+            old = checks.previous(key, latest, links)
             row = bind(source, block, targets, old, {})
-            row['source_fingerprint'] = block.get('fingerprint')
-            mapped.append((source, row, old))
-    claims = claim_counts(r for _, r, _ in mapped)
-    measurements, checked, verified = {}, {}, {}
+            mapped.append((source, row, old, block))
+    claims = claim_counts(r for _, r, _, _ in mapped)
+    measurements, verified = {}, {}
     # Independent of worksheet order, verify initial applicability before a delta.
     mapped.sort(key=lambda item: bool(item[1].get('baseline_id')))
-    for source, row, previous in mapped:
+    for source, row, previous, block in mapped:
         target = targets.get(row['claim_id'])
         if not target or row['excluded']:
             continue
         key = step_key(target)
         valid = (identity_ok and previous and previous['status']=='confirmed' and key not in blocked
-                 and row['source_fingerprint'] and previous.get('source_fingerprint') == row['source_fingerprint']
+                 and block.get('fingerprint') and previous.get('source_fingerprint') == block['fingerprint']
+                 and not _different_stage(block, target)
                  and previous.get('project_dl') == number and previous['target_id'] == target['id'] and previous['target_hash'] == _digest(target)
                  and previous['draft_version'] == drafts.get(key, {}).get('version', 0)
                  and claims[target['id'],row['metric']] == 1)
         initial = verified.get(row.get('baseline_id'))
         if row.get('baseline_id') and not baseline_applies(initial, previous):
             valid = False
-        if valid and source['id'] not in checked:
-            checked[source['id']] = _verified(ws, project, source)
-        valid = valid and checked[source['id']]
+        if valid and checks.issue(source, block['block_id'], block['fingerprint']):
+            valid = False
         if valid:
             verified[row['id']] = previous
         measurements[key] = dict(_ident(target), status='confirmed' if valid else 'review',

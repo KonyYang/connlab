@@ -39,9 +39,9 @@ def check_baselines(rows):
         initial = rows[base]
         if initial["status"] not in ("ready", "fail", "confirmed") or not same_assignment(initial, row):
             row["issues"].append("Check the corresponding initial stage and specimen allocation first.")
-            row.update(status="review", confirmed_by="", confirmed_at="", can_exclude=True)
+            row.update(status="review", suggested="pending", confirmed_by="", confirmed_at="", can_exclude=True)
         elif row["status"] == "confirmed" and initial["status"] != "confirmed":
-            row.update(status="review", confirmed_by="", confirmed_at="", can_exclude=True)
+            row.update(status="review", suggested="pending", confirmed_by="", confirmed_at="", can_exclude=True)
             row["issues"].append("Reconfirm the initial reference first.")
 
 

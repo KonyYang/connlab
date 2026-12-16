@@ -4,6 +4,7 @@ import re
 
 from backend.domain.electrical_workbook_blocks import addr, at, clean, group_label
 from backend.domain.llcr_statistics import statistic_matches
+from backend.domain.measurement_facts import is_verdict_note
 from backend.domain.resistance_import_layout import (
     category_name, layouts, numeric, summary_header, summary_stages,
 )
@@ -75,12 +76,19 @@ def _summary_columns(summary, categories, errors):
 
 def _facts(sheet, layout, item):
     facts, conditions, specifications = {}, {}, {}
+    shared_notes = {}
     title = sheet.sheet_name
     for r in range(layout.top, layout.header):
         cells = sheet.rows[r-1]
         label = clean(at(sheet, r, layout.point + 1))
+        # The note scanner associates verdicts with their actual phase, even
+        # when the cell lies above the entire grid or on a different row.
+        remarks = re.match(r"^(?:remarks?|observations?|notes?|备注|观察)\b", label, re.I)
         for col, value in enumerate(cells, 1):
             text = clean(value)
+            if remarks and text and (col == layout.point + 1 or is_verdict_note(text)):
+                shared_notes[f"{title}!{addr(r, col)}"] = text
+                continue
             if layout.metric == "llcr" and r == layout.top and col == layout.bulk_col:
                 text = "Resistance"  # Compatible macro captions describe the same bulk correction.
             if not text:
@@ -97,8 +105,10 @@ def _facts(sheet, layout, item):
         if re.search(r"date|temp|hum|equipment|operator|instrument|remark|observ", clean(name), re.I):
             value = clean(at(sheet, item["raw_row"], col))
             if value:
-                facts[f"{title}!{addr(item['raw_row'], col)}"] = f"{clean(name)}: {value}"
-    item.update(facts=facts, conditions=conditions, specifications=specifications)
+                separate = re.search(r"remark|observ", clean(name), re.I) and is_verdict_note(value)
+                target = shared_notes if separate else facts
+                target[f"{title}!{addr(item['raw_row'], col)}"] = f"{clean(name)}: {value}"
+    item.update(facts=facts, conditions=conditions, specifications=specifications, shared_notes=shared_notes)
 
 
 def _summary_positions(item, category, columns, summary):
@@ -166,6 +176,7 @@ def _add_dependency(item, reference):
         item["issues"].append("No reliable initial reference for the current Group and category.")
         return
     item["facts"].update(reference["facts"])
+    item["shared_notes"].update(reference["shared_notes"])
     if reference["issues"]:
         item["issues"].append(f"Resolve the initial reference at {reference['sheet_name']}!{reference['anchor']}.")
     first = {(r["sample_id"], r["pair"]) for r in reference["records"]}
@@ -182,7 +193,7 @@ def _combine(items, categories):
             merged["issues"].append(f"Stage or quantity differs at {other['sheet_name']}!{other['anchor']}.")
         for field in ("records", "statistics", "issues", "project_labels"):
             merged[field].extend(other[field])
-        for field in ("facts", "conditions", "specifications"):
+        for field in ("facts", "conditions", "specifications", "shared_notes"):
             merged[field].update(other[field])
     if len(set(merged["categories"])) != len(items):
         merged["issues"].append("Repeated category or stage in this Group.")
@@ -309,4 +320,8 @@ def extract_resistance(tables):
         blocks.extend(_collect_macro(macro, summaries[0] if len(summaries) == 1 else None, errors, warnings))
     elif summaries:
         warnings.append("No raw resistance data corresponding to the Summary.")
-    return dict(blocks=blocks, warnings=list(dict.fromkeys(errors + warnings)), sheet_names=names)
+    # Older readers copied these cells into every phase. Keep them separate
+    # for an exact comparison of immutable v1 evidence, never as new findings.
+    shared = {b["block_id"]: b.pop("shared_notes", {}) for b in blocks}
+    return dict(blocks=blocks, warnings=list(dict.fromkeys(errors + warnings)), sheet_names=names,
+                shared_notes={key: notes for key, notes in shared.items() if notes})

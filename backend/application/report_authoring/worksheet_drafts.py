@@ -99,10 +99,12 @@ def _current_decision(draft, row, linked):
 
 
 class WorksheetDrafts:
-    def __init__(self, store, matrices, authoring, reader, read_profile=None, read_points=None):
+    def __init__(self, store, matrices, authoring, reader, read_profile=None, read_points=None,
+                 *, measurement_tables=None):
         self.store, self.matrices, self.authoring, self.reader = store, matrices, authoring, reader
         self.read_profile = read_profile
         self.read_points = read_points
+        self.measurement_tables = measurement_tables
 
     def _leader(self, expected):
         name = checked_leader(self.read_profile() if self.read_profile else None)

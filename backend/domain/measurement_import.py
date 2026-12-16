@@ -5,7 +5,7 @@ import re
 from backend.domain.electrical_workbook_blocks import (
     addr, at, clean, electrical_blocks, electrical_reading, explicit_step, group_label, step_families,
 )
-from backend.domain.measurement_facts import outside_findings, record_header, record_note
+from backend.domain.measurement_facts import measurement_clauses, outside_findings, record_header, record_note
 from backend.domain.measurement_import_rules import (
     _DIELECTRIC, _NONE, complete_condition, evaluate,
 )
@@ -181,19 +181,11 @@ def _group(block):
 
 
 def _locate_findings(text, group):
-    findings = list(outside_findings(text))
-    if not findings:
-        return
-    groups = _named_groups(text)
-    if len(groups) <= 1:
-        for signal in findings:
-            yield next(iter(groups), group), explicit_step(text), signal
-        return
-    # No group can be assumed for an unlabelled continuation in a multi-group cell.
-    for clause in re.split(r"[;；\n]", text):
-        named = _named_groups(clause)
+    # An explicit Step in a different verdict is not the owner of this finding.
+    for clause in measurement_clauses(text):
         for signal in outside_findings(clause):
-            yield next(iter(named)) if len(named) == 1 else "", explicit_step(clause), signal
+            for scope in sorted(_named_groups(clause)) or [group]:
+                yield scope, explicit_step(clause), signal
 
 
 def _apply_finding(local, alerts, title, owner, pos, text, finding):

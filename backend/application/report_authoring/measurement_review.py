@@ -8,7 +8,8 @@ from uuid import uuid4
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import checked_leader
 from .delivery_scope import STEP_KEYS, step_key
-from .measurement_sources import needs_expanded_scan, valid_profile, retain, source_index, source_options, stored_file
+from .measurement_recheck import SourceChecks
+from .measurement_sources import RECHECK_PROFILES, needs_expanded_scan, valid_profile, retain, source_index, source_options
 from .measurement_targets import BLANK, EDIT, assess, bind, electrical_targets, settle
 from .resistance_review import baseline_applies, check_baselines, coverage_warnings, require_initial
 from .resistance_targets import dataset_steps
@@ -55,16 +56,6 @@ def _latest(history):
     return {r['id']: r for command in history for r in command['rows']}
 
 
-def _verified(ws, project, source):
-    if not valid_profile(source):
-        return False
-    try:
-        ws.authoring.assets.read(project, stored_file(source))
-    except (OSError, ValueError, LookupError):
-        return False
-    return True
-
-
 def _ident(target):
     return {k: target[k] for k in STEP_KEYS} if target else {}
 
@@ -87,7 +78,8 @@ def _prior_versions(history, canonical):
             previous = canonical[older]
             expanded = (source.get('reindexed_from') == older and needs_expanded_scan(previous)
                         and previous['sha256'] == source['sha256'])
-            if valid_profile(source) and (previous['profile'] == source['profile'] or expanded):
+            if valid_profile(source) and (previous['profile'] == source['profile'] or expanded
+                                          or previous['profile'] in RECHECK_PROFILES):
                 by_id = {b['block_id']: b for b in previous['blocks']}
                 for block in source['blocks']:
                     part = block['block_id']
@@ -99,7 +91,11 @@ def _prior_versions(history, canonical):
                             warnings = [w for w in warnings if not w.endswith('No supported IR/DWV block found.')]
                         if warnings:
                             continue
-                    if by_id.get(part) == block:
+                    # v1 shared header cells can differ. SourceChecks verifies both
+                    # old and new fingerprints before accepting such a link.
+                    bridge = (previous['profile'] == 'worksheet.resistance.v1'
+                              and source['profile'] not in RECHECK_PROFILES and part in by_id)
+                    if bridge or by_id.get(part) == block:
                         links[key + ':' + part] = older + ':' + part
             if expanded:
                 prior = {k: key if v == older else v for k, v in prior.items()}
@@ -125,12 +121,10 @@ class Review:
         if any(b['metric'] == 'llcr' for s in self.sources for b in s['blocks']):
             self.linked = self.linked | dataset_steps(ws, project, matrix, self.targets)
         self.common = _digest([ws._review_token(self.plan), self.dl, self.targets, self.word['basis'], self.leader])
-        self.usable = {s['id'] for s in self.canonical.values() if s['current'] and _verified(ws, project, s)}
+        self.checks = SourceChecks(ws, project, self.dl, self.canonical)
 
     def previous(self, key):
-        while key not in self.latest and key in self.links:
-            key = self.links[key]
-        return self.latest.get(key)
+        return self.checks.previous(key, self.latest, self.links)
 
     def compute(self, edits):
         rows = []
@@ -150,12 +144,13 @@ class Review:
                 if row['target_id'] and row['target_id'] not in row['choices']:
                     raise ValueError('Choose a compatible step in this Matrix.')
                 row['source_fingerprint'] = _digest(block)
-                if not valid_profile(source):
-                    row['issues'].append('Older measurement format. Re-import the original to verify its test history.')
-                elif source['id'] not in self.usable:
-                    row['issues'].append('The retained original is missing or changed. Restore it before confirming.')
+                problem = self.checks.issue(source, block['block_id'], row['source_fingerprint'])
+                if problem:
+                    row['issues'].append(problem)
                 draft = self.drafts.get(step_key(target)) if target else None
                 assess(row, block, source, target, self.plan, self.word, draft, self.linked, self.dl)
+                if problem:
+                    row['suggested'] = 'pending'
                 row.update(_ident(target))
                 rows.append(row)
         settle(rows)
@@ -203,9 +198,13 @@ def readings(ws, store, project, matrix, key):
     for source in store.sources(project):
         for block in source['blocks']:
             if source['id'] + ':' + block['block_id'] == key:
-                if not _verified(ws, project, source):
-                    raise Conflict('Re-import the original measurement source.' if not valid_profile(source)
-                                   else 'Restore the original measurement source.')
+                dl = fingerprint = None
+                if source['profile'] in RECHECK_PROFILES:
+                    dl = ws.authoring.project_context(project, require_matching_ltr=True)['dl_number']
+                    fingerprint = _digest(block)
+                checks = SourceChecks(ws, project, dl, {})
+                if issue := checks.issue(source, block['block_id'], fingerprint):
+                    raise Conflict(issue)
                 return {'records':block['records']}
     raise ValueError('This source block is unavailable.')
 
