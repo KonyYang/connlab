@@ -1524,7 +1524,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
     from backend.infrastructure.files.report_delivery_receipt import ReportDeliveryReceipts
     from backend.infrastructure.office.temperature_workbook_gateway import TemperatureWorkbookGateway
 
-    def context(project_id):
+    def context(project_id, *, require_matching_ltr=False):
         project = ProjectRepository(session).get(project_id)
         if project is None:
             raise LookupError("Project not found.")
@@ -1534,6 +1534,9 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
         dl_number = workspace.dl_number if workspace else str((basic.values if basic else {}).get("dl_number") or "")
         if not dl_number:
             dl_number = _registered_report_number(session, project_id)
+        if require_matching_ltr:
+            from backend.api.report_information_dependencies import check_report_identity
+            check_report_identity(dl_number, workspace, _registered_report_number(session, project_id), basic)
         groups = {item.confirmed_group_id: item.group_label for item in matrix.groups} if matrix else {}
         rows = {item.confirmed_row_id: item.test_item for item in matrix.rows} if matrix else {}
         values = confirmed_cell_values(matrix) if matrix else {}
@@ -1637,6 +1640,11 @@ def get_worksheet_matrices(session: Session = Depends(get_session)):
 def get_worksheet_reader():
     from backend.infrastructure.office.report_authoring.results_worksheet import read_result_tables
     return read_result_tables
+
+
+def get_measurement_store(session: Session = Depends(get_session)):
+    from backend.infrastructure.storage.repositories.measurement_import import MeasurementStore
+    return MeasurementStore(session)
 
 
 def get_worksheet_drafts(session: Session = Depends(get_session), matrices=Depends(get_worksheet_matrices),

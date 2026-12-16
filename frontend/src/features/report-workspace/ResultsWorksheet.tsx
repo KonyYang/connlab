@@ -9,6 +9,7 @@ import {initialStep, rememberStep, useWorksheet} from './useWorksheet';
 import {rowKey, type Entry} from './worksheetEdits';
 import {identify, WorksheetRow, WorksheetTools} from './WorksheetCells';
 import {BatchNotice, WorksheetBatch} from './WorksheetBatch';
+import {MeasurementImport} from './MeasurementImport';
 import './resultsWorksheet.css';
 
 type Navigation = {
@@ -60,7 +61,21 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
     !!active && !active.unmatched && !active.differences.includes(2) &&
     current.value.base_result===active.values[4] && current.value.base_comment===active.values[5];
   const {pending:unsaved,problem,label}=statusOf(entries,confirmed ? current.saved?.decision?.outcome : undefined);
-  const writeLocked=!!(edits?.batchBusy || edits?.batchRetryable || edits?.snapshotBusy);
+  const [importMode,openImport]=useState<'step'|'all'>();
+  const importing=!!importMode;
+  const measurements=useMemo(()=>{
+    const source=edits?.data.measurements;
+    if (!source?.length) return;
+    const versions=new Map(edits!.data.rows.map(row=>[rowKey(row),row.version]));
+    return new Map(source.map(row=>[rowKey(row),{row,version:versions.get(rowKey(row))}]));
+  },[edits]);
+  function measurementFor(key:string) {
+    const measured=measurements?.get(key);
+    if (!measured) return;
+    return entries.get(key)?.saved?.version===measured.version ? measured.row :
+      {...measured.row,status:'review' as const};
+  }
+  const writeLocked=importing || !!(edits?.batchBusy || edits?.batchRetryable || edits?.snapshotBusy);
   const pending=unsaved || writeLocked;
   const [batch,setBatch]=useState<'fill'|'review'>();
   const [receipt,showReceipt]=useState('');
@@ -102,6 +117,11 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
       cell.scrollIntoView?.({block:'nearest',inline:'nearest'});
     }
   },[word]);
+  function closeImport(reload:boolean) {
+    openImport(undefined);
+    if (reload) retry();
+    else requestAnimationFrame(()=>table.current?.querySelector<HTMLTextAreaElement>('tr.is-target textarea[data-field=result]')?.focus());
+  }
   const project=navigation?.project;
   const readOnly=word && (!word.basis || !edits?.data.editable || disabled);
   return <section className="c6-page" aria-label="Chapter 6 · Test Results">
@@ -127,13 +147,13 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
         <ActionButton size="compact" icon="refresh" onClick={retry}>Retry</ActionButton></div>}
       {!plan && !error && <div role="status">Loading test results…</div>}
       {plan && group && comparison && active && activeKey && <>
-        <ActionBar className="c6-groups" label="Result groups">
+        {!importing && <ActionBar className="c6-groups" label="Result groups">
           {plan.groups.map(g=><button type="button" key={g.id} ref={g===group?tab:undefined}
-            aria-pressed={g===group} disabled={!g.rows.length} onClick={()=>{if(g!==group) selectStep(g,g.rows[0]);}}>{g.label}</button>)}
-        </ActionBar>
+            disabled={importing || !g.rows.length} aria-pressed={g===group} onClick={()=>{if(g!==group) selectStep(g,g.rows[0]);}}>{g.label}</button>)}
+        </ActionBar>}
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
-        {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved} retry={retry}/>}
+        {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing} retry={retry}/>}
         {current?.needsRefresh && !edits?.batchIssue && <div className="c6-warning" role="alert">
           The project changed. Recheck Word and the current Matrix before editing.
           <ActionButton size="compact" icon="refresh" disabled={pending} onClick={retry}>Recheck project</ActionButton>
@@ -151,23 +171,30 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
             choose({projectId,matrix:plan.matrix_id,group:local.group_id,row:local.row_id,token:local.step_token});
           }}>Review unsaved step {problem.value.step_token}</ActionButton>
         </div>}
-        <div className="c6-label"><h3>{/^group\s/i.test(group.label)?group.label:'Group '+group.label} Test Results</h3>
+        {!importing && <div className="c6-label"><h3>{/^group\s/i.test(group.label)?group.label:'Group '+group.label} Test Results</h3>
           <span>{group.rows.length} {group.rows.length===1?'step':'steps'}</span>
           {!batch && <>
             <span className="c6-keys">Enter ↓ · Shift + Enter new line · Tab → · Ctrl + Z undo</span>
             {word && !readOnly && <>
               {receipt && !pending && <span className="c6-receipt" role="status">{receipt}</span>}
+              <ActionButton icon="tray-import" size="compact" disabled={pending}
+                onClick={()=>openImport('all')}>Import data</ActionButton>
               {normal && <ActionButton icon="insert" size="compact" disabled={pending}
                 onClick={()=>setBatch('fill')}>Fill normal results</ActionButton>}
               {suggestions && <ActionButton icon="list" size="compact" disabled={pending}
                 onClick={()=>setBatch('review')}>Review suggestions</ActionButton>}
             </>}
           </>}
-        </div>
+        </div>}
         {comparison.uncertain && <div className="c6-warning" role="alert">Word rows differ or cannot be matched uniquely. Unmatched steps show the plan only.</div>}
         {batch && edits && word && <WorksheetBatch edits={edits} plan={plan} group={group}
           word={word} blocked={blocked} initial={batch} pending={!!disabled || pending} close={closeBatch}/>}
-        <WorksheetTools key={activeKey+batch} batchOpen={!!batch} writeLocked={writeLocked}
+        {importing && selected && edits && <MeasurementImport project={projectId} matrix={plan.matrix_id}
+          step={selected} stepOnly={importMode==='step'} close={closeImport}
+          snapshot={failed=>edits.importSnapshot(failed)} disabled={!!disabled || edits.snapshotBusy}/>}
+        <div hidden={importing} className="c6-editor">
+        <WorksheetTools key={activeKey+batch} batchOpen={!!batch || importing}
+          measurements={measurementFor(activeKey)} openImport={pending?undefined:()=>openImport('step')} writeLocked={writeLocked}
           match={active} group={group.id} word={word} edits={edits}
           disabled={disabled} blocked={blocked.has(activeKey)} entry={current}/>
         <div className="c6-scroll" ref={table} key={group.id}>
@@ -176,7 +203,7 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
             <tbody>{comparison.rows.map((match,index)=>{
               const key=rowKey(identify(group.id,match));
               return <WorksheetRow key={index} match={match} group={group.id} word={word} edits={edits}
-                entry={entries.get(key)} blocked={blocked.has(key)} selected={match===active}
+                entry={entries.get(key)} measurements={measurementFor(key)} blocked={blocked.has(key)} selected={match===active}
                 select={select} disabled={disabled} writeLocked={writeLocked}/>;
             })}</tbody>
           </table>
@@ -186,6 +213,7 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
           <summary>Word tables outside this Matrix · {comparison.extra.length}</summary>
           <OriginalTables groups={comparison.extra}/>
         </details>}
+        </div>
       </>}
     </div>
   </section>;

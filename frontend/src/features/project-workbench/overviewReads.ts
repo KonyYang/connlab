@@ -84,7 +84,7 @@ export function useOverviewReads({projectId,preview:provided,lifecycle}:Overview
   useEffect(() => {
     if (!matrixId || preview?.project_id !== projectId || preview.preview_status !== "ready") return;
     const controller = new AbortController();
-    void getWorksheetDrafts(projectId,matrixId,controller.signal).then(data => {
+    void getWorksheetDrafts(projectId,matrixId,controller.signal,true).then(data => {
       if (controller.signal.aborted) return;
       if (data.project_id === projectId && data.matrix_id === matrixId) setDrafts(data);
       else setUnavailable(true);

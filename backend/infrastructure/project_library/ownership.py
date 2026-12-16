@@ -12,6 +12,7 @@ from backend.domain.project_library import ProjectLibraryConflict, ProjectLibrar
 from backend.domain.enums import ProjectOutputKind, ProjectOutputStatus, ProjectOutputSource
 from backend.infrastructure.storage.database import Base
 
+MEASUREMENT_TABLES = ("measurement_source_revisions", "measurement_review_revisions")
 DIRECT_TABLES = (
     "projects", "application_forms", "sample_infos", "ltr_records", "project_registry_events",
     "project_temporary_contexts", "project_cleanup_audit_records", "project_lifecycle_events",
@@ -26,6 +27,7 @@ DIRECT_TABLES = (
     "project_schedule_revisions", "result_dataset_revisions", "report_draft_revisions",
     "report_authoring_revisions",
     "group_completion_events", "report_purpose_revisions", "results_worksheet_revisions",
+    *MEASUREMENT_TABLES,
 )
 PARENTS = {
     "precheck_results": ("application_forms", "application_form_id", "form_id"),
@@ -282,7 +284,42 @@ def validate_explicit_references(rows):
                 if matrix_id:
                     require(owner, item.get("group_id"), {g["confirmed_group_id"] for g in rows["confirmed_matrix_groups"] if g["confirmed_matrix_id"] == matrix_id}, "Matrix group")
                     require(owner, item.get("row_id"), {r["confirmed_row_id"] for r in rows["confirmed_matrix_rows"] if r["confirmed_matrix_id"] == matrix_id}, "Matrix row")
+    if any(rows.get(table_name) for table_name in MEASUREMENT_TABLES):
+        try:
+            _validate_measurements(rows)
+        except (KeyError, ValueError, TypeError, AttributeError) as exc:
+            issues.append("Invalid measurement source or review history: " + str(exc))
     return issues
+
+
+def _validate_measurements(rows):
+    """Replay references by revision, independent of portable JSON's lexical ordering."""
+    from backend.infrastructure.storage.repositories.measurement_import import (
+        block_keys, step_keys, validate_command, validate_sources,
+    )
+
+    sources = []
+    blocks = set()
+    for row in sorted(rows.get("measurement_source_revisions", ()), key=lambda r: r["version"]):
+        data = dict(json.loads(row["metadata_json"]), id=row["source_id"],
+                    version=row["version"], blocks=json.loads(row["blocks_json"]))
+        sources.append(data)
+        blocks.update(block_keys(data["id"], data["blocks"]))
+    validate_sources([], sources)
+
+    cells = {}
+    for cell in rows.get("confirmed_matrix_cells", ()):
+        cells.setdefault(cell["confirmed_matrix_id"], set()).update(
+            step_keys(cell["confirmed_group_id"], cell["confirmed_row_id"], cell["cell_value"]))
+    versions, revisions, receipts = {}, {}, set()
+    for row in sorted(rows.get("measurement_review_revisions", ()), key=lambda r: r["revision"]):
+        matrix_id = row["matrix_id"]
+        if row["revision"] != revisions.get(matrix_id, 0) + 1 or row["request_id"] in receipts:
+            raise ValueError("Measurement review history is incomplete or duplicated.")
+        revisions[matrix_id] = row["revision"]
+        receipts.add(row["request_id"])
+        validate_command(json.loads(row["payload_json"]), versions.setdefault(matrix_id, {}),
+                         blocks, cells.get(matrix_id, set()))
 
 
 def map_json_paths(value, replace):

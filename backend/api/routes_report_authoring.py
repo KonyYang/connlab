@@ -8,6 +8,7 @@ from backend.api.dependencies import get_report_authoring_service, get_worksheet
 from backend.application.report_authoring.results_worksheet import worksheet_plan, worksheet_word
 from backend.api.routes_report_candidates import router as candidates_router
 from backend.api.routes_live_report import router as live_router
+from backend.api.routes_measurement_import import router as measurement_router
 from backend.api.routes_worksheet_drafts import router as worksheet_drafts_router
 from backend.api.report_authoring_schemas import ProjectInformationPreview, ProjectInformationApply
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/api/projects/{project_id}/report-workspace/authoring
 router.include_router(candidates_router)
 router.include_router(live_router)
 router.include_router(worksheet_drafts_router)
+router.include_router(measurement_router)
 logger = logging.getLogger(__name__)
 from backend.api.report_force_schemas import ForceSource, ForceConfirm, ForceWrite, ForceKeep
 from backend.application.report_authoring.force_adoption import write_selected, keep_word

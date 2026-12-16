@@ -359,6 +359,10 @@ export class WorksheetEdits {
       else runtimeLocalStorage.removeItem(this.warning);
     } catch { /* Keep the warning visible in this session. */ }
   }
+  importSnapshot(failed:boolean) {
+    this.recordSnapshot(failed);
+    this.publish();
+  }
   async retrySnapshot() {
     if (!this.snapshotFailed || this.locked || this.pending) return;
     this.snapshotBusy=true;

@@ -1,0 +1,293 @@
+"""One read model over immutable source blocks, current plan and independent row revisions."""
+from base64 import urlsafe_b64encode, urlsafe_b64decode
+import hmac
+import json
+from secrets import token_bytes
+from uuid import uuid4
+
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.domain.results_worksheet import checked_leader
+from .delivery_scope import STEP_KEYS, step_key
+from .measurement_sources import PROFILE, retain, source_index, source_options, stored_file
+from .measurement_targets import EDIT, assess, bind, electrical_targets, settle
+from .results_worksheet import worksheet_word
+from .worksheet_drafts import WorksheetLocked, _digest
+
+# Tokens cover only transient previews. Restarting the local server requires
+# refreshing the review, never migrating a secret or discarding a signed row.
+_SECRET = token_bytes(32)
+
+
+def _seal(data):
+    body = json.dumps(data, separators=(',', ':')).encode()
+    return urlsafe_b64encode(hmac.digest(_SECRET, body, 'sha256') + body).decode()
+
+
+def _open(token):
+    try:
+        raw = urlsafe_b64decode(token)
+        if hmac.compare_digest(raw[:32], hmac.digest(_SECRET, raw[32:], 'sha256')):
+            return json.loads(raw[32:])
+    except ValueError:
+        pass
+    raise Conflict('Refresh the review before submitting these measurements.')
+
+
+def _settings(row):
+    return {k: row[k] for k in EDIT}
+
+
+def _leader(ws):
+    try:
+        return checked_leader(ws.read_profile())
+    except ValueError:
+        return ''
+
+
+def _assert_editable(ws, project):
+    if reason := ws._protection(project):
+        raise WorksheetLocked(reason)
+
+
+def _latest(history):
+    return {r['id']: r for command in history for r in command['rows']}
+
+
+def _verified(ws, project, source):
+    if source['profile'] != PROFILE:
+        return False
+    try:
+        ws.authoring.assets.read(project, stored_file(source))
+    except (OSError, ValueError, LookupError):
+        return False
+    return True
+
+
+def _ident(target):
+    return {k: target[k] for k in STEP_KEYS} if target else {}
+
+
+def _applies(previous, row, target, dl):
+    return (previous and previous.get('project_dl') == dl and previous['status'] == 'confirmed' and _settings(previous) == _settings(row)
+            and previous['word_basis'] == row['word_basis'] and previous['target_hash'] == _digest(target)
+            and previous['draft_version'] == row['draft_version'] and previous['summary'] == row['summary']
+            and previous['suggested'] == row['suggested'] and row['status'] in ('ready', 'fail'))
+
+
+def _prior_versions(history, canonical):
+    """Carry a signature only across consecutive identical blocks in the same file lineage."""
+    prior, links = {}, {}
+    for source in history:
+        key = source.get('ref_id') or source['id']
+        older = prior.get(source['origin'])
+        if older and older != key and not canonical[older]['current'] and not source.get('ref_id'):
+            previous = canonical[older]
+            if previous['profile'] == source['profile'] and not previous['warnings'] and not source['warnings']:
+                by_id = {b['block_id']: b for b in previous['blocks']}
+                for block in source['blocks']:
+                    part = block['block_id']
+                    if by_id.get(part) == block:
+                        links[key + ':' + part] = older + ':' + part
+        prior[source['origin']] = key
+    return links
+
+
+class Review:
+    def __init__(self, ws, store, project, matrix, *, signing=False):
+        self.ws, self.store, self.project, self.matrix = ws, store, project, matrix
+        self.plan = ws._plan(project, matrix)
+        self.dl = ws.authoring.project_context(project, require_matching_ltr=True)['dl_number']
+        self.leader = _leader(ws)
+        self.targets = electrical_targets(ws.matrices.get_active_by_project(project), self.plan)
+        self.word = worksheet_word(ws.authoring, ws.reader, project, matrix, confirming=signing)
+        self.sources = store.sources(project)
+        _, self.canonical = source_index(self.sources)
+        self.links = _prior_versions(self.sources, self.canonical)
+        self.history = store.reviews(project, matrix)
+        self.latest = _latest(self.history)
+        self.drafts = {step_key(d): d for d in ws.store.rows(project, matrix)}
+        self.linked = ws.store.associated_steps(project, matrix)
+        self.common = _digest([ws._review_token(self.plan), self.dl, self.targets, self.word['basis'], self.leader])
+        self.usable = {s['id'] for s in self.canonical.values() if s['current'] and _verified(ws, project, s)}
+
+    def previous(self, key):
+        while key not in self.latest and key in self.links:
+            key = self.links[key]
+        return self.latest.get(key)
+
+    def compute(self, edits):
+        rows = []
+        for source in self.canonical.values():
+            if not source['current']:
+                continue
+            for block in source['blocks']:
+                key = source['id'] + ':' + block['block_id']
+                old = self.previous(key)
+                if old and old['target_id'] and not old['excluded']:
+                    current = self.drafts.get(step_key(old))
+                    if (old.get('project_dl') != self.dl or old['word_basis'] != self.word['basis'] or
+                            old['draft_version'] != (current['version'] if current else 0)):
+                        old = dict(old, reason='', verify_scope=False, observation='')
+                row = bind(source, block, self.targets, old, edits)
+                target = self.targets.get(row['target_id'])
+                if row['target_id'] and row['target_id'] not in row['choices']:
+                    raise ValueError('Choose a compatible step in this Matrix.')
+                if source['id'] not in self.usable:
+                    row['issues'].append('The retained original is missing or changed. Restore it before confirming.')
+                draft = self.drafts.get(step_key(target)) if target else None
+                assess(row, block, source, target, self.plan, self.word, draft, self.linked, self.dl)
+                row.update(_ident(target))
+                rows.append(row)
+        settle(rows)
+        for row in rows:
+            old = self.previous(row['id'])
+            target = self.targets.get(row['target_id'])
+            row['version'] = self.latest.get(row['id'], {}).get('version', 0)
+            if _applies(old, row, target, self.dl):
+                row.update(status='confirmed', confirmed_by=old['confirmed_by'], confirmed_at=old['confirmed_at'],
+                           can_exclude=False, can_verify=False, can_declare=False, carried_from=old['id'])
+                if old['id'] != row['id']:
+                    row['notes'].append('Unchanged measurements. Original confirmation retained.')
+        return {r['id']: r for r in rows}
+
+    def view(self, rows=None, *, warnings=(), skipped=(), saved=0):
+        if rows is None:
+            rows = self.compute({})
+        info = [{k: s[k] for k in ('id','name','sha256','version','current','aliases','warnings')}
+                for s in self.canonical.values()]
+        stamps = {k: _digest(r) for k, r in rows.items()}
+        token = _seal([self.common, stamps, len(self.history)])
+        warnings = list(warnings) + [s['name'] + ' · ' + m for s in info if s['current']
+                                     for m in s['warnings']]
+        available = source_options(self.ws.authoring.repository.get(self.project))
+        return dict(project_id=self.project, matrix_id=self.matrix, token=token, leader=self.leader, sources=info,
+                    available=available, targets=list(self.targets.values()), rows=list(rows.values()),
+                    warnings=list(warnings), skipped=list(skipped), saved=saved)
+
+
+def import_files(ws, store, read_tables, project, matrix, request_id, files, selection):
+    ws._plan(project, matrix)
+    _assert_editable(ws, project)
+    dl = ws.authoring.project_context(project, require_matching_ltr=True)['dl_number']
+    warnings = retain(store, ws.authoring, read_tables, project, dl, files, selection, request_id)
+    return Review(ws, store, project, matrix).view(warnings=warnings)
+
+
+def readings(ws, store, project, matrix, key):
+    ws._plan(project, matrix)
+    for source in store.sources(project):
+        for block in source['blocks']:
+            if source['id'] + ':' + block['block_id'] == key:
+                if not _verified(ws, project, source):
+                    raise Conflict('Restore the original measurement source.')
+                return {'records':block['records']}
+    raise ValueError('This source block is unavailable.')
+
+def _save_row(ctx, row, signing, now):
+    target = ctx.targets.get(row['target_id'])
+    record = dict(row, project_dl=ctx.dl, version=row['version'] + 1, target_hash=_digest(target),
+                  source_sha256=ctx.canonical[row['source_id']]['sha256'])
+    draft_change = None
+    if signing:
+        record.update(status='confirmed', confirmed_at=now, confirmed_by=ctx.leader)
+        draft = ctx.drafts.get(step_key(target))
+        # Even an intentionally cleared manual draft is the engineer's property.
+        if not (row.get('word_result') or row.get('word_comment')) and (not draft or draft.get('measurement_id')):
+            draft = dict(_ident(target), version=row['draft_version'] + 1, basis=row['word_basis'],
+                         result=row['summary'], comment=row['suggested'].title(), observation='',
+                         base_result='', base_comment='', decision=None, measurement_id=row['id'])
+            draft_change = (draft, str(uuid4()), _digest(draft))
+            record['draft_version'] = draft['version']
+    else:
+        record['status'] = 'review'
+    return record, draft_change
+
+
+def _decide(ctx, rows, edits, selected, stamps, now):
+    skipped, accepted, changes = [], [], []
+    for key, row in rows.items():
+        if key not in edits and key not in selected:
+            continue
+        old = ctx.previous(key)
+        if row['status'] == 'confirmed':
+            if key in selected:
+                skipped.append(key + ' · Already confirmed.')
+            continue
+        if _digest(row) != stamps.get(key):
+            skipped.append(key + ' · Changed during review. Refresh this step.')
+            continue
+        signing = key in selected
+        if signing:
+            if row['status'] not in ('ready', 'fail'):
+                skipped.append(key + ' · Resolve the measurement issues first.')
+                continue
+            if row['status'] == 'fail' and (len(selected) != 1 or not row['reason']):
+                raise ValueError('Review the failed test individually and record the reason.')
+        elif old and _settings(old) == _settings(row):
+            continue
+        if row['excluded'] and not row['reason']:
+            raise ValueError('Record why this measurement is excluded.')
+        record, change = _save_row(ctx, row, signing, now)
+        accepted.append(record)
+        if change:
+            changes.append(change)
+    return skipped, accepted, changes
+
+
+def submit(ws, store, project, action, command):
+    matrix, request = command['matrix_id'], command['request_id']
+    signing = action == 'confirm'
+    digest = _digest([action, command])
+    if action != 'preview':
+        if prior := store.receipt(project, request):
+            if prior['digest'] != digest:
+                raise Conflict('This request already has a different receipt. Refresh the review.')
+            return Review(ws, store, project, matrix).view(saved=prior['saved'], skipped=prior['skipped'])
+        _assert_editable(ws, project)
+    ctx = Review(ws, store, project, matrix, signing=signing)
+    common, stamps, revision = _open(command['token'])
+    if ctx.common != common or ctx.leader != command['leader']:
+        raise Conflict('Project, Matrix, Word or Project Leader changed. Review again.')
+    edits = {r['id']: _settings(r) for r in command['rows']}
+    selected = set(command['selected'])
+    if (len(edits) != len(command['rows']) or len(selected) != len(command['selected'])
+            or signing != bool(selected) or not (set(edits) | selected) <= stamps.keys()):
+        raise ValueError('Choose distinct measurements from the current review.')
+    if signing:
+        ws._leader(command['leader'])
+    base = ctx.compute({})
+    missing = (edits.keys() | selected) - base.keys()
+    if action == 'preview' and missing:
+        raise Conflict('A source changed. Reopen this review before editing.')
+    for key, edit in edits.items():
+        if key not in missing and base[key]['status'] == 'confirmed' and edit != _settings(base[key]):
+            raise Conflict('A confirmed measurement changed. Review its source before remapping.')
+    if action == 'preview':
+        if revision != len(ctx.history):
+            raise Conflict('The saved review changed. Reopen it before editing.')
+        return ctx.view(ctx.compute(edits))
+    rows = ctx.compute(edits)
+    now = ws.authoring._now()
+    skipped, records, changes = _decide(ctx, rows, edits, selected, stamps, now)
+    skipped.extend(key + ' · Source replaced. Review the new measurements.' for key in sorted(missing))
+    # Never let an unsaved or stale exclusion release a competing claim.
+    committed = ctx.compute({r['id']: _settings(r) for r in records})
+    if any(_digest(committed[r['id']]) != stamps[r['id']] for r in records):
+        raise Conflict('A dependent source or mapping changed. Recheck competing measurements.')
+    saved = sum(r['status']=='confirmed' for r in records) if signing else len(records)
+    if records or skipped:
+        receipt = dict(request_id=request, digest=digest, action=action, saved_at=now, rows=records,
+                       saved=saved, skipped=skipped)
+        store.append_review(project, matrix, receipt, expected_revision=len(ctx.history))
+        if changes:
+            ws.store.append_many(project, matrix, changes, now)
+        _assert_editable(ws, project)
+        if signing:
+            ws._leader(ctx.leader)
+            authority = ws.authoring.project_context(project, require_matching_ltr=True)
+            if authority['dl_number'] != ctx.dl or authority['matrix_id'] != matrix:
+                raise Conflict('Project identity changed during confirmation.')
+        ctx.history.append(receipt)
+        ctx.latest.update({r['id']: r for r in records})
+        ctx.drafts.update({step_key(d):d for d, _, _ in changes})
+    return ctx.view(saved=saved, skipped=skipped)

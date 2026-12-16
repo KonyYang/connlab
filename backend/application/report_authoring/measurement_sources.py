@@ -1,0 +1,158 @@
+"""Retain the original once, keep origin/version history distinct from parsing."""
+from hashlib import sha256
+from pathlib import PurePath
+import re
+from uuid import uuid4
+
+from backend.domain.measurement_import import extract
+from backend.domain.report_authoring import ReportSource, ReportAuthoringConflict
+from .worksheet_drafts import _digest
+
+PROFILE = 'worksheet.ir-dwv.v1'
+_LIMIT = 256 * 1024 * 1024
+_PROJECT = re.compile(r'DL-\d{4}-\d{2}-\d{3}(?:[a-z][a-z0-9]*)?(?![a-z0-9])', re.I)
+
+
+def stored_file(source):
+    return ReportSource(source['id'], 'evidence', source['name'], source['sha256'],
+                        source['size_bytes'], source['created_at'])
+
+
+def source_index(history):
+    """Aliases can point at identical retained bytes without duplicating measurements."""
+    current = {}
+    canonical = {}
+    for source in history:
+        if not source.get('ref_id'):
+            canonical[source['id']] = {**source, 'aliases': list(source['aliases'])}
+        identity = source.get('ref_id') or source['id']
+        current[source['origin']] = identity
+        names = canonical[identity]['aliases']
+        if source['name'] != canonical[identity]['name'] and source['name'] not in names:
+            names.append(source['name'])
+    active = set(current.values())
+    for source in canonical.values():
+        source['current'] = source['id'] in active
+    return current, canonical
+
+
+def source_options(report):
+    return [dict(source_id=s.source_id, file_name=s.file_name, role=s.role)
+            for s in report.sources if s.role in {'cr', 'evidence', 'tools_result_package'}]
+
+
+def selected_files(authoring, project, uploads, selection):
+    yield from ((name, 'upload:'+name.casefold(), blob) for name, blob in uploads)
+    for item in selection['items']:
+        data = authoring.inventory.read_selected(project, root_token=selection['root_token'], **item)
+        yield data['file_name'], 'folder:'+data['source_locator'].casefold(), data['content']
+    if selection['source_ids']:
+        report = authoring.repository.get(project)
+        for key in selection['source_ids']:
+            s = authoring._source(report, key)
+            if s.role not in {'cr', 'evidence', 'tools_result_package'}:
+                raise ValueError('Choose a retained measurement source.')
+            yield s.file_name, 'report:'+key, authoring.assets.read(project, s)
+
+
+def inspect_source(authoring, read_tables, name, blob, dl):
+    ext = PurePath(name).suffix.lower()
+    if ext == '.zip':
+        authoring.inspect_upload(name, blob, 'tools_result_package', dl)
+        package = authoring.tools_packages.inspect(blob)
+        return dict(blocks=[], warnings=[
+            f"Verified Tools {package['kind']} package. Use Import Tools result package in the full report."])
+    if ext != '.xlsx':
+        raise ValueError('Use the existing professional tool for this file. Select an IR/DWV XLSX here.')
+    tables = read_tables(name, blob, dl)
+    data = extract(tables)
+    if not data['blocks']:
+        raise ValueError('No IR/DWV records recognized. Check the layout or use the original import tools.')
+    if len({b['block_id'] for b in data['blocks']}) != len(data['blocks']):
+        raise ValueError('Repeated block location. Check the workbook before review.')
+    if len(data['blocks']) > 1000 or sum(len(b['records']) for b in data['blocks']) > 50000:
+        raise ValueError('Select a smaller set of electrical measurements.')
+    data['index'] = [
+        {k: b.get(k, '') for k in ('block_id','group','sheet_group','sheet_name','anchor','stage','metric')}
+        | dict(fingerprint=_digest(b), records=[]) for b in data['blocks']]
+    return data
+
+
+def project_mismatch(block, names, dl):
+    labels = [*names, *block.get('project_labels', [])]
+    return any(m.casefold() != dl.casefold() for text in labels for m in _PROJECT.findall(text))
+
+
+def _changes(old, data):
+    before = {b['block_id']:b['fingerprint'] for b in old.get('index', [])}
+    after = {b['block_id']:b['fingerprint'] for b in data.get('index', [])}
+    same = sum(before[k] == after[k] for k in before.keys() & after.keys())
+    changed = len(before.keys() & after.keys()) - same
+    return (f"Compared with v{old['version']} · {same} unchanged · {changed} changed · "
+            f"{len(after.keys() - before.keys())} added · {len(before.keys() - after.keys())} removed.")
+
+
+def retain(store, authoring, read_tables, project, dl, uploads, selection, request_id):
+    existing = store.sources(project)
+    current, known = source_index(existing)
+    retained = set(known)
+    prepared, warnings, received, total = [], [], {}, 0
+    for name, origin, blob in selected_files(authoring, project, uploads, selection):
+        total += len(blob)
+        if total > _LIMIT:
+            raise ValueError('Select no more than 256 MB per import.')
+        if not name or len(name) > 255 or re.search(r'[\\/:*?"<>|\x00-\x1f]', name):
+            raise ValueError('Choose a valid source file name.')
+        digest = sha256(blob).hexdigest()
+        if origin in received and received[origin] != digest:
+            raise ValueError('Two different files share the same upload name. Select each version separately.')
+        received[origin] = digest
+        latest = known.get(current.get(origin))
+        if latest and latest['sha256'] == digest and latest['profile'] == PROFILE:
+            if latest['id'] in retained:
+                authoring.assets.read(project, stored_file(latest))
+            continue
+        matches = [s for s in reversed(list(known.values())) if s['sha256'] == digest
+                   and s['profile'] == PROFILE
+                   and PurePath(s['name']).suffix.lower() == PurePath(name).suffix.lower()]
+        peer = next((s for s in matches if s['id'] in current.values()
+                     and _PROJECT.findall(name.upper()) == _PROJECT.findall(s['name'].upper())), None)
+        try:
+            if peer:
+                if peer['id'] in retained:
+                    authoring.assets.read(project, stored_file(peer))
+                data = dict(ref_id=peer['id'], blocks=[], warnings=[])
+            elif matches:
+                # A re-selected historical file receives a new source identity.
+                # Reuse the reading table, never an intervening superseded signature.
+                cached = matches[0]
+                data = dict(reused_from=cached['id'], blocks=cached['blocks'],
+                            index=cached.get('index', []), warnings=cached['warnings'])
+                warnings.append(f"{name}: reused readings from v{cached['version']}. Check the current scope.")
+            else:
+                data = inspect_source(authoring, read_tables, name, blob, dl)
+        except ValueError as exc:
+            if latest:
+                raise ValueError(f'{name}: replacement could not be checked. Review the retained version. {exc}') from exc
+            warnings.append(f'{name}: {exc}')
+            continue
+        if latest:
+            warnings.append(name + ' · ' + _changes(latest, peer or data))
+        source = dict(data, id=uuid4().hex, name=name, sha256=digest, size_bytes=len(blob),
+                      origin=origin, profile=PROFILE, version=len(existing)+len(prepared)+1,
+                      created_at=authoring._now(), aliases=[], request_id=request_id)
+        if not peer:
+            known[source['id']] = source
+        current[origin] = (peer or source)['id']
+        prepared.append((source, blob))
+    if not received:
+        raise ValueError('Select one or more measurement sources.')
+    old = [s for s in existing if s.get('request_id') == request_id]
+    if old and (prepared or any(received.get(s['origin']) != s['sha256'] for s in old)):
+        raise ReportAuthoringConflict('This request was used for another import. Reopen current sources.')
+    if prepared:
+        for source, blob in prepared:
+            if not source.get('ref_id'):
+                authoring.assets.retain(project, stored_file(source), blob)
+        store.append_sources(project, [s for s, _ in prepared])
+    return warnings
