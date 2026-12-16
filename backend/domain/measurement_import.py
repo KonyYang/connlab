@@ -157,6 +157,12 @@ def _reading(metric, raw, unit, voltage, duration):
     return electrical_reading(metric, raw, unit, voltage, duration)
 
 
+def _named_groups(text):
+    # The first group in a free-text cell need not own the failure.
+    return {g.casefold() for part in re.split(r"(?=\bgroup\s+)", text, flags=re.I)
+            if (g := group_label(part))}
+
+
 def _notes_page(sheet, alerts):
     """Keep the first unresolved reference per group and metric, including unscoped ones."""
     title = sheet.sheet_name
@@ -176,12 +182,17 @@ def _notes_page(sheet, alerts):
                 plain = False
             if not isinstance(value, str):
                 continue
-            metrics = list(unresolved_metrics(text))
-            named = group_label(text).casefold()
-            if named and not metrics:
+            groups = _named_groups(text)
+            if groups and not any(unresolved_metrics(text)):
                 plain = False
-            for metric in metrics:
-                alerts.setdefault((named or group, metric), (f"{title}!{addr(i, j)}", text))
+            clauses = re.split(r"[;；\n]", text) if len(groups) > 1 else [text]
+            for clause in clauses:
+                named = _named_groups(clause) if len(groups) > 1 else groups
+                # Multiple groups in one clause or an unlabelled continuation
+                # of a multi-group cell cannot narrow an adverse observation.
+                scope = next(iter(named)) if len(named) == 1 else ("" if groups else group)
+                for metric in unresolved_metrics(clause):
+                    alerts.setdefault((scope, metric), (f"{title}!{addr(i, j)}", text))
     return plain
 
 

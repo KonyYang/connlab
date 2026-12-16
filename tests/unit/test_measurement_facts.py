@@ -146,3 +146,19 @@ def test_unidentified_form_cannot_bypass_the_affected_group_by_manual_mapping():
     ir, dwv = extract([table, note])["blocks"]
     assert not ir["issues"]
     assert any("Notes!A1" in issue for issue in dwv["issues"])
+
+
+@pytest.mark.parametrize(("text", "affected"), [
+    ("Group 2: IR passed; Group 3: DWV test failed", {"3"}),
+    ("Group 3: DWV test failed；Group 2: IR passed", {"3"}),
+    ("Group 2 and Group 3: DWV test failed", {"2", "3"}),
+])
+def test_detached_note_does_not_bind_a_second_groups_failure_to_the_first(text, affected):
+    first = sample()
+    second = replace(first, sheet_name="Group 3",
+                     rows=(("Item/Process: Group 3 IR&DWV-Step 10(a)",), *first.rows[1:]))
+    note = replace(first, sheet_name="Notes", rows=((text,),))
+    blocks = extract([first, second, note])["blocks"]
+    assert len(blocks) == 4
+    for block in blocks:
+        assert bool(block["issues"]) == (block["group"] in affected and block["metric"] == "dwv")
