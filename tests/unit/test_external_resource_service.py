@@ -398,3 +398,69 @@ def _data_row_xml() -> str:
         '<c r="C3" t="inlineStr"><is><t>Sample standard</t></is></c>'
         "</row>"
     )
+
+
+def test_ltr_checks_every_year_at_absolute_coordinates_and_accepts_empty_register(tmp_path):
+    import pytest
+    from openpyxl import Workbook
+
+    path = tmp_path / "LTR.xlsx"
+    service = ExternalResourceService(_Store())
+    kind = ExternalResourceType.LTR_WORKBOOK
+    book = Workbook()
+    book.active.title = "2026 Notes"
+    for year in ("2025", "2026"):
+        sheet = book.create_sheet(year)
+        sheet["D1"], sheet["E1"], sheet["G1"] = " dl ", " PROJECT\nType ", "test  Item"
+    book.save(path)
+    assert service.upsert_resource(kind, path, True, checked=True).validation_status is ExternalResourceValidationStatus.VALID
+    for column in ("D", "E", "G"):
+        original = sheet[column + "1"].value
+        sheet[column + "1"] = None
+        sheet[column + "2"] = original
+        sheet["H1"] = original
+        book.save(path)
+        with pytest.raises(ValueError, match="2026.*" + column + "1"):
+            service.upsert_resource(kind, path, True, checked=True)
+        checked = service.validate_resource(kind)
+        assert checked.validation_status is ExternalResourceValidationStatus.INVALID
+        assert column + "1" in checked.validation_failure_reason
+        sheet[column + "1"] = original
+    book.close()
+
+
+def test_legacy_ltr_checks_fixed_headers_and_releases_reader(tmp_path, monkeypatch):
+    import pytest
+    import xlrd
+
+    path = tmp_path / "LTR.xls"
+    path.write_bytes(b"fake")
+    service = ExternalResourceService(_Store())
+    kind = ExternalResourceType.LTR_WORKBOOK
+    with pytest.raises(ValueError):
+        service.upsert_resource(kind, path, True, checked=True)
+    opened = []
+    cells = ["", "", "", "DL", "Project Type", "", "Test Item"]
+
+    def reader(source, *, on_demand):
+        assert on_demand
+        opened.append(source)
+        sheet = SimpleNamespace(nrows=1, row_values=lambda i, start, stop: cells[start:stop])
+        return SimpleNamespace(sheet_names=lambda: ["2025"], sheet_by_name=lambda name: sheet,
+                               release_resources=lambda: opened.pop())
+
+    monkeypatch.setattr(xlrd, "open_workbook", reader)
+    service.upsert_resource(kind, path, True, checked=True)
+    assert not opened
+    cells[6] = "Equipment"
+    assert service.validate_resource(kind).validation_status is ExternalResourceValidationStatus.INVALID
+    assert not opened
+
+
+    def encrypted(*args, **kwargs):
+        raise xlrd.biffh.XLRDError("Workbook is encrypted")
+
+    monkeypatch.setattr(xlrd, "open_workbook", encrypted)
+    with pytest.raises(ValueError, match="Choose a readable original"):
+        service.upsert_resource(kind, path, True, checked=True)
+    assert service.validate_resource(kind).validation_status is ExternalResourceValidationStatus.INVALID

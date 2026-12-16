@@ -320,8 +320,22 @@ def test_settings_checked_save_probes_before_mutation(tmp_path, monkeypatch):
         book.active.title = "2026"
         book.active["A1"] = "DL-2026-01-001"
         book.save(annual)
+        rejected = client.post(ltr, json={"path": str(annual)})
+        assert rejected.status_code == 400 and "D1" in rejected.json()["detail"]
+        assert not config.exists() and client.get(root).json() == [saved.json()]
+        book.active["D1"] = "DL"
+        book.active["E1"] = "Project Type"
+        book.active["G1"] = "Test Item"
+        book.save(annual)
         book.close()
         assert client.post(ltr, json={"path": str(annual)}).status_code == 200
+        validate = root + "/ltr_workbook/validate"
+        assert client.post(validate).json()["validation_status"] == "valid"
+        original = annual.read_bytes()
+        annual.write_bytes(path.read_bytes())
+        assert client.post(validate).json()["validation_status"] == "invalid"
+        annual.write_bytes(original)
+        assert client.post(validate).json()["validation_status"] == "valid"
         initial = config.read_bytes()
         registered = client.get(root).json()
         new = tmp_path / "new.xlsx"
