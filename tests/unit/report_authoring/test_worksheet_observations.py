@@ -321,3 +321,14 @@ def test_equal_visual_duration_does_not_resolve_a_conflicting_observation_or_exe
     with pytest.raises(ValueError, match='cannot support Fail'):
         validate_observation(dict(request, outcome='fail', comment='Fail, 6 s'),
                              'Housing shall remain intact', condition='Keep 6 seconds')
+
+
+@pytest.mark.parametrize('outcome,observation', [('pass', 'No damage'), ('fail', 'Cracked housing')])
+def test_visual_duration_does_not_consume_a_decimal_point_after_the_verdict(outcome, observation):
+    request = dict(confirmed_by='QA', outcome=outcome, observation=observation, result=observation)
+    for suffix in ('. 6 s', ', 6.0 s'):
+        validate_observation(dict(request, comment=outcome.title() + suffix),
+                             'Housing shall remain intact', condition='Keep 6 seconds')
+    with pytest.raises(ValueError, match='hold time'):
+        validate_observation(dict(request, comment=outcome.title() + ' .6 s'),
+                             'Housing shall remain intact', condition='Keep 6 seconds')

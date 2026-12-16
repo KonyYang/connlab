@@ -278,7 +278,8 @@ def _execution_issue(*, condition, description, method, sample_note):
 
 
 def _check_comment(kind, outcome, comment, condition):
-    note = re.sub(r'^(?:pass|fail|通过|未通过|不?合格)\s*[,;:. ]\s*', '', comment)
+    # A dot immediately before a digit may be decimal punctuation ("Pass .6 s").
+    note = re.sub(r'^(?:pass|fail|通过|未通过|不?合格)\s*(?:[,;: ]|\.(?!\d))\s*', '', comment)
     if kind and _ENGAGEMENT_NOTE.search(note):
         if not _engagement_matches(note, kind, outcome, condition):
             raise ValueError('Review the engagement description in Comment before confirming.')
