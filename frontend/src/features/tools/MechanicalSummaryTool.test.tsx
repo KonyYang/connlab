@@ -3,6 +3,7 @@ import {runtimeLocalStorage} from "../../runtimeEnvironment";
 import { fireEvent, render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { restoreDraft } from './mechanicalSummaryReview';
 import { MechanicalSummaryTool } from './MechanicalSummaryTool';
 import { previewMechanicalFolder, generateMechanicalFolder, exportMechanicalReportPackage, type FolderAnalysis } from '../../api/mechanicalSummary';
 vi.mock('../../api/mechanicalSummary', () => ({ previewMechanicalFolder: vi.fn(), generateMechanicalFolder: vi.fn(), exportMechanicalReportPackage: vi.fn() }));
@@ -152,4 +153,56 @@ it('reviews only the first pending record, keeps focus and checks a mixed worksh
   await userEvent.click(confirm);
   expect(screen.getByRole('button',{name:'Generate Excel Summary'}).hasAttribute('disabled')).toBe(false);
   expect(screen.getByRole('button',{name:'Export for Report (.zip)'}).hasAttribute('disabled')).toBe(false);
+});
+
+it('keeps the latest partial inputs through exclude and rescan without reloading saved values', async () => {
+  const initial = analysis('');
+  initial.sections[0].rows.push({curve:'2',sample:'',part:'',colour:'',value:160});
+  const fresh = structuredClone(initial);
+  fresh.sections[0].rows.reverse();
+  initial.errors = [{file:'broken.pdf',message:'Unreadable'}];
+  preview.mockResolvedValueOnce(initial).mockResolvedValueOnce(fresh);
+  render(<MechanicalSummaryTool />);
+  const good = new File(['data'],'force.pdf');
+  fireEvent.change(screen.getByLabelText('Select mechanical test folder'), {
+    target:{files:[good,new File(['bad'],'broken.pdf')]}});
+  const first = await screen.findByLabelText('Sample for curve 1.20');
+  fireEvent.change(first,{target:{value:'Current'}});
+  fireEvent.change(screen.getByLabelText('Part for curve 1.20'),{target:{value:'Header'}});
+  runtimeLocalStorage.setItem('connlab.mechanical-folder.v1.' + initial.project, JSON.stringify({
+    project:initial.project, sections:{'abc:0':{rows:[{curve:'1.20',sample:'obsolete'}]}}}));
+  await userEvent.click(screen.getByText('Exclude this file and rescan'));
+  expect(preview).toHaveBeenCalledTimes(2);
+  expect(preview).toHaveBeenLastCalledWith([good]);
+  expect((screen.getByLabelText('Sample for curve 1.20') as HTMLInputElement).value).toBe('Current');
+  expect((screen.getByLabelText('Part for curve 1.20') as HTMLInputElement).value).toBe('Header');
+  const second = screen.getByLabelText('Sample for curve 2') as HTMLInputElement;
+  expect(second.value).toBe('');
+  expect(generate).not.toHaveBeenCalled();
+  expect(screen.getByRole('button',{name:'Generate Excel Summary'}).hasAttribute('disabled')).toBe(true);
+  fireEvent.change(second,{target:{value:'Second'}});
+  await userEvent.click(screen.getByRole('button',{name:'Export for Report (.zip)'}));
+  await userEvent.click(screen.getByRole('button',{name:'Generate Excel Summary'}));
+  for (const call of [generate.mock.calls[0],vi.mocked(exportMechanicalReportPackage).mock.calls[0]]) {
+    expect(call[1]?.sections['abc:0'].rows?.map(row=>row.sample)).toEqual(['Second','Current']);
+  }
+});
+
+it('keeps worksheet confirmation only for the same project, content, source, sheet and curves', () => {
+  const current = analysis();
+  Object.assign(current.sections[0], {sheet:1, source:'record.xls', kind:'protection', rows:[],
+    raw_curves:['3','4'], qualitative_confirmed:true, tables:[{title:'QA'}]});
+  const fresh = structuredClone(current);
+  const sheet = fresh.sections[0];
+  sheet.tables = [];
+  sheet.qualitative_confirmed = false;
+  expect(restoreDraft(current,fresh).sections[0].qualitative_confirmed).toBe(true);
+  for (const change of [{sheet:2},{sha256:'changed'},{source:'other.xls'},{raw_curves:['3','9']},{id:'different'}]) {
+    expect(restoreDraft(current,{...fresh,sections:[{...sheet,...change}]}).sections[0].tables).toEqual([]);
+  }
+  expect(restoreDraft(current,{...fresh,project:'NEW'}).sections[0].qualitative_confirmed).toBe(false);
+  const source = analysis('old');
+  const next = analysis('');
+  next.sections[0].rows[0].curve = 'other';
+  expect(restoreDraft(source,next).sections[0].rows[0].sample).toBe('');
 });

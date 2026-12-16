@@ -69,3 +69,33 @@ export function resizeTable(table: ReportTable, samples: string[], columns: stri
     return table.results[table.samples.indexOf(sample)]?.[table.columns.indexOf(column)] || '';
   })) };
 }
+
+// A rescan can reorder sources and curves. Carry editable fields only, never measured data.
+export function restoreDraft(previous: FolderAnalysis, fresh: FolderAnalysis): FolderAnalysis {
+  if (!fresh.project || previous.project !== fresh.project) return fresh;
+  const sections = fresh.sections.map(section => {
+    const matches = previous.sections.filter(old => old.id === section.id && old.source === section.source &&
+      old.sheet === section.sheet && old.sha256 && old.sha256 === section.sha256);
+    if (matches.length !== 1) return section;
+    const old = matches[0];
+    if (old.kind !== section.kind && !(section.type_required && qualitative(old))) return section;
+    if (qualitative(section)) {
+      const curves = section.raw_curves ?? [];
+      if (!curves.length || curves.length !== old.raw_curves?.length ||
+          curves.some((curve, i) => curve !== old.raw_curves?.[i])) return section;
+      return { ...section, kind: old.kind, name: old.name, tables: old.tables,
+        information: old.information, qualitative_confirmed: old.qualitative_confirmed };
+    }
+    const byCurve = new Map(old.rows.map(row => [row.curve, row]));
+    const curves = new Set(section.rows.map(row => row.curve));
+    if (!curves.size || curves.size !== section.rows.length || byCurve.size !== old.rows.length ||
+        curves.size !== byCurve.size || section.rows.some(row => !row.curve || !byCurve.has(row.curve))) return section;
+    const rows = section.rows.map(row => {
+      const { sample, colour, part } = byCurve.get(row.curve)!;
+      return { ...row, sample, colour, part };
+    });
+    return { ...section, rows, information: old.information, withdraw_magnitude: old.withdraw_magnitude,
+      force_field: section.force_fields.includes(old.force_field) ? old.force_field : section.force_field };
+  });
+  return { ...fresh, sections };
+}
