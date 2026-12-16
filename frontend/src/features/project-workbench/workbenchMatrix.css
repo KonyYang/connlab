@@ -202,6 +202,8 @@ dialog.wb-evidence { width: min(600px, calc(100vw - 24px)); max-height: 84dvh; }
 .wb-progress .wb-jump-groups svg { width: 14px; height: 14px; }
 .wb-progress .wb-jump-groups:hover { color: var(--cl-accent); text-decoration: underline; }
 .wb-group-status th { line-height: 1.6; }
+.wb-progress table .wb-group-status td { vertical-align: top; }
+.wb-group-status [role="alert"] { max-height: 112px; overflow: auto; }
 .wb-group-status th span { color: var(--cl-ink); font-weight: var(--cl-emphasis); }
 .wb-group-status .runtime-console-group-completion .runtime-console-group-completion-check {
   flex-wrap: wrap; justify-content: center; gap: 3px; font-size: 11px;

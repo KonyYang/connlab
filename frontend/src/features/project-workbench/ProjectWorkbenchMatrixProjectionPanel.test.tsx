@@ -341,7 +341,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     await screen.findByText("Review needed");
     expect(apiMocks.getProjectLifecycle).not.toHaveBeenCalled();
     expect(screen.getByRole("checkbox")).toHaveProperty("disabled", true);
-    expect(screen.getByText(/0\/1 groups completed/i)).toBeTruthy();
+    expect(screen.getByText(/0\/1 group completed/i)).toBeTruthy();
     const token = (name:string) => screen.getByRole("button",{name});
     for (const [step,report] of [["3","Recorded Pass"],["3(a)","Recorded Fail"],["4","Draft"],
        ["5","Suggestion"],["6","Pending"],["7","Check Word"]]) {
@@ -384,6 +384,13 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       expect(launch).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"},"report");
       expect(history.state.worksheetOrigin.view.search).toBe("Visual");
     } finally { Object.assign(proto,original); }
+  });
+
+  it("names one worksheet draft without implying a decision", async () => {
+    progressPreview("cm-1",["4"]);
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    expect(await screen.findByText(/0 decisions · 1 draft$/)).toBeTruthy();
+    expect(screen.getByText("1 step")).toBeTruthy();
   });
 
   it("still finds a recorded Fail and Pending that require Word review and distinguishes specialist links", async () => {
@@ -532,13 +539,15 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByRole("button", { name: "Generate Test Record Draft" })).toBeNull();
   });
 
-  it("keeps transient projection loading copy hidden", () => {
+  it("keeps transient projection loading copy hidden", async () => {
     apiMocks.fetchConfirmedMatrixTestRecordPreview.mockImplementation(
       () => new Promise(() => {})
     );
 
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1" />);
 
+    await act(async () => {});
+    expect(screen.getByLabelText("Matrix Projection").getAttribute("aria-busy")).toBe("true");
     expect(screen.queryByText("Loading Matrix projection...")).toBeNull();
   });
 
@@ -614,7 +623,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     </LaunchWorksheet.Provider>;
     const page = render(view);
     const target = await screen.findByRole('button',{name:'3(a)'});
-    target.focus();
+    act(() => target.focus());
     await user.hover(target);
     await user.keyboard(' ');
     expect(open).not.toHaveBeenCalled();

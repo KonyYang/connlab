@@ -9,6 +9,10 @@ import {MatrixStep} from "./MatrixStep";
 import {useGroupEditGuard} from "./groupEditGuard";
 import {useOverviewReads, type OverviewSource} from "./overviewReads";
 
+function countLabel(count:number, name:string) {
+  return `${count} ${name}${count === 1 ? "" : "s"}`;
+}
+
 type Props = OverviewSource & {onTokenSelect?: (token: MatrixProjectionTokenCell | null) => void};
 
 export const ProjectWorkbenchMatrixProjectionPanel = memo(function ProjectWorkbenchMatrixProjectionPanel(props:Props) {
@@ -162,13 +166,13 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     </div> : null}
     {!plan || !progress ? <p>Active confirmed matrix found, but no previewable Matrix tokens are available.</p> : <>
       <ActionBar className="wb-progress-bar" label="Matrix progress">
-        <strong><UiIcon name="grid"/>{active ? `${visible.size}/` : ""}{plan.totalTokenCount} steps</strong>
+        <strong><UiIcon name="grid"/>{active ? `${visible.size}/` : ""}{countLabel(plan.totalTokenCount,"step")}</strong>
         {completion ? <button type="button" className="wb-jump-groups" title="Go to group completion and descriptions"
           onClick={() => table.current?.querySelector(".wb-group-status")?.scrollIntoView({block:"nearest"})}>
-          <span>{completed}/{completion.groups.length} groups completed</span><UiIcon name="arrow-down"/>
-        </button> : <span>{columnCount} groups · {loadingGroups ? "…" : "Unknown"}</span>}
+          <span>{completed}/{countLabel(completion.groups.length,"group")} completed</span><UiIcon name="arrow-down"/>
+        </button> : <span>{countLabel(columnCount,'group')} · {loadingGroups ? "…" : "Unknown"}</span>}
         <span className="wb-chapter-progress" title="Recorded decisions and drafts only. Open the step to verify Word.">
-          <UiIcon name="reports"/>Ch. 6{drafts ? ` · ${signed} decisions · ${draftCount} drafts` : unavailable ? " · Unknown" : " · …"}
+          <UiIcon name="reports"/>Ch. 6{drafts ? ` · ${countLabel(signed,"decision")} · ${countLabel(draftCount,"draft")}` : unavailable ? " · Unknown" : " · …"}
         </span>
         {attention > 0 && <ActionButton icon="bell" size="compact" variant="quiet" className="wb-review"
           onClick={() => setFilter({search:"",filter:view.filter === "attention" ? "all" : "attention"})}

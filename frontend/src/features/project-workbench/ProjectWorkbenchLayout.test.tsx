@@ -383,8 +383,8 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByText("No confirmed Matrix")).toBeNull();
   });
 
-  it.each([false, true])("keeps Workbench actions visible without a hide/show toggle (shell: %s)", (withShell) => {
-    renderWorkbench({ activeMatrixPreview: confirmedMatrixPreview }, {}, {}, withShell ? AppShellWrapper : undefined);
+  it.each([false, true])("keeps Workbench actions visible without a hide/show toggle (shell: %s)", async (withShell) => {
+    await act(async () => { renderWorkbench({ activeMatrixPreview: confirmedMatrixPreview }, {}, {}, withShell ? AppShellWrapper : undefined); });
     expect(screen.queryByRole("complementary", { name: "Step workspace" })).toBeNull();
     expect(screen.queryByText("Step Actions")).toBeNull();
     expect(screen.getByLabelText("Folder Actions")).toBeTruthy();
