@@ -1448,7 +1448,7 @@
   "tasks": {
     "TASK_SETTINGS_LIST_20261216": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\settings-261216\\connlab",
       "branch": "codex/settings-261216",
       "resources": [
@@ -1456,7 +1456,7 @@
         "settings-external-resources",
         "settings-qa-41973"
       ],
-      "integrated_head": null,
+      "integrated_head": "bc106861d86c73c1fe29e6971adf2ea19fe17a2a",
       "task": {
         "task_id": "TASK_SETTINGS_LIST_20261216",
         "summary": "Settings grouped paths, per-row drafts and checked save",
@@ -1502,9 +1502,82 @@
         ],
         "activation_head": "5ca6645c59e80e7a6fd9fe9f9e4f1e981fb088c5",
         "started_at": "2026-12-16T10:57:56.297692Z",
-        "updated_at": "2026-12-16T10:57:56.297692Z",
+        "updated_at": "2026-12-16T11:10:30.420270Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "summary": "Grouped Settings, per-row draft safety, checked paths, workbook selection and LTR configuration recovery.",
+          "subject": "f1c8924e731736aa8802674a8588f69b181836c8",
+          "schema": "connlab.sol-task-report",
+          "validation": [
+            {
+              "status": "passed",
+              "name": "108 frontend tests and production build"
+            },
+            {
+              "status": "passed",
+              "name": "200 backend passed, two host symlink tests skipped, one deprecation warning"
+            },
+            {
+              "status": "passed",
+              "name": "Isolated Edge tests at four widths, business file copies and native Windows picker checks"
+            }
+          ],
+          "changed_paths": [
+            "backend/api/routes_external_resources.py",
+            "backend/application/external_resource_service.py",
+            "backend/application/ltr_workbook_local_config_service.py",
+            "backend/desktop/path_picker_api.py",
+            "backend/infrastructure/files/windows_path_picker.py",
+            "frontend/src/api/settingsResources.ts",
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/features/settings/ReceiveSaveLocation.tsx",
+            "frontend/src/features/settings/SettingsExternalResourcesPanel.tsx",
+            "frontend/src/features/settings/SettingsLocationRow.tsx",
+            "frontend/src/features/settings/SettingsStandardRecordSheet.test.tsx",
+            "frontend/src/features/settings/settingsResourceConfig.ts",
+            "frontend/src/features/settings/useSettingsResources.ts",
+            "frontend/src/features/settings/useWorksheetOptions.ts",
+            "frontend/src/pages/SettingsPage.test.tsx",
+            "frontend/src/pages/SettingsPage.tsx",
+            "frontend/src/settings.css",
+            "tests/integration/test_external_resource_api.py",
+            "tests/unit/test_desktop_path_picker_api.py",
+            "tests/unit/test_ltr_workbook_local_config_service.py"
+          ],
+          "scope_ok": true,
+          "task_id": "TASK_SETTINGS_LIST_20261216",
+          "roles": {
+            "qa": {
+              "summary": "Independent QA verified clean subject, frontend, backend, build and Edge. Two symlink skips.",
+              "status": "passed"
+            },
+            "developer": {
+              "summary": "Implemented and self-reviewed scoped changes. Addressed all three findings.",
+              "status": "passed"
+            },
+            "planner": {
+              "summary": "Independent plan covered picker, registry compatibility, LTR and rollback.",
+              "status": "passed"
+            },
+            "reviewer": {
+              "summary": "Independent re-review confirmed LTR annual sheet guard, TOML section safety and Retry reset.",
+              "status": "passed"
+            },
+            "integrator": {
+              "summary": "Verified clean checkout, activation parent, evidence and exact scope before guarded local integration.",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "f1c8924e731736aa8802674a8588f69b181836c8",
+            "primary_before": "59e0defe198e1be4273d130ad6c1a359bf61586f",
+            "integrated_head": "bc106861d86c73c1fe29e6971adf2ea19fe17a2a",
+            "recovered": false
+          },
+          "version": 1
+        }
       }
     }
   }
