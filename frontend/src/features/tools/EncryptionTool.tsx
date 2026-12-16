@@ -1,3 +1,5 @@
+import { BatchResults } from "./BatchResults";
+import { ToolLabel } from "./ToolLabel";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { encryptLocalFile, encryptLocalFolder, type LocalFolderEncryptionResult } from "../../api/client";
@@ -106,6 +108,7 @@ export function EncryptionTool() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Extract<LocalFolderEncryptionResult, { cancelled: false }> | null>(null);
+  const [resultId, setResultId] = useState(0);
   const [resultMode, setResultMode] = useState<EncryptionMode | null>(null);
 
   useEffect(() => () => { generation.current += 1; }, []);
@@ -126,6 +129,7 @@ export function EncryptionTool() {
     try {
       const response = await (mode === "file" ? encryptLocalFile() : encryptLocalFolder());
       if (generation.current === token && !response.cancelled) {
+        setResultId(token);
         setResult(response);
         setResultMode(mode);
         setError(null);
@@ -149,10 +153,10 @@ export function EncryptionTool() {
   const saved = result?.entries.find(entry => entry.status === "Encrypted");
   return <article className="tools-action-group" aria-label="Encrypt a Copy" aria-busy={busy}>
     <div className="tools-encryption-split" ref={split}>
-      <button ref={mainButton} className="primary-action tools-picker-action" type="button" disabled={busy}
+      <button ref={mainButton} className="tool-row" aria-label={busy ? "Working..." : modeLabels[recentMode]} type="button" disabled={busy}
         title="Encrypted copies are saved beside the originals."
         onClick={() => void run(recentMode, mainButton.current)}>
-        {busy ? "Working..." : modeLabels[recentMode]}
+        <ToolLabel id="encrypt" mode={recentMode} busy={busy}/>
       </button>
       <button ref={optionsButton} className="primary-action tools-encryption-toggle" type="button" disabled={busy}
         aria-label="Encryption options" aria-haspopup="menu" aria-expanded={expanded}
@@ -168,13 +172,9 @@ export function EncryptionTool() {
       onChoose={mode => void run(mode, optionsButton.current)} />}
     {(error || result) && <ToolsFeedback><div className="tools-action-feedback">
       {error ? <p role="alert" className="tools-feedback tools-feedback-error">{error}</p> : null}
-      {result ? <div className="tools-folder-selection" role={resultMode === "folder" ? "status" : undefined}>
-        {resultMode === "file" && saved ? <p role="status" aria-label="Saved Encrypted File" className="tools-feedback tools-feedback-success">
-          Saved: {saved.output}
-        </p> : <p className={result.summary.failed ? "tools-feedback tools-feedback-warning" : "tools-feedback tools-feedback-success"}>
-          {result.summary.succeeded === 0 ? "No files were encrypted. " : ""}
-          {result.summary.succeeded} encrypted · {result.summary.failed} failed · {result.summary.skipped} skipped.
-        </p>}
+      {result && resultMode === 'folder' ? <BatchResults key={resultId} result={result} /> :
+        result && saved ? <div className="tools-folder-selection">
+          <p role="status" aria-label="Saved Encrypted File" className="tools-feedback tools-feedback-success">Saved: {saved.output}</p>
         <p className="tools-feedback" title={result.folder}>{result.folder}</p>
       </div> : null}
     </div></ToolsFeedback>}

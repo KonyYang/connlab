@@ -1,10 +1,6 @@
-import { createContext, useContext, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import type { ReactNode } from "react";
 
-export const ToolsFeedbackTarget = createContext<HTMLElement | null>(null);
-
-/** Keep each tool's state local while its feedback follows every action in DOM order. */
+/** Keep results in the owning tool, including the shared customer report picker. */
 export function ToolsFeedback({ children }: { children: ReactNode }) {
-  const target = useContext(ToolsFeedbackTarget);
-  return target ? createPortal(children, target) : <>{children}</>;
+  return <>{children}</>;
 }

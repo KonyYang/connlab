@@ -47,17 +47,16 @@ describe("ToolsPage", () => {
   it("orders the tool actions by the laboratory workflow", async () => {
     render(<ToolsPage />);
     expect(screen.getAllByRole("button").map(button => button.getAttribute("aria-label") ?? button.textContent?.trim())).toEqual([
-      "Matrix and Fee planning", "Updated Report Equipments", "Mechanical Summary", "Drawing T-rise",
-      "Generate Customer Report", "Edit Report…", "Encrypt one file…", "Encryption options",
+      "Matrix & fee planning", "Mechanical force summary", "Temperature rise & derating",
+      "Update equipment list", "Edit report header", "Generate customer report", "Encrypt one file…", "Encryption options",
     ]);
     fireEvent.change(screen.getByLabelText("Select mechanical test folder"), {
       target: { files: [new File(["source"], "review.pdf", { type: "application/pdf" })] },
     });
     await act(async () => undefined);
-    const actions = screen.getByRole("group", { name: "Tool actions" });
+    const actions = screen.getByRole("article", { name: "Mechanical Summary" });
     const review = screen.getByRole("region", { name: "Mechanical Summary Review" });
-    expect(actions.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(actions).queryByRole("region", { name: "Mechanical Summary Review" })).toBeNull();
+    expect(actions.contains(review)).toBe(true);
   });
   it("keeps project receiving in Projects rather than exposing competing Tools entries", () => {
     render(<ToolsPage />);
@@ -65,7 +64,7 @@ describe("ToolsPage", () => {
     expect(screen.queryByRole("button", { name: "Import Legacy Projects" })).toBeNull();
     expect(screen.queryByText("Keep Folders in Place")).toBeNull();
     expect(screen.getByRole("article", { name: "Mechanical Summary" })).toBeTruthy();
-    expect(screen.queryAllByRole("heading")).toHaveLength(0);
+    expect(screen.queryAllByRole("heading")).toHaveLength(3);
   });
 
   beforeEach(() => {
@@ -266,7 +265,7 @@ describe("ToolsPage", () => {
 
     expect(within(screen.getByRole("article", { name: "Internal Report → Customer Report" }))
       .queryByRole("heading", { name: "Select Internal Report" })).toBeNull();
-    const action = screen.getByRole("button", { name: "Generate Customer Report" });
+    const action = screen.getByRole("button", { name: "Generate customer report" });
     await user.click(action);
     expect(choose).toHaveBeenCalledTimes(1);
     expect(picker.hidden).toBe(true);
@@ -274,7 +273,7 @@ describe("ToolsPage", () => {
     fireEvent.change(picker, { target: { files: [] } });
     expect(startCustomerReportMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("button", { name: "Generate Customer Report" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Generate customer report" })).toBeTruthy();
   });
 
   it("allows choosing the same report again after failure and preserves feedback when cancelled", async () => {
@@ -306,7 +305,7 @@ describe("ToolsPage", () => {
     const file = new File(["internal"], "sample.docx");
     await user.upload(picker, file);
     expect(picker.disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Generate Customer Report" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Generate customer report" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(picker, { target: { files: [file] } });
     expect(startCustomerReportMock).toHaveBeenCalledTimes(1);
     rendered.unmount();
@@ -360,7 +359,7 @@ describe("ToolsPage", () => {
     const card = screen.getByRole("article", { name: "Update Equipment List" });
     expect(within(card).queryByRole("heading", { name: "Select Internal Report" })).toBeNull();
     expect(within(card).getAllByRole("button")).toHaveLength(1);
-    const opener = within(card).getByRole("button", { name: "Updated Report Equipments" });
+    const opener = within(card).getByRole("button", { name: "Update equipment list" });
     const picker = screen.getByLabelText("Internal Report for Equipment Update") as HTMLInputElement;
     const choose = vi.spyOn(picker, "click");
     await user.click(opener);
