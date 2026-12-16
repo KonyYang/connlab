@@ -1,4 +1,5 @@
 import "./api/runtime.testHelpers";
+import {storageNamespace} from "./runtimeEnvironment";
 import type { ReactNode } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -185,7 +186,8 @@ vi.mock("./pages/ProjectWorkbenchPage", () => ({
 }));
 
 vi.mock("./pages/ProjectFeeEvaluationPage", () => ({ ProjectFeeEvaluationPage: () => <section aria-label="Fee Evaluation" /> }));
-vi.mock("./pages/ProjectReportWorkspacePage", () => ({ ProjectReportWorkspacePage: () => <section aria-label="Report" /> }));
+vi.mock("./pages/ProjectReportWorkspacePage", () => ({ ProjectReportWorkspacePage: ({onBackToWorkbench}:{onBackToWorkbench:()=>void}) =>
+  <section aria-label="Report"><button onClick={onBackToWorkbench}>Back to overview</button></section> }));
 
 vi.mock("./features/report-workspace/ResultsWorksheet", () => ({
   default: ({target,openReport,onPendingChange}:{
@@ -219,6 +221,19 @@ it("guards unsaved worksheet input across the sidebar, refresh and the full edit
     await screen.findByRole("region",{name:"Report"});
     expect(confirm).toHaveBeenCalledTimes(2);
   } finally {confirm.mockRestore();}
+});
+
+it("keeps the original Matrix visit when the worksheet opens the full report",async()=>{
+  const position = {step:{projectId:"P2",matrix:"M",group:"B",row:"R",token:"3(a)"},view:{search:"Visual",filter:"open"},scroll:[[200,120]]};
+  history.replaceState({connlabRuntimeScope:storageNamespace("history"),matrixReturn:{search:"?batch=a",position}},"",
+    "/projects/P2/report-workspace?matrix=M&group=B&row=R&step=3%28a%29&worksheet=6");
+  const user=userEvent.setup();
+  render(<App/>);
+  await user.click(await screen.findByRole("button",{name:"Worksheet 3(a)"}));
+  await user.click(await screen.findByRole("button",{name:"Back to overview"}));
+  await screen.findByRole("region",{name:"Project Workbench"});
+  expect(location.search).toBe("?batch=a");
+  expect(history.state.worksheetOrigin).toEqual(position);
 });
 
 it("resumes the exact worksheet from Projects until full report is requested", async () => {

@@ -17,12 +17,14 @@ export type ProjectRuntimeConsoleModel = Pick<
   | "lifecycle"
   | "lifecycleLoading"
   | "lifecycleError"
-  | "activeConfirmedMatrixSnapshot"
+  | "activeMatrixPreview"
+  | "activeConfirmedMatrixError"
   | "activeConfirmedMatrixLoading"
   | "basicInformation"
   | "basicInformationLoading"
   | "basicInformationError"
   | "confirmedFeeLatest"
+  | "matrixEditorDraft"
   | "matrixAuthorityDraft"
   | "matrixCandidateDraft"
   | "matrixDraft"
@@ -74,16 +76,10 @@ export type ProjectRuntimeConsoleModel = Pick<
   | "requiredFormsResult"
   | "project"
   | "projectId"
-  | "runtimeAuthoritySync"
-  | "runtimeProjectionError"
-  | "runtimeProjectionLoading"
-  | "runtimeProjectionSnapshot"
-  | "runtimeSelectedTokenReference"
   | "section2SyncError"
   | "section2SyncLoading"
   | "section2SyncPreview"
   | "section2SyncSyncing"
-  | "setRuntimeSelectedTokenReference"
   | "onFolderCreated"
   | "onRefreshLifecycle"
   | "onActivateLifecycle"
@@ -129,12 +125,14 @@ export function selectProjectRuntimeConsoleModel(
     lifecycle: model.lifecycle,
     lifecycleLoading: model.lifecycleLoading,
     lifecycleError: model.lifecycleError,
-    activeConfirmedMatrixSnapshot: model.activeConfirmedMatrixSnapshot,
+    activeMatrixPreview: model.activeMatrixPreview,
+    activeConfirmedMatrixError: model.activeConfirmedMatrixError,
     activeConfirmedMatrixLoading: model.activeConfirmedMatrixLoading,
     basicInformation: model.basicInformation,
     basicInformationLoading: model.basicInformationLoading,
     basicInformationError: model.basicInformationError,
     confirmedFeeLatest: model.confirmedFeeLatest,
+    matrixEditorDraft: model.matrixEditorDraft,
     matrixAuthorityDraft: model.matrixAuthorityDraft,
     matrixCandidateDraft: model.matrixCandidateDraft,
     matrixDraft: model.matrixDraft,
@@ -187,16 +185,10 @@ export function selectProjectRuntimeConsoleModel(
     requiredFormsResult: model.requiredFormsResult,
     project: model.project,
     projectId: model.projectId,
-    runtimeAuthoritySync: model.runtimeAuthoritySync,
-    runtimeProjectionError: model.runtimeProjectionError,
-    runtimeProjectionLoading: model.runtimeProjectionLoading,
-    runtimeProjectionSnapshot: model.runtimeProjectionSnapshot,
-    runtimeSelectedTokenReference: model.runtimeSelectedTokenReference,
     section2SyncError: model.section2SyncError,
     section2SyncLoading: model.section2SyncLoading,
     section2SyncPreview: model.section2SyncPreview,
     section2SyncSyncing: model.section2SyncSyncing,
-    setRuntimeSelectedTokenReference: model.setRuntimeSelectedTokenReference,
     onFolderCreated: model.onFolderCreated,
     onRefreshLifecycle: model.onRefreshLifecycle,
     onActivateLifecycle: model.onActivateLifecycle,

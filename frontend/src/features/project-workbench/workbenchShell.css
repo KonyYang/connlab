@@ -1,0 +1,269 @@
+/* The Workbench command group is portalled into the shared page header. */
+.top-bar-workbench .top-bar-actions:has(> .wb-topbar) {
+  overflow: visible;
+  gap: var(--cl-gap);
+}
+.top-bar-workbench .wb-topbar,
+.wb-overview .wb-topbar {
+  grid-template-columns: auto minmax(180px, 1fr) fit-content(74%);
+  min-width: 0;
+  gap: var(--cl-gap);
+}
+.wb-identity h2 {
+  margin: 0;
+  color: var(--cl-ink);
+  font-size: var(--cl-data);
+  font-weight: var(--cl-emphasis);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.wb-commands { gap: 6px; justify-content: flex-end; }
+.wb-commands .cl-action { padding-inline: 8px; }
+.wb-commands :is(.source-review-action, .is-review-required):enabled {
+  background: var(--cl-warning-bg);
+  color: var(--cl-warning);
+  border-color: #e4ca94;
+}
+.wb-commands :is(.source-review-action, .is-review-required):enabled:hover { border-color: currentColor; }
+.top-bar-workbench .runtime-console-topbar-close {
+  margin: 0;
+  padding-left: var(--cl-gap);
+  border-left: 1px solid var(--cl-line);
+}
+.top-bar-workbench .runtime-console-close-action,
+.wb-management :is(.runtime-console-folder-header-action, .runtime-console-basic-information-actions button,
+  .runtime-console-folder-operation-controls button) {
+  min-height: var(--cl-compact);
+  padding: 4px 10px;
+  color: var(--cl-ink);
+  background: var(--cl-paper);
+  border: 1px solid var(--cl-control-border);
+  border-radius: 6px;
+  font-size: var(--cl-data);
+  line-height: 1.35;
+  font-weight: var(--cl-emphasis);
+  box-shadow: none;
+}
+.top-bar-workbench .runtime-console-close-action:hover:enabled,
+.wb-management :is(.runtime-console-folder-header-action, .runtime-console-basic-information-actions button,
+  .runtime-console-folder-operation-controls button):hover:enabled {
+  background: var(--cl-tint);
+  color: var(--cl-accent-hover);
+  border-color: var(--cl-accent);
+}
+.wb-management button:disabled { color: var(--cl-muted); cursor: not-allowed; }
+.wb-management button:focus-visible,
+.wb-overview :is(summary, .wb-draft-scroll, .wb-draft-cell button):focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
+}
+
+/* Leave the page scroll to the shell. Only the tables own horizontal scrolling. */
+.app-workspace-workbench .app-main-scroll-region:has(> .main-work-area > .workbench-page) {
+  scrollbar-gutter: stable;
+}
+.app-workspace-workbench .main-work-area:has(> .workbench-page) {
+  width: calc(100% - 24px);
+}
+.wb-overview, .wb-overview .runtime-console-shell-primary,
+.wb-overview .runtime-console-active-matrix, .wb-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cl-gap);
+}
+.wb-overview .runtime-console-shell-primary {
+  padding: 10px;
+  background: var(--cl-paper);
+  border-color: var(--cl-line);
+}
+.wb-matrix-main, .wb-management, .wb-draft { min-width: 0; }
+.wb-overview .runtime-console-workflow-alert { margin: 0; overflow-wrap: anywhere; }
+.wb-readonly, .wb-plan-message {
+  margin: 0;
+  padding: var(--cl-gap) var(--cl-inset);
+  border-radius: var(--cl-radius);
+  color: var(--cl-muted);
+  background: var(--cl-head);
+  font-size: var(--cl-data);
+  overflow-wrap: anywhere;
+}
+.wb-readonly { display: flex; gap: 4px var(--cl-inset); align-items: center; flex-wrap: wrap; }
+.wb-plan-message[role="alert"] { color: var(--cl-danger); background: var(--cl-danger-bg); }
+.wb-overview .runtime-console-lifecycle-actions .cl-action:enabled { color: var(--cl-accent); border-color: currentColor; }
+
+/* Keep Folder Actions and LTR alongside one another without reserving a side rail. */
+.wb-management {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--cl-gap);
+  border-top: 1px solid var(--cl-line);
+  padding-top: var(--cl-gap);
+}
+.wb-management > .runtime-console-folder-actions,
+.wb-management > .runtime-console-basic-information { display: contents; }
+.wb-management .runtime-console-folder-actions-header {
+  grid-area: 1 / 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.wb-management .runtime-console-folder-actions-header .eyebrow {
+  font-size: var(--cl-body);
+  font-weight: var(--cl-emphasis);
+  color: var(--cl-ink);
+}
+.wb-management .runtime-console-basic-information-actions { grid-area: 1 / 2; }
+.wb-management :is(.runtime-console-folder-operation-list, .runtime-console-folder-actions-blocker,
+  .project-file-encryption-action, .runtime-console-basic-information-error, .runtime-console-ltr-sync-panel) {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wb-management :is(.runtime-console-basic-information-error, .runtime-console-ltr-sync-panel) { grid-row: 2; }
+.wb-management .runtime-console-folder-operation-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--cl-inset);
+}
+.wb-management .runtime-console-folder-operation {
+  align-items: start;
+  align-content: start;
+  gap: 4px var(--cl-gap);
+  padding: 0;
+  border: 0;
+}
+.wb-management .runtime-console-folder-operation:has(.runtime-console-folder-operation-confirmation) {
+  grid-column: 1 / -1;
+}
+.wb-management .runtime-console-folder-operation-copy h3 { flex: 1 1 auto; font-weight: var(--cl-emphasis); }
+.wb-management .runtime-console-folder-operation-copy :is(p, small) { color: var(--cl-muted); }
+.wb-management .runtime-console-folder-operation-copy :is(.is-danger, .project-folder-open-error) { color: var(--cl-danger); }
+.wb-management .project-file-encryption-action { padding-top: var(--cl-gap); }
+
+/* The draft is a plan preview only. The starter row stays inside its example disclosure. */
+.wb-draft, .wb-empty-matrix { display: grid; gap: var(--cl-gap); grid-template-columns: minmax(0, 1fr); }
+.wb-draft-heading, .wb-draft-heading h3, .wb-empty-matrix h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-gap);
+  flex-wrap: wrap;
+}
+.wb-draft-heading h3, .wb-empty-matrix h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+  color: var(--cl-ink);
+}
+.wb-draft-heading span, .wb-empty-matrix p {
+  margin: 0;
+  color: var(--cl-muted);
+  font-size: var(--cl-data);
+}
+.wb-empty-matrix summary { color: var(--cl-accent); font-size: var(--cl-data); cursor: pointer; }
+.wb-empty-matrix details[open] summary { margin-bottom: var(--cl-gap); }
+.wb-draft-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--cl-gap);
+  margin: 0;
+  padding: var(--cl-gap);
+  border-radius: var(--cl-radius);
+  background: var(--cl-tint);
+  font-size: var(--cl-data);
+  overflow-wrap: anywhere;
+}
+.wb-draft-info dt { font-size: var(--cl-label); color: var(--cl-muted); font-weight: var(--cl-emphasis); }
+.wb-draft-info dd { margin: 0; white-space: pre-wrap; }
+.wb-draft-scroll {
+  min-width: 0;
+  overflow: auto;
+  max-height: clamp(268px, 100dvh - 235px, 980px);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius);
+}
+.wb-draft-scroll table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--cl-data);
+  color: var(--cl-ink);
+}
+.wb-draft-scroll :is(th, td) {
+  padding: 4px 8px;
+  text-align: start;
+  min-width: 56px;
+  max-width: 360px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--cl-line);
+  white-space: pre-wrap;
+}
+.wb-draft-scroll th { font-weight: var(--cl-emphasis); }
+.wb-draft-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-block: 7px;
+  background: var(--cl-head);
+}
+.wb-draft-scroll tr > :first-child {
+  position: sticky;
+  left: 0;
+  min-width: clamp(135px, 18vw, 192px);
+  max-width: min(240px, 40vw);
+  border-right: 1px solid var(--cl-line);
+}
+.wb-draft-scroll thead th:first-child { z-index: 3; }
+.wb-draft-scroll thead th:nth-child(-n+6) { white-space: nowrap; }
+.wb-draft-scroll tr > :nth-child(3) { min-width: 98px; }
+.wb-draft-scroll tr > :nth-child(4) { min-width: 122px; }
+.wb-draft-scroll tr > :nth-child(5) { min-width: 160px; }
+.wb-draft-scroll tr > :nth-child(6) { min-width: 42px; }
+.wb-draft-scroll tr > :nth-child(n+7) {
+  min-width: 41px;
+  padding-inline: 3px;
+  text-align: center;
+  border-left: 1px solid var(--cl-line);
+}
+.wb-draft-scroll tbody th { z-index: 1; background: var(--cl-paper); }
+.wb-draft-scroll tbody tr:last-child > * { border-bottom: 0; }
+.wb-draft-scroll tbody tr:is(:hover, :focus-within) > * { background: var(--cl-tint); }
+.wb-draft-index { margin-right: var(--cl-gap); color: var(--cl-muted); font-variant-numeric: tabular-nums; }
+.wb-draft-cell button {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 1px 6px;
+  color: var(--cl-accent);
+  background: var(--cl-paper);
+  border: 1px solid var(--cl-control-border);
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+.wb-draft-cell .ui-icon { width: 13px; height: 13px; vertical-align: middle; margin-left: 4px; }
+.wb-draft-cell button[aria-expanded="true"] { background: var(--cl-accent); color: var(--cl-paper); }
+
+/* Wrap the command group as a whole, keeping the identity readable at laptop zoom. */
+@media (max-width: 1160px) {
+  .top-bar-workbench:has(.wb-topbar) {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 6px var(--cl-gap);
+    padding-inline: var(--cl-inset);
+  }
+  .top-bar-workbench .top-bar-actions:has(> .wb-topbar),
+  .top-bar-workbench .wb-topbar { display: contents; }
+  .top-bar-workbench .wb-topbar .wb-commands {
+    grid-area: 2 / 1 / auto / -1;
+    justify-content: flex-start;
+  }
+  .top-bar-workbench .wb-identity { grid-column: 3; }
+  .wb-commands .cl-action { padding-inline: 6px; }
+}
+@media (max-width: 640px) {
+  .top-bar-workbench:has(.wb-topbar) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .top-bar-workbench:has(.wb-topbar) .top-bar-title-slot { grid-column: 1 / -1; }
+  .top-bar-workbench .wb-topbar .wb-commands { grid-row: 3; }
+  .top-bar-workbench .wb-identity { grid-column: 2; }
+  .wb-management { grid-template-columns: minmax(0, 1fr); }
+  .wb-management .runtime-console-basic-information-actions { grid-area: auto; }
+  .wb-overview .runtime-console-shell-primary { padding: var(--cl-gap); }
+}

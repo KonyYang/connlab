@@ -1,7 +1,6 @@
 import type { ReactElement } from "react";
 import { ProjectBasicInformationSummaryCard } from "../project-basic-information/ProjectBasicInformationSummaryCard";
 import { ProjectWorkbenchExecutionConsole } from "./ProjectWorkbenchExecutionConsole";
-import type { MatrixProjectionTokenCell } from "./projectWorkbenchMatrixProjectionSelectors";
 import type { ProjectLifecycleReadonlyView } from "../project-lifecycle/projectLifecycleReadonlyModel";
 import type { PublicFolderWorkflowOperationType } from "../../api/client";
 import type {
@@ -18,7 +17,6 @@ import type { ProjectRuntimeConsoleModel } from "./useProjectRuntimeConsoleModel
 type ProjectWorkbenchActiveMatrixWorkspaceProps = {
   effectiveFolderReady: boolean;
   localFolderAvailable: boolean;
-  officialWorkspaceStatus: NonNullable<ProjectRuntimeConsoleModel["officialWorkspacePreview"]>["status"] | null | undefined;
   onProjectFolderTaskAction: (actionTarget: ProjectFolderTaskActionTarget) => void;
   onProjectFolderTaskConfirm: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
   onProjectFolderTaskCancel: (operation: PublicFolderWorkflowOperationType) => void;
@@ -31,15 +29,13 @@ type ProjectWorkbenchActiveMatrixWorkspaceProps = {
   basicInformationLoading: ProjectRuntimeConsoleModel["basicInformationLoading"];
   basicInformationError: ProjectRuntimeConsoleModel["basicInformationError"];
   lifecycleReadonlyView: ProjectLifecycleReadonlyView;
-  runtimeProjectionSnapshot: ProjectRuntimeConsoleModel["runtimeProjectionSnapshot"];
-  selectedProjectionToken: MatrixProjectionTokenCell | null;
-  setSelectedProjectionToken: (token: MatrixProjectionTokenCell | null) => void;
+  preview: NonNullable<ProjectRuntimeConsoleModel["activeMatrixPreview"]>;
+  lifecycle: ProjectRuntimeConsoleModel["lifecycle"];
 };
 
 export function ProjectWorkbenchActiveMatrixWorkspace({
   effectiveFolderReady,
   localFolderAvailable,
-  officialWorkspaceStatus,
   onProjectFolderTaskAction,
   onProjectFolderTaskConfirm,
   onProjectFolderTaskCancel,
@@ -52,50 +48,44 @@ export function ProjectWorkbenchActiveMatrixWorkspace({
   basicInformationLoading,
   basicInformationError,
   lifecycleReadonlyView,
-  runtimeProjectionSnapshot,
-  selectedProjectionToken,
-  setSelectedProjectionToken,
+  preview,
+  lifecycle,
 }: ProjectWorkbenchActiveMatrixWorkspaceProps): ReactElement {
   return (
     <section className="runtime-console-active-matrix" aria-label="Test Execution Workspace">
       <section className="runtime-console-workbench-canvas">
         <ProjectWorkbenchExecutionConsole
           projectId={projectId}
-          runtimeProjectionSnapshot={runtimeProjectionSnapshot}
-          selectedProjectionToken={selectedProjectionToken}
-          setSelectedProjectionToken={setSelectedProjectionToken}
-          sideColumnAfter={
-            <>
-              <ProjectFolderActionsSurface
-                tasks={projectFolderTasks}
-                headerAction={projectFolderHeaderAction}
-                onTaskAction={onProjectFolderTaskAction}
-                onTaskConfirm={onProjectFolderTaskConfirm}
-                onTaskCancel={onProjectFolderTaskCancel}
-
-                readonlyReason={
-                  lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined
-                }
-                footerAction={
-                  <ProjectFileEncryptionAction
-                    projectId={projectId}
-                    available={effectiveFolderReady}
-                    folderAvailable={localFolderAvailable}
-                    onFolderUnavailable={() => onProjectFolderTaskAction("folder_availability_refresh")}
-                    readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
-                  />
-                }
-              />
-              <ProjectBasicInformationSummaryCard
+          preview={preview}
+          lifecycle={lifecycle}
+        >
+          <ProjectFolderActionsSurface
+            tasks={projectFolderTasks}
+            headerAction={projectFolderHeaderAction}
+            onTaskAction={onProjectFolderTaskAction}
+            onTaskConfirm={onProjectFolderTaskConfirm}
+            onTaskCancel={onProjectFolderTaskCancel}
+            readonlyReason={
+              lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined
+            }
+            footerAction={
+              <ProjectFileEncryptionAction
                 projectId={projectId}
-                basicInformation={basicInformation}
-                registeredLtrNumber={registeredLtrNumber}
-                loading={basicInformationLoading}
-                error={basicInformationError}
+                available={effectiveFolderReady}
+                folderAvailable={localFolderAvailable}
+                onFolderUnavailable={() => onProjectFolderTaskAction("folder_availability_refresh")}
+                readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
               />
-            </>
-          }
-        />
+            }
+          />
+          <ProjectBasicInformationSummaryCard
+            projectId={projectId}
+            basicInformation={basicInformation}
+            registeredLtrNumber={registeredLtrNumber}
+            loading={basicInformationLoading}
+            error={basicInformationError}
+          />
+        </ProjectWorkbenchExecutionConsole>
       </section>
     </section>
   );

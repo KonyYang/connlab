@@ -38,6 +38,8 @@ const apiMocks = vi.hoisted(() => ({
   executePublicFolderWorkflowSync: vi.fn(),
   restorePublicSyncMissing: vi.fn(),
   executeApprovalPackage: vi.fn(),
+  fetchConfirmedMatrixTestRecordPreview: vi.fn(),
+  fetchMatrixEditorSession: vi.fn(),
   fetchActiveConfirmedMatrixSnapshot: vi.fn(),
   fetchConfirmedMatrixRuntimeProjectionSnapshot: vi.fn(),
   fetchOfficialFolderCheck: vi.fn(),
@@ -89,6 +91,20 @@ vi.mock("../../api/client", () => ({
 }));
 
 describe("useProjectWorkbenchModel", () => {
+  const emptySession = {
+    project_id: "project-1", active_confirmed_matrix_id: null, active_confirmed_revision: null,
+    loaded_source: "authority", draft_status: "missing", stale_draft_present: false,
+    editor_draft_id: null, editor_draft: null,
+  };
+  const savedSession = {
+    ...emptySession, editor_draft_id: "saved", loaded_source: "draft", draft_status: "current",
+    editor_draft: {
+      groups: [{draft_group_id:"g", group_label:"Group Aa", group_key:"Aa", group_order:1, is_selected:true}],
+      rows: [{draft_row_id:"r", row_order:1, test_item:"Visual", is_sample_row:false}],
+      cells: [{draft_group_id:"g", draft_row_id:"r", cell_value:"3(a), 3(b)"}],
+    },
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     apiMocks.createBasicProjectWorkspace.mockResolvedValue({operation_id:"basic-op",status:"completed",directory_available:true,official_project_folder_path:"D:/isolated/project",issues:[],message:null});
@@ -153,11 +169,12 @@ describe("useProjectWorkbenchModel", () => {
       fee_review_required_count: 0,
       confirmed_fee: null,
     });
-    apiMocks.fetchActiveConfirmedMatrixSnapshot.mockResolvedValue(null);
+    apiMocks.fetchConfirmedMatrixTestRecordPreview.mockRejectedValue(new MockApiRequestError(404, "No Matrix"));
     apiMocks.getProjectTestPlanDraft.mockRejectedValue(
       new MockApiRequestError(404, "No Matrix draft")
     );
-    apiMocks.listProjectTestPlanDrafts.mockResolvedValue({ drafts: [] });
+    apiMocks.listProjectTestPlanDrafts.mockResolvedValue([]);
+    apiMocks.fetchMatrixEditorSession.mockResolvedValue(emptySession);
     apiMocks.fetchProjectSection2SyncPreview.mockResolvedValue({
       project_id: "project-1",
       status: "blocked",
@@ -308,6 +325,143 @@ describe("useProjectWorkbenchModel", () => {
       warnings: [],
       output_record_id: "application-form-output-1",
     });
+  });
+
+  const entryProject = {project_id: "project-1", status: "active", product_name: "Connector", requestor: "Lab"};
+  const activeMatrix = (projectId: string, id: string) => ({
+    project_id: projectId, confirmed_matrix_id: id, preview_status: "empty", groups: [],
+  });
+
+  it("reuses only the current route's project and checks Matrix, LTR and access on each visit", async () => {
+    apiMocks.fetchConfirmedMatrixTestRecordPreview.mockResolvedValueOnce(activeMatrix("project-1", "A"));
+    apiMocks.listProjectLtrs.mockResolvedValueOnce([{ltr_number: "DL-2026-09-001"}]);
+    const first = renderHook(() => useProjectWorkbenchModel("project-1", entryProject));
+    await waitFor(() => expect(first.result.current.confirmedFeeLatest?.status).toBe("current"));
+    expect(first.result.current.latestLtr).toBe("DL-2026-09-001");
+    expect(first.result.current.activeMatrixPreview?.confirmed_matrix_id).toBe("A");
+    expect(first.result.current.basicWorkspace?.preview?.project_id).toBe("project-1");
+    expect(first.result.current.publicFolderWorkflowContext?.project_id).toBe("project-1");
+    expect(first.result.current.basicInformation?.project_id).toBe("project-1");
+    expect(first.result.current.outputStatusSummary?.project_id).toBe("project-1");
+    first.unmount();
+
+    apiMocks.fetchConfirmedMatrixTestRecordPreview.mockResolvedValueOnce(activeMatrix("project-1", "B"));
+    apiMocks.getProjectLifecycle.mockResolvedValueOnce(lifecycleResponse({readonly:true, lifecycle_state:"closed"}));
+    const second = renderHook(() => useProjectWorkbenchModel("project-1", entryProject));
+    await waitFor(() => expect(second.result.current.confirmedFeeLatest?.status).toBe("current"));
+    expect(second.result.current.lifecycle?.readonly).toBe(true);
+    expect(second.result.current.activeMatrixPreview?.confirmed_matrix_id).toBe("B");
+    expect(second.result.current.latestLtr).toBeNull();
+    expect(apiMocks.getProject).not.toHaveBeenCalled();
+    expect(apiMocks.fetchConfirmedMatrixTestRecordPreview).toHaveBeenCalledTimes(2);
+    expect(apiMocks.getProjectLifecycle).toHaveBeenCalledTimes(2);
+    expect(apiMocks.listProjectLtrs).toHaveBeenCalledTimes(2);
+    expect(apiMocks.getProjectFolderGeneration).toHaveBeenCalledTimes(2);
+    expect(apiMocks.fetchActiveConfirmedMatrixSnapshot).not.toHaveBeenCalled();
+    expect(apiMocks.fetchMatrixEditorSession).not.toHaveBeenCalled();
+    expect(apiMocks.listProjectTestPlanDrafts).not.toHaveBeenCalled();
+    expect(apiMocks.fetchConfirmedMatrixRuntimeProjectionSnapshot).not.toHaveBeenCalled();
+    expect(apiMocks.listProjectTestPlanSourceCandidates).not.toHaveBeenCalled();
+    expect(apiMocks.fetchProjectSection2SyncPreview).not.toHaveBeenCalled();
+    expect(apiMocks.fetchProjectPackagePreview).not.toHaveBeenCalled();
+    expect(apiMocks.fetchRequestMaterialPreview).not.toHaveBeenCalled();
+    expect(apiMocks.fetchProjectFolderRequiredFormsPreview).not.toHaveBeenCalled();
+    expect(apiMocks.fetchOfficialFolderCheck).not.toHaveBeenCalled();
+    expect(apiMocks.fetchPublicDriveUploadPreview).not.toHaveBeenCalled();
+    await act(() => second.result.current.onRefreshRequiredForms());
+    expect(apiMocks.fetchProjectFolderRequiredFormsPreview).toHaveBeenCalledWith("project-1");
+    expect(apiMocks.generateProjectFolderRequiredForms).not.toHaveBeenCalled();
+  });
+
+  it("reads only the saved Matrix Editor plan when a confirmed version is missing", async () => {
+    apiMocks.fetchMatrixEditorSession.mockResolvedValueOnce(savedSession);
+    const {result} = renderHook(() => useProjectWorkbenchModel("project-1", entryProject));
+    await waitFor(() => expect(result.current.matrixDraftLoading).toBe(false));
+    expect(result.current.activeMatrixPreview).toBeNull();
+    expect(result.current.matrixEditorDraft).toEqual(savedSession.editor_draft);
+    expect(result.current.matrixDraft).toBeNull();
+    expect(apiMocks.fetchMatrixEditorSession).toHaveBeenCalledTimes(1);
+    expect(apiMocks.listProjectTestPlanDrafts).not.toHaveBeenCalled();
+    expect(apiMocks.createProjectTestPlanDraft).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {...savedSession, project_id:"project-2"},
+    {...savedSession, active_confirmed_matrix_id:"changed"},
+    {...savedSession, draft_status:"stale"},
+    {...savedSession, editor_draft_id:null},
+    {...emptySession, stale_draft_present:true},
+  ])("never falls through to a legacy plan when the session conflicts (%#)", async seed => {
+    apiMocks.fetchMatrixEditorSession.mockResolvedValueOnce(seed);
+    const {result} = renderHook(() => useProjectWorkbenchModel("project-1", entryProject));
+    await waitFor(() => expect(result.current.matrixDraftLoading).toBe(false));
+    expect(result.current.matrixDraftError).toBeTruthy();
+    expect(result.current.matrixEditorDraft).toBeNull();
+    expect(result.current.matrixDraft).toBeNull();
+    expect(apiMocks.listProjectTestPlanDrafts).not.toHaveBeenCalled();
+  });
+
+  it("does not replace a new project with a delayed editor draft from the previous one", async () => {
+    let finish!: (value: unknown) => void;
+    apiMocks.fetchMatrixEditorSession.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+    const {result, rerender} = renderHook(({id}) => useProjectWorkbenchModel(id, {...entryProject, project_id:id}), {
+      initialProps:{id:"project-1"},
+    });
+    await waitFor(() => expect(apiMocks.fetchMatrixEditorSession).toHaveBeenCalledTimes(1));
+    apiMocks.fetchConfirmedMatrixTestRecordPreview.mockResolvedValueOnce(activeMatrix("project-2", "new"));
+    apiMocks.getProjectLifecycle.mockResolvedValueOnce(lifecycleResponse({project_id:"project-2"}));
+    rerender({id:"project-2"});
+    await waitFor(() => expect(result.current.activeMatrixPreview?.confirmed_matrix_id).toBe("new"));
+    await act(async () => finish(savedSession));
+    expect(result.current.matrixEditorDraft).toBeNull();
+    expect(result.current.matrixDraft).toBeNull();
+    expect(result.current.matrixDraftError).toBeNull();
+  });
+
+  it("keeps a draft preview when there is no confirmed Matrix and never runs the old projection", async () => {
+    apiMocks.fetchConfirmedMatrixTestRecordPreview.mockRejectedValueOnce(new MockApiRequestError(404, "No Matrix"));
+    const draft = {project_id:"project-1", draft_id:"draft", status:"draft", payload:{groups:[{group_key:"Aa", steps:[{test_item:"Visual"}]}]}};
+    apiMocks.listProjectTestPlanDrafts.mockResolvedValueOnce([draft]);
+    const {result} = renderHook(() => useProjectWorkbenchModel("project-1", entryProject));
+    await waitFor(() => expect(result.current.matrixCandidateDraft?.draft_id).toBe("draft"));
+    expect(result.current.activeConfirmedMatrixError).toBeNull();
+    expect(result.current.matrixEditorDraft).toBeNull();
+    expect(apiMocks.getProjectTestPlanDraft).not.toHaveBeenCalled();
+    expect(result.current.activeMatrixPreview).toBeNull();
+    expect(apiMocks.getRuntimeProjectionReadOnlySnapshot).not.toHaveBeenCalled();
+  });
+
+  it("ignores obsolete Matrix reads and discards an entry belonging to another project", async () => {
+    let release!: (value: unknown) => void;
+    apiMocks.fetchConfirmedMatrixTestRecordPreview.mockImplementationOnce(() => new Promise(resolve => {release = resolve;}));
+    const {result, rerender} = renderHook(({id}) => useProjectWorkbenchModel(id, entryProject), {
+      initialProps: {id: "project-1"},
+    });
+    expect(result.current.activeConfirmedMatrixLoading).toBe(true);
+    apiMocks.getProject.mockResolvedValueOnce({...entryProject, project_id:"project-2"});
+    apiMocks.getProjectLifecycle.mockResolvedValueOnce(lifecycleResponse({project_id:"project-2"}));
+    apiMocks.fetchConfirmedMatrixTestRecordPreview.mockResolvedValueOnce(activeMatrix("project-2", "new"));
+    rerender({id:"project-2"});
+    await waitFor(() => expect(result.current.project?.project_id).toBe("project-2"));
+    await act(async () => release(activeMatrix("project-1", "old")));
+    expect(result.current.activeMatrixPreview?.confirmed_matrix_id).toBe("new");
+    expect(apiMocks.getProject).toHaveBeenCalledTimes(1);
+    expect(apiMocks.getProject).toHaveBeenCalledWith("project-2");
+  });
+
+  it.each(["offline", "foreign", "unversioned"])("keeps an %s Matrix distinct from a missing Matrix", async reason => {
+    if (reason === "offline") {
+      apiMocks.fetchConfirmedMatrixTestRecordPreview.mockRejectedValueOnce(new MockApiRequestError(503, "Offline"));
+    } else {
+      apiMocks.fetchConfirmedMatrixTestRecordPreview.mockResolvedValueOnce(
+        reason === "foreign" ? activeMatrix("project-2", "B") : activeMatrix("project-1", "")
+      );
+    }
+    const {result} = renderHook(() => useProjectWorkbenchModel("project-1", entryProject));
+    await waitFor(() => expect(result.current.activeConfirmedMatrixLoading).toBe(false));
+    expect(result.current.activeConfirmedMatrixError).toMatch(/Unable to verify/);
+    expect(result.current.activeMatrixPreview).toBeNull();
+    expect(apiMocks.listProjectTestPlanDrafts).not.toHaveBeenCalled();
   });
 
   it("retains completed legacy issues after its resume-only recovery in the Workbench model", async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentUserDisplayName } from "../../currentUser";
+import { readCurrentEditorDraft } from "./editorDraftPreview";
 import { useBasicProjectWorkspace } from "./useBasicProjectWorkspace";
 import { useProjectFolderGeneration } from "./useProjectFolderGeneration";
 import {
@@ -14,8 +15,7 @@ import {
   executePublicFolderWorkflowPull,
   executePublicFolderWorkflowSubmit,
   executePublicFolderWorkflowSync,
-  fetchActiveConfirmedMatrixSnapshot,
-  fetchConfirmedMatrixRuntimeProjectionSnapshot,
+  fetchConfirmedMatrixTestRecordPreview,
   fetchOfficialFolderCheck,
   fetchPublicDriveUploadPreview,
   fetchProjectFolderRequiredFormsPreview,
@@ -28,15 +28,13 @@ import {
   getConfirmedFeeLatest,
   generateProjectFolderRequiredForms,
   fetchProjectSection2SyncPreview,
-  getProjectTestPlanDraft,
+  fetchMatrixEditorSession,
   getProject,
   getProjectLifecycle,
   getProjectBasicInformation,
   openLocalProjectFolder,
   activateProjectLifecycle,
   closeProjectLifecycle,
-  getRuntimeProjectionReadOnlySnapshot,
-  listProjectTestPlanSourceCandidates,
   previewProjectTestPlanMatrixFromSourceCandidate,
   previewProjectTestPlanMatrixFromPath,
   listProjectTestPlanDrafts,
@@ -59,7 +57,7 @@ import {
   validateProjectTestPlanMatrixDraft,
   type ApprovalPackageRequest,
   type ApprovalPackageResponse,
-  type ConfirmedMatrixSnapshot,
+  type ConfirmedMatrixTestRecordPreview,
   type ConfirmedFeeLatestResponse,
   type EvidencePlacementPlan,
   type EvidencePlacementResult,
@@ -67,9 +65,8 @@ import {
   type ExternalResource,
   type FolderGeneration,
   type LtrRecord,
+  type MatrixEditorSessionDraft,
   type MatrixPreviewResponse,
-  type MatrixSourceCandidate,
-  type MatrixSourceCandidatesResponse,
   type MatrixValidationSummary,
   type Project,
   type ProjectBasicInformationResponse,
@@ -96,9 +93,7 @@ import {
   type ProjectSection2SyncResponse,
   type ProjectTestPlanDraftGroup,
   type ProjectTestPlanDraft,
-  type ProjectOutputStatusSummary,
-  type RuntimeProjectionSnapshotRequest,
-  type RuntimeProjectionSnapshotResponse
+  type ProjectOutputStatusSummary
 } from "../../api/client";
 import {
   deriveWorkbenchVersionStatus,
@@ -153,7 +148,8 @@ export type ProjectWorkbenchModel = {
   lifecycle: ProjectLifecycleResponse | null;
   lifecycleLoading: boolean;
   lifecycleError: string | null;
-  activeConfirmedMatrixSnapshot: ConfirmedMatrixSnapshot | null;
+  activeMatrixPreview: ConfirmedMatrixTestRecordPreview | null;
+  activeConfirmedMatrixError: string | null;
   activeConfirmedMatrixLoading: boolean;
   basicInformation: ProjectBasicInformationResponse | null;
   basicInformationLoading: boolean;
@@ -208,6 +204,7 @@ export type ProjectWorkbenchModel = {
   section2SyncLoading: boolean;
   section2SyncSyncing: boolean;
   section2SyncError: string | null;
+  matrixEditorDraft: MatrixEditorSessionDraft | null;
   matrixAuthorityDraft: ProjectTestPlanDraft | null;
   matrixCandidateDraft: ProjectTestPlanDraft | null;
   matrixDraft: ProjectTestPlanDraft | null;
@@ -218,22 +215,7 @@ export type ProjectWorkbenchModel = {
   matrixValidating: boolean;
   matrixConfirming: boolean;
   matrixValidation: MatrixValidationSummary | null;
-  matrixSourceCandidates: MatrixSourceCandidate[];
-  matrixSourceCandidateWarnings: string[];
-  matrixSourceCandidatesLoading: boolean;
   matrixSelectedSourceAssetId: string | null;
-  runtimeProjectionError: string | null;
-  runtimeProjectionLoading: boolean;
-  runtimeProjectionSnapshot: RuntimeProjectionSnapshotResponse | null;
-  runtimeAuthoritySync: {
-    authorityVersion: number | null;
-    candidateVersion: number | null;
-    projectionMatrixReference: string | null;
-    projectionMatchesAuthority: boolean | null;
-    hasUnconfirmedCandidate: boolean;
-    selectedTokenCleared: boolean;
-  };
-  runtimeSelectedTokenReference: string | null;
   matrixStarterBrowseHint: string | null;
   matrixStarterSourcePath: string;
   matrixStarterPreview: MatrixPreviewResponse | null;
@@ -248,7 +230,6 @@ export type ProjectWorkbenchModel = {
   project: Project | null;
   projectId: string;
   setApprovalInput: (next: ApprovalPackageRequest) => void;
-  setRuntimeSelectedTokenReference: (value: string | null) => void;
   setMatrixStarterSourcePath: (value: string) => void;
   setMatrixSelectedSourceAssetId: (value: string | null) => void;
   setMatrixDraftEditableGroups: (groups: ProjectTestPlanDraftGroup[]) => void;
@@ -323,7 +304,7 @@ const DEFAULT_APPROVAL_INPUT_SOURCES: ApprovalInputSources = {
   evidence_source_paths: "auto"
 };
 
-export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchModel {
+export function useProjectWorkbenchModel(projectId: string, entryProject?: Project): ProjectWorkbenchModel {
   const lifecycleEpoch = useRef(0);
   const publicFolderRequestEpoch = useRef(0);
   const publicFolderExecutionRef = useRef<{ epoch: number; request: number } | null>(null);
@@ -350,28 +331,20 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
   const [approvalResult, setApprovalResult] = useState<ApprovalPackageResponse | null>(null);
   const [previewingApprovalPackage, setPreviewingApprovalPackage] = useState(false);
   const [executingApprovalPackage, setExecutingApprovalPackage] = useState(false);
+  const [matrixEditorDraft, setMatrixEditorDraft] = useState<MatrixEditorSessionDraft | null>(null);
   const [matrixDraft, setMatrixDraft] = useState<ProjectTestPlanDraft | null>(null);
   const [matrixAuthorityDraft, setMatrixAuthorityDraft] = useState<ProjectTestPlanDraft | null>(null);
   const [matrixCandidateDraft, setMatrixCandidateDraft] = useState<ProjectTestPlanDraft | null>(null);
   const [matrixDraftEditableGroups, setMatrixDraftEditableGroups] = useState<
     ProjectTestPlanDraftGroup[]
   >([]);
-  const [matrixDraftLoading, setMatrixDraftLoading] = useState(false);
+  const [matrixDraftLoading, setMatrixDraftLoading] = useState(true);
   const [matrixDraftError, setMatrixDraftError] = useState<string | null>(null);
   const [matrixSaving, setMatrixSaving] = useState(false);
   const [matrixValidating, setMatrixValidating] = useState(false);
   const [matrixConfirming, setMatrixConfirming] = useState(false);
   const [matrixValidation, setMatrixValidation] = useState<MatrixValidationSummary | null>(null);
-  const [matrixSourceCandidates, setMatrixSourceCandidates] = useState<MatrixSourceCandidate[]>([]);
-  const [matrixSourceCandidateWarnings, setMatrixSourceCandidateWarnings] = useState<string[]>([]);
-  const [matrixSourceCandidatesLoading, setMatrixSourceCandidatesLoading] = useState(false);
   const [matrixSelectedSourceAssetId, setMatrixSelectedSourceAssetIdState] = useState<string | null>(null);
-  const [runtimeProjectionSnapshot, setRuntimeProjectionSnapshot] =
-    useState<RuntimeProjectionSnapshotResponse | null>(null);
-  const [runtimeProjectionLoading, setRuntimeProjectionLoading] = useState(false);
-  const [runtimeProjectionError, setRuntimeProjectionError] = useState<string | null>(null);
-  const [runtimeSelectedTokenReference, setRuntimeSelectedTokenReference] = useState<string | null>(null);
-  const [runtimeSelectedTokenCleared, setRuntimeSelectedTokenCleared] = useState(false);
   const [matrixStarterBrowseHint, setMatrixStarterBrowseHint] = useState<string | null>(null);
   const [matrixStarterSourcePath, setMatrixStarterSourcePathState] = useState("");
   const [matrixStarterPreview, setMatrixStarterPreview] = useState<MatrixPreviewResponse | null>(null);
@@ -390,8 +363,9 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
   const [lifecycle, setLifecycle] = useState<ProjectLifecycleResponse | null>(null);
   const [lifecycleLoading, setLifecycleLoading] = useState(false);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
-  const [activeConfirmedMatrixSnapshot, setActiveConfirmedMatrixSnapshot] =
-    useState<ConfirmedMatrixSnapshot | null>(null);
+  const [activeMatrixPreview, setActiveMatrixPreview] =
+    useState<ConfirmedMatrixTestRecordPreview | null>(null);
+  const [activeConfirmedMatrixError, setActiveConfirmedMatrixError] = useState<string | null>(null);
   const [activeConfirmedMatrixLoading, setActiveConfirmedMatrixLoading] = useState(true);
   const [basicInformation, setBasicInformation] =
     useState<ProjectBasicInformationResponse | null>(null);
@@ -472,6 +446,46 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
   const [bindingBusy, setBindingBusy] = useState(false);
   const [bindingError, setBindingError] = useState<string | null>(null);
   const bindingIntent = useRef<"sync" | "auto_sync">("sync");
+
+  useEffect(() => {
+    publicFolderExecutionRef.current = null;
+    publicFolderRequestEpoch.current += 1;
+    setBindingPreview(null);
+    setBindingBusy(false);
+    setBindingError(null);
+    setPublicFolderWorkflowError(null);
+    setPublicFolderWorkflowMessage(null);
+    setPublicFolderWorkflowAutoSyncBusy(false);
+    setPublicFolderWorkflowPreviews(createPublicFolderWorkflowOperationMap(null));
+    setPublicFolderWorkflowResults(createPublicFolderWorkflowOperationMap(null));
+    setPublicFolderWorkflowConfirmingOperation(null);
+    setPublicFolderWorkflowBusyOperation(null);
+
+    const epoch = lifecycleEpoch.current;
+    setProject(null);
+    setLtrs([]);
+    setError(null);
+    setLifecycle(null);
+    setBasicInformation(null);
+    setConfirmedFeeLatest(null);
+    setPublicFolderWorkflowContext(null);
+    setOutputStatusSummary(null);
+    // Read the current Matrix once per visit, ahead of folder and output work.
+    // No project, version or access decision is cached across Workbench visits.
+    void Promise.all([
+      loadOverviewMatrix(epoch),
+      onRefreshLifecycle(),
+      loadIdentity(epoch, entryProject),
+    ]).then(() => {
+      if (epoch !== lifecycleEpoch.current) return;
+      void onRefreshPublicFolderWorkflowContext();
+      void onRefreshBasicInformation();
+      void loadSupportingStatus(epoch);
+      // Generate files and the legacy package actions request their own
+      // previews. Entering the overview must not inspect those outputs.
+    });
+  }, [projectId]);
+
   const basicWorkspace = useBasicProjectWorkspace(projectId, async () => {
     await onRefreshPublicFolderWorkflowContext();
   });
@@ -490,53 +504,6 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
   }, [generation.operation?.operation_id, generation.operation?.status]);
   const officialWorkspaceCreating = generation.busy;
   const officialWorkspaceProgressLabel = generation.progressLabel ?? legacyWorkspaceProgressLabel;
-
-  useEffect(() => {
-    publicFolderExecutionRef.current = null;
-    publicFolderRequestEpoch.current += 1;
-    setBindingPreview(null);
-    setBindingBusy(false);
-    setBindingError(null);
-    setPublicFolderWorkflowError(null);
-    setPublicFolderWorkflowMessage(null);
-    setPublicFolderWorkflowAutoSyncBusy(false);
-    setPublicFolderWorkflowPreviews(createPublicFolderWorkflowOperationMap(null));
-    setPublicFolderWorkflowResults(createPublicFolderWorkflowOperationMap(null));
-    setPublicFolderWorkflowConfirmingOperation(null);
-    setPublicFolderWorkflowBusyOperation(null);
-    void loadWorkbench(
-      projectId,
-      setProject,
-      setLtrs,
-      setResources,
-      setLatestProjectFolderPath,
-      setOutputStatusSummary,
-      setConfirmedFeeLatest,
-      setError
-    );
-    void reloadMatrixDraft();
-    void loadActiveConfirmedMatrixSnapshot(
-      projectId,
-      setActiveConfirmedMatrixSnapshot,
-      setActiveConfirmedMatrixLoading
-    );
-    void onRefreshSection2Sync();
-    void onRefreshPackagePreview();
-    void onRefreshRequestMaterial();
-    void onRefreshRequiredForms();
-    void onRefreshOfficialFolderCheck();
-    void onRefreshPublicDriveUploadPreview();
-    void onRefreshPublicFolderWorkflowContext();
-    void onRefreshBasicInformation();
-    void onRefreshLifecycle();
-    void loadMatrixSourceCandidates(
-      projectId,
-      setMatrixSourceCandidates,
-      setMatrixSourceCandidateWarnings,
-      setMatrixSourceCandidatesLoading,
-      setMatrixSelectedSourceAssetIdState
-    );
-  }, [projectId]);
 
   useEffect(() => {
     const autofill = deriveApprovalInputAutofill({
@@ -590,109 +557,6 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
       trackedDraftVersion
     ]
   );
-
-  useEffect(() => {
-    if (!project) {
-      setRuntimeProjectionSnapshot(null);
-      setRuntimeProjectionError(null);
-      return;
-    }
-
-    if (activeConfirmedMatrixSnapshot) {
-      setRuntimeProjectionLoading(true);
-      setRuntimeProjectionError(null);
-      void fetchConfirmedMatrixRuntimeProjectionSnapshot(
-        projectId,
-        runtimeSelectedTokenReference
-      )
-        .then((snapshot) => setRuntimeProjectionSnapshot(snapshot))
-        .catch((err) =>
-          setRuntimeProjectionError(
-            err instanceof Error ? err.message : "Failed to load runtime projection snapshot."
-          )
-        )
-        .finally(() => setRuntimeProjectionLoading(false));
-      return;
-    }
-
-    const projectionDraft = matrixAuthorityDraft ?? matrixDraft;
-    if (!projectionDraft) {
-      setRuntimeProjectionSnapshot(null);
-      setRuntimeProjectionError(null);
-      return;
-    }
-
-    const request = buildRuntimeProjectionRequest({
-      project,
-      draft: projectionDraft,
-      selectedTokenReference: runtimeSelectedTokenReference,
-      versionStatus,
-      validation: matrixValidation
-    });
-    if (request.rows.length === 0) {
-      setRuntimeProjectionSnapshot(null);
-      setRuntimeProjectionError(null);
-      return;
-    }
-
-    setRuntimeProjectionLoading(true);
-    setRuntimeProjectionError(null);
-    void getRuntimeProjectionReadOnlySnapshot(request)
-      .then((snapshot) => setRuntimeProjectionSnapshot(snapshot))
-      .catch((err) =>
-        setRuntimeProjectionError(
-          err instanceof Error ? err.message : "Failed to load runtime projection snapshot."
-        )
-      )
-      .finally(() => setRuntimeProjectionLoading(false));
-  }, [
-    activeConfirmedMatrixSnapshot,
-    matrixAuthorityDraft,
-    matrixDraft,
-    matrixValidation,
-    project,
-    projectId,
-    runtimeSelectedTokenReference,
-    versionStatus
-  ]);
-
-  useEffect(() => {
-    if (!runtimeProjectionSnapshot || !runtimeSelectedTokenReference) {
-      setRuntimeSelectedTokenCleared(false);
-      return;
-    }
-    const tokenExists = runtimeProjectionSnapshot.matrix_overview.groups.some((group) =>
-      group.tokens.some((token) => token.token_reference === runtimeSelectedTokenReference)
-    );
-    if (!tokenExists) {
-      setRuntimeSelectedTokenReference(null);
-      setRuntimeSelectedTokenCleared(true);
-      setMessage("Selected step token is no longer available in the current projection and was cleared.");
-    } else {
-      setRuntimeSelectedTokenCleared(false);
-    }
-  }, [runtimeProjectionSnapshot, runtimeSelectedTokenReference]);
-
-  const runtimeAuthoritySync = useMemo(() => {
-    const authorityVersion = matrixAuthorityDraft?.version ?? null;
-    const candidateVersion = matrixCandidateDraft?.version ?? null;
-    const projectionMatrixReference = runtimeProjectionSnapshot?.matrix_reference ?? null;
-    const expectedProjectionReference = matrixAuthorityDraft
-      ? `${matrixAuthorityDraft.draft_id}:v${matrixAuthorityDraft.version}`
-      : null;
-    const projectionMatchesAuthority =
-      expectedProjectionReference && projectionMatrixReference
-        ? expectedProjectionReference === projectionMatrixReference
-        : null;
-    return {
-      authorityVersion,
-      candidateVersion,
-      projectionMatrixReference,
-      projectionMatchesAuthority,
-      hasUnconfirmedCandidate: matrixCandidateDraft !== null,
-      selectedTokenCleared: runtimeSelectedTokenCleared
-    };
-  }, [matrixAuthorityDraft, matrixCandidateDraft, runtimeProjectionSnapshot, runtimeSelectedTokenCleared]);
 
   const folderReady = basicWorkspace.directoryAvailable;
   const latestLtr = ltrs.length > 0 ? ltrs[ltrs.length - 1].ltr_number : null;
@@ -748,17 +612,9 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     setApprovalPreview(null);
     setApprovalResult(null);
     setMessage("Project folder created. Evidence placement is now available.");
-    await loadWorkbench(
-      projectId,
-      setProject,
-      setLtrs,
-      setResources,
-      setLatestProjectFolderPath,
-      setOutputStatusSummary,
-      setConfirmedFeeLatest,
-      setError
-    );
-    await onRefreshPackagePreview();
+    const epoch = lifecycleEpoch.current;
+    await Promise.all([loadIdentity(epoch), loadSupportingStatus(epoch)]);
+    if (epoch === lifecycleEpoch.current) await onRefreshPackagePreview();
   }
 
   async function onRefreshPackagePreview(): Promise<void> {
@@ -1240,18 +1096,21 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
   }
 
   async function onRefreshBasicInformation(): Promise<void> {
+    const epoch = lifecycleEpoch.current;
     setBasicInformationLoading(true);
     try {
       const nextBasicInformation = await getProjectBasicInformation(projectId);
+      if (epoch !== lifecycleEpoch.current || nextBasicInformation.project_id !== projectId) return;
       setBasicInformation(nextBasicInformation);
       setBasicInformationError(null);
     } catch (err) {
+      if (epoch !== lifecycleEpoch.current) return;
       setBasicInformation(null);
       setBasicInformationError(
         err instanceof Error ? err.message : "Failed to load Basic Information."
       );
     } finally {
-      setBasicInformationLoading(false);
+      if (epoch === lifecycleEpoch.current) setBasicInformationLoading(false);
     }
   }
 
@@ -1261,6 +1120,7 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     try {
       const nextLifecycle = await getProjectLifecycle(projectId);
       if (request !== lifecycleEpoch.current) return;
+      if (nextLifecycle.project_id !== projectId) throw new Error("Unable to verify the current project lifecycle.");
       // Ordinary lifecycle refreshes also run during initial Workbench loading,
       // which already owns the Project/LTR read. Registration explicitly asks
       // for the changed identity after the same-project commit succeeds.
@@ -1701,7 +1561,8 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     lifecycle,
     lifecycleLoading,
     lifecycleError,
-    activeConfirmedMatrixSnapshot,
+    activeMatrixPreview,
+    activeConfirmedMatrixError,
     activeConfirmedMatrixLoading,
     basicInformation,
     basicInformationLoading,
@@ -1752,6 +1613,7 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     section2SyncLoading,
     section2SyncSyncing,
     section2SyncError,
+    matrixEditorDraft,
     matrixAuthorityDraft,
     matrixCandidateDraft,
     matrixDraft,
@@ -1762,15 +1624,7 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     matrixValidating,
     matrixConfirming,
     matrixValidation,
-    matrixSourceCandidates,
-    matrixSourceCandidateWarnings,
-    matrixSourceCandidatesLoading,
     matrixSelectedSourceAssetId,
-    runtimeProjectionError,
-    runtimeProjectionLoading,
-    runtimeProjectionSnapshot,
-    runtimeAuthoritySync,
-    runtimeSelectedTokenReference,
     matrixStarterBrowseHint,
     matrixStarterSourcePath,
     matrixStarterPreview,
@@ -1785,7 +1639,6 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     project,
     projectId,
     setApprovalInput,
-    setRuntimeSelectedTokenReference,
     setMatrixStarterSourcePath,
     setMatrixSelectedSourceAssetId,
     setMatrixDraftEditableGroups,
@@ -1834,157 +1687,116 @@ export function useProjectWorkbenchModel(projectId: string): ProjectWorkbenchMod
     onPreviewEvidence
   };
 
-  async function reloadMatrixDraft(): Promise<void> {
-    await loadMatrixDraft(
-      projectId,
-      setMatrixAuthorityDraft,
-      setMatrixCandidateDraft,
-      setMatrixDraft,
-      setMatrixDraftEditableGroups,
-      setMatrixValidation,
-      setMatrixDraftLoading,
-      setMatrixDraftError
-    );
+  async function loadIdentity(epoch: number, checkedProject?: Project): Promise<void> {
+    try {
+      const [current, registered] = await Promise.all([
+        checkedProject?.project_id === projectId ? checkedProject : getProject(projectId),
+        listProjectLtrs(projectId),
+      ]);
+      if (epoch !== lifecycleEpoch.current) return;
+      if (current.project_id !== projectId) throw new Error("Unable to verify the current project.");
+      // Publish identity with its LTR to avoid briefly offering temporary-project actions.
+      setLtrs(registered);
+      setProject(current);
+    } catch (err) {
+      if (epoch === lifecycleEpoch.current) setError((err as Error).message);
+    }
   }
-}
 
-async function loadWorkbench(
-  projectId: string,
-  setProject: (project: Project | null) => void,
-  setLtrs: (ltrs: LtrRecord[]) => void,
-  setResources: (resources: ExternalResource[]) => void,
-  setLatestProjectFolderPath: (path: string | null) => void,
-  setOutputStatusSummary: (summary: ProjectOutputStatusSummary | null) => void,
-  setConfirmedFeeLatest: (summary: ConfirmedFeeLatestResponse | null) => void,
-  setError: (message: string | null) => void
-): Promise<void> {
-  try {
-    setProject(await getProject(projectId));
-    setLtrs(await listProjectLtrs(projectId));
-    setResources(await listExternalResources());
+  async function loadOverviewMatrix(epoch: number): Promise<void> {
+    setActiveMatrixPreview(null);
+    setActiveConfirmedMatrixError(null);
+    setActiveConfirmedMatrixLoading(true);
+    setMatrixEditorDraft(null);
+    setMatrixDraft(null);
+    setMatrixAuthorityDraft(null);
+    setMatrixCandidateDraft(null);
+    setMatrixDraftError(null);
+    setMatrixDraftLoading(true);
     try {
-      const folder = await getLatestProjectFolder(projectId);
-      setLatestProjectFolderPath(folder.project_folder_path);
-    } catch {
-      setLatestProjectFolderPath(null);
+      // The Test Record projection is built from the current confirmed store.
+      // An empty confirmed version is still authoritative over any prior draft.
+      const preview = await fetchConfirmedMatrixTestRecordPreview(projectId);
+      if (epoch !== lifecycleEpoch.current) return;
+      if (preview.project_id !== projectId || !preview.confirmed_matrix_id?.trim() ||
+          !["ready", "empty"].includes(preview.preview_status) || !Array.isArray(preview.groups)) {
+        throw new Error("Invalid active Matrix preview.");
+      }
+      setActiveMatrixPreview(preview);
+    } catch (err) {
+      if (epoch !== lifecycleEpoch.current) return;
+      if (err instanceof ApiRequestError && err.status === 404) {
+        setActiveConfirmedMatrixLoading(false);
+        void reloadMatrixDraft();
+        return;
+      }
+      setActiveConfirmedMatrixError("Unable to verify the current Matrix. Reload to retry.");
     }
-    try {
-      const outputStatus = await getProjectOutputStatusSummary(projectId);
-      setOutputStatusSummary(outputStatus);
-    } catch {
-      setOutputStatusSummary(null);
-    }
-    try {
-      const confirmedFee = await getConfirmedFeeLatest(projectId);
-      setConfirmedFeeLatest(confirmedFee);
-    } catch {
-      setConfirmedFeeLatest(null);
-    }
-    setError(null);
-  } catch (err) {
-    setError((err as Error).message);
-  }
-}
-
-async function loadActiveConfirmedMatrixSnapshot(
-  projectId: string,
-  setActiveConfirmedMatrixSnapshot: (snapshot: ConfirmedMatrixSnapshot | null) => void,
-  setActiveConfirmedMatrixLoading: (loading: boolean) => void
-): Promise<void> {
-  setActiveConfirmedMatrixLoading(true);
-  try {
-    const snapshot = await fetchActiveConfirmedMatrixSnapshot(projectId);
-    setActiveConfirmedMatrixSnapshot(snapshot);
-  } catch (err) {
-    if (err instanceof ApiRequestError && err.status === 404) {
-      setActiveConfirmedMatrixSnapshot(null);
-    } else {
-      setActiveConfirmedMatrixSnapshot(null);
-    }
-  } finally {
     setActiveConfirmedMatrixLoading(false);
+    setMatrixDraftLoading(false);
   }
-}
 
-async function loadMatrixDraft(
-  projectId: string,
-  setMatrixAuthorityDraft: (draft: ProjectTestPlanDraft | null) => void,
-  setMatrixCandidateDraft: (draft: ProjectTestPlanDraft | null) => void,
-  setMatrixDraft: (draft: ProjectTestPlanDraft | null) => void,
-  setMatrixDraftEditableGroups: (groups: ProjectTestPlanDraftGroup[]) => void,
-  setMatrixValidation: (summary: MatrixValidationSummary | null) => void,
-  setMatrixDraftLoading: (loading: boolean) => void,
-  setMatrixDraftError: (message: string | null) => void
-): Promise<void> {
-  setMatrixDraftLoading(true);
-  try {
-    const drafts = await listProjectTestPlanDrafts(projectId);
-    const authoritySummary = drafts.find((draft) => draft.status === "reviewed") ?? null;
-    const candidateSummary = drafts.find((draft) => draft.status === "draft") ?? null;
-    const editTargetSummary = candidateSummary ?? authoritySummary;
-    if (!editTargetSummary) {
+  async function loadSupportingStatus(epoch: number): Promise<void> {
+    const current = () => epoch === lifecycleEpoch.current;
+    await Promise.all([
+      listExternalResources().then(
+        value => { if (current()) setResources(value); },
+        (error: Error) => { if (current()) setError(error.message); }
+      ),
+      getLatestProjectFolder(projectId).catch(() => null).then(folder => {
+        if (current()) setLatestProjectFolderPath(folder?.project_folder_path ?? null);
+      }),
+      refreshOutputStatus(projectId, value => { if (current()) setOutputStatusSummary(value); }),
+      getConfirmedFeeLatest(projectId).catch(() => null).then(value => {
+        if (current()) setConfirmedFeeLatest(value);
+      }),
+    ]);
+  }
+
+  async function reloadMatrixDraft(): Promise<void> {
+    const epoch = lifecycleEpoch.current;
+    setMatrixDraftLoading(true);
+    setMatrixDraftError(null);
+    try {
+      const seed = await fetchMatrixEditorSession(projectId);
+      if (epoch !== lifecycleEpoch.current) return;
+      const editor = readCurrentEditorDraft(projectId, seed);
+      setMatrixEditorDraft(editor);
+      if (editor) return;
+
+      // Legacy plans only belong to a project with no current editor draft.
+      // The list endpoint already returns complete snapshots, including payload.
+      const plans = await listProjectTestPlanDrafts(projectId);
+      if (epoch !== lifecycleEpoch.current) return;
+      if (plans.some(plan => plan.project_id !== projectId)) {
+        throw new Error("The plan belongs to another project.");
+      }
+      const authority = plans.find(plan => plan.status === "reviewed") ?? null;
+      const candidate = plans.find(plan => plan.status === "draft") ?? null;
+      const draft = candidate ?? authority;
+      const groups = draft?.payload.groups ?? [];
+      setMatrixAuthorityDraft(authority);
+      setMatrixCandidateDraft(candidate);
+      setMatrixDraft(draft);
+      setMatrixDraftEditableGroups(cloneGroups(groups));
+      setMatrixValidation(draft ? {
+        blockers: draft.payload.blockers ?? [],
+        warnings: draft.payload.warnings ?? [],
+        group_count: groups.length,
+        step_count: groups.reduce((sum, group) => sum + (group.steps?.length ?? 0), 0),
+      } : null);
+    } catch (err) {
+      if (epoch !== lifecycleEpoch.current) return;
+      setMatrixEditorDraft(null);
       setMatrixAuthorityDraft(null);
       setMatrixCandidateDraft(null);
       setMatrixDraft(null);
       setMatrixDraftEditableGroups([]);
       setMatrixValidation(null);
-      setMatrixDraftError(null);
-      return;
+      setMatrixDraftError((err as Error).message);
+    } finally {
+      if (epoch === lifecycleEpoch.current) setMatrixDraftLoading(false);
     }
-    let authorityDraft: ProjectTestPlanDraft | null = null;
-    let candidateDraft: ProjectTestPlanDraft | null = null;
-    if (authoritySummary) {
-      authorityDraft = await getProjectTestPlanDraft(projectId, authoritySummary.draft_id);
-    }
-    if (candidateSummary) {
-      candidateDraft = await getProjectTestPlanDraft(projectId, candidateSummary.draft_id);
-    }
-    const draft = candidateDraft ?? authorityDraft;
-    setMatrixAuthorityDraft(authorityDraft);
-    setMatrixCandidateDraft(candidateDraft);
-    setMatrixDraft(draft);
-    setMatrixDraftEditableGroups(cloneGroups(draft?.payload.groups));
-    setMatrixValidation({
-      blockers: draft?.payload.blockers ?? [],
-      warnings: draft?.payload.warnings ?? [],
-      group_count: draft?.payload.groups?.length ?? 0,
-      step_count: (draft?.payload.groups ?? []).reduce(
-        (total, group) => total + (group.steps?.length ?? 0),
-        0
-      )
-    });
-    setMatrixDraftError(null);
-  } catch (err) {
-    setMatrixAuthorityDraft(null);
-    setMatrixCandidateDraft(null);
-    setMatrixDraft(null);
-    setMatrixDraftEditableGroups([]);
-    setMatrixValidation(null);
-    setMatrixDraftError((err as Error).message);
-  } finally {
-    setMatrixDraftLoading(false);
-  }
-}
-
-async function loadMatrixSourceCandidates(
-  projectId: string,
-  setCandidates: (items: MatrixSourceCandidate[]) => void,
-  setWarnings: (items: string[]) => void,
-  setLoading: (value: boolean) => void,
-  setSelectedSourceAssetId: (value: string | null) => void
-): Promise<void> {
-  setLoading(true);
-  try {
-    const response: MatrixSourceCandidatesResponse = await listProjectTestPlanSourceCandidates(projectId);
-    setCandidates(response.candidates);
-    setWarnings(response.warnings);
-    setSelectedSourceAssetId(response.candidates[0]?.source_asset_id ?? null);
-  } catch {
-    setCandidates([]);
-    setWarnings([]);
-    setSelectedSourceAssetId(null);
-  } finally {
-    setLoading(false);
   }
 }
 
@@ -2299,66 +2111,4 @@ function cloneGroups(groups: ProjectTestPlanDraftGroup[] | undefined): ProjectTe
     ...group,
     steps: (group.steps ?? []).map((step) => ({ ...step }))
   }));
-}
-
-function buildRuntimeProjectionRequest(input: {
-  project: Project;
-  draft: ProjectTestPlanDraft;
-  selectedTokenReference: string | null;
-  versionStatus: WorkbenchVersionStatus;
-  validation: MatrixValidationSummary | null;
-}): RuntimeProjectionSnapshotRequest {
-  const rows = (input.draft.payload.groups ?? []).flatMap((group, groupIndex) =>
-    (group.steps ?? []).map((step, stepIndex) => ({
-      group_identity: group.group_key?.trim() || `group_${groupIndex + 1}`,
-      group_label: group.group_label?.trim() || `Group ${groupIndex + 1}`,
-      row_context: {
-        test_item_label: step.test_item ?? step.step_label ?? "Unspecified test step",
-        section: step.source_section ?? "Not specified",
-        method: step.method_summary ?? step.reference_standard ?? "Method pending",
-        condition: step.condition_summary ?? "Condition pending",
-        requirement: step.judgement_criteria ?? "Requirement pending"
-      },
-      raw_step_token_value: normalizeRuntimeStepToken(step.sequence, step.raw_token, stepIndex),
-      projection_state: buildRuntimeProjectionState(input.versionStatus, input.validation)
-    }))
-  );
-
-  return {
-    project_reference: input.project.project_no || input.project.project_id,
-    matrix_reference: `${input.draft.draft_id}:v${input.draft.version}`,
-    selected_token_reference: input.selectedTokenReference,
-    rows
-  };
-}
-
-function buildRuntimeProjectionState(
-  versionStatus: WorkbenchVersionStatus,
-  validation: MatrixValidationSummary | null
-): RuntimeProjectionSnapshotRequest["rows"][number]["projection_state"] {
-  const hasBlockers = (validation?.blockers.length ?? 0) > 0;
-  const hasWarnings = (validation?.warnings.length ?? 0) > 0;
-
-  return {
-    lifecycle: hasBlockers ? "blocked" : "not_started",
-    evidence: "unknown",
-    report_sync: versionStatus.hasStaleOutputs ? "stale" : "unknown",
-    stale: versionStatus.hasStaleOutputs ? "stale" : "fresh",
-    attention: hasBlockers ? "p0" : versionStatus.hasStaleOutputs ? "p2" : hasWarnings ? "p4" : "none"
-  };
-}
-
-function normalizeRuntimeStepToken(
-  sequence: number | null | undefined,
-  rawToken: string | null | undefined,
-  stepIndex: number
-): string {
-  const normalizedRaw = rawToken?.trim();
-  if (normalizedRaw) {
-    return normalizedRaw;
-  }
-  if (typeof sequence === "number") {
-    return `${sequence}`;
-  }
-  return `${stepIndex + 1}`;
 }

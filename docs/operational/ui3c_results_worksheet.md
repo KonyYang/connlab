@@ -5,7 +5,7 @@
 ## 3C-1 保留的定位和只读核对路径
 
 - 在已确认 Matrix 中单击步骤或聚焦后按 Enter，进入 Report 的第 6 章。分组按钮切表。目标行着色，焦点落在 Result。自动选中、悬停、Space、焦点移动及返回恢复都不跳转。未保存的 Group 说明必须先保存或改回原文，保存中的请求需先结束。
-- 跳转沿用项目、已确认 Matrix、组、行 ID 和完整步骤 token（含后缀）。浏览器返回或 Back to Workbench 恢复原历史项、滚动和焦点。Matrix 版本或身份不再唯一时提示重选。旧 Step Actions、Folder Actions、LTR、Group Completed 及正常报告入口仍可用。
+- 跳转沿用项目、已确认 Matrix、组、行 ID 和完整步骤 token（含后缀）。浏览器返回或 Back to Workbench 恢复原历史项、滚动和焦点。Matrix 版本或身份不再唯一时提示重选。Folder Actions、LTR、Group Completed 及正常报告入口仍可用。3C-3 已将旧 Step Actions 的信息改为按需查看。
 - [工作表](../../frontend/src/features/report-workspace/ResultsWorksheet.tsx) 单独加载。两个 GET 位于 `/api/projects/{id}/report-workspace/authoring/worksheet` 和其下的 `/word?matrix_id=…`。前者复用生成第 6 章的 [report_results](../../backend/application/matrix_step_output_fields.py)，结果和判定留空。后者读取磁盘 Word 的可见文本，保留 Step 或 No. 表头。两者都不启动 Office、不创建、同步或保存报告。
 - 首份报告准备期间仍核对磁盘上新出现的人工稿。没有正式原文时展示计划和本项目工作草稿。若已选项目原稿却无法核实文件，先回完整报告处理。替换准备期间核对原正式文件。未绑定的单一可靠候选和外部修改稿明确标注预览来源。按组、含后缀的步骤、测试项目保守比对。已删除或改名的原组可在表下单独展开。无法唯一匹配的原稿行单独展示，不能把旧 Pass 当作已确认事实。找不到可安全解析的表时仅显示计划及核对提示。从侧栏 Projects 重返工作表仍保持原始步骤身份。Open full report 是显式进入原有报告流程，原流程的同步和保存规则不变。
 - 第 6 章只读解析须保留行级内容控件内的可见行及已识别的 Word 符号。同一步的 Pass 与 Fail 都保留在原表，计划行显示 Unmatched。遇到无法确认的结构、符号或单元格，只显示计划并提示核对原稿。自动描述不重复包裹步骤后缀，已有 Word 原文和显式覆盖不做修正。
@@ -63,7 +63,13 @@ Matrix 预览、换版比较和工作表按[同一判据](../../backend/domain/r
 
 ### 3C-3 · 简洁的全宽 Workbench
 
-取消常驻 Step Actions，保留 Group Completed、Folder Actions 和 LTR。默认紧凑进度行及异常入口，复用标准图标按钮，不铺设多排工具和统计卡片。悬停或聚焦显示操作摘要。新增搜索和筛选后与位置一起恢复。沿用组完成和可靠执行记录，无依据显示 Unknown。结果填写、Pass 或已写 Word 不能推导完成。不新增独立逐步执行存储或强制 Mark completed。
+以下规则取代早期说明中 Workbench 常驻 Step Actions 的描述。Matrix Editor 的步骤定义区不变。
+
+- [项目读取](../../frontend/src/features/project-workbench/useProjectWorkbenchModel.ts)复用当前路由核实的项目。以本次访问的已确认 Test Record 预览为准。只有明确无确认版时才查 Matrix Editor 当前会话，优先只读展示已保存草稿。明确无新版草稿才兼容旧计划。空项目的示例默认收起。来源不明、换版或读取失败时提示复核。
+- [进度](../../frontend/src/features/project-workbench/matrixProgress.ts)按当前确认版汇总 Group Completed，待复核组不计完成。点击组计数可查看完成框和说明。说明由用户主动保存，勾选完成时一并提交本组修改。说明未保存或提交中阻止跳出。Folder Actions、LTR 和生命周期操作仍沿用原先的保护。
+- 单步执行无可靠依据时显示 Unknown。Ch. 6 只读本版工作表恢复记录。手填 Pass、建议及草稿不算判定。签认记录与 Word 内容分开，原稿相关记录待核对，关联专业证据单独标识。均不推断实际执行进度、正式写入或交付完成。没有新增逐步执行存储。
+- 在[全宽表格](../../frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx)搜索测试、组、完整步骤或条件，按草稿、判定、待核对等筛选。悬停或聚焦查看计划、组状态和已存摘要。F2 或右键按需读原有报告证据，Esc 返回。仅单击或 Enter 打开唯一匹配的第 6 章行。浏览、筛选与定位不启动 Office。
+- [访问位置](../../frontend/src/features/project-workbench/worksheetNavigation.ts)按数据实例、项目、确认版、组、行及完整 token 核对。恢复搜索、筛选、表格与页面滚动、焦点。若结果变化导致原步骤不再满足筛选，临时保留并标明该步，更改筛选后解除。跨版本或重复身份不套用旧视图。
 
 返回 Workbench 时减少重复请求和重复加载。以点击返回至原步骤聚焦且可见的 **P95 ≤ 300 ms** 为优化目标，另测 Group 说明控件到齐时间。复用 3C-1 的 001、002 和 244 步隔离样本，在同一浏览器、视口和缓存条件下每组预热后至少 30 次，报告改造前后 P50、P95 和请求数。验证换版和项目切换不会恢复过期内容。
 

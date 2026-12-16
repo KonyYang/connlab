@@ -36,6 +36,15 @@ change reasons, repeated decisions, or independently testable behavior.
   and destination. Do not expose unrelated internal paths; never treat a client path as authority.
   Relative destination input and explicit folder selection remain subject to backend validation.
 
+### Project Workbench and Chapter 6
+
+Keep [the Workbench](operational/ui3c_results_worksheet.md) a full-width overview. Use the current
+Test Record projection for navigation and the group service for completion. Treat worksheet decisions,
+per-step execution and Word verification separately. Keep evidence reads on demand. Do not restore
+a permanent Step Actions column or introduce a second result editor. A return visit must validate the
+complete step identity before restoring filters, focus and scroll. Measure visible focused steps and
+editable group notes separately on the same isolated data.
+
 ## UI quality
 
 - Optimize for a 14-inch Windows laptop and operator workflows: current state, blockers, and next

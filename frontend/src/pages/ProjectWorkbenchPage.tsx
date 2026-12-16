@@ -3,10 +3,15 @@ import { ErrorMessage } from "../components/common/ErrorMessage";
 import { ProjectWorkbenchLayout } from "../features/project-workbench/ProjectWorkbenchLayout";
 import { useProjectWorkbenchModel } from "../features/project-workbench/useProjectWorkbenchModel";
 import { selectProjectRuntimeConsoleModel } from "../features/project-workbench/useProjectRuntimeConsoleModel";
+import type { Project } from "../api/client";
+import { OverviewVisit, useOverviewReturn } from "../features/project-workbench/overviewReads";
 import "../workbench.css";
+import "../features/project-workbench/workbenchShell.css";
+import "../features/project-workbench/workbenchMatrix.css";
 
 type ProjectWorkbenchPageProps = {
   projectId: string;
+  entryProject?: Project;
   onBack: () => void;
   onOpenMatrixEditor: () => void;
   onOpenFeeEvaluation: () => void;
@@ -18,6 +23,7 @@ type ProjectWorkbenchPageProps = {
 
 export function ProjectWorkbenchPage({
   projectId,
+  entryProject,
   onBack,
   onOpenMatrixEditor,
   onOpenFeeEvaluation,
@@ -25,7 +31,8 @@ export function ProjectWorkbenchPage({
   onOpenReportWorkspace,
   onOpenSettings
 }: ProjectWorkbenchPageProps): ReactElement {
-  const model = useProjectWorkbenchModel(projectId);
+  const visit = useOverviewReturn(projectId);
+  const model = useProjectWorkbenchModel(projectId, entryProject);
   const runtimeModel = selectProjectRuntimeConsoleModel(model);
 
   if (!model.project && !model.error) {
@@ -35,7 +42,7 @@ export function ProjectWorkbenchPage({
   return (
     <section className="workbench-page">
       {model.error && <ErrorMessage message={model.error} />}
-      {model.project && <>
+      {model.project?.project_id === projectId && <OverviewVisit.Provider value={visit.current}>
         <ProjectWorkbenchLayout
           runtimeModel={runtimeModel}
           onBack={onBack}
@@ -46,7 +53,7 @@ export function ProjectWorkbenchPage({
           onOpenSettings={onOpenSettings}
           project={model.project}
         />
-      </>}
+      </OverviewVisit.Provider>}
     </section>
   );
 }
