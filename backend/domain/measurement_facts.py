@@ -12,6 +12,7 @@ _LABEL = re.compile(
     r"gau?ge id|(?:开始|结束|测试)日期|仪器编号)(?:\s*[:：]\s*(.*))?", re.I,
 )
 _NOTE = re.compile(r"^(?:remarks?|observations?|observed|result|notes?|备注|观察|结果|说明)\s*[:：]\s*", re.I)
+_EXPLANATION = re.compile(r"^(?:notes?|说明)\s*[:：]\s*", re.I)
 _METRIC = re.compile(
     r"(?<![a-z])(?:(ir|insulation resistance|绝缘电阻)|(dwv|dielectric withstand(?:ing)?(?: voltage)?|耐压))(?![a-z])", re.I,
 )
@@ -97,7 +98,10 @@ def _statements(text):
             continue
         if re.search(r"\bstep\s+no\.$", before, re.I):
             continue
-        subject = any(p.match(text, marker.end()) for p in (_METRIC, _RESISTANCE, _PHASE, _REFERENCE))
+        # A label can introduce a new subject ("Result: DWV failed") or
+        # continue the previous verdict ("Result: NG").
+        following = _NOTE.sub("", text[marker.end():])
+        subject = any(p.match(following) for p in (_METRIC, _RESISTANCE, _PHASE, _REFERENCE))
         guidance = _GUIDANCE.search(_NOTE.sub("", before.strip()))
         if marker[0][0] not in ";；。\n" and text[marker.start()-1] != ".":
             contrast = re.search(r"but|however|whereas|但", marker[0], re.I)
@@ -214,7 +218,9 @@ def record_note(block, pos, raw):
     note = _NOTE.sub("", raw)
     if not note:
         return ""
-    note = "; ".join(_applicable(note, block["metric"]))
+    explanation = _EXPLANATION.match(raw) or _EXPLANATION.match(note)
+    body = _EXPLANATION.sub("", note)
+    note = "; ".join(_applicable(body, block["metric"]))
     if not note:
         return ""
     repeat, adverse = _risks(note)
@@ -223,5 +229,9 @@ def record_note(block, pos, raw):
     if adverse:
         block["issues"].append(f"Review the recorded failure or anomaly at {pos}.")
     if not note.isdigit() and note.casefold() != "test/test condition":
-        block["facts"][pos] = note
+        # v3 retained an explanatory prefix on the first applicable
+        # clause. Keep its evidence text without making it a verdict.
+        first = note.split("; ", 1)[0]
+        prefix = explanation[0] if explanation and body.startswith(first) else ""
+        block["facts"][pos] = prefix + note
     return note

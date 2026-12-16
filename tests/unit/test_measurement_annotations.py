@@ -26,6 +26,7 @@ def _two_groups(note, *, stages=None):
     "Final LLCR skipped", "Final LLCR was terminated", "Final LLCR 终止测试",
     "Final LLCR 测试中止", "Final LLCR 试验中止", "Final LLCR 测试取消",
     "Initial LLCR passed; Final LLCR failed", "Initial LLCR passed. Final LLCR failed",
+    "Initial LLCR passed; Notes: Final LLCR failed", "Initial LLCR passed, Result: Final LLCR failed",
     "LLCR Initial passed but Final failed", "LLCR: Initial passed, Final result: NG",
     "Initial LLCR passed / Final LLCR failed", "Initial LLCR passed, but Final failed",
     "Initial LLCR passed, however Final LLCR was aborted", "Initial LLCR passed and Final LLCR failed",
@@ -102,6 +103,8 @@ def test_footer_in_stage_column_is_not_a_new_empty_measurement(note):
 
 @pytest.mark.parametrize(("note", "affected"), [
     ("Initial LLCR passed, Final LLCR failed, IR passed", {"llcr"}),
+    ("Group 2 IR passed; Result: DWV failed", {"dwv"}),
+    ("IR passed; Result: Final LLCR failed", {"llcr"}),
     ("Group 2 IR failed; retest passed", {"ir"}),
     ("Group 2 DWV failed; retest passed", {"dwv"}),
     ("LLCR failed / IR passed", {"llcr"}),
@@ -119,6 +122,13 @@ def test_mixed_professional_notes_use_the_same_evidence_owner(note, affected):
     assert {b["metric"] for b in blocks if b["issues"] or b["retest"]} == affected
     if "Final" in note:
         assert all(not b["issues"] for b in blocks if b["metric"] == "llcr" and b["stage"] != "Final LLCR")
+
+
+@pytest.mark.parametrize("prefix", ["说明：", "Notes: "])
+def test_existing_electrical_facts_retain_the_original_explanation_prefix(prefix):
+    ir, dwv = extract_measurements([sample(note=prefix + "IR passed, DWV passed")])["blocks"]
+    assert ir["facts"]["A2"] == prefix + "IR passed"
+    assert dwv["facts"]["A2"] == "DWV passed"
 
 
 @pytest.mark.parametrize("placement", ["header", "notes"])
