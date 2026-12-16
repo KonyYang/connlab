@@ -17,6 +17,7 @@ export type UiIconName =
   | "edit"
   | "file"
   | "filter"
+  | "folder-clock" | "network" | "sheet" | "gauge" | "diagnostics" | "check" | "warning"
   | "folder"
   | "folder-move"
   | "grid"
@@ -140,6 +141,13 @@ const PATHS: Record<UiIconName, ReactElement> = {
       <path d="M8 13h8M8 17h5" />
     </>
   ),
+  "folder-clock": <path d="M3 18V6a2 2 0 012-2h5l2 3h8a1 1 0 011 1v3M3 18a2 2 0 002 2h5M3 10h10M22 17a5 5 0 11-10 0 5 5 0 0110 0M17 14v3l2 1" />,
+  "network": <path d="M4 3h16v7H4zM7 6.5h1M12 10v5M3 17h6v4H3zM15 17h6v4h-6zM6 17v-3h12v3" />,
+  "sheet": <path d="M5 3h10l4 4v14H5zM14 3v5h5M8 11h8v7H8zM12 11v7M8 14.5h8" />,
+  "gauge": <path d="M4 19a10 10 0 1116 0H4zM12 15l5-6M5 13h1M8 8l1 1M12 6v1M18 13h1M13 15a1 1 0 11-2 0 1 1 0 012 0" />,
+  "diagnostics": <path d="M5 3h10l4 4v14H5zM14 3v5h5M2 14h6l2-4 3 7 2-3h7" />,
+  "check": <path d="M4 12l5 5L20 6" />,
+  "warning": <path d="M11 4a1.2 1.2 0 012 0l9 15a1 1 0 01-1 1H3a1 1 0 01-1-1zM12 9v5m0 3v.1" />,
   folder: (
     <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
   ),

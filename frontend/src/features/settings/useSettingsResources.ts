@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { listExternalResources, saveExternalResource, validateExternalResource, type ExternalResource, type ExternalResourceType } from "../../api/client";
+import { saveCheckedResource } from "../../api/settingsResources";
+import { listExternalResources, validateExternalResource, type ExternalResource, type ExternalResourceType } from "../../api/client";
 
 import { SHARED_RESOURCE_CONFIGS } from "./settingsResourceConfig";
 import { visibleSettingsResourceConfigs } from "./settingsSelectors";
@@ -7,8 +8,8 @@ import { visibleSettingsResourceConfigs } from "./settingsSelectors";
 type SaveInput = {path: string; active: boolean; worksheet_name?: string | null};
 type Messages = Partial<Record<ExternalResourceType, string | null>>;
 function message(reason: string | null): string {
-  if (reason?.startsWith("Expected an existing file:")) return "File does not exist.";
-  if (reason?.startsWith("Expected an existing directory:")) return "Folder does not exist.";
+  if (reason?.startsWith("Expected an existing file:")) return "File not found. Restore it or choose a new file.";
+  if (reason?.startsWith("Expected an existing directory:")) return "Folder unavailable. Check the location or reconnect the drive.";
   return reason ?? "Invalid path";
 }
 function sameConfiguration(a: ExternalResource, b?: ExternalResource): boolean {
@@ -19,7 +20,7 @@ export function useSettingsResources(showDefaultLocations: boolean) {
   const [resources, setResources] = useState<ExternalResource[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [savingType, setSavingType] = useState<ExternalResourceType | null>(null);
+  const [checking, setChecking] = useState<ExternalResourceType | null>(null);
   const [pathValidationMessages, setMessages] = useState<Messages>({});
   const current = useRef<ExternalResource[]>([]);
   const live = useRef(false);
@@ -48,13 +49,14 @@ export function useSettingsResources(showDefaultLocations: boolean) {
   async function check(resource: ExternalResource, version: number) {
     if (!isCurrent(resource, version)) return;
     try {
+      setChecking(resource.resource_type);
       const validated = await validateExternalResource(resource.resource_type);
       if (!isCurrent(resource, version) || !sameConfiguration(resource, validated)) return;
       upsert(validated);
       setMessages(previous => ({...previous, [resource.resource_type]: validated.validation_status === "invalid" ? message(validated.validation_failure_reason) : null}));
     } catch (cause) {
       if (isCurrent(resource, version)) setMessages(previous => ({...previous, [resource.resource_type]: (cause as Error).message}));
-    }
+    } finally { if (live.current) setChecking(null); }
   }
   function scheduleRefresh() {
     if (document.visibilityState === "hidden") return;
@@ -117,36 +119,33 @@ export function useSettingsResources(showDefaultLocations: boolean) {
   function handlePathChange(type: ExternalResourceType) {
     versions.current[type] = (versions.current[type] ?? 0) + 1;
     dirty.current.add(type);
-    setMessages(previous => ({...previous, [type]: null}));
+  }
+  function cancelEdit(type: ExternalResourceType) {
+    dirty.current.delete(type);
+  }
+  function retry(type: ExternalResourceType) {
+    const row = current.current.find(item => item.resource_type === type);
+    const version = versions.current[type] ?? 0;
+    if (row) void enqueue(() => check(row, version));
   }
   async function handleSave(type: ExternalResourceType, input: SaveInput) {
-    if (!input.path.trim()) {setError("Please enter a path."); return;}
     const version = (versions.current[type] ?? 0) + 1;
     versions.current[type] = version;
-    dirty.current.delete(type);
     pendingSaves.current.set(type, version);
-    setSavingType(type);
-    setError(null);
-    setMessages(previous => ({...previous, [type]: null}));
     try {
       await enqueue(async () => {
         if (!live.current || versions.current[type] !== version) return;
-        const saved = await saveExternalResource(type, {...input, path: input.path.trim()});
-        if (!live.current || versions.current[type] !== version || dirty.current.has(type)) return;
+        const saved = await saveCheckedResource(type, input);
+        if (!live.current || versions.current[type] !== version) return;
+        dirty.current.delete(type);
         upsert(saved);
-        await check(saved, version);
+        setMessages(previous => ({...previous, [type]: null}));
       });
     } catch (cause) {
-      if (live.current && versions.current[type] === version) {
-        setError((cause as Error).message);
-        setMessages(previous => ({...previous, [type]: (cause as Error).message}));
-      }
+      throw new Error(message((cause as Error).message));
     } finally {
-      if (pendingSaves.current.get(type) === version) {
-        pendingSaves.current.delete(type);
-        if (live.current) setSavingType(previous => previous === type ? null : previous);
-      }
+      if (pendingSaves.current.get(type) === version) pendingSaves.current.delete(type);
     }
   }
-  return {resources, loading, error, setError, savingType, pathValidationMessages, handleSave, handlePathChange};
+  return {resources, loading, error, checking, retry, cancelEdit, pathValidationMessages, handleSave, handlePathChange};
 }

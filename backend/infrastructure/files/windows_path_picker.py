@@ -95,7 +95,10 @@ def _file_types(
             ("Word document", "*.docx"),
             ("All files", "*.*"),
         ]
-    if resource_type is ExternalResourceType.LTR_WORKBOOK:
+    if resource_type in {
+        ExternalResourceType.LTR_WORKBOOK, ExternalResourceType.STANDARD_RECORD_EXCEL,
+        ExternalResourceType.EQUIPMENT_CALIBRATION_EXCEL,
+    }:
         return [
             ("Excel files", "*.xlsx *.xls"),
             ("All files", "*.*"),

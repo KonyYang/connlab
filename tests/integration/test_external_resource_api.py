@@ -274,3 +274,73 @@ def test_slow_validation_cannot_restore_a_replaced_worksheet(tmp_path):
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_settings_checked_save_probes_before_mutation(tmp_path, monkeypatch):
+    from openpyxl import Workbook
+    from sqlalchemy import event
+
+    config = tmp_path / "config" / "connlab.local.toml"
+    monkeypatch.setenv("CONNLAB_LOCAL_CONFIG_PATH", str(config))
+    client, engine = _client(tmp_path)
+    path = tmp_path / "book.xlsx"
+    wb = Workbook()
+    wb.active.title = "Second"
+    wb.active["B2"] = "文 件 编 号"
+    wb.active["B3"] = "IEC 123"
+    wb.create_sheet("First", 0)
+    wb.save(path)
+    wb.close()
+    root = "/api/external-resources"
+    standard = root + "/standard_record_excel"
+    ltr = root + "/ltr_workbook/checked-save"
+    def fail_commit(conn):
+        raise RuntimeError("simulated database commit failure")
+
+    try:
+        payload = {"path": str(path)}
+        sheets = client.post(standard + "/worksheets", json=payload)
+        assert sheets.status_code == 200 and sheets.json()["sheet_names"] == ["First", "Second"]
+        assert not client.get(root).json() and not config.exists()
+        url = standard + "/checked-save"
+        saved = client.post(url, json={**payload, "worksheet_name": "Second"})
+        assert saved.status_code == 200 and saved.json()["validation_status"] == "valid", saved.text
+        for value in ("Missing", "First"):
+            assert client.post(url, json={**payload, "worksheet_name": value}).status_code == 400
+            assert client.get(root).json() == [saved.json()]
+        assert client.post(root + "/equipment_calibration_excel/checked-save", json=payload).status_code == 400
+        bad = tmp_path / "fake.xls"
+        bad.write_bytes(b"not excel")
+        assert client.post(ltr, json={"path": str(bad)}).status_code == 400
+        assert not config.exists()
+        assert client.post(ltr, json=payload).status_code == 400
+        assert not config.exists() and client.get(root).json() == [saved.json()]
+        annual = tmp_path / "Registration.xlsx"
+        book = Workbook()
+        book.active.title = "2026"
+        book.active["A1"] = "DL-2026-01-001"
+        book.save(annual)
+        book.close()
+        assert client.post(ltr, json={"path": str(annual)}).status_code == 200
+        initial = config.read_bytes()
+        registered = client.get(root).json()
+        new = tmp_path / "new.xlsx"
+        new.write_bytes(annual.read_bytes())
+        event.listen(engine, "commit", fail_commit)
+        try:
+            assert client.post(ltr, json={"path": str(new)}).status_code == 500
+        finally:
+            event.remove(engine, "commit", fail_commit)
+        assert config.read_bytes() == initial and client.get(root).json() == registered
+        from backend.application import ltr_workbook_local_config_service as sync
+        with monkeypatch.context() as m:
+            m.setattr(sync, "_atomic_write", lambda *args: (_ for _ in ()).throw(OSError("locked")))
+            assert client.post(ltr, json={"path": str(new)}).status_code == 500
+        assert config.read_bytes() == initial and client.get(root).json() == registered
+        for kind in ("project_output_root", "temporary_materials_root"):
+            target = tmp_path / kind
+            response = client.post(root + "/" + kind + "/checked-save", json={"path": str(target)})
+            assert response.status_code == 200 and target.is_dir()
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -102,6 +103,69 @@ def upsert_external_resource(
     if resource_type is ExternalResourceType.LTR_WORKBOOK:
         ltr_config.sync_workbook_path(resource.path)
     return _to_response(resource)
+
+
+class WorksheetRequest(BaseModel):
+    path: str = Field(min_length=1)
+
+
+@router.post("/api/external-resources/standard_record_excel/worksheets")
+def standard_worksheets(
+    request: WorksheetRequest,
+    service: ExternalResourceService = Depends(get_external_resource_service),
+) -> dict[str, tuple[str, ...]]:
+    try:
+        return {"sheet_names": service.standard_worksheets(Path(request.path.strip()))}
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/external-resources/{resource_type}/checked-save")
+def checked_save(
+    resource_type: ExternalResourceType,
+    request: ExternalResourceUpsertRequest,
+    service: ExternalResourceService = Depends(get_external_resource_service),
+    ltr_config: LtrWorkbookLocalConfigService = Depends(get_ltr_workbook_local_config_service),
+    session=Depends(get_session), settings=Depends(get_settings),
+) -> ExternalResourceResponse:
+    """Settings submits one candidate. Existing registry consumers retain their original PUT contract."""
+    path = Path(request.path.strip())
+    if resource_type not in {
+        ExternalResourceType.PROJECT_OUTPUT_ROOT, ExternalResourceType.TEMPORARY_MATERIALS_ROOT,
+        ExternalResourceType.PROJECT_FOLDER_TEMPLATE, ExternalResourceType.OFFICIAL_PUBLIC_DRIVE_ROOT,
+        ExternalResourceType.LTR_WORKBOOK, ExternalResourceType.STANDARD_RECORD_EXCEL,
+        ExternalResourceType.EQUIPMENT_CALIBRATION_EXCEL,
+    }:
+        raise HTTPException(status_code=400, detail="This resource is not editable in Settings.")
+    if "worksheet_name" in request.model_fields_set and resource_type is not ExternalResourceType.STANDARD_RECORD_EXCEL:
+        raise HTTPException(status_code=400, detail="Only the standards workbook accepts a worksheet.")
+    if not request.active or not path.is_absolute():
+        raise HTTPException(status_code=400, detail="Enter a full path to an active resource.")
+    try:
+        if resource_type in {ExternalResourceType.PROJECT_OUTPUT_ROOT, ExternalResourceType.TEMPORARY_MATERIALS_ROOT}:
+            defaults = get_default_storage_locations(session, settings)
+            existing = defaults.resources.get_by_type(resource_type)
+            if existing is None or existing.path != path:
+                defaults.directories.create(path)
+        resource = service.upsert_resource(
+            resource_type, path, True,
+            worksheet_name=WorksheetNameUpdate(
+                supplied="worksheet_name" in request.model_fields_set, value=request.worksheet_name,
+            ),
+            checked=True,
+        )
+        response = _to_response(resource)
+        # Complete the transaction here so a commit error can still undo the TOML replacement.
+        if resource_type is ExternalResourceType.LTR_WORKBOOK:
+            ltr_config.commit_path(path, session.commit)
+        else:
+            session.commit()
+        return response
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logging.getLogger(__name__).exception("Failed to save %s", resource_type.value)
+        raise HTTPException(status_code=500, detail="Could not save. Check configuration access and retry.") from exc
 
 
 @router.post(

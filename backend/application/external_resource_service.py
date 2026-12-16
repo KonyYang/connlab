@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
+from zipfile import BadZipFile
 
 from backend.domain import (
     ExternalResource,
@@ -87,6 +89,8 @@ class ExternalResourceService:
         path: Path,
         active: bool,
         worksheet_name: WorksheetNameUpdate = WorksheetNameUpdate(supplied=False),
+        *,
+        checked: bool = False,
     ) -> ExternalResource:
         """Create or replace a resource path and reset validation state."""
         existing = self._repository.get_by_type(resource_type)
@@ -102,7 +106,30 @@ class ExternalResourceService:
             active=active,
             worksheet_name=normalized_worksheet,
         )
+        if checked:
+            failure = self._validation_failure(resource, candidate=True)
+            if failure:
+                raise ValueError(failure)
+            resource = replace(resource, validation_status=ExternalResourceValidationStatus.VALID,
+                               last_validated_at=_utc_now_text())
         return self._repository.upsert(resource)
+
+    def standard_worksheets(self, path: Path) -> tuple[str, ...]:
+        if not path.is_file() or path.suffix.lower() not in {".xls", ".xlsx"}:
+            raise ValueError("Choose an existing Excel workbook (.xls or .xlsx).")
+        return self._worksheet_names(path)
+
+    def _worksheet_names(self, path: Path) -> tuple[str, ...]:
+        try:
+            # Enumerate names without requesting UsedRange on potentially large sheets.
+            result = self._office.probe_excel_structure(
+                path, expected_headers=(), expected_sheet_name_patterns=(r"(?!)",)
+            )
+        except (OSError, RuntimeError, ValueError, BadZipFile) as exc:
+            raise ValueError(f"Cannot read workbook: {exc}") from exc
+        if not result.sheet_names:
+            raise ValueError("No worksheets found. Check the workbook.")
+        return result.sheet_names
 
     def effective_worksheet_name(self, resource: ExternalResource) -> str | None:
         """Return the operator-visible worksheet value for one resource."""
@@ -138,7 +165,7 @@ class ExternalResourceService:
             raise ExternalResourceNotFoundError(f"External resource is no longer registered: {resource_type.value}")
         return current
 
-    def _validation_failure(self, resource: ExternalResource) -> str | None:
+    def _validation_failure(self, resource: ExternalResource, *, candidate: bool = False) -> str | None:
         """Return a failure reason, or None when the resource is valid."""
         path = resource.path
         if resource.resource_type is ExternalResourceType.PROJECT_FOLDER_TEMPLATE:
@@ -167,7 +194,7 @@ class ExternalResourceService:
             ExternalResourceType.STANDARD_RECORD_EXCEL,
             ExternalResourceType.EQUIPMENT_CALIBRATION_EXCEL,
         }:
-            return self._excel_failure(resource)
+            return self._excel_failure(resource, candidate=candidate)
         return f"Unsupported resource type: {resource.resource_type.value}"
 
     def _word_failure(self, path: Path) -> str | None:
@@ -183,22 +210,32 @@ class ExternalResourceService:
     def _excel_failure(
         self,
         resource: ExternalResource,
+        *, candidate: bool,
     ) -> str | None:
         """Return why an Excel resource cannot be read."""
         path = resource.path
-        resource_type = resource.resource_type
         suffix = path.suffix.lower()
-        if resource_type is ExternalResourceType.LTR_WORKBOOK:
-            if suffix not in {".xlsx", ".xls"}:
-                return f"Expected an Excel file (.xlsx or .xls): {path}"
-            if suffix == ".xls":
-                return None if path.stat().st_size > 0 else f"Excel file is empty: {path}"
-        else:
-            if suffix not in {".xlsx", ".xls"}:
-                return f"Expected an Excel file (.xlsx or .xls): {path}"
+        if suffix not in {".xlsx", ".xls"}:
+            return f"Expected an Excel file (.xlsx or .xls): {path}"
         try:
+            if resource.resource_type is ExternalResourceType.LTR_WORKBOOK:
+                if suffix == ".xls":
+                    if not candidate:
+                        return None if path.stat().st_size > 0 else f"Excel file is empty: {path}"
+                    with path.open("rb") as stream:
+                        if stream.read(8) != bytes.fromhex("D0CF11E0A1B11AE1"):
+                            raise ValueError("Invalid Excel .xls file. Select the original LTR workbook.")
+                    names = self._worksheet_names(path)
+                else:
+                    names = self._office.read_excel_workbook(path).readable_sheet_names
+                if not names:
+                    return "LTR workbook has no readable worksheets."
+                # Use the same annual-sheet rule as LtrWorkbookCompatibilityService.
+                if candidate and not any(re.fullmatch(r"\d{4}", name) for name in names):
+                    return "No annual year sheet found. Choose an LTR workbook with a sheet such as 2026."
+                return None
             self._probe_excel_resource(path, resource)
-        except (FileNotFoundError, OSError, RuntimeError, ValueError) as exc:
+        except (OSError, RuntimeError, ValueError, BadZipFile) as exc:
             return f"Excel file is not readable: {exc}"
         return None
 
@@ -209,11 +246,6 @@ class ExternalResourceService:
     ) -> None:
         """Probe expected external Excel structure without writing."""
         resource_type = resource.resource_type
-        if resource_type is ExternalResourceType.LTR_WORKBOOK:
-            snapshot = self._office.read_excel_workbook(path)
-            if not getattr(snapshot, "readable_sheet_names", ()):
-                raise ValueError("LTR workbook has no readable worksheets.")
-            return
         rules = _excel_probe_rules(resource)
         result = self._office.probe_excel_structure(path, **rules)
         if (

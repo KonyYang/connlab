@@ -1,59 +1,25 @@
 import type { ExternalResourceType } from "../../api/client";
+import type { UiIconName } from "../../components/common/UiIcon";
 
-export type SettingsResourceCategory =
-  | "Public registration and record files"
-  | "Default locations";
+export type SettingsResourceCategory = "Storage & folders" | "Templates & reference files";
 
 export type SettingsResourceConfig = {
   resourceType: ExternalResourceType;
   label: string;
+  icon: UiIconName;
   category: SettingsResourceCategory;
-  expectedKind: string;
-  registryBacked: true;
+  expectedKind: "Folder" | "Excel file";
 };
 
+const storage = "Storage & folders";
+const references = "Templates & reference files";
+
 export const SHARED_RESOURCE_CONFIGS: SettingsResourceConfig[] = [
-  {resourceType: "temporary_materials_root", label: "Temporary materials folder", category: "Default locations", expectedKind: "Folder", registryBacked: true},
-  {
-    resourceType: "ltr_workbook",
-    label: "LTR registration workbook",
-    category: "Public registration and record files",
-    expectedKind: "Excel file",
-    registryBacked: true
-  },
-  {
-    resourceType: "standard_record_excel",
-    label: "Standard version file path",
-    category: "Public registration and record files",
-    expectedKind: "Excel file",
-    registryBacked: true
-  },
-  {
-    resourceType: "equipment_calibration_excel",
-    label: "Equipment calibration Excel",
-    category: "Public registration and record files",
-    expectedKind: "Excel file",
-    registryBacked: true
-  },
-  {
-    resourceType: "project_output_root",
-    label: "Project default save location",
-    category: "Default locations",
-    expectedKind: "Folder",
-    registryBacked: true
-  },
-  {
-    resourceType: "project_folder_template",
-    label: "Template folder",
-    category: "Default locations",
-    expectedKind: "Folder",
-    registryBacked: true
-  },
-  {
-    resourceType: "official_public_drive_root",
-    label: "Public Project locations",
-    category: "Default locations",
-    expectedKind: "Folder",
-    registryBacked: true
-  }
+  {resourceType: "temporary_materials_root", label: "Temporary materials", icon: "folder-clock", category: storage, expectedKind: "Folder"},
+  {resourceType: "project_output_root", label: "Project save location", icon: "folder", category: storage, expectedKind: "Folder"},
+  {resourceType: "official_public_drive_root", label: "Public project folder", icon: "network", category: storage, expectedKind: "Folder"},
+  {resourceType: "project_folder_template", label: "Project template folder", icon: "templates", category: references, expectedKind: "Folder"},
+  {resourceType: "ltr_workbook", label: "LTR registration workbook", icon: "reports", category: references, expectedKind: "Excel file"},
+  {resourceType: "standard_record_excel", label: "Standards workbook", icon: "sheet", category: references, expectedKind: "Excel file"},
+  {resourceType: "equipment_calibration_excel", label: "Equipment calibration", icon: "gauge", category: references, expectedKind: "Excel file"}
 ];

@@ -123,3 +123,15 @@ class _Picker:
     def pick_matrix_import_source(self, initial_directory: Path | None) -> Path | None:
         self.matrix_requests.append(initial_directory)
         return self._file_path
+
+
+def test_settings_temporary_folder_and_legacy_excel_picker_filters():
+    from backend.domain import ExternalResourceType
+    from backend.infrastructure.files.windows_path_picker import _file_types
+
+    picker = _Picker(file_path=None, directory_path=None)
+    DesktopPathPickerApi(picker=picker).pickExternalResourcePath("temporary_materials_root")
+    assert picker.directory_requests == ["temporary_materials_root"]
+    for kind in ("standard_record_excel", "equipment_calibration_excel"):
+        patterns = _file_types(ExternalResourceType(kind))[0][1].split()
+        assert {"*.xls", "*.xlsx"} <= set(patterns)

@@ -3,11 +3,30 @@
 from __future__ import annotations
 
 import os
+import tempfile
+import tomllib
+from collections.abc import Callable
+from threading import RLock
 from pathlib import Path
 
 
 class LtrWorkbookLocalConfigSyncError(ValueError):
     """Raised when ConnLab cannot update local LTR workbook config."""
+
+
+_config_lock = RLock()
+
+
+def _atomic_write(path: Path, content: bytes, expected: bytes | None) -> None:
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+        staged = Path(temp.name)
+    try:
+        staged.write_bytes(content)
+        if (path.read_bytes() if path.exists() else None) != expected:
+            raise LtrWorkbookLocalConfigSyncError("Local configuration changed. Reload before saving.")
+        os.replace(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 class LtrWorkbookLocalConfigService:
@@ -18,11 +37,38 @@ class LtrWorkbookLocalConfigService:
 
     def sync_workbook_path(self, workbook_path: Path) -> None:
         """Persist the selected LTR workbook path without overwriting user secrets."""
+        self.commit_path(workbook_path, lambda: None)
+
+    def commit_path(self, workbook_path: Path, commit: Callable[[], None]) -> None:
+        with _config_lock:
+            config_path = _local_config_path(self._base_dir)
+            prior = config_path.read_bytes() if config_path.exists() else None
+            try:
+                source = prior.decode("utf-8-sig") if prior else ""
+                updated = self._updated_config(workbook_path, config_path, source)
+            except (UnicodeError, tomllib.TOMLDecodeError):
+                raise LtrWorkbookLocalConfigSyncError(
+                    "Cannot read the local configuration safely. Check its TOML format and retry."
+                ) from None
+            content = updated.encode("utf-8")
+            _atomic_write(config_path, content, prior)
+            try:
+                commit()
+            except Exception:
+                # Do not overwrite external edits during compensation.
+                if prior is not None:
+                    _atomic_write(config_path, prior, content)
+                elif config_path.read_bytes() == content:
+                    config_path.unlink()
+                else:
+                    raise LtrWorkbookLocalConfigSyncError("Local configuration changed. Check the LTR path.")
+                raise
+
+    def _updated_config(self, workbook_path: Path, config_path: Path, source: str) -> str:
         target = workbook_path.expanduser()
         if not target.is_absolute():
             target = (self._base_dir / target).resolve()
 
-        config_path = _local_config_path(self._base_dir)
         config_path.parent.mkdir(parents=True, exist_ok=True)
         defaults_root = _default_runtime_root(config_path, self._base_dir)
         lock_dir = defaults_root / "locks"
@@ -30,20 +76,26 @@ class LtrWorkbookLocalConfigService:
         lock_dir.mkdir(parents=True, exist_ok=True)
         backup_dir.mkdir(parents=True, exist_ok=True)
 
-        source = config_path.read_text(encoding="utf-8") if config_path.is_file() else ""
+        defaults = {
+            "mode": '"excel_com"',
+            "write_enabled": "true",
+            "lock_dir": _quoted_path(lock_dir),
+            "backup_dir": _quoted_path(backup_dir),
+        }
+        expected = tomllib.loads(source)
+        section = expected.setdefault("ltr_workbook", {})
+        if not isinstance(section, dict):
+            raise LtrWorkbookLocalConfigSyncError("Check the local LTR configuration section.")
+        section["path"] = target.as_posix()
+        for key, value in defaults.items():
+            section.setdefault(key, tomllib.loads(f"value = {value}")["value"])
         updated = _upsert_ltr_workbook_keys(
-            source,
-            replace={
-                "path": _quoted_path(target),
-            },
-            insert_if_missing={
-                "mode": '"excel_com"',
-                "write_enabled": "true",
-                "lock_dir": _quoted_path(lock_dir),
-                "backup_dir": _quoted_path(backup_dir),
-            },
+            source, replace={"path": _quoted_path(target)}, insert_if_missing=defaults,
         )
-        config_path.write_text(updated, encoding="utf-8")
+        # Reject unusual TOML constructs if line editing would alter unrelated values.
+        if tomllib.loads(updated) != expected:
+            raise LtrWorkbookLocalConfigSyncError("Could not safely update only the LTR configuration.")
+        return updated
 
 
 def _local_config_path(base_dir: Path) -> Path:
@@ -107,7 +159,7 @@ def _setting_key(line: str) -> str | None:
 def _find_section(lines: list[str], section: str) -> int | None:
     target = f"[{section}]"
     for index, line in enumerate(lines):
-        if line.strip() == target:
+        if line.partition("#")[0].strip() == target:
             return index
     return None
 
@@ -115,7 +167,7 @@ def _find_section(lines: list[str], section: str) -> int | None:
 def _find_next_section(lines: list[str], start: int) -> int:
     for index in range(start, len(lines)):
         stripped = lines[index].strip()
-        if stripped.startswith("[") and stripped.endswith("]"):
+        if stripped.startswith("["):
             return index
     return len(lines)
 
