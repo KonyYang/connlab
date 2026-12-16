@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
+    "task_id": "TASK_SETTINGS_LIST_20261216",
     "tier": "high_risk",
-    "subject": "2d11536204a0131b1fcb081e6ee5530f1d960a74",
-    "summary": "3D-1A 第6章统一导入基础及 IR/DWV 核对与集中确认",
+    "subject": "bb249d2eb7f6a0c2f924945ba08913f7038c6c38",
+    "summary": "Settings grouped paths, per-row drafts and checked save",
     "disposition": "completed",
-    "decision_ref": "User explicitly accepted the final 3D-1A revision after independent verification and approved local closure only. No remote push.",
-    "closed_at": "2026-12-16T10:54:39.173926Z"
+    "decision_ref": "User accepted Settings and LTR identification and explicitly requested formal closure per project workflow",
+    "closed_at": "2026-12-16T11:43:03.432712Z"
   },
   "retained_history": [
     {
@@ -1443,136 +1443,18 @@
       "disposition": "completed",
       "decision_ref": "User confirmed Tools closure, publication deferred by approval review",
       "closed_at": "2026-12-16T07:08:53.214658Z"
+    },
+    {
+      "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
+      "tier": "high_risk",
+      "subject": "2d11536204a0131b1fcb081e6ee5530f1d960a74",
+      "summary": "3D-1A 第6章统一导入基础及 IR/DWV 核对与集中确认",
+      "disposition": "completed",
+      "decision_ref": "User explicitly accepted the final 3D-1A revision after independent verification and approved local closure only. No remote push.",
+      "closed_at": "2026-12-16T10:54:39.173926Z"
     }
   ],
-  "tasks": {
-    "TASK_SETTINGS_LIST_20261216": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\settings-261216\\connlab",
-      "branch": "codex/settings-261216",
-      "resources": [
-        "ltr-local-config",
-        "settings-external-resources",
-        "settings-qa-41973"
-      ],
-      "integrated_head": "2ca71f6848c7294bcc78359d3aeb31b96768a6a0",
-      "task": {
-        "task_id": "TASK_SETTINGS_LIST_20261216",
-        "summary": "Settings grouped paths, per-row drafts and checked save",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Standalone Settings, picker, candidate validation, worksheet list, LTR consistency, isolated QA",
-        "scope_paths": [
-          "backend/api/routes_external_resources.py",
-          "backend/application/external_resource_service.py",
-          "backend/application/ltr_workbook_local_config_service.py",
-          "backend/application/settings_resource_commit.py",
-          "backend/infrastructure/files/windows_path_picker.py",
-          "backend/application/local_path_picker_service.py",
-          "backend/infrastructure/storage/repositories/external_resources.py",
-          "backend/api/routes_material_receipts.py",
-          "backend/application/project_library/material_receipt.py",
-          "backend/infrastructure/office/excel_com_readonly_tabular_gateway.py",
-          "tests/unit/test_external_resource_service.py",
-          "tests/unit/test_ltr_workbook_local_config_service.py",
-          "tests/unit/test_desktop_path_picker_api.py",
-          "tests/integration/test_external_resource_api.py",
-          "tests/integration/test_settings_resource_commit.py",
-          "tests/integration/test_material_receipt.py",
-          "frontend/src/api/client.ts",
-          "frontend/src/api/settingsResources.ts",
-          "frontend/src/pages/SettingsPage.tsx",
-          "frontend/src/pages/SettingsPage.test.tsx",
-          "frontend/src/settings.css",
-          "frontend/src/features/settings/SettingsStandardRecordSheet.test.tsx",
-          "frontend/src/features/settings/SettingsExternalResourcesPanel.tsx",
-          "frontend/src/features/settings/ReceiveSaveLocation.tsx",
-          "frontend/src/features/settings/settingsSelectors.ts",
-          "frontend/src/features/settings/settingsResourceConfig.ts",
-          "frontend/src/features/settings/useSettingsResources.ts",
-          "frontend/src/features/settings/SettingsLocationRow.tsx",
-          "frontend/src/features/settings/SettingsLocationRow.test.tsx",
-          "frontend/src/features/settings/useWorksheetOptions.ts",
-          "frontend/src/components/common/UiIcon.tsx",
-          "backend/desktop/path_picker_api.py"
-        ],
-        "risk_reasons": [
-          "Coordinated external LTR config and database mutation"
-        ],
-        "activation_head": "5ca6645c59e80e7a6fd9fe9f9e4f1e981fb088c5",
-        "started_at": "2026-12-16T10:57:56.297692Z",
-        "updated_at": "2026-12-16T11:36:48.441809Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_SETTINGS_LIST_20261216",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User accepted Settings revision for LTR identity across checked save and revalidation",
-          "requires_user": false
-        },
-        "report": {
-          "version": 1,
-          "changed_paths": [
-            "backend/application/external_resource_service.py",
-            "backend/infrastructure/office/excel_com_readonly_tabular_gateway.py",
-            "tests/integration/test_external_resource_api.py",
-            "tests/unit/test_external_resource_service.py"
-          ],
-          "scope_ok": true,
-          "validation": [
-            {
-              "status": "passed",
-              "name": "135 Python tests passed with one deprecation warning"
-            },
-            {
-              "status": "passed",
-              "name": "4 valid and 6 invalid workbook API checks with DB and TOML protection"
-            },
-            {
-              "status": "passed",
-              "name": "Edge same-path replacement and Retry recovery without path writes"
-            }
-          ],
-          "subject": "bb249d2eb7f6a0c2f924945ba08913f7038c6c38",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "bb249d2eb7f6a0c2f924945ba08913f7038c6c38",
-            "primary_before": "6a70893f7a9e5cba1360b0da8fbd5cedaa69ce22",
-            "integrated_head": "2ca71f6848c7294bcc78359d3aeb31b96768a6a0",
-            "recovered": false
-          },
-          "roles": {
-            "reviewer": {
-              "summary": "Independent re-review passed.",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "Implemented scoped LTR checks and self-reviewed.",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "Verified clean trees, scope, QA evidence and shared parent before guarded local integration.",
-              "status": "passed"
-            },
-            "planner": {
-              "summary": "Verified annual sheet write columns.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Independent tests, API verification and Edge passed.",
-              "status": "passed"
-            }
-          },
-          "task_id": "TASK_SETTINGS_LIST_20261216",
-          "schema": "connlab.sol-task-report",
-          "summary": "Validate LTR annual sheet structure on checked save and revalidation."
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
