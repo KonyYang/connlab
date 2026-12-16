@@ -1,6 +1,6 @@
 import {memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement} from "react";
 import {updateGroupCompletion, type GroupCompletion, type GroupCompletionUpdate} from "../../api/client";
-import {ActionBar, ActionButton, SearchField} from "../../components/common/Actions";
+import {ActionBar, ActionButton, IconButton, SearchField} from "../../components/common/Actions";
 import {UiIcon} from "../../components/common/UiIcon";
 import {LaunchWorksheet, rememberPosition, restorePosition, returnPosition} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
@@ -90,7 +90,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   },[]);
   useGroupEditGuard(guard);
 
-  const activate = useCallback((cell:MatrixProjectionTokenCell,button:HTMLButtonElement) => {
+  const activate = useCallback((cell:MatrixProjectionTokenCell,button:HTMLButtonElement,destination?:"report") => {
     stopRestore();
     select(cell);
     const step = cell.evidenceStep;
@@ -101,12 +101,13 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     }
     if (guard()) return;
     rememberPosition(step,button,view);
-    launch(step);
+    if (destination) launch(step,destination);
+    else launch(step);
   },[guard,launch,progress,projectId,view]);
 
   function renderCompletion(item:GroupCompletion["groups"][number]) {
     return <GroupCompletionControl key={item.group_key} dirtyGroups={dirtyGroups.current} item={item}
-      disabled={!canEdit || busy} onSave={changes => {
+      busy={busy} disabled={!canEdit || busy} onSave={changes => {
         if (!completion || !canEdit || saving.current) return;
         saving.current = true;
         setBlocked(""); setBusy(true); setCompletionError(null);
@@ -243,16 +244,21 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   </section>;
 }
 
-function GroupCompletionControl({item, disabled, onSave, dirtyGroups}: {
+function GroupCompletionControl({item, busy, disabled, onSave, dirtyGroups}: {
+  busy: boolean;
   dirtyGroups: Set<string>;
   item: GroupCompletion["groups"][number];
   disabled: boolean;
   onSave: (changes: GroupCompletionUpdate) => void;
 }): ReactElement {
   const savedDescription = item.description ?? "";
-  const [description, setDescription] = useState(savedDescription);
-  useEffect(() => setDescription(savedDescription), [savedDescription]);
+  // Every successful update returns all groups. A newer remote note for a
+  // different group must never replace the operator's unsaved local text.
+  const [edit, setEdit] = useState<{base:string; value:string} | null>(null);
+  const description = edit?.value ?? savedDescription;
   const dirty = description !== savedDescription;
+  const conflict = dirty && edit?.base !== savedDescription;
+  useLayoutEffect(() => { if (edit && !dirty) setEdit(null); },[dirty,edit]);
   useLayoutEffect(() => {
     if (dirty) dirtyGroups.add(item.group_key);
     return () => { dirtyGroups.delete(item.group_key); };
@@ -260,12 +266,20 @@ function GroupCompletionControl({item, disabled, onSave, dirtyGroups}: {
   return <div className="runtime-console-group-completion">
     <label className="runtime-console-group-completion-check">
       <input type="checkbox" aria-label={`${item.group_label} completed`} checked={item.completed}
-        disabled={disabled} onChange={(event) => onSave({completed: event.target.checked, ...(dirty ? {description} : {})})} />
+        disabled={disabled || conflict} onChange={(event) => onSave({completed: event.target.checked, ...(dirty ? {description} : {})})} />
       {item.needs_review ? "Review needed" : "Completed"}
     </label>
     <textarea aria-label={`${item.group_label} description`} placeholder="Notes" rows={2} maxLength={2000}
-      value={description} disabled={disabled} onChange={(event) => setDescription(event.target.value)} />
-    {dirty ? <ActionButton icon="save" size="compact" aria-label={`Save ${item.group_label} description`} disabled={disabled}
-      onClick={() => onSave({description})}>Save</ActionButton> : null}
+      value={description} disabled={disabled} onChange={event => setEdit({
+        base:edit?.base ?? savedDescription,value:event.target.value,
+      })} />
+    {conflict && <div role="alert">Saved elsewhere · {savedDescription || "(empty)"}</div>}
+    {dirty && <div className="wb-note-actions">
+      {conflict ? <ActionButton size="compact" disabled={disabled}
+        onClick={() => setEdit({base:savedDescription,value:description})}>Keep mine</ActionButton> :
+        <IconButton icon="save" label={`Save ${item.group_label} description`} disabled={disabled}
+          onClick={() => onSave({description})}/>}
+      <IconButton icon="undo" label={`Revert ${item.group_label} description`} disabled={busy} onClick={() => setEdit(null)}/>
+    </div>}
   </div>;
 }

@@ -471,7 +471,7 @@ export default function App(): ReactElement {
               window.history.replaceState({
                 ...window.history.state,reportHeaderReturn:route.projectId,connlabRuntimeScope:storageNamespace("history"),
               },"",window.location.href);
-              navigate(`/projects/${encodeURIComponent(route.projectId)}/basic-information`, {reportOrigin: route.projectId});
+              navigate(`/projects/${encodeURIComponent(route.projectId)}/basic-information`, {reportOrigin: route.projectId, matrixReturn:matrixReturn(route.projectId)});
             }}
             returnToHeader={window.history.state?.reportHeaderReturn === route.projectId && window.history.state?.connlabRuntimeScope === storageNamespace("history")}
             onHeaderReturned={() => {
@@ -482,11 +482,11 @@ export default function App(): ReactElement {
             onBackToWorkbench={() => backToMatrix(route.projectId)}
           />
         ) : route.name === "projectDetail" ? entryProject => (
-        <LaunchWorksheet.Provider value={step => {
+        <LaunchWorksheet.Provider value={(step,destination) => {
           const query = stepQuery(step);
-          query.set('worksheet', '6');
+          if (destination !== 'report') query.set('worksheet', '6');
           navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace?${query}`, {
-            fromMatrix:route.projectId,
+            fromMatrix:destination === "report" ? undefined : route.projectId,
             matrixReturn:{search:window.location.search, position:returnPosition(route.projectId)},
           });
         }}>
@@ -546,7 +546,7 @@ export default function App(): ReactElement {
           onBackToWorkbench={() => {
             const fromReport = window.history.state?.reportOrigin === route.projectId && window.history.state?.connlabRuntimeScope === storageNamespace("history");
             navigate(`/projects/${encodeURIComponent(route.projectId)}${fromReport ? "/report-workspace" : ""}`,
-              fromReport ? {reportHeaderReturn:route.projectId} : {});
+              fromReport ? {reportHeaderReturn:route.projectId, matrixReturn:matrixReturn(route.projectId)} : {});
           }}
         />
       )}

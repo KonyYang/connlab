@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { GroupEditGuard } from "./groupEditGuard";
 import { createPortal } from "react-dom";
 import { useTopBarActionsRoot } from "../../components/layout/TopBarActionsContext";
 import {
@@ -65,6 +66,7 @@ export function ProjectWorkbenchLayout({
   onOpenReportWorkspace,
   onOpenSettings,
 }: ProjectWorkbenchLayoutProps): ReactElement {
+  const groupEditGuard = useRef<(() => boolean) | null>(null);
   const [deletePreview, setDeletePreview] =
     useState<TemporaryProjectDeletePreview | null>(null);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
@@ -632,6 +634,7 @@ export function ProjectWorkbenchLayout({
         preview={publicFolderBinding.preview} busy={publicFolderBinding.busy} error={publicFolderBinding.error}
         onConfirm={publicFolderBinding.onConfirm} onCancel={publicFolderBinding.onCancel} /> : null}
 
+      <GroupEditGuard.Provider value={groupEditGuard}>
       <section
         className={`runtime-console-shell-primary workspace-${shellModel.primaryWorkspace}`}
         aria-label="Matrix"
@@ -655,7 +658,7 @@ export function ProjectWorkbenchLayout({
             projectId={project.project_id}
             registeredLtrNumber={projectNumber}
             preview={activeMatrixPreview}
-            lifecycle={currentLifecycle}
+            lifecycle={lifecycleBusy || runtimeModel.lifecycleLoading ? null : currentLifecycle}
             basicInformation={basicInformation}
             basicInformationLoading={basicInformationLoading || !currentLifecycle}
             basicInformationError={basicInformationError}
@@ -704,6 +707,7 @@ export function ProjectWorkbenchLayout({
           projectReference={projectNumber}
         />
       </section>
+      </GroupEditGuard.Provider>
 
       {officialWorkspaceCreating ? (
         <ProjectFolderProgressDialog currentStep={officialWorkspaceProgressLabel} />

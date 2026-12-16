@@ -58,6 +58,10 @@ function buildRowKey(step: ConfirmedMatrixTestRecordPreviewStep): string {
   ].join("::");
 }
 
+export function tokenIdentity(matrix:string, group:string, row:string, token:string) {
+  return JSON.stringify([matrix,group,row,token]);
+}
+
 function buildTokenCell(
   preview: ConfirmedMatrixTestRecordPreview,
   rowKey: string,
@@ -66,7 +70,8 @@ function buildTokenCell(
 ): MatrixProjectionTokenCell {
   const visibleToken = step.report_step_token || step.raw_token || String(step.sequence);
   return {
-    tokenReference: JSON.stringify([preview.confirmed_matrix_id, step.confirmed_group_id ?? group.group_key, step.confirmed_row_id ?? rowKey, visibleToken]),
+    tokenReference: tokenIdentity(preview.confirmed_matrix_id, step.confirmed_group_id ?? group.group_key,
+      step.confirmed_row_id ?? rowKey, visibleToken),
     evidenceStep: step.confirmed_group_id && step.confirmed_row_id && step.report_step_token
       ? {projectId: preview.project_id, matrix: preview.confirmed_matrix_id, group: step.confirmed_group_id,
          row: step.confirmed_row_id, token: step.report_step_token} : undefined,

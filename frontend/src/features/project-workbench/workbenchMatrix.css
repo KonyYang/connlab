@@ -214,3 +214,14 @@ dialog.wb-evidence { width: min(600px, calc(100vw - 24px)); max-height: 84dvh; }
 @media (max-width: 660px) {
   .wb-progress-bar { display: flex; }
 }
+
+
+.wb-note-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
+.wb-progress .wb-note-actions button.cl-action {
+  min-height: 28px;
+  padding: 2px 4px;
+  max-width: 100%;
+  white-space: normal;
+  font-size: var(--cl-label);
+}
+.wb-progress .wb-note-actions button.cl-icon-action { width: 28px; min-width: 28px; }

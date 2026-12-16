@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { GroupEditGuard } from "./groupEditGuard";
+import { useContext, useEffect, useRef, useState, type ReactElement } from "react";
 import type { ProjectCloseReasonCategory, ProjectOutputStatusSummary } from "../../api/client";
 import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
 import type { WorkbenchLifecycleActionsViewModel } from "./projectWorkbenchLifecycleSelectors";
@@ -28,6 +29,7 @@ export function ProjectWorkbenchCloseConfirmation({
   compact = false, lifecycleActions, lifecycleBusy, projectIdentity,
   projectReference, onCloseProject, initiallyOpen = false, onDismiss,
 }: ProjectWorkbenchCloseConfirmationProps): ReactElement | null {
+  const guard = useContext(GroupEditGuard);
   const [confirming, setConfirming] = useState(initiallyOpen);
   const [reasonCategory, setReasonCategory] = useState<ProjectCloseReasonCategory>("completed");
   const [note, setNote] = useState("");
@@ -45,6 +47,10 @@ export function ProjectWorkbenchCloseConfirmation({
   }
   async function handleCloseProject(): Promise<void> {
     if (busy || submitLock.current) return;
+    if (guard?.current?.()) {
+      setValidationMessage("Save or revert group descriptions before closing the project.");
+      return;
+    }
     submitLock.current = true; setSubmitting(true); setValidationMessage(null);
     try {
       await onCloseProject(reasonCategory, note.trim());
@@ -55,7 +61,7 @@ export function ProjectWorkbenchCloseConfirmation({
   }
   return <section className={`runtime-console-close-actions${compact ? " is-compact" : ""}`} aria-label="Project close action">
     {!initiallyOpen && <button type="button" className="runtime-console-close-action ui-primary-action" disabled={busy}
-      onClick={() => setConfirming(true)}>Close project</button>}
+      onClick={() => { if (!guard?.current?.()) setConfirming(true); }}>Close project</button>}
     {confirming && <ProjectManagementDialog title="Close project" className="project-close-dialog" busy={busy} onCancel={resetConfirmation}>
       <p className="project-close-identity">{projectReference ?? projectIdentity}</p>
       <div className="project-close-body">

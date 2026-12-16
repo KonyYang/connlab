@@ -1,13 +1,13 @@
 import type {GroupCompletion} from "../../api/client";
 import type {WorksheetDraft, WorksheetDrafts, WorksheetIdentity} from "../../api/resultsWorksheet";
-import type {MatrixProjectionTokenCell, MatrixProjectionViewModel} from "./projectWorkbenchMatrixProjectionSelectors";
+import {tokenIdentity, type MatrixProjectionTokenCell, type MatrixProjectionViewModel} from "./projectWorkbenchMatrixProjectionSelectors";
 
 export const reports = {
   unknown: ["Unknown", ""],
   none: ["No worksheet entry", ""],
   draft: ["Draft", "✎"],
   suggestion: ["Suggestion", "◇"],
-  linked: ["Linked evidence", "↗"],
+  linked: ["Specialist link", "↗"],
   pass: ["Recorded Pass", "✓"],
   fail: ["Recorded Fail", "×"],
   pending: ["Pending", "…"],
@@ -18,7 +18,7 @@ export const reports = {
 export type ReportState = keyof typeof reports;
 export const filters = {
   all: "All steps", attention: "Needs review", fail: "Recorded Fail", pending: "Pending",
-  draft: "Drafts & suggestions", signed: "Decisions", linked: "Linked evidence",
+  draft: "Drafts & suggestions", signed: "Decisions", linked: "Specialist link",
   none: "No worksheet entry", open: "Open groups",
 };
 export type Filter = keyof typeof filters;
@@ -35,7 +35,7 @@ export type StepProgress = {
 };
 
 function identity(matrix: string, key: WorksheetIdentity) {
-  return JSON.stringify([matrix,key.group_id,key.row_id,key.step_token]);
+  return tokenIdentity(matrix,key.group_id,key.row_id,key.step_token);
 }
 
 function recordStatus(record?: WorksheetDraft): ReportState {
@@ -79,10 +79,20 @@ export function matchesProgress(step: StepProgress, view: MatrixView) {
   const {report,group} = step;
   switch (view.filter) {
     case "all": return true;
-    case "attention": return !!group?.needs_review || ["fail","pending","review","word"].includes(report);
+    case "attention": return !!group?.needs_review || ["fail","pending","review","word","linked"].includes(report);
+    case "fail":
+    case "pending": return report === view.filter || (report === "word" && step.record?.decision?.outcome === view.filter);
     case "open": return !!group && (!group.completed || group.needs_review);
     case "signed": return ["pass","fail","not_applicable"].includes(report);
     case "draft": return report === "draft" || report === "suggestion";
     default: return report === view.filter;
   }
+}
+
+
+export function reportLabel({report, record}:StepProgress) {
+  const outcome = record?.decision?.outcome;
+  if (report === "word" && outcome) return `${reports[outcome][0]} · Check Word`;
+  if (report === "linked") return "Specialist link · Check mapping and evidence";
+  return reports[report][0];
 }

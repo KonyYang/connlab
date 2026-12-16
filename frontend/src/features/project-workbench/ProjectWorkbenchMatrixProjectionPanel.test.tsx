@@ -1,5 +1,7 @@
 import {bindRuntime,clearRuntimeBinding} from '../../runtimeEnvironment';
 import {LaunchWorksheet} from './worksheetNavigation';
+import {GroupEditGuard} from "./groupEditGuard";
+import {ProjectWorkbenchCloseConfirmation} from "./ProjectWorkbenchCloseConfirmation";
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -10,10 +12,12 @@ const apiMocks = vi.hoisted(() => ({
   fetchConfirmedMatrixTestRecordPreview: vi.fn(),
   getGroupCompletion: vi.fn(),
   getWorksheetDrafts: vi.fn(),
+  getReportCoverage: vi.fn(),
   getProjectLifecycle: vi.fn(),
   updateGroupCompletion: vi.fn(),
 }));
 
+vi.mock("../../api/reportAuthoringBatch", () => ({getReportCoverage: apiMocks.getReportCoverage}));
 vi.mock("../../api/resultsWorksheet", () => ({getWorksheetDrafts: apiMocks.getWorksheetDrafts}));
 vi.mock("../../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/client")>();
@@ -258,6 +262,57 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
   });
 
 
+
+  it("blocks closing the project until local notes and the in-flight save are resolved", async () => {
+    descriptionPreview();
+    const guard = {current:null};
+    const close = vi.fn();
+    const user = userEvent.setup();
+    let complete!: (value:unknown)=>void;
+    apiMocks.updateGroupCompletion.mockReturnValueOnce(new Promise(resolve => {complete=resolve;}));
+    render(<GroupEditGuard.Provider value={guard}>
+      <ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>
+      <ProjectWorkbenchCloseConfirmation lifecycleActions={{canClose:true} as never} lifecycleBusy={false}
+        projectIdentity="P1" projectReference="P1" outputStatusSummary={null} onCloseProject={close}/>
+    </GroupEditGuard.Provider>);
+    const note = await screen.findByRole("textbox",{name:"Group 1 description"});
+    const action = screen.getByRole("button",{name:"Close project"});
+    await user.type(note,"Keep this");
+    await user.click(action);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(note).toHaveProperty("value","Keep this");
+    await user.click(screen.getByRole("button",{name:"Save Group 1 description"}));
+    await user.click(action);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    await act(async () => complete({confirmed_matrix_id:"cm-1",groups:[
+      {group_key:"g1",group_label:"Group 1",description:"Keep this",completed:false}]}));
+    await user.click(action);
+    await user.click(within(screen.getByRole("dialog")).getByRole("button",{name:"Close project"}));
+    expect(close).toHaveBeenCalledWith("completed","");
+  });
+
+  it("retains local notes when another group save brings a concurrent server change", async () => {
+    descriptionPreview();
+    const user = userEvent.setup();
+    apiMocks.updateGroupCompletion.mockResolvedValue({confirmed_matrix_id:"cm-1",groups:[
+      {group_key:"g1",group_label:"Group 1",completed:false,description:"Other window"},
+      {group_key:"g2",group_label:"Group 2",completed:true},
+    ]});
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const note = await screen.findByRole("textbox",{name:"Group 1 description"});
+    await user.type(note,"Local observation");
+    const other = screen.getByRole("checkbox",{name:"Group 2 completed"});
+    await user.click(other);
+    await waitFor(() => expect(other).toHaveProperty("checked",true));
+    expect(note).toHaveProperty("value","Local observation");
+    expect(screen.getByText(/Other window/)).toBeTruthy();
+    expect(screen.getByRole("checkbox",{name:"Group 1 completed"})).toHaveProperty("disabled",true);
+    await user.click(screen.getByRole("button",{name:"Revert Group 1 description"}));
+    expect(note).toHaveProperty("value","Other window");
+    expect(apiMocks.updateGroupCompletion).toHaveBeenCalledTimes(1);
+  });
+
   function progressPreview(matrix = "cm-1", tokens = ["3", "3(a)", "4", "5", "6", "7"]) {
     apiMocks.fetchConfirmedMatrixTestRecordPreview.mockResolvedValue({
       project_id: "P1", confirmed_matrix_id: matrix, preview_status: "ready",
@@ -299,6 +354,56 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByText("Inspect")).toBeTruthy();
     fireEvent.keyDown(token("3"), {key:"Escape"});
     expect(screen.queryByText("10x")).toBeNull();
+  });
+
+
+  it("checks evidence only on demand and preserves the same origin and note guard for full Report", async () => {
+    bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
+    progressPreview();
+    apiMocks.getReportCoverage.mockResolvedValue({matrix_id:"cm-1",pending_mappings:[],rows:[
+      {group_id:"ga",row_id:"r1",step_token:"3(a)",status:"missing",reasons:[],result_ids:[]},
+    ]});
+    const proto = HTMLDialogElement.prototype;
+    const original = {showModal:proto.showModal,close:proto.close};
+    Object.assign(proto,{showModal(this:HTMLDialogElement){this.open=true;},close(this:HTMLDialogElement){this.open=false;}});
+    const launch = vi.fn();
+    try {
+      const user = userEvent.setup();
+      render(<LaunchWorksheet.Provider value={launch}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
+      const note = await screen.findByRole("textbox",{name:"Group 1 description"});
+      const token = await screen.findByRole("button",{name:"3(a)"});
+      fireEvent.change(screen.getByRole("searchbox"),{target:{value:"Visual"}});
+      fireEvent.change(note,{target:{value:"unsaved"}});
+      expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
+      for (const blocked of [true,false]) {
+        if (!blocked) fireEvent.change(note,{target:{value:""}});
+        fireEvent.keyDown(token,{key:"F2"});
+        await user.click(await screen.findByRole("link",{name:"View this step in Report Workspace"}));
+        expect(launch).toHaveBeenCalledTimes(blocked ? 0 : 1);
+      }
+      expect(launch).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"},"report");
+      expect(history.state.worksheetOrigin.view.search).toBe("Visual");
+    } finally { Object.assign(proto,original); }
+  });
+
+  it("still finds a recorded Fail and Pending that require Word review and distinguishes specialist links", async () => {
+    progressPreview();
+    const base = {group_id:"ga",row_id:"r1",basis:"old",result:"As recorded"};
+    apiMocks.getWorksheetDrafts.mockResolvedValue({project_id:"P1",matrix_id:"cm-1",
+      blocked:[{group_id:"ga",row_id:"r1",step_token:"4"}],rows:[
+        {...base,step_token:"3",decision:{outcome:"fail"}},
+        {...base,step_token:"3(a)",decision:{outcome:"pending"}},
+    ]});
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const filter = await screen.findByRole("combobox");
+    await waitFor(() => expect(screen.getByRole("button",{name:"4"}).getAttribute("aria-description")).toContain("Check mapping"));
+    for (const [value,name,label] of [["fail","3","Recorded Fail"],["pending","3(a)","Pending"]]) {
+      fireEvent.change(filter,{target:{value}});
+      const row = screen.getByRole("button",{name});
+      expect(row.getAttribute("aria-description")).toContain(label+" · Check Word");
+    }
+    fireEvent.change(filter,{target:{value:"signed"}});
+    expect(screen.getByText(/No matches/)).toBeTruthy();
   });
 
   it("restores search, filter and exact suffix even if a new decision removes the row from that filter", async () => {

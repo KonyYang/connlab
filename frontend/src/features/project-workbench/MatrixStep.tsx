@@ -2,13 +2,14 @@ import {memo, useLayoutEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {ActionButton, IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
-import {reports, type StepProgress} from "./matrixProgress";
+import {stepQuery} from "../report-workspace/stepLink";
+import {reportLabel, reports, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
   step: StepProgress;
   selected: boolean;
-  activate: (cell: MatrixProjectionTokenCell, button: HTMLButtonElement) => void;
+  activate: (cell: MatrixProjectionTokenCell, button: HTMLButtonElement, destination?: "report") => void;
   restoring: {current:boolean};
 };
 
@@ -24,13 +25,13 @@ function StepFacts({step}: {step:StepProgress}) {
       <dt>Samples</dt><dd>{cell.sampleQuantityExpression}</dd>
       <dt>Group</dt><dd>{!group ? "Unknown" : group.needs_review ? "Review needed" : group.completed ? "Completed" : "Open"}</dd>
       <dt>Execution</dt><dd>Unknown</dd>
-      <dt>Chapter 6</dt><dd>{reports[report][0]}{report !== "word" ? " · Word unchecked" : " · Review source before relying on this entry"}</dd>
+      <dt>Chapter 6</dt><dd>{reportLabel(step)}{report !== "word" ? " · Word unchecked" : " · Review source before relying on this entry"}</dd>
       {record?.result && <><dt>Saved result</dt><dd>{record.result}</dd></>}
     </dl>
   </>;
 }
 
-function Evidence({step,close}: {step:StepProgress; close:()=>void}) {
+function Evidence({step,close,openReport}: {step:StepProgress; close:()=>void; openReport:()=>void}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -38,7 +39,17 @@ function Evidence({step,close}: {step:StepProgress; close:()=>void}) {
     return () => el.close();
   }, []);
   const link = step.cell.evidenceStep;
-  return <dialog ref={dialog} className="wb-evidence" aria-label="Step details" onCancel={close}>
+  const href = link && `/projects/${encodeURIComponent(link.projectId)}/report-workspace?${stepQuery(link)}`;
+  return <dialog ref={dialog} className="wb-evidence" aria-label="Step details" onCancel={close}
+    onClick={event => {
+      // Preserve the existing full report link, including native open-in-new-tab.
+      const anchor = (event.target as Element).closest("a");
+      if (!anchor || anchor.getAttribute("href") !== href || event.button !== 0 ||
+          event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      close();
+      openReport();
+    }}>
     <IconButton label="Close details" icon="close" variant="quiet" onClick={close}/>
     <StepFacts step={step}/>
     {step.unique && link && <StepReportEvidence projectId={link.projectId} step={link}/>}
@@ -82,7 +93,8 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
   const inspect = () => { hide(); setDetails(true); };
   useLayoutEffect(() => () => clearTimeout(timer.current),[]);
   const {cell,report,unique} = step;
-  const [label,mark] = reports[report];
+  const label = reportLabel(step);
+  const mark = report === "word" && step.record?.decision?.outcome === "fail" ? "×!" : reports[report][1];
   return <span className="wb-step"
     onMouseEnter={() => { if (!details) timer.current = window.setTimeout(() => setShow(true),250); }}
     onMouseLeave={hide}>
@@ -105,6 +117,7 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
     </button>
     {show && !details && button.current && createPortal(
       <Hint step={step} button={button.current} inspect={inspect} dismiss={hide}/>,document.body)}
-    {details && createPortal(<Evidence step={step} close={() => setDetails(false)}/>,document.body)}
+    {details && createPortal(<Evidence step={step} close={() => setDetails(false)}
+      openReport={() => { if (button.current) activate(cell,button.current,"report"); }}/>,document.body)}
   </span>;
 });

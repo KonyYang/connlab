@@ -1,9 +1,13 @@
-import { useLayoutEffect } from "react";
+import { createContext, useContext, useLayoutEffect, type RefObject } from "react";
+
+export const GroupEditGuard = createContext<RefObject<(() => boolean) | null> | null>(null);
 
 // Group notes are saved explicitly. Keep the Workbench mounted during a save
 // or while any group still has a local edit, including on browser Back.
 export function useGroupEditGuard(isBlocked: () => boolean) {
+  const guard = useContext(GroupEditGuard);
   useLayoutEffect(() => {
+    if (guard) guard.current = isBlocked;
     const origin = location.pathname + location.search;
     const state = history.state;
     const unload = (event:BeforeUnloadEvent) => {
@@ -25,9 +29,10 @@ export function useGroupEditGuard(isBlocked: () => boolean) {
     window.addEventListener("beforeunload",unload);
     window.addEventListener("popstate",pop,true);
     return () => {
+      if (guard?.current === isBlocked) guard.current = null;
       navigation?.removeEventListener("navigate",navigate);
       window.removeEventListener("beforeunload",unload);
       window.removeEventListener("popstate",pop,true);
     };
-  },[isBlocked]);
+  },[guard,isBlocked]);
 }
