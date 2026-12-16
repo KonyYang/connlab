@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
+    "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
     "tier": "high_risk",
-    "subject": "28a93a774cc6e7b6c30f9b415ede14c0f89b784c",
-    "summary": "3C-2 Shared Chapter 6 results worksheet, recoverable drafts and qualitative confirmation",
+    "subject": "9de6866fef2653b9f98af04b422a1de1b9d42bde",
+    "summary": "3C-2B 第6章普通定性结果快速填写、集中确认与保存性能优化",
     "disposition": "completed",
-    "decision_ref": "用户已验收 3C-2，明确授权本地 CloseAndSubmit 接续 3C-2B，不推送。",
-    "closed_at": "2026-12-16T00:15:51.040567Z"
+    "decision_ref": "User accepted 3C-2B including final duration protection and requests local close and independent main 3C-3, no push",
+    "closed_at": "2026-12-16T03:35:20.557480Z"
   },
   "retained_history": [
     {
@@ -1407,6 +1407,15 @@
       "disposition": "completed",
       "decision_ref": "用户确认 3C-1 补充修复验收通过，关闭并接续 3C-2，完成后等待验收。",
       "closed_at": "2026-12-15T14:41:35.659118Z"
+    },
+    {
+      "task_id": "TASK_UI_3C2_RESULTS_WORKSHEET_EDITING",
+      "tier": "high_risk",
+      "subject": "28a93a774cc6e7b6c30f9b415ede14c0f89b784c",
+      "summary": "3C-2 Shared Chapter 6 results worksheet, recoverable drafts and qualitative confirmation",
+      "disposition": "completed",
+      "decision_ref": "用户已验收 3C-2，明确授权本地 CloseAndSubmit 接续 3C-2B，不推送。",
+      "closed_at": "2026-12-16T00:15:51.040567Z"
     }
   ],
   "tasks": {
@@ -1439,121 +1448,58 @@
         "report": null
       }
     },
-    "TASK_UI_3C2B_QUALITATIVE_RESULTS": {
+    "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c2b-261216\\connlab",
-      "branch": "codex/ui3c2b-261216",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c3-261216\\connlab",
+      "branch": "codex/ui3c3-261216",
       "resources": [
         "report-authoring-read-model",
-        "report-worksheet-browser",
-        "worksheet-drafts-db",
-        "worksheet-portable-snapshots"
+        "workbench-browser-ui3c3"
       ],
-      "integrated_head": "eab4f8495d62de14045c5386f692deabafc653fa",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
-        "summary": "3C-2B 第6章普通定性结果快速填写、集中确认与保存性能优化",
+        "task_id": "TASK_UI_3C3_WORKBENCH_OVERVIEW_NAVIGATION",
+        "summary": "3C-3 Workbench 全宽项目进度总览与导航性能优化",
         "tier": "high_risk",
         "route": "full_chain",
-        "scope": "Shared chapter 6 single and multi-group normal observations, local leader, stage and sample review, per-row protected batch transactions, autosave coalescing, portable snapshot recovery, QA and measurements. No Word writes, Workbench redesign, 3D or real project changes.",
+        "scope": "Workbench project management, confirmed and draft Matrix, lifecycle, evidence-based read-only progress, compact search and filters, precise round trip to the existing Chapter 6 results editor, safe unsaved input and revision handling, isolated benchmarks and QA. No new step persistence, result editing, 3D or real project changes.",
         "scope_paths": [
-          "backend/api/routes_worksheet_drafts.py",
-          "backend/api/project_registry_access_guard.py",
-          "backend/api/dependencies.py",
-          "backend/application/report_authoring/worksheet_drafts.py",
-          "backend/application/report_authoring/worksheet_batch.py",
-          "backend/application/report_authoring/results_worksheet.py",
-          "backend/application/project_library/automatic_snapshot.py",
-          "backend/domain/results_worksheet.py",
-          "backend/infrastructure/storage/repositories/results_worksheet.py",
-          "backend/infrastructure/storage/models_report_authoring.py",
-          "backend/infrastructure/project_library/ownership.py",
+          "frontend/src/features/project-workbench",
+          "frontend/src/pages/ProjectWorkbenchPage.tsx",
+          "frontend/src/pages/ProjectWorkbenchPage.test.tsx",
+          "frontend/src/App.tsx",
+          "frontend/src/App.test.tsx",
+          "frontend/src/workbench.css",
+          "frontend/src/api/client.ts",
           "frontend/src/api/resultsWorksheet.ts",
-          "frontend/src/features/report-workspace",
-          "docs/operational/ui3c_results_worksheet.md",
+          "frontend/src/api/runtime.ts",
+          "frontend/src/api/workbenchProgress.ts",
+          "frontend/src/features/report-workspace/stepLink.ts",
+          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+          "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+          "frontend/src/features/report-workspace/useWorksheet.ts",
+          "frontend/src/components/common/UiIcon.tsx",
+          "backend/api/routes_worksheet_drafts.py",
+          "backend/application/report_authoring/worksheet_drafts.py",
+          "backend/application/report_authoring/workbench_progress.py",
+          "backend/application/report_authoring/results_worksheet.py",
+          "backend/api/routes_confirmed_matrix_runtime_projection.py",
+          "backend/application/confirmed_matrix_runtime_projection_service.py",
           "tests/integration/test_worksheet_drafts.py",
-          "tests/integration/test_worksheet_batch.py",
           "tests/integration/test_results_worksheet.py",
-          "tests/integration/test_project_lifecycle_auto_snapshot.py",
-          "tests/unit/report_authoring/test_worksheet_observations.py",
-          "tests/unit/test_project_automatic_snapshot_service.py"
+          "tests/integration/test_workbench_progress.py",
+          "docs/operational/ui3c_results_worksheet.md",
+          "docs/FRONTEND_GUIDE.md"
         ],
         "risk_reasons": [
-          "Engineering decisions, grouped transactions with partial conflicts and replay, project registry lock and snapshot recovery."
+          "Cross-workspace navigation lifetime, engineering status provenance, protection of unsaved group notes, signed results and Matrix revisions."
         ],
-        "activation_head": "fdcf08f1fbdbcbb0a94e6ef43de59fa637537bd4",
-        "started_at": "2026-12-16T00:15:51.483651Z",
-        "updated_at": "2026-12-16T03:10:56.622004Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requests focused Revise on 3C-2B only: distinguish matching visual-only durations from load-and-hold and restore valid earlier decisions, no UI or performance changes.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
-          "subject": "9de6866fef2653b9f98af04b422a1de1b9d42bde",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/domain/results_worksheet.py",
-            "tests/integration/test_worksheet_drafts.py",
-            "tests/unit/report_authoring/test_worksheet_observations.py"
-          ],
-          "summary": "3C-2B focused revision. Match complete, equal standalone durations for visual Pass and evidence-backed Fail and restore valid prior decisions without rewriting records. Retain load, execution and coverage safeguards. UI and persistence unchanged.",
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent duration_plan traced the change in condition projection and separated standalone times from load-and-hold conditions."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Root reproduced the two historical revisions, added failing targeted cases and fixed duration comparison in the domain only."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent duration_review identified decimal-point stripping. The fix preserves .6 s as distinct from 6 s. Re-review of 9de6866f passed."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent duration_qa verified 331 passing worksheet observation, draft and batch tests using isolated data."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent duration_integrate verified reviewed head, clean checkouts, three reserved paths, separate Tools scope, board-only primary delta and test evidence."
-            }
-          },
-          "validation": [
-            {
-              "name": "Version comparison",
-              "status": "passed",
-              "evidence": "11 in-memory cases per revision for cca672e9, c11c6740 and 9de6866f. Confirm and recover matching time, reject mismatches, missing load and unsupported Fail."
-            },
-            {
-              "name": "Focused regression",
-              "status": "passed",
-              "evidence": "15 failed and 14 passed before repair, 29 passed afterward. Two decimal-point regressions reproduced and all 31 focused cases then passed."
-            },
-            {
-              "name": "Affected backend QA",
-              "status": "passed",
-              "evidence": "331 passed in 42.45 s with one Starlette deprecation warning. Includes signatures, unchanged saves, recovery, immutable history, non-execution, incomplete coverage and load protection. No UI or performance changes."
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "9de6866fef2653b9f98af04b422a1de1b9d42bde",
-            "primary_before": "45244ca43040ab08dd7439a390b8660737aa5dbd",
-            "integrated_head": "eab4f8495d62de14045c5386f692deabafc653fa",
-            "recovered": false
-          }
-        }
+        "activation_head": "35e2e5978b48df12e15006314394c346ff5009d9",
+        "started_at": "2026-12-16T03:35:20.825340Z",
+        "updated_at": "2026-12-16T03:35:20.825340Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
