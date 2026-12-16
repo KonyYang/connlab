@@ -3,14 +3,14 @@ from collections import defaultdict
 import re
 
 from .electrical_workbook_blocks import addr, clean, explicit_step, group_label
-from .measurement_facts import _GUIDANCE, _METRIC, _RESISTANCE, measurement_clauses, outside_findings
+from .measurement_facts import _GUIDANCE, _METRIC, _PHASE, _RESISTANCE, measurement_clauses, outside_findings
+from .measurement_facts import _risks as note_risks
 from .results_worksheet import _execution_issue
-from .measurement_import import _link_notes, _locate_findings, extract
-from .resistance_import import extract_resistance
+from .measurement_import import _link_notes, _locate_findings, _named_groups, extract
+from .resistance_import import extract_resistance, resistance_stage
 
 
 _FIRST = re.compile(r"\binitial\b", re.I)
-_PHASE = re.compile(r"\b(initial|final)\b", re.I)
 
 
 def _risks(text):
@@ -26,7 +26,7 @@ def _risks(text):
         if _GUIDANCE.search(note):
             continue
         if _execution_issue(condition="", description=note, method="", sample_note=""):
-            yield clause, kinds, False, True
+            yield clause, kinds, note_risks(note)[0], True
             continue
         for metric, repeat, failure in outside_findings(_RESISTANCE.sub("test ", clause)):
             if not metric or (kinds and electrical):
@@ -45,22 +45,38 @@ def _owners(blocks):
     return cells
 
 
+def _phases(text):
+    phases = set()
+    for token in _PHASE.findall(text):
+        phases.add({"初测": "initial", "终测": "final", "最终": "final"}.get(token, token.casefold()))
+    # In "Final LLCR after X", X qualifies the endpoint, not a second stage.
+    return (phases - {"after"}) or phases
+
+
 def _candidates(blocks, sheet_name, owners, clause, kinds):
-    group = group_label(clause) or group_label(sheet_name)
-    stage = _PHASE.search(clause)
-    step = explicit_step(clause)
-    local = [b for b in blocks if any(r["sheet_name"] == sheet_name for r in b["records"])]
+    groups = _named_groups(clause)
     items = [b for b in blocks if not kinds or b["metric"] in kinds]
-    for match in (
-        [b for b in items if group and b["group"].casefold() == group.casefold()],
-        [b for b in items if step and explicit_step(b["stage"]) == step],
-        [b for b in items if stage and stage[1].casefold() in b["stage"].casefold()],
-        owners, local,
-    ):
-        narrowed = [b for b in items if b in match]
-        if narrowed:
-            items = narrowed
-    return items
+    sheet_group = group_label(sheet_name).casefold()
+    if not groups and sheet_group and any(b["group"].casefold() == sheet_group for b in items):
+        groups = {sheet_group}
+    if groups:
+        items = [b for b in items if not b["group"] or b["group"].casefold() in groups]
+    step, phases = explicit_step(clause), _phases(clause)
+    numbered = [b for b in items if step and explicit_step(b["stage"]) == step]
+    named = [b for b in items if phases & _phases(b["stage"])]
+    if phases == {"after"} and len(named) > 1:
+        text = resistance_stage(clause)
+        specified = [b for b in named if resistance_stage(b["stage"]) in text]
+        if specified:
+            named = specified
+    if numbered and named:
+        common = [b for b in numbered if b in named]
+        # Contradictory explicit references cannot exonerate either candidate.
+        return common or [b for b in items if b in numbered or b in named]
+    if numbered or named:
+        return numbered or named
+    local = [b for b in items if any(r["sheet_name"] == sheet_name for r in b["records"])]
+    return [b for b in items if b in owners] or local or items
 
 
 def _attach_notes(tables, blocks, cross_sheets):

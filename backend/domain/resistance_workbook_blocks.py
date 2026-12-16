@@ -2,6 +2,7 @@
 import re
 
 from backend.domain.electrical_workbook_blocks import addr, at, block, clean, group_label
+from backend.domain.measurement_facts import is_verdict_note
 from backend.domain.report_result_semantics import display, resistance_measurement
 from backend.domain.resistance_import_statistics import FIELDS, stat_label
 from backend.domain.resistance_import_layout import category_name, layouts, numeric, resistance_heading, summary_stages
@@ -116,7 +117,7 @@ def macro_blocks(sheet, layout, stages, *, legacy=False):
         label = clean(at(sheet, r, point - 1))
         point_id = clean(at(sheet, r, point))
         if not point_id and not any(at(sheet, r, col) is not None for col, _ in samples):
-            if not re.match(r"^(?:initial|final|after|step)\b", label, re.I):
+            if is_verdict_note(label) or not re.match(r"^(?:initial|final|after|step)\b", label, re.I):
                 continue
         if stat_label(label) in FIELDS and not point_id:
             continue

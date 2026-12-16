@@ -4,6 +4,7 @@ import re
 
 from backend.domain.electrical_workbook_blocks import addr, at, clean, group_label
 from backend.domain.llcr_statistics import statistic_matches
+from backend.domain.measurement_facts import is_verdict_note
 from backend.domain.resistance_import_layout import (
     category_name, layouts, numeric, summary_header, summary_stages,
 )
@@ -79,8 +80,13 @@ def _facts(sheet, layout, item):
     for r in range(layout.top, layout.header):
         cells = sheet.rows[r-1]
         label = clean(at(sheet, r, layout.point + 1))
+        # The note scanner associates verdicts with their actual phase, even
+        # when the cell lies above the entire grid or on a different row.
+        remarks = re.match(r"^(?:remarks?|observations?|notes?|备注|观察)\b", label, re.I)
         for col, value in enumerate(cells, 1):
             text = clean(value)
+            if remarks and (col == layout.point + 1 or is_verdict_note(text)):
+                continue
             if layout.metric == "llcr" and r == layout.top and col == layout.bulk_col:
                 text = "Resistance"  # Compatible macro captions describe the same bulk correction.
             if not text:
@@ -96,7 +102,7 @@ def _facts(sheet, layout, item):
     for col, name in enumerate(sheet.rows[layout.header - 1], 1):
         if re.search(r"date|temp|hum|equipment|operator|instrument|remark|observ", clean(name), re.I):
             value = clean(at(sheet, item["raw_row"], col))
-            if value:
+            if value and not (re.search(r"remark|observ", clean(name), re.I) and is_verdict_note(value)):
                 facts[f"{title}!{addr(item['raw_row'], col)}"] = f"{clean(name)}: {value}"
     item.update(facts=facts, conditions=conditions, specifications=specifications)
 

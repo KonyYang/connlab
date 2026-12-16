@@ -8,22 +8,25 @@ from backend.domain.resistance_evidence import extract_measurements
 from backend.domain.report_authoring import ReportSource, ReportAuthoringConflict
 from .worksheet_drafts import _digest
 
-# Earlier profiles did not check all out-of-table observations. Keep their audit history.
-PROFILE = 'worksheet.ir-dwv.v3'
-RESISTANCE_PROFILE = 'worksheet.resistance.v1'
+PROFILE = 'worksheet.ir-dwv.v4'
+RESISTANCE_PROFILE = 'worksheet.resistance.v2'
+# These readers stored complete block fingerprints, but could miss compound
+# remarks. Earlier IR/DWV versions cannot establish equivalent facts at all.
+RECHECK_PROFILES = ('worksheet.ir-dwv.v3', 'worksheet.resistance.v1')
 _LIMIT = 256 * 1024 * 1024
 _PROJECT = re.compile(r'DL-\d{4}-\d{2}-\d{3}(?:[a-z][a-z0-9]*)?(?![a-z0-9])', re.I)
 
 
 def valid_profile(source):
-    return source['profile'] in (PROFILE, RESISTANCE_PROFILE)
+    """The blocks can be compared. Reusing a signature also requires SourceChecks."""
+    return source['profile'] in (PROFILE, RESISTANCE_PROFILE) or source['profile'] in RECHECK_PROFILES
 
 
 def needs_expanded_scan(source):
-    # v3 already recorded unrecognized grids. Only those files need a
-    # one-time wider scan, and only on an explicit re-selection.
-    return (source['profile'] == PROFILE and not source.get('resistance_checked')
-            and any(w.endswith('No supported IR/DWV block found.') for w in source['warnings']))
+    # Never reuse pre-fix readings as a fresh import, even after A -> B -> A.
+    return source['profile'] in RECHECK_PROFILES or (
+        source['profile'] == PROFILE and not source.get('resistance_checked')
+        and any(w.endswith('No supported IR/DWV block found.') for w in source['warnings']))
 
 
 def _redirect(current, old, new):

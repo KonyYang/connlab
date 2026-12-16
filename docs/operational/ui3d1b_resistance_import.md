@@ -18,8 +18,13 @@
 - [判定](../../backend/domain/resistance_review.py)按未舍入的逐点值比较，复算最小、最大、平均与样本标准差，单点标准差按现有口径为零。按原有统计精度核对缓存。缓存全空时只使用可追溯原始值复算，部分缺失或冲突须核对。当前预览统一显示三位小数，历史发行版显示位数可不同。
 - 已确认 Matrix、可用旧 LLCR Dataset、已有报告映射及手工草稿分别核对。旧 Dataset 占用的步骤不能再产生独立有效签认。历史判定和原始文件保留，未触发迁移、回填或改写。专业预览不替代正式 Word 的 Coverage 或审核状态。
 
+- 明确写出处理条件时，须同时核对阶段、完整 Step 和处理条件。比如同为 Final，热冲击后与湿热后不能互认。历史表头只写 Initial LLCR 或 Final LLCR 时仍按步骤和阶段核对。标签无法对应时先查原件与 Matrix，不能凭顺序或相同限值替代。
+- [复合备注](../../backend/domain/measurement_facts.py)按组、步骤、专业和阶段分辨明确的失败、未测、中止及复测。初测正常而终测失败时仅终测待核对。初测异常还会阻断依赖它的 ΔR。范围不清的相关候选保留核对，原稿、人工文字和历史签认保留。草稿中的 Pass 文字不能证明签认当前有效。
+
 ## 存储与复验
 
-沿用两张追加表和项目库原件、事务、快照与恢复机制。电阻来源使用 `worksheet.resistance.v1`，既有 IR/DWV 读取版本保持可用。3D-1A 旧资料若记录了未识别的表页，工程师重选同一原件时才补扫一次。保留旧记录，仅沿用原件、测量事实和适用性都未变化的签认。轻量恢复按块指纹、初测依赖、计划及草稿版本核对，明细按需读。恢复前保留数据库、库及原件的同版副本，仅在隔离目录验证。使用旧客户端前先还原匹配的快照，避免旧版写入新记录。
+沿用两张追加表、项目库原件、事务、快照与恢复机制。新解析版本为 `worksheet.resistance.v2` 和 `worksheet.ir-dwv.v4`。对上一版 v1 电阻和 v3 IR/DWV，[读取时](../../backend/application/report_authoring/measurement_recheck.py)核验留存原件，按新规则只读复查并缓存有限的块指纹。原件、事实和适用性未变化的独立块可继续沿用签认。原件缺失或变化需先恢复，复查差异按提示重新选择原件并核对。更早的 IR/DWV 记录仍须重新导入。重选旧版原件时追加解析记录，不改写旧版。轻量恢复也核对初测依赖、计划和草稿版本。恢复前保留数据库、库及原件的同版副本，仅在隔离目录验证。使用旧客户端前先还原匹配的快照，避免旧版写入新记录。
+
+补修复验覆盖[复合备注及换版](../../tests/integration/test_measurement_stage_notes.py)、[阶段与条件](../../tests/unit/test_resistance_phase.py)及[旧签认复核](../../tests/integration/test_measurement_revalidation.py)。
 
 回归入口包括[解析](../../tests/unit/test_resistance_import.py)、[判定](../../tests/unit/test_resistance_review.py)、[导入与恢复](../../tests/integration/test_measurement_resistance.py)和[界面](../../frontend/src/features/report-workspace/ResistanceImport.test.tsx)。用 018 对照正文和附录，用 021 验证阶段冲突，用 07-013 对比两版原件、重复标签及双类别，用 031 核对规定电流。原始读数不足的项目不能作为通过样本。分别记录读表、复算、请求、快照和浏览器可用耗时，3D-1E 按相同口径继续评估。
