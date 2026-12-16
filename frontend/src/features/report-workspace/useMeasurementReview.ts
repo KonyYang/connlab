@@ -32,6 +32,28 @@ function skippedInput(data:MeasurementReview,changes:Changes,message:string) {
   return 'Skipped · '+location+message.slice(row.id.length)+(previous?' Previous input · '+previous:'');
 }
 
+// Concurrent changes can still prevent a valid pair from signing. Preserve the
+// dependent input only if the row itself remains the exact same review version.
+function pendingDeltaEdits(data:MeasurementReview|undefined,next:MeasurementReview,edits:Changes) {
+  const retained:Changes=new Map();
+  if (!data || data.leader!==next.leader || !edits.size || !next.skipped.length) return retained;
+  const skipped=new Set(next.skipped.map(message=>message.split(' · ',1)[0]));
+  const previous=new Map(data.rows.map(row=>[row.id,row]));
+  for (const row of next.rows) {
+    if (!row.baseline_id || row.status==='confirmed' || !skipped.has(row.id)) continue;
+    const before=previous.get(row.id);
+    const edit=edits.get(row.id);
+    if (edit && before && row.version!==undefined && before.version===row.version &&
+        before.source_id===row.source_id && before.source_fingerprint===row.source_fingerprint &&
+        before.baseline_id===row.baseline_id &&
+        before.target_id===row.target_id && before.word_basis===row.word_basis &&
+        before.draft_version===row.draft_version) {
+      retained.set(row.id,edit);
+    }
+  }
+  return retained;
+}
+
 export function useMeasurementReview(project:string,matrix:string,onSnapshot:(failed:boolean)=>void) {
   const [data,show]=useState<MeasurementReview>();
   const [edits,setEdits]=useState<Changes>(new Map());
@@ -128,7 +150,9 @@ export function useMeasurementReview(project:string,matrix:string,onSnapshot:(fa
       setSkipped(response.skipped.map(item=>skippedInput(data ?? response,edits,item)));
       wrote.current=true;
       setRetry(undefined);
-      setEdits(new Map());
+      const retained=pendingDeltaEdits(data,response,edits);
+      check(retained.size>0);
+      setEdits(retained);
       if (action==='sources') setSourceRevision(n=>n+1);
       if (response.snapshot_failed!=null) onSnapshot(!!response.snapshot_failed);
       notify(action==='sources'?'Import checked':action==='review' && !response.skipped.length?'Review saved':

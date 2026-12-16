@@ -22,7 +22,7 @@ def group_key(value):
 
 
 def target_options(item, steps):
-    candidates = [s for s in steps if item['metric'] in step_families(s)]
+    candidates = [s for s in steps if item['metric'] in (s.get('metrics') or step_families(s))]
     # An IR-only Matrix cannot receive a DWV result even by explicit override.
     if not candidates:
         return [], None, 'No confirmed Matrix step for this measurement.'

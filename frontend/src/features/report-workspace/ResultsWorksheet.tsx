@@ -63,17 +63,35 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
   const {pending:unsaved,problem,label}=statusOf(entries,confirmed ? current.saved?.decision?.outcome : undefined);
   const [importMode,openImport]=useState<'step'|'all'>();
   const importing=!!importMode;
+  const blocked=useMemo(()=>new Set(edits?.data.blocked?.map(rowKey)),[edits]);
   const measurements=useMemo(()=>{
-    const source=edits?.data.measurements;
-    if (!source?.length) return;
-    const versions=new Map(edits!.data.rows.map(row=>[rowKey(row),row.version]));
-    return new Map(source.map(row=>[rowKey(row),{row,version:versions.get(rowKey(row))}]));
-  },[edits]);
+    const data=edits?.data;
+    if (!data?.measurements?.length || !group || !comparison) return;
+    const versions=new Map(data.rows.map(row=>[rowKey(row),row.version]));
+    const matches=new Map(comparison.rows.map(match=>[rowKey(identify(group.id,match)),match]));
+    return new Map(data.measurements.map(row=>{
+      const key=rowKey(row);
+      return [key,{row,version:versions.get(key) ?? 0,match:matches.get(key)}];
+    }));
+  },[edits,group,comparison]);
+  function measurementCurrent(key:string,expected?:number) {
+    const measurement=measurements?.get(key);
+    if (!measurement || measurement.row.status!=='confirmed' || blocked.has(key)) return false;
+    const {row,version,match}=measurement;
+    const entry=entries.get(key);
+    return match && !!word?.basis && row.basis===word.basis && !match.unmatched &&
+      !match.differences.includes(2) && !match.step.execution_issue &&
+      (expected===undefined || expected===version) && (entry?.saved?.version ?? 0)===version &&
+      !entry?.needsRefresh && !entry?.status && (!entry || entry.value.basis===word.basis &&
+        entry.value.base_result===match.values[4] && entry.value.base_comment===match.values[5]);
+  }
   function measurementFor(key:string) {
-    const measured=measurements?.get(key);
-    if (!measured) return;
-    return entries.get(key)?.saved?.version===measured.version ? measured.row :
-      {...measured.row,status:'review' as const};
+    const row=measurements?.get(key)?.row;
+    if (!row || row.status!=='confirmed') return row;
+    // The signed ΔR depends on one exact initial revision, including no draft (v0).
+    const initial=row.baseline;
+    return measurementCurrent(key) && (!initial || measurementCurrent(rowKey(initial),initial.draft_version))?
+      row:{...row,status:'review' as const};
   }
   const writeLocked=importing || !!(edits?.batchBusy || edits?.batchRetryable || edits?.snapshotBusy);
   const pending=unsaved || writeLocked;
@@ -83,7 +101,6 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
   const closeBatch=useCallback((message='')=>{setBatch(undefined);showReceipt(message);},[]);
   const normal=useMemo(()=>plan?.groups.some(g=>g.rows.some(r=>r.normal_result)),[plan]);
   const suggestions=Array.from(entries.values()).some(e=>e.saved?.suggestion_id && !e.saved.decision && !e.status && !e.needsRefresh);
-  const blocked=useMemo(()=>new Set(edits?.data.blocked?.map(rowKey)),[edits]);
   const tab=useRef<HTMLButtonElement>(null);
   const table=useRef<HTMLDivElement>(null);
   const state=error?'unavailable':word?.status ?? 'loading';

@@ -269,6 +269,8 @@ def test_conflicting_or_missing_step_basis_blocks_import(tmp_path, case, code):
     ("D10", 0.01, "negative_corrected_resistance"),
     ("D12", 0.01, "negative_corrected_resistance"),
     ("A9", "unit:mΩ", ""),
+    ("B1", "Cable bulk Resistance", ""),
+    ("B1", "  CABLE   BULK   resistance  ", ""),
 ])
 def test_confirmed_record_units_and_corrected_resistances_must_be_valid(tmp_path, cell, raw, code):
     source = tmp_path / "readings.xlsx"

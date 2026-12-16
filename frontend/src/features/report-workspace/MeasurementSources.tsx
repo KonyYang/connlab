@@ -50,7 +50,7 @@ export function MeasurementSources({data,locked,retain,onPending}:Props) {
     if (!locked) setFiles([...files,...Array.from(event.dataTransfer.files)]);
   }}>
     <ActionBar label="Measurement sources">
-      <input ref={input} hidden type="file" aria-label="IR and DWV workbooks" accept=".xlsx,.zip" multiple
+      <input ref={input} hidden type="file" aria-label="Measurement workbooks" accept=".xlsx,.zip" multiple
         disabled={locked} onChange={e=>{
           setFiles([...files,...Array.from(e.target.files ?? [])]);
           e.target.value='';
@@ -99,6 +99,6 @@ export function MeasurementSources({data,locked,retain,onPending}:Props) {
       </div>)}</div>
     </details>}
     {(!data.rows.length || files.some(f=>/\.zip$/i.test(f.name)) || data.sources.some(s=>/\.zip$/i.test(s.name))) &&
-      <span className="c6-note">Check IR and DWV here. Use the full report’s specialist tools for Tools packages and other tests.</span>}
+      <span className="c6-note">Import LLCR, CR, IR and DWV workbooks here. Review Tools packages in the full report.</span>}
   </div>;
 }
