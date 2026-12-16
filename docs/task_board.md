@@ -1439,7 +1439,7 @@
   "tasks": {
     "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1a-261216\\connlab",
       "branch": "codex/ui3d1a-261216",
       "resources": [
@@ -1478,108 +1478,17 @@
         ],
         "activation_head": "0b3e144aa36316da4e96c9738b206d20fa22daec",
         "started_at": "2026-12-16T07:23:46.862464Z",
-        "updated_at": "2026-12-16T08:17:35.226199Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-16T09:17:33.902814Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
-          "subject": "a5646070dbc4b4e39763eb344ea96c26eca6a67f",
-          "summary": "Chapter 6 shared measurement import and IR/DWV review, retained evidence, mapping, guarded batch decisions and recovery. Local acceptance pending.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/project_registry_access_guard.py",
-            "backend/api/report_information_dependencies.py",
-            "backend/api/routes_measurement_import.py",
-            "backend/api/routes_report_authoring.py",
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/measurement_sources.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/measurement_targets.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/domain/electrical_workbook_blocks.py",
-            "backend/domain/measurement_import.py",
-            "backend/domain/measurement_import_rules.py",
-            "backend/infrastructure/office/report_authoring/measurement_workbook.py",
-            "backend/infrastructure/project_library/comparison.py",
-            "backend/infrastructure/project_library/ownership.py",
-            "backend/infrastructure/project_library/portability.py",
-            "backend/infrastructure/storage/models_report_authoring.py",
-            "backend/infrastructure/storage/repositories/measurement_import.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "docs/operational/ui3d1a_measurement_import.md",
-            "frontend/src/api/measurementImport.ts",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/project-workbench/overviewReads.ts",
-            "frontend/src/features/report-workspace/MeasurementImport.test.tsx",
-            "frontend/src/features/report-workspace/MeasurementImport.tsx",
-            "frontend/src/features/report-workspace/MeasurementSources.tsx",
-            "frontend/src/features/report-workspace/MeasurementTable.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/features/report-workspace/measurementImport.css",
-            "frontend/src/features/report-workspace/useMeasurementReview.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "tests/integration/test_measurement_api.py",
-            "tests/integration/test_measurement_storage.py",
-            "tests/unit/test_measurement_import.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "check": "Python non-Office, isolated targeted retries and final measurement APIs",
-              "result": "953 unique passes including 89 measurement cases. Initial 946 passes, 5 failures and 1 skip. All six Windows-restricted cases passed on isolated reruns (4, 14, 23 cases including overlaps). Two opt-in live workbook tests excluded."
-            },
-            {
-              "status": "passed",
-              "check": "Frontend suite and build",
-              "result": "1918 passed, one optional diagnostic skipped. Final affected UI suite 13 passed and production build succeeded."
-            },
-            {
-              "status": "passed",
-              "check": "Isolated portability and recovery",
-              "result": "Restored into second library with matching SHA, two drafts and two confirmed results, no foreign key issues. No real business writes."
-            },
-            {
-              "status": "passed",
-              "check": "Chrome behavior and performance measurements",
-              "result": "Three isolated runs, final 68 import requests. Original 07-013 kept 8 blocks for review. Compatible simulated basis confirmed 3 IR then 5 DWV. 125% via equivalent CSS viewport.",
-              "limitation": "First import excluding snapshot 1098-1150 ms missed 500 ms reference. Batch confirm excluding snapshot at most 86 ms."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "Independent planning of persistence, migration and recovery."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "Implementation and in-scope regression fixes."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Independent review and follow-up verification of corrections."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Independent suite and isolated browser checks. Scope and exceptions recorded in validation."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "Independent check of clean task and primary, ancestry, 37 paths, QA and matching final browser assets."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a5646070dbc4b4e39763eb344ea96c26eca6a67f",
-            "primary_before": "72dfd427f91b9555b43a910d7be611b598afb2d1",
-            "integrated_head": "46ab8c54d790497445e024b35a4a8e1dacb8f8bb",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User 3D-1A acceptance Revise: failure evidence, measurement identity and retests, explicit subgroup allocation and pending DWV overlimit warning. Defer performance gaps to 3D-1E. No close or push.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
