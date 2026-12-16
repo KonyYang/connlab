@@ -1439,7 +1439,7 @@
   "tasks": {
     "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1a-261216\\connlab",
       "branch": "codex/ui3d1a-261216",
       "resources": [
@@ -1478,96 +1478,17 @@
         ],
         "activation_head": "0b3e144aa36316da4e96c9738b206d20fa22daec",
         "started_at": "2026-12-16T07:23:46.862464Z",
-        "updated_at": "2026-12-16T09:43:07.719938Z",
+        "updated_at": "2026-12-16T10:23:30.285660Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
           "stage": "revision",
           "status": "running",
-          "summary": "User 3D-1A acceptance Revise: failure evidence, measurement identity and retests, explicit subgroup allocation and pending DWV overlimit warning. Defer performance gaps to 3D-1E. No close or push.",
+          "summary": "User acceptance Revise 2: protect IR and DWV failures, dielectric events and retests outside parsed regions, on first import and version recovery. Local only.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
-          "subject": "3d241554b479b06d3b7102b6e4e149e97d806eee",
-          "summary": "3D-1A revision safeguards IR/DWV failures, changed source facts, explicit specimen allocations and pending limit warnings. Re-import legacy v1 evidence for review. Performance follow-up tracked for 3D-1E.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_measurement_import.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/measurement_sources.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/measurement_targets.py",
-            "backend/domain/measurement_facts.py",
-            "backend/domain/measurement_import.py",
-            "backend/domain/measurement_import_rules.py",
-            "docs/operational/ui3d1a_measurement_import.md",
-            "frontend/src/api/measurementImport.ts",
-            "frontend/src/features/report-workspace/MeasurementImport.test.tsx",
-            "frontend/src/features/report-workspace/MeasurementImport.tsx",
-            "frontend/src/features/report-workspace/MeasurementTable.tsx",
-            "frontend/src/features/report-workspace/measurementImport.css",
-            "frontend/src/features/report-workspace/useMeasurementReview.ts",
-            "tests/integration/test_measurement_rechecks.py",
-            "tests/unit/test_measurement_facts.py",
-            "tests/unit/test_measurement_import.py"
-          ],
-          "validation": [
-            {
-              "result": "597 passed across 12 files including 181 measurement cases. Two opt-in live-workbook tests excluded.",
-              "status": "passed",
-              "check": "Targeted Python QA"
-            },
-            {
-              "result": "85 passed across 5 files. TypeScript and Vite succeeded. No subsequent frontend changes.",
-              "status": "passed",
-              "check": "Frontend and build"
-            },
-            {
-              "result": "Compared a5646070 and 3d241554 from original bytes. Scoped source, date, equipment, notes and retest changes invalidate full and summary signatures consistently. Style preserved all eight.",
-              "status": "passed",
-              "check": "Isolated 07-013 source comparison"
-            },
-            {
-              "result": "55 of 55 import requests successful. Isolated matching criteria, explicit second part of 3+2 for #4/#5, 3 IR then 5 DWV, retained 8/7/5/4. Pending 1.2 mA over 1 mA before observation, individual Fail candidate after. 7 writes and 7 refreshes, zero Office, frozen library and originals unchanged.",
-              "status": "passed",
-              "check": "Chrome 159 final run qa-verify2"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "detail": "revplan independently reviewed sources, reuse, recovery, allocation and risks.",
-              "status": "passed"
-            },
-            "developer": {
-              "detail": "root, revfacts and revui implemented revision and before/after regression cases.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "detail": "revreview rechecked findings including multi-group detached notes at 3d241554.",
-              "status": "passed"
-            },
-            "qa": {
-              "detail": "revqa and revbrowser ran affected suites and isolated Chrome checks.",
-              "status": "passed"
-            },
-            "integrator": {
-              "detail": "revintegrate verified clean registered trees, revision base a5646070, 18 reserved changes, final QA evidence and 49 matching build hashes.",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "3d241554b479b06d3b7102b6e4e149e97d806eee",
-            "primary_before": "6f93242da5d774fe84dc6ce41e65f467cb2d0588",
-            "integrated_head": "1e61dcc4f7883c0e0dbf42ff065a207da058f57b",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
