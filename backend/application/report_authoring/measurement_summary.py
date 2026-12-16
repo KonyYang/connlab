@@ -1,6 +1,7 @@
 """Light worksheet summaries. Do not open Word or deserialize any reading table here."""
 from backend.domain.report_authoring import ReportAuthoringConflict
 from .delivery_scope import step_key
+from .resistance_targets import dataset_steps
 from .measurement_sources import source_index
 from .measurement_targets import bind, claim_counts, electrical_targets
 from .measurement_review import _digest, _ident, _latest, _prior_versions, _verified
@@ -26,9 +27,11 @@ def recover(ws, store, project, matrix, overview=False):
     links = _prior_versions(sources, canonical)
     latest = _latest(store.reviews(project, matrix))
     plan = ws._plan(project, matrix)
-    targets = electrical_targets(ws.matrices.get_active_by_project(project), plan)
+    targets = electrical_targets(ws.matrices.get_active_by_project(project), plan, ws.read_points)
     drafts = {step_key(d): d for d in result['rows']}
     blocked = {step_key(d) for d in result['blocked']}
+    if identity_ok and any(b['metric'] == 'llcr' for s in sources for b in s['blocks']):
+        blocked.update(dataset_steps(ws, project, matrix))
     mapped = []
     for source in canonical.values():
         if not source['current']:
@@ -42,7 +45,9 @@ def recover(ws, store, project, matrix, overview=False):
             row['source_fingerprint'] = block.get('fingerprint')
             mapped.append((source, row, old))
     claims = claim_counts(r for _, r, _ in mapped)
-    measurements, checked = {}, {}
+    measurements, checked, verified = {}, {}, set()
+    # Independent of worksheet order, verify initial applicability before a delta.
+    mapped.sort(key=lambda item: bool(item[1].get('baseline_id')))
     for source, row, previous in mapped:
         target = targets.get(row['claim_id'])
         if not target or row['excluded']:
@@ -53,9 +58,13 @@ def recover(ws, store, project, matrix, overview=False):
                  and previous.get('project_dl') == number and previous['target_id'] == target['id'] and previous['target_hash'] == _digest(target)
                  and previous['draft_version'] == drafts.get(key, {}).get('version', 0)
                  and claims[target['id'],row['metric']] == 1)
+        if row.get('baseline_id') and row['baseline_id'] not in verified:
+            valid = False
         if valid and source['id'] not in checked:
             checked[source['id']] = _verified(ws, project, source)
         valid = valid and checked[source['id']]
+        if valid:
+            verified.add(row['id'])
         measurements[key] = dict(_ident(target), status='confirmed' if valid else 'review',
                                  outcome=previous['suggested'] if valid else 'pending',
                                  summary=previous['summary'] if previous else '',

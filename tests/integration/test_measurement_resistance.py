@@ -1,0 +1,289 @@
+"""Exercise the unified chapter 6 transaction, including the recovered worksheet index."""
+from io import BytesIO
+
+import pytest
+from openpyxl import Workbook, load_workbook
+
+from backend.domain.matrix_contact_measurement_models import MatrixPointCategory, MatrixPointProfile, point_profile_to_json
+from backend.infrastructure.storage.models_confirmed_matrix_authority import (
+    ConfirmedMatrixCellModel, ConfirmedMatrixGroupModel, ConfirmedMatrixRowModel, ConfirmedMatrixVersionModel,
+)
+from tests.integration.test_measurement_api import (
+    BASE, MATRIX, PLAN, choice, command, electrical, lab, ok, review, upload,
+)
+from tests.integration.test_results_worksheet import _stored
+
+
+def _plan(lab, *, delta=False, points=("P",), samples="3"):
+    with lab["factory"]() as db:
+        authority = db.get(ConfirmedMatrixVersionModel, MATRIX)
+        authority.point_profile_json = point_profile_to_json(MatrixPointProfile(
+            categories=tuple(MatrixPointCategory(label, "1") for label in points),
+            delta_r_enabled=delta,
+        )) if points else None
+        row = db.get(ConfirmedMatrixRowModel, "cmr-cmv-1-1")
+        row.test_item = "Contact Resistance, Low Level (LLCR)"
+        row.condition = "20mV max,100mA max"
+        row.requirement = "Initial ≤ 0.30mΩ; " + ("After ΔR ≤ 0.30mΩ" if delta else "After ≤ 0.45mΩ")
+        db.get(ConfirmedMatrixGroupModel, "cmg-cmv-1-1").sample_quantity_expression = samples
+        db.get(ConfirmedMatrixCellModel, "cmc-cmv-1-1").cell_value = "2,6"
+        db.commit()
+
+
+def _bytes(wb):
+    data = BytesIO()
+    wb.save(data)
+    wb.close()
+    return data.getvalue()
+
+
+def readings(*, delta=False, initial=0.0794, footer="", bulk_title="Cable bulk Resistance"):
+    wb = Workbook()
+    summary = wb.active
+    summary.title = "Summary"
+    summary.append(["Test Step", None, "Statistics"])
+    summary.append([None, None, "Min", "Max", "Avg", "Stdev"])
+    summary.append(["Group G1", "Initial LLCR"])
+    summary.append([None, "Final ΔR" if delta else "Final LLCR"])
+    sheet = wb.create_sheet("P")
+    sheet["A1"], sheet["B1"] = "unit:mΩ", bulk_title
+    for row in range(2, 5):
+        sheet[f"A{row}"], sheet[f"B{row}"] = f"bulk{row-1}", 0
+    sheet["D5"], sheet["F5"] = "Test Condition", "20mV max,100mA max"
+    sheet["A9"], sheet["C9"] = "unit:mΩ", "S/N"
+    for col, sn in enumerate(["1#", "2#", "3#"], 4):
+        sheet.cell(9, col, sn)
+    sheet.append(["Group G1", "Initial LLCR", 1, 0.0767, initial, 0.0746])
+    sheet.append([None, "Final LLCR", 1, 0.126, 0.198, 0.108])
+    if footer:
+        sheet["B14"] = footer
+    return _bytes(wb)
+
+
+def prepare(client, content, **changes):
+    first = upload(client, ("readings.xlsx", content))
+    edits = [choice(row, verify_scope=True, **changes) for row in first["rows"]]
+    checked = ok(client.post(BASE + "/preview", json=command(first, edits)))
+    return checked, command(checked, edits, [r["id"] for r in edits])
+
+
+def recovered(client):
+    return ok(client.get(PLAN + "/drafts", params={"matrix_id": MATRIX}))
+
+
+def test_llcr_uses_one_transaction_for_both_stages_and_restores_without_word(electrical, lab):
+    _plan(lab)
+    before = _stored(lab)
+    plan = ok(electrical.get(PLAN))
+    assert [r.get("metrics") for r in plan["groups"][0]["rows"]] == [["llcr"], ["llcr"]]
+    data = readings()
+    view, sign = prepare(electrical, data)
+    rows = view["rows"]
+    assert [r["step_token"] for r in rows] == ["2", "6"], view
+    assert [r["status"] for r in rows] == ["ready", "ready"], [r["issues"] for r in rows]
+    for row, maximum, stdev in zip(rows, ("0.079", "0.198"), ("0.002", "0.048"), strict=True):
+        assert maximum in row["preview"] and maximum in row["summary"]
+        assert row["statistics"][0]["max"] == maximum
+        assert row["statistics"][0]["stdev"] == stdev
+        assert row["expected_points"] == {"P": ["1"]}
+    signed = ok(electrical.post(BASE + "/confirm", json=sign))
+    assert signed["saved"] == 2 and not signed["skipped"]
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 2
+    again = upload(electrical, ("readings.xlsx", data))
+    assert len(again["sources"]) == 1
+    assert all(r["confirmed_by"] == "Engineer" for r in review(electrical)["rows"])
+    current = recovered(electrical)
+    assert [r["status"] for r in current["measurements"]] == ["confirmed", "confirmed"]
+    assert [r["version"] for r in current["rows"]] == [1, 1]
+    assert _stored(lab) == before and not lab["writer"].reports
+
+
+@pytest.mark.parametrize("note", ["LLCR test failed", "LLCR 测试不合格", "Group G1 LLCR retest", "LLCR replacement test"])
+def test_notes_sheet_cannot_be_overruled_by_compliant_resistance(electrical, lab, note):
+    _plan(lab)
+    wb = load_workbook(BytesIO(readings()))
+    wb.create_sheet("Notes")["B11"] = note
+    preview, sign = prepare(electrical, _bytes(wb))
+    assert len(preview["rows"]) == 2
+    for row in preview["rows"]:
+        assert row["status"] == "review"
+        assert any("Notes!B11" in key for key in row["facts"])
+    assert not ok(electrical.post(BASE + "/confirm", json=sign))["saved"]
+
+
+def test_delta_cannot_confirm_without_its_exact_initial_record(electrical, lab):
+    _plan(lab, delta=True)
+    view, sign = prepare(electrical, readings(delta=True))
+    assert len(view["rows"]) == 2
+    a, b = view["rows"]
+    assert b["quantity"] == "delta" and "0.119" in b["preview"]
+    selected = command(view, sign["rows"], [b["id"]])
+    refused = ok(electrical.post(BASE + "/confirm", json=selected))
+    assert not refused["saved"] and refused["skipped"]
+    view, sign = prepare(electrical, readings(delta=True))
+    signed = ok(electrical.post(BASE + "/confirm", json=sign))
+    assert signed["saved"] == 2
+    upload(electrical, ("readings.xlsx", readings(delta=True, initial=0.0793)))
+    assert [r["status"] for r in recovered(electrical)["measurements"]] == ["review", "review"]
+    assert all(not r["confirmed_by"] for r in review(electrical)["rows"])
+
+
+def test_equivalent_header_reuses_both_but_delta_depends_on_initial_facts(electrical, lab):
+    _plan(lab, delta=True, samples="3+2")
+    view, sign = prepare(electrical, readings(delta=True), allocation=1, specimens=["#1", "#2", "#3"])
+    assert view["rows"][0]["scope_key"] == view["rows"][1]["scope_key"] != ""
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 2
+    source = readings(delta=True, bulk_title="Resistance")
+    changed = upload(electrical, ("readings.xlsx", source))
+    assert [r["status"] for r in changed["rows"]] == ["confirmed", "confirmed"]
+    assert all(r["status"] == "confirmed" for r in recovered(electrical)["measurements"])
+    wb = load_workbook(BytesIO(source))
+    wb["P"]["S10"] = "Test Date: Oct. 15"
+    changed = upload(electrical, ("readings.xlsx", _bytes(wb)))
+    assert all(r["status"] == "review" for r in changed["rows"])
+    assert all(r["status"] == "review" for r in recovered(electrical)["measurements"])
+
+
+def test_independent_absolute_final_and_existing_dataset_ownership(electrical, lab):
+    from tests.integration.test_report_batch_llcr_api import seed_llcr
+    _plan(lab)
+    view, sign = prepare(electrical, readings())
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 2
+    # A confirmed legacy Dataset can still be selected without rewriting it or
+    # leaving two independently valid judgments for its first step.
+    legacy = seed_llcr(lab)
+    assert legacy.payload.entries[0].matrix_step_token == "2"
+    assert [r["status"] for r in review(electrical)["rows"]] == ["review", "confirmed"]
+    assert [r["status"] for r in recovered(electrical)["measurements"]] == ["review", "confirmed"]
+    edited = upload(electrical, ("readings.xlsx", readings(initial=.08)))
+    assert edited["rows"][1]["status"] == "confirmed"
+
+
+def test_missing_category_and_missing_stage_remain_visible(electrical, lab):
+    _plan(lab, points=("P", "S"))
+    wb = load_workbook(BytesIO(readings()))
+    wb["P"].delete_rows(11)
+    wb["Summary"].delete_rows(4)
+    view, sign = prepare(electrical, _bytes(wb))
+    assert any("G1" in warning and "6" in warning for warning in view["warnings"])
+    assert any("categories" in error for error in view["rows"][0]["issues"])
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 0
+
+
+def test_same_workbook_supports_ir_dwv_and_resistance_without_cross_claims(electrical, lab):
+    from tests.integration.test_measurement_api import book
+    _plan(lab)
+    wb = load_workbook(BytesIO(readings()))
+    dwv = load_workbook(BytesIO(book()))
+    sheet = wb.create_sheet("Group G2")
+    for data in dwv["Group G2"].values:
+        sheet.append(data)
+    dwv.close()
+    wb.create_sheet("Notes")["B1"] = "Remarks: Group G1 Initial LLCR test failed"
+    view = upload(electrical, ("combined.xlsx", _bytes(wb)))
+    assert len(view["sources"]) == 1 and len(view["rows"]) == 3
+    early, late, other = view["rows"]
+    assert any("Notes!B1" in issue for issue in early["issues"])
+    assert late["status"] == "ready" and late["step_token"] == "6"
+    assert other["metric"] == "dwv" and other["needs_observation"]
+    assert not any("Notes!B1" in issue for issue in other["issues"])
+
+
+def _cr_book(lab, *, dl=""):
+    _plan(lab, points=("CR",))
+    with lab["factory"]() as db:
+        row = db.get(ConfirmedMatrixRowModel, "cmr-cmv-1-1")
+        row.test_item, row.condition, row.requirement = "Contact Resistance (CR)", "140 A", "≤0.25mΩ"
+        db.get(ConfirmedMatrixCellModel, "cmc-cmv-1-1").cell_value = "2"
+        db.commit()
+    wb = Workbook()
+    sheet = wb.active
+    sheet.title = "CR"
+    if dl:
+        sheet["C1"], sheet["E1"] = "LTR", dl
+    sheet["C2"], sheet["D2"], sheet["C4"] = "Current Unit:A", 140, "Group G1 Unit:mV"
+    sheet.append([None, None, "Position", "1#", "2#", "3#"])
+    sheet.append([None, None, "1", 21.1, 23.6, 24])
+    return _bytes(wb)
+
+
+def test_cr_voltage_and_actual_current_are_traceable_and_rechecked(electrical, lab):
+    data = _cr_book(lab)
+    view, sign = prepare(electrical, data)
+    row, = view["rows"]
+    assert row["status"] == "ready" and "0.171" in row["preview"], row["issues"]
+    raw = ok(electrical.get(BASE + "/blocks/" + row["id"], params={"matrix_id": MATRIX}))["records"][0]
+    assert raw["source_cells"]["current"] == "D2" and raw["raw_value"] == "21.1"
+    assert raw["source_unit"] == "mV" and str(raw["current_a"]) == "140"
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 1
+    assert recovered(electrical)["measurements"][0]["status"] == "confirmed"
+    wb = load_workbook(BytesIO(data))
+    wb["CR"]["D2"] = 150
+    updated = upload(electrical, ("readings.xlsx", _bytes(wb)))
+    assert updated["rows"][0]["status"] == "review"
+    assert recovered(electrical)["measurements"][0]["status"] == "review"
+
+
+def test_same_content_rename_may_omit_own_dl_but_not_change_project(electrical, lab):
+    _plan(lab)
+    source = readings()
+    tagged = upload(electrical, ("DL-2026-05-001 LLCR.xlsx", source))
+    sign = command(tagged, [], [r["id"] for r in tagged["rows"]])
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 2
+    renamed = upload(electrical, ("LLCR copy.xlsx", source))
+    assert len(renamed["sources"]) == 1
+    assert renamed["sources"][0]["aliases"] == ["LLCR copy.xlsx"]
+    assert [r["status"] for r in renamed["rows"]] == ["confirmed", "confirmed"]
+    unrelated = upload(electrical, ("DL-2026-05-001A LLCR.xlsx", source))
+    assert len(unrelated["sources"]) == 2
+    assert all(r["status"] == "review" for r in unrelated["rows"])
+    assert all(r["status"] == "review" for r in recovered(electrical)["measurements"])
+
+
+def test_draft_change_invalidates_its_confirmed_dependent_not_other_sources(electrical, lab):
+    from tests.integration.test_worksheet_drafts import edit
+    _plan(lab, delta=True)
+    view, sign = prepare(electrical, readings(delta=True))
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 2
+    row = recovered(electrical)["rows"][0]
+    update = edit(**{k: row[k] for k in ("row_id", "group_id", "step_token")},
+                  result="Review instrument log", expected_version=row["version"])
+    ok(electrical.post(PLAN + "/drafts", json=update))
+    assert [r["status"] for r in recovered(electrical)["measurements"]] == ["review", "review"]
+    assert [r["status"] for r in review(electrical)["rows"]] == ["review", "review"]
+
+
+def test_bad_cache_exposes_both_values_without_blocking_independent_stage(electrical, lab):
+    _plan(lab)
+    wb = load_workbook(BytesIO(readings()))
+    for column, value in zip("CDEF", [.0746, .0794, .0769, .099], strict=True):
+        wb["Summary"][column + "3"] = value
+    view, sign = prepare(electrical, _bytes(wb))
+    first, last = view["rows"]
+    stats, = first["statistics"]
+    assert stats["recorded"]["stdev"] == "0.099"
+    assert stats["values"]["stdev"].startswith("0.002406")
+    assert stats["source"] == "Summary!C3:F3"
+    assert first["status"] == "review" and last["status"] == "ready"
+    saved = ok(electrical.post(BASE + "/confirm", json=sign))
+    assert saved["saved"] == 1 and len(saved["skipped"]) == 1
+    assert [r["status"] for r in recovered(electrical)["measurements"]] == ["review", "confirmed"]
+
+
+def test_unrelated_summary_gap_keeps_signed_stages_and_surfaces_missing_source(electrical, lab):
+    _plan(lab)
+    _, sign = prepare(electrical, readings())
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 2
+    wb = load_workbook(BytesIO(readings()))
+    wb["Summary"].append(["Group G8", "Initial LLCR"])
+    result = upload(electrical, ("readings.xlsx", _bytes(wb)))
+    assert any("Summary!B5" in warning for warning in result["warnings"])
+    assert [r["status"] for r in result["rows"]] == ["confirmed", "confirmed"]
+    assert [r["status"] for r in recovered(electrical)["measurements"]] == ["confirmed", "confirmed"]
+
+
+def test_foreign_ltr_in_a_cr_header_blocks_even_when_the_file_is_renamed(electrical, lab):
+    view, sign = prepare(electrical, _cr_book(lab, dl="DL-2026-09-031"))
+    assert view["rows"][0]["status"] == "review"
+    assert any("project" in issue for issue in view["rows"][0]["issues"])
+    assert not ok(electrical.post(BASE + "/confirm", json=sign))["saved"]

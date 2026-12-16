@@ -4,14 +4,19 @@ from pathlib import PurePath
 import re
 from uuid import uuid4
 
-from backend.domain.measurement_import import extract
+from backend.domain.resistance_evidence import extract_measurements
 from backend.domain.report_authoring import ReportSource, ReportAuthoringConflict
 from .worksheet_drafts import _digest
 
 # Earlier profiles did not check all out-of-table observations. Keep their audit history.
 PROFILE = 'worksheet.ir-dwv.v3'
+RESISTANCE_PROFILE = 'worksheet.resistance.v1'
 _LIMIT = 256 * 1024 * 1024
 _PROJECT = re.compile(r'DL-\d{4}-\d{2}-\d{3}(?:[a-z][a-z0-9]*)?(?![a-z0-9])', re.I)
+
+
+def valid_profile(source):
+    return source['profile'] in (PROFILE, RESISTANCE_PROFILE)
 
 
 def stored_file(source):
@@ -64,17 +69,24 @@ def inspect_source(authoring, read_tables, name, blob, dl):
         return dict(blocks=[], warnings=[
             f"Verified Tools {package['kind']} package. Use Import Tools result package in the full report."])
     if ext != '.xlsx':
-        raise ValueError('Use the existing professional tool for this file. Select an IR/DWV XLSX here.')
+        raise ValueError('Use the existing professional tool for this file. Select an IR/DWV or LLCR/CR XLSX here.')
     tables = read_tables(name, blob, dl)
-    data = extract(tables)
+    data = extract_measurements(tables)
     if not data['blocks']:
-        raise ValueError('No IR/DWV records recognized. Check the layout or use the original import tools.')
+        raise ValueError('No supported IR/DWV or LLCR/CR records recognized. Check the layout or use the original import tools.')
     if len({b['block_id'] for b in data['blocks']}) != len(data['blocks']):
         raise ValueError('Repeated block location. Check the workbook before review.')
     if len(data['blocks']) > 1000 or sum(len(b['records']) for b in data['blocks']) > 50000:
         raise ValueError('Select a smaller set of electrical measurements.')
+    # Bind changes to initial facts (not just the rounded initial value) to
+    # dependent deltas, without invalidating independent absolute stages.
+    by_id = {b['block_id']: b for b in data['blocks']}
+    for block in data['blocks']:
+        if baseline := block.get('baseline_id'):
+            block['baseline_fingerprint'] = _digest(by_id[baseline])
     data['index'] = [
         {k: b.get(k, '') for k in ('block_id','group','sheet_group','sheet_name','anchor','stage','metric')}
+        | {k: b[k] for k in ('quantity', 'baseline_id') if k in b}
         | dict(fingerprint=_digest(b), records=[]) for b in data['blocks']]
     return data
 
@@ -82,6 +94,12 @@ def inspect_source(authoring, read_tables, name, blob, dl):
 def project_mismatch(block, names, dl):
     labels = [*names, *block.get('project_labels', [])]
     return any(m.casefold() != dl.casefold() for text in labels for m in _PROJECT.findall(text))
+
+
+def _other_projects(name, dl):
+    # Removing our own project prefix is a rename. A different project
+    # identifier must remain separately reviewable even for identical bytes.
+    return {code.casefold() for code in _PROJECT.findall(name) if code.casefold() != dl.casefold()}
 
 
 def _changes(old, data):
@@ -94,7 +112,7 @@ def _changes(old, data):
 
 
 def retain(store, authoring, read_tables, project, dl, uploads, selection, request_id):
-    existing = store.sources(project)
+    existing = store.sources(project, details=False)
     current, known = source_index(existing)
     retained = set(known)
     prepared, warnings, received, total = [], [], {}, 0
@@ -109,15 +127,15 @@ def retain(store, authoring, read_tables, project, dl, uploads, selection, reque
             raise ValueError('Two different files share the same upload name. Select each version separately.')
         received[origin] = digest
         latest = known.get(current.get(origin))
-        if latest and latest['sha256'] == digest and latest['profile'] == PROFILE:
+        if latest and latest['sha256'] == digest and valid_profile(latest):
             if latest['id'] in retained:
                 authoring.assets.read(project, stored_file(latest))
             continue
         matches = [s for s in reversed(list(known.values())) if s['sha256'] == digest
-                   and s['profile'] == PROFILE
+                   and valid_profile(s)
                    and PurePath(s['name']).suffix.lower() == PurePath(name).suffix.lower()]
         peer = next((s for s in matches if s['id'] in current.values()
-                     and _PROJECT.findall(name.upper()) == _PROJECT.findall(s['name'].upper())), None)
+                     and _other_projects(name, dl) == _other_projects(s['name'], dl)), None)
         try:
             if peer:
                 if peer['id'] in retained:
@@ -127,6 +145,8 @@ def retain(store, authoring, read_tables, project, dl, uploads, selection, reque
                 # A re-selected historical file receives a new source identity.
                 # Reuse the reading table, never an intervening superseded signature.
                 cached = matches[0]
+                if 'blocks' not in cached:
+                    cached = next(s for s in store.sources(project) if s['id'] == cached['id'])
                 data = dict(reused_from=cached['id'], blocks=cached['blocks'],
                             index=cached.get('index', []), warnings=cached['warnings'])
                 warnings.append(f"{name}: reused readings from v{cached['version']}. Check the current scope.")
@@ -139,8 +159,10 @@ def retain(store, authoring, read_tables, project, dl, uploads, selection, reque
             continue
         if latest:
             warnings.append(name + ' · ' + _changes(latest, peer or data))
+        profile = peer['profile'] if peer else (
+            RESISTANCE_PROFILE if any(b['metric'] in ('llcr', 'cr') for b in data['blocks']) else PROFILE)
         source = dict(data, id=uuid4().hex, name=name, sha256=digest, size_bytes=len(blob),
-                      origin=origin, profile=PROFILE, version=len(existing)+len(prepared)+1,
+                      origin=origin, profile=profile, version=len(existing)+len(prepared)+1,
                       created_at=authoring._now(), aliases=[], request_id=request_id)
         if not peer:
             known[source['id']] = source

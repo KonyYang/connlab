@@ -1,6 +1,7 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import type {MeasurementBlock,MeasurementReview} from '../../api/measurementImport';
 import {ActionBar,ActionButton} from '../../components/common/Actions';
+import {isResistance} from './ResistanceMeasurements';
 import {MeasurementSources} from './MeasurementSources';
 import {MeasurementTable,noBreakdown} from './MeasurementTable';
 import type {StepLink} from './stepLink';
@@ -30,6 +31,8 @@ function scope(data:MeasurementReview,step:StepLink,filter:Filters) {
     (!filter.group || groupOf(r)===filter.group) &&
     (!filter.metric || r.metric===filter.metric) &&
     matchesStatus(r,filter.status));
+  // During review retain the relative order of the stages within each state.
+  if (visible.some(isResistance)) visible.sort((a,b)=>Number(matchesStatus(b,'issues'))-Number(matchesStatus(a,'issues')));
   const eligible=visible.filter(r=>!r.excluded && !r.retest && r.status!=='confirmed' && !!r.target_id);
   const ready=eligible.filter(r=>r.status==='ready' && r.suggested==='pass');
   const verification=eligible.filter(r=>r.can_verify && r.needs_scope && !r.verify_scope);
@@ -54,19 +57,20 @@ function ReviewRows({data,step,stepOnly,session,locked}:{
   const canConfirm=!!leader.signer && !staleLeader && canSave;
   return <>
     <ActionBar label="Review scope">
-      {(current || filter.stepOnly) && <select aria-label="Step scope" value={filter.stepOnly?'step':'all'}
+      {(current || filter.stepOnly) && <select className="cl-select" aria-label="Step scope" value={filter.stepOnly?'step':'all'}
         onChange={e=>set({...filter,stepOnly:e.target.value==='step',group:''})}>
         <option value="all">All steps</option>
         <option value="step" disabled={!current}>Only {current?.group_label} · {step.token}</option>
       </select>}
-      {!filter.stepOnly && <select aria-label="Measurement group" value={filter.group}
+      {!filter.stepOnly && <select className="cl-select" aria-label="Measurement group" value={filter.group}
         onChange={e=>set({...filter,group:e.target.value})}>
         <option value="">All groups</option>{options.map(g=><option key={g}>{g}</option>)}
       </select>}
-      <select aria-label="Measurement test" value={filter.metric} onChange={e=>set({...filter,metric:e.target.value})}>
-        <option value="">IR + DWV</option><option value="ir">IR</option><option value="dwv">DWV</option>
+      <select className="cl-select" aria-label="Measurement test" value={filter.metric} onChange={e=>set({...filter,metric:e.target.value})}>
+        <option value="">All tests</option><option value="llcr">LLCR</option><option value="cr">CR</option>
+        <option value="ir">IR</option><option value="dwv">DWV</option>
       </select>
-      <select aria-label="Measurement status" value={filter.status} onChange={e=>set({...filter,status:e.target.value})}>
+      <select className="cl-select" aria-label="Measurement status" value={filter.status} onChange={e=>set({...filter,status:e.target.value})}>
         <option value="">All states</option><option value="issues">Exceptions</option>
         <option value="ready">Ready</option><option value="confirmed">Confirmed</option>
       </select>
@@ -92,7 +96,7 @@ function ReviewRows({data,step,stepOnly,session,locked}:{
         onClick={()=>change(observation,{observation:'no_breakdown'})}>
         DWV · {noBreakdown} · {observation.length}</ActionButton>}
     </ActionBar>}
-    {visible.length?<MeasurementTable data={data} visible={visible} edits={edits} checking={checking}
+    {visible.length?<MeasurementTable data={data} visible={visible} edits={edits} checking={checking} checkFailed={!!error}
       change={change} locked={locked} canConfirm={canConfirm} confirm={submit}/>:
       <div className="c6-note">No matching blocks. Check all steps for unmapped data.</div>}
     <ActionBar label="Measurement confirmation">
@@ -123,7 +127,7 @@ export function MeasurementImport({project,matrix,step,stepOnly,close,snapshot,d
     <ActionBar label="Import actions">
       <ActionButton size="compact" icon="arrow-left" disabled={!!busy || dirty || !!retry || selected}
         onClick={()=>close(wrote || conflict)}>Back to results</ActionButton>
-      <strong>IR / DWV</strong>
+      <strong>Measurements</strong>
       <span role="status">{busy || (checking?'Checking changes…':receipt)}</span>
       {receipt && data && (data.saved>0 || session.skipped.length>0) &&
         <span>{data.saved} saved · {session.skipped.length} skipped</span>}

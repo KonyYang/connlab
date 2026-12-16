@@ -4,12 +4,12 @@ import re
 
 from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
 from backend.application.matrix_test_points_authority import electrical_point_count
-from backend.domain.electrical_workbook_blocks import step_families
 from backend.domain.measurement_import import evaluate
 from backend.domain.results_worksheet import _CURRENT_VERDICT, _execution_issue, _phrase
 from backend.domain.report_authoring import ReportAuthoringConflict
 from .delivery_scope import step_key
-from .electrical_workbooks import target_options
+from .resistance_targets import RESISTANCE, add_stage_numbers, contact_plan, options
+from backend.domain.resistance_review import evaluate_resistance
 from .measurement_sources import project_mismatch
 from .worksheet_drafts import _check_original, _digest, _target
 
@@ -18,27 +18,36 @@ BLANK = dict(target_id='', observation='', reason='', verify_scope=False, exclud
 EDIT = tuple(BLANK)
 
 
-def electrical_targets(snapshot, plan):
+def electrical_targets(snapshot, plan, read_points=None):
     profile = snapshot.version.point_profile
     text = profile.electrical_point_pairs if profile else ''
     pairs = [p.strip() for p in re.split('[,，;；、\r\n]', text or '') if p.strip()]
     notes = {g.confirmed_group_id:g.sample_note or '' for g in snapshot.groups}
     targets = {}
+    contact = None
     for group, display in zip(project_confirmed_matrix(snapshot).groups, plan['groups'], strict=True):
+        group_targets = []
         for step, row in zip(group.steps, display['rows'], strict=True):
-            metrics = sorted(step_families({'test_item':step.test_item}) & {'ir', 'dwv'})
+            metrics = row.get('metrics', [])
             if not metrics:
                 continue
+            resistance = RESISTANCE.intersection(metrics)
             item = dict(group_label=group.group_label, group_id=display['id'], row_id=row['row_id'],
                         step_token=row['token'], test_item=step.test_item, condition=step.condition,
                         requirement=row['requirement'], description=row['description'], method=step.method,
-                        sample_note=notes[display['id']], samples=group.sample_quantity_expression, pairs=pairs,
-                        counts={metric:electrical_point_count(profile, metric) for metric in metrics},
-                        metrics=metrics, combined=len(step_families({'test_item':step.test_item})) != 1)
+                        sample_note=notes[display['id']], samples=group.sample_quantity_expression, pairs=[] if resistance else pairs,
+                        counts={m: None if m in RESISTANCE else electrical_point_count(profile, m) for m in metrics},
+                        metrics=metrics, combined=len(metrics) != 1)
+            if resistance:
+                if contact is None:
+                    contact = contact_plan(snapshot, plan, read_points)
+                item.update(contact(step, sorted(resistance)[0]))
             key = _digest([plan['matrix_id'], step_key(item)])
             if key in targets:
                 raise ReportAuthoringConflict('Duplicate electrical step. Check the Matrix.')
             targets[key] = dict(item, id=key)
+            group_targets.append(targets[key])
+        add_stage_numbers(group_targets)
     return targets
 
 
@@ -61,11 +70,17 @@ def _different_stage(block, target):
         return set(re.findall(r'\b(initial|after|final)\b', text.lower()))
     source = phases(block['stage'])
     plan = phases(target['description'] + ' ' + target['test_item'])
+    if block['metric'] == 'llcr':
+        # A final test may have an 'After treatment' absolute requirement.
+        return bool(('initial' in source and target['stage_index'] != 0)
+                    or ('final' in source and target['stage_index'] != target['stage_count'] - 1)
+                    or ('initial' in plan and 'final' in source)
+                    or ('initial' in source and plan.intersection({'after', 'final'})))
     return source and plan and source.isdisjoint(plan)
 
 
 def bind(source, block, targets, previous, edits):
-    candidates, suggested, reason = target_options(block, list(targets.values()))
+    candidates, suggested, reason = options(block, list(targets.values()))
     key = source['id'] + ':' + block['block_id']
     default = suggested['id'] if suggested else ''
     if suggested and _different_stage(block, suggested):
@@ -85,6 +100,8 @@ def bind(source, block, targets, previous, edits):
     prior_claim = (previous or {}).get('claim_id') or (previous or {}).get('target_id') or default
     row['claim_id'] = edit['target_id'] or prior_claim
     row['sheet_group'] = block.get('sheet_group', '')
+    if baseline := block.get('baseline_id'):
+        row['baseline_id'] = source['id'] + ':' + baseline
     row.update(edit)
     row.update(facts=block.get('facts', {}), retest=bool(block.get('retest')),
                limit_warning='', sample_ids=[], allocations=[], scope_key='')
@@ -107,6 +124,11 @@ def _scope_key(target, block, review):
     """Only offer to copy a checked assignment, never an observation or a decision."""
     if not review['can_share']:
         return ''
+    if block['metric'] in RESISTANCE:
+        actual = sorted((r['sample_id'], r['pair'], r['category'], str(r.get('current_a') or ''))
+                        for r in block['records'])
+        scope = {k: target[k] for k in ('group_id', 'samples', 'sample_note', 'method', 'condition', 'expected_points')}
+        return _digest([scope, block['metric'], actual])
     actual = sorted((r['sample_id'], r['pair'], r['raw_condition'], r['voltage_v'], r['duration_s'])
                     for r in block['records'])
     scope = {k:target[k] for k in ('group_id','samples','sample_note','condition','method',
@@ -117,7 +139,12 @@ def _scope_key(target, block, review):
 def assess(row, block, source, target, plan, word, draft, linked, dl):
     if not target or row['excluded'] or target['id'] not in row['choices']:
         return
-    review = evaluate(block, target, row)
+    if block['metric'] in RESISTANCE:
+        review = evaluate_resistance(block, target, row)
+        row.update(preview=review['preview'], statistics=review['statistics'],
+                   expected_points=target['expected_points'], quantity=block.get('quantity', 'absolute'))
+    else:
+        review = evaluate(block, target, row)
     row.update({k:review[k] for k in ('notes', 'summary', 'suggested', 'needs_observation', 'needs_scope')})
     row.update(sample_ids=review['sample_ids'], allocations=review['allocations'],
                limit_warning=review['limit_warning'], actual_observation=review['observation'])
@@ -167,8 +194,8 @@ def assess(row, block, source, target, plan, word, draft, linked, dl):
                 break
     if _different_stage(block, target):
         row['issues'].append('The planned and measured stages conflict. Check the original source.')
-    if row['metric']=='ir' and row['observation']:
-        row['issues'].append('A DWV observation cannot be applied to an IR measurement.')
+    if row['metric'] != 'dwv' and row['observation']:
+        row['issues'].append('A DWV observation cannot be applied to this measurement.')
     if not hard_before and len(row['issues']) == len(review['issues']):
         row.update(can_verify=review['can_verify'], can_declare=review['can_declare'])
         row['scope_key'] = _scope_key(target, block, review)

@@ -1662,7 +1662,10 @@ def get_worksheet_drafts(session: Session = Depends(get_session), matrices=Depen
         except (Error, OSError, RuntimeError) as exc:
             raise OSError('Cannot read the local Project Leader.') from exc
 
-    return WorksheetDrafts(WorksheetRepository(session), matrices, authoring, reader, read_profile)
+    def read_points(project_id):
+        return _confirmed_contact_point_profile_consumer_adapter(session).get_effective(project_id)
+
+    return WorksheetDrafts(WorksheetRepository(session), matrices, authoring, reader, read_profile, read_points)
 
 
 def get_report_section_update_service(session: Session = Depends(get_session), settings: Settings = Depends(get_settings)):

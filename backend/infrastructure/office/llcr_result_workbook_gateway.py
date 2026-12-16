@@ -20,6 +20,7 @@ from backend.application.confirmed_matrix_llcr_cr_record_projection import (
     LlcrCrRecordProjection,
 )
 from backend.domain.llcr_statistics import llcr_sample_stdev, statistic_matches
+from backend.domain.resistance_workbook_blocks import resistance_heading
 from backend.domain.step_semantics import llcr_limit, llcr_quantity
 from backend.infrastructure.office.llcr_cr_record_workbook_layout import (
     has_llcr_reference,
@@ -256,7 +257,7 @@ def _extract_entries(workbook, projection: LlcrCrRecordProjection):
             )
             continue
         sheet = workbook[sheet_name]
-        if _text(sheet["A1"].value).replace("Ω", "Ω") != "unit:mΩ" or _text(sheet["B1"].value) != "Resistance":
+        if _text(sheet["A1"].value).replace("Ω", "Ω") != "unit:mΩ" or not resistance_heading(sheet["B1"].value):
             diagnostics.append(
                 _diagnostic(
                     "unsupported_workbook_structure",

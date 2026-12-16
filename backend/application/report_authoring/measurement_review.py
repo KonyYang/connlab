@@ -8,8 +8,10 @@ from uuid import uuid4
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import checked_leader
 from .delivery_scope import STEP_KEYS, step_key
-from .measurement_sources import PROFILE, retain, source_index, source_options, stored_file
+from .measurement_sources import valid_profile, retain, source_index, source_options, stored_file
 from .measurement_targets import BLANK, EDIT, assess, bind, electrical_targets, settle
+from .resistance_review import check_baselines, coverage_warnings, require_initial
+from .resistance_targets import dataset_steps
 from .results_worksheet import worksheet_word
 from .worksheet_drafts import WorksheetLocked, _digest
 
@@ -54,7 +56,7 @@ def _latest(history):
 
 
 def _verified(ws, project, source):
-    if source['profile'] != PROFILE:
+    if not valid_profile(source):
         return False
     try:
         ws.authoring.assets.read(project, stored_file(source))
@@ -83,10 +85,14 @@ def _prior_versions(history, canonical):
         older = prior.get(source['origin'])
         if older and older != key and not canonical[older]['current'] and not source.get('ref_id'):
             previous = canonical[older]
-            if previous['profile'] == source['profile'] == PROFILE and not previous['warnings'] and not source['warnings']:
+            if previous['profile'] == source['profile'] and valid_profile(source):
                 by_id = {b['block_id']: b for b in previous['blocks']}
                 for block in source['blocks']:
                     part = block['block_id']
+                    # Resistance gaps are captured on each affected block. An
+                    # unrelated Group's missing stage must not revoke this one.
+                    if block['metric'] not in ('llcr', 'cr') and (previous['warnings'] or source['warnings']):
+                        continue
                     if by_id.get(part) == block:
                         links[key + ':' + part] = older + ':' + part
         prior[source['origin']] = key
@@ -99,7 +105,7 @@ class Review:
         self.plan = ws._plan(project, matrix)
         self.dl = ws.authoring.project_context(project, require_matching_ltr=True)['dl_number']
         self.leader = _leader(ws)
-        self.targets = electrical_targets(ws.matrices.get_active_by_project(project), self.plan)
+        self.targets = electrical_targets(ws.matrices.get_active_by_project(project), self.plan, ws.read_points)
         self.word = worksheet_word(ws.authoring, ws.reader, project, matrix, confirming=signing)
         self.sources = store.sources(project)
         _, self.canonical = source_index(self.sources)
@@ -108,6 +114,8 @@ class Review:
         self.latest = _latest(self.history)
         self.drafts = {step_key(d): d for d in ws.store.rows(project, matrix)}
         self.linked = ws.store.associated_steps(project, matrix)
+        if any(b['metric'] == 'llcr' for s in self.sources for b in s['blocks']):
+            self.linked = self.linked | dataset_steps(ws, project, matrix)
         self.common = _digest([ws._review_token(self.plan), self.dl, self.targets, self.word['basis'], self.leader])
         self.usable = {s['id'] for s in self.canonical.values() if s['current'] and _verified(ws, project, s)}
 
@@ -134,7 +142,7 @@ class Review:
                 if row['target_id'] and row['target_id'] not in row['choices']:
                     raise ValueError('Choose a compatible step in this Matrix.')
                 row['source_fingerprint'] = _digest(block)
-                if source['profile'] != PROFILE:
+                if not valid_profile(source):
                     row['issues'].append('Older measurement format. Re-import the original to verify its test history.')
                 elif source['id'] not in self.usable:
                     row['issues'].append('The retained original is missing or changed. Restore it before confirming.')
@@ -152,7 +160,9 @@ class Review:
                            can_exclude=False, can_verify=False, can_declare=False, carried_from=old['id'])
                 if old['id'] != row['id']:
                     row['notes'].append('Unchanged measurements. Original confirmation retained.')
-        return {r['id']: r for r in rows}
+        indexed = {r['id']: r for r in rows}
+        check_baselines(indexed)
+        return indexed
 
     def view(self, rows=None, *, warnings=(), skipped=(), saved=0):
         if rows is None:
@@ -163,6 +173,7 @@ class Review:
         token = _seal([self.common, stamps, len(self.history)])
         warnings = list(warnings) + [s['name'] + ' · ' + m for s in info if s['current']
                                      for m in s['warnings']]
+        warnings.extend(coverage_warnings(rows, self.targets))
         available = source_options(self.ws.authoring.repository.get(self.project))
         return dict(project_id=self.project, matrix_id=self.matrix, token=token, leader=self.leader, sources=info,
                     available=available, targets=list(self.targets.values()), rows=list(rows.values()),
@@ -183,7 +194,7 @@ def readings(ws, store, project, matrix, key):
         for block in source['blocks']:
             if source['id'] + ':' + block['block_id'] == key:
                 if not _verified(ws, project, source):
-                    raise Conflict('Re-import the original measurement source.' if source['profile'] != PROFILE
+                    raise Conflict('Re-import the original measurement source.' if not valid_profile(source)
                                    else 'Restore the original measurement source.')
                 return {'records':block['records']}
     raise ValueError('This source block is unavailable.')
@@ -239,6 +250,7 @@ def _decide(ctx, rows, edits, selected, stamps, now):
         accepted.append(record)
         if change:
             changes.append(change)
+    require_initial(rows, accepted, changes, skipped)
     return skipped, accepted, changes
 
 

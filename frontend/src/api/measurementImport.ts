@@ -2,10 +2,18 @@ import {requestJson} from './client';
 import type {ReportInventory} from './reportAuthoringBatch';
 import type {WorksheetIdentity} from './resultsWorksheet';
 
+export type MeasurementMetric='ir'|'dwv'|'llcr'|'cr';
+type StatisticValues=Partial<Record<'min'|'max'|'average'|'stdev',string|null>>;
+export type ResistanceStatistic={
+  category:string; quantity:string; unit:string; count:number;
+  min:string|null; max:string|null; average:string|null; stdev:string|null; source?:string;
+  values?:StatisticValues; recorded?:StatisticValues;
+};
 export type MeasurementTarget=WorksheetIdentity & {
   id:string; group_label:string; test_item:string; condition:string; requirement:string;
   description:string; samples:string; metrics:string[]; method?:string; sample_note?:string; pairs?:string[];
-  counts?:Partial<Record<'ir'|'dwv',number>>;
+  expected_points?:Record<string,string[]>;
+  counts?:Partial<Record<MeasurementMetric,number>>;
 };
 export type MeasurementChoice={
   id:string; target_id:string; reason:string; verify_scope:boolean;
@@ -13,8 +21,9 @@ export type MeasurementChoice={
   observation:''|'no_breakdown'|'breakdown'; excluded:boolean;
 };
 export type MeasurementBlock=MeasurementChoice & {
-  source_id:string; sheet_name:string; anchor:string; metric:'ir'|'dwv'; stage:string; group:string;
+  source_id:string; sheet_name:string; anchor:string; metric:MeasurementMetric; stage:string; group:string;
   count:number; choices:string[]; issues:string[]; notes:string[]; summary:string;
+  preview?:string; statistics?:ResistanceStatistic[]; expected_points?:Record<string,string[]>;
   sample_ids:string[]; allocations:number[]; scope_key:string;
   facts:Record<string,string>; retest:boolean; limit_warning:string;
   suggested:'pass'|'fail'|'pending'; status:'ready'|'review'|'confirmed'|'fail'; needs_scope:boolean;
@@ -34,6 +43,9 @@ export type MeasurementReview={
 };
 export type Reading={
   sample_id:string; pair:string; raw_value:string; value:string|null; comparator?:string;
+  sheet_name?:string; category?:string; quantity?:string;
+  bulk_value?:string|null; corrected_value?:string|null; baseline?:string|null;
+  current_a?:string|null; specified_current_a?:string|null; current_source?:string;
   unit:string; source_unit:string; raw_condition?:string; source_cells:Record<string,string>;
 };
 export type ImportSelection={root_token?:string;items?:{relative_path:string;file_token:string}[];source_ids?:string[]};

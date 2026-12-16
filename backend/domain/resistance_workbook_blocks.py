@@ -1,118 +1,195 @@
 """Project electrical record layouts. Recompute from raw cells before formatting."""
 import re
-from decimal import Decimal
 
 from backend.domain.electrical_workbook_blocks import addr, at, block, clean, group_label
-from backend.domain.report_result_semantics import display, number, resistance_measurement
+from backend.domain.report_result_semantics import display, resistance_measurement
+from backend.domain.resistance_import_statistics import FIELDS, stat_label
+from backend.domain.resistance_import_layout import category_name, layouts, numeric, resistance_heading, summary_stages
+
+__all__ = ("llcr_blocks", "cr_blocks", "resistance_heading", "summary_stages")
+
+_DELTA = re.compile(r"[Δ∆]\s*R|\bdelta\s*r?\b", re.I)
+_INITIAL = re.compile(r"\binitial\b", re.I)
 
 
-def summary_stages(sheet):
-    result = {}
-    if not sheet or clean(at(sheet,1,1)).lower() != 'test step':
-        return result
-    group = ''
-    for r in range(3, len(sheet.rows)+1):
-        group = group_label(at(sheet,r,1)) or group
-        stage = clean(at(sheet,r,2))
-        if stage:
-            result.setdefault(group.casefold(), []).append((stage, f'{sheet.sheet_name}!B{r}'))
+def _correction(sheet, layout, issues):
+    try:
+        if layout.bulk_unit != layout.unit:
+            raise ValueError("Bulk correction and raw measurement units differ.")
+        bulk = layout.bulk(sheet)
+    except ValueError as exc:
+        issues.append(f"Check bulk correction at {layout.bulk_range}. {exc}")
+        bulk = None
+    currents = {}
+    if layout.metric == "llcr":
+        return bulk, currents
+    for r in range(layout.top + 4, layout.header):
+        label = clean(at(sheet, r, layout.bulk_col - 1))
+        match = re.fullmatch(r"(?:(actual|measured|specified) )?current\s*\(\s*(?:unit\s*:\s*)?A\s*\)", label, re.I)
+        if not match:
+            continue
+        source = "measured" if (match[1] or "").casefold() in {"actual", "measured"} else "template"
+        cell = addr(r, layout.bulk_col)
+        try:
+            if source in currents:
+                raise ValueError(f"More than one {source} current.")
+            current = numeric(at(sheet, r, layout.bulk_col))
+            if current <= 0:
+                raise ValueError("Applied current must be positive.")
+            currents[source] = (current, cell)
+        except ValueError as exc:
+            issues.append(f"{cell}: {exc}")
+            currents[source] = (None, cell)
+    if not currents:
+        issues.append("Missing measured CR current in amperes.")
+    return bulk, currents
+
+
+def _reading(item, row, sample, c, raw, initial, duplicate, correction, layout):
+    point = row["pair"]
+    key = (sample, point)
+    pos = addr(row["index"], c)
+    bulk, currents = correction
+    delta = item["quantity"] == "delta"
+    reference = initial.get(key) if delta else None
+    baseline, baseline_pos, initial_raw = reference or (None, "", None)
+    raw_value = clean(raw)
+    unit = layout.unit
+    cells = {"value": pos, "sample": addr(layout.header, c), "pair": addr(row["index"], layout.point),
+             "bulk": layout.bulk_range, "baseline": baseline_pos, "quantity": item["summary_locator"]}
+    if duplicate:
+        item["issues"].append(f"Repeated point/sample at {pos} ({point}, {sample}).")
+    if delta and baseline is None and raw_value:
+        item["issues"].append(f"Missing or ambiguous initial reference for {point}, {sample} at {pos}.")
+    try:
+        corrected = numeric(raw) - bulk if raw_value and bulk is not None else None
+        if item["metric"] == "cr":
+            if unit not in {"mV", "V"}:
+                raise ValueError("Check the measured voltage unit.")
+            current, cells["current"] = currents.get(item["current_source"], (None, ""))
+            corrected = corrected / current * (1000 if unit == "V" else 1) if current and corrected is not None else None
+            unit = "mΩ"
+        absolute = resistance_measurement(item["stage"], "absolute", corrected, unit, None)["value"]
+        if delta and reference and absolute is not None:
+            # Same correction applies to both readings. Cancel it before
+            # subtraction so a repeating bulk mean cannot shift the limit.
+            value = display((numeric(raw) - numeric(initial_raw)) * (1000 if unit == "Ω" else 1))
+        else:
+            value = None if delta else absolute
+    except ValueError as exc:
+        item["issues"].append(f"{pos}: {exc}")
+        absolute = value = None
+    if _INITIAL.search(item["stage"]) and not delta:
+        initial[key] = (absolute, pos, raw_value) if absolute is not None and not duplicate and point else None
+    record = dict(stage=item["stage"], quantity=item["quantity"], input_quantity="delta_from_absolute" if delta else "absolute",
+                  raw_value=raw_value, sample_id=sample, pair=point, source_cells=cells, source_unit=layout.unit,
+                  value=value, unit="mΩ", missing=value is None or not sample or not point,
+                  corrected_value=absolute, baseline_mohm=baseline, baseline=baseline, baseline_raw_value=initial_raw,
+                  bulk_value=display(bulk) if bulk is not None else None)
+    if item["metric"] == "cr":
+        current, _ = currents.get(item["current_source"], (None, ""))
+        record["current_a"] = display(current) if current else None
+        if "template" in currents:
+            specified, cells["specified_current"] = currents["template"]
+            record["specified_current_a"] = display(specified) if specified else None
+        record["current_source"] = item["current_source"]
+    return record
+
+
+def macro_blocks(sheet, layout, stages, *, legacy=False):
+    """Collect raw rows first. Missing identities are never replaced by row ordinals."""
+    point = layout.point
+    samples = [(c, clean(at(sheet, layout.header, c))) for c in range(point + 1, layout.end)]
+    shared = []
+    if not any(label for _, label in samples):
+        shared.append("No sample identities in the raw measurement table.")
+    correction = _correction(sheet, layout, shared)
+    cr = layout.metric == "cr"
+    actual = "measured" in correction[1]
+    group, index, initial, seen, item = "", -1, {}, set(), None
+    result = []
+    for r in range(layout.header + 1, len(sheet.rows) + 1):
+        # Free-form notes may sit in the stage column, including below
+        # statistics. Only a point row, raw cell or an identifiable missing
+        # stage can start a new measurement. The separate note scan owns text.
+        label = clean(at(sheet, r, point - 1))
+        point_id = clean(at(sheet, r, point))
+        if not point_id and not any(at(sheet, r, col) is not None for col, _ in samples):
+            if not re.match(r"^(?:initial|final|after|step)\b", label, re.I):
+                continue
+        if stat_label(label) in FIELDS and not point_id:
+            continue
+        new_group = clean(at(sheet, r, point - 2))
+        if new_group:
+            group = group_label(new_group)
+            index, initial, item = -1, {}, None
+        if label:
+            index += 1
+            candidates = stages.get(group.casefold(), [])
+            stage, locator = candidates[index] if index < len(candidates) else (label, "")
+            first = bool(_INITIAL.search(label))
+            delta = not cr and bool(_DELTA.search(stage) or _DELTA.search(label))
+            item = block(sheet, layout.metric, label, r, point - 1, group, project_labels=[], raw_row=r,
+                         stage_index=index, summary_label=stage, summary_locator=locator,
+                         quantity="delta" if delta else "absolute")
+            if cr:
+                item["current_source"] = "measured" if actual else "template"
+                if _DELTA.search(stage) or _DELTA.search(label):
+                    item["issues"].append("Verify the CR quantity. Voltage/current provides absolute resistance.")
+            if clean(at(sheet, layout.top, point + 1)).casefold() == "ltr":
+                item["project_labels"] = [clean(at(sheet, layout.top, point + 3))]
+            item["issues"].extend(shared)
+            result.append(item)
+            if not group:
+                item["issues"].append(f"Missing group at {item['anchor']}.")
+            if not cr:
+                if delta and re.search(r"\babsolute\b", f"{label} {stage}", re.I):
+                    item["issues"].append(f"Absolute R and ΔR conflict at {item['anchor']} and {locator or label}.")
+                if (legacy and index == 0 and not first) or (index > 0 and first) or (first and delta):
+                    item["issues"].append("Initial baseline is missing or repeated in this Group.")
+                if legacy and not first and not delta and not re.search(r"absolute", stage, re.I):
+                    item["issues"].append("Confirm whether this stage reports absolute R or ΔR using the explicit cell import.")
+                if locator and bool(_INITIAL.search(stage)) != first:
+                    item["issues"].append(f"Raw stage conflicts with {locator}.")
+            seen = set()
+        if not item:
+            if point_id or any(at(sheet, r, col) is not None for col, _ in samples):
+                shared.append(f"Check the unidentified measurement row at {addr(r, point)}.")
+            continue
+        if not point_id:
+            item["issues"].append(f"Readings have no measured point at {addr(r, point)}.")
+        for col, sample in samples:
+            raw = at(sheet, r, col)
+            if not sample:
+                if raw is not None:
+                    item["issues"].append(f"Reading {addr(r, col)} has no sample identity at {addr(layout.header, col)}.")
+                else:
+                    continue
+            key = (sample, point_id)
+            row = {"index": r, "pair": point_id}
+            item["records"].append(_reading(item, row, sample, col, raw, initial, key in seen, correction, layout))
+            seen.add(key)
+    for item in result:
+        item["issues"] = list(dict.fromkeys(shared + item["issues"]))
     return result
 
 
 def llcr_blocks(sheet, summary):
-    if clean(at(sheet,1,2)).lower() != 'resistance' or clean(at(sheet,9,3)).lower() != 's/n':
-        return []
-    unit = re.sub(r'^unit\s*:\s*','',clean(at(sheet,9,1)), flags=re.I)
-    # The second unit label starts the calculated view. Cached calculated cells
-    # cannot substitute for a missing raw specimen column or a missing point.
-    source_end = next((c for c in range(4, len(sheet.rows[8]) + 1)
-                       if clean(at(sheet, 9, c)).casefold().startswith('unit:')), len(sheet.rows[8]) + 1)
-    samples = [(c, clean(at(sheet, 9, c))) for c in range(4, source_end) if clean(at(sheet, 9, c))]
-    unlabelled = [c for c in range(4, source_end) if not clean(at(sheet, 9, c))]
-    if not samples:
-        return []
-    bulk_cells = [at(sheet,r,2) for r in (2,3,4)]
-    try:
-        bulk = sum(number(v) for v in bulk_cells) / 3
-    except ValueError:
-        bulk = None
     stages = summary_stages(summary)
-    result = []
-    group = ''
-    index = -1
-    initial = {}
-    counts = set()
-    item = None
-    for r in range(10,len(sheet.rows)+1):
-        if at(sheet,r,1):
-            group = group_label(at(sheet,r,1))
-            index = -1
-            initial = {}
-        label = clean(at(sheet,r,2))
-        if label:
-            index += 1
-            candidates = stages.get(group.casefold(), [])
-            stage, locator = candidates[index] if index<len(candidates) else (label, '')
-            is_initial = bool(re.search(r'\binitial\b',label,re.I))
-            is_delta = bool(re.search(r'[Δ∆]\s*R|\bdelta\b',stage, re.I))
-            labels = [clean(at(sheet,1,6))] if clean(at(sheet,1,4)).casefold() == 'ltr' else []
-            item = block(sheet,'llcr',label,r,2,group,project_labels=labels)
-            result.append(item)
-            if (index == 0 and not is_initial) or (index > 0 and is_initial):
-                item['issues'].append('Initial baseline is missing or repeated in this Group.')
-            if not is_initial and not is_delta and not re.search(r'absolute',stage,re.I):
-                item['issues'].append('Confirm whether this stage reports absolute R or ΔR using the explicit cell import.')
-            if locator and re.search(r'\binitial\b',stage,re.I) and not is_initial:
-                item['issues'].append(f'Raw stage conflicts with {locator}.')
-            quantity = 'delta_from_absolute' if is_delta else 'absolute'
-            counts = set()
-        if not item:
-            continue
-        for c in unlabelled:
-            if at(sheet, r, c) is not None:
-                item['issues'].append(f'Reading {addr(r,c)} has no sample identity at {addr(9,c)}.')
-        if at(sheet,r,3) is None or not str(at(sheet,r,3)).strip():
-            if any(at(sheet, r, c) is not None for c, _ in samples):
-                item['issues'].append(f'Readings have no measured point at {addr(r,3)}.')
-            continue
-        point = str(at(sheet,r,3)).strip()
-        for c,sample in samples:
-            key = (point,sample)
-            pos = addr(r,c)
-            if key in counts:
-                item['issues'].append(f'Repeated point/sample at {pos}.')
-            counts.add(key)
-            raw = at(sheet,r,c)
-            try:
-                corrected = number(raw) - bulk if raw is not None and bulk is not None else None
-                if is_initial:
-                    initial[key] = (corrected,pos)
-                baseline, baseline_pos = initial.get(key,(None,''))
-                if quantity == 'delta_from_absolute' and baseline is None:
-                    data = {**resistance_measurement(item['stage'],'delta',None,unit,None),
-                            'input_quantity':quantity}
-                else:
-                    data = resistance_measurement(item['stage'],quantity,corrected,unit,baseline)
-            except ValueError as exc:
-                item['issues'].append(f'{pos}: {exc}')
-                continue
-            item['records'].append({**data, 'raw_value': '' if raw is None else str(raw),
-                'sample_id':sample,'pair':point,'source_cells':{'value':pos,'sample':addr(9,c),'pair':addr(r,3),
-                    'bulk':'B2:B4','baseline':baseline_pos if is_delta else '', 'quantity':locator},
-                'bulk_value': display(bulk) if bulk is not None else None})
-    return result
+    return [b for layout in layouts(sheet) if layout.metric == "llcr"
+            for b in macro_blocks(sheet, layout, stages, legacy=True)]
 
 
 def cr_reading(item, sheet, r, c, sample, point, sample_cell, point_cell, current, current_cell, unit, circuit=''):
     raw = at(sheet,r,c)
     try:
         if current_cell:
-            actual = number(current) if current is not None else None
+            actual = numeric(current) if current is not None else None
             if actual is not None and actual <= 0:
                 raise ValueError('Applied current must be positive.')
-            resistance = number(raw) / actual * (1000 if unit=='V' else 1) if actual and raw is not None else None
+            resistance = numeric(raw) / actual * (1000 if unit=='V' else 1) if actual and raw is not None else None
         else:
-            resistance = raw
+            resistance = numeric(raw) if raw is not None else None
         data = resistance_measurement(item['stage'],'absolute',resistance,'mΩ' if current_cell else unit,None)
         item['records'].append({**data,'sample_id':sample,'pair':point,
             'missing':data['missing'] or not sample or not point, 'circuit':circuit,
@@ -121,6 +198,10 @@ def cr_reading(item, sheet, r, c, sample, point, sample_cell, point_cell, curren
             'source_cells':{'value':addr(r,c),'sample':sample_cell,'pair':point_cell,'current':current_cell}})
     except ValueError as exc:
         item['issues'].append(f'{addr(r,c)}: {exc}')
+        item['records'].append({**resistance_measurement(item['stage'], 'absolute', None, 'mΩ', None),
+            'sample_id': sample, 'pair': point, 'circuit': circuit, 'raw_value': clean(raw),
+            'source_unit': unit, 'current_a': clean(current) or None,
+            'source_cells': {'value': addr(r,c), 'sample': sample_cell, 'pair': point_cell, 'current': current_cell}})
 
 
 def cr_blocks(sheet):
@@ -173,8 +254,11 @@ def cr_blocks(sheet):
         item['group'] = group_label(at(sheet, ohms_row, 4))
         currents = {}
         for c in range(4, len(sheet.rows[current_row - 1]) + 1):
-            category = clean(at(sheet, current_row, c)).lower().strip(': ')
-            if category in {'power', 'signal'}:
+            label = clean(at(sheet, current_row, c)).strip(':： ')
+            if label and any(ch.isalpha() for ch in label):
+                category = category_name(label).casefold()
+                if category in currents:
+                    item['issues'].append(f"Repeated {category} current category at {addr(current_row, c)}.")
                 currents[category] = (at(sheet, current_row, c + 1), addr(current_row, c + 1))
         category = ''
         width = max(len(sheet.rows[r - 1]) for r in (*range(3, current_row), point_row))
@@ -186,7 +270,7 @@ def cr_blocks(sheet):
                 continue
             next_label = clean(at(sheet, point_row - 1, c)).lower()
             if next_label:
-                category = next_label.split()[0]
+                category = category_name(next_label).casefold()
             if clean(at(sheet, point_row, c)) != point or category not in currents:
                 item['issues'].append(f'No matching current category for {addr(3, c)}.')
                 continue
@@ -206,19 +290,28 @@ def cr_blocks(sheet):
                 break
             point = clean(at(sheet,r,4))
             if not point and at(sheet,r,5) is not None:
-                item['issues'].append(f'Reading {addr(r,5)} has no measured point ID.')
+                item['issues'].append(f'Reading {addr(r,5)} has no measured point ID at {addr(r,4)}.')
+            if not point and at(sheet,r,5) is None:
                 continue
-            if not point.startswith('#'): break
+            if point and not point.startswith('#'):
+                item['issues'].append(f'Check the measured point at {addr(r,4)}.')
             cr_reading(item,sheet,r,5,'',point,'',addr(r,4),amp[1] if amp else None,'C22','mV')
         result.append(item)
     elif 'mΩ' in clean(at(sheet,2,3)) and clean(at(sheet,3,3)).lower()=='no.':
         item = block(sheet,'cr','CR',3,3,group_label(at(sheet,2,4)))
-        for r in range(4,len(sheet.rows)+1):
+        for r in range(4, len(sheet.rows) + 1):
             sample = clean(at(sheet,r,3))
-            if not re.fullmatch(r'(?:#\d+|\d+#)', sample): break
-            for c in range(4,len(sheet.rows[2])+1):
+            if stat_label(sample) in FIELDS:
+                break
+            if not sample and not any(v is not None for v in sheet.rows[r-1][3:]):
+                continue
+            if not re.fullmatch(r'(?:#\d+|\d+#)', sample):
+                item["issues"].append(f"Check the sample at {addr(r,3)}.")
+            for c in range(4, max(len(sheet.rows[2]), len(sheet.rows[r-1])) + 1):
                 point=clean(at(sheet,3,c))
-                if point:
+                if point or at(sheet,r,c) is not None:
+                    if not point:
+                        item["issues"].append(f"Missing point label at {addr(3,c)}.")
                     cr_reading(item,sheet,r,c,sample,point,addr(r,3),addr(3,c),None,'','mΩ')
         result.append(item)
     for item in result:
@@ -231,4 +324,3 @@ def cr_blocks(sheet):
         if not item['records']:
             item['issues'].append('No measured points are identified in this source block.')
     return result
-

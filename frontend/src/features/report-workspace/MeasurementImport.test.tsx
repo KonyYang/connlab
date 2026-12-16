@@ -55,7 +55,7 @@ async function open() {
 it('retains multiple files once and confirms only ready rows, refreshing the original worksheet on return',async()=>{
   vi.mocked(api.requestJson).mockResolvedValueOnce(review).mockResolvedValueOnce(populated).mockResolvedValueOnce({...populated,saved:1,rows:[]});
   await open();
-  fireEvent.change(screen.getByLabelText('IR and DWV workbooks'),{target:{files:['IR.xlsx','DWV.xlsx'].map(n=>new File(['bytes'],n))}});
+  fireEvent.change(screen.getByLabelText('Measurement workbooks'),{target:{files:['IR.xlsx','DWV.xlsx'].map(n=>new File(['bytes'],n))}});
   click('Import 2 files');
   await screen.findByRole('button',{name:'Confirm 1 ready'});
   const body=vi.mocked(api.requestJson).mock.calls[1][1]?.body as FormData;
@@ -223,7 +223,7 @@ it('shows workbook DWV observations exactly as recorded, with cell addresses, an
     stage:'Item/Process: IR DWV testing',breakdown_sources:{A17:{raw:'No breakdown',observation:'no_breakdown'}}};
   vi.mocked(api.requestJson).mockResolvedValueOnce({...populated,rows:[dwv]}).mockResolvedValueOnce({records:[]});
   await open();
-  const reviewTable=screen.getByRole('table',{name:'IR and DWV review'});
+  const reviewTable=screen.getByRole('table',{name:'Measurement review table'});
   expect(reviewTable.textContent).toContain('Source · Test!A17 · No breakdown');
   expect(reviewTable.textContent).not.toContain('No breakdown / flashover / arc-over');
   expect(reviewTable.textContent).not.toContain(source.name);
@@ -240,7 +240,7 @@ it('keeps multiple workbook names in each row and distinguishes sourced content 
   vi.mocked(api.requestJson).mockResolvedValue({...populated,rows:[row,dwv],
     sources:[source,{...source,id:'new',name:'New.xlsx',version:2}]});
   await open();
-  const table=screen.getByRole('table',{name:'IR and DWV review'}).textContent;
+  const table=screen.getByRole('table',{name:'Measurement review table'}).textContent;
   expect(table).toContain('IR.xlsx · v1');
   expect(table).toContain('New.xlsx · v2');
   expect(table).not.toContain('Group Group');
@@ -254,7 +254,7 @@ it('keeps the exact step on the frozen source and flags a signed failure separat
     {...row,status:'confirmed',suggested:'fail',confirmed_by:'QA'},
   ]});
   await open();
-  const cells=screen.getByRole('table',{name:'IR and DWV review'}).querySelectorAll('tbody td');
+  const cells=screen.getByRole('table',{name:'Measurement review table'}).querySelectorAll('tbody td');
   expect(cells[0].textContent).toContain('IR · Aa · 10(b)');
   expect(screen.getByText('Confirmed · fail').getAttribute('data-state')).toBe('fail');
 });
