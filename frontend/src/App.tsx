@@ -215,6 +215,19 @@ function navigate(path: string, state: Record<string, unknown> = {}): void {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+function matrixReturn(projectId:string) {
+  const state = history.state;
+  const resume = state?.connlabRuntimeScope === storageNamespace("history") && state?.matrixReturn;
+  if (resume?.position?.step?.projectId === projectId) return resume;
+}
+
+function backToMatrix(projectId: string) {
+  const resume = matrixReturn(projectId);
+  const path = `/projects/${encodeURIComponent(projectId)}`;
+  if (resume) navigate(path + (resume.search || ""), {worksheetOrigin:resume.position});
+  else navigate(path);
+}
+
 function backFromReference(): void {
   const entry = window.history.state;
   if (entry?.referenceHasOrigin === true && entry.connlabRuntimeScope === storageNamespace("history")) {
@@ -447,15 +460,11 @@ export default function App(): ReactElement {
               if (origin?.fromMatrix === route.projectId && origin.connlabRuntimeScope === storageNamespace('history')) {
                 window.history.back();
               } else {
-                const resume = origin?.connlabRuntimeScope === storageNamespace('history') && origin?.matrixReturn;
-                const path = `/projects/${encodeURIComponent(route.projectId)}`;
-                if (resume?.position?.step?.projectId === route.projectId) {
-                  navigate(path + resume.search, {worksheetOrigin:resume.position});
-                } else navigate(path);
+                backToMatrix(route.projectId);
               }
             }}
             openReport={step => navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace` +
-              (step ? '?' + stepQuery(step) : ''))} />
+              (step ? '?' + stepQuery(step) : ''), {matrixReturn:matrixReturn(route.projectId)})} />
         ) : (
           <ReportRoute entryProject={entryProject}
             onOpenBasicInformation={() => {
@@ -470,10 +479,9 @@ export default function App(): ReactElement {
               window.history.replaceState(historyState,"",window.location.href);
             }}
             projectId={route.projectId}
-            onBackToWorkbench={() => navigate(`/projects/${encodeURIComponent(route.projectId)}`)}
+            onBackToWorkbench={() => backToMatrix(route.projectId)}
           />
-        ) : undefined}>
-      {route.name === "projectDetail" && (
+        ) : route.name === "projectDetail" ? entryProject => (
         <LaunchWorksheet.Provider value={step => {
           const query = stepQuery(step);
           query.set('worksheet', '6');
@@ -483,6 +491,7 @@ export default function App(): ReactElement {
           });
         }}>
         <ProjectWorkbenchPage
+          entryProject={entryProject}
           projectId={route.projectId}
           onBack={() => {
             setLastProjectRoute(null);
@@ -504,7 +513,7 @@ export default function App(): ReactElement {
           onBrowseProjectFiles={() => navigate(`/reference?entry=${encodeURIComponent(`project:${route.projectId}`)}`)}
         />
         </LaunchWorksheet.Provider>
-      )}
+        ) : undefined}>
       {route.name === "projectMatrixEditor" && (
         <ProjectMatrixEditorPage
           projectId={route.projectId}

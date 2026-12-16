@@ -10,7 +10,7 @@ vi.mock("../features/project-workbench/ProjectWorkbenchLayout", () => ({ Project
 const model = {
   project: { project_id: "imported-project", project_no: null, library_member_id: "imported-member", product_name: "Unnumbered archive", requestor: "Imported project", status: "draft" },
   error: null, basicInformation: null, basicInformationLoading: false,
-  activeConfirmedMatrixSnapshot: null, activeConfirmedMatrixLoading: false,
+  activeMatrixPreview: null, activeConfirmedMatrixLoading: false,
 };
 const props = () => ({ projectId: "imported-project", onBack: vi.fn(), onOpenMatrixEditor: vi.fn(), onOpenFeeEvaluation: vi.fn(),
   onOpenBasicInformation: vi.fn(), onOpenReportWorkspace: vi.fn(), onOpenSettings: vi.fn(), onBrowseProjectFiles: vi.fn() });
@@ -25,7 +25,7 @@ it("shows an imported project in the standard workbench without a special file s
 });
 
 it("also keeps restored imported data free of the special file setup card", () => {
-  vi.mocked(useProjectWorkbenchModel).mockReturnValue({ ...model, basicInformation: { status: "confirmed" }, activeConfirmedMatrixSnapshot: { confirmed_matrix_id: "matrix-1" } } as unknown as ProjectWorkbenchModel);
+  vi.mocked(useProjectWorkbenchModel).mockReturnValue({ ...model, basicInformation: { status: "confirmed" }, activeMatrixPreview: { confirmed_matrix_id: "matrix-1" } } as unknown as ProjectWorkbenchModel);
   render(<ProjectWorkbenchPage {...props()} />);
   expect(screen.queryByRole("complementary", { name: "Project files and setup" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Browse Files" })).toBeNull();

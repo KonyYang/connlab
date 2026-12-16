@@ -1,6 +1,16 @@
-import { useState, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement } from "react";
+import { ActionButton } from "../../components/common/Actions";
+import { UiIcon } from "../../components/common/UiIcon";
+import { buildInitialMatrixRows } from "../matrix-editor/matrixEditorDraftModel";
+import {
+  buildEditorDraftPreview,
+  type NoMatrixDraftPreviewGroupColumn,
+  type NoMatrixDraftPreviewRow,
+  type NoMatrixDraftPreviewToken,
+} from "./editorDraftPreview";
 import { createPortal } from "react-dom";
 import type {
+  MatrixEditorSessionDraft,
   ProjectCloseReasonCategory,
   ProjectOutputStatusSummary,
   ProjectTestPlanDraft,
@@ -318,10 +328,9 @@ export function ProjectLifecycleManagementPanel({
     >
       {lifecycleActions.canActivate ? (
         <div className="runtime-console-lifecycle-actions">
-          <button type="button" className="runtime-console-activate-action ui-primary-action"
-            disabled={lifecycleBusy} onClick={() => onActivateProject("")}>
+          <ActionButton size="compact" icon="undo" disabled={lifecycleBusy} onClick={() => onActivateProject("")}>
             {lifecycleActions.activateActionLabel}
-          </button>
+          </ActionButton>
         </div>
       ) : null}
       {!closeActionHost ? closeConfirmation : null}
@@ -369,138 +378,57 @@ export function NoMatrixWorkspaceEmptyState({
   projectFolderTasks,
   projectFolderHeaderAction,
   matrixDraft,
+  matrixEditorDraft,
   onProjectFolderTaskAction,
   onProjectFolderTaskConfirm,
   onProjectFolderTaskCancel,
-
   readonlyReason,
-  showPlaceholderSteps = true,
+  loading,
+  error,
   ltrInformation,
 }: {
   projectFolderTasks: ProjectFolderTaskRow[];
   projectFolderHeaderAction: ProjectFolderHeaderAction;
   matrixDraft: ProjectTestPlanDraft | null;
+  matrixEditorDraft: MatrixEditorSessionDraft | null;
   onProjectFolderTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
   onProjectFolderTaskConfirm?: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
   onProjectFolderTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
-
   readonlyReason?: string;
-  showPlaceholderSteps?: boolean;
+  loading: boolean;
+  error: string | null;
   ltrInformation?: ReactElement;
 }): ReactElement {
-  const emptyImportedProject = !showPlaceholderSteps && !matrixDraft?.payload.groups?.some(group => (group.steps?.length ?? 0) > 0);
-  const draftPreview = buildNoMatrixDraftPreview(matrixDraft);
-  const [selectedTokenReference, setSelectedTokenReference] = useState<string | null>(
-    null
-  );
-  const selectedStep =
-    findNoMatrixDraftPreviewToken(draftPreview, selectedTokenReference) ??
-    findFirstNoMatrixDraftPreviewToken(draftPreview);
+  const hasDraftSteps = matrixDraft?.payload.groups?.some(group => group.steps?.length);
   return (
-    <section
-      className="runtime-console-no-matrix-empty"
-      aria-label="No active Matrix workspace"
-    >
-      <div className="runtime-console-no-matrix-main">
-        {emptyImportedProject ? <div role="status">
-          <h3>No confirmed Matrix</h3>
-          <p>{readonlyReason ? `${readonlyReason} Project files remain available for browsing.` : "Project files are available. Use Matrix Editor to import or create the test plan, then review and confirm it before testing."}</p>
-        </div> : <table className="runtime-console-no-matrix-table">
-          <thead>
-            <tr>
-              <th>No.</th>
-              <th>Test Item</th>
-              <th>Section</th>
-              <th>Method</th>
-              <th>Condition</th>
-              <th>Requirement</th>
-              <th>Day</th>
-              {draftPreview.groupColumns.map((group) => (
-                <th key={group.key}>{group.label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {draftPreview.rows.map((row, index) => (
-              <tr key={row.key}>
-                <td>
-                  <span className="runtime-console-no-matrix-index">{index + 1}</span>
-                </td>
-                <th scope="row">{row.testItem}</th>
-                <td>{row.section || ""}</td>
-                <td>{row.method}</td>
-                <td>{row.condition}</td>
-                <td>{row.requirement}</td>
-                <td>{row.day || ""}</td>
-                {draftPreview.groupColumns.map((group) => {
-                  const token = row.tokensByGroupKey[group.key];
-                  return (
-                    <td key={`${row.key}:${group.key}`}>
-                      {token ? (
-                        <button
-                          className={`runtime-console-no-matrix-token${
-                            selectedStep?.tokenReference === token.tokenReference
-                              ? " is-selected"
-                              : ""
-                          }`}
-                          type="button"
-                          onClick={() => setSelectedTokenReference(token.tokenReference)}
-                        >
-                          {token.rawToken}
-                        </button>
-                      ) : (
-                        <span className="runtime-console-matrix-empty-cell">-</span>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>}
-      </div>
-      <div className="runtime-console-no-matrix-side">
-        {!emptyImportedProject && <aside className="runtime-console-step-workspace" aria-label="Step workspace">
-          <header>
-            <div>
-              <p className="eyebrow">Step Actions</p>
-              <p className="runtime-console-step-breadcrumb">
-                {selectedStep
-                  ? `Group ${selectedStep.groupLabel} Step ${selectedStep.rawToken}: ${selectedStep.row.testItem}`
-                  : "Select a Matrix step from the table"}
-              </p>
-            </div>
-          </header>
-          <section className="runtime-console-step-status-card runtime-console-step-status-compact">
-            <div>
-              <span>Authority status</span>
-              <strong className="runtime-console-step-status-empty">Draft preview</strong>
-            </div>
-          </section>
-          {selectedStep ? (
-            <dl className="runtime-console-step-facts">
-              <div>
-                <dt>Method</dt>
-                <dd>{selectedStep.row.method}</dd>
-              </div>
-              <div>
-                <dt>Condition</dt>
-                <dd>{selectedStep.row.condition}</dd>
-              </div>
-              <div>
-                <dt>Requirement</dt>
-                <dd>{selectedStep.row.requirement}</dd>
-              </div>
-            </dl>
-          ) : null}
-        </aside>}
+    <section className="wb-content" aria-label="No active Matrix workspace">
+      {error ? (
+        <p className="wb-plan-message" role="alert">{error}</p>
+      ) : loading ? (
+        <p className="wb-plan-message" role="status">Loading Matrix…</p>
+      ) : matrixEditorDraft || hasDraftSteps ? (
+        <DraftMatrixPreview
+          key={matrixEditorDraft ? "editor" : matrixDraft?.draft_id}
+          matrixDraft={matrixDraft}
+          editorDraft={matrixEditorDraft}
+        />
+      ) : (
+        <div className="wb-empty-matrix">
+          <h3><UiIcon name="grid" />No confirmed Matrix</h3>
+          {!readonlyReason && <p>Open Matrix Editor to import or create the test plan.</p>}
+          <details>
+            <summary>Starter example (unsaved)</summary>
+            <DraftMatrixPreview matrixDraft={null} />
+          </details>
+        </div>
+      )}
+      <div className="wb-management">
         <ProjectFolderActionsSurface
           tasks={projectFolderTasks}
           headerAction={projectFolderHeaderAction}
           onTaskAction={onProjectFolderTaskAction}
           onTaskConfirm={onProjectFolderTaskConfirm}
           onTaskCancel={onProjectFolderTaskCancel}
-
           readonlyReason={readonlyReason}
         />
         {ltrInformation}
@@ -509,28 +437,82 @@ export function NoMatrixWorkspaceEmptyState({
   );
 }
 
-type NoMatrixDraftPreviewRow = {
-  key: string;
-  testItem: string;
-  section: string;
-  method: string;
-  condition: string;
-  requirement: string;
-  day: string;
-  tokensByGroupKey: Record<string, NoMatrixDraftPreviewToken>;
-};
-
-type NoMatrixDraftPreviewGroupColumn = {
-  key: string;
-  label: string;
-};
-
-type NoMatrixDraftPreviewToken = {
-  groupKey: string;
-  groupLabel: string;
-  rawToken: string;
-  tokenReference: string;
-};
+function DraftMatrixPreview({ matrixDraft, editorDraft }: {
+  matrixDraft: ProjectTestPlanDraft | null;
+  editorDraft?: MatrixEditorSessionDraft | null;
+}) {
+  const isDraft = Boolean(matrixDraft || editorDraft);
+  const preview = useMemo(() => editorDraft
+    ? buildEditorDraftPreview(editorDraft)
+    : buildNoMatrixDraftPreview(matrixDraft), [editorDraft, matrixDraft]);
+  const [reference, setReference] = useState<string | null>(null);
+  const selected = findNoMatrixDraftPreviewToken(preview, reference);
+  return (
+    <div className="wb-draft" onKeyDown={event => {
+      if (event.key === "Escape") setReference(null);
+    }}>
+      {isDraft && <div className="wb-draft-heading">
+        <h3><UiIcon name="grid" />Draft preview</h3>
+        <span>Unconfirmed plan · Steps are available for preview only.</span>
+      </div>}
+      {selected && (
+        <dl className="wb-draft-info" aria-label="Draft step details" aria-live="polite">
+          <div><dt>Group {selected.groupLabel} · Step {selected.rawToken}</dt><dd>{selected.row.testItem}</dd></div>
+          <div><dt>Method</dt><dd>{selected.row.method}</dd></div>
+          <div><dt>Condition</dt><dd>{selected.row.condition}</dd></div>
+          <div><dt>{selected.stepDetails ? "Row requirement" : "Requirement"}</dt><dd>{selected.row.requirement}</dd></div>
+          {selected.stepDetails && <div><dt>Step overrides</dt><dd>{selected.stepDetails}</dd></div>}
+        </dl>
+      )}
+      <div className="wb-draft-scroll" role="region" tabIndex={0}
+        aria-label={isDraft ? "Draft Matrix" : "Starter Matrix example"}>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Test item</th>
+              <th scope="col">Section</th>
+              <th scope="col">Method</th>
+              <th scope="col">Condition</th>
+              <th scope="col">Requirement</th>
+              <th scope="col">Day</th>
+              {preview.groupColumns.map(group => <th scope="col" key={group.key}>{group.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {preview.rows.map((row, index) => (
+              <tr key={row.key}>
+                <th scope="row"><span className="wb-draft-index">{index + 1}</span>{row.testItem}</th>
+                <td>{row.section}</td>
+                <td>{row.method}</td>
+                <td>{row.condition}</td>
+                <td>{row.requirement}</td>
+                <td>{row.day}</td>
+                {preview.groupColumns.map(group => {
+                  const token = row.tokensByGroupKey[group.key];
+                  return (
+                    <td className="wb-draft-cell" key={group.key}>
+                      {isDraft && token ? (
+                        <button type="button"
+                          aria-label={`Preview Group ${group.label} · Step ${token.rawToken} · ${row.testItem}`}
+                          aria-expanded={selected?.tokenReference === token.tokenReference}
+                          aria-description={token.stepDetails ? "Includes step overrides" : undefined}
+                          onClick={() => setReference(current => current === token.tokenReference ? null : token.tokenReference)}
+                        >
+                          {token.rawToken}
+                          {token.stepDetails && <UiIcon name="edit" />}
+                        </button>
+                      ) : token?.rawToken}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 function buildNoMatrixDraftPreview(
   matrixDraft: ProjectTestPlanDraft | null
@@ -551,6 +533,12 @@ function buildNoMatrixDraftPreview(
     const groupColumn = groupColumns[groupIndex];
     (group.steps ?? []).forEach((step, stepIndex) => {
       const row = toNoMatrixDraftRow(step, stepIndex);
+      // Repeated draft steps in a single group must not overwrite one another.
+      const key = row.key;
+      let occurrence = 1;
+      while (rowsByKey.get(row.key)?.tokensByGroupKey[groupColumn.key]) {
+        row.key = `${key}#${++occurrence}`;
+      }
       const existing = rowsByKey.get(row.key) ?? row;
       const rawToken = normalizeNoMatrixToken(step, stepIndex);
       existing.tokensByGroupKey[groupColumn.key] = {
@@ -570,27 +558,26 @@ function buildStarterNoMatrixDraftPreview(): {
   groupColumns: NoMatrixDraftPreviewGroupColumn[];
   rows: NoMatrixDraftPreviewRow[];
 } {
+  const [starter] = buildInitialMatrixRows();
   return {
-    groupColumns: [{ key: "starter-group-1", label: "1" }],
-    rows: [
-      {
-        key: "starter-visual-examination",
-        testItem: "Visual Examination",
-        section: "",
-        method: "EIA-364-18B",
-        condition: "10x min magnification",
-        requirement: "No detrimental condition",
-        day: "",
-        tokensByGroupKey: {
-          "starter-group-1": {
-            groupKey: "starter-group-1",
-            groupLabel: "1",
-            rawToken: "1",
-            tokenReference: "starter-visual-examination:starter-group-1:1",
-          },
+    groupColumns: [{ key: "group-1", label: "1" }],
+    rows: [{
+      key: starter.id,
+      testItem: starter.item,
+      section: starter.section,
+      method: starter.method,
+      condition: starter.condition,
+      requirement: starter.requirement,
+      day: starter.dayExpression,
+      tokensByGroupKey: {
+        "group-1": {
+          groupKey: "group-1",
+          groupLabel: "1",
+          rawToken: starter.groups["group-1"],
+          tokenReference: starter.id,
         },
       },
-    ],
+    }],
   };
 }
 
@@ -610,7 +597,7 @@ function toNoMatrixDraftRow(
     ""
   );
   return {
-    key: [
+    key: JSON.stringify([
       testItem,
       step.source_section ?? "",
       method,
@@ -618,7 +605,7 @@ function toNoMatrixDraftRow(
       requirement,
       day,
       step.sequence?.toString() ?? stepIndex.toString(),
-    ].join("|"),
+    ]),
     testItem,
     section: normalizeNoMatrixCell(step.source_section, ""),
     method,
@@ -672,21 +659,6 @@ function findNoMatrixDraftPreviewToken(
     for (const group of draftPreview.groupColumns) {
       const token = row.tokensByGroupKey[group.key];
       if (token?.tokenReference === tokenReference) {
-        return { ...token, row };
-      }
-    }
-  }
-  return null;
-}
-
-function findFirstNoMatrixDraftPreviewToken(draftPreview: {
-  groupColumns: NoMatrixDraftPreviewGroupColumn[];
-  rows: NoMatrixDraftPreviewRow[];
-}): ({ row: NoMatrixDraftPreviewRow } & NoMatrixDraftPreviewToken) | null {
-  for (const row of draftPreview.rows) {
-    for (const group of draftPreview.groupColumns) {
-      const token = row.tokensByGroupKey[group.key];
-      if (token) {
         return { ...token, row };
       }
     }

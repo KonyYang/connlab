@@ -9,7 +9,7 @@ const selectedToken: MatrixProjectionTokenCell = {
   groupLabel: "Group 1",
   rawToken: "1",
   sequence: 1,
-  statusTone: "not_started",
+  statusTone: "unknown",
   sampleQuantityExpression: "3",
   testItem: "Visual",
   section: "6.1",

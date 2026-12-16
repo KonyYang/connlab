@@ -4,7 +4,7 @@ import { waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import type {
-  ConfirmedMatrixSnapshot,
+  ConfirmedMatrixTestRecordPreview,
   ConfirmedFeeLatestResponse,
   Project,
   ProjectBasicInformationResponse,
@@ -113,6 +113,16 @@ it("dispatches eligible first preparation and shows progress while the folder is
   expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",true);
 });
 
+it("does not prepare a folder until this project's lifecycle is verified", () => {
+  const basic = basicDirectory();
+  basic.preview = {...basic.preview!, auto_prepare: true};
+  renderWorkbench({basicWorkspace: basic, lifecycle: null, lifecycleError: "Cannot verify lifecycle"});
+  expect(screen.getByRole("alert").textContent).toContain("Project status unavailable");
+  expect(screen.queryByRole("button", {name: "Matrix Editor"})).toBeNull();
+  expect(basic.prepareAutomatically).not.toHaveBeenCalled();
+  expect(getProjectFolderCommandButton()).toHaveProperty("disabled", true);
+});
+
 it("lets an operator retry a blocked initial preparation", async () => {
   const basic = basicDirectory();
   basic.preview = {...basic.preview!, auto_prepare: true, status:"blocked", blockers:["Save location is not writable"]};
@@ -189,7 +199,7 @@ it.each([
   const context = buildRuntimeModel({}).publicFolderWorkflowContext!;
   const preview = vi.fn();
   renderWorkbench({
-    activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+    activeMatrixPreview: confirmedMatrixPreview,
     basicWorkspace: basicDirectory({ directoryAvailable: local }),
     publicFolderWorkflowContext: { ...context, sync_locked: submitted, public_open_folder_available: open,
       public_closed_folder_available: closed, local_official_folder_available: local },
@@ -350,13 +360,18 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     renderWorkbench({ latestLtr: null, lifecycle: lifecycleResponse({ lifecycle_state: 'closed' }) }, { project_no: null, status: 'closed' });
     expect(screen.queryByRole('button', { name: 'Apply LTR Number' })).toBeNull();
   });
-  it.each([false, true])("shows the same unconfirmed starter Matrix for imported projects (empty saved draft: %s)", async hasEmptyDraft => {
+  it.each([false, true])("keeps imported projects empty without fictitious steps (empty saved draft: %s)", async hasEmptyDraft => {
     const onOpenMatrixEditor = vi.fn();
     renderWorkbench({ matrixDraft: hasEmptyDraft ? testPlanDraft : null }, { library_member_id: "imported-member" }, { onOpenMatrixEditor });
     expect(screen.getByLabelText("No active Matrix workspace")).toBeTruthy();
-    expect(screen.getByText("Visual Examination")).toBeTruthy();
-    expect(screen.getAllByText("EIA-364-18B").length).toBeGreaterThan(0);
-    expect(screen.getByText("Draft preview")).toBeTruthy();
+    expect(screen.getByText("No confirmed Matrix")).toBeTruthy();
+    expect(screen.queryByText("Draft preview")).toBeNull();
+    expect(screen.getByText("Starter example (unsaved)").closest("details")?.open).toBe(false);
+    await userEvent.setup().click(screen.getByText("Starter example (unsaved)"));
+    const example = within(screen.getByRole("region", { name: "Starter Matrix example" }));
+    expect(example.getByText("Visual Examination")).toBeTruthy();
+    expect(example.getByText("EIA-364-18B")).toBeTruthy();
+    expect(example.queryByRole("button")).toBeNull();
     await userEvent.setup().click(screen.getByRole("button", { name: "Matrix Editor", exact: true }));
     expect(onOpenMatrixEditor).toHaveBeenCalledOnce();
   });
@@ -369,8 +384,9 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   });
 
   it.each([false, true])("keeps Workbench actions visible without a hide/show toggle (shell: %s)", (withShell) => {
-    renderWorkbench({ activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot }, {}, {}, withShell ? AppShellWrapper : undefined);
-    expect(screen.getByRole("complementary", { name: "Step workspace" })).toBeTruthy();
+    renderWorkbench({ activeMatrixPreview: confirmedMatrixPreview }, {}, {}, withShell ? AppShellWrapper : undefined);
+    expect(screen.queryByRole("complementary", { name: "Step workspace" })).toBeNull();
+    expect(screen.queryByText("Step Actions")).toBeNull();
     expect(screen.getByLabelText("Folder Actions")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Hide Actions" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Show Actions" })).toBeNull();
@@ -380,7 +396,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("keeps an existing Matrix in the unified workspace before LTR identity arrives", () => {
     renderWorkbench({
       latestLtr: null,
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
     });
 
@@ -429,8 +445,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(actionBar.textContent).not.toContain("Create project folder");
     expect(getProjectFolderCommandButton()).toHaveProperty("disabled", true);
     expect(screen.getByRole("region", { name: "No active Matrix workspace" })).toBeTruthy();
-    expect(screen.getByText("Visual Examination")).toBeTruthy();
-    expect(screen.getAllByText("EIA-364-18B").length).toBeGreaterThan(0);
+    expect(screen.getByText("No confirmed Matrix")).toBeTruthy();
     expect(screen.queryByText(/Open Matrix Editor to prepare the authority map/)).toBeNull();
     expect(screen.queryByText("Temporary Planning")).toBeNull();
     expect(screen.queryByText(/This project has no registered LTR Number yet/)).toBeNull();
@@ -444,33 +459,69 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByText("Section 2 dates panel")).toBeNull();
     expect(screen.queryByText("Project package panel")).toBeNull();
     expect(screen.queryByText("Matrix projection panel")).toBeNull();
-    expect(screen.getByLabelText("Step workspace")).toBeTruthy();
+    expect(screen.queryByLabelText("Step workspace")).toBeNull();
     expect(screen.getByLabelText("Folder Actions")).toBeTruthy();
   });
 
-  it("selects no-Matrix preview steps and updates the Step workspace", async () => {
+  it("previews draft details on demand without opening results", async () => {
     const user = userEvent.setup();
+    const onOpenReportWorkspace = vi.fn();
+    renderWorkbench({ matrixDraft: noMatrixInteractiveDraft }, {}, { onOpenReportWorkspace });
+
+    expect(screen.queryByLabelText("Step workspace")).toBeNull();
+    const token = screen.getByRole("button", { name: /Group 1 .*Step 2 .*Contact Resistance/ });
+    expect(token.getAttribute("aria-expanded")).toBe("false");
+    await user.click(token);
+    const detail = within(screen.getByLabelText("Draft step details"));
+    expect(detail.getByText("EIA-364-23")).toBeTruthy();
+    expect(detail.getByText("100 mOhm max")).toBeTruthy();
+    expect(detail.getByText("Low level signal")).toBeTruthy();
+    expect(token.getAttribute("aria-expanded")).toBe("true");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByLabelText("Draft step details")).toBeNull();
+    expect(onOpenReportWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("keeps repeated and suffixed draft steps for the same test and group", () => {
+    const draft = structuredClone(noMatrixPreviewDraft);
+    const steps = draft.payload.groups![0].steps!;
+    steps.push({ ...steps[0], raw_token: "1(a)" });
+    renderWorkbench({ matrixDraft: draft });
+    expect(screen.getByRole("button", { name: /Step 1 · Visual Examination/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Step 1\(a\) · Visual Examination/ })).toBeTruthy();
+  });
+
+  it("previews the current Matrix Editor draft and labels the step overrides separately", async () => {
+    const onOpenReportWorkspace = vi.fn();
     renderWorkbench({
-      latestLtr: null,
-      matrixDraft: noMatrixInteractiveDraft,
-      packagePreview: null,
-    });
+      matrixEditorDraft: {
+        groups: [{ draft_group_id: "d1", group_key: "g1", group_label: "Aa", group_order: 1, is_selected: true }],
+        rows: [{ draft_row_id: "r2", row_order: 1, test_item: "Mis-mating", is_sample_row: false, requirement: "Row criterion" }],
+        cells: [{ draft_group_id: "d1", draft_row_id: "r2", cell_value: "2" }],
+        step_text_overrides: [{ draft_group_id: "d1", draft_row_id: "r2", step_sequence: 2, step_suffix_note: "",
+          description: "Verify orientation", requirement: "Do not engage" }],
+      },
+    }, {}, { onOpenReportWorkspace });
+    expect(screen.getByText("Draft preview")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fee Evaluation" })).toHaveProperty("disabled", true);
+    await userEvent.click(screen.getByRole("button", { name: /Group Aa .*Step 2 .*Mis-mating/ }));
+    const detail = screen.getByLabelText("Draft step details");
+    expect(detail.textContent).toContain("Row criterion");
+    expect(detail.textContent).toContain("Do not engage");
+    expect(detail.textContent).toContain("Verify orientation");
+    expect(onOpenReportWorkspace).not.toHaveBeenCalled();
+  });
 
-    const noMatrixWorkspace = screen.getByRole("region", {
-      name: "No active Matrix workspace",
-    });
-    const stepWorkspace = screen.getByLabelText("Step workspace");
-    expect(stepWorkspace.textContent).toContain(
-      "Group 1 Step 1: Visual Examination"
-    );
-
-    await user.click(within(noMatrixWorkspace).getByRole("button", { name: "2" }));
-
-    expect(stepWorkspace.textContent).toContain(
-      "Group 1 Step 2: Contact Resistance"
-    );
-    expect(within(stepWorkspace).getByText("EIA-364-23")).toBeTruthy();
-    expect(within(stepWorkspace).getByText("100 mOhm max")).toBeTruthy();
+  it("distinguishes a loading or unavailable Matrix from an empty one", () => {
+    const view = renderWorkbench({ activeConfirmedMatrixLoading: true });
+    expect(screen.getByText("Loading Matrix…")).toBeTruthy();
+    expect(screen.queryByText("No confirmed Matrix")).toBeNull();
+    view.unmount();
+    renderWorkbench({ activeConfirmedMatrixError: "Unable to verify the current Matrix.", matrixDraft: noMatrixInteractiveDraft });
+    expect(screen.getByRole("alert").textContent).toContain("Unable to verify");
+    expect(screen.queryByText("No confirmed Matrix")).toBeNull();
+    expect(screen.queryByText("Draft preview")).toBeNull();
+    expect(screen.getByLabelText("Folder Actions")).toBeTruthy();
   });
 
   it("keeps temporary no-Matrix lifecycle copy coherent when delete is unavailable", async () => {
@@ -488,7 +539,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
       packagePreview: null,
     });
 
-    expect(screen.getByText("Visual Examination")).toBeTruthy();
+    expect(screen.getByText("No confirmed Matrix")).toBeTruthy();
     await waitFor(() => expect(previewTemporaryProjectDelete).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Delete temporary project" })).toBeNull();
 
@@ -524,10 +575,9 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     );
 
     expect(screen.getByLabelText("Project Workbench actions")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Matrix" }).textContent).toContain(
-      "Visual Examination"
-    );
-    expect(screen.getByLabelText("Step workspace")).toBeTruthy();
+    expect(screen.getByText("No confirmed Matrix")).toBeTruthy();
+    expect(screen.queryByText(/Open Matrix Editor/)).toBeNull();
+    expect(screen.queryByLabelText("Step workspace")).toBeNull();
     expect(screen.getByLabelText("Folder Actions")).toBeTruthy();
     expect(screen.queryByText("Temporary Planning")).toBeNull();
     expect(screen.queryByText("Temporary planning")).toBeNull();
@@ -594,7 +644,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   });
 
   it.each(["trash", "history"] as const)("opens %s records as read-only without offering Reopen or Close", (registryState) => {
-    renderWorkbench({activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot, matrixAuthorityDraft: testPlanDraft,
+    renderWorkbench({activeMatrixPreview: confirmedMatrixPreview, matrixAuthorityDraft: testPlanDraft,
       lifecycle: lifecycleResponse({registry_state: registryState, readonly: true, allowed_actions: []})});
     expect(screen.queryByRole("button", {name: "Reopen project"})).toBeNull();
     expect(screen.queryByRole("button", {name: "Close project"})).toBeNull();
@@ -607,7 +657,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     const user = userEvent.setup();
     const onUpdateOfficialWorkspace = vi.fn();
     renderWorkbench({
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       lifecycle: {
         project_id: "2cd4b0e7ff6f4df99448c9ffdd78629f",
         lifecycle_state: "closed",
@@ -650,7 +700,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("hides lifecycle write controls for closed projects without active Matrix authority", () => {
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: null,
+      activeMatrixPreview: null,
       matrixAuthorityDraft: null,
       matrixCandidateDraft: testPlanDraft,
       packagePreview: null,
@@ -688,7 +738,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     renderWorkbench(
       {
         latestLtr: null,
-        activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+        activeMatrixPreview: confirmedMatrixPreview,
         matrixAuthorityDraft: testPlanDraft,
         packagePreview: readyPackagePreview,
       },
@@ -741,7 +791,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.getByRole("button", { name: "Close project" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete temporary project" })).toBeNull();
     expect(screen.queryByText("Project package panel")).toBeNull();
-    expect(screen.getByLabelText("Step workspace")).toBeTruthy();
+    expect(screen.queryByLabelText("Step workspace")).toBeNull();
     expect(screen.getByLabelText("Folder Actions")).toBeTruthy();
   });
 
@@ -750,7 +800,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     const onOpenBasicInformation = vi.fn();
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: readyPackagePreview,
       requestMaterialPreview: collectedRequestMaterialPreview,
@@ -782,7 +832,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByText("Fee confirmed")).toBeNull();
     expect(screen.queryByText("Folder generated")).toBeNull();
     expect(screen.getByText("Matrix projection panel")).toBeTruthy();
-    expect(screen.getByLabelText("Step workspace")).toBeTruthy();
+    expect(screen.queryByLabelText("Step workspace")).toBeNull();
     expect(screen.getByLabelText("Folder Actions")).toBeTruthy();
     expect(screen.queryByText("Project folder details")).toBeNull();
     expect(screen.queryByText("Project package panel")).toBeNull();
@@ -794,7 +844,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("renders the active Matrix workspace without duplicate shell summary regions", () => {
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: readyPackagePreview,
       requestMaterialPreview: collectedRequestMaterialPreview,
@@ -824,7 +874,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("keeps stopped no-active-Matrix projects in the unified shell without write actions", () => {
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: null,
+      activeMatrixPreview: null,
       matrixAuthorityDraft: null,
       matrixCandidateDraft: testPlanDraft,
       packagePreview: null,
@@ -855,11 +905,10 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.getByRole("button", { name: "Fee Evaluation" }).getAttribute("title")).toBe(
       "This project is stopped. Reopen it before making changes. Review and preview actions remain available."
     );
-    expect(screen.getByRole("region", { name: "Matrix" }).textContent).toContain(
-      "Visual Examination"
-    );
+    expect(screen.getByText("No confirmed Matrix")).toBeTruthy();
+    expect(screen.queryByText(/Open Matrix Editor/)).toBeNull();
     expect(screen.queryByText("Matrix authority setup")).toBeNull();
-    expect(screen.getByLabelText("Step workspace")).toBeTruthy();
+    expect(screen.queryByLabelText("Step workspace")).toBeNull();
     expect(screen.getByLabelText("Folder Actions")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Lifecycle state" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Outputs" })).toBeNull();
@@ -877,7 +926,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
 
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: null,
+      activeMatrixPreview: null,
       matrixAuthorityDraft: null,
       matrixCandidateDraft: testPlanDraft,
       packagePreview: null,
@@ -940,7 +989,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
 
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: readyPackagePreview,
       requestMaterialPreview: collectedRequestMaterialPreview,
@@ -1004,7 +1053,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("renders closed completed projects with Activate when backend allows recovery", () => {
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: readyPackagePreview,
       lifecycle: lifecycleResponse({
@@ -1025,7 +1074,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(projectState.textContent).toContain("DL-2026-06-001");
     expect(screen.queryByLabelText("Workbench state")).toBeNull();
     expect(screen.getByRole("region", { name: "Matrix" }).textContent).toContain(
-      "Closed project review"
+      "Project closed: Completed"
     );
     expect(screen.queryByRole("region", { name: "Lifecycle state" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
@@ -1043,7 +1092,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("renders closed non-completed projects without raw enum or future-scope copy", () => {
     const { container } = renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: null,
+      activeMatrixPreview: null,
       matrixAuthorityDraft: null,
       matrixCandidateDraft: null,
       packagePreview: null,
@@ -1075,7 +1124,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
 
   it.each(["starter", "draft", "imported-empty"] as const)("shows one LTR Information card after Folder Actions before Matrix confirmation (%s)", (matrixState) => {
     renderWorkbench({
-      activeConfirmedMatrixSnapshot: null,
+      activeMatrixPreview: null,
       matrixDraft: matrixState === "draft" ? noMatrixPreviewDraft : null,
       basicInformation: confirmedBasicInformation,
     }, matrixState === "imported-empty" ? { library_member_id: "imported-member" } : {});
@@ -1087,10 +1136,8 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(within(card).getByRole("button", {name: "LTR update preview"})).toHaveProperty("disabled", false);
     expect(screen.getByRole("button", {name: "Basic Information"})).toBeTruthy();
     expect(screen.queryByRole("region", {name: "Test Execution Workspace"})).toBeNull();
-    if (matrixState === "starter") {
-      expect(screen.getByText("Draft preview")).toBeTruthy();
-      expect(screen.getByRole("complementary", {name: "Step workspace"})).toBeTruthy();
-    }
+    expect(screen.getByText(matrixState === "draft" ? "Draft preview" : "No confirmed Matrix")).toBeTruthy();
+    expect(screen.queryByLabelText("Step workspace")).toBeNull();
   });
 
   it.each([
@@ -1114,7 +1161,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("shows the on-demand LTR Information update card after Folder Action", () => {
     const { container } = renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: readyPackagePreview,
       requestMaterialPreview: collectedRequestMaterialPreview,
@@ -1158,7 +1205,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("does not show mode tabs when the active Matrix workspace is the main task", () => {
     const { container } = renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       folderReady: true,
       packagePreview: feeBlockedPackagePreview,
@@ -1174,7 +1221,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(container.querySelectorAll(".runtime-console-folder-operation")).toHaveLength(4);
     expect(screen.queryByText("Project package panel")).toBeNull();
     expect(screen.getByText("Matrix projection panel")).toBeTruthy();
-    expect(screen.getByLabelText("Step workspace")).toBeTruthy();
+    expect(screen.queryByLabelText("Step workspace")).toBeNull();
   });
 
   it("keeps basic creation available when derived forms need Basic Information confirmation", async () => {
@@ -1203,7 +1250,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     renderWorkbench(
       {
         latestLtr: "DL-2026-06-001",
-        activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+        activeMatrixPreview: confirmedMatrixPreview,
         matrixAuthorityDraft: testPlanDraft,
         packagePreview: folderTemplateBlockedPackagePreview,
       },
@@ -1223,7 +1270,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     const user = userEvent.setup();
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: null,
       matrixCandidateDraft: testPlanDraft,
       packagePreview: readyPackagePreview,
@@ -1235,14 +1282,14 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByText("Project package panel")).toBeNull();
     expect(screen.queryByText("Matrix authority setup")).toBeNull();
     expect(screen.getByText("Matrix projection panel")).toBeTruthy();
-    expect(screen.getByLabelText("Step workspace")).toBeTruthy();
+    expect(screen.queryByLabelText("Step workspace")).toBeNull();
     expect(user).toBeTruthy();
   });
 
   it("keeps Project Folder details out of the active Matrix workspace", () => {
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: blockedPackagePreview,
       requestMaterialPreview: readyRequestMaterialPreview,
@@ -1292,7 +1339,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     for (const item of cases) {
       const { unmount } = renderWorkbench({
         latestLtr: "DL-2026-06-001",
-        activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+        activeMatrixPreview: confirmedMatrixPreview,
         matrixAuthorityDraft: testPlanDraft,
         folderReady: true,
         packagePreview: readyPackagePreview,
@@ -1326,7 +1373,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("highlights Fee Evaluation when the current confirmed Fee has auto-rebased rows to review", () => {
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       folderReady: true,
       packagePreview: readyPackagePreview,
@@ -1345,7 +1392,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("shows official workspace workflow errors from the project folder action", () => {
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       officialWorkspaceError: "Official project folder is missing.",
     });
@@ -1360,7 +1407,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     const onRepairOfficialFolderStructure = vi.fn();
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: readyPackagePreview,
       requestMaterialPreview: collectedRequestMaterialPreview,
@@ -1383,7 +1430,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     const onOpenLocalProjectFolder = vi.fn();
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: readyPackagePreview,
       requestMaterialPreview: collectedRequestMaterialPreview,
@@ -1407,7 +1454,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     const onOpenLocalProjectFolder = vi.fn();
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: readyPackagePreview,
       requestMaterialPreview: collectedRequestMaterialPreview,
@@ -1430,7 +1477,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("does not use package preview Customer Feedback as the Project Folder source", () => {
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: customerFeedbackReadyPackagePreview,
       requestMaterialPreview: collectedRequestMaterialPreview,
@@ -1447,7 +1494,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("keeps public-drive upload checklist details out of the active Matrix workspace", () => {
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       packagePreview: readyPackagePreview,
       requestMaterialPreview: collectedRequestMaterialPreview,
@@ -1516,7 +1563,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("blocks navigation clicks while the project folder workflow is running", () => {
     renderWorkbench({
       latestLtr: "DL-2026-06-001",
-      activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+      activeMatrixPreview: confirmedMatrixPreview,
       matrixAuthorityDraft: testPlanDraft,
       folderReady: true,
       officialWorkspaceCreating: true,
@@ -1604,7 +1651,7 @@ it("does not treat a generic Windows error 5 as a folder archive failure", () =>
 });
 
 it.each(["ready", "completed"] as const)("keeps %s folder preflight details out of the normal Workbench", (status) => {
-  renderWorkbench({ activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot, officialWorkspacePreview: {
+  renderWorkbench({ activeMatrixPreview: confirmedMatrixPreview, officialWorkspacePreview: {
     ...folderReview().preview.workspace_preview, project_id: project.project_id, status,
     file_preflight: { directory_status: "ready", package_ready: false, items: [
       { key: "test_record", label: "Test Record", status: "ready", action: "generate", message: "Ready to generate." },
@@ -1623,7 +1670,7 @@ it.each(["ready", "completed"] as const)("keeps %s folder preflight details out 
 
 it("shows an actual generation failure while omitting ready and skipped file details", () => {
   const guidance = "IR/DWV form could not be generated. Check the configured template in Settings.";
-  renderWorkbench({ activeConfirmedMatrixSnapshot: confirmedMatrixSnapshot,
+  renderWorkbench({ activeMatrixPreview: confirmedMatrixPreview,
     officialWorkspaceError: `${guidance} [Windows error: 5; Stage: folder_llcr_cr_records; Diagnostic ID: failed-generation]`,
     officialWorkspacePreview: { ...folderReview().preview.workspace_preview, project_id: project.project_id, status: "completed",
       file_preflight: { directory_status: "completed", package_ready: true, items: [
@@ -1708,7 +1755,7 @@ describe("ProjectWorkbenchLayout top bar action slot", () => {
   it.each([false, true])("places Close project at the right of the top bar with active Matrix=%s and retains confirmation", async (hasMatrix) => {
     const onCloseLifecycle = vi.fn().mockResolvedValue(undefined);
     renderWorkbench({
-      activeConfirmedMatrixSnapshot: hasMatrix ? confirmedMatrixSnapshot : null,
+      activeMatrixPreview: hasMatrix ? confirmedMatrixPreview : null,
       onCloseLifecycle,
     }, {}, {}, AppShellWrapper);
     const user = userEvent.setup();
@@ -1762,8 +1809,9 @@ function buildRuntimeModel(
       template: null,
     },
     latestLtr: "DL-2026-06-001",
-    activeConfirmedMatrixSnapshot: null,
+    activeMatrixPreview: null,
     activeConfirmedMatrixLoading: false,
+    activeConfirmedMatrixError: null,
     confirmedFeeLatest: {
       status: "current",
       current_confirmed_matrix_id: "CM1",
@@ -1774,6 +1822,7 @@ function buildRuntimeModel(
     matrixAuthorityDraft: null,
     matrixCandidateDraft: null,
     matrixDraft: null,
+    matrixEditorDraft: null,
     matrixDraftError: null,
     matrixDraftLoading: false,
     message: null,
@@ -1782,18 +1831,6 @@ function buildRuntimeModel(
     packagePreviewLoading: false,
     project: currentProject,
     projectId: currentProject.project_id,
-    runtimeAuthoritySync: {
-      hasActiveAuthority: false,
-      hasUnconfirmedCandidate: false,
-      authorityVersion: null,
-      candidateVersion: null,
-      snapshotVersion: null,
-      shouldRefreshProjection: false,
-    },
-    runtimeProjectionError: null,
-    runtimeProjectionLoading: false,
-    runtimeProjectionSnapshot: null,
-    runtimeSelectedTokenReference: null,
     section2SyncError: null,
     section2SyncLoading: false,
     section2SyncPreview: null,
@@ -1859,7 +1896,6 @@ function buildRuntimeModel(
     basicInformation: null,
     basicInformationLoading: false,
     basicInformationError: null,
-    setRuntimeSelectedTokenReference: vi.fn(),
     onFolderCreated: vi.fn(),
     onRefreshLifecycle: vi.fn(),
     onActivateLifecycle: vi.fn(),
@@ -2371,29 +2407,9 @@ const outputStatusSummary: ProjectOutputStatusSummary = {
   ],
 };
 
-const confirmedMatrixSnapshot: ConfirmedMatrixSnapshot = {
-  version: {
-    confirmed_matrix_id: "CM1",
-    project_id: project.project_id,
-    project_matrix_draft_id: "pmd-1",
-    source_import_id: "smi-1",
-    source_snapshot_id: "sms-1",
-    confirmed_revision: 1,
-    is_active_authority: true,
-    status: "active",
-    confirmed_by: "Lab User",
-    confirmed_at: "2026-06-11T00:00:00Z",
-    superseded_by_confirmed_matrix_id: null,
-    superseded_at: null,
-    superseded_reason: null,
-    pre_test_buffer_days: null,
-    post_test_buffer_days: null,
-    sample_received_date: null,
-    planned_test_start_date: null,
-    planned_test_complete_date: null,
-    estimated_completion_date: null,
-  },
+const confirmedMatrixPreview: ConfirmedMatrixTestRecordPreview = {
+  confirmed_matrix_id: "CM1",
+  project_id: project.project_id,
+  preview_status: "ready",
   groups: [],
-  rows: [],
-  cells: [],
 };

@@ -14,7 +14,7 @@ import { ProjectFilesAction } from "./ProjectFilesAction";
 import { canPrepareAutomatically } from "./useBasicProjectWorkspace";
 import { ProjectFolderResolutionDialog } from "./ProjectFolderResolutionDialog";
 import { ProjectPublicFolderBindingDialog } from "./ProjectPublicFolderBindingDialog";
-import { UiIcon } from "../../components/common/UiIcon";
+import { ActionBar, ActionButton, IconButton } from "../../components/common/Actions";
 import {
   ProjectWorkbenchActiveMatrixWorkspace,
 } from "./ProjectWorkbenchActiveMatrixWorkspace";
@@ -22,7 +22,6 @@ import {
   NoMatrixWorkspaceEmptyState,
   ProjectLifecycleManagementPanel,
 } from "./ProjectWorkbenchLifecycleSections";
-import type { MatrixProjectionTokenCell } from "./projectWorkbenchMatrixProjectionSelectors";
 import {
   deriveProjectFolderTasks,
   type ProjectFolderTaskActionTarget,
@@ -66,8 +65,6 @@ export function ProjectWorkbenchLayout({
   onOpenReportWorkspace,
   onOpenSettings,
 }: ProjectWorkbenchLayoutProps): ReactElement {
-  const [selectedProjectionToken, setSelectedProjectionToken] =
-    useState<MatrixProjectionTokenCell | null>(null);
   const [deletePreview, setDeletePreview] =
     useState<TemporaryProjectDeletePreview | null>(null);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
@@ -82,15 +79,15 @@ export function ProjectWorkbenchLayout({
     basicWorkspace,
     legacyWorkspaceCompletion,
     publicFolderBinding,
-    activeConfirmedMatrixSnapshot,
+    activeMatrixPreview,
     folderReady,
     folderResources,
     latestLtr,
     matrixCandidateDraft,
     matrixDraft,
+    matrixEditorDraft,
     packagePreview,
     packagePreviewError,
-    officialWorkspacePreview,
     officialWorkspaceCreating,
     officialWorkspaceCanRestart,
     onRefreshOfficialWorkspacePreview,
@@ -133,7 +130,6 @@ export function ProjectWorkbenchLayout({
     requiredFormsError,
     onRefreshRequiredForms,
     onGenerateRequiredForms,
-    runtimeProjectionSnapshot,
     section2SyncPreview,
     confirmedFeeLatest,
   } = runtimeModel;
@@ -159,8 +155,19 @@ export function ProjectWorkbenchLayout({
   }, [officialWorkspaceCanRestart, project.project_id]);
 
   const projectNumber = deriveRegisteredProjectReference(latestLtr, project.project_no);
-  const lifecycleReadonlyView = deriveProjectLifecycleReadonlyView(runtimeModel.lifecycle);
-  const activeMatrixAuthorityReady = Boolean(activeConfirmedMatrixSnapshot);
+  const currentLifecycle = runtimeModel.lifecycle?.project_id === project.project_id ? runtimeModel.lifecycle : null;
+  const knownView = deriveProjectLifecycleReadonlyView(currentLifecycle);
+  // The plan may be ready before lifecycle verification. Keep it browsable without enabling writes.
+  const lifecycleReadonlyView = currentLifecycle ? knownView : {
+    ...knownView,
+    readonly: true,
+    canClose: false,
+    canWriteBusinessData: false,
+    title: "Project status unavailable",
+    message: runtimeModel.lifecycleLoading ? "Checking project status…" : "Reload the project to verify its status before making changes.",
+  };
+  const activeMatrixAuthorityReady = Boolean(activeMatrixPreview);
+  const hasCandidateMatrix = Boolean(matrixEditorDraft ?? matrixCandidateDraft ?? matrixDraft);
   const effectiveFolderReady =
     basicWorkspace?.directoryAvailable ?? folderReady;
   const titleParts = [buildProjectIdentityLine({ project, latestLtr, projectId: project.project_id })];
@@ -169,7 +176,7 @@ export function ProjectWorkbenchLayout({
       hasLtr: Boolean(projectNumber),
       isCancelled: project.status === "cancelled",
       hasActiveMatrix: activeMatrixAuthorityReady,
-      hasCandidateMatrix: Boolean(matrixCandidateDraft ?? matrixDraft),
+      hasCandidateMatrix,
       folderReady: effectiveFolderReady,
       folderTemplateReady: deriveFolderTemplateReady(folderResources.template),
       packageStatus: packagePreview?.status ?? null,
@@ -193,7 +200,7 @@ export function ProjectWorkbenchLayout({
     }
   );
   const lifecycleActions = deriveProjectWorkbenchLifecycleActions(
-    runtimeModel.lifecycle,
+    currentLifecycle,
     lifecycleReadonlyView,
     { hasRegisteredProject: Boolean(projectNumber) }
   );
@@ -223,13 +230,12 @@ export function ProjectWorkbenchLayout({
       ? lifecycleReadonlyView.message
       : null,
   });
-  const isActiveMatrixWorkspace = activeMatrixAuthorityReady;
   const shellModel = deriveProjectWorkbenchShellModel({
     projectIdentity: titleParts.join(" "),
     hasRegisteredProject: Boolean(projectNumber),
     latestLtr: projectNumber,
     hasActiveMatrix: activeMatrixAuthorityReady,
-    hasCandidateMatrix: Boolean(matrixCandidateDraft ?? matrixDraft),
+    hasCandidateMatrix,
     folderReady: effectiveFolderReady,
     basicInformationStatus: deriveBasicInformationShellStatus(
       runtimeModel.basicInformation
@@ -238,7 +244,7 @@ export function ProjectWorkbenchLayout({
     requiredFormsStatus: requiredFormsPreview?.status ?? null,
     confirmedFeeStatus: confirmedFeeLatest?.status ?? null,
     publicDriveStatus: publicDriveUploadPreview?.status ?? null,
-    lifecycle: runtimeModel.lifecycle,
+    lifecycle: currentLifecycle,
     lifecycleReadonlyView,
   });
   const feeEvaluationButtonState = deriveFeeEvaluationButtonState(confirmedFeeLatest);
@@ -263,11 +269,12 @@ export function ProjectWorkbenchLayout({
           disabled: true,
           title: lifecycleReadonlyView.message,
         }
-      : !isActiveMatrixWorkspace && !hasMatrixDraftForPlanning
+      : !hasMatrixDraftForPlanning
       ? {
           className: feeEvaluationButtonState.className,
           disabled: true,
-          title: "Create or import a Matrix draft before opening Fee Evaluation.",
+          title: matrixEditorDraft ? "Confirm the Matrix before opening Fee Evaluation."
+            : "Create or import a Matrix draft before opening Fee Evaluation.",
         }
       : {
           ...feeEvaluationButtonState,
@@ -277,7 +284,12 @@ export function ProjectWorkbenchLayout({
   const basicBlocked = basicPreview?.status === "blocked";
   const basicRecovery = basicPreview?.status === "recovery_required";
   const archiveIssues = basicPreview?.material_issues ?? basicWorkspace?.result?.issues ?? [];
-  const canPrepareFolder = Boolean(projectNumber && !lifecycleReadonlyView.readonly && !registeredPath && !legacyRecovery);
+  const lifecycleVerified = Boolean(currentLifecycle) && !runtimeModel.lifecycleLoading && !runtimeModel.lifecycleError;
+  const allowTemporaryDelete = lifecycleVerified && !lifecycleReadonlyView.readonly &&
+    !runtimeModel.activeConfirmedMatrixLoading && !runtimeModel.activeConfirmedMatrixError &&
+    !activeMatrixAuthorityReady && lifecycle.mode === "temporary_planning";
+  const canPrepareFolder = Boolean(lifecycleVerified && projectNumber &&
+    !lifecycleReadonlyView.readonly && !registeredPath && !legacyRecovery);
   const preparingBasicFolder = canPrepareFolder && canPrepareAutomatically(basicPreview) &&
     basicPreview.project_id === project.project_id && !basicWorkspace?.directoryAvailable && !basicWorkspace?.error;
   const retryBasicFolder = Boolean(canPrepareFolder && !basicWorkspace?.directoryAvailable &&
@@ -316,7 +328,7 @@ export function ProjectWorkbenchLayout({
       : basicPreview?.status === "review_required" ? "Review existing folder"
       : retryBasicFolder ? "Retry folder preparation"
       : "Create folder",
-    disabled: lifecycleReadonlyView.readonly || officialWorkspaceCreating || checkingRecoveryPreview
+    disabled: !lifecycleVerified || lifecycleReadonlyView.readonly || officialWorkspaceCreating || checkingRecoveryPreview
       || Boolean(basicWorkspace?.busy || basicWorkspace?.loading)
       || (registeredPath ? folderWriteBusy : !legacyRecovery && (!projectNumber || (!retryBasicFolder && (!basicPreview || basicBlocked)))),
     title: lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message
@@ -510,65 +522,57 @@ export function ProjectWorkbenchLayout({
     : [];
 
   const runtimeConsoleTopbar = (
-    <div className="runtime-console-topbar">
-      <div className="runtime-console-app-title">
-        <button
-          aria-label="Back to projects"
-          className="runtime-console-menu-button"
-          title="Back to Projects overview"
-          type="button"
-          onClick={onBack}
-        >
-          <UiIcon name="project-overview" />
-        </button>
-      </div>
-      <section className="runtime-console-project-state" aria-label="Project State">
-        <div className="runtime-console-project-title">
-          <h2 className="runtime-console-project-identity">
-            {shellModel.projectIdentity}
-          </h2>
-        </div>
+    <div className="runtime-console-topbar wb-topbar">
+      <IconButton
+        label="Back to projects"
+        title="Back to Projects overview"
+        icon="project-overview"
+        onClick={onBack}
+      />
+      <section className="wb-identity" aria-label="Project State">
+        <h2>{shellModel.projectIdentity}</h2>
       </section>
-      <div className="runtime-console-commandbar-actions" aria-label="Project Workbench actions">
+      <ActionBar className="wb-commands" label="Project Workbench actions">
         {lifecycle.mode === "temporary_planning" && !lifecycleReadonlyView.readonly ? (
-          <button type="button" title="Apply a formal LTR number and keep this project's data" onClick={() => setShowRegistration(true)}>
+          <ActionButton size="compact" icon="file" title="Apply a formal LTR number and keep this project's data"
+            onClick={() => setShowRegistration(true)}>
             Apply LTR Number
-          </button>
+          </ActionButton>
         ) : null}
         {!lifecycleReadonlyView.readonly ? (
-          <button type="button" onClick={onOpenMatrixEditor}>
+          <ActionButton size="compact" icon="grid" onClick={onOpenMatrixEditor}
+            variant={!activeMatrixAuthorityReady && !runtimeModel.activeConfirmedMatrixLoading &&
+              !runtimeModel.activeConfirmedMatrixError ? "primary" : "secondary"}>
             Matrix Editor
-          </button>
+          </ActionButton>
         ) : null}
-        <button
-          type="button"
+        <ActionButton size="compact" icon={visibleFeeEvaluationButtonState.className ? "bell" : "list"}
           className={visibleFeeEvaluationButtonState.className}
           disabled={visibleFeeEvaluationButtonState.disabled}
           title={visibleFeeEvaluationButtonState.title}
           onClick={onOpenFeeEvaluation}
         >
           Fee Evaluation
-        </button>
-        <div className="runtime-console-basic-actions">
-          <button type="button" onClick={() => onOpenBasicInformation()}>
-            Basic Information
-          </button>
-          {reviewFields.length > 0 && (
-            <button type="button" className="source-review-action"
-              onClick={() => onOpenBasicInformation(reviewFields[0])}>
-              {reviewFields.length === 1
-                ? `Review ${sourceReviewFieldLabel(reviewFields[0])}`
-                : `Review ${reviewFields.length} fields`}
-            </button>
-          )}
-        </div>
-        <TestReportDraftButton onOpen={onOpenReportWorkspace} />
-      </div>
+        </ActionButton>
+        <ActionButton size="compact" icon="file" onClick={() => onOpenBasicInformation()}>
+          Basic Information
+        </ActionButton>
+        {reviewFields.length > 0 && (
+          <ActionButton size="compact" icon="bell" className="source-review-action"
+            onClick={() => onOpenBasicInformation(reviewFields[0])}>
+            {reviewFields.length === 1
+              ? `Review ${sourceReviewFieldLabel(reviewFields[0])}`
+              : `Review ${reviewFields.length} fields`}
+          </ActionButton>
+        )}
+        <TestReportDraftButton primary={activeMatrixAuthorityReady && !lifecycleReadonlyView.readonly}
+          onOpen={onOpenReportWorkspace} />
+      </ActionBar>
     </div>
   );
 
   return (
-    <section className="runtime-console-shell" aria-label="Project runtime console">
+    <section className="runtime-console-shell wb-overview" aria-label="Project runtime console">
       {showRegistration ? <TemporaryProjectRegistrationDialog key={project.project_id} projectId={project.project_id}
         onClose={() => setShowRegistration(false)} onRegistered={async () => {
           await runtimeModel.onRefreshLifecycle(true);
@@ -632,99 +636,73 @@ export function ProjectWorkbenchLayout({
         className={`runtime-console-shell-primary workspace-${shellModel.primaryWorkspace}`}
         aria-label="Matrix"
       >
-        {shellModel.primaryWorkspace === "readonly_archive" ? (
-          <div className="runtime-console-region-heading" role="status">
-            <h3>{shellModel.primaryWorkspaceLabel}</h3>
+        {lifecycleReadonlyView.readonly && (currentLifecycle || !runtimeModel.lifecycleLoading) && (
+          <div className="wb-readonly" role={currentLifecycle ? "status" : "alert"}>
             <strong>{lifecycleReadonlyView.title}</strong>
-            <p>Read-only project</p>
-            <p>{lifecycleReadonlyView.message}</p>
+            {shellModel.primaryWorkspace === "readonly_archive" && <span>Read-only project</span>}
+            <span>{lifecycleReadonlyView.message}</span>
           </div>
-        ) : null}
-        {isActiveMatrixWorkspace ? (
-          <>
-            <ProjectWorkbenchActiveMatrixWorkspace
-              effectiveFolderReady={effectiveFolderReady}
-              localFolderAvailable={Boolean(currentFolderContext?.local_official_folder_available)}
-              officialWorkspaceStatus={officialWorkspacePreview?.status}
-              onProjectFolderTaskAction={handleProjectFolderTaskAction}
-              onProjectFolderTaskConfirm={handleProjectFolderTaskConfirm}
-              onProjectFolderTaskCancel={handleProjectFolderTaskCancel}
-              projectFolderTasks={projectFolderTasks}
-              projectFolderHeaderAction={projectFolderHeaderAction}
-              projectId={project.project_id}
-              registeredLtrNumber={projectNumber}
-              runtimeProjectionSnapshot={runtimeProjectionSnapshot}
-              selectedProjectionToken={selectedProjectionToken}
-              setSelectedProjectionToken={setSelectedProjectionToken}
-              basicInformation={runtimeModel.basicInformation}
-              basicInformationLoading={runtimeModel.basicInformationLoading}
-              basicInformationError={runtimeModel.basicInformationError}
-              lifecycleReadonlyView={lifecycleReadonlyView}
-            />
-            <ProjectLifecycleManagementPanel
-              allowDelete={false}
-              closeActionHost={topBarActionsRoot}
-              compactBottom
-              deletePreview={null}
-              lifecycleActions={lifecycleActions}
-              lifecycleBusy={lifecycleBusy}
-              lifecycleError={lifecycleError}
-              outputStatusSummary={outputStatusSummary}
-              onDeleteTemporaryProject={() => undefined}
-              onActivateProject={(reason) => void handleActivateProject(reason)}
-              onCloseProject={(reasonCategory, note) =>
-                void handleCloseProject(reasonCategory, note)
-              }
-              projectIdentity={titleParts.join(" ")}
-              projectReference={projectNumber}
-            />
-          </>
-        ) : (
-          <>
-            <NoMatrixWorkspaceEmptyState
-              showPlaceholderSteps
-              ltrInformation={
-                <ProjectBasicInformationSummaryCard
-                  projectId={project.project_id}
-                  basicInformation={runtimeModel.basicInformation}
-                  registeredLtrNumber={projectNumber}
-                  loading={runtimeModel.basicInformationLoading}
-                  error={runtimeModel.basicInformationError}
-                />
-              }
-              projectFolderTasks={projectFolderTasks}
-              projectFolderHeaderAction={projectFolderHeaderAction}
-              matrixDraft={matrixCandidateDraft ?? matrixDraft ?? null}
-              onProjectFolderTaskAction={handleProjectFolderTaskAction}
-              onProjectFolderTaskConfirm={handleProjectFolderTaskConfirm}
-              onProjectFolderTaskCancel={handleProjectFolderTaskCancel}
-              readonlyReason={
-                lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined
-              }
-            />
-            <ProjectLifecycleManagementPanel
-              allowDelete={lifecycle.mode === "temporary_planning"}
-              closeActionHost={topBarActionsRoot}
-              compactBottom
-              deletePreview={lifecycle.mode === "temporary_planning" ? deletePreview : null}
-              lifecycleActions={lifecycleActions}
-              lifecycleBusy={lifecycleBusy}
-              lifecycleError={lifecycleError}
-              outputStatusSummary={outputStatusSummary}
-              onDeleteTemporaryProject={
-                lifecycle.mode === "temporary_planning"
-                  ? () => void handleDeleteTemporaryProject()
-                  : () => undefined
-              }
-              onActivateProject={(reason) => void handleActivateProject(reason)}
-              onCloseProject={(reasonCategory, note) =>
-                void handleCloseProject(reasonCategory, note)
-              }
-              projectIdentity={titleParts.join(" ")}
-              projectReference={projectNumber}
-            />
-          </>
         )}
+        {activeMatrixPreview ? (
+          <ProjectWorkbenchActiveMatrixWorkspace
+            effectiveFolderReady={effectiveFolderReady}
+            localFolderAvailable={Boolean(currentFolderContext?.local_official_folder_available)}
+            onProjectFolderTaskAction={handleProjectFolderTaskAction}
+            onProjectFolderTaskConfirm={handleProjectFolderTaskConfirm}
+            onProjectFolderTaskCancel={handleProjectFolderTaskCancel}
+            projectFolderTasks={projectFolderTasks}
+            projectFolderHeaderAction={projectFolderHeaderAction}
+            projectId={project.project_id}
+            registeredLtrNumber={projectNumber}
+            preview={activeMatrixPreview}
+            lifecycle={currentLifecycle}
+            basicInformation={basicInformation}
+            basicInformationLoading={basicInformationLoading || !currentLifecycle}
+            basicInformationError={basicInformationError}
+            lifecycleReadonlyView={lifecycleReadonlyView}
+          />
+        ) : (
+          <NoMatrixWorkspaceEmptyState
+            key={project.project_id}
+            loading={runtimeModel.activeConfirmedMatrixLoading || runtimeModel.matrixDraftLoading}
+            error={runtimeModel.activeConfirmedMatrixError ||
+              (runtimeModel.matrixDraftError ? "Unable to load the Matrix draft. Reload the project to retry." : null)}
+            ltrInformation={
+              <ProjectBasicInformationSummaryCard
+                projectId={project.project_id}
+                basicInformation={basicInformation}
+                registeredLtrNumber={projectNumber}
+                loading={basicInformationLoading || !currentLifecycle}
+                error={basicInformationError}
+              />
+            }
+            projectFolderTasks={projectFolderTasks}
+            projectFolderHeaderAction={projectFolderHeaderAction}
+            matrixDraft={matrixCandidateDraft ?? matrixDraft ?? null}
+            matrixEditorDraft={matrixEditorDraft}
+            onProjectFolderTaskAction={handleProjectFolderTaskAction}
+            onProjectFolderTaskConfirm={handleProjectFolderTaskConfirm}
+            onProjectFolderTaskCancel={handleProjectFolderTaskCancel}
+            readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
+          />
+        )}
+        <ProjectLifecycleManagementPanel
+          allowDelete={allowTemporaryDelete}
+          closeActionHost={topBarActionsRoot}
+          compactBottom
+          deletePreview={allowTemporaryDelete ? deletePreview : null}
+          lifecycleActions={lifecycleActions}
+          lifecycleBusy={lifecycleBusy}
+          lifecycleError={lifecycleError}
+          outputStatusSummary={outputStatusSummary}
+          onDeleteTemporaryProject={() => {
+            if (allowTemporaryDelete) void handleDeleteTemporaryProject();
+          }}
+          onActivateProject={(reason) => void handleActivateProject(reason)}
+          onCloseProject={(reasonCategory, note) => void handleCloseProject(reasonCategory, note)}
+          projectIdentity={titleParts.join(" ")}
+          projectReference={projectNumber}
+        />
       </section>
 
       {officialWorkspaceCreating ? (
