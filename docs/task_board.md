@@ -1441,7 +1441,7 @@
     },
     "TASK_UI_3C2B_QUALITATIVE_RESULTS": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c2b-261216\\connlab",
       "branch": "codex/ui3c2b-261216",
       "resources": [
@@ -1450,7 +1450,7 @@
         "worksheet-drafts-db",
         "worksheet-portable-snapshots"
       ],
-      "integrated_head": "6c17c045e956a68cf59779594a3e1e118d3496ba",
+      "integrated_head": "c11c6740cde340008fd9ceae86e67f21dcd25a08",
       "task": {
         "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
         "summary": "3C-2B 第6章普通定性结果快速填写、集中确认与保存性能优化",
@@ -1484,7 +1484,7 @@
         ],
         "activation_head": "fdcf08f1fbdbcbb0a94e6ef43de59fa637537bd4",
         "started_at": "2026-12-16T00:15:51.483651Z",
-        "updated_at": "2026-12-16T01:58:46.334276Z",
+        "updated_at": "2026-12-16T02:30:15.326692Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1494,7 +1494,82 @@
           "summary": "User acceptance feedback for 3C-2B. Unify explicit non-execution and partial coverage checks across manual and batch decisions and recovery. Preserve individual review, drafts, approved UX and autosave. Revalidate locally and leave open.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
+          "subject": "87624fb8b234380ee520a2d6bfe9572cc1a4224a",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/application/report_authoring/worksheet_batch.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/domain/results_worksheet.py",
+            "docs/operational/ui3c_results_worksheet.md",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetBatch.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetBatch.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/worksheetScope.ts",
+            "tests/integration/test_results_worksheet.py",
+            "tests/integration/test_worksheet_batch.py",
+            "tests/unit/report_authoring/test_worksheet_observations.py"
+          ],
+          "summary": "3C-2B revision. Single and batch confirmation and restored verdicts share Matrix non-execution and partial coverage checks. Preserve individual review, history, drafts and autosave. Full allocation reconciliation stays with 3D.",
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent revb_plan traced confirmed Matrix sources and separated execution gaps from bulk eligibility."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Root added six failing API reproductions, unified execution checks and projected the applicable field and reason into single and group review. Preserved drafts and immutable decisions."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent revb_review cleared 87624fb8 after status labels, timing notes, standalone To be tested and pure-duration protections were corrected and rechecked."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent revb_backend_qa, revb_frontend_qa and revb_chrome_qa verified 87624fb8 in pytest, React, production build and real Chrome against isolated copies."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent revb_integrate verified 14 reserved paths, reviewed ancestry, evidence, clean checkouts, board-only primary delta and no overlap with the Tools task."
+            }
+          },
+          "validation": [
+            {
+              "name": "Backend",
+              "status": "passed",
+              "evidence": "Six reproduced failures before repair. Final QA passed 437 tests. Explicit gaps block Pass and Fail and suppress old verdicts on read without rewriting them. Pending, N/A, complete coverage, history and custom observations covered."
+            },
+            {
+              "name": "Frontend",
+              "status": "passed",
+              "evidence": "533 tests across 47 files, tsc -b and Vite production build passed. Starlette deprecation and React act warnings noted."
+            },
+            {
+              "name": "Chrome",
+              "status": "passed",
+              "evidence": "Original 001 blank-scope assumption failed before writes. Verified 19 available, 4 prior suggestions and 38 specialist rows. Two UI undo operations in an isolated copy, then 23 confirmed across 13 groups in four actions and two writes. All 23 plus one unrelated row reopened. 244 steps: 3 of 4 signed, one conflict skipped. Simulated untested group kept the draft, blocked Pass and Fail, reopened Pending."
+            },
+            {
+              "name": "Snapshot",
+              "status": "passed",
+              "evidence": "Isolated 002 library member: ten manual edits, one request, one transaction, one snapshot, no queue, 2856.6 ms after final input and ten rows restored. No Office or original file changes."
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "87624fb8b234380ee520a2d6bfe9572cc1a4224a",
+            "primary_before": "53f453615367bbdadb4ecb9fc6ccd2f0c7f8f54f",
+            "integrated_head": "c11c6740cde340008fd9ceae86e67f21dcd25a08",
+            "recovered": false
+          }
+        }
       }
     }
   }
