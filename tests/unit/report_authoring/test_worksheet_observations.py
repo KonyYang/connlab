@@ -248,3 +248,40 @@ def test_annotated_exception_in_plan_cannot_receive_normal_suggestion(field, not
     assert normal_inspection(step, inspection_intent(step), 1, 2, '7')['normal_result']
     setattr(step, field, note)
     assert not normal_inspection(step, inspection_intent(step), 1, 2, '7').get('normal_result')
+
+
+@pytest.mark.parametrize('note,blocked', [
+    ('Previous report: “Not tested”. Current test: 7/7 pcs tested', False),
+    ('历史报告：“未测”，本次已测7/7件', False),
+    ('Previous report: “7/7 pcs tested”. Current test: Not tested', True),
+    ('历史报告：“未测”，本次6/7 pcs tested', True),
+    ('Previous report: Pass. Test not performed', True),
+    ('“Not tested”', True),
+    ('待测', True), ('条件不满足', True),
+    ('Previous report: “Pass”. 7/7 pcs tested', False),
+    ('7/7 pcs tested. See Figure 6/7', False),
+])
+def test_current_execution_check_respects_attributed_quotes_and_checks_remaining_text(note, blocked):
+    from backend.domain.results_worksheet import inspection_intent, normal_inspection
+
+    step = SimpleNamespace(test_item='Visual', description='Final visual', requirement='No damage',
+                           condition='Final inspection', method='EIA-364-18')
+    row = normal_inspection(step, inspection_intent(step), 0, 1, '7', sample_note=note)
+    assert row['sample_note'] == note
+    assert bool(row.get('execution_issue')) == blocked
+    if note.startswith('Previous report: “Pass”'):
+        assert row.get('normal_result') == 'No damage'
+    request = dict(outcome='pass', result='No damage', observation='未观察到损伤', comment='Pass', confirmed_by='QA')
+    if blocked:
+        with pytest.raises(ValueError, match='Sample note'):
+            validate_observation(request, step.requirement, sample_note=note)
+    else:
+        validate_observation(request, step.requirement, sample_note=note)
+
+
+@pytest.mark.parametrize('condition', ['Keep 6 seconds', '保持6秒', '80 N for 6 s'])
+def test_visual_timing_comment_cannot_contradict_explicit_duration(condition):
+    request = dict(confirmed_by='QA', observation='No damage', result='No damage',
+                   outcome='pass', comment='Pass, inspected for 2 s')
+    with pytest.raises(ValueError, match='hold time'):
+        validate_observation(request, 'No damage', condition=condition)

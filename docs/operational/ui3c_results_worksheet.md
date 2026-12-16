@@ -25,7 +25,8 @@ Workbench 直达和完整 Report 的 [第 6 章](../../frontend/src/features/rep
 Matrix 预览、换版比较和工作表按[同一判据](../../backend/domain/results_worksheet.py)核查原始项目与当前步骤的有效要求。001 Aa2 检查不同编码能否接合，Aa3 检查同编码错误方向能否接合。80 N 上限和保持 6 秒保留在 Condition。确认区显示原条件，工程师应核实试验条件和样品范围。未按条件完成或覆盖不全时选 Pending 并说明原因。
 
 - 001 的禁止性要求 Not be engaged… 可沿用为适用的报告措辞。Actual observation 必须记录实际能否插合。外观检查中，No damage 可同时作为要求、结果和观察，不能仅凭文字相同就拒绝。
-- 显式未执行或覆盖不全（如 6/7 pcs tested）保留草稿，不能签认 Pass 或 Fail。Pending 显示 Pending review，N/A 显示 Not applicable。两者均不能同时在 Result 或 Comment 开头写当次 Pass、Fail 加备注。引用历史判定应注明来源。自由文字检查不能证明实际覆盖率。后续可按同版 Matrix 步骤样品分配与可追溯的已测样品核对，不能把组完成或组合数量当成逐步实测。
+- 单行确认、集中填写和确认、重开恢复均按当前已确认 Matrix 核对适用组的样品说明、Condition、含后缀步骤的有效 Step Description 和 Method。明确未测或覆盖不足（如 6/7 pcs tested）会提示 Check Matrix，不能签认 Pass 或 Fail。旧判定不再作为当前有效判定展示，原始文字、草稿、签认历史和 Word 不被改写。注明来源且带成对引号的历史报告引文可单独核对，引文外的本次说明仍须检查。没有通用建议措辞不影响合规定性观察的单行核对。
+- Pending 显示 Pending review，N/A 显示 Not applicable。两者均不能同时在 Result 或 Comment 开头写当次 Pass、Fail 加备注。引用历史判定应注明来源。自由文字检查不能证明实际覆盖率。3D 专业证据流程再按同版 Matrix 步骤样品分配与可追溯的已测样品核对，不能把组完成或组合数量当成逐步实测。
 - 观察和 Result 可分别填写。可选用对应的接合或未接合措辞，按实际情况明确选择 Fail 或 Pass。018、021 发行稿仅作措辞参考。仅写 No damage、错用另一检查的措辞、肯定和否定冲突、单独抄录力值均不足以确认。未识别的自由文字保留草稿，核对后再签认。旧判定重读时按现行规则检查，无法继续采用时只保留草稿和历史记录。
 - 031 人工稿还要求 1500 VDC 下无击穿或闪络，需核对全部判据。001 Ab4 的插入力和拔出力必须分别核对限值。定量、附加专业判据、方法或条件存在疑义时保留原文，不能套用普通定性确认。回归见[步骤预览](../../tests/integration/test_matrix_step_output_api.py)和[确认接口](../../tests/integration/test_worksheet_drafts.py)。
 

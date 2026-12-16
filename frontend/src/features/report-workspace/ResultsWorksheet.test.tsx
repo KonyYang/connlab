@@ -439,3 +439,35 @@ it('requires explicit review of a changed local leader before signing',async()=>
   expect(screen.getByText('Confirm observation').closest('button')).toHaveProperty('disabled',false);
   expect(confirmWorksheetResult).not.toHaveBeenCalled();
 });
+
+
+it('explains conflicting Matrix notes without signing old text or locking a different suffix',async()=>{
+  const issue='Sample note indicates incomplete testing or sample coverage. Check the Matrix before recording Pass or Fail.';
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[{...saved,decision:null}]});
+  vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:plan.groups.map(g=>({...g,
+    rows:g.rows.map(r=>({...r,qualitative:true,test:'Visual inspection',requirement:'No damage',
+      description:'Visual inspection',condition:'Before test',
+      ...(r.token==='10(b)'?{sample_note:'未测',execution_issue:issue}:{})}))}))});
+  render(<ResultsWorksheet {...props}/>);
+  const input=await screen.findByDisplayValue('No damage');
+  expect(textBox('Step 10(b) Comment').value).toBe('Pass');
+  expect(textBox('Step 10(b) Result').disabled).toBe(false);
+  expect(screen.queryByText('Decision · Pass')).toBeNull();
+  expect(await screen.findByText(issue)).toBeTruthy();
+  expect(within(input.closest('tr')!).getByText('Check Matrix')).toBeTruthy();
+  fireEvent.click(screen.getByText('Confirm result'));
+  const choices=()=>Array.from((screen.getByLabelText('Decision') as HTMLSelectElement).options)
+    .filter(option=>option.disabled).map(option=>option.value).sort();
+  expect(choices()).toEqual(['fail','pass']);
+  expect(screen.getByText(/Before test/)).toBeTruthy();
+  expect(screen.getByText(/未测/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pending'}});
+  expect(screen.getByText('Reason for decision')).toBeTruthy();
+  fireEvent.focus(textBox('Step 10(a) Result'));
+  await waitFor(()=>expect(screen.queryByText(issue)).toBeNull());
+  fireEvent.click(screen.getByText('Confirm result'));
+  expect(choices()).toEqual([]);
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+});
