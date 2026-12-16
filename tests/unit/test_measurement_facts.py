@@ -162,3 +162,92 @@ def test_detached_note_does_not_bind_a_second_groups_failure_to_the_first(text, 
     assert len(blocks) == 4
     for block in blocks:
         assert bool(block["issues"]) == (block["group"] in affected and block["metric"] == "dwv")
+
+
+@pytest.mark.parametrize(("note", "metric", "repeat"), [
+    ("Remarks: IR test failed", "ir", False),
+    ("Remarks: Group 2 Step 10(a) IR test failed", "ir", False),
+    ("Remarks: IR retest", "ir", True),
+    ("Remarks: DWV test failed", "dwv", False),
+    ("DWV: 击穿", "dwv", False),
+    ("发生闪络", "dwv", False),
+    ("DWV replacement test", "dwv", True),
+])
+def test_footer_applies_to_one_form_and_metric(note, metric, repeat):
+    rows = tuple(row + (None,) * (5 - len(row)) + row for row in sample().rows)
+    sheet = replace(sample(), rows=rows + (("Max", None, None, None, None, "Max"),))
+    before = extract([sheet])
+    after = extract([replace(sheet, rows=sheet.rows + ((note,),))])
+    assert not after["warnings"]
+    for old, block in zip(before["blocks"], after["blocks"], strict=True):
+        if block["anchor"] != "A1" or block["metric"] != metric:
+            assert old == block
+            continue
+        assert block["records"] == old["records"] and block["retest"] is repeat
+        assert any(key.endswith("A9") for key in block["facts"])
+        decision = evaluate(block, target(metric), dict(
+            verify_scope=True, observation="no_breakdown" if metric == "dwv" else ""))
+        assert decision["suggested"] == "pending"
+
+
+@pytest.mark.parametrize("note", [
+    "DWV: 击穿", "DWV breakdown observed", "Flashover observed", "耐压出现闪络",
+    "DWV test failed, must retest", "DWV: 击穿，复测通过",
+    "DWV arc-over", "No breakdown observed; DWV flashover observed", "未击穿，但发生闪络",
+])
+def test_detached_dielectric_event_holds_only_dwv_even_with_normal_declaration(note):
+    sheet = sample()
+    page = replace(sheet, sheet_name="Notes", rows=((note,),))
+    ir, dwv = extract([sheet, page])["blocks"]
+    assert ir == extract([sheet])["blocks"][0]
+    assert dwv["facts"]["Notes!A1"] == note
+    decision = evaluate(dwv, target("dwv"), dict(observation="no_breakdown", verify_scope=True))
+    assert decision["suggested"] == "pending" and not decision["can_declare"]
+    assert any("Notes!A1" in reason for reason in decision["issues"])
+
+
+@pytest.mark.parametrize("text", [
+    "DWV: No breakdown or flashover observed", "DWV: 未发生击穿或闪络", "No failure observed",
+    "DWV breakdown not observed", "Group 2: IR passed, no retest required",
+    "DWV Requirement: No evidence of arc-over, insulation breakdown, or leakage current >1mA",
+    "DWV shall withstand voltage without breakdown or flashover",
+    "Instructions: If a test fails, record the failure here.", "如发生击穿或闪络，请填写复测记录。",
+    "Cost breakdown", "Replacement of printer cartridge", "Breakdown voltage (V)",
+    "No DWV breakdown observed", "DWV breakdown voltage: 500V", "DWV: 复测：否",
+])
+def test_benign_footer_and_notes_do_not_invalidate_measurements(text):
+    sheet = sample()
+    footer = replace(sheet, rows=sheet.rows + (("Max",), (text,)))
+    page = replace(sheet, sheet_name="Notes", rows=((text,),))
+    assert extract([footer, page]) == extract([sheet])
+
+
+def test_outside_columns_and_statistics_are_checked_without_crossing_groups():
+    first = sample()
+    second = replace(first, sheet_name="Group 3",
+                     rows=(("Item/Process: Group 3 IR&DWV-Step 10(a)",), *first.rows[1:]))
+    shifted = replace(first, rows=tuple((None, *r) for r in first.rows) + (
+        ("Group 3: DWV test failed", "Max", None, "IR test failed"),))
+    blocks = extract([shifted, second])["blocks"]
+    assert [bool(b["issues"]) for b in blocks] == [True, False, False, True]
+
+
+@pytest.mark.parametrize("location", ["above", "between", "next", "notes"])
+def test_stacked_forms_respect_explicit_step_suffix_and_do_not_share_a_footer(location):
+    first = sample()
+    second = (("Item/Process: Group 2 IR&DWV-Step 10(b)",), *first.rows[1:])
+    note = ("Group 2 Step 10(b): IR test failed",)
+    rows = (("IR test failed",),) if location == "above" else ()
+    rows += first.rows + (("Max",),)
+    if location == "between":
+        rows += (("Remarks: IR test failed",),)
+    if location == "next":
+        rows += (note,)
+    inputs = [replace(first, rows=rows + second)]
+    if location == "notes":
+        inputs.append(replace(first, sheet_name="Notes", rows=(note,)))
+    affected = "Step 10(a)" if location in {"above", "between"} else "Step 10(b)"
+    blocks = extract(inputs)["blocks"]
+    assert len(blocks) == 4
+    for block in blocks:
+        assert bool(block["issues"]) == (block["metric"] == "ir" and block["stage"] == affected)

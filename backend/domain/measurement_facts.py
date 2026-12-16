@@ -31,7 +31,7 @@ _ADVERSE = re.compile(
 _REPEAT = re.compile(r"\b(?:re[ -]?test(?:ed|ing)?|replacement|supersed(?:es|ed))\b|复测|重测|复试|替代|替换", re.I)
 _NO_REPEAT = re.compile(
     r"\b(?:no|not a)\s+re[ -]?test\b|\bre[ -]?test\s+not\s+required\b|"
-    r"\bre[ -]?test\s*[:：]\s*no(?=\s*(?:[.,;。；，]|$))|(?:无需|未|不需要|非)复测", re.I,
+    r"\bre[ -]?test\s*[:：]\s*no(?=\s*(?:[.,;。；，]|$))|(?:无需|未|不需要|非)复测|复测\s*[:：]\s*否", re.I,
 )
 
 
@@ -63,7 +63,9 @@ def record_header(block, sheet, area):
                 facts[pos] = f"{pending}: {raw}"
                 pending = ""
             elif _NOTE.match(raw) or _REPEAT.search(raw) or _ADVERSE.search(raw):
-                record_note(block, pos, raw)
+                # A finding between two forms is assigned once by the sheet scan.
+                if not any(outside_findings(raw)):
+                    record_note(block, pos, raw)
             elif col in equipment:
                 facts[pos] = f"{equipment[col]}: {raw}"
 
@@ -89,12 +91,47 @@ def _risks(note):
     return bool(_REPEAT.search(_NO_REPEAT.sub(" ", note))), bool(_ADVERSE.search(_ABSENT.sub(" ", note)))
 
 
-def unresolved_metrics(text):
-    """A separate notes sheet can disqualify an observation, never establish a Pass."""
-    if any(_risks(text)):
-        for metric in ("ir", "dwv"):
-            if any(any(_risks(part)) for part in _applicable(text, metric)):
-                yield metric
+# Outside the labelled observation fields, only affirmative test evidence can
+# block a result. Absence and instructions are never a positive observation.
+_EVENT = re.compile(rf"\b{_DIELECTRIC}\b|击穿|闪络|拉弧", re.I)
+_NEGATED_EVENT = re.compile(
+    rf"\b(?:{_NONE.pattern}|(?:no dwv|without) {_DIELECTRIC}|breakdown voltage)\b|"
+    rf"\b{_DIELECTRIC}\s+(?:was\s+)?not\s+(?:observed|seen|detected|found)\b|"
+    r"(?:未|无|没有)(?:见|发现|出现|发生|观察到)?\s*(?:击穿|闪络|拉弧)(?:[、或和及/](?:击穿|闪络|拉弧))*", re.I,
+)
+_GUIDANCE = re.compile(
+    r"^(?:(?:ir|dwv)\s+)?(?:requirements?|instructions?|example|template|criteria)\s*[:：]|"
+    r"^(?:if\b|如发生|若发生|要求[:：]|说明[:：])|^(?:(?:ir|dwv|test|sample)\s+)?(?:shall|must)\b", re.I,
+)
+_TEST_CONTEXT = re.compile(
+    r"\b(?:test(?:ing)?|sample|specimen|group|step|result|observed|recorded|detected)\b|"
+    r"\bre[ -]?test(?:ed|ing)?\b|测试|试验|样品|测量|复测|重测|复试|替代记录|替换记录|击穿|闪络|拉弧", re.I,
+)
+
+
+def outside_findings(text):
+    """Yield (metric, retest, adverse) for records outside the normal header."""
+    if not (_ADVERSE.search(text) or _REPEAT.search(text) or _EVENT.search(text)):
+        return
+    for part in re.split(r"[;\n；。]|(?<=\.)\s+", text):
+        note = _NOTE.sub("", part.strip()).strip(" .")
+        if not note or _GUIDANCE.search(note):
+            continue
+        repeat, adverse = _risks(note)
+        event = _EVENT.search(_NEGATED_EVENT.sub(" ", note))
+        named = _METRIC.search(note)
+        if not (named or _TEST_CONTEXT.search(note) or _ADVERSE.fullmatch(note)
+                or _REPEAT.fullmatch(note) or _EVENT.fullmatch(note)):
+            continue
+        if event:
+            yield "dwv", repeat, True
+        if repeat or adverse:
+            for metric in ("ir", "dwv"):
+                if event and (metric == "dwv" or not named):
+                    continue
+                for clause in _applicable(note, metric):
+                    if any(signals := _risks(clause)):
+                        yield metric, *signals
 
 
 def record_note(block, pos, raw):

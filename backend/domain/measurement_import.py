@@ -2,8 +2,10 @@
 from decimal import Decimal, InvalidOperation
 import re
 
-from backend.domain.electrical_workbook_blocks import addr, at, clean, electrical_blocks, electrical_reading, group_label, step_families
-from backend.domain.measurement_facts import record_header, record_note, unresolved_metrics
+from backend.domain.electrical_workbook_blocks import (
+    addr, at, clean, electrical_blocks, electrical_reading, explicit_step, group_label, step_families,
+)
+from backend.domain.measurement_facts import outside_findings, record_header, record_note
 from backend.domain.measurement_import_rules import (
     _DIELECTRIC, _NONE, complete_condition, evaluate,
 )
@@ -163,59 +165,88 @@ def _named_groups(text):
             if (g := group_label(part))}
 
 
-def _notes_page(sheet, alerts):
-    """Keep the first unresolved reference per group and metric, including unscoped ones."""
+def _note_owner(areas, row, col):
+    # A footer belongs to the preceding form in its column band. A note above
+    # the first form is part of its preamble. _notes already checks its header.
+    band = [(first, anchor, header) for anchor, (first, left, header, right) in areas.items()
+            if left <= col < right]
+    if not band:
+        return ""
+    first, anchor, header = max((item for item in band if item[0] <= row), default=min(band))
+    return None if first <= row < header else anchor
+
+
+def _group(block):
+    return (block["group"] or block["sheet_group"]).casefold()
+
+
+def _locate_findings(text, group):
+    findings = list(outside_findings(text))
+    if not findings:
+        return
+    groups = _named_groups(text)
+    if len(groups) <= 1:
+        for signal in findings:
+            yield next(iter(groups), group), explicit_step(text), signal
+        return
+    # No group can be assumed for an unlabelled continuation in a multi-group cell.
+    for clause in re.split(r"[;；\n]", text):
+        named = _named_groups(clause)
+        for signal in outside_findings(clause):
+            yield next(iter(named)) if len(named) == 1 else "", explicit_step(clause), signal
+
+
+def _scan_notes(sheet, areas, local, alerts):
+    """Check textual findings even when this sheet also contains valid readings."""
     title = sheet.sheet_name
     group = group_label(title).casefold()
     plain = not (group or step_families({"test_item": title}))
-    for metric in unresolved_metrics(title):
-        alerts.setdefault((group, metric), (title, title))
+    for metric, _, _ in outside_findings(title):
+        alerts.setdefault((group, metric, explicit_step(title)), (title, title))
     for i, row in enumerate(sheet.rows, 1):
         for j, value in enumerate(row, 1):
             if value is None:
                 continue
+            if not isinstance(value, str):
+                plain = False
+                continue
             text = clean(value)
-            if not isinstance(value, str) or re.search(
-                r"sample id|item/process|request no|^units$|Ω|(?:^|\d)\s*[mnµμu]A\b|^[<>≤≥=]?\s*\d+(?:\.\d*)?$",
+            if not local and re.search(
+                r"sample id|item/process|request no|^units$|^[<>≤≥=]?\s*\d+(?:\.\d*)?\s*(?:[TGM]?Ω|[mnµμu]A)?$",
                 text, re.I,
             ):
                 plain = False
-            if not isinstance(value, str):
-                continue
-            groups = _named_groups(text)
-            if groups and not any(unresolved_metrics(text)):
-                plain = False
-            clauses = re.split(r"[;；\n]", text) if len(groups) > 1 else [text]
-            for clause in clauses:
-                named = _named_groups(clause) if len(groups) > 1 else groups
-                # Multiple groups in one clause or an unlabelled continuation
-                # of a multi-group cell cannot narrow an adverse observation.
-                scope = next(iter(named)) if len(named) == 1 else ("" if groups else group)
-                for metric in unresolved_metrics(clause):
-                    alerts.setdefault((scope, metric), (f"{title}!{addr(i, j)}", text))
+            for scope, step, (metric, repeat, adverse) in _locate_findings(text, group):
+                anchor = _note_owner(areas, i, j)
+                if anchor is None:
+                    continue
+                pos = addr(i, j)
+                block = local.get((anchor, metric))
+                if (not block or (scope and scope != _group(block)) or step is None
+                        or (step and explicit_step(block["stage"]) not in ("", step))
+                        or (not scope and _named_groups(text))):
+                    alerts.setdefault((scope, metric, step), (f"{title}!{pos}", text))
+                    continue
+                block["facts"][pos] = text
+                if repeat:
+                    block["retest"] = True
+                if adverse:
+                    block["issues"].append(f"Review the recorded failure or anomaly at {pos}.")
     return plain
 
 
 def _link_notes(blocks, alerts, warnings):
-    # There is no reliable row mapping for detached notes. Hold the applicable
-    # group and measurement, or all candidates if the note gives no group.
-    unused = set(alerts)
-    first_by_metric = {}
-    for key in alerts:
-        first_by_metric.setdefault(key[1], key)
-    for block in blocks:
-        group = (block["group"] or block["sheet_group"]).casefold()
-        metric = block["metric"]
-        # An unidentified group can later be mapped to any applicable step.
-        specific = (group, metric) if group else first_by_metric.get(metric)
-        for key in dict.fromkeys((specific, ("", metric))):
-            if key in alerts:
-                locator, text = alerts[key]
-                block["facts"][locator] = text
-                block["issues"].append(f"Review the separate failure or retest record at {locator}.")
-                unused.discard(key)
-    for key in sorted(unused):
-        warnings.append(f"Check the unassigned test record at {alerts[key][0]}.")
+    # Keep unidentified forms in scope: a later manual mapping must not hide
+    # adverse evidence. A partial or conflicting step is not a safe filter.
+    for (group, metric, step), (locator, text) in alerts.items():
+        candidates = [b for b in blocks if b["metric"] == metric and (not group or _group(b) in ("", group))]
+        if step and any(explicit_step(b["stage"]) == step for b in candidates):
+            candidates = [b for b in candidates if explicit_step(b["stage"]) in (None, "", step)]
+        if not candidates:
+            warnings.append(f"Check the unassigned test record at {locator}.")
+        for block in candidates:
+            block["facts"][locator] = text
+            block["issues"].append(f"Check the scope of the abnormal or repeated test at {locator}.")
 
 
 def extract(tables):
@@ -228,9 +259,7 @@ def extract(tables):
         except ArithmeticError:
             warnings.append(f"{sheet.sheet_name}: Numeric values outside the supported range.")
             continue
-        if not found and (not _notes_page(sheet, alerts) or areas or incomplete):
-            warnings.append(f"{sheet.sheet_name}: No supported IR/DWV block found.")
-        checks = {}
+        checks, local = {}, {}
         found_anchors = {b["anchor"] for b in found}
         for anchor, area in areas.items():
             checks[anchor], messages = _check_columns(sheet, area)
@@ -259,6 +288,10 @@ def extract(tables):
             for row in block["records"]:
                 complete_condition(row)
             blocks[key] = block
+            local[(anchor, block["metric"])] = block
+        plain = _scan_notes(sheet, areas, local, alerts)
+        if not found and (not plain or areas or incomplete):
+            warnings.append(f"{sheet.sheet_name}: No supported IR/DWV block found.")
     if alerts:
         _link_notes(blocks.values(), alerts, warnings)
     return {"blocks": list(blocks.values()), "warnings": list(dict.fromkeys(warnings))}

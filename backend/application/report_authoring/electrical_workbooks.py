@@ -5,7 +5,9 @@ import json
 import re
 from uuid import uuid4
 
-from backend.domain.electrical_workbook_blocks import electrical_blocks, step_families, workbook_component
+from backend.domain.electrical_workbook_blocks import (
+    electrical_blocks, electrical_step_key, explicit_step, step_families, workbook_component,
+)
 from backend.domain.electrical_workbook_summary import result_text
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.resistance_workbook_blocks import cr_blocks, llcr_blocks
@@ -17,25 +19,6 @@ def fingerprint(value):
 
 def group_key(value):
     return re.sub(r'^group\s+', '', value.strip(), flags=re.I).casefold()
-
-
-# A source that names two steps or has an incomplete suffix requires an explicit choice.
-STEP_PUNCTUATION = str.maketrans('（）［］：＃，、；／＆－', '()[]:#,,;/&-')
-# Detect an explicit reference even when its punctuation cannot be parsed.
-# Otherwise a single candidate or "Initial" could silently select its parent.
-STEP_REFERENCE = re.compile(r'\bsteps?(?=\d|\b)(?=[\W_]*(?:(?:no|number)(?=\d|\b)[\W_]*)?(?:\d|\(|\[))')
-STEP_TOKEN = re.compile(
-    r'\s*\.?\s*(?:(?:no|number)\.?\s*)?[:#]?\s*'
-    r'(\d+(?:[a-z]+|\s*\(\s*[a-z0-9]+\s*\))?)(?=$|[\s,:;)]|\.(?!\w))'
-)
-UNRESOLVED_STEP_TAIL = re.compile(
-    r'\s+(?:[b-z]\b|a\b(?!\s+[a-z]{2,}))|\s*(?:\(|\[)|'
-    r'\s*(?:[/&,;–—-]|and\b|or\b|to\b|through\b)\s*(?:\d|\(|\[|[a-z]\b)'
-)
-
-
-def _step_key(value):
-    return re.sub(r'\s*([()])\s*', r'\1', value.strip().casefold().translate(STEP_PUNCTUATION))
 
 
 def target_options(item, steps):
@@ -50,14 +33,11 @@ def target_options(item, steps):
         return candidates, None, f"Sheet {item['sheet_name']} and block {item['anchor']} (Group {item['group']}) disagree."
     if not scope:
         return candidates, None, 'Select the Group for this source block.'
-    stage = item['stage'].casefold().translate(STEP_PUNCTUATION)
-    reference = STEP_REFERENCE.search(stage)
-    if reference:
-        tail = stage[reference.end():]
-        token = STEP_TOKEN.match(tail)
-        if token and not STEP_REFERENCE.search(tail) and not UNRESOLVED_STEP_TAIL.match(tail[token.end():]):
-            source_step = _step_key(token[1])
-            matches = [s for s in scope if _step_key(s['step_token']) == source_step]
+    stage = item['stage'].casefold()
+    source_step = explicit_step(stage)
+    if source_step != '':
+        if source_step:
+            matches = [s for s in scope if electrical_step_key(s['step_token']) == source_step]
             if len(matches) == 1:
                 return candidates, matches[0], ''
         return candidates, None, 'Source Step is absent or ambiguous in this Matrix.'
@@ -219,4 +199,3 @@ def confirm(service, project_id, request, read_workbook):
     if current_context != context:
         raise ReportAuthoringConflict('The confirmed Matrix changed during electrical review.')
     return service.repository.save(replace(current,results=(*current.results,*additions)),current.revision)
-
