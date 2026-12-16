@@ -1445,7 +1445,69 @@
       "closed_at": "2026-12-16T07:08:53.214658Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_SETTINGS_LIST_20261216": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\settings-261216\\connlab",
+      "branch": "codex/settings-261216",
+      "resources": [
+        "ltr-local-config",
+        "settings-external-resources",
+        "settings-qa-41973"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_SETTINGS_LIST_20261216",
+        "summary": "Settings grouped paths, per-row drafts and checked save",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Standalone Settings, picker, candidate validation, worksheet list, LTR consistency, isolated QA",
+        "scope_paths": [
+          "backend/api/routes_external_resources.py",
+          "backend/application/external_resource_service.py",
+          "backend/application/ltr_workbook_local_config_service.py",
+          "backend/application/settings_resource_commit.py",
+          "backend/infrastructure/files/windows_path_picker.py",
+          "backend/application/local_path_picker_service.py",
+          "backend/infrastructure/storage/repositories/external_resources.py",
+          "backend/api/routes_material_receipts.py",
+          "backend/application/project_library/material_receipt.py",
+          "backend/infrastructure/office/excel_com_readonly_tabular_gateway.py",
+          "tests/unit/test_external_resource_service.py",
+          "tests/unit/test_ltr_workbook_local_config_service.py",
+          "tests/unit/test_desktop_path_picker_api.py",
+          "tests/integration/test_external_resource_api.py",
+          "tests/integration/test_settings_resource_commit.py",
+          "tests/integration/test_material_receipt.py",
+          "frontend/src/api/client.ts",
+          "frontend/src/api/settingsResources.ts",
+          "frontend/src/pages/SettingsPage.tsx",
+          "frontend/src/pages/SettingsPage.test.tsx",
+          "frontend/src/settings.css",
+          "frontend/src/features/settings/SettingsStandardRecordSheet.test.tsx",
+          "frontend/src/features/settings/SettingsExternalResourcesPanel.tsx",
+          "frontend/src/features/settings/ReceiveSaveLocation.tsx",
+          "frontend/src/features/settings/settingsSelectors.ts",
+          "frontend/src/features/settings/settingsResourceConfig.ts",
+          "frontend/src/features/settings/useSettingsResources.ts",
+          "frontend/src/features/settings/SettingsLocationRow.tsx",
+          "frontend/src/features/settings/SettingsLocationRow.test.tsx",
+          "frontend/src/features/settings/useWorksheetOptions.ts",
+          "frontend/src/components/common/UiIcon.tsx",
+          "backend/desktop/path_picker_api.py"
+        ],
+        "risk_reasons": [
+          "Coordinated external LTR config and database mutation"
+        ],
+        "activation_head": "5ca6645c59e80e7a6fd9fe9f9e4f1e981fb088c5",
+        "started_at": "2026-12-16T10:57:56.297692Z",
+        "updated_at": "2026-12-16T10:57:56.297692Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
