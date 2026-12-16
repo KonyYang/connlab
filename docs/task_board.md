@@ -1454,7 +1454,56 @@
       "closed_at": "2026-12-16T10:54:39.173926Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1b-261216\\connlab",
+      "branch": "codex/ui3d1b-261216",
+      "resources": [
+        "llcr-cr-results",
+        "report-measurement-import"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
+        "summary": "3D-1B 第6章 LLCR、CR 专业测量统一导入、多阶段计算、统计核对及报告预览",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Extend Chapter 6 unified measurement import and shared versioned professional confirmation for LLCR and CR. Verify legacy workbook formats, Matrix scope, statistics, result and appendix previews, legacy dataset compatibility, recovery, isolation and browser performance. No Word writing, 3D-1C or remote publication.",
+        "scope_paths": [
+          "backend/domain",
+          "backend/application/report_authoring",
+          "backend/application/llcr_result_dataset_service.py",
+          "backend/application/matrix_result_intent.py",
+          "backend/api",
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/office/llcr_result_workbook_gateway.py",
+          "backend/infrastructure/storage",
+          "backend/infrastructure/project_library",
+          "backend/infrastructure/files",
+          "frontend/src/features/report-workspace",
+          "frontend/src/api",
+          "frontend/src/features/project-workbench/matrixProgress.ts",
+          "frontend/src/features/project-workbench/overviewReads.ts",
+          "frontend/src/pages/ReportWorkspacePage.tsx",
+          "tests/unit",
+          "tests/integration",
+          "docs/operational",
+          "docs/FRONTEND_GUIDE.md"
+        ],
+        "risk_reasons": [
+          "Multi-stage measurement judgement and shared confirmation authority",
+          "Versioned evidence, legacy result protection and portable restoration"
+        ],
+        "activation_head": "c41df7b20480218aedad2171ea410fbc157d3a1a",
+        "started_at": "2026-12-16T14:10:08.872090Z",
+        "updated_at": "2026-12-16T14:10:08.872090Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
