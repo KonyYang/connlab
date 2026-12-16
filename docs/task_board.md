@@ -1439,14 +1439,14 @@
   "tasks": {
     "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1a-261216\\connlab",
       "branch": "codex/ui3d1a-261216",
       "resources": [
         "ui3d1a-isolated-browser",
         "ui3d1a-project-library"
       ],
-      "integrated_head": "1e61dcc4f7883c0e0dbf42ff065a207da058f57b",
+      "integrated_head": "d9755ae7ecfbb9a8ab3012e7409b7a3841519f25",
       "task": {
         "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
         "summary": "3D-1A 第6章统一导入基础及 IR/DWV 核对与集中确认",
@@ -1478,7 +1478,7 @@
         ],
         "activation_head": "0b3e144aa36316da4e96c9738b206d20fa22daec",
         "started_at": "2026-12-16T07:23:46.862464Z",
-        "updated_at": "2026-12-16T10:23:30.285660Z",
+        "updated_at": "2026-12-16T10:44:19.295175Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1488,7 +1488,71 @@
           "summary": "User acceptance Revise 2: protect IR and DWV failures, dielectric events and retests outside parsed regions, on first import and version recovery. Local only.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
+          "subject": "2d11536204a0131b1fcb081e6ee5530f1d960a74",
+          "summary": "3D-1A Revise 2 checks failure, dielectric events, retests and replacements beyond IR/DWV form headers and on separate notes sheets. Ambiguous references require review. Re-import v1 and v2 evidence for v3 checks.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/electrical_workbooks.py",
+            "backend/application/report_authoring/measurement_sources.py",
+            "backend/domain/electrical_workbook_blocks.py",
+            "backend/domain/measurement_facts.py",
+            "backend/domain/measurement_import.py",
+            "docs/operational/ui3d1a_measurement_import.md",
+            "tests/integration/test_measurement_rechecks.py",
+            "tests/unit/test_measurement_facts.py"
+          ],
+          "validation": [
+            {
+              "result": "33 initially failing targeted checks. Final independent QA ran six affected files with 287 passed, two optional external workbook checks skipped, one Starlette deprecation warning. No UI changes.",
+              "status": "passed",
+              "check": "Regression and independent QA"
+            },
+            {
+              "result": "18 before/after cases using the same 108 readings. Out-of-table IR or DWV failure and IR retest retain seven unaffected blocks. Explicit Step 3 with no reliable source stage retains five DWV blocks. Unscoped DWV breakdown retains three IR blocks.",
+              "status": "passed",
+              "check": "07-013 workbook comparisons"
+            },
+            {
+              "result": "Three isolated runs with actual workbook readings and simulated matching criteria and assignments. First batch saved two and skipped six. Reopened specialist and summary counts matched 8 to 7 to 2 and 8 to 5 on replacement. Original sources and frozen database unchanged. Zero Office calls or official report revisions.",
+              "status": "passed",
+              "check": "Isolated import, batch confirmation and revision recovery"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "detail": "d1footplan independently reproduced the omitted records and evaluated version and recovery boundaries.",
+              "status": "passed"
+            },
+            "developer": {
+              "detail": "root added failing regressions, scoped parsing and a new parser profile, then addressed independent findings.",
+              "status": "passed"
+            },
+            "reviewer": {
+              "detail": "d1footreview rechecked fixes on 2d115362. All 47 independent memory comparisons passed.",
+              "status": "passed"
+            },
+            "qa": {
+              "detail": "d1footqa passed the targeted suite and 14 additional memory comparisons at 2d115362.",
+              "status": "passed"
+            },
+            "integrator": {
+              "detail": "d1footintegrator verified clean registered trees, eight reserved changed paths, board-only primary changes after 3d241554, matching subject and QA logs, and three isolated API runs.",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "2d11536204a0131b1fcb081e6ee5530f1d960a74",
+            "primary_before": "0886270fb56059b37441fae2882f96426cb3200a",
+            "integrated_head": "d9755ae7ecfbb9a8ab3012e7409b7a3841519f25",
+            "recovered": false
+          }
+        }
       }
     }
   }
