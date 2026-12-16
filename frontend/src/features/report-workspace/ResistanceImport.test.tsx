@@ -218,3 +218,116 @@ it('keeps source statistics separate from recomputed, displayed and missing valu
   expect(screen.queryByRole('button',{name:/Confirm/})).toBeNull();
   expect(calls()).toHaveLength(1);
 });
+
+const initialRef={...llcr,id:'source:initial',target_id:'t0',stage:'Initial',anchor:'B10',version:0};
+const delta={...llcr,id:'source:delta',baseline_id:initialRef.id,version:0};
+const pair={...data,rows:[delta,initialRef]};
+
+it('offers the exact ΔR and initial pair together, never a hidden initial from step-only review',async()=>{
+  vi.mocked(api.requestJson).mockResolvedValue(pair);
+  open(true);
+  await table();
+  expect(screen.queryByRole('button',{name:/Confirm/})).toBeNull();
+  expect(screen.queryByText('Ready · Pass')).toBeNull();
+  expect(screen.getByText(/D · 2.*Power!B10.*All steps/)).toBeTruthy();
+  choose('Measurement status','issues');
+  expect(screen.getByText(/D · 2.*Power!B10.*All steps/)).toBeTruthy();
+  choose('Measurement status','');
+  choose('Step scope','all');
+  press('Confirm 2 ready');
+  await screen.findByText('Confirmation processed');
+  expect(JSON.parse(calls()[1][1]?.body as string).selected.sort()).toEqual([delta.id,initialRef.id].sort());
+});
+
+it('can save a dependent ΔR review without confirming the hidden initial',async()=>{
+  const reason='Contact assignments checked';
+  const preview={...pair,rows:[{...delta,reason},initialRef]};
+  vi.mocked(api.requestJson).mockResolvedValueOnce(pair).mockResolvedValue(preview);
+  open(true);
+  await table();
+  press(review);
+  choose('Reason',reason);
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Save for later'}).hasAttribute('disabled')).toBe(false));
+  expect(screen.queryByRole('button',{name:/Confirm/})).toBeNull();
+  press('Save for later');
+  await screen.findByText('Review saved');
+  expect(calls()[2][0]).toMatch(/\/import\/review$/);
+  expect(JSON.parse(calls()[2][1]?.body as string)).toMatchObject({selected:[],rows:[{id:delta.id,reason,allocation:1}]});
+});
+
+it.each([
+  ['failed',{status:'fail',suggested:'fail'}],
+  ['retested',{retest:true}],
+])('requires a separately signed %s initial and keeps unrelated measurements available',async(_,patch)=>{
+  vi.mocked(api.requestJson).mockResolvedValue({...pair,rows:[delta,{...initialRef,...patch},cr]});
+  open();
+  await table();
+  expect(screen.getByText(/D · 2.*Power!B10.*first/i)).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Confirm 2 ready'})).toBeNull();
+  press('Confirm 1 ready');
+  await screen.findByText('Confirmation processed');
+  expect(JSON.parse(calls()[1][1]?.body as string).selected).toEqual([cr.id]);
+});
+
+it.each([
+  ['Fail',{status:'fail',suggested:'fail'}],
+  ['retest',{retest:true}],
+])('cannot confirm a ΔR %s by itself until the exact initial is signed',async(label,patch)=>{
+  const result={...delta,...patch,reason:'Individual review'};
+  const another={...initialRef,id:'another:initial',status:'confirmed'};
+  vi.mocked(api.requestJson).mockResolvedValueOnce({...pair,rows:[result,initialRef,another]})
+    .mockResolvedValue({...pair,rows:[result,{...initialRef,status:'confirmed'}]});
+  open();
+  await table();
+  press(review);
+  expect(screen.queryByRole('button',{name:'Confirm '+label+' · D · 10(b)'})).toBeNull();
+  expect(screen.getByText(/D · 2.*Power!B10.*first/i)).toBeTruthy();
+  press('Confirm 1 ready');
+  await screen.findByText('Confirmation processed');
+  expect(JSON.parse(calls()[1][1]?.body as string).selected).toEqual([initialRef.id]);
+  press('Confirm '+label+' · D · 10(b)');
+  await waitFor(()=>expect(calls()).toHaveLength(3));
+  expect(JSON.parse(calls()[2][1]?.body as string).selected).toEqual([delta.id]);
+});
+
+it('retains an unchanged ΔR review if its initial is skipped concurrently, without retrying confirmation',async()=>{
+  const reason='Later stage allocation evidence';
+  const edited={...delta,reason,allocation:2};
+  const checked={...pair,rows:[edited,initialRef]};
+  const failed={...initialRef,status:'review',version:1};
+  const skipped=[initialRef.id+' · Changed during review.',delta.id+' · Confirm the initial measurements first or together.'];
+  vi.mocked(api.requestJson).mockResolvedValueOnce(pair).mockResolvedValueOnce(checked)
+    .mockResolvedValueOnce(checked).mockResolvedValueOnce({...pair,rows:[delta,failed],skipped})
+    .mockResolvedValue({...pair,rows:[{...edited,status:'review'},failed]});
+  open();
+  await table();
+  press(review);
+  choose('Reason',reason);
+  await waitFor(()=>expect(calls()).toHaveLength(2));
+  choose('Sample allocation','2');
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Confirm 2 ready'}).hasAttribute('disabled')).toBe(false));
+  press('Confirm 2 ready');
+  await screen.findByText(/2 skipped/);
+  expect((screen.getByLabelText('Reason') as HTMLInputElement).value).toBe(reason);
+  expect((screen.getByLabelText('Sample allocation') as HTMLSelectElement).value).toBe('2');
+  await waitFor(()=>expect(calls()).toHaveLength(5));
+  expect(calls()[4][0]).toMatch(/\/import\/preview$/);
+  expect(calls().filter(([url])=>String(url).endsWith('/confirm'))).toHaveLength(1);
+});
+
+it('does not replay a skipped edit into a newer ΔR revision',async()=>{
+  const reason='Original assignment';
+  const updated={...delta,reason:'Newer review',version:1};
+  vi.mocked(api.requestJson).mockResolvedValueOnce(pair)
+    .mockResolvedValueOnce({...pair,rows:[{...delta,reason},initialRef]})
+    .mockResolvedValueOnce({...pair,rows:[updated,initialRef],skipped:[delta.id+' · Changed during review.']});
+  open();
+  await table();
+  press(review);
+  choose('Reason',reason);
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Confirm 2 ready'}).hasAttribute('disabled')).toBe(false));
+  press('Confirm 2 ready');
+  await screen.findByText(/Previous input · Original assignment/);
+  expect((screen.getByLabelText('Reason') as HTMLInputElement).value).toBe(updated.reason);
+  expect(screen.getByRole('button',{name:'Save for later'}).hasAttribute('disabled')).toBe(true);
+});

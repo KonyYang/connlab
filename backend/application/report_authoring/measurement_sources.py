@@ -19,6 +19,19 @@ def valid_profile(source):
     return source['profile'] in (PROFILE, RESISTANCE_PROFILE)
 
 
+def needs_expanded_scan(source):
+    # v3 already recorded unrecognized grids. Only those files need a
+    # one-time wider scan, and only on an explicit re-selection.
+    return (source['profile'] == PROFILE and not source.get('resistance_checked')
+            and any(w.endswith('No supported IR/DWV block found.') for w in source['warnings']))
+
+
+def _redirect(current, old, new):
+    for origin, identity in current.items():
+        if identity == old:
+            current[origin] = new
+
+
 def stored_file(source):
     return ReportSource(source['id'], 'evidence', source['name'], source['sha256'],
                         source['size_bytes'], source['created_at'])
@@ -32,6 +45,13 @@ def source_index(history):
         if not source.get('ref_id'):
             canonical[source['id']] = {**source, 'aliases': list(source['aliases'])}
         identity = source.get('ref_id') or source['id']
+        if older := source.get('reindexed_from'):
+            previous = canonical[older]
+            if previous['sha256'] != source['sha256'] or older not in current.values():
+                raise ReportAuthoringConflict('The new reading index does not match the original source.')
+            _redirect(current, older, identity)
+            names = [previous['name'], *previous['aliases']]
+            canonical[identity]['aliases'] = [name for name in names if name != source['name']]
         current[source['origin']] = identity
         names = canonical[identity]['aliases']
         if source['name'] != canonical[identity]['name'] and source['name'] not in names:
@@ -127,7 +147,7 @@ def retain(store, authoring, read_tables, project, dl, uploads, selection, reque
             raise ValueError('Two different files share the same upload name. Select each version separately.')
         received[origin] = digest
         latest = known.get(current.get(origin))
-        if latest and latest['sha256'] == digest and valid_profile(latest):
+        if latest and latest['sha256'] == digest and valid_profile(latest) and not needs_expanded_scan(latest):
             if latest['id'] in retained:
                 authoring.assets.read(project, stored_file(latest))
             continue
@@ -136,8 +156,15 @@ def retain(store, authoring, read_tables, project, dl, uploads, selection, reque
                    and PurePath(s['name']).suffix.lower() == PurePath(name).suffix.lower()]
         peer = next((s for s in matches if s['id'] in current.values()
                      and _other_projects(name, dl) == _other_projects(s['name'], dl)), None)
+        reindex = peer if peer and needs_expanded_scan(peer) else None
+        matches = [s for s in matches if not needs_expanded_scan(s)]
         try:
-            if peer:
+            if reindex:
+                authoring.assets.read(project, stored_file(reindex))
+                data = inspect_source(authoring, read_tables, name, blob, dl)
+                data['reindexed_from'] = reindex['id']
+                peer = None
+            elif peer:
                 if peer['id'] in retained:
                     authoring.assets.read(project, stored_file(peer))
                 data = dict(ref_id=peer['id'], blocks=[], warnings=[])
@@ -147,7 +174,7 @@ def retain(store, authoring, read_tables, project, dl, uploads, selection, reque
                 cached = matches[0]
                 if 'blocks' not in cached:
                     cached = next(s for s in store.sources(project) if s['id'] == cached['id'])
-                data = dict(reused_from=cached['id'], blocks=cached['blocks'],
+                data = dict(reused_from=cached['id'], blocks=cached['blocks'], resistance_checked=True,
                             index=cached.get('index', []), warnings=cached['warnings'])
                 warnings.append(f"{name}: reused readings from v{cached['version']}. Check the current scope.")
             else:
@@ -166,6 +193,8 @@ def retain(store, authoring, read_tables, project, dl, uploads, selection, reque
                       created_at=authoring._now(), aliases=[], request_id=request_id)
         if not peer:
             known[source['id']] = source
+        if reindex:
+            _redirect(current, reindex['id'], source['id'])
         current[origin] = (peer or source)['id']
         prepared.append((source, blob))
     if not received:

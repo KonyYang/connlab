@@ -3,8 +3,9 @@ from collections import defaultdict
 import re
 
 from .electrical_workbook_blocks import addr, clean, explicit_step, group_label, step_families
-from .measurement_facts import outside_findings
-from .measurement_import import extract
+from .measurement_facts import _GUIDANCE, outside_findings
+from .results_worksheet import _execution_issue
+from .measurement_import import _link_notes, _locate_findings, extract
 from .resistance_import import extract_resistance
 
 
@@ -14,13 +15,21 @@ _PHASE = re.compile(r"\b(initial|final)\b", re.I)
 
 
 def _risks(text):
-    # Use the same negative statements, test instructions and failure rules as
-    # IR/DWV. Keep the original statement and its address as the audit fact.
-    for clause in re.split(r"[;\n；。]", text):
+    # A verdict about the next named test must not consume or override the
+    # preceding observation. Leave commas within a single observation intact.
+    parts = re.split(r"[;\n；。]|(?:[,，]|\band\b)\s*(?=(?:llcr|cr|ir|dwv)\b)", text, flags=re.I)
+    for clause in parts:
+        clause = clause.strip()
         if not clause:
             continue
         kinds = step_families({"test_item": clause})
         if kinds and not kinds.intersection({"cr", "llcr"}):
+            continue
+        note = _TEST.sub("", clause).strip(" .:：")
+        if _GUIDANCE.search(note):
+            continue
+        if _execution_issue(condition="", description=note, method="", sample_note=""):
+            yield clause, kinds, False, True
             continue
         for metric, repeat, failure in outside_findings(_TEST.sub("test", clause)):
             if not metric:
@@ -57,7 +66,8 @@ def _candidates(blocks, sheet_name, owners, clause, kinds):
     return items
 
 
-def _attach_notes(tables, blocks):
+def _attach_notes(tables, blocks, cross_sheets):
+    alerts = {}
     cells = _owners(blocks)
     for sheet in tables:
         title = sheet.sheet_name
@@ -66,14 +76,20 @@ def _attach_notes(tables, blocks):
                 if not isinstance(raw, str) or not raw.strip():
                     continue
                 text = clean(raw)
+                loc = f"{title}!{addr(i, j)}" if i else title
+                if title in cross_sheets:
+                    # An IR/DWV test can be explicitly referenced on a resistance sheet.
+                    for group, step, (metric, _, _) in _locate_findings(text, group_label(title).casefold()):
+                        if metric:
+                            alerts.setdefault((group, metric, step), (loc, text))
                 for clause, kinds, repeat, failure in _risks(text):
-                    loc = f"{title}!{addr(i, j)}" if i else title
                     for block in _candidates(blocks, title, cells.get((title, str(i)), []), clause, kinds):
                         block["facts"][loc] = text
                         if repeat:
                             block["retest"] = True
                         if failure:
                             block["issues"].append(f"Check the adverse test record at {loc}.")
+    return alerts
 
 
 def _baselines(blocks):
@@ -97,12 +113,13 @@ def extract_measurements(tables):
         electrical = extract(tables)
         if result["warnings"]:
             electrical["warnings"].extend(result["warnings"])
-        return electrical
-    _attach_notes(tables, blocks)
-    _baselines(blocks)
+        return dict(electrical, resistance_checked=True)
     other = [s for s in tables if s.sheet_name not in result["sheet_names"]]
     electrical = extract(other)
     warnings = result["warnings"]
+    alerts = _attach_notes(tables, blocks, set(result["sheet_names"]) if electrical["blocks"] else set())
+    _baselines(blocks)
     if electrical["blocks"]:
         warnings = warnings + electrical["warnings"]
+        _link_notes(electrical["blocks"], alerts, warnings)
     return dict(blocks=blocks + electrical["blocks"], warnings=warnings)

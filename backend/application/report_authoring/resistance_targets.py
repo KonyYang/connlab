@@ -1,5 +1,6 @@
 """Map electrical evidence to confirmed steps and their applicable point sets."""
 from collections import Counter
+import re
 
 from backend.application.confirmed_matrix_llcr_cr_record_projection import matrix_record_type
 from backend.application.confirmed_matrix_test_record_preview_service import is_llcr_test_item
@@ -112,5 +113,14 @@ def dataset_steps(ws, project, matrix):
     if not sections or not hasattr(sections, "current_llcr_dataset"):
         return set()
     current, _ = sections.current_llcr_dataset(project, matrix)
-    return {(e.confirmed_group_id, e.confirmed_row_id, e.matrix_step_token)
-            for e in current.payload.entries} if current else set()
+    blocked = set()
+    for entry in current.payload.entries if current else ():
+        token = entry.matrix_step_token
+        identity = (entry.confirmed_group_id, entry.confirmed_row_id)
+        blocked.add((*identity, token))
+        # Older Source Step projections wrapped an already parenthesized
+        # suffix a second time. Claim that exact suffix only, never the parent.
+        old = re.fullmatch(r"(\d+)\((\([a-zA-Z0-9]+\))\)", token)
+        if old and int(old[1]) == entry.matrix_step_sequence:
+            blocked.add((*identity, old[1] + old[2]))
+    return blocked

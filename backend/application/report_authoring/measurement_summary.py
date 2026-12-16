@@ -1,6 +1,7 @@
 """Light worksheet summaries. Do not open Word or deserialize any reading table here."""
 from backend.domain.report_authoring import ReportAuthoringConflict
 from .delivery_scope import step_key
+from .resistance_review import baseline_applies
 from .resistance_targets import dataset_steps
 from .measurement_sources import source_index
 from .measurement_targets import bind, claim_counts, electrical_targets
@@ -45,7 +46,7 @@ def recover(ws, store, project, matrix, overview=False):
             row['source_fingerprint'] = block.get('fingerprint')
             mapped.append((source, row, old))
     claims = claim_counts(r for _, r, _ in mapped)
-    measurements, checked, verified = {}, {}, set()
+    measurements, checked, verified = {}, {}, {}
     # Independent of worksheet order, verify initial applicability before a delta.
     mapped.sort(key=lambda item: bool(item[1].get('baseline_id')))
     for source, row, previous in mapped:
@@ -58,19 +59,22 @@ def recover(ws, store, project, matrix, overview=False):
                  and previous.get('project_dl') == number and previous['target_id'] == target['id'] and previous['target_hash'] == _digest(target)
                  and previous['draft_version'] == drafts.get(key, {}).get('version', 0)
                  and claims[target['id'],row['metric']] == 1)
-        if row.get('baseline_id') and row['baseline_id'] not in verified:
+        initial = verified.get(row.get('baseline_id'))
+        if row.get('baseline_id') and not baseline_applies(initial, previous):
             valid = False
         if valid and source['id'] not in checked:
             checked[source['id']] = _verified(ws, project, source)
         valid = valid and checked[source['id']]
         if valid:
-            verified.add(row['id'])
+            verified[row['id']] = previous
         measurements[key] = dict(_ident(target), status='confirmed' if valid else 'review',
                                  outcome=previous['suggested'] if valid else 'pending',
                                  summary=previous['summary'] if previous else '',
                                  source_name=source['name'], basis=previous['word_basis'] if valid else '',
                                  confirmed_by=previous['confirmed_by'] if valid else '',
                                  confirmed_at=previous['confirmed_at'] if valid else '')
+        if valid and initial:
+            measurements[key]['baseline'] = dict(_ident(initial), draft_version=initial['draft_version'])
     # A removed block must not leave its old draft looking like a naked Pass.
     for key, draft in drafts.items():
         if draft.get('measurement_id') and key not in measurements:

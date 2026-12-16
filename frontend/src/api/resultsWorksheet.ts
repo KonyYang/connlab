@@ -34,6 +34,7 @@ export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase &
   decision: {outcome: Outcome; confirmed_by: string; confirmed_at: string} | null;
 };
 export type WorksheetMeasurement=WorksheetIdentity & {
+  baseline?: WorksheetIdentity & {draft_version:number};
   status:'confirmed'|'review'; outcome:'pass'|'fail'|'pending'; summary:string; source_name:string;
   confirmed_by:string; confirmed_at:string; basis:string;
 };

@@ -5,11 +5,11 @@ import re
 from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
 from backend.application.matrix_test_points_authority import electrical_point_count
 from backend.domain.measurement_import import evaluate
+from backend.domain.resistance_review import evaluate_resistance, resistance_phase_issue
 from backend.domain.results_worksheet import _CURRENT_VERDICT, _execution_issue, _phrase
 from backend.domain.report_authoring import ReportAuthoringConflict
 from .delivery_scope import step_key
 from .resistance_targets import RESISTANCE, add_stage_numbers, contact_plan, options
-from backend.domain.resistance_review import evaluate_resistance
 from .measurement_sources import project_mismatch
 from .worksheet_drafts import _check_original, _digest, _target
 
@@ -66,16 +66,13 @@ def verify_original(plan, word, target, draft):
 
 
 def _different_stage(block, target):
+    if block['metric'] in RESISTANCE:
+        return resistance_phase_issue(block, target)
+
     def phases(text):
         return set(re.findall(r'\b(initial|after|final)\b', text.lower()))
     source = phases(block['stage'])
     plan = phases(target['description'] + ' ' + target['test_item'])
-    if block['metric'] == 'llcr':
-        # A final test may have an 'After treatment' absolute requirement.
-        return bool(('initial' in source and target['stage_index'] != 0)
-                    or ('final' in source and target['stage_index'] != target['stage_count'] - 1)
-                    or ('initial' in plan and 'final' in source)
-                    or ('initial' in source and plan.intersection({'after', 'final'})))
     return source and plan and source.isdisjoint(plan)
 
 
@@ -192,7 +189,7 @@ def assess(row, block, source, target, plan, word, draft, linked, dl):
             if bool(failed) != (row['suggested'] == 'fail'):
                 row['issues'].append('The manual verdict conflicts with these measurements. Review separately.')
                 break
-    if _different_stage(block, target):
+    if block['metric'] not in RESISTANCE and _different_stage(block, target):
         row['issues'].append('The planned and measured stages conflict. Check the original source.')
     if row['metric'] != 'dwv' and row['observation']:
         row['issues'].append('A DWV observation cannot be applied to this measurement.')

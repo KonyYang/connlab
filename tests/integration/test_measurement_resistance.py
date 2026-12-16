@@ -98,7 +98,10 @@ def test_llcr_uses_one_transaction_for_both_stages_and_restores_without_word(ele
     assert _stored(lab) == before and not lab["writer"].reports
 
 
-@pytest.mark.parametrize("note", ["LLCR test failed", "LLCR 测试不合格", "Group G1 LLCR retest", "LLCR replacement test"])
+@pytest.mark.parametrize("note", [
+    "LLCR test failed", "LLCR 测试不合格", "Group G1 LLCR retest", "LLCR replacement test",
+    "LLCR failed, IR passed", "IR passed, LLCR failed", "LLCR not tested", "LLCR 未执行",
+])
 def test_notes_sheet_cannot_be_overruled_by_compliant_resistance(electrical, lab, note):
     _plan(lab)
     wb = load_workbook(BytesIO(readings()))
@@ -123,6 +126,8 @@ def test_delta_cannot_confirm_without_its_exact_initial_record(electrical, lab):
     view, sign = prepare(electrical, readings(delta=True))
     signed = ok(electrical.post(BASE + "/confirm", json=sign))
     assert signed["saved"] == 2
+    initial, delta = recovered(electrical)["measurements"]
+    assert delta["baseline"] == {k: initial[k] for k in ("group_id", "row_id", "step_token")} | {"draft_version": 1}
     upload(electrical, ("readings.xlsx", readings(delta=True, initial=0.0793)))
     assert [r["status"] for r in recovered(electrical)["measurements"]] == ["review", "review"]
     assert all(not r["confirmed_by"] for r in review(electrical)["rows"])
@@ -287,3 +292,121 @@ def test_foreign_ltr_in_a_cr_header_blocks_even_when_the_file_is_renamed(electri
     assert view["rows"][0]["status"] == "review"
     assert any("project" in issue for issue in view["rows"][0]["issues"])
     assert not ok(electrical.post(BASE + "/confirm", json=sign))["saved"]
+
+
+@pytest.mark.parametrize("prefix", ["Specified", "Required", "Rated"])
+def test_nominal_current_in_native_cr_grid_is_not_a_measurement(electrical, lab, prefix):
+    wb = load_workbook(BytesIO(_cr_book(lab)))
+    wb["CR"]["C2"] = f"{prefix} Current Unit:A"
+    view, sign = prepare(electrical, _bytes(wb))
+    row, = view["rows"]
+    assert row["status"] == "review"
+    assert any("actual" in issue for issue in row["issues"])
+    record = ok(electrical.get(BASE + "/blocks/" + row["id"], params={"matrix_id": MATRIX}))["records"][0]
+    assert record["current_source"] == "specified" and record["current_a"] is None
+    assert str(record["specified_current_a"]) == "140"
+    assert not ok(electrical.post(BASE + "/confirm", json=sign))["saved"]
+
+
+def test_instruction_and_negative_measurement_notes_preserve_normal_results(electrical, lab):
+    _plan(lab)
+    wb = load_workbook(BytesIO(readings()))
+    notes = wb.create_sheet("Notes")
+    notes["B11"] = "IR failed, LLCR passed"
+    notes["B12"] = "No LLCR failure observed"
+    notes["B13"] = "Instructions: if LLCR not tested, enter a remark"
+    view, sign = prepare(electrical, _bytes(wb))
+    assert all(row["status"] == "ready" for row in view["rows"])
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 2
+
+
+@pytest.mark.parametrize("note", ["Group G2 DWV test failed", "Group G2 DWV retest", "Group G2 DWV: 击穿"])
+def test_mixed_workbook_dwv_record_on_llcr_sheet_never_silently_dropped(electrical, lab, note):
+    from tests.integration.test_measurement_api import book
+    _plan(lab)
+    wb = load_workbook(BytesIO(readings()))
+    wb["P"]["A17"] = note
+    dwv = load_workbook(BytesIO(book()))
+    sheet = wb.create_sheet("Group G2")
+    for data in dwv["Group G2"].values:
+        sheet.append(data)
+    dwv.close()
+    view = upload(electrical, ("mixed.xlsx", _bytes(wb)))
+    early, late, other = view["rows"]
+    assert early["status"] == late["status"] == "ready"
+    edits = [choice(other, verify_scope=True, observation="no_breakdown")]
+    check = ok(electrical.post(BASE + "/preview", json=command(view, edits)))
+    row = check["rows"][-1]
+    assert row["status"] == "review" and "P!A17" in row["facts"]
+    result = ok(electrical.post(BASE + "/confirm", json=command(check, edits, [row["id"]])))
+    assert result["saved"] == 0
+
+
+def test_initial_reconfirmed_under_other_allocation_cannot_revive_previous_delta(electrical, lab):
+    from tests.integration.test_worksheet_drafts import edit
+    _plan(lab, delta=True, samples="3+3")
+    content = readings(delta=True)
+    ids = ["#1", "#2", "#3"]
+    view, sign = prepare(electrical, content, allocation=1, specimens=ids)
+    assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 2
+    initial, _ = recovered(electrical)["rows"]
+    update = edit(**{k: initial[k] for k in ("row_id", "group_id", "step_token")},
+                  observation="", comment="", result="Recheck initial", expected_version=initial["version"])
+    ok(electrical.post(PLAN + "/drafts", json=update))
+    current = review(electrical)
+    edits = [choice(current["rows"][0], verify_scope=True, allocation=2, specimens=ids, reason="New assignment")]
+    check = ok(electrical.post(BASE + "/preview", json=command(current, edits)))
+    signed = ok(electrical.post(BASE + "/confirm", json=command(check, edits, [edits[0]["id"]])))
+    assert signed["saved"] == 1 and signed["rows"][1]["status"] == "review"
+    assert [r["status"] for r in recovered(electrical)["measurements"]] == ["confirmed", "review"]
+
+
+def test_legacy_projection_suffix_claim_is_scoped_to_one_exact_step(electrical, lab, monkeypatch):
+    from types import SimpleNamespace
+    from backend.application.report_authoring.sections import WorkingReportSections
+    _plan(lab)
+    with lab["factory"]() as db:
+        db.get(ConfirmedMatrixCellModel, "cmc-cmv-1-1").cell_value = "2(a),6"
+        db.commit()
+    plan = ok(electrical.get(PLAN))
+    assert plan["groups"][0]["rows"][0]["token"] == "2(a)"
+    def old_claim(*_):
+        entry = SimpleNamespace(confirmed_group_id="cmg-cmv-1-1", confirmed_row_id="cmr-cmv-1-1",
+                                matrix_step_token="2((a))", matrix_step_sequence=2)
+        return SimpleNamespace(payload=SimpleNamespace(entries=[entry])), ""
+    monkeypatch.setattr(WorkingReportSections, "current_llcr_dataset", old_claim)
+    wb = load_workbook(BytesIO(readings()))
+    wb["P"]["B10"] = wb["Summary"]["B3"] = "Step 2(a) Initial LLCR"
+    current = upload(electrical, ("signed.xlsx", _bytes(wb)))
+    assert current["rows"][0]["step_token"] == "2(a)"
+    assert any("specialist" in err for err in current["rows"][0]["issues"])
+    assert not any("specialist" in err for err in current["rows"][1]["issues"])
+
+
+@pytest.mark.parametrize("name", ["old.xlsx", "renamed.xlsx"])
+def test_mixed_v3_source_scans_missing_grids_once_and_preserves_dwv(electrical, lab, monkeypatch, name):
+    from backend.application.report_authoring import measurement_sources
+    from backend.domain.measurement_import import extract
+    from tests.integration.test_measurement_api import book
+    _plan(lab)
+    wb = load_workbook(BytesIO(readings()))
+    dwv = load_workbook(BytesIO(book()))
+    sheet = wb.create_sheet("Group G2")
+    for data in dwv["Group G2"].values:
+        sheet.append(data)
+    dwv.close()
+    payload = _bytes(wb)
+    with monkeypatch.context() as patch:
+        patch.setattr(measurement_sources, "extract_measurements", extract)
+        old = upload(electrical, ("old.xlsx", payload))
+    assert len(old["rows"]) == 1 and old["warnings"]
+    edits = [choice(old["rows"][0], verify_scope=True, observation="no_breakdown")]
+    checked = ok(electrical.post(BASE + "/preview", json=command(old, edits)))
+    signed = ok(electrical.post(BASE + "/confirm", json=command(checked, edits, [edits[0]["id"]])))
+    assert signed["saved"] == 1
+    for _ in range(2):
+        current = upload(electrical, (name, payload))
+        assert [row["metric"] for row in current["rows"]] == ["llcr", "llcr", "dwv"]
+        assert current["rows"][-1]["status"] == "confirmed"
+        assert len(current["sources"]) == 2
+    assert any(r["status"] == "confirmed" and r["step_token"] == "2" for r in recovered(electrical)["measurements"])

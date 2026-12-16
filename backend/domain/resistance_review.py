@@ -3,11 +3,11 @@ from collections import defaultdict
 from decimal import Decimal
 import re
 
-from backend.domain.electrical_workbook_blocks import clean, step_families
+from backend.domain.electrical_workbook_blocks import clean, electrical_step_key, explicit_step, step_families
 from backend.domain.llcr_statistics import statistic_matches
 from backend.domain.measurement_import_rules import _check_scope
 from backend.domain.report_result_semantics import display, number
-from backend.domain.resistance_import import resistance_stage
+from backend.domain.resistance_import import resistance_metric_conflict, resistance_stage
 from backend.domain.resistance_import_layout import numeric
 from backend.domain.resistance_import_statistics import statistics_for
 from backend.domain.resistance_review_limits import category_key, resistance_limits
@@ -45,11 +45,25 @@ def _coverage(block, target, review, issues, notes):
     return _check_scope(rows, dict(target, pairs=pairs), review, issues, notes)
 
 
-def _phase_issue(block, target):
+def _phase(text):
+    # An explicit step or group may precede the treatment. Keep its identity
+    # check separate from comparing the phase and the treatment name.
+    stage = resistance_stage(clean(text))
+    if match := re.search(r"\b(?:initial|after|final)\b", stage):
+        return stage[match.start():]
+    return ""
+
+
+def resistance_phase_issue(block, target):
+    source_step = explicit_step(block["stage"])
+    if source_step != "" and source_step != electrical_step_key(target["step_token"]):
+        return True
+    if resistance_metric_conflict(block["metric"], block["stage"]):
+        return True
     position = target["stage_index"]
     last = position == target["stage_count"] - 1
-    source = resistance_stage(clean(block["stage"]))
-    plan = resistance_stage(clean(target["description"]))
+    source = _phase(block["stage"])
+    plan = _phase(target["description"]) or _phase(target["test_item"])
     if re.search(r"[Δ∆]\s*r\b|\bdelta\s*r\b", clean(target["description"]), re.I) and block["quantity"] != "delta":
         return True
     if re.match(r"initial\b", source):
@@ -69,7 +83,7 @@ def _identity(block, target, review, issues):
     group = re.sub(r"^group\s+", "", target["group_label"].casefold().strip())
     if block["group"] and clean(block["group"]).casefold() != group:
         issues.append("The recorded group differs from the Matrix.")
-    if _phase_issue(block, target):
+    if resistance_phase_issue(block, target):
         issues.append("The measured stage conflicts with the planned step.")
     if review.get("observation"):
         issues.append("A DWV observation cannot be applied to a resistance measurement.")
@@ -168,7 +182,10 @@ def _preview(block, groups, partial):
 
 
 def _check_limits(block, target, groups, issues, notes):
-    limits = resistance_limits(block, target, groups, issues, notes)
+    # Strip any Step reference only for resolving the applicable requirement.
+    # The original caption and complete token remain on the evidence.
+    phase = _phase(block["stage"])
+    limits = resistance_limits(dict(block, stage=phase or block["stage"]), target, groups, issues, notes)
     if not limits:
         return ""
     for category, readings in groups.items():

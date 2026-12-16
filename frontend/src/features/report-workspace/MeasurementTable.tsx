@@ -7,6 +7,7 @@ import {ActionButton} from '../../components/common/Actions';
 import {isResistance,ResistancePreview,ResistanceReadings} from './ResistanceMeasurements';
 
 type Props={
+  initialChecks:Map<string,string>;
   data:Review; visible:Block[]; edits:Map<string,Choice>; checking:boolean; checkFailed:boolean;
   change:(rows:Block[],patch:Partial<Omit<Choice,'id'>>)=>void;
   locked:boolean; canConfirm:boolean; confirm:(ids:string[])=>void;
@@ -109,6 +110,7 @@ function Details({row,target,props}:{row:Block;target?:Target;props:Props}) {
   const facts=Object.entries(row.facts ?? {});
   const clearScope:Partial<Choice>={allocation:0,specimens:[],verify_scope:false,observation:'',reason:''};
   const resistance=isResistance(row);
+  const initialNeeded=props.initialChecks.has(row.id);
   const pending=(checking || props.checkFailed) && edits.has(row.id);
   const matched=value.target_id===row.target_id;
   const [readings,showReadings]=useState<'initial'|'open'|'closed'>('initial');
@@ -167,10 +169,10 @@ function Details({row,target,props}:{row:Block;target?:Target;props:Props}) {
         <input maxLength={4096} value={value.reason} placeholder={row.retest?'Why this retest applies':'Mapping, exclusion or failure'}
           onChange={e=>patch({reason:e.target.value})}/>
       </label>
-      {row.retest && row.status==='ready' && row.suggested==='pass' && !value.excluded &&
+      {!initialNeeded && row.retest && row.status==='ready' && row.suggested==='pass' && !value.excluded &&
         <ActionButton icon="edit" size="compact" disabled={!canConfirm || !value.reason.trim()}
           onClick={()=>confirm([row.id])}>Confirm retest · {target?targetName(target):address(row)}</ActionButton>}
-      {row.status==='fail' && !value.excluded &&
+      {!initialNeeded && row.status==='fail' && !value.excluded &&
         <ActionButton icon="edit" size="compact" variant="risk" disabled={!canConfirm || !value.reason.trim()}
           onClick={()=>confirm([row.id])}>Confirm Fail · {target?targetName(target):address(row)}</ActionButton>}
     </fieldset>}
@@ -204,6 +206,8 @@ export function MeasurementTable(props:Props) {
       const value=edits.get(row.id) ?? row;
       const target=targets.get(value.target_id);
       const matched=value.target_id===row.target_id;
+      const initial=props.initialChecks.get(row.id);
+      const waiting=initial && row.status==='ready';
       const checkingEdits=(checking || props.checkFailed) && edits.has(row.id);
       const source=sources.get(row.source_id);
       const observations=Object.entries(row.breakdown_sources ?? {});
@@ -223,8 +227,9 @@ export function MeasurementTable(props:Props) {
             {observations.map(([cell,entry])=><small key={cell}>Source · {row.sheet_name}!{cell} · {entry.raw}</small>)}
             {value.observation && <small>Observation · {value.observation==='no_breakdown'?noBreakdown:'Breakdown / flashover / arc-over observed'}</small>}
           </td>
-          <td><strong data-state={checkingEdits?'review':row.status==='confirmed' && row.suggested==='fail'?'fail':
-            row.retest && row.status==='ready'?'review':row.status}>{checkingEdits?(checking?'Checking…':'Review needed'):status(row)}</strong>
+          <td><strong data-state={checkingEdits || waiting?'review':row.status==='confirmed' && row.suggested==='fail'?'fail':
+            row.retest && row.status==='ready'?'review':row.status}>{checkingEdits?(checking?'Checking…':'Review needed'):waiting?'Initial required':status(row)}</strong>
+            {matched && initial && <small className="c6m-issue">{initial}</small>}
             {matched && row.limit_warning && <small className="c6m-risk">{row.limit_warning}</small>}
             {value.reason && row.needs_mapping_reason && <small>{value.reason}</small>}
             {row.verify_scope && value.verify_scope && <small>Scope verified</small>}

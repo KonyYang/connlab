@@ -8,9 +8,9 @@ from uuid import uuid4
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import checked_leader
 from .delivery_scope import STEP_KEYS, step_key
-from .measurement_sources import valid_profile, retain, source_index, source_options, stored_file
+from .measurement_sources import needs_expanded_scan, valid_profile, retain, source_index, source_options, stored_file
 from .measurement_targets import BLANK, EDIT, assess, bind, electrical_targets, settle
-from .resistance_review import check_baselines, coverage_warnings, require_initial
+from .resistance_review import baseline_applies, check_baselines, coverage_warnings, require_initial
 from .resistance_targets import dataset_steps
 from .results_worksheet import worksheet_word
 from .worksheet_drafts import WorksheetLocked, _digest
@@ -82,19 +82,27 @@ def _prior_versions(history, canonical):
     prior, links = {}, {}
     for source in history:
         key = source.get('ref_id') or source['id']
-        older = prior.get(source['origin'])
+        older = source.get('reindexed_from') or prior.get(source['origin'])
         if older and older != key and not canonical[older]['current'] and not source.get('ref_id'):
             previous = canonical[older]
-            if previous['profile'] == source['profile'] and valid_profile(source):
+            expanded = (source.get('reindexed_from') == older and needs_expanded_scan(previous)
+                        and previous['sha256'] == source['sha256'])
+            if valid_profile(source) and (previous['profile'] == source['profile'] or expanded):
                 by_id = {b['block_id']: b for b in previous['blocks']}
                 for block in source['blocks']:
                     part = block['block_id']
                     # Resistance gaps are captured on each affected block. An
                     # unrelated Group's missing stage must not revoke this one.
-                    if block['metric'] not in ('llcr', 'cr') and (previous['warnings'] or source['warnings']):
-                        continue
+                    if block['metric'] not in ('llcr', 'cr'):
+                        warnings = previous['warnings'] + source['warnings']
+                        if expanded:
+                            warnings = [w for w in warnings if not w.endswith('No supported IR/DWV block found.')]
+                        if warnings:
+                            continue
                     if by_id.get(part) == block:
                         links[key + ':' + part] = older + ':' + part
+            if expanded:
+                prior = {k: key if v == older else v for k, v in prior.items()}
         prior[source['origin']] = key
     return links
 
@@ -155,6 +163,8 @@ class Review:
             old = self.previous(row['id'])
             target = self.targets.get(row['target_id'])
             row['version'] = self.latest.get(row['id'], {}).get('version', 0)
+            if row.get('baseline_id') and not baseline_applies(self.previous(row['baseline_id']), old):
+                continue
             if _applies(old, row, target, self.dl):
                 row.update(status='confirmed', confirmed_by=old['confirmed_by'], confirmed_at=old['confirmed_at'],
                            can_exclude=False, can_verify=False, can_declare=False, carried_from=old['id'])
@@ -250,7 +260,7 @@ def _decide(ctx, rows, edits, selected, stamps, now):
         accepted.append(record)
         if change:
             changes.append(change)
-    require_initial(rows, accepted, changes, skipped)
+    require_initial(rows, accepted, changes, skipped, ctx.previous)
     return skipped, accepted, changes
 
 

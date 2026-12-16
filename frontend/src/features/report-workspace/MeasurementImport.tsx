@@ -15,9 +15,34 @@ type Props={
 };
 type Session=ReturnType<typeof useMeasurementReview>;
 type Filters={stepOnly:boolean;group:string;metric:string;status:string};
-function matchesStatus(row:MeasurementBlock,status:string) {
+const batchable=(r:MeasurementBlock)=>!r.excluded && !r.retest && !!r.target_id &&
+  r.status==='ready' && r.suggested==='pass';
+
+// ΔR refers to the exact source block. A hidden or individually reviewed initial
+// cannot be silently added to the engineer's selected confirmation scope.
+function initialChecks(data:MeasurementReview,scoped:MeasurementBlock[]) {
+  const rows=new Map(data.rows.map(r=>[r.id,r]));
+  const targets=new Map(data.targets.map(t=>[t.id,t]));
+  const batch=new Set(scoped.filter(r=>batchable(r) && !r.baseline_id).map(r=>r.id));
+  const checks=new Map<string,string>();
+  for (const row of scoped) {
+    if (!row.baseline_id || row.excluded || row.status==='confirmed') continue;
+    const initial=rows.get(row.baseline_id);
+    if (initial?.status==='confirmed' || batchable(row) && batch.has(row.baseline_id)) continue;
+    if (row.status==='review' && initial && batchable(initial)) continue;
+    const target=initial && targets.get(initial.target_id);
+    const location=target?target.group_label+' · '+target.step_token+' · ':'';
+    const address=initial?location+initial.sheet_name+'!'+initial.anchor:'source missing';
+    const instruction=batchable(row) && initial && batchable(initial)?
+      'Switch to All steps to confirm both.':'Review and confirm the initial step first.';
+    checks.set(row.id,'Initial · '+address+' · '+instruction);
+  }
+  return checks;
+}
+
+function matchesStatus(row:MeasurementBlock,status:string,waiting:boolean) {
   if (!status) return true;
-  const individual=row.retest && row.status!=='confirmed';
+  const individual=waiting || row.retest && row.status!=='confirmed';
   if (status==='issues') return row.excluded || individual || row.status==='review' || row.status==='fail';
   return !row.excluded && !individual && row.status===status;
 }
@@ -26,21 +51,23 @@ function scope(data:MeasurementReview,step:StepLink,filter:Filters) {
   const groups=new Map(data.targets.map(t=>[t.id,t.group_label]));
   const groupOf=(r:MeasurementReview['rows'][number])=>groups.get(r.target_id) || r.group || r.sheet_group;
   const options=[...new Set(data.rows.map(groupOf).filter(Boolean))];
-  const visible=data.rows.filter(r=>
+  const scoped=data.rows.filter(r=>
     (!filter.stepOnly || current && r.target_id===current.id) &&
     (!filter.group || groupOf(r)===filter.group) &&
-    (!filter.metric || r.metric===filter.metric) &&
-    matchesStatus(r,filter.status));
+    (!filter.metric || r.metric===filter.metric));
+  const checks=initialChecks(data,scoped);
+  const exception=(r:MeasurementBlock)=>matchesStatus(r,'issues',checks.has(r.id));
+  const visible=scoped.filter(r=>matchesStatus(r,filter.status,checks.has(r.id)));
   // During review retain the relative order of the stages within each state.
-  if (visible.some(isResistance)) visible.sort((a,b)=>Number(matchesStatus(b,'issues'))-Number(matchesStatus(a,'issues')));
+  if (visible.some(isResistance)) visible.sort((a,b)=>Number(exception(b))-Number(exception(a)));
   const eligible=visible.filter(r=>!r.excluded && !r.retest && r.status!=='confirmed' && !!r.target_id);
-  const ready=eligible.filter(r=>r.status==='ready' && r.suggested==='pass');
+  const ready=visible.filter(r=>batchable(r) && !checks.has(r.id));
   const verification=eligible.filter(r=>r.can_verify && r.needs_scope && !r.verify_scope);
   const observation=eligible.filter(r=>r.metric==='dwv' && r.can_declare && r.needs_observation && !r.observation && r.suggested!=='fail');
   const reasons=eligible.filter(r=>r.needs_mapping_reason && !r.reason && r.suggested!=='fail' &&
     !r.word_result && !r.word_comment && !r.draft_result && !r.draft_comment);
   const done=visible.filter(r=>r.status==='confirmed');
-  return {current,options,visible,ready,verification,observation,reasons,done};
+  return {current,options,visible,checks,ready,verification,observation,reasons,done};
 }
 
 function ReviewRows({data,step,stepOnly,session,locked}:{
@@ -50,7 +77,7 @@ function ReviewRows({data,step,stepOnly,session,locked}:{
   const leader=useWorksheetLeader(error);
   const [filter,set]=useState<Filters>({group:'',status:'',metric:'',stepOnly});
   const [shared,explain]=useState('');
-  const {current,options,visible,ready,verification,observation,reasons,done}=scope(data,step,filter);
+  const {current,options,visible,checks,ready,verification,observation,reasons,done}=scope(data,step,filter);
   const staleLeader=!!leader.signer && leader.signer!==data.leader;
   const missingReason=[...edits.values()].some(edit=>edit.excluded && !edit.reason.trim());
   const canSave=!locked && !checking && !error && !missingReason;
@@ -96,9 +123,10 @@ function ReviewRows({data,step,stepOnly,session,locked}:{
         onClick={()=>change(observation,{observation:'no_breakdown'})}>
         DWV · {noBreakdown} · {observation.length}</ActionButton>}
     </ActionBar>}
-    {visible.length?<MeasurementTable data={data} visible={visible} edits={edits} checking={checking} checkFailed={!!error}
+    {visible.length?<MeasurementTable data={data} visible={visible} initialChecks={checks} edits={edits} checking={checking} checkFailed={!!error}
       change={change} locked={locked} canConfirm={canConfirm} confirm={submit}/>:
-      <div className="c6-note">No matching blocks. Check all steps for unmapped data.</div>}
+      <div className="c6-note">{filter.status==='ready' && checks.size?
+        'Check Exceptions for steps waiting on initial measurements.':'No matching blocks. Check all steps for unmapped data.'}</div>}
     <ActionBar label="Measurement confirmation">
       <WorksheetLeader leader={leader} locked={locked}/>
       {staleLeader && <span role="alert">Project Leader changed. Reload and check the scope again.</span>}

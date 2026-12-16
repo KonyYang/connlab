@@ -50,7 +50,10 @@ def _check_cached(item, stats, sheet, positions, key):
             continue
         if (not stats.get(name) or not statistic_matches(value, Decimal(stats[name]))
                 or (name == "stdev" and value < 0)):
-            item["issues"].append(f"The {name} at {pos} does not match the raw readings.")
+            item["issues"].append(
+                f"The {name} at {pos} does not match the raw readings. "
+                f"Cached {cached[name]} mΩ, recalculated {stats.get(name, 'unavailable')} mΩ."
+            )
 
 
 def statistics_row(item, records, category, sheet, local_cells, summary=None, summary_cells=None):

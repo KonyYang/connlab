@@ -1,7 +1,10 @@
 """The Chapter 6 review contract, with engineering comparisons before display rounding."""
 import pytest
 
+from backend.application.report_authoring.measurement_sources import project_mismatch
+from backend.domain.resistance_import import extract_resistance
 from backend.domain.resistance_review import evaluate_resistance
+from tests.unit.test_resistance_import import raw, sheet, summary
 
 
 def plan(**changes):
@@ -309,3 +312,84 @@ def test_llcr_ohms_and_bulk_correction_are_applied_before_comparison():
     assert evaluate_resistance(evidence(records=[record]), target, {})["suggested"] == "pass"
     record["bulk_value"] = "0.00119999"
     assert evaluate_resistance(evidence(records=[record]), target, {})["suggested"] == "pending"
+
+
+@pytest.mark.parametrize(("label", "value"), [
+    ("LTR:", "DL-2026-09-031"), ("LTR No.：", "DL-2026-09-031"),
+    ("Request No.: DL-2026-09-031", None), ("Request  Number：", "DL-2026-09-031"),
+    ("ltr：dl-2026-09-031A2", None),
+])
+@pytest.mark.parametrize("layout", ["resistance", "voltage", "grid", "summary"])
+def test_project_identity_in_merged_and_inline_fields_is_checked_even_after_renaming(layout, label, value):
+    if layout == "grid":
+        tables = [sheet("CR", [[None, None, label, None, value], [None, None, "Unit(mV)"],
+                               [None, None, "No.", "P1", "S7"], [None, None, "1#", 21.1, 19.66], [],
+                               [None, None, "Current(A)", "Power:", 140, "Signal:", 1],
+                               [None, None, "Unit(mΩ)", "Group 8"]])]
+    elif layout == "summary":
+        tables = [raw(), sheet("Summary", [[label, None, value], *summary().rows])]
+    else:
+        voltage = dict(heading="Voltage", unit="mV", A6="Measured Current(A)", B6=10,
+                       B10="Initial CR", B14="Final CR") if layout == "voltage" else {}
+        tables = [raw(**voltage, D1=label, F1=value, shift=1)]
+    blocks = extract_resistance(tables)["blocks"]
+    assert blocks
+    for block in blocks:
+        assert project_mismatch(block, ["renamed.xlsx"], "DL-2026-07-013"), block["project_labels"]
+        assert (value or label) in block["project_labels"]
+
+
+def test_current_project_is_not_invalidated_by_an_unrelated_reference_in_other_metadata():
+    current = raw(D1="Request No.: DL-2026-07-013", F1=None, F2="Ref. DL-2026-09-031")
+    blocks = extract_resistance([current, summary()])["blocks"]
+    assert blocks and not any(project_mismatch(b, ["renamed.xlsx"], "DL-2026-07-013") for b in blocks)
+
+
+@pytest.mark.parametrize(("stage", "summary_stage"), [
+    ("Initial CR", "Initial LLCR"), ("Initial LLCR", "Initial CR"), ("Initial CR", "Initial CR"),
+    ("Initial CR", None), ("Step 2 After Thermal Shock", "Step 2 After Thermal Shock"),
+    ("Step No. 2: Final LLCR", "Step No. 2: Final LLCR"),
+    ("Step 2(a) Initial LLCR", "Step 2(a) Initial LLCR"),
+])
+def test_explicit_step_cannot_erase_a_conflicting_method_or_treatment(stage, summary_stage):
+    tables = [raw(B10=stage)]
+    if summary_stage:
+        tables.append(summary((summary_stage, "∆R After durability", "Final LLCR")))
+    block = extract_resistance(tables)["blocks"][0]
+    target = plan(samples="2", expected_points={"P": ["1", "2"]}, stage_count=3)
+    review = evaluate_resistance(block, target, {"verify_scope": True})
+    assert review["suggested"] == "pending", review
+    if "CR" in stage and "LLCR" not in stage or summary_stage == "Initial CR":
+        assert block["issues"]
+
+
+def test_voltage_layout_and_resistance_caption_cannot_be_interchanged():
+    grid = raw(heading="Voltage", unit="mV", A6="Measured Current(A)", B6=10,
+               B10="Initial CR", B14="Final CR")
+    workbook = summary(("Initial LLCR", "After durability", "Final CR"))
+    first = extract_resistance((grid, workbook))["blocks"][0]
+    assert any("Summary!B3" in warning for warning in first["issues"])
+
+
+def test_step_number_and_phase_match_together_even_with_a_suffix():
+    stage = "Step No. 2(a): Initial LLCR"
+    workbook = summary((stage, "∆R After durability", "Final LLCR"))
+    first = extract_resistance([raw(B10=stage), workbook])["blocks"][0]
+    target = plan(step_token="2(a)", samples="2", expected_points={"P": ["1", "2"]}, stage_count=3)
+    assert evaluate_resistance(first, target, {})["suggested"] == "pass"
+
+
+def test_project_labels_include_other_ids_next_to_the_primary_request():
+    current = raw(D1="LTR", E1="DL-2026-07-013", F1="DL-2026-09-031")
+    blocks = extract_resistance([current, summary()])["blocks"]
+    assert all(project_mismatch(b, ["renamed.xlsx"], "DL-2026-07-013") for b in blocks)
+
+
+@pytest.mark.parametrize(("requirement", "outcome"), [
+    ("Initial ≤0.30mΩ", "pending"), ("After ≤0.45mΩ", "pass"),
+])
+def test_explicit_step_prefix_does_not_change_the_only_measured_final_stage_limit(requirement, outcome):
+    target = plan(stage_count=1, description="LLCR", requirement=requirement)
+    source = evidence(stage="Step 2 Final LLCR")
+    review = evaluate_resistance(source, target, {})
+    assert review["suggested"] == outcome

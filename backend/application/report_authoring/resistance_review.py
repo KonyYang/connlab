@@ -17,6 +17,19 @@ def coverage_warnings(rows, targets):
             + ", ".join(steps[:10]) + (" …" if len(steps) > 10 else "") for metric, steps in missing.items()]
 
 
+def same_assignment(initial, delta):
+    return (initial.get("group_id") == delta.get("group_id")
+            and initial["allocation"] == delta["allocation"]
+            and set(initial["specimens"]) == set(delta["specimens"]))
+
+
+def baseline_applies(initial, delta):
+    """An unchanged file can still have a new initial confirmation or allocation."""
+    return (initial and initial["status"] == "confirmed" and delta
+            and delta.get("initial_revision") == [initial["id"], initial["version"]]
+            and same_assignment(initial, delta))
+
+
 def check_baselines(rows):
     # Every delta is calculated from a specific original, never from another
     # workbook carrying the same stage label. Refresh its applicability too.
@@ -24,10 +37,7 @@ def check_baselines(rows):
         if not (base := row.get("baseline_id")) or row["excluded"]:
             continue
         initial = rows[base]
-        same_scope = (initial.get("group_id") == row.get("group_id")
-                      and initial["allocation"] == row["allocation"]
-                      and set(initial["specimens"]) == set(row["specimens"]))
-        if initial["status"] not in ("ready", "fail", "confirmed") or not same_scope:
+        if initial["status"] not in ("ready", "fail", "confirmed") or not same_assignment(initial, row):
             row["issues"].append("Check the corresponding initial stage and specimen allocation first.")
             row.update(status="review", confirmed_by="", confirmed_at="", can_exclude=True)
         elif row["status"] == "confirmed" and initial["status"] != "confirmed":
@@ -35,11 +45,19 @@ def check_baselines(rows):
             row["issues"].append("Reconfirm the initial reference first.")
 
 
-def require_initial(rows, accepted, changes, skipped):
-    confirmed = {key for key, row in rows.items() if row["status"] == "confirmed"}
-    confirmed.update(record["id"] for record in accepted if record["status"] == "confirmed")
-    pending = {r["id"] for r in accepted if r["status"] == "confirmed" and r.get("baseline_id")
-               and r["baseline_id"] not in confirmed}
+def require_initial(rows, accepted, changes, skipped, previous):
+    signed = {r["id"]: r for r in accepted if r["status"] == "confirmed"}
+    pending = set()
+    for record in signed.values():
+        if not (base := record.get("baseline_id")):
+            continue
+        initial = signed.get(base)
+        if not initial and rows[base]["status"] == "confirmed":
+            initial = previous(base)
+        if not initial or not same_assignment(initial, record):
+            pending.add(record["id"])
+        else:
+            record["initial_revision"] = [initial["id"], initial["version"]]
     if pending:
         skipped.extend(key + " · Confirm the initial measurements first or together." for key in sorted(pending))
         accepted[:] = [r for r in accepted if r["id"] not in pending]

@@ -21,6 +21,7 @@ export type MeasurementChoice={
   observation:''|'no_breakdown'|'breakdown'; excluded:boolean;
 };
 export type MeasurementBlock=MeasurementChoice & {
+  baseline_id?:string; version?:number; source_fingerprint?:string;
   source_id:string; sheet_name:string; anchor:string; metric:MeasurementMetric; stage:string; group:string;
   count:number; choices:string[]; issues:string[]; notes:string[]; summary:string;
   preview?:string; statistics?:ResistanceStatistic[]; expected_points?:Record<string,string[]>;

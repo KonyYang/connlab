@@ -336,3 +336,58 @@ def test_raw_and_summary_quantities_must_not_contradict_even_when_stage_matches(
     initial, middle, last = book["blocks"]
     assert not initial["issues"] and not middle["issues"]
     assert any("Summary!B5" in err for err in last["issues"])
+
+
+@pytest.mark.parametrize(("local_max", "summary_max", "conflicts"), [
+    ("0.9", "0.2", {"P!F10": "0.9"}),
+    ("0.2", "0.900000000000013", {"Summary!D3": "0.900000000000013"}),
+    ("0.900000000000012", "0.799999999999998", {"P!F10": "0.900000000000012", "Summary!D3": "0.799999999999998"}),
+])
+def test_each_conflicting_cache_reports_its_own_exact_value_and_recalculation(local_max, summary_max, conflicts):
+    measured = "0.200000000000012"
+    source = raw(B2=0, B3=0, B4=0, B5=0, D10=measured, E10=measured, D11=measured, E11=measured)
+    rows = list(source.rows)
+    rows[8] = (*rows[8][:5], "Max", "Min", "Avg", "Stdev")
+    rows[9] = (*rows[9], local_max, measured, measured, 0)
+    overview = summary()
+    overview = replace(overview, rows=(*overview.rows[:2], (*overview.rows[2], measured, summary_max, measured, 0),
+                                       *overview.rows[3:]))
+    first, *_ = parse(overview, replace(source, rows=tuple(rows)))["blocks"]
+    issues = [msg for msg in first["issues"] if "does not match the raw readings" in msg]
+    assert len(issues) == len(conflicts)
+    for cell, supplied in conflicts.items():
+        assert any(cell in issue and supplied in issue and measured in issue for issue in issues)
+
+
+@pytest.mark.parametrize(("overrides", "expected"), [
+    ({"C13": "2"}, ("S!D13", "S!E13")),
+    ({"D10": "invalid"}, ("S!D10", "S!D13")),
+    ({"E9": None}, ("S!E9", "S!E10")),
+    ({"C15": None}, ("S!C15",)),
+    ({"B2": None}, ("S!B2:B4",)),
+])
+def test_merged_issues_identify_the_real_source_sheet_and_cell(overrides, expected):
+    result = parse(summary(categories=("HP", "Signal")), raw("HP"), raw("S", **overrides))
+    assert all(block["sheet_name"] == "HP" for block in result["blocks"])
+    messages = "\n".join(issue for block in result["blocks"] for issue in block["issues"])
+    for location in expected:
+        assert location in messages
+
+
+@pytest.mark.parametrize(("header", "accepted"), [
+    ("Current(Unit: A): ", True), ("Measured Current(Unit: A):", True),
+    ("Required Current(Unit: A):", False), ("Rated Current(Unit: A):", False),
+    ("Specified Current(Unit: A):", False),
+])
+def test_native_position_grid_current_caption_does_not_override_current_role(header, accepted):
+    source = sheet("Contact Resistance", [[], [None, None, header, 44], [],
+                     [None, None, "Group 6(Unit: mV)"], [None, None, "Position", "1#"], [None, None, "P1", 7.49]])
+    block, = parse(source)["blocks"]
+    reading, = block["records"]
+    assert reading["source_cells"]["current"] == "D2"
+    if accepted:
+        assert not block["issues"]
+        assert reading["current_source"] == "measured" and str(reading["current_a"]) == "44"
+    else:
+        assert block["issues"]
+        assert reading["current_source"] == "specified" and reading["current_a"] is None

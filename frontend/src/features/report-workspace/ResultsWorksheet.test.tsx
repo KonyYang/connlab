@@ -471,3 +471,75 @@ it('explains conflicting Matrix notes without signing old text or locking a diff
   expect(confirmWorksheetResult).not.toHaveBeenCalled();
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
 });
+
+function resistanceWorksheet(initialVersion=2) {
+  const samples=['10(a)','10(b)','11'].map((token,index)=>({
+    ...rows[0],token,description:['Initial LLCR','After ΔR','Final LLCR'][index],
+    requirement:index===1?'ΔR ≤0.2 mΩ':'R ≤0.5 mΩ',
+  }));
+  const drafts=samples.map((sample,index)=>({
+    ...saved,step_token:sample.token,decision:null,observation:'',result:['0.1 mΩ','0.02 mΩ','0.12 mΩ'][index],
+  }));
+  const measurements=drafts.map(row=>({
+    group_id:row.group_id,row_id:row.row_id,step_token:row.step_token,basis:row.basis,
+    status:'confirmed' as const,outcome:'pass' as const,summary:row.result,source_name:'LLCR.xlsx',
+    confirmed_by:'Lab engineer',confirmed_at:'2026-12-15T08:00:00Z',
+    ...(row.step_token==='10(b)'?{baseline:{group_id:'idB',row_id:'contact',step_token:'10(a)',draft_version:initialVersion}}:{}),
+  }));
+  vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:[{...plan.groups[1],rows:samples}]});
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:initialVersion?drafts:drafts.slice(1),measurements});
+}
+const measurementStatus=(token:string)=>within(textBox('Step '+token+' Result').closest('tr')!);
+it('invalidates only the linked ΔR during initial input and after save, and restores an unchanged unsaved edit',async()=>{
+  resistanceWorksheet();
+  let finish!:()=>void;
+  vi.mocked(saveWorksheetDraft).mockImplementationOnce((_,req)=>new Promise(resolve=>{
+    finish=()=>resolve({...req,version:req.expected_version+1,decision:null});
+  }));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('No project Word report');
+  expect(screen.getAllByText('Measured · Pass')).toHaveLength(3);
+  const initial=textBox('Step 10(a) Result');
+  enter('0.161',initial);
+  expect(measurementStatus('10(b)').getByText('Review data')).toBeTruthy();
+  expect(measurementStatus('11').getByText('Measured · Pass')).toBeTruthy();
+  expect(screen.queryByText(/LLCR.xlsx.*Lab engineer/)).toBeNull();
+  enter('0.1 mΩ',initial);
+  expect(screen.getAllByText('Measured · Pass')).toHaveLength(3);
+  enter('0.175',initial);
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledTimes(1));
+  expect(measurementStatus('10(b)').getByText('Review data')).toBeTruthy();
+  await act(async()=>finish());
+  await screen.findByText(/Draft saved/);
+  expect(measurementStatus('10(b)').getByText('Review data')).toBeTruthy();
+  expect(measurementStatus('11').getByText('Measured · Pass')).toBeTruthy();
+  expect(getWorksheetDrafts).toHaveBeenCalledTimes(1);
+  expect(textBox().value).toBe('0.02 mΩ');
+});
+
+it('handles a version-zero initial and never revives its ΔR while an unknown save conflict needs rechecking',async()=>{
+  resistanceWorksheet(0);
+  vi.mocked(saveWorksheetDraft).mockRejectedValue(new ApiRequestError('Matrix changed',409,null));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('No project Word report');
+  expect(screen.getAllByText('Measured · Pass')).toHaveLength(3);
+  const initial=textBox('Step 10(a) Result');
+  act(()=>initial.focus());
+  enter('0.161',initial);
+  await screen.findByText('Discard local changes');
+  expect(measurementStatus('10(b)').getByText('Review data')).toBeTruthy();
+  fireEvent.click(screen.getByText('Discard local changes'));
+  expect(screen.getByText('Recheck project')).toBeTruthy();
+  expect(screen.getAllByText('Review data')).toHaveLength(2);
+  expect(measurementStatus('11').getByText('Measured · Pass')).toBeTruthy();
+});
+
+it('checks the exact initial draft version even if both steps arrive confirmed',async()=>{
+  resistanceWorksheet(1);
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('No project Word report');
+  expect(measurementStatus('10(a)').getByText('Measured · Pass')).toBeTruthy();
+  expect(measurementStatus('10(b)').getByText('Review data')).toBeTruthy();
+  expect(measurementStatus('11').getByText('Measured · Pass')).toBeTruthy();
+});

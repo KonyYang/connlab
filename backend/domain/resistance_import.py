@@ -11,6 +11,36 @@ from backend.domain.resistance_import_statistics import FIELDS, stat_label, stat
 from backend.domain.resistance_workbook_blocks import cr_blocks, macro_blocks
 
 
+_REQUEST = re.compile(
+    r"^(?:ltr(?:\s*(?:no\.?|number))?|request\s*(?:no\.?|number))"
+    r"(?=$|[\s.:：#＃-])[\s.:：#＃-]*", re.I,
+)
+
+
+def _project_fields(sheet, end=None):
+    """Keep inline and adjacent identifiers, including more than one ID on a merged form row."""
+    fields, labels = {}, []
+    for row, cells in enumerate(sheet.rows[:end], 1):
+        request_row = False
+        for col, value in enumerate(cells, 1):
+            if not isinstance(value, str):
+                continue
+            text = clean(value)
+            header = _REQUEST.match(text)
+            if header:
+                request_row = True
+            if request_row and text:
+                fields[f"{sheet.sheet_name}!{addr(row, col)}"] = text
+                if not header or text[header.end():]:
+                    labels.append(text)
+    return fields, labels
+
+
+def resistance_metric_conflict(metric, label):
+    # Compare explicit measurement names before stripping them from the phase.
+    return any(name.casefold() != metric for name in re.findall(r"\b(llcr|cr)\b", label, re.I))
+
+
 def resistance_stage(label):
     # Summary often replaces LLCR with ΔR. Discard quantity words only for
     # comparing stage names, never when choosing the measurement itself.
@@ -63,8 +93,6 @@ def _facts(sheet, layout, item):
                 conditions[location] = text
             elif re.search(r"req(?:u)?ir(?:e)?ment|specification", label, re.I):
                 specifications[location] = text
-            elif label.casefold() in {"ltr", "request no."} and text not in item["project_labels"]:
-                item["project_labels"].append(text)
     for col, name in enumerate(sheet.rows[layout.header - 1], 1):
         if re.search(r"date|temp|hum|equipment|operator|instrument|remark|observ", clean(name), re.I):
             value = clean(at(sheet, item["raw_row"], col))
@@ -81,8 +109,10 @@ def _summary_positions(item, category, columns, summary):
     if not loc:
         item["issues"].append(f"Missing Summary stage for {item['sheet_name']}!{item['anchor']}.")
         return {}
-    if resistance_stage(item["stage"]) != resistance_stage(label):
-        item["issues"].append(f"Raw stage conflicts with {loc}.")
+    if (resistance_metric_conflict(item["metric"], item["stage"])
+            or resistance_metric_conflict(item["metric"], label)
+            or resistance_stage(item["stage"]) != resistance_stage(label)):
+        item["issues"].append(f"Raw stage conflicts with {loc}. Check {item['sheet_name']}!{item['anchor']}.")
     if category not in columns:
         item["issues"].append(f"Check the Summary columns for {category}.")
         return {}
@@ -94,6 +124,8 @@ def _macro_evidence(sheet, layout, item, category, columns, summary):
     _facts(sheet, layout, item)
     row = item["raw_row"]
     loc = f"{sheet.sheet_name}!{item['anchor']}"
+    if not item["summary_locator"] and resistance_metric_conflict(item["metric"], item["stage"]):
+        item["issues"].append(f"Check the measurement type at {loc} against the raw table.")
     if item.get("current_source") == "template":
         item["issues"].append(f"Verify the actual current at {loc}. A template current is not a measurement.")
     if item["summary_locator"]:
@@ -162,6 +194,7 @@ def _combine(items, categories):
 
 def _collect_macro(tables, summary, errors, warnings):
     stages = summary_stages(summary)
+    shared, requests = _project_fields(summary, summary_header(summary)[0] - 1) if summary else ({}, [])
     categories = [category_name(sheet.sheet_name) for sheet, _ in tables]
     columns = _summary_columns(summary, categories, errors)
     by_stage = defaultdict(list)
@@ -169,6 +202,7 @@ def _collect_macro(tables, summary, errors, warnings):
     for sheet, layout in tables:
         category = category_name(sheet.sheet_name)
         initial = {}
+        fields, labels = _project_fields(sheet, layout.header - 1)
         parts = macro_blocks(sheet, layout, stages)
         if not parts:
             errors.append(f"Missing raw {category} stages on {sheet.sheet_name}.")
@@ -176,6 +210,9 @@ def _collect_macro(tables, summary, errors, warnings):
             group = item["group"].casefold()
             item.update(sheet_group=group_label(sheet.sheet_name), retest=False)
             _macro_evidence(sheet, layout, item, category, columns, summary)
+            item["facts"].update(shared)
+            item["facts"].update(fields)
+            item["project_labels"] = [*labels, *requests]
             _add_dependency(item, initial.get(group))
             if re.search(r"\binitial\b", item["stage"], re.I):
                 initial[group] = item
@@ -196,29 +233,25 @@ def _collect_macro(tables, summary, errors, warnings):
 
 def _legacy_current(sheet, item):
     """Native voltage grid, per-category applied current, setup record, or direct mΩ."""
-    item.update(sheet_group=group_label(sheet.sheet_name), retest=False, project_labels=[], stage_index=0,
-                quantity="absolute", statistics=[], conditions={}, specifications={}, facts={})
+    fields, labels = _project_fields(sheet)
+    item.update(sheet_group=group_label(sheet.sheet_name), retest=False, project_labels=labels, stage_index=0,
+                quantity="absolute", statistics=[], conditions={}, specifications={}, facts=fields)
     metadata = re.compile(r"^(?:test(?:ed)? (?:by|date|equipment)|instrument|equipment|gage id|"
-                          r"start date|finish date|end date|date|test condition|ltr|request no\.)", re.I)
+                          r"start date|finish date|end date|date|test condition)", re.I)
     for row, cells in enumerate(sheet.rows, 1):
         for col, label in enumerate(cells, 1):
             if isinstance(label, str) and metadata.match(clean(label)):
-                project = clean(label).casefold().startswith(("ltr", "request no."))
-                # The LTR field in a merged form may have blank spacers.
-                for c in range(col, len(cells) + 1 if project else col + 2):
+                for c in range(col, col + 2):
                     value = clean(at(sheet, row, c))
                     if value:
                         item["facts"][f"{sheet.sheet_name}!{addr(row, c)}"] = value
-                        if project:
-                            item["project_labels"].append(value)
     parts = defaultdict(list)
     for r in item["records"]:
         category = category_name(r.get("circuit") or "CR")
-        current_pos = r["source_cells"]["current"]
-        nominal = current_pos == "C22" and item["anchor"] == "E20"
+        current_source = item.get("current_source", "measured")
         r.update(category=category, sheet_name=sheet.sheet_name, corrected_value=r["value"],
-                 baseline=None, bulk_value=None, current_source="specified" if nominal else "measured")
-        if nominal:
+                 baseline=None, bulk_value=None, current_source=current_source)
+        if current_source == "specified":
             r["specified_current_a"] = r["current_a"]
             r["current_a"] = None
         if not r["current_a"]:
