@@ -267,8 +267,9 @@ def _check_comment(kind, outcome, comment, condition):
             raise ValueError('Review the engagement description in Comment before confirming.')
     elif kind or condition:
         # Descriptive context such as "After test" specifies no hold time.
-        check_time = kind or _LOAD.fullmatch(_phrase(condition))
-        if (_MEASURED.search(note) or (check_time and _LOAD_NOTE.search(note))) and not _matches_load(condition, note):
+        check_time = kind or _LOAD_NOTE.search(_phrase(condition))
+        measurement = _MEASURED.search(note) or (check_time and _LOAD_NOTE.search(note))
+        if measurement and not _matches_load(condition, note):
             raise ValueError('Check the load and hold time in Comment against the Matrix condition.')
 
 

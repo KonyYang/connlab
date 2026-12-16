@@ -277,3 +277,11 @@ def test_current_execution_check_respects_attributed_quotes_and_checks_remaining
             validate_observation(request, step.requirement, sample_note=note)
     else:
         validate_observation(request, step.requirement, sample_note=note)
+
+
+@pytest.mark.parametrize('condition', ['Keep 6 seconds', '保持6秒', '80 N for 6 s'])
+def test_visual_timing_comment_cannot_contradict_explicit_duration(condition):
+    request = dict(confirmed_by='QA', observation='No damage', result='No damage',
+                   outcome='pass', comment='Pass, inspected for 2 s')
+    with pytest.raises(ValueError, match='hold time'):
+        validate_observation(request, 'No damage', condition=condition)
