@@ -117,7 +117,10 @@ async def require_registry_write_access(
                 })
             if project is not None and not generation_owns_lock and not readonly_post:
                 revisions[project_id] = project.registry_revision
-        with _commit_project_writes(session, revisions, settings):
+        with _commit_project_writes(session, revisions, settings) as finish_write:
+            # Worksheet endpoints return the snapshot result in the same response.
+            # Other routes keep the existing teardown-driven commit.
+            request.state.finish_project_write = finish_write
             yield
 
 
@@ -145,39 +148,60 @@ def _commit_project_writes(session: Session, revisions: dict[str, int], settings
         nonlocal changed
         changed |= bool(getattr(state.statement, "is_dml", False))
 
-    event.listen(session, "after_flush", after_flush)
-    event.listen(session, "do_orm_execute", before_execute)
-    try:
-        yield
+    finished = False
+    snapshots = {}
+
+    def finish_write(*, retry_snapshot=False, verify_replay=False):
+        nonlocal finished
+        if finished:
+            return snapshots
         session.flush()
         if changed:
             for project_id, revision in revisions.items():
                 project = session.get(ProjectModel, project_id, populate_existing=True)
                 if project is not None and project.registry_revision == revision:
                     project.registry_revision += 1
-        # get_session tears down later. Commit before releasing the project lock.
         session.commit()
-        if changed and settings is not None:
-            try:
-                store = ProjectLibraryRepository(session)
-                files = LibraryFiles(settings, destination_configured=True)
-                snapshots = AutomaticPortableSnapshotService(
-                    store,
-                    ProjectPortability(store, files, settings),
-                )
-                for project_id in sorted(revisions):
-                    snapshots.refresh(project_id, project_locked=True)
-            except Exception as exc:
-                logger.warning(
-                    "Automatic portable snapshot setup failed after the business commit: %s",
-                    exc,
-                )
+        finished = True
+        if settings is not None and (changed or retry_snapshot or verify_replay):
+            snapshots.update(_snapshot_results(session, settings, revisions,
+                                               verify_only=not changed and not retry_snapshot,
+                                               repair=retry_snapshot))
+        return snapshots
+
+    event.listen(session, "after_flush", after_flush)
+    event.listen(session, "do_orm_execute", before_execute)
+    try:
+        yield finish_write
+        finish_write()
     except BaseException:
         session.rollback()
         raise
     finally:
         event.remove(session, "after_flush", after_flush)
         event.remove(session, "do_orm_execute", before_execute)
+
+
+def _snapshot_results(session, settings, revisions, *, verify_only, repair):
+    # An absent acknowledgement must not create a second version or archive.
+    results = {}
+    for project_id in sorted(revisions):
+        try:
+            store = ProjectLibraryRepository(session)
+            portability = ProjectPortability(store, LibraryFiles(settings, destination_configured=True), settings)
+            if verify_only or repair:
+                member = store.member_for_project(project_id)
+                if member and store.workspace(project_id):
+                    results[project_id] = portability.status(member)['status'] != 'current'
+                if verify_only or results.get(project_id) is False:
+                    continue
+            outcome = AutomaticPortableSnapshotService(store, portability).refresh(project_id, project_locked=True)
+            if outcome.status != 'skipped':
+                results[project_id] = outcome.status != 'updated'
+        except Exception:
+            logger.warning("Automatic portable snapshot failed after commit for %s", project_id, exc_info=True)
+            results[project_id] = True
+    return results
 
 
 def _related_project_ids(session: Session, params: dict) -> set[str]:

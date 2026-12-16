@@ -221,3 +221,30 @@ def test_explicit_current_verdict_with_a_note_conflicts_with_pending(field, valu
 def test_a_reference_is_not_an_explicit_current_verdict(value):
     validate_observation(dict(outcome='pending', observation='Review in progress', result='', comment=value,
                               confirmed_by='QA'), 'No damage')
+
+
+@pytest.mark.parametrize('samples,eligible', [
+    ('3+3', True), ('6+6', True), ('15+15', True), ('5+5(d)', True), ('5+(5e)', True),
+    ('0', False), ('3+0', False), ('Unknown', False), ('3+?', False), ('6/7', False),
+])
+def test_normal_scope_keeps_combinations_and_requires_clear_sample_coverage(samples, eligible):
+    from backend.domain.results_worksheet import inspection_intent, normal_inspection
+
+    step = SimpleNamespace(test_item='Visual', description='Final inspection', requirement='No damage',
+                           condition='', method='EIA-364-18')
+    row = normal_inspection(step, inspection_intent(step), 0, 2, samples)
+    assert row['phase'] == 'Final' and row['samples'] == samples
+    assert bool(row.get('normal_result')) == eligible
+
+
+@pytest.mark.parametrize('field', ['condition', 'description'])
+@pytest.mark.parametrize('note', ['未执行试验', '未执行测试', 'not executed', 'Only 6 of 7 pcs tested',
+                                  '6/7 pcs tested', 'Fail', 'No observation'])
+def test_annotated_exception_in_plan_cannot_receive_normal_suggestion(field, note):
+    from backend.domain.results_worksheet import normal_inspection, inspection_intent
+
+    step = SimpleNamespace(test_item='Visual', description='Final visual', requirement='No damage',
+                           condition='7/7 samples tested', method='')
+    assert normal_inspection(step, inspection_intent(step), 1, 2, '7')['normal_result']
+    setattr(step, field, note)
+    assert not normal_inspection(step, inspection_intent(step), 1, 2, '7').get('normal_result')

@@ -24,6 +24,12 @@ RECOVER = DRAFTS + '?matrix_id=cmv-1'
 CONFIRM = PLAN + '/confirm'
 
 
+@pytest.fixture(autouse=True)
+def configured_profile(lab):
+    from backend.api.routes_local_identity import get_profile_service
+    get_profile_service(lab['settings']).save('Engineer')
+
+
 def edit(version=0, **overrides):
     return dict(matrix_id='cmv-1', group_id='cmg-cmv-1-1', row_id='cmr-cmv-1-1',
                 step_token='1', expected_version=version, request_id=str(uuid4()),
@@ -38,7 +44,9 @@ def confirm(version=0, **overrides):
 def test_no_word_separate_drafts_replay_and_explicit_confirmation(lab, monkeypatch):
     client = lab['client']
     assert ok(client.get(WORD))['basis'] == 'none'
-    assert ok(client.get(RECOVER)) == dict(project_id='P1', matrix_id='cmv-1', editable=True, reason='', rows=[], blocked=[])
+    recovered = ok(client.get(RECOVER))
+    assert recovered.pop('review_token')
+    assert recovered == dict(project_id='P1', matrix_id='cmv-1', editable=True, reason='', rows=[], blocked=[])
     original = _stored(lab)
     with monkeypatch.context() as patch:
         patch.setattr(ReportAuthoringRepository, 'get', lambda *args: pytest.fail('Loaded the entire report'))

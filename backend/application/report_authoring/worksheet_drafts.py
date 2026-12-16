@@ -8,7 +8,7 @@ import json
 import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
-from backend.domain.results_worksheet import validate_observation
+from backend.domain.results_worksheet import checked_leader, validate_observation
 from .delivery_scope import STEP_KEYS, step_key
 from .results_worksheet import worksheet_plan, worksheet_word
 
@@ -18,6 +18,20 @@ class WorksheetLocked(ValueError):
 
 
 _EDIT_FIELDS = (*STEP_KEYS, 'result', 'comment', 'observation', 'basis', 'base_result', 'base_comment')
+
+
+def _digest(value):
+    return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def _values(request):
+    values = {field: request[field] for field in _EDIT_FIELDS}
+    mode = request.get('observation_mode')
+    if mode:
+        if mode == 'result' and request['observation'] != request['result']:
+            raise ValueError('Update the linked observation or enter a separate observation.')
+        values['observation_mode'] = mode
+    return values
 
 
 def _normalized(text):
@@ -37,7 +51,7 @@ def _target(plan, request):
     raise Conflict('This step is missing or ambiguous. Reopen the exact step from Workbench.')
 
 
-def _check_original(plan, group, row, word, request):
+def _check_original(plan, group, row, word, request, *, normal=False):
     if not word['basis'] or word['basis'] != request['basis']:
         raise Conflict('Word changed or could not be checked. Compare the original before confirming.')
     original = ['', '']
@@ -53,6 +67,8 @@ def _check_original(plan, group, row, word, request):
                 or _normalized(matches[0][1]) != _normalized(row['test'])
                 or matches[0][2].strip() != row['requirement'].strip()):
             raise Conflict('The original Word step or requirement differs. Review it in Report.')
+        if normal and matches[0][3] != row['description']:
+            raise Conflict('Check the original Step Description separately.')
         original = matches[0][4:6]
     if [request['base_result'], request['base_comment']] != list(original):
         raise Conflict('The original Word values differ. Review Result and Comment before confirming.')
@@ -61,13 +77,18 @@ def _check_original(plan, group, row, word, request):
 def _validate(request, row):
     if not row['qualitative']:
         raise ValueError('Use the specialist result workflow for this test or combined requirement.')
-    validate_observation(request, row['requirement'], condition=row.get('condition', ''))
+    validate_observation(request, row['requirement'], condition=row.get('condition', ''),
+                         sample_note=row.get('sample_note', ''))
 
 
 def _current_decision(draft, row, linked):
     # Recheck old decisions on read. Never rewrite the saved row or its audit history.
     if draft['decision']:
         if step_key(draft) in linked:
+            return dict(draft, decision=None)
+        scope = draft.get('reviewed_scope')
+        if scope and (row.get('normal_result') != draft['result']
+                      or any(row.get(key, '') != value for key, value in scope.items())):
             return dict(draft, decision=None)
         try:
             _validate({**draft, **draft['decision']}, row)
@@ -77,8 +98,20 @@ def _current_decision(draft, row, linked):
 
 
 class WorksheetDrafts:
-    def __init__(self, store, matrices, authoring, reader):
+    def __init__(self, store, matrices, authoring, reader, read_profile=None):
         self.store, self.matrices, self.authoring, self.reader = store, matrices, authoring, reader
+        self.read_profile = read_profile
+
+    def _leader(self, expected):
+        name = checked_leader(self.read_profile() if self.read_profile else None)
+        if name != (expected or '').strip():
+            raise Conflict('Project Leader changed. Review the current name before confirming.')
+        return name
+
+    def _review_token(self, plan):
+        # Independent worksheet writes also increment registry_revision, so it
+        # cannot be used as the common baseline for a partially valid scope.
+        return _digest([self.store.project_identity(plan['project_id']), plan])
 
     def _plan(self, project_id, matrix_id):
         try:
@@ -107,6 +140,7 @@ class WorksheetDrafts:
             _, row = _target(plan, draft)
             rows.append(_current_decision(draft, row, linked))
         return dict(project_id=project_id, matrix_id=matrix_id, editable=not reason, reason=reason, rows=rows,
+                    review_token=self._review_token(plan),
                     blocked=[dict(zip(STEP_KEYS, key)) for key in sorted(linked)])
 
     def save(self, project_id, request, *, confirm=False):
@@ -116,7 +150,8 @@ class WorksheetDrafts:
             raise WorksheetLocked(reason)
         group, row = _target(plan, request)
         key = step_key(request)
-        digest = sha256(json.dumps(request, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        values = _values(request)
+        digest = _digest(request)
         previous_id, previous_digest, previous = self.store.current(project_id, matrix_id, key)
         version = previous['version'] if previous else 0
         retry = previous_id == request['request_id']
@@ -129,24 +164,30 @@ class WorksheetDrafts:
             _validate(request, row)
             word = worksheet_word(self.authoring, self.reader, project_id, matrix_id, confirming=True)
             _check_original(plan, group, row, word, request)
-            if key in self.store.associated_steps(project_id, matrix_id):
+            linked = self.store.associated_steps(project_id, matrix_id)
+            if key in linked:
                 raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
         # Keep retries and unchanged writes idempotent, including on a legacy row.
-        unchanged = previous and all(previous[field] == request[field] for field in _EDIT_FIELDS)
+        unchanged = previous and _values(previous) == values
         if retry or unchanged:
             if not confirm:
                 if previous['decision']:
                     return _current_decision(previous, row, self.store.associated_steps(project_id, matrix_id))
                 return previous
             signed = previous['decision']
-            if signed and signed['outcome'] == request['outcome'] and signed['confirmed_by'] == request['confirmed_by'].strip():
+            if signed and previous.get('reviewed_scope') and request['outcome'] == 'pass':
+                # A fresh request or a renamed leader must not revive an invalid batch receipt.
+                if not _current_decision(previous, row, linked)['decision']:
+                    raise ValueError('The reviewed scope changed. Check the samples and observation before confirming.')
+            if (signed and signed['outcome'] == request['outcome']
+                    and signed['confirmed_by'] == request['confirmed_by'].strip()):
                 return previous
 
         # Any new draft supersedes the current decision, never its audit trail.
         now = self.authoring._now()
-        decision = (dict(outcome=request['outcome'], confirmed_by=request['confirmed_by'].strip(),
+        decision = (dict(outcome=request['outcome'], confirmed_by=self._leader(request['confirmed_by']),
                          confirmed_at=now) if confirm else None)
-        saved = {field: request[field] for field in _EDIT_FIELDS}
+        saved = values
         saved.update(version=version + 1, decision=decision)
         self.store.append(project_id, matrix_id, saved, request['request_id'], digest, now)
         return saved

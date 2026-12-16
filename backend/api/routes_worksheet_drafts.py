@@ -2,12 +2,13 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_worksheet_drafts
 from backend.api.project_registry_access_guard import require_registry_write_access
 from backend.application.current_report_update_service import CurrentReportFileConflictError
+from backend.application.report_authoring.worksheet_batch import save_batch
 from backend.application.report_authoring.worksheet_drafts import WorksheetLocked
 from backend.domain.report_authoring import ReportAuthoringConflict
 
@@ -34,6 +35,7 @@ class DraftEdit(BaseModel):
     result: Cell
     comment: Cell
     observation: Cell
+    observation_mode: Literal['result', 'separate'] | None = None
     basis: str = Field(pattern=r'^(?:none|[0-9a-f]{64})$')
     base_result: Original
     base_comment: Original
@@ -42,6 +44,16 @@ class DraftEdit(BaseModel):
 class ConfirmObservation(DraftEdit):
     outcome: Literal['pass', 'fail', 'not_applicable', 'pending']
     confirmed_by: str = Field(min_length=1, max_length=120)
+
+
+class WorksheetBatch(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    batch_id: UUID
+    review_token: str = Field(pattern=r'^[0-9a-f]{64}$')
+    action: Literal['save', 'suggest', 'remove', 'confirm']
+    confirmed_by: str | None = Field(default=None, max_length=120)
+    rows: list[DraftEdit] = Field(min_length=1, max_length=1000)
 
 
 def _request(action, *args, **kwargs):
@@ -65,11 +77,33 @@ def worksheet_drafts(project_id: str, matrix_id: str, response: Response, servic
     return _request(service.recover, project_id, matrix_id)
 
 
+def _receipt(request, project_id, saved):
+    # Commit within the write guard, before FastAPI serializes the response.
+    statuses = request.state.finish_project_write(verify_replay=True)
+    if project_id in statuses:
+        return dict(saved, snapshot_failed=statuses[project_id])
+    return saved
+
+
 @router.post('/drafts', dependencies=_WRITES)
-def save_worksheet(project_id: str, edit: DraftEdit, service=Depends(get_worksheet_drafts)):
-    return _request(service.save, project_id, edit.model_dump(mode='json'))
+def save_worksheet(request: Request, project_id: str, edit: DraftEdit, service=Depends(get_worksheet_drafts)):
+    saved = _request(service.save, project_id, edit.model_dump(mode='json', exclude_none=True))
+    return _receipt(request, project_id, saved)
 
 
 @router.post('/confirm', dependencies=_WRITES)
-def confirm_observation(project_id: str, edit: ConfirmObservation, service=Depends(get_worksheet_drafts)):
-    return _request(service.save, project_id, edit.model_dump(mode='json'), confirm=True)
+def confirm_observation(request: Request, project_id: str, edit: ConfirmObservation, service=Depends(get_worksheet_drafts)):
+    saved = _request(service.save, project_id, edit.model_dump(mode='json', exclude_none=True), confirm=True)
+    return _receipt(request, project_id, saved)
+
+
+@router.post('/batch', dependencies=_WRITES)
+def batch(request: Request, project_id: str, command: WorksheetBatch, service=Depends(get_worksheet_drafts)):
+    saved = _request(save_batch, service, project_id, command.model_dump(mode='json', exclude_none=True))
+    return _receipt(request, project_id, saved)
+
+
+@router.post('/snapshot-retry', dependencies=_WRITES)
+def retry_snapshot(request: Request, project_id: str):
+    statuses = request.state.finish_project_write(retry_snapshot=True)
+    return {'snapshot_failed': statuses.get(project_id, True)}

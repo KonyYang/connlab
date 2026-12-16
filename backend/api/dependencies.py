@@ -1640,10 +1640,21 @@ def get_worksheet_reader():
 
 
 def get_worksheet_drafts(session: Session = Depends(get_session), matrices=Depends(get_worksheet_matrices),
-                         authoring=Depends(get_report_authoring_service), reader=Depends(get_worksheet_reader)):
+                         authoring=Depends(get_report_authoring_service), reader=Depends(get_worksheet_reader),
+                         settings: Settings = Depends(get_settings)):
     from backend.application.report_authoring.worksheet_drafts import WorksheetDrafts
     from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
-    return WorksheetDrafts(WorksheetRepository(session), matrices, authoring, reader)
+
+    def read_profile():
+        # Construct the independent settings store only when actually signing.
+        from sqlite3 import Error
+        from backend.api.routes_local_identity import get_profile_service
+        try:
+            return get_profile_service(settings).profile()
+        except (Error, OSError, RuntimeError) as exc:
+            raise OSError('Cannot read the local Project Leader.') from exc
+
+    return WorksheetDrafts(WorksheetRepository(session), matrices, authoring, reader, read_profile)
 
 
 def get_report_section_update_service(session: Session = Depends(get_session), settings: Settings = Depends(get_settings)):

@@ -22,6 +22,12 @@ class WorksheetRepository:
         return (select(report.payload_json).where(report.project_id == project_id)
                 .order_by(report.revision.desc()).limit(1).scalar_subquery())
 
+    def project_identity(self, project_id):
+        project = self.session.get(ProjectModel, project_id, populate_existing=True)
+        return [project.project_id, project.project_no, project.product_name, project.requestor,
+                project.business_unit, project.status, project.lifecycle_state, project.registry_state,
+                project.registry_changed_at]
+
     def active_project(self, project_id):
         state = select(ProjectModel.registry_state).where(ProjectModel.project_id == project_id)
         return self.session.scalar(state) == 'active'
@@ -47,13 +53,23 @@ class WorksheetRepository:
             targets.update(tuple(row) for row in self.session.execute(query) if all(row))
         return targets
 
-    def rows(self, project_id, matrix_id):
+    def latest(self, project_id, matrix_id):
         scope = (Revision.project_id == project_id, Revision.matrix_id == matrix_id)
         keys = (Revision.group_id, Revision.row_id, Revision.step_token)
         latest = select(*keys, func.max(Revision.version)).where(*scope).group_by(*keys)
-        values = self.session.scalars(select(Revision.payload_json).where(
+        values = self.session.scalars(select(Revision).where(
             *scope, tuple_(*keys, Revision.version).in_(latest)).order_by(*keys))
-        return [json.loads(value) for value in values]
+        return {(row.group_id, row.row_id, row.step_token):
+                (row.request_id, row.request_sha256, json.loads(row.payload_json)) for row in values}
+
+    def rows(self, project_id, matrix_id):
+        return [row for _, _, row in self.latest(project_id, matrix_id).values()]
+
+    def batch_records(self, project_id, batch_id):
+        # Query the immutable ledger, including rows later superseded by hand edits.
+        return dict(self.session.execute(select(Revision.request_id, Revision.request_sha256).where(
+            Revision.project_id == project_id,
+            func.json_extract(Revision.payload_json, '$.batch_id') == batch_id)).all())
 
     def current(self, project_id, matrix_id, key):
         record = self.session.scalar(select(Revision).where(
@@ -65,12 +81,17 @@ class WorksheetRepository:
         return record.request_id, record.request_sha256, json.loads(record.payload_json)
 
     def append(self, project_id, matrix_id, row, request_id, digest, saved_at):
+        self.append_many(project_id, matrix_id, [(row, request_id, digest)], saved_at)
+
+    def append_many(self, project_id, matrix_id, changes, saved_at):
+        """Reserve all accepted row versions. The registry guard owns the single commit."""
         version = ConfirmedMatrixVersionModel
         try:
-            self.session.add(Revision(
+            self.session.add_all(Revision(
                 project_id=project_id, matrix_id=matrix_id, group_id=row['group_id'], row_id=row['row_id'],
                 step_token=row['step_token'], version=row['version'], request_id=request_id,
-                request_sha256=digest, saved_at=saved_at, payload_json=json.dumps(row, ensure_ascii=False)))
+                request_sha256=digest, saved_at=saved_at, payload_json=json.dumps(row, ensure_ascii=False))
+                for row, request_id, digest in changes)
             self.session.flush()
             # The INSERT acquired SQLite's write reservation. Recheck the active
             # authority under it before acknowledging a durable version.
@@ -78,7 +99,6 @@ class WorksheetRepository:
                 version.project_id == project_id, version.is_active_authority.is_(True)))
             if active != matrix_id:
                 raise ReportAuthoringConflict('The Matrix changed. Reopen this step from Workbench.')
-            self.session.commit()
         except IntegrityError as exc:
             self.session.rollback()
             raise ReportAuthoringConflict('This request or version was already saved. Reload this step.') from exc

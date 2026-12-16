@@ -269,7 +269,7 @@ def _check_verdict(outcome, texts, *, engagement):
                 raise ValueError('A negative finding alone cannot support Fail. Describe the defect.')
 
 
-def validate_observation(request, requirement, *, condition=''):
+def validate_observation(request, requirement, *, condition='', sample_note=''):
     """Guard the engineer's explicit decision. Never infer a verdict from wording."""
     signer, observation, result, comment = (_normalized(request[key]) for key in
                                             ('confirmed_by', 'observation', 'result', 'comment'))
@@ -284,6 +284,9 @@ def validate_observation(request, requirement, *, condition=''):
                for key in ('result', 'comment')):
             raise ValueError('Review the report verdict before confirming Pending or N/A.')
         return
+    note = _normalized(sample_note)
+    if _partial_count(note) or _INCOMPLETE_TEST.search(note) or _NOT_OBSERVED.search(note):
+        raise ValueError('Review the incomplete sample allocation in Matrix before recording Pass or Fail.')
     if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', value)) for value in (observation, result, comment)):
         raise ValueError('An unperformed inspection cannot support Pass or Fail. Check the observation or keep it pending.')
     kind = engagement_criterion(requirement)
@@ -300,3 +303,71 @@ def validate_observation(request, requirement, *, condition=''):
                 or _INDETERMINATE.search(criterion) or _VERDICT_ONLY.fullmatch(criterion)):
             raise ValueError('Check the Matrix requirement before confirming Pass.')
     _check_verdict(outcome, (observation, result, comment), engagement=bool(kind))
+
+
+# Only these reviewed observation forms may be proposed for a whole scope.
+# Other qualitative requirements still support an engineer's individual review.
+_VISUAL_NORMAL = {
+    'no detrimental condition': 'No detrimental condition observed.',
+    'no detriment': 'No detriment',
+    'no damage': 'No damage',
+    'no visible damage': 'No visible damage',
+    'no visual damage': 'No visual damage',
+    '无损伤': '无损伤',
+    '无明显异常': '无明显异常',
+}
+# Keep every allocation and footnote as written. Never substitute measurement points.
+_ALLOCATION = re.compile(r'(?:[1-9][0-9]*(?:\s*\([a-z]+\))*|\([1-9][0-9]*[a-z]+\))')
+_PHASE = re.compile(r'\b(initial|final|after|intermediate)\b|初始|最终|中间', re.I)
+
+
+def _normal_context(step, sample_note):
+    # An explicit exception in Matrix prose takes precedence over a familiar title.
+    texts = tuple(_phrase(s) for s in (step.condition, step.description, step.method, sample_note))
+    if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', s)) for s in texts):
+        return False
+    try:
+        _check_verdict('pass', texts, engagement=False)
+    except ValueError:
+        return False
+    return True
+
+
+def normal_inspection(step, intent, position, size, samples, *, sample_note=''):
+    """Describe planned coverage, without inferring execution from Matrix position."""
+    if not intent or not intent.criterion:
+        return {}
+    kind = intent.criterion
+    category = {'visual': 'Visual', 'codes': 'Coding', 'reverse': 'Mis-mating'}[kind]
+    phases = {m[0].title() for field in (step.description, step.condition)
+              for m in _PHASE.finditer(field or '')}
+    translated = {'初始': 'Initial', '最终': 'Final', '中间': 'Intermediate'}
+    phases = {translated.get(value, value) for value in phases}
+    phase = 'Single'
+    if len(phases) == 1:
+        phase = next(iter(phases))
+    elif phases:
+        phase = 'Unspecified'
+    elif kind == 'visual' and size > 1:
+        phase = 'Initial' if position == 0 else 'Final' if position == size - 1 else 'Intermediate'
+    fields = dict(category=category, phase=phase, samples=samples)
+    if sample_note:
+        fields['sample_note'] = sample_note
+    wording = (_VISUAL_NORMAL.get(_phrase(step.requirement)) if kind == 'visual'
+               else ENGAGEMENT_WORDINGS[kind][0])
+    if (wording and phase != 'Unspecified'
+            and all(_ALLOCATION.fullmatch(part.strip()) for part in _normalized(samples).split('+'))
+            and _normal_context(step, sample_note)):
+        fields['normal_result'] = wording
+    return fields
+
+
+def checked_leader(profile):
+    """The local display profile is an attribution default, never authentication."""
+    name = profile.display_name.strip() if profile else ''
+    if (not name or len(name) > 80 or not any(c.isalpha() for c in name)
+            or _normalized(name) in {'lab user', 'n/a', 'na', 'none', 'null', '未设置', '匿名'}
+            or PLACEHOLDER.search(_normalized(name))
+            or re.search(r'[\x00-\x1f\x7f\ud800-\udfff]', name)):
+        raise ValueError('Set a valid Project Leader before confirming results.')
+    return name

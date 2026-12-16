@@ -1,12 +1,13 @@
 import {ApiRequestError} from '../../api/client';
 import {
-  confirmWorksheetResult, getWorksheetDrafts, saveWorksheetDraft, type Outcome,
-  type WorksheetBase, type WorksheetConfirmation, type WorksheetDraft, type WorksheetDrafts,
-  type WorksheetIdentity, type WorksheetText, type WorksheetWrite,
+  confirmWorksheetResult, getWorksheetDrafts, retryWorksheetSnapshot, saveWorksheetDraft, submitWorksheetBatch,
+  type Outcome, type WorksheetBatch, type WorksheetBatchResult, type WorksheetConfirmation, type WorksheetDraft,
+  type WorksheetDrafts, type WorksheetReviewAction, type WorksheetSkip, type WorksheetWrite,
 } from '../../api/resultsWorksheet';
-import {runtimeSessionStorage as tab} from '../../runtimeEnvironment';
+import {runtimeLocalStorage, runtimeSessionStorage as tab} from '../../runtimeEnvironment';
+import {checkBatch, checkWrite, rowKey, rowValues, sameText, type Row} from './worksheetReplies';
 
-export type Row = WorksheetIdentity & WorksheetBase & WorksheetText;
+export {rowKey,rowValues,type Row};
 type Submission = WorksheetWrite | WorksheetConfirmation;
 export type Entry = {
   value: Row;
@@ -14,36 +15,52 @@ export type Entry = {
   status?: 'pending' | 'saving' | 'confirming' | 'failed' | 'conflict' | 'rejected';
   message?: string;
   retry?: Submission;
+  saveBatch?: WorksheetBatch;
   latest?: WorksheetDraft;
   needsRefresh?: boolean;
+  recheckInput?: boolean;
   uncertainWrite?: boolean;
 };
-export const rowKey = (row: WorksheetIdentity) => JSON.stringify([row.group_id,row.row_id,row.step_token]);
-export function rowValues(row:Row):Row {
-  const {group_id,row_id,step_token,result,comment,observation,basis,base_result,base_comment} = row;
-  return {group_id,row_id,step_token,result,comment,observation,basis,base_result,base_comment};
-}
-function sameText(a: Row, b: Row) {
-  return a.result === b.result && a.comment === b.comment && a.observation === b.observation &&
-    a.basis === b.basis && a.base_result === b.base_result && a.base_comment === b.base_comment;
-}
 function loaded(saved:WorksheetDraft):Entry {
   return {value:rowValues(saved),saved};
 }
+function observation(value:Row) {
+  return value.observation_mode==='result'?{...value,observation:value.result}:value;
+}
 const messageOf = (cause:unknown) => cause instanceof Error ? cause.message : 'Could not reach the project.';
+function failure(cause:unknown) {
+  const status=cause instanceof ApiRequestError?cause.status:0;
+  const detail=cause instanceof ApiRequestError?cause.detail:null;
+  const busy=detail && typeof detail==='object' && 'code' in detail && detail.code==='project_registry_busy';
+  return {message:messageOf(cause),conflict:status===409 && !busy,status,retryable:!!busy || !status || status>=500};
+}
 
-// Each step coalesces keystrokes independently. A response can advance the saved
-// version, but never supply the current input when the user has typed ahead.
+// Both entry points use this queue. At most one request is in flight per
+// worksheet. Never freeze a queued autosave payload until its turn to send.
 export class WorksheetEdits {
   private sending=false;
+  private stopped=false;
   private writes: Array<()=>Promise<void>>=[];
   private entries = new Map<string,Entry>();
-  private timers = new Map<string,number>();
+  private idle?: number;
+  private deadline?: number;
+  private due=false;
   private listeners = new Set<()=>void>();
   private composing = new Set<string>();
   private readonly backup: string;
+  private readonly warning: string;
+  private batchRetry?:WorksheetBatch;
+  batchBusy=false;
+  batchIssue='';
+  lastBatch?:WorksheetBatchResult;
+  batchSkipped:WorksheetSkip[]=[];
+  snapshotFailed=false;
+  snapshotBusy=false;
+
   constructor(readonly data: WorksheetDrafts) {
     this.backup = 'worksheet-unsent:' + JSON.stringify([data.project_id,data.matrix_id]);
+    this.warning='worksheet-snapshot:'+data.project_id;
+    try {this.snapshotFailed=runtimeLocalStorage.getItem(this.warning)==='failed';} catch { /* Storage may be disabled. */ }
     for (const row of data.rows) {
       if (this.entries.has(rowKey(row))) throw new Error('Duplicate draft identity. Check the project.');
       this.entries.set(rowKey(row), loaded(row));
@@ -51,13 +68,17 @@ export class WorksheetEdits {
     this.recover();
   }
   get snapshot() {return this.entries;}
+  get batchRetryable() {return !!this.batchRetry;}
+  private get locked() {
+    return this.stopped || !this.data.editable || this.batchBusy || this.batchRetryable || this.snapshotBusy;
+  }
   subscribe = (notify:()=>void) => {
     this.listeners.add(notify);
     return () => {this.listeners.delete(notify);};
   };
   stop() {
-    for (const timer of this.timers.values()) window.clearTimeout(timer);
-    this.timers.clear();
+    this.stopped=true;
+    this.clearTimers();
     this.listeners.clear();
     this.writes=[];
   }
@@ -80,12 +101,26 @@ export class WorksheetEdits {
     }
   }
   private update(key:string, entry?:Entry) {
-    this.entries=new Map(this.entries);
-    if (entry) this.entries.set(key,entry);
-    else this.entries.delete(key);
-    if (!this.listeners.size) return;
-    const pending=Array.from(this.entries.values()).filter(e=>e.status)
+    this.publish(next=>{if(entry) next.set(key,entry);else next.delete(key);});
+  }
+  private localInput() {
+    return Array.from(this.entries.values()).filter(e=>e.status)
       .map(e=>({value:e.value,version:e.saved?.version ?? 0}));
+  }
+  get canRecheckInput() {
+    const affected=Array.from(this.entries.values()).filter(e=>e.status);
+    if (this.locked || this.composing.size || !affected.some(e=>e.recheckInput) ||
+        affected.some(e=>e.status!=='conflict')) return false;
+    // A reload is safe only if the tab-local recovery copy holds every edit.
+    try { return tab.getItem(this.backup)===JSON.stringify(this.localInput()); }
+    catch { return false; }
+  }
+  private publish(apply?:(next:Map<string,Entry>)=>void) {
+    if (this.stopped) return;
+    this.entries=new Map(this.entries);
+    apply?.(this.entries);
+    if (!this.listeners.size) return;
+    const pending=this.localInput();
     try {
       if (pending.length) tab.setItem(this.backup,JSON.stringify(pending));
       else tab.removeItem(this.backup);
@@ -94,38 +129,57 @@ export class WorksheetEdits {
   }
   compose(key:string,active:boolean) {
     if (active) this.composing.add(key);
-    else {
-      this.composing.delete(key);
-      if (this.entries.get(key)?.status==='pending') this.schedule(key);
-    }
+    else if (this.composing.delete(key) && this.entries.get(key)?.status==='pending') this.schedule();
   }
   change(value:Row) {
     const key=rowKey(value);
     const current=this.entries.get(key);
-    if (current?.needsRefresh || current?.status==='confirming' || current?.status==='conflict') return;
+    if (this.locked || current?.needsRefresh || current?.status==='confirming' || current?.status==='conflict') return;
+    value=observation(value);
+    // Only clear a system-supplied verdict on the first edit. A subsequently
+    // typed Comment belongs to the engineer even if the same word was used.
+    if (current?.saved?.suggestion_id && sameText(current.value,current.saved) &&
+        value.basis===current.saved.basis && value.base_result===current.saved.base_result &&
+        value.base_comment===current.saved.base_comment && value.comment===current.saved.comment && !sameText(value,current.saved)) value={...value,comment:''};
     const saving=current?.status==='saving';
     if (!saving && current?.saved && !current.uncertainWrite && sameText(value,current.saved) && !current.retry) {
       this.update(key,loaded(current.saved));
       return;
     }
     this.update(key,{value,saved:current?.saved,uncertainWrite:current?.uncertainWrite,status:saving?'saving':'pending'});
-    if (!saving && !this.composing.has(key)) this.schedule(key);
+    if (!saving && !this.composing.has(key)) this.schedule();
   }
-  private schedule(key:string) {
-    window.clearTimeout(this.timers.get(key));
-    this.timers.set(key,window.setTimeout(()=>this.flush(key),350));
+  private clearTimers() {
+    window.clearTimeout(this.idle);
+    window.clearTimeout(this.deadline);
+    this.idle=this.deadline=undefined;
   }
+  private schedule() {
+    if (this.stopped || this.due) return;
+    window.clearTimeout(this.idle);
+    const send=()=>{
+      this.clearTimers();
+      this.due=true;
+      void this.drain();
+    };
+    this.idle=window.setTimeout(send,450);
+    this.deadline??=window.setTimeout(send,4000);
+  }
+  // Enter and Tab move focus through adjacent rows. Blur must not split
+  // continuous typing into one portable snapshot per row.
   flush(key:string) {
-    window.clearTimeout(this.timers.get(key));
-    this.timers.delete(key);
-    const entry=this.entries.get(key);
-    if (entry?.status==='pending' && !this.composing.has(key)) this.send(entry);
+    if (this.entries.get(key)?.status==='pending' && !this.composing.has(key)) this.schedule();
   }
   retry(key:string) {
     const entry=this.entries.get(key);
-    if (entry?.status==='failed') this.send(entry,entry.retry);
+    if (this.locked || entry?.status!=='failed') return;
+    const batch=entry.saveBatch;
+    if (batch && batch.rows.every(r=>this.entries.get(rowKey(r))?.saveBatch===batch)) {
+      this.queue(batch);
+    } else this.queue(entry.retry ?? this.request(entry));
   }
   discard(key:string) {
+    if (this.locked) return;
     const entry=this.entries.get(key);
     if (entry?.status==='failed' || entry?.status==='rejected' || entry?.status==='conflict') {
       const saved=entry.latest ?? entry.saved;
@@ -139,80 +193,184 @@ export class WorksheetEdits {
   }
   keepMine(key:string) {
     const entry=this.entries.get(key);
-    if (entry?.status!=='conflict' || !entry.latest || entry.latest.basis!==entry.value.basis) return;
-    this.send({value:entry.value,saved:entry.latest});
+    if (this.locked || entry?.status!=='conflict' || !entry.latest || entry.latest.basis!==entry.value.basis) return;
+    this.queue(this.request({value:entry.value,saved:entry.latest}));
   }
   confirm(value:Row,outcome:Outcome,confirmed_by:string) {
     const key=rowKey(value);
     const entry=this.entries.get(key);
-    if (entry?.needsRefresh || this.composing.has(key) || (entry?.status && entry.status!=='pending' && entry.status!=='rejected')) return;
-    const next={value,saved:entry?.saved};
-    this.send(next,{...this.request(next),outcome,confirmed_by});
+    if (this.locked || entry?.needsRefresh || this.composing.has(key) ||
+      (entry?.status && entry.status!=='pending' && entry.status!=='rejected')) return;
+    this.queue({...this.request({value:observation(value),saved:entry?.saved}),outcome,confirmed_by});
   }
   private request(entry:Entry):WorksheetWrite {
     return {...rowValues(entry.value),matrix_id:this.data.matrix_id,
       expected_version:entry.saved?.version ?? 0,request_id:crypto.randomUUID()};
   }
-  private send(entry:Entry,request:Submission=this.request(entry)) {
-    this.update(rowKey(entry.value),{value:entry.value,saved:entry.saved,uncertainWrite:entry.uncertainWrite,
-      status:'outcome' in request?'confirming':'saving'});
-    this.writes.push(()=>this.transmit(entry,request));
+  private batchRequest(action:WorksheetBatch['action'], rows:WorksheetWrite[], confirmed_by?:string):WorksheetBatch {
+    return {batch_id:crypto.randomUUID(),review_token:this.data.review_token,action,rows,confirmed_by};
+  }
+  private queue(request:Submission|WorksheetBatch) {
+    const rows='rows' in request ? request.rows : [request];
+    this.publish(next=>{
+      for (const row of rows) {
+        const key=rowKey(row), current=next.get(key);
+        next.set(key,{value:rowValues(row),saved:current?.latest ?? current?.saved,
+          uncertainWrite:current?.uncertainWrite,status:'outcome' in request?'confirming':'saving'});
+      }
+    });
+    this.writes.push(()=>this.transmit(request));
     void this.drain();
   }
   private async drain() {
-    // Registry locking is project-wide, including the automatic snapshot.
-    // Do not let Enter on the next row compete with the preceding POST.
-    if (this.sending) return;
+    if (this.sending || this.stopped) return;
     this.sending=true;
     try {
-      while (this.writes.length) await this.writes.shift()!();
+      while (!this.stopped && (this.writes.length || this.due)) {
+        if (this.writes.length) {
+          await this.writes.shift()!();
+          continue;
+        }
+        this.due=false;
+        const pending=Array.from(this.entries.values()).filter(e=>e.status==='pending' && !this.composing.has(rowKey(e.value)));
+        const rows=pending.map(e=>this.request(e));
+        if (rows.length) this.queue(rows.length===1 ? rows[0] : this.batchRequest('save',rows));
+      }
     } finally {
       this.sending=false;
     }
   }
-  private async transmit(entry:Entry,request:Submission) {
-    const key=rowKey(entry.value);
-    const id=this.data.project_id;
-    const confirm='outcome' in request;
+  private async latestRows() {
+    const {project_id,matrix_id}=this.data;
     try {
-      const saved=confirm ? await confirmWorksheetResult(id,request) : await saveWorksheetDraft(id,request);
-      const unchanged=entry.saved && saved.version===entry.saved.version &&
-        sameText(saved,entry.saved) && saved.decision?.outcome===entry.saved.decision?.outcome &&
-        saved.decision?.confirmed_by===entry.saved.decision?.confirmed_by &&
-        saved.decision?.confirmed_at===entry.saved.decision?.confirmed_at;
-      const validDecision=confirm ? saved.decision?.outcome===request.outcome &&
-        saved.decision.confirmed_by===request.confirmed_by : unchanged || !saved.decision;
-      if (!validDecision || rowKey(saved)!==key || !sameText(saved,request) ||
-          (!unchanged && saved.version!==request.expected_version+1)) {
-        throw new Error('The response does not match the submitted draft. Recheck the step.');
-      }
-      const value=this.entries.get(key)!.value;
-      if (sameText(value,saved)) this.update(key,loaded(saved));
-      else {
-        this.update(key,{value,saved,status:'pending'});
-        if (this.listeners.size) this.flush(key);
+      const remote=await getWorksheetDrafts(project_id,matrix_id);
+      if (remote.project_id===project_id && remote.matrix_id===matrix_id)
+        return new Map(remote.rows.map(saved=>[rowKey(saved),saved]));
+    } catch { /* The Matrix may have changed. Require a recheck before editing again. */ }
+  }
+  private async transmit(request:Submission|WorksheetBatch) {
+    const project=this.data.project_id;
+    try {
+      if ('rows' in request) {
+        const result=await submitWorksheetBatch(project,request);
+        this.recordSnapshot(result.snapshot_failed);
+        checkBatch(result,request,key=>this.entries.get(key)?.saved);
+        await this.accept(result.rows,result.skipped);
+      } else {
+        const saved='outcome' in request ? await confirmWorksheetResult(project,request) : await saveWorksheetDraft(project,request);
+        this.recordSnapshot(saved.snapshot_failed);
+        checkWrite(saved,request,this.entries.get(rowKey(request))?.saved);
+        await this.accept([saved],[]);
       }
     } catch (cause) {
-      const value=this.entries.get(key)!.value;
-      const message=messageOf(cause);
-      const status=cause instanceof ApiRequestError ? cause.status : 0;
-      const detail=cause instanceof ApiRequestError ? cause.detail : null;
-      const busy=detail && typeof detail==='object' && 'code' in detail && detail.code==='project_registry_busy';
-      if (status===409 && !busy) {
-        let latest;
-        try {
-          const remote=await getWorksheetDrafts(id,this.data.matrix_id);
-          if (remote.project_id===id && remote.matrix_id===this.data.matrix_id) {
-            latest=remote.rows.find(r=>rowKey(r)===key && r.version>request.expected_version);
+      const {message,status,conflict}=failure(cause);
+      // A changed local signer requires fresh consent, not a new row version.
+      const rejected='outcome' in request && (status===422 ||
+        (status===409 && message.startsWith('Project Leader changed.')));
+      const remote=conflict && !rejected ? await this.latestRows():undefined;
+      this.publish(next=>{
+        for (const row of 'rows' in request ? request.rows : [request]) {
+          const key=rowKey(row);
+          const {value,saved,uncertainWrite}=next.get(key)!;
+          if (conflict && !rejected) {
+            const latest=remote?.get(key);
+            next.set(key,{value,saved,status:'conflict',message,
+              recheckInput:'rows' in request && !!remote && (latest?.version ?? 0)===row.expected_version,
+              latest:latest && latest.version>row.expected_version?latest:undefined});
+          } else {
+            const retry=sameText(value,row) && !rejected;
+            next.set(key,{value,saved,status:rejected?'rejected':'failed',message,
+              uncertainWrite:!rejected || uncertainWrite,retry:retry?row:undefined,
+              saveBatch:retry && 'rows' in request?request:undefined});
           }
-        } catch { /* Matrix may have been superseded. Keep local text available. */ }
-        this.update(key,{value:this.entries.get(key)!.value,saved:entry.saved,status:'conflict',latest,message});
-      } else {
-        const rejected=confirm && status===422;
-        this.update(key,{value,saved:entry.saved,status:rejected?'rejected':'failed',message,
-          uncertainWrite:!rejected || entry.uncertainWrite,
-          retry:sameText(value,request) && !rejected ? request : undefined});
+        }
+      });
+    }
+  }
+  private async accept(rows:WorksheetDraft[],skipped:WorksheetSkip[]) {
+    const remote=skipped.length?await this.latestRows():undefined;
+    this.publish(next=>{
+      for (const saved of rows) {
+        const key=rowKey(saved);
+        const value=next.get(key)!.value;
+        if (sameText(value,saved)) next.set(key,loaded(saved));
+        else {
+          next.set(key,{value,saved,status:'pending'});
+          if (!this.composing.has(key)) this.schedule();
+        }
       }
+      for (const skippedRow of skipped) {
+        const key=rowKey(skippedRow), latest=remote?.get(key);
+        const {value,saved}=next.get(key)!;
+        next.set(key,{value,saved,status:'conflict',message:skippedRow.reason,
+          latest:latest && latest.version>(saved?.version ?? 0)?latest:undefined});
+      }
+    });
+  }
+
+  private get pending() {return this.composing.size>0 || Array.from(this.entries.values()).some(e=>e.status);}
+  async batch(action:WorksheetReviewAction,values:Row[],leader?:string) {
+    if (this.locked || this.pending || !values.length) return;
+    const rows=values.map(value=>this.request({value:observation(value),saved:this.entries.get(rowKey(value))?.saved}));
+    await this.review(this.batchRequest(action,rows,leader));
+  }
+  async retryBatch() {
+    if (this.batchRetry && !this.batchBusy && !this.stopped) await this.review(this.batchRetry);
+  }
+  private async review(request:WorksheetBatch) {
+    this.batchBusy=true;
+    this.batchIssue='';
+    this.lastBatch=undefined;
+    this.batchSkipped=[];
+    this.publish();
+    try {
+      const result=await submitWorksheetBatch(this.data.project_id,request);
+      this.recordSnapshot(result.snapshot_failed);
+      checkBatch(result,request,key=>this.entries.get(key)?.saved);
+      const remote=result.skipped.length?await this.latestRows():undefined;
+      this.batchRetry=undefined;
+      this.lastBatch=result;
+      this.batchSkipped=result.skipped;
+      if (result.skipped.length) this.batchIssue=result.skipped.length+' skipped. '+result.skipped[0].reason;
+      this.publish(next=>{
+        for (const saved of result.rows) next.set(rowKey(saved),loaded(saved));
+        for (const item of result.skipped) {
+          const key=rowKey(item), latest=remote?.get(key);
+          const previous=next.get(key);
+          if (latest && latest.version>(previous?.saved?.version ?? 0)) next.set(key,loaded(latest));
+          else if (previous) next.set(key,{value:previous.value,needsRefresh:true});
+        }
+      });
+    } catch (cause) {
+      const {retryable,message}=failure(cause);
+      this.batchIssue=message;
+      this.batchRetry=retryable?request:undefined;
+    } finally {
+      this.batchBusy=false;
+      this.publish();
+    }
+  }
+
+  private recordSnapshot(failed?:boolean|null) {
+    if (this.stopped || failed==null) return;
+    this.snapshotFailed=failed;
+    try {
+      if (failed) runtimeLocalStorage.setItem(this.warning,'failed');
+      else runtimeLocalStorage.removeItem(this.warning);
+    } catch { /* Keep the warning visible in this session. */ }
+  }
+  async retrySnapshot() {
+    if (!this.snapshotFailed || this.locked || this.pending) return;
+    this.snapshotBusy=true;
+    this.publish();
+    try {
+      const result=await retryWorksheetSnapshot(this.data.project_id);
+      this.recordSnapshot(result.snapshot_failed);
+    } catch {
+      this.recordSnapshot(true);
+    } finally {
+      this.snapshotBusy=false;
+      this.publish();
     }
   }
 }

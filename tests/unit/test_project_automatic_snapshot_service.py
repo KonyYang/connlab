@@ -64,3 +64,12 @@ def test_refresh_reports_failure_without_raising_after_business_commit():
     result = service.refresh("project-1")
     assert result.status == "failed"
     assert "disk temporarily unavailable" in result.message
+
+
+def test_failed_snapshot_readback_remains_retryable():
+    class Stale(FakePortability):
+        def prepare_latest(self, member, **options):
+            return {"status": "stale"}
+
+    service = AutomaticPortableSnapshotService(FakeStore({"member_id": "m"}, {"workspace_id": "w"}), Stale())
+    assert service.refresh("project-1").status == "failed"
