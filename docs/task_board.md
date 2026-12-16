@@ -1441,7 +1441,7 @@
     },
     "TASK_UI_3C2B_QUALITATIVE_RESULTS": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3c2b-261216\\connlab",
       "branch": "codex/ui3c2b-261216",
       "resources": [
@@ -1450,7 +1450,7 @@
         "worksheet-drafts-db",
         "worksheet-portable-snapshots"
       ],
-      "integrated_head": "c11c6740cde340008fd9ceae86e67f21dcd25a08",
+      "integrated_head": "eab4f8495d62de14045c5386f692deabafc653fa",
       "task": {
         "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
         "summary": "3C-2B 第6章普通定性结果快速填写、集中确认与保存性能优化",
@@ -1484,7 +1484,7 @@
         ],
         "activation_head": "fdcf08f1fbdbcbb0a94e6ef43de59fa637537bd4",
         "started_at": "2026-12-16T00:15:51.483651Z",
-        "updated_at": "2026-12-16T02:59:38.619871Z",
+        "updated_at": "2026-12-16T03:10:56.622004Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1494,7 +1494,66 @@
           "summary": "User requests focused Revise on 3C-2B only: distinguish matching visual-only durations from load-and-hold and restore valid earlier decisions, no UI or performance changes.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3C2B_QUALITATIVE_RESULTS",
+          "subject": "9de6866fef2653b9f98af04b422a1de1b9d42bde",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/domain/results_worksheet.py",
+            "tests/integration/test_worksheet_drafts.py",
+            "tests/unit/report_authoring/test_worksheet_observations.py"
+          ],
+          "summary": "3C-2B focused revision. Match complete, equal standalone durations for visual Pass and evidence-backed Fail and restore valid prior decisions without rewriting records. Retain load, execution and coverage safeguards. UI and persistence unchanged.",
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent duration_plan traced the change in condition projection and separated standalone times from load-and-hold conditions."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Root reproduced the two historical revisions, added failing targeted cases and fixed duration comparison in the domain only."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent duration_review identified decimal-point stripping. The fix preserves .6 s as distinct from 6 s. Re-review of 9de6866f passed."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent duration_qa verified 331 passing worksheet observation, draft and batch tests using isolated data."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent duration_integrate verified reviewed head, clean checkouts, three reserved paths, separate Tools scope, board-only primary delta and test evidence."
+            }
+          },
+          "validation": [
+            {
+              "name": "Version comparison",
+              "status": "passed",
+              "evidence": "11 in-memory cases per revision for cca672e9, c11c6740 and 9de6866f. Confirm and recover matching time, reject mismatches, missing load and unsupported Fail."
+            },
+            {
+              "name": "Focused regression",
+              "status": "passed",
+              "evidence": "15 failed and 14 passed before repair, 29 passed afterward. Two decimal-point regressions reproduced and all 31 focused cases then passed."
+            },
+            {
+              "name": "Affected backend QA",
+              "status": "passed",
+              "evidence": "331 passed in 42.45 s with one Starlette deprecation warning. Includes signatures, unchanged saves, recovery, immutable history, non-execution, incomplete coverage and load protection. No UI or performance changes."
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "9de6866fef2653b9f98af04b422a1de1b9d42bde",
+            "primary_before": "45244ca43040ab08dd7439a390b8660737aa5dbd",
+            "integrated_head": "eab4f8495d62de14045c5386f692deabafc653fa",
+            "recovered": false
+          }
+        }
       }
     }
   }
