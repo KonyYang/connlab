@@ -2,7 +2,7 @@ import {requestJson} from './client';
 
 export type WorksheetRow = {
   row_id: string; token: string; test: string; requirement: string; description: string; qualitative: boolean;
-  condition?: string; wordings?: string[]; normal_result?: string;
+  metrics?: string[]; condition?: string; wordings?: string[]; normal_result?: string;
   phase?: string; samples?: string; sample_note?: string; category?: string;
   execution_issue?: string; method?: string;
 };
@@ -33,7 +33,12 @@ export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase &
   version: number; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;
   decision: {outcome: Outcome; confirmed_by: string; confirmed_at: string} | null;
 };
+export type WorksheetMeasurement=WorksheetIdentity & {
+  status:'confirmed'|'review'; outcome:'pass'|'fail'|'pending'; summary:string; source_name:string;
+  confirmed_by:string; confirmed_at:string; basis:string;
+};
 export type WorksheetDrafts = {
+  measurements?:WorksheetMeasurement[];
   review_token?: string;
   project_id: string; matrix_id: string; editable: boolean; reason: string; blocked?: WorksheetIdentity[]; rows: WorksheetDraft[];
 };
@@ -42,8 +47,8 @@ export type WorksheetWrite = WorksheetIdentity & WorksheetText & WorksheetBase &
 };
 export type WorksheetConfirmation = WorksheetWrite & {outcome: Outcome; confirmed_by: string};
 
-export const getWorksheetDrafts = (id: string, matrix: string, signal?: AbortSignal) =>
-  requestJson<WorksheetDrafts>(url(id) + '/drafts?matrix_id=' + encodeURIComponent(matrix), {signal});
+export const getWorksheetDrafts = (id: string, matrix: string, signal?: AbortSignal, overview=false) =>
+  requestJson<WorksheetDrafts>(url(id) + '/drafts?matrix_id=' + encodeURIComponent(matrix) + (overview?'&overview=true':''), {signal});
 export const saveWorksheetDraft = (id: string, data: WorksheetWrite) =>
   requestJson<WorksheetDraft>(url(id) + '/drafts', {method:'POST', body:JSON.stringify(data)});
 export const confirmWorksheetResult = (id: string, data: WorksheetConfirmation) =>

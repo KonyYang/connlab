@@ -5,6 +5,7 @@ from backend.application.confirmed_matrix_test_record_preview_service import pro
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.matrix_step_output_fields import report_results
 from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.domain.electrical_workbook_blocks import step_families
 from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, inspection_intent, normal_inspection
 from .first_report import check_folder, preparing
 from .live import bound, latest
@@ -25,6 +26,9 @@ def worksheet_plan(matrices, project_id):
             criterion = intent.criterion if intent else ''
             row = dict(row_id=step.confirmed_row_id, token=str(step.sequence) + (step.suffix_note or ''),
                        test=fields[1], requirement=fields[2], description=fields[3], qualitative=bool(criterion))
+            metrics = sorted(step_families({'test_item':step.test_item}) & {'ir', 'dwv'})
+            if metrics:
+                row['metrics'] = metrics
             if criterion and step.condition:
                 row['condition'] = step.condition
             if criterion in ENGAGEMENT_WORDINGS:

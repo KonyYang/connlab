@@ -1,0 +1,198 @@
+"""Read-only IR/DWV projections. Binding a block to a step is a separate operation."""
+from decimal import Decimal, InvalidOperation
+import re
+
+from backend.domain.electrical_workbook_blocks import addr, at, clean, electrical_blocks, electrical_reading, group_label, step_families
+from backend.domain.measurement_import_rules import (
+    _DIELECTRIC, _NONE, complete_condition, evaluate,
+)
+from backend.domain.results_worksheet import _execution_issue
+
+__all__ = ("extract", "evaluate")
+
+
+_REQUEST = re.compile(r"\brequest\s*(?:no\.?|number)\s*[:：]", re.I)
+_FAILURE = re.compile(
+    r"^\s*(?:(IR|DWV)\s*[:：]?\s*)?(?:(?:result|remarks?)\s*[:：]?\s*)?"
+    r"(?:fail(?:ed|ure)?\b|不合格|未通过)", re.I | re.M,
+)
+
+
+def _requests(sheet, area):
+    """A merged label can have its request number in the next populated cell."""
+    first, left, header, right = area
+    labels = []
+    for row in range(first, header):
+        pending = False
+        for col in range(left, right):
+            cell = clean(at(sheet, row, col))
+            if not cell:
+                continue
+            if match := _REQUEST.search(cell):
+                labels.append(cell)
+                pending = not cell[match.end():].strip()
+            elif pending:
+                labels[-1] += " " + cell
+                pending = False
+    return labels
+
+
+def _notes(sheet, block, area):
+    first, left, header, right = area
+    block["project_labels"] = _requests(sheet, area)
+    families = step_families({"test_item": clean(at(sheet, first, left))})
+    if families and block["metric"] not in families:
+        block["issues"].append("Measurement units disagree with the Item/Process header.")
+    for row in range(first, header):
+        for col in range(left, right):
+            raw = clean(at(sheet, row, col))
+            if not raw:
+                continue
+            pos = addr(row, col)
+            note = re.sub(r"^(?:remarks?|observation|observed|result)\s*:\s*", "", raw, flags=re.I)
+            if re.match(r"^(?:IR|DWV) Requirement:", note, re.I):
+                for index, line in enumerate(note.splitlines(), 1):
+                    label, _, requirement = line.partition(":")
+                    if label.strip().lower() == block["metric"] + " requirement":
+                        location = pos if index == 1 else f"{pos} (line {index})"
+                        block.setdefault("specifications", {})[location] = requirement.strip()
+                    elif not re.fullmatch(r"(?:IR|DWV) Requirement", label.strip(), re.I):
+                        block["issues"].append(f"Review the multi-line specification at {pos}.")
+                continue
+            if any(not m[1] or m[1].lower() == block["metric"] for m in _FAILURE.finditer(note)):
+                block["issues"].append(f"Review the recorded failure at {pos}.")
+            if _execution_issue(condition="", description=note, method="", sample_note=""):
+                block["issues"].append(f"Review incomplete test coverage at {pos}.")
+            if block["metric"] != "dwv" or pos in block["breakdown_sources"]:
+                continue
+            text = note.strip(" .")
+            if _NONE.fullmatch(text):
+                outcome = "no_breakdown"
+            elif re.fullmatch(_DIELECTRIC, text, re.I):
+                outcome = "breakdown"
+            elif re.search(rf"\b{_DIELECTRIC}\b|击穿|闪络", note, re.I):
+                block["issues"].append(f"Resolve the DWV observation at {pos}.")
+                continue
+            else:
+                continue
+            block["breakdown_sources"][pos] = {"observation": outcome, "raw": raw}
+
+
+def _incomplete_scope(sheet, first, left):
+    title = clean(at(sheet, first, left))
+    identities = step_families({"test_item": title})
+    group = group_label(title) or group_label(sheet.sheet_name)
+    return group.casefold(), identities, addr(first, left)
+
+
+def _areas(sheet, warnings, incomplete):
+    """Find gaps the legacy reader cannot report when a whole metric is absent."""
+    width = sheet.width
+    starts, areas = {}, {}
+    for i, row in enumerate(sheet.rows, 1):
+        positions = []
+        for j, value in enumerate(row, 1):
+            if "item/process" in clean(value).casefold():
+                starts[j] = i
+                areas[(i, j)] = []
+            if clean(value).upper() == "UNITS":
+                positions.append(j)
+        for n, j in enumerate(positions):
+            if j not in starts:
+                warnings.append(f"{sheet.sheet_name}!{addr(i, j)}: Missing Item/Process header.")
+                continue
+            right = positions[n + 1] if n + 1 < len(positions) else width + 1
+            areas[(starts[j], j)].append((i, right))
+    for (first, left), headers in areas.items():
+        anchor = addr(first, left)
+        if len(headers) != 1:
+            incomplete.append(_incomplete_scope(sheet, first, left))
+            warnings.append(f"{sheet.sheet_name}!{anchor}: Missing or repeated UNITS header.")
+            continue
+        header, right = headers[0]
+        right = next((j for j in range(left + 1, right) if (first, j) in areas), right)
+        yield anchor, (first, left, header, right)
+
+
+def _check_columns(sheet, area):
+    first, left, header, right = area
+    issues, warnings = [], []
+    if "SAMPLE ID" not in clean(at(sheet, header + 1, left)).upper():
+        return [], [f"Missing SAMPLE ID header below {addr(header, left)}."]
+    supported = {"TΩ", "GΩ", "MΩ", "Ω", "nA", "µA", "μA", "uA", "mA"}
+    for col in range(left + 1, right):
+        unit = clean(at(sheet, header, col))
+        sample = clean(at(sheet, header + 1, col))
+        if unit or sample:
+            if unit not in supported or not sample or col > len(sheet.rows[header - 1]):
+                # electrical_blocks already marks the affected metric when present.
+                warnings.append(f"Unknown unit or missing sample at {addr(header, col)}.")
+                if col > len(sheet.rows[header - 1]):
+                    issues.append(f"Measurement column outside UNITS at {addr(header + 1, col)}.")
+            continue
+        for row in range(header + 2, len(sheet.rows) + 1):
+            if clean(at(sheet, row, left)).casefold() in {"min", "max", "average", "stdev"}:
+                break
+            if clean(at(sheet, row, col)):
+                issues.append(f"Reading without a unit or sample at {addr(row, col)}.")
+                break
+    return issues, warnings + issues
+
+
+def _reading(metric, raw, unit, voltage, duration):
+    # Reject unbounded text exponents before fixed-point rendering. The existing
+    # reader reports this cell as invalid while preserving independent regions.
+    text = clean(raw)
+    if isinstance(raw, str) and (len(text) > 308 or 'e' in text.lower()):
+        match = re.match(r"^[<>≥≤=]*\s*([-+\d.eE]+)", text)
+        if match:
+            try:
+                if len(text) > 400 or not -324 <= Decimal(match[1]).adjusted() <= 308:
+                    raise ValueError("Outside the supported workbook number range.")
+            except InvalidOperation as exc:
+                raise ValueError("Check the numeric value.") from exc
+    return electrical_reading(metric, raw, unit, voltage, duration)
+
+
+def extract(tables):
+    blocks, warnings = {}, []
+    for sheet in tables:
+        incomplete = []
+        areas = dict(_areas(sheet, warnings, incomplete))
+        try:
+            found = electrical_blocks(sheet, read_value=_reading)
+        except ArithmeticError:
+            warnings.append(f"{sheet.sheet_name}: Numeric values outside the supported range.")
+            continue
+        if not found:
+            warnings.append(f"{sheet.sheet_name}: No supported IR/DWV block found.")
+        checks = {}
+        found_anchors = {b["anchor"] for b in found}
+        for anchor, area in areas.items():
+            checks[anchor], messages = _check_columns(sheet, area)
+            if anchor not in found_anchors:
+                incomplete.append(_incomplete_scope(sheet, area[0], area[1]))
+                messages.append("No labelled measurement columns.")
+            warnings.extend(f"{sheet.sheet_name}!{anchor}: {m}" for m in messages)
+        for block in found:
+            anchor = block["anchor"]
+            if anchor not in areas:
+                continue  # Ambiguous header identities cannot be mapped, even manually.
+            key = block["block_id"]
+            if key in blocks:
+                message = f"{key}: Duplicate source block."
+                blocks[key]["issues"].append(message)
+                warnings.append(message)
+                continue
+            block["issues"].extend(checks[anchor])
+            group = (block["group"] or block["sheet_group"]).casefold()
+            for affected, metrics, origin in incomplete:
+                if affected and group and affected != group:
+                    continue
+                if not metrics or block["metric"] in metrics:
+                    block["issues"].append(f"Review the incomplete measurement block at {origin}.")
+            _notes(sheet, block, areas[anchor])
+            for row in block["records"]:
+                complete_condition(row)
+            blocks[key] = block
+    return {"blocks": list(blocks.values()), "warnings": list(dict.fromkeys(warnings))}

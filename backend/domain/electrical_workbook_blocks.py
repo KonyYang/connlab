@@ -90,7 +90,7 @@ def _block_conditions(sheet, metric, header_start, data_header, left, right, iss
     return conditions
 
 
-def electrical_blocks(sheet):
+def electrical_blocks(sheet, *, read_value=electrical_reading):
     result = []
     for i, row in enumerate(sheet.rows, 1):
         for j, raw in enumerate(row, 1):
@@ -155,7 +155,7 @@ def electrical_blocks(sheet):
                             item['issues'].append(f'Duplicate sample/point identity at {pos}.')
                         identities.add((pair,sample))
                         try:
-                            data = electrical_reading(metric, at(sheet,r,k), unit, volts, secs)
+                            data = read_value(metric, at(sheet,r,k), unit, volts, secs)
                         except ValueError as exc:
                             item['issues'].append(f'{pos}: {exc}')
                             continue

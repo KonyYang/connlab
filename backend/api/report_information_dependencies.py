@@ -16,6 +16,15 @@ from backend.infrastructure.storage.repositories import (
 from backend.infrastructure.storage.repositories.official_workspace import ProjectOfficialWorkspaceRepository
 
 
+def check_report_identity(expected, workspace, registered_number, confirmed):
+    identities = {value.strip().upper() for value in (
+        workspace.dl_number if workspace else '', registered_number,
+        confirmed.values.get('dl_number') if confirmed else '',
+    ) if value}
+    if identities != ({expected.upper()} if expected else set()):
+        raise ReportAuthoringConflict('The registered LTR and project report number differ. Check the project identity.')
+
+
 def read_information(session, project_id, context, *, basic_reader, basic_information,
                      schedule_reader, registered_number, header_defaults):
     basic = basic_information.get(project_id)
@@ -30,12 +39,7 @@ def read_information(session, project_id, context, *, basic_reader, basic_inform
         warnings.append('Basic Information is pending. Check these preliminary details after confirmation.')
 
     workspace = ProjectOfficialWorkspaceRepository(session).get_by_project(project_id)
-    identities = {value.strip().upper() for value in (
-        workspace.dl_number if workspace else '', registered_number,
-        confirmed.values.get('dl_number') if confirmed else '',
-    ) if value}
-    if identities != ({context['dl_number'].upper()} if context['dl_number'] else set()):
-        raise ReportAuthoringConflict('The registered LTR and project report number differ. Check the project identity.')
+    check_report_identity(context['dl_number'], workspace, registered_number, confirmed)
 
     matrix = ConfirmedMatrixAuthorityRepository(session)
     current = matrix.get_active_by_project(project_id)

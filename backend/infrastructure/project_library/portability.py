@@ -21,7 +21,7 @@ from backend.infrastructure.project_library.files import (
     checked_path, inventory, file_hash,
 )
 from backend.infrastructure.project_library.assets import PortableAssets, project_inventory, decode_rows, decode_path
-from backend.infrastructure.project_library.ownership import capture, table, TABLES, validate_relations, typed_record
+from backend.infrastructure.project_library.ownership import capture, table, TABLES, MEASUREMENT_TABLES, validate_relations, typed_record
 from backend.infrastructure.storage.models_project_library import ProjectLibraryMemberModel
 from backend.infrastructure.storage.database import Base
 from backend.application.project_library.existing_ltr_adoption import (
@@ -34,6 +34,23 @@ from backend.infrastructure.office import (
     LtrWorkbookWriteConfig,
     OfficeFacade,
 )
+
+
+def _check_measurement_originals(content):
+    sources = content["rows"].get("measurement_source_revisions")
+    if not sources:
+        return
+    assets = {r["token"]: (r["sha256"], r["size_bytes"]) for r in content["assets"]}
+    project = sha256(content["project_id"].encode()).hexdigest()
+    for row in sources:
+        metadata = json.loads(row["metadata_json"])
+        if metadata.get("ref_id"):
+            continue
+        digest = metadata.get("sha256")
+        suffix = Path(str(metadata.get("name", ""))).suffix.lower()
+        token = f"@data/report_authoring_assets/{project}/{digest}{suffix}"
+        if assets.get(token) != (digest, metadata.get("size_bytes")):
+            raise ProjectLibraryError("The original measurement file is missing or changed. Review the retained evidence.")
 
 
 class ExcelExistingLtrAuthority:
@@ -188,6 +205,7 @@ class ProjectPortability:
         content = {"project_id": member["project_id"], "ltr_number": member["ltr_number"], "title": member["title"],
                    "rows": encoded_rows, "files": project_files, "assets": assets.descriptors(),
                    "operation_history": journal_history}
+        _check_measurement_originals(content)
         return content, assets
 
     def _operation_evidence(self, member):
@@ -299,7 +317,7 @@ class ProjectPortability:
             raise ProjectLibraryError("This portable snapshot version is not supported by this ConnLab.")
         required = {"member_id", "project_id", "ltr_number", "title", "rows", "files", "assets", "source_signature", "created_at", "operation_history"}
         # These families were added to the v1 envelope after its first release.
-        optional = {"group_completion_events", "report_purpose_revisions", "results_worksheet_revisions"}
+        optional = {*MEASUREMENT_TABLES, "group_completion_events", "report_purpose_revisions", "results_worksheet_revisions"}
         if (not required.issubset(body) or not isinstance(body["rows"], dict)
                 or not TABLES - optional <= set(body["rows"]) <= TABLES):
             raise ProjectLibraryError("The portable snapshot does not include the supported project data contract.")
@@ -350,6 +368,12 @@ class ProjectPortability:
         content = {key: body[key] for key in ("project_id", "ltr_number", "title", "rows", "files", "assets", "operation_history")}
         if fingerprint(content) != body["source_signature"]:
             raise ProjectLibraryError("The portable source revision is inconsistent.")
+        _check_measurement_originals(content)
+        if not all(name in body["rows"] for name in MEASUREMENT_TABLES):
+            if any(name in body["rows"] for name in MEASUREMENT_TABLES):
+                raise ProjectLibraryError("The measurement history is incomplete.")
+            body = {**body, "rows": {**body["rows"], **{name: [] for name in MEASUREMENT_TABLES}},
+                    "_legacy_measurements": True}
         if "results_worksheet_revisions" not in body["rows"]:
             body = {**body, "rows": {**body["rows"], "results_worksheet_revisions": []}, "_legacy_worksheet": True}
         if "report_purpose_revisions" not in body["rows"]:
@@ -378,6 +402,9 @@ class ProjectPortability:
         if fingerprint(current) == body["source_signature"]:
             return True
         legacy_rows = dict(current["rows"])
+        if body.get("_legacy_measurements"):
+            if any(legacy_rows.pop(name, None) for name in MEASUREMENT_TABLES):
+                return False
         if body.get("_legacy_worksheet"):
             if legacy_rows.get("results_worksheet_revisions"):
                 return False
@@ -396,7 +423,7 @@ class ProjectPortability:
                 if row["event_id"] in legacy_ids and row.get("description") is None else row
                 for row in legacy_rows["group_completion_events"]
             ], key=lambda row: json.dumps(row, sort_keys=True, ensure_ascii=False))
-        elif not body.get("_legacy_purpose") and not body.get("_legacy_worksheet"):
+        elif not any(body.get(key) for key in ("_legacy_purpose", "_legacy_worksheet", "_legacy_measurements")):
             return False
         return fingerprint({**current, "rows": legacy_rows}) == body["source_signature"]
 

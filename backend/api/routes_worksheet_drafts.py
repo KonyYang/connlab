@@ -5,7 +5,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.api.dependencies import get_worksheet_drafts
+from backend.api.dependencies import get_worksheet_drafts, get_measurement_store
+from backend.application.report_authoring.measurement_summary import recover
 from backend.api.project_registry_access_guard import require_registry_write_access
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.report_authoring.worksheet_batch import save_batch
@@ -72,9 +73,11 @@ def _request(action, *args, **kwargs):
 
 
 @router.get('/drafts')
-def worksheet_drafts(project_id: str, matrix_id: str, response: Response, service=Depends(get_worksheet_drafts)):
+def worksheet_drafts(project_id: str, matrix_id: str, response: Response, overview: bool = False,
+                     service=Depends(get_worksheet_drafts),
+                     store=Depends(get_measurement_store)):
     response.headers['Cache-Control'] = 'no-store'
-    return _request(service.recover, project_id, matrix_id)
+    return _request(recover, service, store, project_id, matrix_id, overview)
 
 
 def _receipt(request, project_id, saved):

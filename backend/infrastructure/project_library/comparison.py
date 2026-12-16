@@ -36,6 +36,8 @@ def business_differences(before, after):
         "group_completion_events": "Group completion records",
         "report_purpose_revisions": "Report Purpose drafts",
         "results_worksheet_revisions": "Chapter 6 results worksheet",
+        "measurement_source_revisions": "Chapter 6 measurement sources",
+        "measurement_review_revisions": "Chapter 6 measurement reviews",
     }
     for name, label in families.items():
         left, right = before.get(name, []), after.get(name, [])

@@ -30,6 +30,7 @@ _BODY_PROJECT_FIELDS = {
     "/api/test-plan/matrix-preview-from-path": "project_id",
 }
 _READ_ONLY_POSTS = {
+    "/api/projects/{project_id}/report-workspace/authoring/worksheet/import/preview",
     # A text preview only reads the library. It may overlap a preference change.
     "/api/projects/{project_id}/report-workspace/authoring/wording/preview",
     "/api/projects/{project_id}/report-workspace/authoring/wording/purpose-templates/preview",

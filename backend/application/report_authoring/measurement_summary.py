@@ -1,0 +1,73 @@
+"""Light worksheet summaries. Do not open Word or deserialize any reading table here."""
+from backend.domain.report_authoring import ReportAuthoringConflict
+from .delivery_scope import step_key
+from .measurement_sources import source_index
+from .measurement_targets import bind, claim_counts, electrical_targets
+from .measurement_review import _digest, _ident, _latest, _prior_versions, _verified
+
+
+def recover(ws, store, project, matrix, overview=False):
+    result = ws.recover(project, matrix)
+    sources = store.sources(project, details=False)
+    if not sources:
+        return result
+    identity_ok = not overview
+    number = None
+    if identity_ok:
+        try:
+            number = ws.authoring.project_context(project, require_matching_ltr=True)['dl_number']
+        except ReportAuthoringConflict:
+            identity_ok = False
+    # Each small index is produced by the parser on the same immutable row as
+    # its readings. Only the specialist view needs the readings themselves.
+    for source in sources:
+        source['blocks'] = source.get('index', [])
+    _, canonical = source_index(sources)
+    links = _prior_versions(sources, canonical)
+    latest = _latest(store.reviews(project, matrix))
+    plan = ws._plan(project, matrix)
+    targets = electrical_targets(ws.matrices.get_active_by_project(project), plan)
+    drafts = {step_key(d): d for d in result['rows']}
+    blocked = {step_key(d) for d in result['blocked']}
+    mapped = []
+    for source in canonical.values():
+        if not source['current']:
+            continue
+        for block in source['blocks']:
+            key = source['id'] + ':' + block['block_id']
+            while key not in latest and key in links:
+                key = links[key]
+            old = latest.get(key)
+            mapped.append((source, bind(source, block, targets, old, {}), old))
+    claims = claim_counts(r for _, r, _ in mapped)
+    measurements, checked = {}, {}
+    for source, row, previous in mapped:
+        target = targets.get(row['claim_id'])
+        if not target or row['excluded']:
+            continue
+        key = step_key(target)
+        valid = (identity_ok and previous and previous['status']=='confirmed' and key not in blocked
+                 and previous.get('project_dl') == number and previous['target_id'] == target['id'] and previous['target_hash'] == _digest(target)
+                 and previous['draft_version'] == drafts.get(key, {}).get('version', 0)
+                 and claims[target['id'],row['metric']] == 1)
+        if valid and source['id'] not in checked:
+            checked[source['id']] = _verified(ws, project, source)
+        valid = valid and checked[source['id']]
+        measurements[key] = dict(_ident(target), status='confirmed' if valid else 'review',
+                                 outcome=previous['suggested'] if valid else 'pending',
+                                 summary=previous['summary'] if previous else '',
+                                 source_name=source['name'], basis=previous['word_basis'] if valid else '',
+                                 confirmed_by=previous['confirmed_by'] if valid else '',
+                                 confirmed_at=previous['confirmed_at'] if valid else '')
+    # A removed block must not leave its old draft looking like a naked Pass.
+    for key, draft in drafts.items():
+        if draft.get('measurement_id') and key not in measurements:
+            source = canonical.get(draft['measurement_id'].split(':', 1)[0], {})
+            measurements[key] = dict(_ident(draft), status='review', outcome='pending', summary='Check previous source',
+                                     source_name=source.get('name', 'Previous version'), basis='',
+                                     confirmed_by='', confirmed_at='')
+    if overview:
+        result['blocked'].extend(_ident(m) for k,m in measurements.items() if k not in blocked)
+    elif measurements:
+        result['measurements'] = list(measurements.values())
+    return result
