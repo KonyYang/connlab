@@ -38,7 +38,9 @@ def recover(ws, store, project, matrix, overview=False):
             while key not in latest and key in links:
                 key = links[key]
             old = latest.get(key)
-            mapped.append((source, bind(source, block, targets, old, {}), old))
+            row = bind(source, block, targets, old, {})
+            row['source_fingerprint'] = block.get('fingerprint')
+            mapped.append((source, row, old))
     claims = claim_counts(r for _, r, _ in mapped)
     measurements, checked = {}, {}
     for source, row, previous in mapped:
@@ -47,6 +49,7 @@ def recover(ws, store, project, matrix, overview=False):
             continue
         key = step_key(target)
         valid = (identity_ok and previous and previous['status']=='confirmed' and key not in blocked
+                 and row['source_fingerprint'] and previous.get('source_fingerprint') == row['source_fingerprint']
                  and previous.get('project_dl') == number and previous['target_id'] == target['id'] and previous['target_hash'] == _digest(target)
                  and previous['draft_version'] == drafts.get(key, {}).get('version', 0)
                  and claims[target['id'],row['metric']] == 1)

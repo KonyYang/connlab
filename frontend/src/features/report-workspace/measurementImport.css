@@ -61,6 +61,24 @@
 .c6m [data-state=ready] { color: var(--cl-accent); }
 .c6m [data-state=review], .c6m .c6m-issue { color: var(--cl-warning); }
 .c6m [data-state=fail] { color: var(--cl-danger); }
+.c6m .c6m-risk {
+  color: var(--cl-danger);
+  background: var(--cl-danger-bg);
+  font-weight: var(--cl-emphasis);
+  padding: 3px 5px;
+  border-radius: 4px;
+  margin: 3px 0;
+}
+.c6m-allocation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cl-gap); flex-basis: 100%; }
+.c6m-facts summary { cursor: pointer; color: var(--cl-accent); }
+.c6m-facts div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(270px,100%),1fr));
+  gap: 4px var(--cl-gap);
+  color: var(--cl-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+}
 .c6m-detail { display: grid; gap: 6px; }
 .c6m-detail fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--cl-gap); }
 .c6m-detail select { flex: 1; }

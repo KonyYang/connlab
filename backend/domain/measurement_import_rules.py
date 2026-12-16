@@ -70,13 +70,38 @@ def _key(text):
     return re.sub(r"\s+", "", clean(text)).casefold()
 
 
-def _check_scope(rows, target, issues, notes):
+def _assignment(samples, ids, review, issues, notes):
+    """A count expression describes separate allocations. It never assigns a metric."""
+    if not re.fullmatch(r"\d{1,6}(?:\s*\+\s*\d{1,6})*", samples):
+        issues.append("Check the specimen quantity in the Matrix.")
+        return []
+    parts = [int(piece) for piece in samples.split("+")]
+    selected = review.get("allocation", 0)
+    expected = review.get("specimens", [])
+    if len(parts) == 1:
+        if selected or expected:
+            issues.append("Clear the previous assignment for this single-quantity step.")
+        if not parts[0] or parts[0] != len(ids):
+            issues.append("The number of measured specimens does not match the Matrix.")
+        return []
+    notes.append("Verify the assigned specimens and their IDs against the test record.")
+    if not all(parts) or type(selected) is not int or not 1 <= selected <= len(parts):
+        issues.append("Choose the applicable Matrix allocation and check its specimen IDs.")
+    elif (len(ids) != parts[selected - 1] or not isinstance(expected, list)
+          or len(expected) != len(ids) or not all(isinstance(sn, str) for sn in expected)
+          or set(expected) != set(ids)):
+        issues.append("The selected allocation and expected specimen IDs must match the complete measured set.")
+    return parts
+
+
+def _check_scope(rows, target, review, issues, notes):
     execution = _execution_issue(**{k: target.get(k) or "" for k in (
         "condition", "description", "method", "sample_note")})
     if execution:
         issues.append(execution)
     group = re.sub(r"^group\s*", "", target["group_label"].strip().casefold())
     by_id = {}
+    labels = {}
     for row in rows:
         if _execution_issue(condition="", description=row["pair"], method="", sample_note=row["sample_id"]):
             issues.append("The sample or pair label indicates incomplete testing.")
@@ -86,16 +111,19 @@ def _check_scope(rows, target, issues, notes):
             if match[1] and match[1] != group:
                 issues.append("Sample group differs from the Matrix.")
             sample = (match[2] or match[3]).lstrip("0") or "0"
+        label = "#" + sample if match else clean(row["sample_id"])
+        if not label or labels.setdefault(sample, label) != label:
+            issues.append("Check the specimen identifiers in the source.")
         key = _key(row["pair"])
         pairs = by_id.setdefault(sample, set())
         if key in pairs:
             issues.append("Repeated specimen and measurement pair.")
         pairs.add(key)
     samples = clean(target.get("samples"))
-    count = re.fullmatch(r"(\d{1,6})(?:\s*\+\s*\d{1,6})*", samples)
-    if not count or int(count[1]) != len(by_id):
-        issues.append("The number of measured specimens does not match the Matrix.")
-    elif "+" in samples or set(by_id) != {str(n + 1) for n in range(len(by_id))} or target.get("sample_note"):
+    ids = list(labels.values())
+    assignment_issues = []
+    allocations = _assignment(samples, ids, review, assignment_issues, notes)
+    if not allocations and (set(by_id) != {str(n + 1) for n in range(len(by_id))} or target.get("sample_note")):
         notes.append("Verify which specimens the Matrix assigns to this step.")
     expected = {_key(p) for p in target.get("pairs", ())}
     if not expected:
@@ -104,6 +132,7 @@ def _check_scope(rows, target, issues, notes):
         issues.append("Measured pairs differ from the Matrix.")
     if len({frozenset(pairs) for pairs in by_id.values()}) > 1:
         issues.append("The measured specimens do not cover the same pairs.")
+    return ids, allocations, assignment_issues
 
 
 _DIELECTRIC = r"(?:arc[- ]?over|flash[- ]?over|(?:insulation\s+)?break[\s-]?down)"
@@ -187,6 +216,24 @@ def _within(row, limit):
     return False if not limit_ok or (margin == 0 and op in {">", "<"}) else None
 
 
+def _limit_warning(rows, limit):
+    """Show a definite violation even while other evidence is unresolved."""
+    if not limit:
+        return ""
+    op, threshold = limit
+    for row in rows:
+        if row["value"] is None or _within(row, limit) is not False:
+            continue
+        value = Decimal(row["value"])
+        unit = row["unit"]
+        if unit == "µA" and threshold >= 1000:
+            value, threshold, unit = value / 1000, threshold / 1000, "mA"
+        symbol = "" if row["comparator"] == "=" else row["comparator"]
+        return (f'Outside limit at {row["source_cells"]["value"]} · {symbol}{display(value)} {unit}'
+                f' · required {op} {display(threshold)} {unit}')
+    return ""
+
+
 def evaluate(block, target, review):
     rows = block["records"]
     metric = block["metric"]
@@ -203,7 +250,10 @@ def evaluate(block, target, review):
         issues.append("Missing readings.")
     notes = []
     _check_conditions(rows, target, issues, notes)
-    _check_scope(rows, target, issues, notes)
+    ids, allocations, assignment_issues = _check_scope(rows, target, review, issues, notes)
+    retest = bool(block.get("retest"))
+    if retest and not (review.get("reason") or "").strip():
+        required.append("Check the retest or replacement separately and record its basis.")
     if metric == "ir" and (match := _IR.fullmatch(clean(target["requirement"]))) and not match[1] and not match[4]:
         notes.append("Confirm the unsigned IR limit is a minimum.")
     limit = _limit(metric, target["requirement"])
@@ -216,12 +266,18 @@ def evaluate(block, target, review):
         if metric == "ir" and limit and _limit(metric, source) == limit:
             continue
         issues.append(f"Check the recorded requirement at {position} against the Matrix.")
+    warning = _limit_warning(rows, limit)
     decisions = [_within(row, limit) for row in rows] if limit and not issues else []
     if None in decisions:
         issues.append("The recorded bound does not establish compliance or failure.")
     # Scope and observation can be supplied together. Neither can remedy a conflict,
     # convert a failed measurement or override a breakdown in the original.
-    normal = not issues and all(decisions) and observation != "breakdown"
+    evidence_ok = not issues and all(decisions) and observation != "breakdown"
+    unassigned = not review.get("allocation") and not review.get("specimens")
+    can_share = (evidence_ok and not retest and all(allocations) and len(ids) in allocations
+                 and (not assignment_issues or unassigned))
+    issues.extend(assignment_issues)
+    normal = evidence_ok and not assignment_issues
     verify = bool(notes) and not review.get("verify_scope")
     if verify:
         required.append("Verify the specimen scope, test conditions and stated assumptions.")
@@ -229,4 +285,6 @@ def evaluate(block, target, review):
     outcome = "pending" if issues else ("pass" if normal else "fail")
     return {"summary": summary, "suggested": outcome, "issues": list(dict.fromkeys(issues)), "notes": notes,
             "observation": observation, "needs_observation": missing_observation, "needs_scope": bool(notes),
-            "can_verify": normal and verify, "can_declare": normal and missing_observation}
+            "sample_ids": ids, "allocations": allocations, "limit_warning": warning, "can_share": can_share,
+            "can_verify": normal and verify and not retest,
+            "can_declare": normal and missing_observation and not retest}

@@ -9,11 +9,14 @@ export type MeasurementTarget=WorksheetIdentity & {
 };
 export type MeasurementChoice={
   id:string; target_id:string; reason:string; verify_scope:boolean;
+  allocation:number; specimens:string[];
   observation:''|'no_breakdown'|'breakdown'; excluded:boolean;
 };
 export type MeasurementBlock=MeasurementChoice & {
   source_id:string; sheet_name:string; anchor:string; metric:'ir'|'dwv'; stage:string; group:string;
   count:number; choices:string[]; issues:string[]; notes:string[]; summary:string;
+  sample_ids:string[]; allocations:number[]; scope_key:string;
+  facts:Record<string,string>; retest:boolean; limit_warning:string;
   suggested:'pass'|'fail'|'pending'; status:'ready'|'review'|'confirmed'|'fail'; needs_scope:boolean;
   needs_observation:boolean; confirmed_by:string; confirmed_at:string; can_exclude?:boolean;
   breakdown_sources?:Record<string,{raw:string;observation:string}>;

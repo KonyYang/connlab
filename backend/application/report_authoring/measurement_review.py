@@ -9,7 +9,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import checked_leader
 from .delivery_scope import STEP_KEYS, step_key
 from .measurement_sources import PROFILE, retain, source_index, source_options, stored_file
-from .measurement_targets import EDIT, assess, bind, electrical_targets, settle
+from .measurement_targets import BLANK, EDIT, assess, bind, electrical_targets, settle
 from .results_worksheet import worksheet_word
 from .worksheet_drafts import WorksheetLocked, _digest
 
@@ -34,7 +34,7 @@ def _open(token):
 
 
 def _settings(row):
-    return {k: row[k] for k in EDIT}
+    return {k: row.get(k, BLANK[k]) for k in EDIT}
 
 
 def _leader(ws):
@@ -69,6 +69,7 @@ def _ident(target):
 
 def _applies(previous, row, target, dl):
     return (previous and previous.get('project_dl') == dl and previous['status'] == 'confirmed' and _settings(previous) == _settings(row)
+            and previous.get('source_fingerprint') == row['source_fingerprint']
             and previous['word_basis'] == row['word_basis'] and previous['target_hash'] == _digest(target)
             and previous['draft_version'] == row['draft_version'] and previous['summary'] == row['summary']
             and previous['suggested'] == row['suggested'] and row['status'] in ('ready', 'fail'))
@@ -82,7 +83,7 @@ def _prior_versions(history, canonical):
         older = prior.get(source['origin'])
         if older and older != key and not canonical[older]['current'] and not source.get('ref_id'):
             previous = canonical[older]
-            if previous['profile'] == source['profile'] and not previous['warnings'] and not source['warnings']:
+            if previous['profile'] == source['profile'] == PROFILE and not previous['warnings'] and not source['warnings']:
                 by_id = {b['block_id']: b for b in previous['blocks']}
                 for block in source['blocks']:
                     part = block['block_id']
@@ -127,12 +128,15 @@ class Review:
                     current = self.drafts.get(step_key(old))
                     if (old.get('project_dl') != self.dl or old['word_basis'] != self.word['basis'] or
                             old['draft_version'] != (current['version'] if current else 0)):
-                        old = dict(old, reason='', verify_scope=False, observation='')
+                        old = dict(old, reason='', verify_scope=False, observation='', allocation=0, specimens=[])
                 row = bind(source, block, self.targets, old, edits)
                 target = self.targets.get(row['target_id'])
                 if row['target_id'] and row['target_id'] not in row['choices']:
                     raise ValueError('Choose a compatible step in this Matrix.')
-                if source['id'] not in self.usable:
+                row['source_fingerprint'] = _digest(block)
+                if source['profile'] != PROFILE:
+                    row['issues'].append('Older measurement format. Re-import the original to verify its test history.')
+                elif source['id'] not in self.usable:
                     row['issues'].append('The retained original is missing or changed. Restore it before confirming.')
                 draft = self.drafts.get(step_key(target)) if target else None
                 assess(row, block, source, target, self.plan, self.word, draft, self.linked, self.dl)
@@ -179,7 +183,8 @@ def readings(ws, store, project, matrix, key):
         for block in source['blocks']:
             if source['id'] + ':' + block['block_id'] == key:
                 if not _verified(ws, project, source):
-                    raise Conflict('Restore the original measurement source.')
+                    raise Conflict('Re-import the original measurement source.' if source['profile'] != PROFILE
+                                   else 'Restore the original measurement source.')
                 return {'records':block['records']}
     raise ValueError('This source block is unavailable.')
 
@@ -220,6 +225,9 @@ def _decide(ctx, rows, edits, selected, stamps, now):
         if signing:
             if row['status'] not in ('ready', 'fail'):
                 skipped.append(key + ' · Resolve the measurement issues first.')
+                continue
+            if row['retest'] and (len(selected) != 1 or not row['reason']):
+                skipped.append(key + ' · Review the retest separately and record its basis.')
                 continue
             if row['status'] == 'fail' and (len(selected) != 1 or not row['reason']):
                 raise ValueError('Review the failed test individually and record the reason.')

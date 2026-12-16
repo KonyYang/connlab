@@ -35,6 +35,8 @@ class Choice(Strict):
     reason: str = Field(max_length=4096)
     observation: Literal['', 'no_breakdown', 'breakdown']
     verify_scope: bool = Field(strict=True)
+    allocation: int = Field(default=0, strict=True, ge=0, le=50000)
+    specimens: list[Identity] = Field(default_factory=list, max_length=50000)
     excluded: bool = Field(default=False, strict=True)
 
 

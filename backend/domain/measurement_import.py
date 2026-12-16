@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 import re
 
 from backend.domain.electrical_workbook_blocks import addr, at, clean, electrical_blocks, electrical_reading, group_label, step_families
+from backend.domain.measurement_facts import record_header, record_note, unresolved_metrics
 from backend.domain.measurement_import_rules import (
     _DIELECTRIC, _NONE, complete_condition, evaluate,
 )
@@ -12,10 +13,6 @@ __all__ = ("extract", "evaluate")
 
 
 _REQUEST = re.compile(r"\brequest\s*(?:no\.?|number)\s*[:：]", re.I)
-_FAILURE = re.compile(
-    r"^\s*(?:(IR|DWV)\s*[:：]?\s*)?(?:(?:result|remarks?)\s*[:：]?\s*)?"
-    r"(?:fail(?:ed|ure)?\b|不合格|未通过)", re.I | re.M,
-)
 
 
 def _requests(sheet, area):
@@ -40,6 +37,8 @@ def _requests(sheet, area):
 def _notes(sheet, block, area):
     first, left, header, right = area
     block["project_labels"] = _requests(sheet, area)
+    block.update(facts={}, retest=False)
+    record_header(block, sheet, area)
     families = step_families({"test_item": clean(at(sheet, first, left))})
     if families and block["metric"] not in families:
         block["issues"].append("Measurement units disagree with the Item/Process header.")
@@ -51,16 +50,20 @@ def _notes(sheet, block, area):
             pos = addr(row, col)
             note = re.sub(r"^(?:remarks?|observation|observed|result)\s*:\s*", "", raw, flags=re.I)
             if re.match(r"^(?:IR|DWV) Requirement:", note, re.I):
+                extra = []
                 for index, line in enumerate(note.splitlines(), 1):
                     label, _, requirement = line.partition(":")
                     if label.strip().lower() == block["metric"] + " requirement":
                         location = pos if index == 1 else f"{pos} (line {index})"
                         block.setdefault("specifications", {})[location] = requirement.strip()
                     elif not re.fullmatch(r"(?:IR|DWV) Requirement", label.strip(), re.I):
-                        block["issues"].append(f"Review the multi-line specification at {pos}.")
+                        extra.append(line)
+                if extra and record_note(block, pos, "\n".join(extra)):
+                    block["issues"].append(f"Review the multi-line specification at {pos}.")
                 continue
-            if any(not m[1] or m[1].lower() == block["metric"] for m in _FAILURE.finditer(note)):
-                block["issues"].append(f"Review the recorded failure at {pos}.")
+            note = record_note(block, pos, raw)
+            if not note:
+                continue
             if _execution_issue(condition="", description=note, method="", sample_note=""):
                 block["issues"].append(f"Review incomplete test coverage at {pos}.")
             if block["metric"] != "dwv" or pos in block["breakdown_sources"]:
@@ -154,8 +157,69 @@ def _reading(metric, raw, unit, voltage, duration):
     return electrical_reading(metric, raw, unit, voltage, duration)
 
 
+def _named_groups(text):
+    # The first group in a free-text cell need not own the failure.
+    return {g.casefold() for part in re.split(r"(?=\bgroup\s+)", text, flags=re.I)
+            if (g := group_label(part))}
+
+
+def _notes_page(sheet, alerts):
+    """Keep the first unresolved reference per group and metric, including unscoped ones."""
+    title = sheet.sheet_name
+    group = group_label(title).casefold()
+    plain = not (group or step_families({"test_item": title}))
+    for metric in unresolved_metrics(title):
+        alerts.setdefault((group, metric), (title, title))
+    for i, row in enumerate(sheet.rows, 1):
+        for j, value in enumerate(row, 1):
+            if value is None:
+                continue
+            text = clean(value)
+            if not isinstance(value, str) or re.search(
+                r"sample id|item/process|request no|^units$|Ω|(?:^|\d)\s*[mnµμu]A\b|^[<>≤≥=]?\s*\d+(?:\.\d*)?$",
+                text, re.I,
+            ):
+                plain = False
+            if not isinstance(value, str):
+                continue
+            groups = _named_groups(text)
+            if groups and not any(unresolved_metrics(text)):
+                plain = False
+            clauses = re.split(r"[;；\n]", text) if len(groups) > 1 else [text]
+            for clause in clauses:
+                named = _named_groups(clause) if len(groups) > 1 else groups
+                # Multiple groups in one clause or an unlabelled continuation
+                # of a multi-group cell cannot narrow an adverse observation.
+                scope = next(iter(named)) if len(named) == 1 else ("" if groups else group)
+                for metric in unresolved_metrics(clause):
+                    alerts.setdefault((scope, metric), (f"{title}!{addr(i, j)}", text))
+    return plain
+
+
+def _link_notes(blocks, alerts, warnings):
+    # There is no reliable row mapping for detached notes. Hold the applicable
+    # group and measurement, or all candidates if the note gives no group.
+    unused = set(alerts)
+    first_by_metric = {}
+    for key in alerts:
+        first_by_metric.setdefault(key[1], key)
+    for block in blocks:
+        group = (block["group"] or block["sheet_group"]).casefold()
+        metric = block["metric"]
+        # An unidentified group can later be mapped to any applicable step.
+        specific = (group, metric) if group else first_by_metric.get(metric)
+        for key in dict.fromkeys((specific, ("", metric))):
+            if key in alerts:
+                locator, text = alerts[key]
+                block["facts"][locator] = text
+                block["issues"].append(f"Review the separate failure or retest record at {locator}.")
+                unused.discard(key)
+    for key in sorted(unused):
+        warnings.append(f"Check the unassigned test record at {alerts[key][0]}.")
+
+
 def extract(tables):
-    blocks, warnings = {}, []
+    blocks, warnings, alerts = {}, [], {}
     for sheet in tables:
         incomplete = []
         areas = dict(_areas(sheet, warnings, incomplete))
@@ -164,7 +228,7 @@ def extract(tables):
         except ArithmeticError:
             warnings.append(f"{sheet.sheet_name}: Numeric values outside the supported range.")
             continue
-        if not found:
+        if not found and (not _notes_page(sheet, alerts) or areas or incomplete):
             warnings.append(f"{sheet.sheet_name}: No supported IR/DWV block found.")
         checks = {}
         found_anchors = {b["anchor"] for b in found}
@@ -195,4 +259,6 @@ def extract(tables):
             for row in block["records"]:
                 complete_condition(row)
             blocks[key] = block
+    if alerts:
+        _link_notes(blocks.values(), alerts, warnings)
     return {"blocks": list(blocks.values()), "warnings": list(dict.fromkeys(warnings))}

@@ -13,8 +13,9 @@ from .electrical_workbooks import target_options
 from .measurement_sources import project_mismatch
 from .worksheet_drafts import _check_original, _digest, _target
 
-EDIT = ('target_id', 'observation', 'reason', 'verify_scope', 'excluded')
-BLANK = dict(target_id='', observation='', reason='', verify_scope=False, excluded=False)
+BLANK = dict(target_id='', observation='', reason='', verify_scope=False, excluded=False,
+             allocation=0, specimens=[])
+EDIT = tuple(BLANK)
 
 
 def electrical_targets(snapshot, plan):
@@ -72,7 +73,7 @@ def bind(source, block, targets, previous, edits):
         reason = 'The measurement and planned stages differ. Review the stage.'
     edit = {**BLANK, 'target_id': default}
     if previous:
-        edit.update({k:previous[k] for k in EDIT})
+        edit.update({k:previous[k] for k in EDIT if k in previous})
     if key in edits:
         edit.update(edits[key])
         edit['reason'] = edit['reason'].strip()
@@ -85,6 +86,8 @@ def bind(source, block, targets, previous, edits):
     row['claim_id'] = edit['target_id'] or prior_claim
     row['sheet_group'] = block.get('sheet_group', '')
     row.update(edit)
+    row.update(facts=block.get('facts', {}), retest=bool(block.get('retest')),
+               limit_warning='', sample_ids=[], allocations=[], scope_key='')
     row['breakdown_sources'] = block.get('breakdown_sources', {})
     row.update(can_verify=False, can_declare=False, actual_observation='')
     row['needs_mapping_reason'] = False
@@ -100,12 +103,24 @@ def bind(source, block, targets, previous, edits):
     return row
 
 
+def _scope_key(target, block, review):
+    """Only offer to copy a checked assignment, never an observation or a decision."""
+    if not review['can_share']:
+        return ''
+    actual = sorted((r['sample_id'], r['pair'], r['raw_condition'], r['voltage_v'], r['duration_s'])
+                    for r in block['records'])
+    scope = {k:target[k] for k in ('group_id','samples','sample_note','condition','method',
+                                    'requirement','counts','pairs')}
+    return _digest([scope, block['metric'], actual])
+
+
 def assess(row, block, source, target, plan, word, draft, linked, dl):
     if not target or row['excluded'] or target['id'] not in row['choices']:
         return
     review = evaluate(block, target, row)
     row.update({k:review[k] for k in ('notes', 'summary', 'suggested', 'needs_observation', 'needs_scope')})
-    row['actual_observation'] = review['observation']
+    row.update(sample_ids=review['sample_ids'], allocations=review['allocations'],
+               limit_warning=review['limit_warning'], actual_observation=review['observation'])
     hard_before = len(row['issues'])
     row['issues'].extend(review['issues'])
     if project_mismatch(block, [source['name'], *source['aliases']], dl):
@@ -156,6 +171,7 @@ def assess(row, block, source, target, plan, word, draft, linked, dl):
         row['issues'].append('A DWV observation cannot be applied to an IR measurement.')
     if not hard_before and len(row['issues']) == len(review['issues']):
         row.update(can_verify=review['can_verify'], can_declare=review['can_declare'])
+        row['scope_key'] = _scope_key(target, block, review)
 
 
 def claim_counts(rows):
@@ -168,6 +184,6 @@ def settle(rows):
     for row in rows:
         if row['target_id'] and not row['excluded'] and claims[row['target_id'],row['metric']] > 1:
             row['issues'].append('Competing measurements. Reassign or exclude the alternative with a reason.')
-            row.update(can_verify=False, can_declare=False)
+            row.update(can_verify=False, can_declare=False, scope_key='')
         if not row['issues'] and row['suggested'] in ('pass','fail'):
             row['status'] = 'ready' if row['suggested']=='pass' else 'fail'
