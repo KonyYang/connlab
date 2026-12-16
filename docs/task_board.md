@@ -1436,7 +1436,54 @@
       "closed_at": "2026-12-16T05:04:27.222135Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1a-261216\\connlab",
+      "branch": "codex/ui3d1a-261216",
+      "resources": [
+        "ui3d1a-isolated-browser",
+        "ui3d1a-project-library"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3D1A_UNIFIED_MEASUREMENT_IMPORT",
+        "summary": "3D-1A 第6章统一导入基础及 IR/DWV 核对与集中确认",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Unified Chapter 6 source import and professional IR/DWV review with shared typed evidence, versioned persistence, portable restore, independent protected batch decisions, real isolated browser and regression coverage. No 3D-1B, Word writes or delivery changes.",
+        "scope_paths": [
+          "backend/api",
+          "backend/application/report_authoring",
+          "backend/domain",
+          "backend/infrastructure/storage",
+          "backend/infrastructure/project_library",
+          "backend/infrastructure/files",
+          "backend/infrastructure/office/report_authoring",
+          "frontend/src/features/report-workspace",
+          "frontend/src/features/project-workbench/matrixProgress.ts",
+          "frontend/src/features/project-workbench/overviewReads.ts",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+          "frontend/src/api",
+          "frontend/src/pages/ReportWorkspacePage.tsx",
+          "tests/unit",
+          "tests/integration",
+          "docs/operational",
+          "docs/FRONTEND_GUIDE.md"
+        ],
+        "risk_reasons": [
+          "Additive schema and portable project snapshots",
+          "Shared report evidence and batch engineering decisions"
+        ],
+        "activation_head": "0b3e144aa36316da4e96c9738b206d20fa22daec",
+        "started_at": "2026-12-16T07:23:46.862464Z",
+        "updated_at": "2026-12-16T07:23:46.862464Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
