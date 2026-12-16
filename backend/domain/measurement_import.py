@@ -157,6 +157,22 @@ def _reading(metric, raw, unit, voltage, duration):
     return electrical_reading(metric, raw, unit, voltage, duration)
 
 
+def _plain_notes(sheet):
+    """An unrelated text-only sheet should not invalidate unchanged measurements."""
+    if group_label(sheet.sheet_name) or step_families({"test_item": sheet.sheet_name}):
+        return False
+    for row in sheet.rows:
+        for value in row:
+            if value is None:
+                continue
+            if not isinstance(value, str) or re.search(
+                r"sample id|item/process|request no|^units$|Ω|(?:^|\d)\s*[mnµμu]A\b|^[<>≤≥=]?\s*\d+(?:\.\d*)?$",
+                clean(value), re.I,
+            ):
+                return False
+    return True
+
+
 def extract(tables):
     blocks, warnings = {}, []
     for sheet in tables:
@@ -167,7 +183,7 @@ def extract(tables):
         except ArithmeticError:
             warnings.append(f"{sheet.sheet_name}: Numeric values outside the supported range.")
             continue
-        if not found:
+        if not found and (areas or incomplete or not _plain_notes(sheet)):
             warnings.append(f"{sheet.sheet_name}: No supported IR/DWV block found.")
         checks = {}
         found_anchors = {b["anchor"] for b in found}

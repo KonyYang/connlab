@@ -13,7 +13,7 @@ from tests.integration.test_measurement_api import (
 )
 
 
-def revised(*, ir_note="", dwv_note="", field="", formatted=False):
+def revised(*, ir_note="", dwv_note="", field="", formatted=False, instructions=False):
     wb = load_workbook(BytesIO(book(note=dwv_note)))
     sheet = wb["Group G1"]
     sheet["A2"] = "Remarks: " + ir_note
@@ -24,6 +24,8 @@ def revised(*, ir_note="", dwv_note="", field="", formatted=False):
     sheet["A4"], sheet["B4"] = "Finish Date:", "2026/7/28"
     if field:
         sheet[field] = {"B2": "DG-Q-0625", "A3": "Start Date: 2026/7/27", "B4": "2026/7/29"}[field]
+    if instructions:
+        wb.create_sheet("Instructions")["A1"] = "Copy this form for the next test."
     if formatted:
         sheet["B10"].font = Font(bold=True)
     data = BytesIO()
@@ -70,10 +72,11 @@ def test_new_evidence_cannot_inherit_old_decision_in_either_view(electrical, cha
     assert summaries(electrical) == {"1": "review", "2": "confirmed"}
 
 
-def test_style_and_rename_keep_both_decisions_without_new_drafts(electrical):
-    _, sign = prepare(electrical, revised(ir_note="No failure observed"))
+@pytest.mark.parametrize("instructions", [False, True])
+def test_style_and_rename_keep_both_decisions_without_new_drafts(electrical, instructions):
+    _, sign = prepare(electrical, revised(ir_note="No failure observed", instructions=instructions))
     assert ok(electrical.post(BASE + "/confirm", json=sign))["saved"] == 2
-    data = revised(ir_note="No failure observed", formatted=True)
+    data = revised(ir_note="No failure observed", formatted=True, instructions=instructions)
     for name in ("test.xlsx", "renamed.xlsx"):
         view = upload(electrical, (name, data))
         assert all(r["status"] == "confirmed" for r in view["rows"])
@@ -81,8 +84,9 @@ def test_style_and_rename_keep_both_decisions_without_new_drafts(electrical):
     assert [r["version"] for r in ok(electrical.get(PLAN + "/drafts", params={"matrix_id": MATRIX}))["rows"]] == [1, 1]
 
 
-def test_retest_requires_separate_explanation_and_action(electrical):
-    view, sign = prepare(electrical, revised(ir_note="Retest"))
+@pytest.mark.parametrize("note", ["Retest", "Retest: No failure observed"])
+def test_retest_requires_separate_explanation_and_action(electrical, note):
+    view, sign = prepare(electrical, revised(ir_note=note))
     assert view["rows"][0]["status"] == "review"
     edits = [choice(r, verify_scope=True, observation="no_breakdown" if r["metric"] == "dwv" else "",
                     reason="Replacement run documented" if r["metric"] == "ir" else "") for r in view["rows"]]

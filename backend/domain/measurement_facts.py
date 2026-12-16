@@ -22,15 +22,16 @@ _ABSENT = re.compile(
     rf"{_FINDING}(?:\s+(?:or|and)\s+{_FINDING})?\b|"
     r"\b0 failures?\b|\b(?:failure|abnormality)\s+(?:was\s+)?not\s+(?:observed|found|detected)\b|"
     r"\b(?:did not|didn't)\s+fail\b|\bnot failed\b|\b(?:failure|pass\s*/\s*fail) criteri(?:on|a)\b|"
-    r"(?:未|无|没有)(?:见|发现|出现|发生|观察到)?\s*(?:失败|不合格|异常|超标|超限)", re.I,
+    r"(?:未|无|没有)(?:见|发现|出现|发生|观察到)?\s*(?:失败|不合格|不符合要求|异常|超标|超限)", re.I,
 )
 _ADVERSE = re.compile(
-    r"(?<![a-z0-9])(?:fail(?:s|ed|ures?)?|abnormal(?:ity|ities)?|not (?:pass(?:ed)?|ok)|"
-    r"out of spec(?:ification)?)(?![a-z0-9])|不合格|未通过|不通过|失败|异常|超标|超限", re.I,
+    r"(?<![a-z0-9])(?:fail(?:s|ed|ures?)?|abnormal(?:ity|ities)?|anomal(?:y|ies)|not (?:pass(?:ed)?|ok)|"
+    r"out of spec(?:ification)?)(?![a-z0-9])|不合格|不符合要求|未通过|不通过|失败|异常|超标|超限", re.I,
 )
 _REPEAT = re.compile(r"\b(?:re[ -]?test(?:ed|ing)?|replacement|supersed(?:es|ed))\b|复测|重测|复试|替代|替换", re.I)
 _NO_REPEAT = re.compile(
-    r"\b(?:no|not a)\s+re[ -]?test\b|\bre[ -]?test\s*[:：]\s*no\b|(?:无需|未|不需要|非)复测", re.I,
+    r"\b(?:no|not a)\s+re[ -]?test\b|\bre[ -]?test\s+not\s+required\b|"
+    r"\bre[ -]?test\s*[:：]\s*no(?=\s*(?:[.,;。；，]|$))|(?:无需|未|不需要|非)复测", re.I,
 )
 
 

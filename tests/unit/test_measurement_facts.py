@@ -26,6 +26,8 @@ def _decisions(text):
     ("DWV test result: PASS / FAIL", {"dwv"}),
     ("No failure observed. Sample #1 failed IR test", {"ir"}),
     ("测试异常", {"ir", "dwv"}),
+    ("Sample #1 anomaly observed", {"ir", "dwv"}),
+    ("IR不符合要求", {"ir"}),
     ("IR test failed, retest passed", {"ir"}),
     ("Retest passed after failure", {"ir", "dwv"}),
     ("样品1绝缘电阻测试失败，复测合格", {"ir"}),
@@ -45,6 +47,7 @@ def test_failure_cannot_be_cleared_by_acceptable_readings_or_a_normal_declaratio
     "IR test did not fail", "Failure not observed", "No abnormality",
     "IR test has not failed", "No failure or abnormality observed",
     "耐压测试未见异常", "未发现不合格", "No retest required", "无需复测",
+    "No anomaly observed", "未发现不符合要求", "Retest: No", "Retest not required",
 ])
 def test_explicit_absence_of_failure_is_not_a_failed_test_or_a_retest(note):
     assert all(item["suggested"] == "pass" for item in _decisions(note))
@@ -83,7 +86,7 @@ def test_shared_test_identity_applies_to_both_metrics_but_not_a_neighboring_form
         assert before != after and value in after["facts"][field]
 
 
-@pytest.mark.parametrize("note", ["Retest", "复测", "Replacement test", "重测记录"])
+@pytest.mark.parametrize("note", ["Retest", "复测", "Replacement test", "重测记录", "Retest: No failure observed"])
 def test_explicit_retest_keeps_evidence_despite_identical_readings(note):
     old = _side_by_side()
     new = _side_by_side(note=note)
