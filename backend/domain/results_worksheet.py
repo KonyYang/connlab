@@ -1,5 +1,6 @@
 """Shared observation checks for original report text and signed Chapter 6 observations."""
 from dataclasses import dataclass
+from decimal import Decimal, localcontext
 import re
 from unicodedata import normalize
 
@@ -202,7 +203,23 @@ _INCOMPLETE_TEST = re.compile(
     r'|部分(?:样品|样本)|(?:仅|只)(?:测|检查|覆盖)|未(?:全部|保持|施加|达到|达标|满足|按规定)|'
     r'(?:条件|时间|时长|载荷|施力)(?:不符|不足|不够|未达)')
 _POSITIVE_VERDICT = re.compile(r'(?<!not )\b(?:pass(?:ed)?|ok)\b|(?<![不未])(?:通过|合格|符合(?:所有)?要求)')
-_LOAD_NOTE = re.compile(r'\d\s*(?:n\b|牛|s(?:ec(?:onds?)?)?\b|秒|分|min(?:utes?)?\b)')
+_TIME_UNIT = r's(?:ec(?:onds?)?)?\b|秒|分|min(?:utes?)?\b'
+_LOAD_NOTE = re.compile(rf'\d\s*(?:n\b|牛|{_TIME_UNIT})')
+_DURATION_ONLY = re.compile(
+    rf'(?:(?:keep|hold|保持|for|inspected for)\s*)?(\d+(?:\.\d+)?)\s*({_TIME_UNIT})')
+
+
+def _duration_only_seconds(text):
+    # Require the whole phrase. A matching suffix cannot account for a load or a second duration.
+    match = _DURATION_ONLY.fullmatch(_normalized(text).rstrip(' .。;!！'))
+    if not match:
+        return None
+    value, unit = match.groups()
+    if unit.startswith(('min', '分')):
+        with localcontext() as context:
+            context.prec = len(value) + 2
+            return Decimal(value) * 60
+    return Decimal(value)
 
 
 def _matches_load(condition, note):
@@ -270,7 +287,9 @@ def _check_comment(kind, outcome, comment, condition):
         check_time = kind or _LOAD_NOTE.search(_phrase(condition))
         measurement = _MEASURED.search(note) or (check_time and _LOAD_NOTE.search(note))
         if measurement and not _matches_load(condition, note):
-            raise ValueError('Check the load and hold time in Comment against the Matrix condition.')
+            duration = None if kind else _duration_only_seconds(condition)
+            if duration is None or duration != _duration_only_seconds(note):
+                raise ValueError('Check the load and hold time in Comment against the Matrix condition.')
 
 
 def _check_engagement(kind, outcome, observation, result, condition):
