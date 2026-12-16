@@ -1444,16 +1444,19 @@
         "route": "sol_direct",
         "scope": "Only standalone Tools presentation, mechanical review readiness and local batch details, no parser, persistence or Report changes.",
         "scope_paths": [
+          "backend/application/mechanical_summary_folder.py",
+          "backend/infrastructure/files/mechanical_summary_folder.py",
           "frontend/src/App.temperatureNavigation.test.tsx",
           "frontend/src/features/tools",
           "frontend/src/pages/ToolsPage.test.tsx",
           "frontend/src/pages/ToolsPage.tsx",
-          "frontend/src/tools.css"
+          "frontend/src/tools.css",
+          "tests/integration/test_mechanical_summary_folder_output.py"
         ],
         "risk_reasons": [],
         "activation_head": "5d593d40014042f254d37f03475248777ec5412d",
         "started_at": "2026-12-15T23:09:18.398416Z",
-        "updated_at": "2026-12-16T06:55:23.999113Z",
+        "updated_at": "2026-12-16T06:56:20.653002Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
