@@ -3,6 +3,7 @@ from collections import OrderedDict
 from threading import Lock
 
 from .measurement_sources import RECHECK_PROFILES, inspect_source, stored_file, valid_profile
+from .worksheet_drafts import _digest
 
 # Retain only block IDs and hashes. Each request still verifies the original
 # via assets.read, including when a different request populated this cache.
@@ -17,8 +18,19 @@ def _fingerprints(ws, project, dl, source, content):
         if key in _INDEXES:
             _INDEXES.move_to_end(key)
             return _INDEXES[key]
-    data = inspect_source(ws.authoring, ws.measurement_tables, source['name'], content, dl)
-    result = {b['block_id']: b['fingerprint'] for b in data['index']}
+    shared = {}
+    data = inspect_source(ws.authoring, ws.measurement_tables, source['name'], content, dl, legacy_notes=shared)
+    # Reconstruct only the extra header cells in v1. Both projections use
+    # today's failure flags, facts, measurements and baseline dependencies.
+    result = {b['block_id']: (b['fingerprint'],) for b in data['index']}
+    if shared:
+        for block in sorted(data['blocks'], key=lambda b: bool(b.get('baseline_id'))):
+            part = block['block_id']
+            if part in shared:
+                block['facts'] = shared[part] | block['facts']
+            if base := block.get('baseline_id'):
+                block['baseline_fingerprint'] = result[base][-1]
+            result[part] += (_digest(block),)
     with _LOCK:
         _INDEXES[key] = result
         if len(_INDEXES) > 16:
@@ -55,23 +67,31 @@ class SourceChecks:
         if key not in self.checked:
             self.checked[key] = self._check(source)
         issue, index = self.checked[key]
-        if index is not None and (not fingerprint or index.get(part) != fingerprint):
+        if index is not None and (not fingerprint or fingerprint not in index.get(part, ())):
             return _RESELECT
         return issue
 
     def previous(self, key, latest, links):
         # A legacy reader could have ignored a note that a later revision
         # removed. Equal stored blocks alone cannot carry that signature.
-        # Re-indexing the same bytes already validates the surviving blocks.
         inherited = []
         while key not in latest and key in links:
             newer = self.canonical[key.split(':', 1)[0]]
             key = links[key]
             prior, part = key.split(':', 1)
             older = self.canonical[prior]
-            if older['profile'] in RECHECK_PROFILES and older['sha256'] != newer['sha256']:
-                inherited.append((older, part))
+            if older['profile'] in RECHECK_PROFILES:
+                inherited.append((older, part, newer))
         previous = latest.get(key)
-        if previous and self.dl and any(self.issue(s, b, previous.get('source_fingerprint')) for s, b in inherited):
-            return None
+        if not previous or not self.dl:
+            return previous
+        for older, part, newer in reversed(inherited):
+            if self.issue(older, part, previous.get('source_fingerprint')):
+                return None
+            if newer['profile'] not in RECHECK_PROFILES:
+                current = self.checked[older['id']][1][part][0]
+                if not any(b['block_id'] == part and b['fingerprint'] == current for b in newer['index']):
+                    return None
+                # Adapt this comparison only. Preserve the signed revision.
+                previous = dict(previous, source_fingerprint=current)
         return previous

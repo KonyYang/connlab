@@ -7,6 +7,9 @@ from tests.unit.test_resistance_review import cr_plan, cr_source, dual_source, e
 
 @pytest.mark.parametrize(("stage", "description", "changes"), [
     ("Final LLCR after Thermal Shock", "Final LLCR after Humidity", {}),
+    ("Final LLCR (Thermal Shock)", "Final LLCR (Humidity)", {}),
+    ("Step 6: Final LLCR - Thermal Shock", "Step 6: Final LLCR - Humidity", {}),
+    ("Final LLCR after Thermal Shock", "Final LLCR (Humidity)", {}),
     ("Final LLCR after -40°C", "Final LLCR after 40°C", {}),
     ("Initial / Final LLCR", "Initial LLCR", {"stage_index": 0}),
     ("After Durability (Preconditioning)", "After Durability", {}),
@@ -48,6 +51,8 @@ def test_cr_single_stage_still_needs_matching_treatment():
     ("Final LLCR", "Final LLCR after Humidity"),
     ("Final LLCR after Thermal Shock", "Final LLCR"),
     ("Final LLCR (after Thermal Shock)", "Final LLCR after Thermal Shock"),
+    ("Final LLCR (Thermal Shock)", "Final LLCR after Thermal Shock"),
+    ("Final LLCR - Thermal Shock", "Final LLCR (Thermal Shock)"),
     ("Step No. 6: Final LLCR after Thermal Shock", "After thermal shock"),
     ("After Thermal Shock — Step 6", "Final LLCR after Thermal Shock"),
     ("Final LLCR after Thermal Shock (Step 6)", "Step 6 Final LLCR after Thermal Shock"),

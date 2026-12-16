@@ -158,6 +158,50 @@ def test_recovery_enforces_current_stage_on_a_signed_manual_assignment(electrica
     _check(electrical, ["confirmed", "review"])
 
 
+@pytest.mark.parametrize(("note", "expected"), [
+    ("", ["confirmed", "confirmed"]),
+    ("No failure", ["confirmed", "confirmed"]),
+    ("Group G1 Initial LLCR passed, Final LLCR test aborted", ["confirmed", "review"]),
+    ("说明：Group G1 Initial LLCR passed, Final LLCR failed", ["confirmed", "review"]),
+])
+def test_original_v1_shared_header_does_not_revoke_an_independent_signature(electrical, lab, monkeypatch,
+                                                                           note, expected):
+    _plan(lab)
+    wb = load_workbook(BytesIO(readings()))
+    wb["P"]["D7"], wb["P"]["F7"] = "Remarks", note
+    content = _bytes(wb)
+    read = measurement_sources.extract_measurements
+
+    def previous(tables):
+        # v1 copied the whole header into each block, even if the old
+        # finding scanner missed an explicit verdict in that header.
+        data = read(tables)
+        for block in data["blocks"]:
+            block["facts"]["P!D7"] = "Remarks"
+            if note:
+                block["facts"]["P!F7"] = note
+            block["issues"] = []
+        return data
+
+    with monkeypatch.context() as old:
+        old.setattr(measurement_sources, "extract_measurements", previous)
+        _, sign = prepare(electrical, content)
+        saved = ok(electrical.post(BASE + "/confirm", json=sign))
+        assert saved["saved"] == 2
+    _previous_reader(lab, "worksheet.resistance.v1")
+    for action in ("reopen", "reselect", "change"):
+        if action == "reselect":
+            upload(electrical, ("readings.xlsx", content))
+        if action == "change":
+            changed = load_workbook(BytesIO(content))
+            changed["P"]["D10"] = 0.078
+            upload(electrical, ("readings.xlsx", _bytes(changed)))
+            assert review(electrical)["rows"][0]["status"] != "confirmed"
+            continue
+        rows = _check(electrical, expected)
+        assert rows[0]["confirmed_at"] == saved["rows"][0]["confirmed_at"]
+
+
 def test_new_clean_revision_cannot_borrow_a_signature_from_an_old_missed_failure(electrical, lab, monkeypatch):
     _plan(lab)
     _signed_with_notes(electrical, lab, monkeypatch, readings(), "Group G1 Final LLCR failed")

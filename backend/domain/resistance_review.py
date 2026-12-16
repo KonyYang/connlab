@@ -64,7 +64,13 @@ def _treatment(text):
     stage = resistance_stage(clean(text).translate(STEP_PUNCTUATION))
     marker = re.search(r"\b(after|before)\b", stage)
     if not marker:
-        return ""
+        # A delimited endpoint suffix is also an explicit qualification.
+        # Leave unqualified legacy captions and bare Step references alone.
+        suffix = re.search(r"\b(?:initial|final)\s*(?:[:–—-]\s*|\(\s*)(.+)", stage)
+        if not suffix:
+            return ""
+        name = _STEP_LABEL.sub("", suffix[1]).rstrip(") ").strip()
+        return f"after {name}" if name else ""
     name = _STEP_LABEL.sub("", stage[marker.end():])
     # A trailing separator may introduce the Step. A leading minus belongs to the condition.
     name = re.sub(r"\(\s*\)", "", name).lstrip(" ,;:").rstrip(" ,;:.–—-")

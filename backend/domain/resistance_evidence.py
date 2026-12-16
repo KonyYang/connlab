@@ -47,6 +47,8 @@ def _owners(blocks):
 
 def _phases(text):
     phases = set()
+    # "failed after retest" describes a verdict, not an intermediate treatment.
+    text = re.sub(r"\bafter\s+(?:(?:a|the)\s+)?re[ -]?test(?:ing)?\b", "", text, flags=re.I)
     for token in _PHASE.findall(text):
         phases.add({"初测": "initial", "终测": "final", "最终": "final"}.get(token, token.casefold()))
     # In "Final LLCR after X", X qualifies the endpoint, not a second stage.
@@ -135,4 +137,4 @@ def extract_measurements(tables):
     if electrical["blocks"]:
         warnings = warnings + electrical["warnings"]
         _link_notes(electrical["blocks"], alerts, warnings)
-    return dict(blocks=blocks + electrical["blocks"], warnings=warnings)
+    return dict(blocks=blocks + electrical["blocks"], warnings=warnings, shared_notes=result["shared_notes"])

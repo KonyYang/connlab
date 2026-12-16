@@ -91,7 +91,11 @@ def _prior_versions(history, canonical):
                             warnings = [w for w in warnings if not w.endswith('No supported IR/DWV block found.')]
                         if warnings:
                             continue
-                    if by_id.get(part) == block:
+                    # v1 shared header cells can differ. SourceChecks verifies both
+                    # old and new fingerprints before accepting such a link.
+                    bridge = (previous['profile'] == 'worksheet.resistance.v1'
+                              and source['profile'] not in RECHECK_PROFILES and part in by_id)
+                    if bridge or by_id.get(part) == block:
                         links[key + ':' + part] = older + ':' + part
             if expanded:
                 prior = {k: key if v == older else v for k, v in prior.items()}

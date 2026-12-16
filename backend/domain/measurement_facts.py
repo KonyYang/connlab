@@ -1,4 +1,4 @@
-"""Identity and observations from a single IR/DWV form, independent of Excel formatting."""
+"""Electrical measurement facts and shared observation scope, independent of Excel formatting."""
 import re
 
 from backend.domain.electrical_workbook_blocks import addr, at, clean
@@ -11,7 +11,7 @@ _LABEL = re.compile(
     r"((?:start|finish|end|test) date|amb(?:ient)? temp|rel\.? hum\.?|instrument(?: id| no\.?)?|"
     r"gau?ge id|(?:开始|结束|测试)日期|仪器编号)(?:\s*[:：]\s*(.*))?", re.I,
 )
-_NOTE = re.compile(r"^(?:remarks?|observations?|observed|result|备注|观察|结果)\s*[:：]\s*", re.I)
+_NOTE = re.compile(r"^(?:remarks?|observations?|observed|result|notes?|备注|观察|结果|说明)\s*[:：]\s*", re.I)
 _METRIC = re.compile(
     r"(?<![a-z])(?:(ir|insulation resistance|绝缘电阻)|(dwv|dielectric withstand(?:ing)?(?: voltage)?|耐压))(?![a-z])", re.I,
 )
@@ -33,13 +33,13 @@ _ABSENT = re.compile(
     r"\b(?:no|without)\s+(?:evidence of\s+)?(?:(?:ir|dwv|llcr|cr|test)\s+)?"
     rf"{_FINDING}(?:\s+(?:or|and)\s+{_FINDING})?\b|"
     r"\b0 failures?\b|\b(?:failure|abnormality)\s+(?:was\s+)?not\s+(?:observed|found|detected)\b|"
-    r"\b(?:did not|didn't)\s+fail\b|\bnot (?:failed|aborted|interrupted|cancell?ed)\b|\b(?:failure|pass\s*/\s*fail) criteri(?:on|a)\b|"
+    r"\b(?:did not|didn't)\s+fail\b|\bnot (?:failed|aborted|interrupted|skipped|terminated|cancell?ed)\b|\b(?:failure|pass\s*/\s*fail) criteri(?:on|a)\b|"
     r"(?:未|无|没有)(?:见|发现|出现|发生|观察到)?\s*(?:失败|不合格|不符合要求|异常|超标|超限|中止|终止|取消)", re.I,
 )
 _ADVERSE = re.compile(
     r"(?<![a-z0-9])(?:fail(?:s|ed|ures?)?|abnormal(?:ity|ities)?|anomal(?:y|ies)|not (?:pass(?:ed)?|ok)|"
-    r"out of spec(?:ification)?|aborted|interrupted|cancell?ed|ng)(?![a-z0-9])|"
-    r"中止|(?:测试|试验)(?:取消|终止)|取消(?:测试|试验)|不合格|不符合要求|未通过|不通过|失败|异常|超标|超限", re.I,
+    r"out of spec(?:ification)?|aborted|interrupted|skipped|terminated|cancell?ed|ng)(?![a-z0-9])|"
+    r"中止|(?:测试|试验)(?:取消|终止)|(?:取消|终止)(?:测试|试验)|不合格|不符合要求|未通过|不通过|失败|异常|超标|超限", re.I,
 )
 _REPEAT = re.compile(r"\b(?:re[ -]?test(?:ed|ing)?|replacement|supersed(?:es|ed))\b|复测|重测|复试|替代|替换", re.I)
 _NO_REPEAT = re.compile(
@@ -101,9 +101,9 @@ def _statements(text):
         guidance = _GUIDANCE.search(_NOTE.sub("", before.strip()))
         if marker[0][0] not in ";；。\n" and text[marker.start()-1] != ".":
             contrast = re.search(r"but|however|whereas|但", marker[0], re.I)
-            if not subject or not _verdict(before) or (guidance and not contrast):
+            if not subject or (not contrast and (guidance or not _verdict(before))):
                 continue
-        elif not subject and not guidance and _RESISTANCE.search(before):
+        elif not subject and not guidance and (_RESISTANCE.search(before) or _METRIC.search(before)):
             # "Final LLCR failed; retest passed" is one adverse record.
             # Carry neither the result nor its Step into a new named test.
             if _REPEAT.match(text, marker.end()) or _NOTE.match(text[marker.end():]):
@@ -117,7 +117,7 @@ def _statements(text):
 def measurement_clauses(text):
     """Carry common context across adjacent verdicts, without inheriting Step or phase."""
     group = metric = ""
-    for part in _statements(text):
+    for part in _statements(_NOTE.sub("", text.strip())):
         names = [*_METRIC.finditer(part), *_RESISTANCE.finditer(part)]
         groups = list(re.finditer(r"\bgroup\s+[a-z0-9]+(?:[-.][a-z0-9]+)*", part, re.I))
         if groups:
@@ -170,7 +170,7 @@ _NEGATED_EVENT = re.compile(
 _GUIDANCE = re.compile(
     r"^(?:(?:group\s+[\w.-]+|initial|final|llcr|cr|ir|dwv|test|sample)\s+)*"
     r"(?:(?:requirements?|instructions?|examples?|templates?|(?:failure |pass\s*/\s*fail )?criteria)\s*[:：]|"
-    r"(?:shall|must|if)\b|如发生|若发生|(?:要求|示例|模板|说明|判定标准)\s*[:：])", re.I,
+    r"(?:shall|must|if)\b|如发生|若发生|(?:要求|示例|模板|判定标准)\s*[:：])", re.I,
 )
 _TEST_CONTEXT = re.compile(
     r"\b(?:test(?:ing)?|sample|specimen|group|step|result|observed|occurred|recorded|detected)\b|"
@@ -184,7 +184,7 @@ def outside_findings(text):
             or (_METRIC.search(text) and _execution_issue(condition="", description=text, method="", sample_note=""))):
         return
     for part in measurement_clauses(text):
-        note = re.sub(r"^(?:notes?|说明)\s*[:：]\s*", "", _NOTE.sub("", part.strip()), flags=re.I).strip(" .")
+        note = _NOTE.sub("", part.strip()).strip(" .")
         if not note or _GUIDANCE.search(note):
             continue
         repeat, adverse = _risks(note)

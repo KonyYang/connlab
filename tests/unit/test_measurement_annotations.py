@@ -23,6 +23,7 @@ def _two_groups(note, *, stages=None):
     "Initial LLCR passed, Final LLCR failed", "Initial LLCR passed, Final LLCR not tested",
     "Initial LLCR passed, Final LLCR retest", "Final LLCR test aborted",
     "Final LLCR result: NG", "Final LLCR canceled", "Final LLCR cancelled",
+    "Final LLCR skipped", "Final LLCR was terminated", "Final LLCR 终止测试",
     "Final LLCR 测试中止", "Final LLCR 试验中止", "Final LLCR 测试取消",
     "Initial LLCR passed; Final LLCR failed", "Initial LLCR passed. Final LLCR failed",
     "LLCR Initial passed but Final failed", "LLCR: Initial passed, Final result: NG",
@@ -48,6 +49,8 @@ def test_only_named_group_and_final_stage_lose_their_original_facts(message):
 
 
 @pytest.mark.parametrize(("message", "expected"), [
+    ("说明：Group D Initial LLCR passed, Final LLCR failed", {("D", "Final LLCR")}),
+    ("Group D Initial LLCR shall be tested, but Final LLCR failed", {("D", "Final LLCR")}),
     ("Group D Initial LLCR failed, Final LLCR normal", {("D", "Initial LLCR")}),
     ("Group D Initial LLCR passed, Group B Final LLCR failed", {("B", "Final LLCR")}),
     ("Group B Initial LLCR failed, Group D Final LLCR retest", {("B", "Initial LLCR"), ("D", "Final LLCR")}),
@@ -58,6 +61,11 @@ def test_only_named_group_and_final_stage_lose_their_original_facts(message):
 ])
 def test_explicit_or_shared_owners(message, expected):
     assert _affected(_two_groups(message)) == {(g, "llcr", s) for g, s in expected}
+
+
+def test_after_retest_is_not_a_named_intermediate_stage():
+    rows = _two_groups("Group D LLCR failed after retest")
+    assert _affected(rows) == {("D", "llcr", s) for s in ("Initial LLCR", "After durability", "Final LLCR")}
 
 
 def test_steps_and_suffixes_are_local_to_each_statement():
@@ -75,6 +83,7 @@ def test_steps_and_suffixes_are_local_to_each_statement():
     "Template: Group D Initial LLCR passed, Final LLCR failed",
     "Instructions: if Final LLCR test fails, record NG", "LLCR Requirement: no failure or abnormality",
     "Final LLCR failure criteria: record NG if above limit", "Group D Final LLCR shall not fail",
+    "说明：如发生异常，须复测", "说明：模板：Final LLCR 测试中止",
     "要求：如发生异常，须复测", "模板：Final LLCR 测试中止", "打印机取消打印",
 ])
 def test_guidance_and_absence_are_not_evidence_of_an_issue(note):
@@ -93,6 +102,8 @@ def test_footer_in_stage_column_is_not_a_new_empty_measurement(note):
 
 @pytest.mark.parametrize(("note", "affected"), [
     ("Initial LLCR passed, Final LLCR failed, IR passed", {"llcr"}),
+    ("Group 2 IR failed; retest passed", {"ir"}),
+    ("Group 2 DWV failed; retest passed", {"dwv"}),
     ("LLCR failed / IR passed", {"llcr"}),
     ("IR test passed; Final LLCR test aborted", {"llcr"}),
     ("Initial LLCR passed, Final LLCR failed, DWV test aborted", {"llcr", "dwv"}),
@@ -108,6 +119,13 @@ def test_mixed_professional_notes_use_the_same_evidence_owner(note, affected):
     assert {b["metric"] for b in blocks if b["issues"] or b["retest"]} == affected
     if "Final" in note:
         assert all(not b["issues"] for b in blocks if b["metric"] == "llcr" and b["stage"] != "Final LLCR")
+
+
+@pytest.mark.parametrize("placement", ["header", "notes"])
+def test_explanation_label_does_not_hide_an_electrical_failure(placement):
+    note = "说明：IR passed, DWV failed"
+    tables = [sample(note=note)] if placement == "header" else [sample(), sheet("Notes", [[note]])]
+    assert {b["metric"] for b in extract_measurements(tables)["blocks"] if b["issues"]} == {"dwv"}
 
 
 def test_independent_steps_in_an_electrical_form_are_not_crossed():

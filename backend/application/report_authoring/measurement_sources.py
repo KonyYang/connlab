@@ -84,7 +84,7 @@ def selected_files(authoring, project, uploads, selection):
             yield s.file_name, 'report:'+key, authoring.assets.read(project, s)
 
 
-def inspect_source(authoring, read_tables, name, blob, dl):
+def inspect_source(authoring, read_tables, name, blob, dl, *, legacy_notes=None):
     ext = PurePath(name).suffix.lower()
     if ext == '.zip':
         authoring.inspect_upload(name, blob, 'tools_result_package', dl)
@@ -95,6 +95,9 @@ def inspect_source(authoring, read_tables, name, blob, dl):
         raise ValueError('Use the existing professional tool for this file. Select an IR/DWV or LLCR/CR XLSX here.')
     tables = read_tables(name, blob, dl)
     data = extract_measurements(tables)
+    shared = data.pop('shared_notes', {})
+    if legacy_notes is not None:
+        legacy_notes.update(shared)
     if not data['blocks']:
         raise ValueError('No supported IR/DWV or LLCR/CR records recognized. Check the layout or use the original import tools.')
     if len({b['block_id'] for b in data['blocks']}) != len(data['blocks']):
