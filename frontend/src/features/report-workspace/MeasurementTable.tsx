@@ -12,8 +12,13 @@ type Props={
 };
 const targetName=(t:Target)=>t.group_label+' · '+t.step_token;
 const address=(r:Block)=>r.sheet_name+'!'+r.anchor;
-const status=(r:Block)=>r.status==='confirmed'?'Confirmed · '+r.suggested:r.excluded?'Excluded':
-  r.status==='fail'?'Fail · check':r.status==='ready'?'Ready · Pass':'Review';
+function status(row:Block) {
+  if (row.status==='confirmed') return 'Confirmed · '+row.suggested+(row.retest?' · retest':'');
+  if (row.excluded) return 'Excluded';
+  if (row.status==='fail') return 'Fail · check';
+  if (row.retest) return row.status==='ready'?'Retest · Pass · confirm separately':'Retest · review separately';
+  return row.status==='ready'?'Ready · Pass':'Review';
+}
 export const noBreakdown='No breakdown / flashover / arc-over';
 function phaseLabel(raw:string) {
   const stage=raw.replace(/^item\s*\/\s*process\s*[:：]\s*/i,'').trim();
@@ -47,11 +52,51 @@ function Readings({row,data}:{row:Block;data:Review}) {
   </table></div>;
 }
 
+function SampleAllocation({row,props}:{row:Block;props:Props}) {
+  const {data,visible,edits,change,checking,locked}=props;
+  const value=edits.get(row.id) ?? row;
+  if (!row.allocations?.length || value.excluded || !value.target_id || value.target_id!==row.target_id) return null;
+
+  // The Matrix order includes step suffixes. Never infer sequence from workbook positions.
+  const index=data.targets.findIndex(t=>t.id===row.target_id);
+  const later=new Map(data.targets.slice(index+1).map(t=>[t.id,t.step_token]));
+  const shareable=index>=0 && row.scope_key && !row.retest && row.allocation &&
+    row.allocation===value.allocation && row.specimens.length>0;
+  const matches=shareable?visible.filter(r=>{
+    const current=edits.get(r.id) ?? r;
+    return r.scope_key===row.scope_key && later.has(r.target_id) && current.target_id===r.target_id &&
+      !r.retest && !current.excluded && !current.allocation && !current.specimens?.length && r.status!=='confirmed';
+  }):[];
+  return <div className="c6m-allocation">
+    <span>Measured · {row.sample_ids.join(', ') || '—'}</span>
+    {row.status!=='confirmed' && <label>Sample allocation
+      <select value={value.allocation || 0} disabled={locked} onChange={e=>{
+        const allocation=Number(e.target.value);
+        change([row],{allocation,specimens:allocation?row.sample_ids:[],verify_scope:false});
+      }}>
+        <option value="0">Choose a part</option>
+        {row.allocations.map((count,i)=><option key={i} value={i+1}>
+          Part {i+1} · {count} {count===1?'sample':'samples'}
+        </option>)}
+      </select>
+    </label>}
+    {matches.length>0 && <>
+      <ActionButton icon="copy" size="compact" disabled={locked || checking}
+        onClick={()=>change(matches,{allocation:row.allocation,specimens:row.specimens,verify_scope:false})}>
+        Apply allocation to {matches.length} later {matches.length===1?'step':'steps'}
+      </ActionButton>
+      <small>Visible steps · {matches.map(r=>later.get(r.target_id)).join(', ')}</small>
+    </>}
+  </div>;
+}
+
 function Details({row,target,props}:{row:Block;target?:Target;props:Props}) {
   const {data,locked,canConfirm,confirm,change,edits}=props;
   const patch=(p:Partial<Choice>)=>change([row],p);
   const value=edits.get(row.id) ?? row;
   const candidates=data.targets.filter(t=>row.choices.includes(t.id) || t.id===value.target_id);
+  const facts=Object.entries(row.facts ?? {});
+  const clearScope:Partial<Choice>={allocation:0,specimens:[],verify_scope:false,observation:'',reason:''};
   return <div className="c6m-detail">
     {row.stage && <div>Source stage · {row.stage}</div>}
     {target && <div><strong>{target.test_item}</strong> · {target.description} · {target.samples} samples
@@ -62,10 +107,14 @@ function Details({row,target,props}:{row:Block;target?:Target;props:Props}) {
       {target.condition && <div>Condition · {target.condition}</div>}</div>}
     {(row.word_result || row.word_comment) && <div>Original Word · {row.word_result} · {row.word_comment}</div>}
     {(row.draft_result || row.draft_comment) && <div>Draft v{row.draft_version} · {row.draft_result} · {row.draft_comment}</div>}
+    {facts.length>0 && <details className="c6m-facts">
+      <summary>Source details</summary>
+      <div>{facts.map(([cell,text])=><span key={cell}>{cell} · {text}</span>)}</div>
+    </details>}
     {row.status!=='confirmed' && <fieldset disabled={locked}>
       <label>Map to
         <select value={value.target_id} disabled={value.excluded}
-          onChange={e=>patch({target_id:e.target.value,verify_scope:false,observation:'',reason:''})}>
+          onChange={e=>patch({target_id:e.target.value,...clearScope})}>
           <option value="">Unassigned</option>
           {candidates.map(t=><option key={t.id} value={t.id}>
             {targetName(t)} · {t.test_item} · {t.description}
@@ -74,11 +123,13 @@ function Details({row,target,props}:{row:Block;target?:Target;props:Props}) {
       </label>
       {(row.can_exclude!==false || value.excluded) && <label>
         <input type="checkbox" checked={!!value.excluded} onChange={e=>patch({
-          excluded:e.target.checked,verify_scope:false,observation:'',reason:'',
+          excluded:e.target.checked,...clearScope,
         })}/>Exclude this block
       </label>}
+      <SampleAllocation row={row} props={props}/>
       {!value.excluded && (row.needs_scope || value.verify_scope) && <label>
-        <input type="checkbox" checked={value.verify_scope} onChange={e=>patch({verify_scope:e.target.checked})}/>
+        <input type="checkbox" checked={value.verify_scope} disabled={!!row.allocations?.length && !value.allocation}
+          onChange={e=>patch({verify_scope:e.target.checked})}/>
         I verified sample coverage and test conditions
       </label>}
       {!value.excluded && row.metric==='dwv' && <label>DWV observation
@@ -88,13 +139,20 @@ function Details({row,target,props}:{row:Block;target?:Target;props:Props}) {
         </select>
       </label>}
       <label className="c6m-reason">Reason
-        <input maxLength={4096} value={value.reason} placeholder="Mapping, exclusion or failure" onChange={e=>patch({reason:e.target.value})}/>
+        <input maxLength={4096} value={value.reason} placeholder={row.retest?'Why this retest applies':'Mapping, exclusion or failure'}
+          onChange={e=>patch({reason:e.target.value})}/>
       </label>
+      {row.retest && row.status==='ready' && row.suggested==='pass' && !value.excluded &&
+        <ActionButton icon="edit" size="compact" disabled={!canConfirm || !value.reason.trim()}
+          onClick={()=>confirm([row.id])}>Confirm retest · {target?targetName(target):address(row)}</ActionButton>}
       {row.status==='fail' && !value.excluded &&
         <ActionButton icon="edit" size="compact" variant="risk" disabled={!canConfirm || !value.reason.trim()}
           onClick={()=>confirm([row.id])}>Confirm Fail · {target?targetName(target):address(row)}</ActionButton>}
     </fieldset>}
-    {row.status==='confirmed' && <div>{row.confirmed_by} · {row.confirmed_at} · {row.reason}</div>}
+    {row.status==='confirmed' && <>
+      <div>{row.confirmed_by} · {row.confirmed_at} · {row.reason}</div>
+      <SampleAllocation row={row} props={props}/>
+    </>}
     {row.notes.map((note,i)=><div key={i}>{note}</div>)}
     <Readings data={data} row={row}/>
   </div>;
@@ -124,14 +182,17 @@ export function MeasurementTable(props:Props) {
             <>{source?.name} · v{source?.version}<small>{address(row)} · {row.count} readings</small></>}</td>
           <td><strong>{row.metric.toUpperCase()}</strong>{phase && ' · '+phase}<small>{groupLabel(row)}</small></td>
           <td>{target?targetName(target):'Unmapped'}<small>{target?.description}</small>
-            {row.needs_scope && target && <small>{target.samples} samples · {target.condition}</small>}</td>
+            {row.needs_scope && target && <small>{target.samples} samples · {target.condition}</small>}
+            {!!value.allocation && <small>Part {value.allocation} · {value.specimens.join(', ')}</small>}</td>
           <td>{row.summary || '—'}<small>{target?.requirement}</small>
             {observations.map(([cell,entry])=><small key={cell}>Source · {row.sheet_name}!{cell} · {entry.raw}</small>)}
             {value.observation && <small>Observation · {value.observation==='no_breakdown'?noBreakdown:'Breakdown / flashover / arc-over observed'}</small>}
           </td>
-          <td><strong data-state={row.status==='confirmed' && row.suggested==='fail'?'fail':row.status}>{checking && edits.has(row.id)?'Checking…':status(row)}</strong>
+          <td><strong data-state={row.status==='confirmed' && row.suggested==='fail'?'fail':
+            row.retest && row.status==='ready'?'review':row.status}>{checking && edits.has(row.id)?'Checking…':status(row)}</strong>
+            {row.limit_warning && <small className="c6m-risk">{row.limit_warning}</small>}
             {value.reason && row.needs_mapping_reason && <small>{value.reason}</small>}
-            {row.verify_scope && <small>Scope verified</small>}
+            {row.verify_scope && value.verify_scope && <small>Scope verified</small>}
             {row.issues.map((issue,i)=><small className="c6m-issue" key={i}>{issue}</small>)}</td>
           <td><ActionButton icon={open?'close':'list'} size="compact" aria-expanded={open}
             aria-label={(open?'Close ':'Review ')+row.metric.toUpperCase()+' · '+address(row)+' · '+source?.name+' v'+source?.version} onClick={()=>expand(open?'':row.id)}>

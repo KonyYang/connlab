@@ -97,7 +97,7 @@ def test_legacy_pair_voltages_and_sample_allocation_are_verified_independently()
 
 def test_bound_without_comparator_and_missing_point_list_require_explicit_review():
     ir = review.extract([sample()])["blocks"][0]
-    for planned in (target(requirement="500 MΩ"), target(pairs=[]), target(samples="1+1")):
+    for planned in (target(requirement="500 MΩ"), target(pairs=[])):
         assert review.evaluate(ir, planned, {})["suggested"] == "pending"
         assert review.evaluate(ir, planned, {"verify_scope": True})["suggested"] == "pass"
     assert review.evaluate(ir, target(samples="3+3"), {"verify_scope": True})["suggested"] == "pending"
@@ -280,3 +280,56 @@ def test_out_of_range_numeric_text_cannot_be_signed_or_expand_into_draft(value):
     evaluated=review.evaluate(ir,target(),{"verify_scope": True})
     assert evaluated["suggested"]=="pending" and len(evaluated["summary"])<16384
     assert not next(b for b in blocks if b["metric"]=="dwv")["issues"]
+
+
+def combination_block(ids):
+    sheet = sample()
+    columns = len(ids)
+    rows = (("Item/Process: Group 2 IR-Step 10(a)",), ("IR: 500 VDC 120 s",),
+            ("UNITS", *["GΩ"] * columns), ("SAMPLE ID", *("Group 2-" + sn for sn in ids)),
+            ("A&B", *[1] * columns), ("Min",))
+    return review.extract([replace(sheet, rows=rows)])["blocks"][0]
+
+
+@pytest.mark.parametrize(("quantity", "segment", "ids"), [
+    ("3+2", 2, ["#4", "#5"]), ("2+3", 1, ["#4", "#5"]),
+    ("3+3", 2, ["#4", "#5", "#6"]), ("3+3", 1, ["#1", "#2", "#3"]),
+    ("1+1", 2, ["#2"]),
+])
+def test_combo_requires_the_actual_assignment_not_a_count_or_a_checkbox(quantity, segment, ids):
+    ir = combination_block(ids)
+    plan = target(samples=quantity)
+    choice = dict(allocation=segment, specimens=ids, verify_scope=True)
+    for change in ({"verify_scope": False}, {"allocation": 0}, {"allocation": 3},
+                   {"specimens": []}, {"specimens": [*ids[:-1], "#99"]}, {"specimens": ids + ids}):
+        assert review.evaluate(ir, plan, choice | change)["suggested"] == "pending"
+    assert review.evaluate(ir, plan, {"verify_scope": True})["suggested"] == "pending"
+    checked = review.evaluate(ir, plan, choice)
+    assert checked["sample_ids"] == ids and checked["allocations"] == list(map(int, quantity.split("+")))
+    assert checked["suggested"] == "pass"
+
+
+@pytest.mark.parametrize(("quantity", "segment", "expected"), [
+    ("3+2", 1, ["#4", "#5"]), ("2+3", 2, ["#4", "#5"]),
+    ("3+3", 2, ["#4", "#5", "#6"]), ("3+2", 2, ["#1", "#2"]),
+    ("3+2", 2, ["#4", "#4"]), ("2", 1, ["#4", "#5"]),
+])
+def test_combo_explicit_wrong_or_incomplete_coverage_never_passes(quantity, segment, expected):
+    ir = combination_block(["#4", "#5"])
+    result = review.evaluate(ir, target(samples=quantity),
+                             dict(allocation=segment, specimens=expected, verify_scope=True))
+    assert result["suggested"] == "pending" and not result["can_verify"]
+
+
+@pytest.mark.parametrize(("value", "warn"), [(1200, True), (">1000", True), (1000, False),
+                                            ("<1200", False), ("≥1000", False), (None, False)])
+def test_known_limit_breach_remains_visible_while_observation_is_missing(value, warn):
+    dwv = review.extract([sample(dwv=value)])["blocks"][1]
+    result = review.evaluate(dwv, target("dwv"), {})
+    assert result["suggested"] == "pending" and result["needs_observation"]
+    assert bool(result["limit_warning"]) is warn
+    if warn:
+        assert "≤ 1 mA" in result["limit_warning"] and "C6" in result["limit_warning"]
+        assert ("1.2 mA" if value == 1200 else ">1 mA") in result["limit_warning"]
+        assert not result["can_declare"]
+        assert review.evaluate(dwv, target("dwv"), {"observation": "no_breakdown"})["suggested"] == "fail"

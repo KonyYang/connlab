@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 import re
 
 from backend.domain.electrical_workbook_blocks import addr, at, clean, electrical_blocks, electrical_reading, group_label, step_families
+from backend.domain.measurement_facts import record_header, record_note
 from backend.domain.measurement_import_rules import (
     _DIELECTRIC, _NONE, complete_condition, evaluate,
 )
@@ -12,10 +13,6 @@ __all__ = ("extract", "evaluate")
 
 
 _REQUEST = re.compile(r"\brequest\s*(?:no\.?|number)\s*[:：]", re.I)
-_FAILURE = re.compile(
-    r"^\s*(?:(IR|DWV)\s*[:：]?\s*)?(?:(?:result|remarks?)\s*[:：]?\s*)?"
-    r"(?:fail(?:ed|ure)?\b|不合格|未通过)", re.I | re.M,
-)
 
 
 def _requests(sheet, area):
@@ -40,6 +37,8 @@ def _requests(sheet, area):
 def _notes(sheet, block, area):
     first, left, header, right = area
     block["project_labels"] = _requests(sheet, area)
+    block.update(facts={}, retest=False)
+    record_header(block, sheet, area)
     families = step_families({"test_item": clean(at(sheet, first, left))})
     if families and block["metric"] not in families:
         block["issues"].append("Measurement units disagree with the Item/Process header.")
@@ -51,16 +50,20 @@ def _notes(sheet, block, area):
             pos = addr(row, col)
             note = re.sub(r"^(?:remarks?|observation|observed|result)\s*:\s*", "", raw, flags=re.I)
             if re.match(r"^(?:IR|DWV) Requirement:", note, re.I):
+                extra = []
                 for index, line in enumerate(note.splitlines(), 1):
                     label, _, requirement = line.partition(":")
                     if label.strip().lower() == block["metric"] + " requirement":
                         location = pos if index == 1 else f"{pos} (line {index})"
                         block.setdefault("specifications", {})[location] = requirement.strip()
                     elif not re.fullmatch(r"(?:IR|DWV) Requirement", label.strip(), re.I):
-                        block["issues"].append(f"Review the multi-line specification at {pos}.")
+                        extra.append(line)
+                if extra and record_note(block, pos, "\n".join(extra)):
+                    block["issues"].append(f"Review the multi-line specification at {pos}.")
                 continue
-            if any(not m[1] or m[1].lower() == block["metric"] for m in _FAILURE.finditer(note)):
-                block["issues"].append(f"Review the recorded failure at {pos}.")
+            note = record_note(block, pos, raw)
+            if not note:
+                continue
             if _execution_issue(condition="", description=note, method="", sample_note=""):
                 block["issues"].append(f"Review incomplete test coverage at {pos}.")
             if block["metric"] != "dwv" or pos in block["breakdown_sources"]:

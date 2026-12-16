@@ -8,8 +8,8 @@ import {
 type PendingWrite={action:'sources'|'review'|'confirm'; run:()=>Promise<MeasurementReview>};
 type Changes=Map<string,MeasurementChoice>;
 const message=(e:unknown)=>e instanceof Error?e.message:'Unable to check measurements.';
-const choice=({id,target_id,reason,verify_scope,observation,excluded}:MeasurementBlock):MeasurementChoice=>
-  ({id,target_id,reason,verify_scope,observation,excluded:!!excluded});
+const choice=({id,target_id,reason,verify_scope,observation,excluded,allocation=0,specimens=[]}:MeasurementBlock):MeasurementChoice=>
+  ({id,target_id,reason,verify_scope,observation,excluded:!!excluded,allocation,specimens});
 
 function transient(error:unknown) {
   if (!(error instanceof ApiRequestError) || !error.status || error.status>=500) return true;
@@ -25,6 +25,7 @@ function skippedInput(data:MeasurementReview,changes:Changes,message:string) {
   const location=[target && target.group_label+' · '+target.step_token,row.metric.toUpperCase(),
     data.sources.find(s=>s.id===row.source_id)?.name,row.sheet_name+'!'+row.anchor].filter(Boolean).join(' · ');
   const previous=input && [input.excluded?'Excluded':'',input.reason,
+    input.allocation?'Part '+input.allocation+' · '+input.specimens.join(', '):'',
     input.verify_scope?'Verified sample coverage and test conditions':'',
     input.observation==='no_breakdown'?'No breakdown / flashover / arc-over':
       input.observation==='breakdown'?'Breakdown / flashover / arc-over observed':''].filter(Boolean).join(' · ');

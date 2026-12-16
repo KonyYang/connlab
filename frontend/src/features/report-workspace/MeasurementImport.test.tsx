@@ -258,3 +258,101 @@ it('keeps the exact step on the frozen source and flags a signed failure separat
   expect(cells[0].textContent).toContain('IR · Aa · 10(b)');
   expect(screen.getByText('Confirmed · fail').getAttribute('data-state')).toBe('fail');
 });
+
+const combo={...row,target_id:'t0',status:'review',suggested:'pending',needs_scope:true,
+  scope_key:'scope',sample_ids:['#4','#5'],allocations:[3,2],allocation:0,specimens:[]};
+const chosen={...combo,allocation:2,specimens:combo.sample_ids,verify_scope:true};
+const other={...combo,id:'other',target_id:'t1',anchor:'O11',reason:'Same fixture'};
+const assigned={...populated,targets:targets.map(t=>({...t,samples:'3+2'}))};
+const openFirst=async()=>{
+  await open();
+  click('Review IR · Test!C11 · IR.xlsx v1');
+  await screen.findByRole('table',{name:'Measurements at Test!C11'});
+};
+
+it('requires an explicit segment and SN review, then shares only this assignment across matching later steps',async()=>{
+  const data={...assigned,rows:[combo,other,{...other,id:'manual',anchor:'D21',allocation:1,specimens:['#1','#2','#3']},
+    {...other,id:'different',anchor:'F6',scope_key:'another'}, {...other,id:'excluded',anchor:'D8',excluded:true},
+    {...other,id:'done',anchor:'E11',status:'confirmed'}, {...other,id:'unmapped',anchor:'M8',target_id:''}]};
+  const picked={...data,rows:[{...chosen,verify_scope:false},...data.rows.slice(1)]};
+  vi.mocked(api.requestJson).mockResolvedValueOnce(data).mockResolvedValueOnce({records:[]})
+    .mockResolvedValueOnce(picked).mockResolvedValueOnce(picked);
+  await openFirst();
+  expect(screen.getByText('Measured · #4, #5')).toBeTruthy();
+  expect((screen.getByLabelText('Sample allocation') as HTMLSelectElement).value).toBe('0');
+  expect(screen.getByRole('option',{name:'Part 1 · 3 samples'})).toBeTruthy();
+  expect(screen.getByRole('option',{name:'Part 2 · 2 samples'})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:/Apply allocation/})).toBeNull();
+  event('Sample allocation','2');
+  const apply='Apply allocation to 1 later step';
+  await waitFor(()=>expect(button(apply).disabled).toBe(false));
+  expect(bodyAt(2).rows).toMatchObject([{id:'ir',allocation:2,specimens:['#4','#5'],verify_scope:false}]);
+  click(apply);
+  await waitFor(()=>expect(button('Save for later').disabled).toBe(false));
+  expect(bodyAt(3).rows).toMatchObject([{id:'ir'},{id:'other',allocation:2,specimens:['#4','#5'],
+    reason:'Same fixture',verify_scope:false,observation:''}]);
+});
+
+it('can reuse a signed allocation in view, keeping verification and the selected observation separate',async()=>{
+  const signed={...chosen,status:'confirmed',confirmed_by:'QA',observation:'no_breakdown'};
+  const data={...assigned,rows:[signed,other]};
+  vi.mocked(api.requestJson).mockResolvedValueOnce(data).mockResolvedValueOnce({records:[]})
+    .mockResolvedValueOnce(data);
+  await openFirst();
+  expect(screen.queryByLabelText('Sample allocation')).toBeNull();
+  event('Measurement status','confirmed');
+  expect(screen.queryByRole('button',{name:/Apply allocation/})).toBeNull();
+  event('Measurement status','');
+  click('Apply allocation to 1 later step');
+  await waitFor(()=>expect(button('Save for later').disabled).toBe(false));
+  expect(bodyAt(2).rows).toMatchObject([{id:'other',allocation:2,specimens:['#4','#5'],
+    verify_scope:false,observation:''}]);
+});
+
+it.each(['Map to','Exclude this block'])('preserves the recorded scope when editing a reason, then clears it for %s',async label=>{
+  const data={...assigned,rows:[chosen]};
+  vi.mocked(api.requestJson).mockResolvedValueOnce(data).mockResolvedValueOnce({records:[]})
+    .mockResolvedValueOnce(data).mockResolvedValueOnce(data);
+  await openFirst();
+  event('Reason','Reviewed serials');
+  await waitFor(()=>expect(button('Save for later').disabled).toBe(false));
+  expect(bodyAt(2).rows[0]).toMatchObject({allocation:2,specimens:['#4','#5'],verify_scope:true});
+  if (label==='Map to') event(label,'t1');
+  else fireEvent.click(screen.getByLabelText(label));
+  await waitFor(()=>expect(calls()).toHaveLength(4));
+  expect(bodyAt(3).rows[0]).toMatchObject({allocation:0,specimens:[],verify_scope:false});
+});
+
+it('keeps the measured violation visible while the missing DWV observation is pending',async()=>{
+  const warning='Outside limit at C12 · 1.2 mA · required ≤ 1 mA';
+  const pending={...row,metric:'dwv',status:'review',suggested:'pending',limit_warning:warning,
+    issues:['Confirm the DWV observation.'],needs_observation:true,facts:{B11:'DWV test failed',H3:'DG-Q-0624'}};
+  vi.mocked(api.requestJson).mockResolvedValueOnce({...populated,rows:[pending]}).mockResolvedValueOnce({records:[]});
+  await open();
+  expect(screen.getByText(warning)).toBeTruthy();
+  expect(screen.getByText('Confirm the DWV observation.')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:/Confirm/})).toBeNull();
+  click('Review DWV · Test!C11 · IR.xlsx v1');
+  await screen.findByRole('table',{name:'Measurements at Test!C11'});
+  fireEvent.click(screen.getByText('Source details'));
+  expect(screen.getByText(/B11 · DWV test failed/)).toBeTruthy();
+  expect(screen.getByText(/H3 · DG-Q-0624/)).toBeTruthy();
+});
+
+it('keeps retests out of normal batches and submits an explicit individual decision with a reason',async()=>{
+  const retest={...row,id:'repeat',retest:true};
+  const data={...populated,rows:[retest,{...row,anchor:'D11',target_id:'t0'}]};
+  vi.mocked(api.requestJson).mockResolvedValueOnce(data).mockResolvedValueOnce({records:[]})
+    .mockResolvedValueOnce({...data,token:'new'}).mockResolvedValueOnce({...review,saved:1});
+  await openFirst();
+  expect(button('Confirm 1 ready')).toBeTruthy();
+  event('Measurement status','issues');
+  expect(screen.queryByRole('button',{name:/Confirm \d+ ready/})).toBeNull();
+  const confirm='Confirm retest · Aa · 10(b)';
+  expect(button(confirm).disabled).toBe(true);
+  event('Reason','Checked the replacement record');
+  await waitFor(()=>expect(button(confirm).disabled).toBe(false));
+  click(confirm);
+  await screen.findByText('Confirmation processed');
+  expect(bodyAt(3)).toMatchObject({token:'new',selected:['repeat'],rows:[{id:'repeat',reason:'Checked the replacement record'}]});
+});

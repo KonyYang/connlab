@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef,useState} from 'react';
-import type {MeasurementReview} from '../../api/measurementImport';
+import type {MeasurementBlock,MeasurementReview} from '../../api/measurementImport';
 import {ActionBar,ActionButton} from '../../components/common/Actions';
 import {MeasurementSources} from './MeasurementSources';
 import {MeasurementTable,noBreakdown} from './MeasurementTable';
@@ -14,6 +14,12 @@ type Props={
 };
 type Session=ReturnType<typeof useMeasurementReview>;
 type Filters={stepOnly:boolean;group:string;metric:string;status:string};
+function matchesStatus(row:MeasurementBlock,status:string) {
+  if (!status) return true;
+  const individual=row.retest && row.status!=='confirmed';
+  if (status==='issues') return row.excluded || individual || row.status==='review' || row.status==='fail';
+  return !row.excluded && !individual && row.status===status;
+}
 function scope(data:MeasurementReview,step:StepLink,filter:Filters) {
   const current=data.targets.find(t=>t.group_id===step.group && t.row_id===step.row && t.step_token===step.token);
   const groups=new Map(data.targets.map(t=>[t.id,t.group_label]));
@@ -23,9 +29,8 @@ function scope(data:MeasurementReview,step:StepLink,filter:Filters) {
     (!filter.stepOnly || current && r.target_id===current.id) &&
     (!filter.group || groupOf(r)===filter.group) &&
     (!filter.metric || r.metric===filter.metric) &&
-    (!filter.status || (filter.status==='issues'?
-      r.excluded || r.status==='review' || r.status==='fail':r.status===filter.status && !r.excluded)));
-  const eligible=visible.filter(r=>!r.excluded && r.status!=='confirmed' && !!r.target_id);
+    matchesStatus(r,filter.status));
+  const eligible=visible.filter(r=>!r.excluded && !r.retest && r.status!=='confirmed' && !!r.target_id);
   const ready=eligible.filter(r=>r.status==='ready' && r.suggested==='pass');
   const verification=eligible.filter(r=>r.can_verify && r.needs_scope && !r.verify_scope);
   const observation=eligible.filter(r=>r.metric==='dwv' && r.can_declare && r.needs_observation && !r.observation && r.suggested!=='fail');

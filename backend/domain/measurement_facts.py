@@ -1,0 +1,101 @@
+"""Identity and observations from a single IR/DWV form, independent of Excel formatting."""
+import re
+
+from backend.domain.electrical_workbook_blocks import addr, at, clean
+from backend.domain.measurement_import_rules import _DIELECTRIC, _NONE
+
+
+_EQUIPMENT = re.compile(r"instrument(?: id| no\.?)?|gau?ge id|last cal\.?|cal due\.?|仪器(?:名称|编号)", re.I)
+_LABEL = re.compile(
+    r"((?:start|finish|end|test) date|amb(?:ient)? temp|rel\.? hum\.?|instrument(?: id| no\.?)?|"
+    r"gau?ge id|(?:开始|结束|测试)日期|仪器编号)(?:\s*[:：]\s*(.*))?", re.I,
+)
+_NOTE = re.compile(r"^(?:remarks?|observations?|observed|result|备注|观察|结果)\s*[:：]\s*", re.I)
+_METRIC = re.compile(
+    r"(?<![a-z])(?:(ir|insulation resistance|绝缘电阻)|(dwv|dielectric withstand(?:ing)?(?: voltage)?|耐压))(?![a-z])", re.I,
+)
+# Remove an explicit denial only where it occurs. A later failure in the same
+# cell still matters, even after a passing retest or a manual declaration.
+_FINDING = r"(?:failures?|failed|abnormal(?:ity|ities)?|anomal(?:y|ies))"
+_ABSENT = re.compile(
+    r"\b(?:no|without)\s+(?:evidence of\s+)?(?:(?:ir|dwv|test)\s+)?"
+    rf"{_FINDING}(?:\s+(?:or|and)\s+{_FINDING})?\b|"
+    r"\b0 failures?\b|\b(?:failure|abnormality)\s+(?:was\s+)?not\s+(?:observed|found|detected)\b|"
+    r"\b(?:did not|didn't)\s+fail\b|\bnot failed\b|\b(?:failure|pass\s*/\s*fail) criteri(?:on|a)\b|"
+    r"(?:未|无|没有)(?:见|发现|出现|发生|观察到)?\s*(?:失败|不合格|异常|超标|超限)", re.I,
+)
+_ADVERSE = re.compile(
+    r"(?<![a-z0-9])(?:fail(?:s|ed|ures?)?|abnormal(?:ity|ities)?|not (?:pass(?:ed)?|ok)|"
+    r"out of spec(?:ification)?)(?![a-z0-9])|不合格|未通过|不通过|失败|异常|超标|超限", re.I,
+)
+_REPEAT = re.compile(r"\b(?:re[ -]?test(?:ed|ing)?|replacement|supersed(?:es|ed))\b|复测|重测|复试|替代|替换", re.I)
+_NO_REPEAT = re.compile(
+    r"\b(?:no|not a)\s+re[ -]?test\b|\bre[ -]?test\s*[:：]\s*no\b|(?:无需|未|不需要|非)复测", re.I,
+)
+
+
+def record_header(block, sheet, area):
+    """Look above Item/Process, but never cross into the preceding or neighboring form."""
+    first, left, _, right = area
+    top = first
+    while top > 1:
+        label = clean(at(sheet, top - 1, left)).casefold()
+        if label in {"units", "min", "max", "average", "stdev"} or "item/process" in label:
+            break
+        top -= 1
+    facts, equipment = block["facts"], {}
+    for row in range(top, first):
+        pending = ""
+        for col in range(left, right):
+            raw = clean(at(sheet, row, col))
+            if not raw:
+                continue
+            pos = addr(row, col)
+            if _EQUIPMENT.fullmatch(raw):
+                equipment[col] = raw
+            elif match := _LABEL.fullmatch(raw):
+                pending = match[1]
+                if match[2]:
+                    facts[pos] = f"{pending}: {match[2]}"
+                    pending = ""
+            elif pending:
+                facts[pos] = f"{pending}: {raw}"
+                pending = ""
+            elif _NOTE.match(raw) or _REPEAT.search(raw) or _ADVERSE.search(raw):
+                record_note(block, pos, raw)
+            elif col in equipment:
+                facts[pos] = f"{equipment[col]}: {raw}"
+
+
+def _applicable(text, metric):
+    # A generic verdict belongs to both tests. Named verdicts, including
+    # "Sample #1 failed IR test", affect only the indicated measurement.
+    text = re.sub(r"((?:pass|fail)(?:ed)?|通过|合格)\s*(?:[,，]|but|and)\s*(?=ir|dwv|耐压|绝缘电阻)",
+                  r"\1;", text, flags=re.I)
+    for part in re.split(r"[;\n；。]|(?<=\.)\s+", text):
+        part = part.strip()
+        if not part:
+            continue
+        metrics = {"ir" if m[1] else "dwv" for m in _METRIC.finditer(part)}
+        if not metrics and (_NONE.fullmatch(part.rstrip(".")) or
+                            re.fullmatch(rf"{_DIELECTRIC}|未?击穿|闪络", part.rstrip("."), re.I)):
+            metrics = {"dwv"}
+        if not metrics or metric in metrics:
+            yield part
+
+
+def record_note(block, pos, raw):
+    """Retain the relevant clauses for both the evidence display and the block fingerprint."""
+    note = _NOTE.sub("", raw)
+    if not note:
+        return ""
+    note = "; ".join(_applicable(note, block["metric"]))
+    if not note:
+        return ""
+    if _REPEAT.search(_NO_REPEAT.sub(" ", note)):
+        block["retest"] = True
+    if _ADVERSE.search(_ABSENT.sub(" ", note)):
+        block["issues"].append(f"Review the recorded failure or anomaly at {pos}.")
+    if not note.isdigit() and note.casefold() != "test/test condition":
+        block["facts"][pos] = note
+    return note
