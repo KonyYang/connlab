@@ -1,6 +1,14 @@
+import { saveCheckedResource } from "../api/settingsResources";
+vi.mock("../api/settingsResources", () => ({saveCheckedResource: vi.fn(), listStandardWorksheets: vi.fn()}));
+
+async function edit(label: string) {
+  const row = await screen.findByLabelText(label);
+  fireEvent.click(row);
+  return screen.findByLabelText(label);
+}
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { downloadSupportDiagnosticBundle, listExternalResources, validateExternalResource, saveExternalResource, type ExternalResource } from "../api/client";
+import { downloadSupportDiagnosticBundle, listExternalResources, validateExternalResource, type ExternalResource } from "../api/client";
 import * as receipts from "../api/materialReceipts";
 import { SettingsPage } from "./SettingsPage";
 import { bindRuntime, clearRuntimeBinding } from "../runtimeEnvironment";
@@ -9,7 +17,7 @@ vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   listExternalResources: vi.fn(),
   validateExternalResource: vi.fn(),
-  saveExternalResource: vi.fn(),
+  pickExternalResourcePath: vi.fn(),
   downloadSupportDiagnosticBundle: vi.fn()
 }));
 
@@ -30,7 +38,7 @@ afterEach(clearRuntimeBinding);
 describe("SettingsPage", () => {
   beforeEach(() => {
     vi.mocked(validateExternalResource).mockReset();
-    vi.mocked(saveExternalResource).mockReset();
+    vi.mocked(saveCheckedResource).mockReset();
     vi.mocked(listExternalResources).mockReset();
     vi.mocked(listExternalResources).mockResolvedValue([]);
     vi.mocked(downloadSupportDiagnosticBundle).mockResolvedValue({
@@ -46,7 +54,7 @@ describe("SettingsPage", () => {
       storage_warnings: ["Multiple fee templates in F:/forms: fee-A.xlsx, fee-B.xlsx."]
     });
     render(<SettingsPage />);
-    expect(await screen.findByLabelText("Public Project locations path")).toBeTruthy();
+    expect(await screen.findByLabelText("Public project folder path")).toBeTruthy();
     expect(screen.getByText("Multiple fee templates in F:/forms: fee-A.xlsx, fee-B.xlsx.")).toBeTruthy();
     expect(screen.queryByText("Business files")).toBeNull();
     expect(screen.queryByText("View folder locations")).toBeNull();
@@ -55,7 +63,7 @@ describe("SettingsPage", () => {
     }
     expect(screen.queryByRole("button", {name: /^Open folder:/})).toBeNull();
     expect(await screen.findByLabelText("LTR registration workbook path")).toBeTruthy();
-    for (const label of ["Template folder", "Project default save location", "Materials library folder", "Temporary materials folder"]) {
+    for (const label of ["Project template folder", "Project save location", "Materials library", "Temporary materials"]) {
       expect(screen.queryByLabelText(label + " path")).toBeNull();
     }
     expect(receipts.getReceiptRuntime).not.toHaveBeenCalled();
@@ -74,7 +82,7 @@ describe("SettingsPage", () => {
 
     render(<SettingsPage />);
 
-    expect(await screen.findByText("Editable file locations")).toBeTruthy();
+    expect(await screen.findByText("Templates & reference files")).toBeTruthy();
     await waitFor(() => expect(listExternalResources).toHaveBeenCalledTimes(1));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("LTR workbook password")).toBeNull();
@@ -91,7 +99,7 @@ describe("SettingsPage", () => {
     Object.defineProperty(window.URL, "revokeObjectURL", { configurable: true, value: revokeObjectURL });
 
     render(<SettingsPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Export diagnostic package" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Export diagnostics" }));
 
     await waitFor(() => expect(downloadSupportDiagnosticBundle).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Diagnostic package downloaded.")).toBeTruthy();
@@ -116,23 +124,23 @@ describe("SettingsPage", () => {
     });
     vi.mocked(listExternalResources).mockImplementation(async () => [saved]);
     vi.mocked(validateExternalResource).mockImplementation(async () => saved);
-    vi.mocked(saveExternalResource).mockImplementation(async (_type, input) => {
+    vi.mocked(saveCheckedResource).mockImplementation(async (_type, input) => {
       saved = {...saved, path: input.path};
       return saved;
     });
     const view = render(<SettingsPage />);
-    const label = "Public Project locations path";
-    const field = await screen.findByRole("textbox", {name: label});
+    const label = "Public project folder path";
+    const field = await edit(label);
     expect(field).toHaveProperty("value", "D:/Debug/PublicA");
     const newPath = "D:/Debug/PublicB";
     fireEvent.change(field, {target: {value: newPath}});
     fireEvent.keyDown(field, {key: "Enter"});
-    await waitFor(() => expect(saveExternalResource).toHaveBeenCalledWith(
+    await waitFor(() => expect(saveCheckedResource).toHaveBeenCalledWith(
       "official_public_drive_root", {path: newPath, active: true}
     ));
     view.unmount();
     render(<SettingsPage />);
-    expect(await screen.findByRole("textbox", {name: label})).toHaveProperty("value", newPath);
+    expect(await edit(label)).toHaveProperty("value", newPath);
   });
 
   it("does not repeat a missing file path in the validation message", async () => {
@@ -153,9 +161,9 @@ describe("SettingsPage", () => {
     render(<SettingsPage />);
 
     vi.mocked(validateExternalResource).mockImplementation(async () => (await listExternalResources())[0]);
-    const input = await screen.findByLabelText("Standard version file path");
-    expect(input.getAttribute("title")).toBe("File does not exist.");
-    expect(input.getAttribute("title")).not.toContain("D:\\Source");
+    const input = await screen.findByLabelText("Standards workbook path");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(await screen.findByText(/File not found/)).not.toHaveProperty("textContent", expect.stringContaining("D:\\Source"));
   });
 });
 
@@ -177,12 +185,12 @@ it.each([true, false])("development exposes the public project folder and valida
   vi.mocked(listExternalResources).mockResolvedValue(rows);
   vi.mocked(validateExternalResource).mockReset().mockImplementation(async type => rows.find(row => row.resource_type === type)!);
   render(<SettingsPage />);
-  const recordFiles = (await screen.findByRole("heading", {name: "Public registration and record files"})).parentElement!;
+  const recordFiles = (await screen.findByRole("heading", {name: "Templates & reference files"})).parentElement!;
   expect(within(recordFiles).getByLabelText("LTR registration workbook path")).toBeTruthy();
-  expect(within(recordFiles).getByLabelText("Standard version file path")).toBeTruthy();
-  expect(within(recordFiles).getByLabelText("Equipment calibration Excel path")).toBeTruthy();
-  expect(screen.getByLabelText("Public Project locations path")).toBeTruthy();
-  for (const label of ["Temporary materials folder", "Materials library folder", "Project default save location", "Template folder"]) {
+  expect(within(recordFiles).getByLabelText("Standards workbook path")).toBeTruthy();
+  expect(within(recordFiles).getByLabelText("Equipment calibration path")).toBeTruthy();
+  expect(screen.getByLabelText("Public project folder path")).toBeTruthy();
+  for (const label of ["Temporary materials", "Materials library", "Project save location", "Project template folder"]) {
     expect(screen.queryByLabelText(label + " path")).toBeNull();
   }
   expect(screen.queryByLabelText("IR/DWV record template override path")).toBeNull();
@@ -194,27 +202,27 @@ it.each([true, false])("development exposes the public project folder and valida
 it("release keeps all five folder settings and loads the receiver location", async () => {
   vi.mocked(listExternalResources).mockResolvedValue([]);
   render(<SettingsPage />);
-  const locations = (await screen.findByRole("heading", {name: "Default locations"})).parentElement!;
-  for (const label of ["Temporary materials folder", "Materials library folder", "Project default save location", "Template folder", "Public Project locations"]) {
-    expect(await within(locations).findByLabelText(label + " path")).toBeTruthy();
+  await screen.findByRole("heading", {name: "Storage & folders"});
+  for (const label of ["Temporary materials", "Materials library", "Project save location", "Project template folder", "Public project folder"]) {
+    expect(await screen.findByLabelText(label + " path")).toBeTruthy();
   }
   expect(receipts.getReceiptRuntime).toHaveBeenCalledTimes(1);
 });
 
 describe("Automatic location validation", () => {
-  beforeEach(() => {vi.mocked(listExternalResources).mockReset(); vi.mocked(validateExternalResource).mockReset(); vi.mocked(saveExternalResource).mockReset();});
+  beforeEach(() => {vi.mocked(listExternalResources).mockReset(); vi.mocked(validateExternalResource).mockReset(); vi.mocked(saveCheckedResource).mockReset();});
 
-it.each([null, "D:/Source/Template/IR&DWV Template.xlsx", "D:/Legacy/ir.xlsx"])("uses Template folder without editing or validating a legacy IR/DWV file (%s)", async (legacyPath) => {
+it.each([null, "D:/Source/Template/IR&DWV Template.xlsx", "D:/Legacy/ir.xlsx"])("uses Project template folder without editing or validating a legacy IR/DWV file (%s)", async (legacyPath) => {
   const folder = locationResource({resource_id:"tpl", resource_type:"project_folder_template", path:"D:\\Source\\Template"});
   const template = locationResource({resource_id:"ir", resource_type:"ir_dwv_record_template", path:legacyPath ?? ""});
   vi.mocked(listExternalResources).mockResolvedValue(legacyPath ? [folder, template] : [folder]);
   vi.mocked(validateExternalResource).mockResolvedValue({...folder, validation_status:"valid", validation_failure_reason:null});
   render(<SettingsPage />);
-  expect(await screen.findByLabelText("Template folder path")).toBeTruthy();
+  expect(await screen.findByLabelText("Project template folder path")).toBeTruthy();
   await waitFor(() => expect(validateExternalResource).toHaveBeenCalledWith("project_folder_template"));
   expect(screen.queryByLabelText(/IR\/DWV record template/)).toBeNull();
   expect(validateExternalResource).not.toHaveBeenCalledWith("ir_dwv_record_template");
-  expect(saveExternalResource).not.toHaveBeenCalled();
+  expect(saveCheckedResource).not.toHaveBeenCalled();
 });
 
 it("rechecks saved locations on entry without saving paths or requiring Enter", async () => {
@@ -222,10 +230,10 @@ it("rechecks saved locations on entry without saving paths or requiring Enter", 
   vi.mocked(listExternalResources).mockResolvedValue([resource]);
   vi.mocked(validateExternalResource).mockResolvedValue({...resource, validation_status: "valid", validation_failure_reason: null});
   render(<SettingsPage />);
-  const input = await screen.findByLabelText("Temporary materials folder path");
+  const input = await screen.findByLabelText("Temporary materials path");
   await waitFor(() => expect(input.getAttribute("aria-invalid")).toBe("false"));
   expect(validateExternalResource).toHaveBeenCalledWith("temporary_materials_root");
-  expect(saveExternalResource).not.toHaveBeenCalled();
+  expect(saveCheckedResource).not.toHaveBeenCalled();
 });
 
 it("refreshes validation when returning to the window and coalesces repeated focus", async () => {
@@ -233,7 +241,7 @@ it("refreshes validation when returning to the window and coalesces repeated foc
   vi.mocked(listExternalResources).mockResolvedValue([resource]);
   vi.mocked(validateExternalResource).mockResolvedValue(resource);
   render(<SettingsPage />);
-  const input = await screen.findByLabelText("Temporary materials folder path");
+  const input = await screen.findByLabelText("Temporary materials path");
   await waitFor(() => expect(validateExternalResource).toHaveBeenCalledTimes(1));
   expect(input.getAttribute("aria-invalid")).toBe("true");
   vi.mocked(validateExternalResource).mockResolvedValue({...resource, validation_status: "valid", validation_failure_reason: null});
@@ -249,11 +257,11 @@ it("keeps unrelated unsaved edits while a slow background check completes", asyn
   vi.mocked(listExternalResources).mockResolvedValue([resource, standard]);
   vi.mocked(validateExternalResource).mockReturnValue(new Promise(resolve => {finish=resolve;}));
   render(<SettingsPage />);
-  const input = await screen.findByLabelText("Standard version file path");
+  const input = await edit("Standards workbook path");
   await waitFor(() => expect(validateExternalResource).toHaveBeenCalledTimes(1));
   fireEvent.change(input, {target:{value:"D:/edited.xlsx"}});
   finish({...resource, validation_status:"valid", validation_failure_reason:null});
-  await waitFor(() => expect(screen.getByLabelText("Temporary materials folder path").getAttribute("aria-invalid")).toBe("false"));
+  await waitFor(() => expect(screen.getByLabelText("Temporary materials path").getAttribute("aria-invalid")).toBe("false"));
   expect((input as HTMLInputElement).value).toBe("D:/edited.xlsx");
   expect(input.getAttribute("aria-invalid")).toBe("false");
   expect(validateExternalResource).toHaveBeenCalledTimes(1);
@@ -271,12 +279,12 @@ it("serializes full validation and continues after one resource fails", async ()
     .mockRejectedValueOnce(new Error("Workbook could not be checked"))
     .mockResolvedValueOnce({...equipment, validation_status:"valid", validation_failure_reason:null});
   render(<SettingsPage />);
-  await screen.findByLabelText("Temporary materials folder path");
+  await screen.findByLabelText("Temporary materials path");
   await waitFor(() => expect(validateExternalResource).toHaveBeenCalledTimes(1));
   finish({...resource, validation_status:"valid", validation_failure_reason:null});
   await waitFor(() => expect(validateExternalResource).toHaveBeenCalledTimes(4));
-  expect(screen.getByLabelText("Standard version file path").getAttribute("title")).toBe("Workbook could not be checked");
-  await waitFor(() => expect(screen.getByLabelText("Equipment calibration Excel path").getAttribute("aria-invalid")).toBe("false"));
+  expect(await screen.findByText("Workbook could not be checked")).toBeTruthy();
+  await waitFor(() => expect(screen.getByLabelText("Equipment calibration path").getAttribute("aria-invalid")).toBe("false"));
 });
 
 it("does not apply an old validation result to a newly edited and saved path", async () => {
@@ -285,16 +293,17 @@ it("does not apply an old validation result to a newly edited and saved path", a
   let finish!: (value: ExternalResource) => void;
   vi.mocked(listExternalResources).mockResolvedValue([resource]);
   vi.mocked(validateExternalResource).mockReturnValueOnce(new Promise(resolve => {finish=resolve;})).mockResolvedValue(changed);
-  vi.mocked(saveExternalResource).mockResolvedValue(changed);
+  vi.mocked(saveCheckedResource).mockResolvedValue(changed);
   render(<SettingsPage />);
-  const input = await screen.findByLabelText("Temporary materials folder path");
+  const input = await edit("Temporary materials path");
   await waitFor(() => expect(validateExternalResource).toHaveBeenCalledTimes(1));
   fireEvent.change(input, {target:{value:changed.path}});
   fireEvent.blur(input);
+  expect(saveCheckedResource).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, {key:"Enter"});
   finish(resource);
-  await waitFor(() => expect(saveExternalResource).toHaveBeenCalled());
-  await waitFor(() => expect(input.getAttribute("aria-invalid")).toBe("false"));
-  expect((input as HTMLInputElement).value).toBe(changed.path);
+  await waitFor(() => expect(saveCheckedResource).toHaveBeenCalled());
+  expect(await screen.findByText(changed.path)).toBeTruthy();
 });
 
 
@@ -306,7 +315,7 @@ it("stops queued background validation after leaving Settings", async () => {
   vi.mocked(listExternalResources).mockResolvedValue([resource, output]);
   vi.mocked(validateExternalResource).mockReturnValue(new Promise(resolve => {finish=resolve;}));
   const view = render(<SettingsPage />);
-  await screen.findByLabelText("Temporary materials folder path");
+  await screen.findByLabelText("Temporary materials path");
   await waitFor(() => expect(validateExternalResource).toHaveBeenCalledTimes(1));
   view.unmount();
   finish(resource);
@@ -320,23 +329,26 @@ it("maintains the receive destination independently from the project default loc
   vi.mocked(listExternalResources).mockResolvedValue([locationResource({resource_type:"project_output_root", path:"D:/Projects"})]);
   vi.mocked(receipts.setReceiptDestination).mockResolvedValue({root_path:"D:/NewReceived",revision:2,configured:true,available:true});
   render(<SettingsPage />);
-  const input = await screen.findByLabelText("Materials library folder path");
+  await screen.findByText("D:/received");
+  const input = await edit("Materials library path");
   await waitFor(() => expect((input as HTMLInputElement).value).toBe("D:/received"));
   fireEvent.change(input, {target:{value:"D:/NewReceived"}});
   fireEvent.blur(input);
+  fireEvent.click(screen.getByText("Save"));
   await waitFor(() => expect(receipts.setReceiptDestination).toHaveBeenCalledWith("D:/NewReceived"));
-  expect((screen.getByLabelText("Project default save location path") as HTMLInputElement).value).toBe("D:/Projects");
-  expect(saveExternalResource).not.toHaveBeenCalled();
+  expect(screen.getByText("D:/Projects")).toBeTruthy();
+  expect(saveCheckedResource).not.toHaveBeenCalled();
 });
 
 it("keeps an invalid receive destination editable and shows its save failure", async () => {
   vi.mocked(receipts.setReceiptDestination).mockRejectedValue(new Error("Choose an existing folder."));
   render(<SettingsPage />);
-  const input = await screen.findByLabelText("Materials library folder path");
+  await screen.findByText("D:/received");
+  const input = await edit("Materials library path");
   await waitFor(() => expect((input as HTMLInputElement).value).toBe("D:/received"));
   fireEvent.change(input, {target:{value:"D:/Missing"}});
   fireEvent.keyDown(input,{key:"Enter"});
-  expect(await screen.findByRole("alert")).toHaveProperty("textContent","Choose an existing folder.");
+  expect(await screen.findByText("Choose an existing folder.")).toHaveProperty("textContent","Choose an existing folder.");
   expect((input as HTMLInputElement).value).toBe("D:/Missing");
   expect(input.hasAttribute("disabled")).toBe(false);
 });
@@ -350,14 +362,16 @@ it("saves a chosen receive folder and loads the saved value when Settings reopen
   vi.mocked(receipts.getReceiptRuntime).mockResolvedValue(value); return value;
  });
  const view=render(<SettingsPage/>);
- const input=await screen.findByLabelText("Materials library folder path");
+ await screen.findByText("D:/received");
+ const input=await edit("Materials library path");
  await waitFor(()=>expect((input as HTMLInputElement).value).toBe("D:/received"));
  const row=input.closest("article")!;
  fireEvent.click(within(row).getByRole("button",{name:"Browse folder"}));
  await waitFor(()=>expect((input as HTMLInputElement).value).toBe("D:/ChosenReceived"));
- expect(receipts.setReceiptDestination).toHaveBeenCalledWith("D:/ChosenReceived");
+ fireEvent.click(screen.getByText("Save"));
+ await waitFor(()=>expect(receipts.setReceiptDestination).toHaveBeenCalledWith("D:/ChosenReceived"));
  view.unmount(); render(<SettingsPage/>);
- await waitFor(()=>expect((screen.getByLabelText("Materials library folder path") as HTMLInputElement).value).toBe("D:/ChosenReceived"));
+ await screen.findByText("D:/ChosenReceived");
 });
 
 it("can retry loading the receive destination without saving a path",async()=>{
@@ -365,8 +379,8 @@ it("can retry loading the receive destination without saving a path",async()=>{
  const saves=vi.mocked(receipts.setReceiptDestination).mock.calls.length;
  render(<SettingsPage/>);
  expect(await screen.findByText("Location settings could not be loaded.")).toBeTruthy();
- fireEvent.click(screen.getByRole("button",{name:"Retry materials library folder"}));
- await waitFor(()=>expect((screen.getByLabelText("Materials library folder path") as HTMLInputElement).value).toBe("D:/received"));
+ fireEvent.click(screen.getByRole("button",{name:"Retry Materials library"}));
+ await screen.findByText("D:/received");
  expect(vi.mocked(receipts.setReceiptDestination).mock.calls.length).toBe(saves);
 });
 
@@ -375,8 +389,8 @@ it("shows an unconfigured lazy materials default without a false offline warning
  vi.mocked(listExternalResources).mockResolvedValue([]);
  vi.mocked(receipts.getReceiptRuntime).mockResolvedValue({root_path:"D:/ConnLab/Materials",revision:0,configured:false,available:false});
  render(<SettingsPage/>);
- const input=await screen.findByLabelText("Materials library folder path");
- await waitFor(()=>expect((input as HTMLInputElement).value).toBe("D:/ConnLab/Materials"));
+ const input=await screen.findByLabelText("Materials library path");
+ await screen.findByText("D:/ConnLab/Materials");
  expect(input.getAttribute("aria-invalid")).toBe("false");
- expect(screen.queryByText("Choose an available Materials library folder.")).toBeNull();
+ expect(screen.queryByText("Choose an available Materials library.")).toBeNull();
 });
