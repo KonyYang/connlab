@@ -118,7 +118,8 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
   const needsReview = !!preview?.issues.some(issue=>issue.code==='conclusion_scope_changed');
   const awaitingCustomer = needsReview && (compareInternal || !canConfirmDelivery);
   const hasCopy = state.customer_outputs?.some(item=>item.parent_output_id===internal.output_id);
-  const nextReview = awaitingCustomer && <div className="wording-row">
+  const conflict = preview?.issues.find(issue=>issue.code==='conclusion_conflict');
+  const nextReview = awaitingCustomer && !conflict && <div className="wording-row">
     <p>{!hasCopy && 'Create the customer copy first. '}Run Check customer report, then confirm Conclusions in Review for release.</p>
     {chapterLinks?.has(6) && <ActionButton icon="reports" size="compact" type="button"
       disabled={disabled || busy || editingReasons} onClick={chapterLinks.get(6)}>View results</ActionButton>}
@@ -128,6 +129,11 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
     {compareInternal ? 'Refresh chapter checks' : 'Refresh delivery checks'}</button>;
   if (compareInternal) return <section className="report-delivery" aria-label="Check chapter consistency">
     {picker}
+    {conflict && <div className="wording-row wording-warning" role="alert">
+      <p>{conflict.message}</p>
+      {chapterLinks?.has(2) && <ActionButton icon="edit" size="compact" disabled={disabled || busy || editingReasons}
+        onClick={chapterLinks.get(2)}>Edit Conclusions</ActionButton>}
+    </div>}
     {nextReview}
     {!preview && !error && (!scope || !!scope.steps.length) && <p role="status">Checking chapters…</p>}
     {consistency}
@@ -178,7 +184,7 @@ function ScopedReportDelivery({ projectId, state, disabled, onChanged, beginOper
         if (save) void run(save,true,markPair);
         else markPair();
       }}/>}
-    <ReportIssueActions issues={preview?.issues || []} onOpenSection={onOpenSection} disabled={disabled || busy} />
+    <ReportIssueActions issues={preview?.issues.filter(issue=>!(showReview && chapterLinks?.has(2) && issue.code==='conclusion_conflict')) || []} onOpenSection={onOpenSection} disabled={disabled || busy} />
     {preview?.issues.some(item => item.code === 'content_review_required') && <fieldset disabled={disabled || busy}>
       <legend>Retained content of this project</legend><p>This confirmation cannot clear conflicting facts, missing results or inherited content from another project.</p>
       <label className="report-batch-check"><input type="checkbox" checked={contentChecked} onChange={event => setContentChecked(event.target.checked)} />I checked the retained content of this exact project report</label>

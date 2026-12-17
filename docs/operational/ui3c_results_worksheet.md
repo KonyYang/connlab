@@ -113,6 +113,13 @@ R1 沿用方案 B 和两个入口的同一张工作表。可直接勾选一条�
 - **采用与恢复**。[应用服务](../../backend/application/report_authoring/worksheet_publish.py) 核对请求、版本和整稿摘要，在独立副本修改六列表的后两列。标准报告的新增结果文字采用 Arial 11 pt，自定义模板和人工格式遵循上方 R3-A 规则。只在内容及落盘字节验证成功后保留对应输出回执。复用项目锁、历史文件、签认行版本和项目库快照。[Coverage](../../backend/application/report_authoring/worksheet_coverage.py)、结论和核对依据均取当前签认和回执，不生成测量来源。文件已落盘但数据库提交中断时，重新读取或重试会核对临时发布记录、父版本、文件身份和精确字节，仅补回执。缺少可靠凭据时保留文件、核对外部改动。
 - **复验**。使用隔离项目跑 [定性确认](../../tests/integration/test_r1_decisions.py)、[Word 采用](../../tests/integration/test_worksheet_adoption.py)、[提交中断](../../tests/integration/test_worksheet_recovery.py) 和 [界面回归](../../frontend/src/features/report-workspace/R1Worksheet.test.tsx)。用 003 副本核对八条历史恢复到两条既有签认、第三条确认、六格实际写入和重开。XML 与安装的 Word 渲染分别检验。
 
+### R3-B · 报告事实和结论
+
+- 第 1 章沿用[措辞库](../../backend/application/report_authoring/wording_workflow.py)。仅在已确认基本信息与各组同名测试能对应、方法和产品条款各自唯一时，才把两种条款放入同一条建议。当前样品关联的申请表供比对。缺少的标准版次和日期须核对原规范，不能从相似报告补齐。已编辑文字由工程师决定是否采用建议。
+- 第 3 章区分收样记录与实际检查。收样状态合格且日期明确时，工程师可主动记录已执行的低倍检查。系统不推断已检查，不预造图号。
+- 第 2 章、客户版转换与交付复用[同一核对](../../backend/application/report_authoring/conclusion_consistency.py)。按适用范围核对签认、专业依据、Word 实际采用及回读。允许提前写内部草稿。出现矛盾时由第 2 章定位原步骤，处理后再保存、复核。N/A 不计通过，Accept. 不自动采用。保留临时报告的范围限制。
+- 回归时先保留已签未写入的一步，再写入、重开、撤销并核对旧成功句。检查人工修改、旧版来源、续页编号和受保护的 Word 表格，确保核对不改写原件。
+
 ### 后续范围
 
 已批准的 R1～R7 顺序取代原 3D 排期。3D-1A/B/C 继续有效。3D-1D 温升与 CR 共享来源暂停。以下为原计划中的后续能力清单，不授权自动启动。

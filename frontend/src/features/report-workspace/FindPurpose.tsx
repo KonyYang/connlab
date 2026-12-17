@@ -12,7 +12,7 @@ import './findPurpose.css';
 
 type Props = {
   chapter:1|2; context:WordingContext; current:string; selected?:string; disabled:boolean; protectedBody:boolean;
-  inPlaceOnly?:boolean;
+  inPlaceOnly?:boolean; draftOnly?:boolean;
   apply:(text:string,templateId:string,message:string)=>boolean;
   projectId:string; edit:(item:WordingTemplate,button:HTMLButtonElement)=>void;
   refresh:()=>Promise<void>; libraryBusy:boolean;
@@ -62,7 +62,7 @@ function ProjectPreview({draft,fields,change,children}:{
 }
 
 export function FindWording({chapter,context,current,selected:previewId,protectedBody:protectedRange,inPlaceOnly,disabled,apply,
-  projectId,edit,refresh,libraryBusy}:Props) {
+  projectId,edit,refresh,libraryBusy,draftOnly}:Props) {
   const label=chapter===1 ? 'Purpose' : 'Conclusions';
   const [query,setQuery] = usePurposeField('query','');
   const [id,setId] = usePurposeField('choice',context.selected_id);
@@ -173,6 +173,7 @@ export function FindWording({chapter,context,current,selected:previewId,protecte
           setId(selected.id);
           if (manualKey) setManual({...manual,[manualKey]:{...fields,[key]:value}});
         }}>
+          {draftOnly && <small className="purpose-caution">Template only. Check current results before release.</small>}
           {otherScenario && <small className="purpose-caution">
             This template is for {otherScenario}. Check the test basis for this project.
           </small>}
@@ -194,7 +195,7 @@ export function FindWording({chapter,context,current,selected:previewId,protecte
           <ActionButton size="compact" disabled={page===pages} onClick={()=>setPage(page+1)}>Next</ActionButton>
         </div>
       </nav>}
-      {draft && <ActionButton variant="primary" size="compact" disabled={!canReplace}
+      {draft && <ActionButton variant={draftOnly?'secondary':'primary'} size="compact" disabled={!canReplace}
         onClick={replace}>Replace {label}</ActionButton>}
     </div>
     {/* While both buttons are disabled, keep keyboard focus in the dialog. */}

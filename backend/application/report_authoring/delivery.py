@@ -193,9 +193,6 @@ class ReportDelivery:
             if reviewed and reviewed['signature'] != information.signature:
                 issue('project_information_changed', 'Use Update project information to review the current project and Matrix before delivery.')
         service.assets.read(project_id, ReportSource(**output['artifact']))
-        review = service.document_review.inspect(project_id, output['output_id'], state.revision)
-        incomplete = self._incomplete_content(review)
-        issues.extend(incomplete)
         coverage = service.coverage(project_id)
         selection = request.get('delivery_scope')
         scope, blockers, outside = resolve_delivery_scope(coverage, selection)
@@ -208,7 +205,13 @@ class ReportDelivery:
         if any(i['blocking'] or not i['reason'] for i in comparison['items']):
             issue('report_consistency', 'Resolve report differences or explain equivalent wording before delivery.')
         chapter_two = next((c for c in chapters if c['number'] == 2), {})
-        conclusion = conclusion_status(service, state, context, output, chapter_two)
+        conclusion = conclusion_status(service, state, context, output, chapter_two, coverage=coverage, info=information)
+        review = service.document_review.inspect(project_id, output['output_id'], state.revision,
+                                                 coverage=coverage, conclusion=conclusion)
+        incomplete = self._incomplete_content(review)
+        issues.extend(incomplete)
+        if conclusion.get('conflict'):
+            issue('conclusion_conflict', conclusion['conflict'])
         if chapter_two and conclusion['status'] == 'unreviewed':
             issue('conclusion_scope_changed', 'Confirm Chapter 2 against the evidence for the selected steps.')
         if conclusion['status'] != 'unreviewed' and (conclusion['status'] != 'current'

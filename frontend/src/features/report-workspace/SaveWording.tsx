@@ -63,7 +63,7 @@ function editorContent(text:string) {
   };
 }
 
-const purposeVariables = ['product','test_item','specification','section','test_standard','test_name',
+const purposeVariables = ['product','test_item','group_scope','specification','section','test_standard','test_name',
   'preconditioning','ambient','airflow_limit','cutoff_date','retest_scope','change'];
 
 const conclusionVariables = ['product','specification','section','test_item','test_name','max_rise',

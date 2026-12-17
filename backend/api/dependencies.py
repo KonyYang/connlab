@@ -1581,6 +1581,9 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
                     ('approver_title', settings.report_approver_title),
                     ('prepared_title', profile.prepared_title if profile else None),
                 ) if value})
+            if any(row.source_form_id for row in info.report.sample_rows):
+                from backend.application.report_authoring.project_basis import with_application
+                info = with_application(info, ApplicationFormRepository(fresh).list_by_project(project_id))
             return attach_suggestion(info, settings.data_dir / 'report_authoring_assets')
 
     service = ReportAuthoringService(repository=ReportAuthoringRepository(session), read_information=information,
@@ -1637,6 +1640,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
 
     service.read_worksheet = get_worksheet_reader().with_context
     service.write_worksheet = write_worksheet
+    service.measurement_store = get_measurement_store(session)
     service.worksheet = lambda: get_worksheet_drafts(
         session, get_worksheet_matrices(session), service, get_worksheet_reader(), settings)
     return service

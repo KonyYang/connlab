@@ -774,6 +774,8 @@ class ReportAuthoringService:
 
         def check_chapter(current, authority):
             chapter = conclusion_status(self, current, authority, output)
+            if chapter.get('conflict'):
+                raise ReportAuthoringConflict('Chapter 2 conflicts with the current evidence. ' + chapter['conflict'])
             if chapter['status'] == 'stale':
                 raise ReportAuthoringConflict('Recheck Chapter 2 against the current evidence before creating the customer Word copy.')
             if chapter.get('unfilled_fields'):
@@ -870,8 +872,15 @@ class ReportAuthoringService:
                 issues.append({'code': 'stale_result', 'location': key, 'message': 'An applied result no longer matches the retained source or current Matrix.', 'sha256': None})
         from .worksheet_coverage import checks, stamp
         worksheet_stamp = stamp(self, state, context)
-        if worksheet_stamp:
-            issues.extend(dict(item, sha256=None) for item in checks(self.working_coverage(state, context)))
+        coverage = self.working_coverage(state, context) if worksheet_stamp else None
+        if coverage:
+            issues.extend(dict(item, sha256=None) for item in checks(coverage))
+        if current:
+            from .chapters import conclusion_status
+            status = conclusion_status(self, state, context, current, coverage=coverage)
+            if status.get('conflict') or status['status'] == 'stale':
+                issues.append(dict(code='conclusion_conflict', location='Chapter 2', sha256=None,
+                                   message=status.get('conflict') or 'Review the updated conclusion evidence.'))
         llcr_context = self._llcr_review_context(state, context)
         if llcr_context:
             if (not llcr_context['applied_sha256'] or llcr_context['applied_dataset_id'] != llcr_context['current_dataset_id']

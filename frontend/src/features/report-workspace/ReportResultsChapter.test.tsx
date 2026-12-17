@@ -1,5 +1,5 @@
 import '../../api/runtime.testHelpers';
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {beforeEach, expect, it, vi} from 'vitest';
 import {fetchReportWorkspace, type Project} from '../../api/client';
 import {getReportChapters, saveReportTables, saveWordChapter, type ReportChapter} from '../../api/reportChapters';
@@ -92,6 +92,64 @@ const edit=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(l
 const result=()=>screen.findByRole('textbox',{name:'Step 3(a) Result'});
 const button=(name:string)=>screen.getByRole('button',{name});
 const unload=()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}));
+
+it('follows a conclusion issue to the exact group and suffixed result without losing edited wording',async()=>{
+  const conclusion: ReportChapter = {id:'summary',number:2,title:'2. Conclusions',
+    conclusion_conflict:'An applied result is missing.',
+    wording:{origin:'manual',templates:[],scenario:'custom',values:{}},
+    blocks:[{id:'text',kind:'paragraph',text:'Original summary.',editable:true}],
+    result_issues:[{group_id:'b',group_label:'B',row_id:'v',step_token:'3(a)',test_item:'Visual inspection',
+      reason:'Confirmed result has not been written to Word.'}]};
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W',revision:7,chapters:[conclusion,...chapters]});
+  render(<ReportWorkspace projectId="P" onBack={vi.fn()}/>);
+  await screen.findByRole('textbox',{name:'Conclusions'});
+  expect(screen.getByText('An applied result is missing.')).toBeTruthy();
+  edit('Conclusions','Engineer summary in progress.');
+  expect(screen.getByText('Confirmed result has not been written to Word.')).toBeTruthy();
+  fireEvent.click(button('Group B · Step 3(a) · Visual inspection'));
+  const field=await result();
+  expect(within(screen.getByRole('table',{name:'Test results for B'})).getByRole('textbox',{name:'Step 3(a) Result'})).toBe(field);
+  expect(document.activeElement?.closest('tr')).toBe(field.closest('tr'));
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.click(button('2. Conclusions'));
+  expect(await screen.findByRole('textbox',{name:'Conclusions'})).toHaveProperty('value','Engineer summary in progress.');
+});
+
+it.each(['immediate','delayed'])('refreshes conclusions on the same Word revision with %s receipt checks',async timing=>{
+  const conclusion:ReportChapter={id:'summary',number:2,title:'2. Conclusions',blocks:[
+    {id:'text',kind:'paragraph',text:'All requirements were met.',editable:true}]};
+  const outline={output_id:'W',revision:7,chapters:[conclusion,...chapters]};
+  vi.mocked(getReportChapters).mockResolvedValueOnce(outline).mockResolvedValue({...outline,
+    chapters:[{...conclusion,conclusion_conflict:'Save the outstanding result first.'},...chapters]});
+  let saved:worksheet.WorksheetDraft|undefined;
+  let rejectCheck: (reason:Error)=>void;
+  vi.mocked(worksheet.getWorksheetDrafts).mockImplementation(async()=>{
+    if (saved && timing==='delayed') return new Promise<worksheet.WorksheetDrafts>((_,reject)=>{rejectCheck=reject;});
+    return {
+      project_id:'P',matrix_id:'M',editable:true,reason:'',rows:saved?[saved]:[],review_token:'plan',
+      adoption:saved?{...adoption,basis:'none',worksheet_review:'checked',can_save:false}:undefined,
+    };
+  });
+  vi.mocked(worksheet.confirmWorksheetResult).mockImplementation(async(_,request)=>{
+    saved={...request,version:1,decision:{outcome:'pass',confirmed_by:'Reviewer',confirmed_at:'2026-12-17'}};
+    return saved;
+  });
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  fireEvent.change(await result(),{target:{value:'No damage'}});
+  edit('Step 3(a) Comment','Pass');
+  fireEvent.click(button('Confirm result'));
+  edit('Decision','pass');
+  fireEvent.click(button('Confirm observation'));
+  await screen.findByText('Decision · Pass');
+  if (timing==='delayed') {
+    expect(button('2. Conclusions')).toHaveProperty('disabled',true);
+    await act(async()=>rejectCheck(new Error('Temporary network failure')));
+    await waitFor(()=>expect(button('2. Conclusions')).toHaveProperty('disabled',false));
+  }
+  fireEvent.click(button('2. Conclusions'));
+  await screen.findByText('Save the outstanding result first.');
+  expect(getReportChapters).toHaveBeenCalledTimes(2);
+});
 
 it('recovers the same confirmed step in the full editor and after reopening without a deep link',async()=>{
   history.replaceState({},'', '/projects/P/report-workspace?matrix=M&group=b&row=v&step=3%28a%29&worksheet=6');

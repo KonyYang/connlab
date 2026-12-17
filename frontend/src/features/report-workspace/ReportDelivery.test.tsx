@@ -17,6 +17,19 @@ const state = { project_id: 'P1', revision: 7, sources: [], mappings: [], contex
   customer_outputs: [{ output_id: 'customer', parent_output_id: 'internal', file_name: 'Customer.docx', artifact: { sha256: 'b'.repeat(64) } }],
 } as unknown as ReportAuthoringState;
 
+it('exposes a conflicting conclusion at internal consistency review before recommending a customer copy', async()=>{
+  vi.mocked(api.previewReportConsistency).mockResolvedValue({can_save:false,preview_sha256:null,operation:null,
+    issues:[{code:'conclusion_conflict',message:'Group A · Step 3 has no current result.'},
+      {code:'conclusion_scope_changed',message:'Recheck the scope.'}]});
+  const open=vi.fn();
+  render(<ReportDelivery consistencyOnly projectId="P1" state={{...state,customer_outputs:[]}}
+    disabled={false} onChanged={vi.fn()} chapterLinks={new Map([[2,open]])}/>);
+  await screen.findByText('Group A · Step 3 has no current result.');
+  expect(screen.queryByText(/Create the customer copy first/)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Edit Conclusions'}));
+  expect(open).toHaveBeenCalledOnce();
+});
+
 it('links changed project information to its editing location from release review', async () => {
   vi.mocked(api.getReportDelivery).mockResolvedValue({can_save:false,preview_sha256:null,operation:null,
     issues:[{code:'project_information_changed',message:'Project information changed.'}]});

@@ -28,6 +28,7 @@ import { WordChapterEditor, type ChapterHandle } from "./WordChapterEditor";
 import { SamplePreview } from "./SamplePreview";
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
 import { ReportLayout } from "./ReportLayout";
+import { ConclusionIssues } from "./ChapterFacts";
 import { ReportResultsChapter, ResultTool } from "./ReportResultsChapter";
 import type { ReportIssueSection } from "./ReportIssueActions";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
@@ -180,6 +181,7 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
   const equipmentJump = showEquipment && chapters.find(item => item.number === 7);
   const lastStep = useRef(step);
+  const [issueTarget, setIssueTarget] = useState<StepLink>();
   const evidencePosition: EvidencePosition = useRef(null);
   const [group, setGroup] = useState<WorksheetGroup>();
   const fromStep = (requested === undefined || requested === 6) && !showHeader && !showEquipment && linkKey && linkKey !== handledLink && (!pending || !!stale);
@@ -257,11 +259,19 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
   },[held,onHeldPurpose]);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const [saveSlot,setSaveSlot]=useState<HTMLSpanElement|null>(null);
-  const worksheetReview=useRef<{revision:number;token:string}|null>(null);
+  const worksheetReview=useRef<{revision:number;token:string;coverage?:string}|null>(null);
+  const outdatedConclusion = useRef<number | null>(null);
   const [coverageToken,setCoverageToken]=useState('');
-  const recordReview=useCallback((token:string,coverage?:string)=>{
+  const recordReview=useCallback((token:string,coverage?:string,rechecking=false)=>{
+    // Signatures can change independently of Word. Refresh Chapter 2 on its
+    // next visit, not for every edit or loading transition in the worksheet.
+    const previous = worksheetReview.current;
+    const lastCoverage = previous?.revision===state.revision ? previous.coverage : undefined;
+    if (rechecking || (coverage!==undefined && lastCoverage!==undefined && coverage!==lastCoverage)) {
+      outdatedConclusion.current=state.revision;
+    }
     if (coverage!==undefined) setCoverageToken(coverage);
-    worksheetReview.current={revision:state.revision,token};
+    worksheetReview.current={revision:state.revision,token,coverage:coverage ?? lastCoverage};
   },[state.revision]);
   const [prepareError, setPrepareError] = useState('');
   const equipmentChapter = chapter?.number === 7;
@@ -319,7 +329,7 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
     }
     onPrepareAction?.(action,current,trigger);
   }
-  async function choose(value: string) {
+  async function choose(value: string, target?: StepLink) {
     if (!canNavigate || !leaveTool()) return;
     if (value==="wordingImport") setImportChapter(chapter?.number===2 ? 2 : 1);
     if (editingPurpose && !tables.dirty) {
@@ -335,6 +345,13 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
     setImportNotice(false);
     setSavedHeaderOutput(undefined);
     setLocateResult(undefined);
+    if (outdatedConclusion.current===state.revision && chapters.some(item=>item.id===value && item.number===2)) {
+      outdatedConclusion.current=null;
+      // Never mount the editor with a stale automatic success suggestion.
+      setOutline(undefined);
+      setAttempt(value=>value+1);
+    }
+    setIssueTarget(target);
     setHandledLink(linkKey);
     setSelection(value);
     try { runtimeLocalStorage.setItem(storageKey, value); } catch { /* Storage is optional. */ }
@@ -410,7 +427,8 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
     const all = allWorkbooks || toolEdited;
     const electrical = ['llcr','cr','ir','dwv'].some(metric=>metrics.has(metric));
     return <div ref={evidenceTools} className="report-step-tools">
-      <ReportResultsChapter key={linkKey} projectId={projectId} state={state} step={fromStep ? step : lastStep.current}
+      <ReportResultsChapter key={linkKey} projectId={projectId} state={state} step={fromStep ? step : issueTarget ?? lastStep.current}
+        startAtTarget={!fromStep && !!issueTarget}
         onStepChange={(selected,next)=>{ lastStep.current=selected; setGroup(next); }}
         disabled={worksheetDisabled} onPendingChange={onWorksheetPendingChange}
         coverageToken={coverageToken} reportSave={{slot:saveSlot,onApplied:onChanged,onReview:recordReview,
@@ -464,6 +482,12 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
       }} />;
     const tools: Partial<Record<number, Section[]>> = { 3: ["photos", "facts"], 4: ["facts"], 5: ["facts"] };
     return <>
+      {item.number === 2 && !!item.result_issues?.length &&
+        <ConclusionIssues issues={item.result_issues} disabled={!canNavigate}
+          locate={!state.context.matrix_id || (numberCounts.get(6) ?? 0)>1 ? undefined : issue=>
+            choose(chapters.find(entry=>entry.number===6)?.id ?? 'results', {
+              projectId, matrix:state.context.matrix_id!, group:issue.group_id, row:issue.row_id, token:issue.step_token,
+            })}/>}
       {item.number === 6 && resultsContent()}
       {item.number === 6 ? <details><summary>Word chapter text</summary>{editor}</details> : editor}
       {item.number === 0 && savedHeaderOutput === output.output_id && <p role="status">Header saved.</p>}
@@ -480,6 +504,10 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
     }
   }
   function openReviewSection(target: ReportIssueSection) {
+    if (target === "conclusions") {
+      const open = chapterLinks.get(2);
+      return open ? open() : choose("consistency");
+    }
     return choose(target === "project" ? "template" : target);
   }
   const chapterTitle = chapter && chapterLabel(chapter.title).label;

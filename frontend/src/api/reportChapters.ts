@@ -39,8 +39,17 @@ export type HeaderSources = {
   editable_word_fields?:Partial<Record<'title'|'requestor',string>>;
   leader:string; approver:{name:string;title:string}; needs_word_review?:string[];
 };
+export type ResultIssue = {
+  group_id:string; group_label:string; row_id:string; step_token:string;
+  test_item:string; reason:string; code?:string;
+};
 export type ReportChapter = { table_notice?:string; purpose_suggestions?:{label:string; text:string}[]; header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
   wording?: WordingContext;
+  fact_notes?: string[];
+  fact_sources?: string[];
+  inspection_suggestion?: string;
+  result_issues?: ResultIssue[];
+  conclusion_conflict?: string;
   review?: ConclusionReview & {status: 'current' | 'stale' | 'unreviewed'} };
 export type ChapterEdit = { notes?:ReportTableNote[]; figures?:MethodFigure[]; keep?:TablePosition[]; sample_grid?:SampleGridState; id: string; pattern_id?: string; text?: string; paragraphs?: string[]; rows?: string[][];
   table_after?: string[][]; layout?: CellLayout[][] };

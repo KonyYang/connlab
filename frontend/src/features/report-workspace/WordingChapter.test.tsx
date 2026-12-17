@@ -98,6 +98,31 @@ function button(name:string) { return screen.getByRole('button',{name}); }
 function click(name:string) { fireEvent.click(button(name)); }
 const finderReady=()=>screen.findByRole('region',{name:'Purpose templates'});
 
+it('previews sourced project wording without replacing the saved paragraph and can undo adoption',()=>{
+  const sentence='Group 1 was tested to the verified specification.';
+  const {body}=show({...purpose,wording:{...facts,templates:[],suggestion:sentence,selected_id:undefined},
+    fact_notes:['Check section numbers.'],fact_sources:['Project LTR']});
+  expect(body.value).toBe('Initial.');
+  expect(screen.getByText('Check section numbers.')).toBeTruthy();
+  expect(screen.getByText('Project LTR').closest('details')?.open).toBe(false);
+  expect(screen.getByText(sentence)).toBeTruthy();
+  click('Use suggested Purpose');
+  expect(body.value).toBe(sentence);
+  click('Undo');
+  expect(body.value).toBe('Initial.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
+it('does not draft a success over a conflicting or incomplete current result',()=>{
+  const {body}=show({...purpose,number:2,title:'2. Conclusions',wording:{...facts,origin:'placeholder',
+    templates:[{...template,chapter:2,scenario:'all_pass'}],suggestion:'The samples met the requirements.'},result_issues:[{
+    group_id:'b',row_id:'r',group_label:'B',step_token:'4(a)',test_item:'IR',reason:'Missing'}]});
+  expect(body.value).toBe('Initial.');
+  expect(screen.queryByRole('button',{name:'Use suggested Conclusions'})).toBeNull();
+  expect(screen.getByText('Template only. Check current results before release.')).toBeTruthy();
+  expect(button('Replace Conclusions')).toHaveProperty('disabled',false);
+});
+
 it('shows the complete finder with the editor without moving focus or making a change', async()=>{
   const {body,dirty}=show({...purpose,wording:facts});
   expect(screen.queryByRole('button',{name:'Purpose templates'})).toBeNull();

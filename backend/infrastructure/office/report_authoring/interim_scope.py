@@ -109,16 +109,19 @@ def _word_outcome(result, comment):
     return outcome
 
 
-def _historical_table_rows(table):
-    headers = _headers(table)
+def _historical_table_rows(rows):
+    from .electrical_result_layout import normalize_result_headers
+    if not rows:
+        return
+    headers = normalize_result_headers([text(cell).strip().casefold() for cell in rows[0]])
     step_cols = [i for i, h in enumerate(headers) if re.sub(r'[^a-z]', '', h) in {'step', 'stepno', 'no'}]
     item_cols = [i for i, h in enumerate(headers) if h in {'test item', 'test'}]
     requirement_cols = [i for i, h in enumerate(headers) if h in {'requirement', 'requirements'}]
     descriptions = [i for i, h in enumerate(headers) if h == 'step description']
     if len(step_cols) != 1 or len(item_cols) > 1 or headers.count('result') != 1 or headers.count('comment') != 1:
         return
-    for row in table.findall('w:tr', NS)[1:]:
-        cells = row.findall('w:tc', NS)
+    for cells in rows[1:]:
+        row = cells[0].getparent()
         if step_cols[0] >= len(cells):
             continue
         token = normalized(text(cells[step_cols[0]]))
@@ -163,7 +166,11 @@ def _matched_outcome(row, fields, initial_draft):
 
 def historical_step_outcomes(path, matrix_rows):
     """Map explicit verdicts in unique Chapter 6 rows to the full Matrix step identities."""
+    # Shared reader unwraps row/cell controls only in this temporary XML tree.
+    # Import locally: the worksheet reader also uses the group-heading parser.
+    from .results_worksheet import _visible_table
     chapter, group, chapter_count = None, '', 0
+    unreadable = set()
     named_groups = False
     locations = defaultdict(list)
     body = _document_body(path)
@@ -184,7 +191,14 @@ def historical_step_outcomes(path, matrix_rows):
         if chapter == 6:
             tables = [block] if block.tag == W+'tbl' else block.xpath('./w:sdtContent/w:tbl', namespaces=NS)
             for table in tables:
-                for token, item, fields in _historical_table_rows(table):
+                try:
+                    rows = _visible_table(table)
+                except ValueError:
+                    # Another table in this group could hide a conflicting
+                    # result for the same step. Never trust the first match.
+                    unreadable.add(word_step(group, '')[0])
+                    continue
+                for token, item, fields in _historical_table_rows(rows):
                     locations[word_step(group, token)].append((item, fields))
     if chapter_count != 1:
         return {}
@@ -198,6 +212,8 @@ def historical_step_outcomes(path, matrix_rows):
 
     outcomes = {}
     for (label, token), records in locations.items():
+        if label in unreadable:
+            continue
         if not label and len(groups) == 1 and not named_groups:
             label = next(iter(groups))
         if not label or len(groups.get(label, ())) != 1 or len(records) != 1:

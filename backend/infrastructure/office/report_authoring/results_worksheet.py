@@ -89,6 +89,16 @@ def _visible_table(table):
     return visible_rows(table)
 
 
+def is_group_result_grid(heading, rows):
+    """Classify a contiguous, unambiguous grid without suppressing uncertain content."""
+    if not _GROUP_HEADING.fullmatch(heading) or len(rows) < 2 or any(len(row) != 6 for row in rows):
+        return False
+    try:
+        return _result_table(rows[0], follows_group=True)
+    except ValueError:
+        return False
+
+
 def _result_table(headers, *, follows_group):
     values = normalize_result_headers([' '.join(text.lower().split()) for text in headers])
     step = re.sub(r'[^a-z]', '', values[0]) in {'step', 'stepno', 'no'}

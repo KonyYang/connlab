@@ -76,6 +76,7 @@ const basisFields = new Set(['specification','test_standard','section','general_
   'customer_basis','combined_customer_basis']);
 const measuredAmbientSource = 'Measured ambient temperature at peak · Section 6';
 const valueSources:Record<string,string> = {
+  group_scope:'Confirmed Matrix',
   max_rise:'Section 6',current:'Section 6',statement:'Section 6',confirmed_scope:'Section 6',
   ambient:measuredAmbientSource,airflow_limit:'Reviewed Section 6 condition',preconditioning:'Reviewed Section 6 condition',
   cutoff_date:'Conclusions review',change:'Conclusions review',retest_scope:'Conclusions review',
@@ -175,7 +176,10 @@ export function composeWording(item:WordingTemplate,context:WordingContext,manua
     if (!key) return {value:part.value};
     const label = key==='ambient' && specifiedAmbient.test(text) ? 'Specified ambient temperature' : fieldName(key);
     const automatic = Object.hasOwn(values,key) ? values[key] : undefined;
-    if (automatic) return {value:automatic,filled:true,source:valueSources[key] ?? 'Basic Information',label};
+    if (automatic) {
+      const matrixClause = !!values.group_scope && (key==='section' || key==='test_standard');
+      return {value:automatic,filled:true,source:matrixClause ? 'Confirmed Matrix' : valueSources[key] ?? 'Basic Information',label};
+    }
     const entered = Object.hasOwn(manual,key) ? manual[key].trim() : '';
     const prompt = 'Enter '+label.toLowerCase();
     return {value:entered || '['+prompt+']',key,filled:!!entered,label,prompt};

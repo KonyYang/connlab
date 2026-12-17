@@ -42,7 +42,7 @@ type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
 export type ReportSave={
   slot:HTMLElement|null; blocked?:string;
   onApplied?:(state:ReportAuthoringState)=>void;
-  onReview?:(token:string,coverage?:string)=>void;
+  onReview?:(token:string,coverage?:string,rechecking?:boolean)=>void;
 };
 
 // A newer approval must never authorize rows that aren't shown in this editor.
@@ -80,8 +80,8 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
   const notifying=report?.onReview;
   useLayoutEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   useLayoutEffect(()=>{
-    if (active) notifying?.(approval?.worksheet_review || '',approval?.token);
-  },[active,approval,notifying]);
+    if (active) notifying?.(approval?.worksheet_review || '',approval?.token,refresh);
+  },[active,approval,notifying,refresh]);
   useEffect(()=>{
     if (!refresh || !data?.adoption) return;
     const abort=new AbortController();

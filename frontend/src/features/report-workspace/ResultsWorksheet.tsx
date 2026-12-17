@@ -19,6 +19,7 @@ import './resultsWorksheet.css';
 type Props = {
   projectId:string; target:StepLink|null; reportSave?:ReportSave; reportRevision?:number|string; disabled?:boolean;
   onPendingChange?:(pending:boolean)=>void; onStepChange?:(step:StepLink, group:WorksheetGroup)=>void;
+  startAtTarget?:boolean;
   onPrepare?:()=>void;
 };
 export default function ResultsWorksheet(props:Props) {
@@ -37,11 +38,12 @@ function statusOf(entries:Map<string,Entry>,outcome?:Outcome) {
     outcome?decisionStatus[outcome]:Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
   return {problem,label,pending:issues.length>0};
 }
-function Sheet({projectId,target,onPrepare,retry,onStepChange,onPendingChange,disabled,reportSave}: Props & {retry:()=>void}) {
+function Sheet({projectId,target,startAtTarget,onPrepare,retry,onStepChange,onPendingChange,disabled,reportSave}: Props & {retry:()=>void}) {
   const [origin]=useState(target);
   const {plan,word,error,edits,entries}=useWorksheet(projectId,origin);
   const [chosen,choose]=useState<StepLink>();
-  const initial=useMemo(()=>plan && initialStep(plan,origin),[plan,origin]);
+  // An explicit chapter issue jump takes precedence over an earlier visit to the same link.
+  const initial=useMemo(()=>plan && (startAtTarget && origin ? origin : initialStep(plan,origin)),[plan,origin,startAtTarget]);
   const selected=chosen ?? initial;
   const location=useMemo(()=>plan && locateTarget(plan,selected ?? null),[plan,selected]);
   const group=location?.group;

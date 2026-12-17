@@ -13,7 +13,7 @@ from tests.unit.report_authoring.test_wording_measurements import measured
 
 
 ALL = [*seed_templates(1), *seed_templates(2)]
-PROJECT = dict(product='Current housing', specification='GS-12-5000 (Rev. 4)', test_item='Qualification testing',
+PROJECT = dict(test_name='Thermal Shock', group_scope='Group 1', product='Current housing', specification='GS-12-5000 (Rev. 4)', test_item='Qualification testing',
                test_standard='IEC 60512', section='2.3', cutoff_date='2026-06-12', retest_scope='group A',
                change='contact replacement', preconditioning='24 h salt spray', max_rise='≤21.02 °C',
                current='480.0 A', ambient='60.00 °C', airflow_limit='0.50 m/s', statement='current evidence')

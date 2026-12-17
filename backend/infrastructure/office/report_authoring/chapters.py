@@ -105,6 +105,19 @@ def _layout(rows):
     return result
 
 
+def _protected_conclusion_table(table, ident):
+    # SDT/custom XML can introduce physical rows or cells outside the direct
+    # writer's coordinate system. Project the final view without flattening it.
+    rows = []
+    for row in table.xpath('.//w:tr[not(ancestor::w:tr or w:trPr/w:del or w:trPr/w:moveFrom)]', namespaces=NS):
+        cells = row.xpath('.//w:tc[not(ancestor::w:tc or w:tcPr/w:cellDel)]', namespaces=NS)
+        if cells:
+            rows.append(cells)
+    values = [['\n'.join(accepted_text(p) for p in cell.iter(W + 'p')) for cell in row] for row in rows]
+    return dict(id=ident, kind='table', rows=values, layout=_layout(rows),
+                editable_cells=[[False] * len(row) for row in rows], editable=False)
+
+
 def _block(node, index, number):
     ident = _id(index, node)
     if number in (1, 2) and node.tag not in (W+'tbl', W+'sectPr'):
@@ -118,6 +131,9 @@ def _block(node, index, number):
             editable = False
         return dict(id=ident, kind='paragraph', text=value, editable=editable)
     if node.tag == W + 'tbl':
+        if number == 2 and node.xpath('.//w:tr[not(parent::w:tbl)] | .//w:tc[not(parent::w:tr)]'
+                                      ' | .//w:trPr/w:del | .//w:trPr/w:moveFrom | .//w:tcPr/w:cellDel', namespaces=NS):
+            return _protected_conclusion_table(node, ident)
         if number == 3 and is_photo_table(node):
             return None
         if number in (4, 5):

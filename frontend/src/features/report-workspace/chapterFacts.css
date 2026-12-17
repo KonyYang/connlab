@@ -1,0 +1,42 @@
+.report-workspace-page .chapter-facts,
+.report-workspace-page .chapter-result-check {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.report-workspace-page .chapter-fact-note {
+  display: flex;
+  gap: var(--cl-inset);
+  align-items: center;
+  color: var(--cl-warning);
+}
+.report-workspace-page .chapter-facts details {
+  color: var(--cl-muted);
+}
+.report-workspace-page .chapter-result-issue,
+.report-workspace-page .chapter-suggestion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px var(--cl-inset);
+}
+.report-workspace-page .chapter-result-issue span:first-child,
+.report-workspace-page .chapter-suggestion span:first-child {
+  flex: 1 1 320px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.report-workspace-page .chapter-result-issue .cl-action,
+.report-workspace-page .chapter-suggestion .cl-action {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+}
+.report-workspace-page .chapter-suggestion {
+  padding: 4px var(--cl-inset);
+  color: var(--cl-muted);
+  background: var(--cl-tint);
+  border-radius: var(--cl-radius);
+}
