@@ -16,6 +16,7 @@ from tests.integration.test_measurement_api import (
     BASE, MATRIX, PLAN, book, choice, command, electrical, lab, ok, prepare, review, upload,
 )
 from tests.integration.test_measurement_resistance import _bytes, _plan, readings, recovered
+from tests.integration.test_measurement_stage_notes import four_stage_plan, four_stage_readings
 
 
 def _previous_reader(lab, profile):
@@ -54,6 +55,64 @@ def _check(client, expected):
         if row["status"] == "review":
             assert not row["confirmed_by"] and row["suggested"] == light["outcome"] == "pending"
     return full
+
+
+@pytest.mark.parametrize(("note", "expected"), [
+    ("", ["confirmed"] * 4),
+    ("Group 2 Final ∆R passed, ∆R After Thermal Shock failed",
+     ["confirmed", "review", "confirmed", "confirmed"]),
+])
+def test_v2_valid_and_adverse_signature_branches_survive_recheck(electrical, lab, note, expected):
+    four_stage_plan(lab)
+    _, request = prepare(electrical, four_stage_readings(note))
+    signed = ok(electrical.post(BASE + "/confirm", json=request))
+    _previous_reader(lab, "worksheet.resistance.v2")
+    rows = _check(electrical, expected)
+    for row, previous in zip(rows, signed["rows"], strict=True):
+        if row["status"] == "confirmed":
+            assert row["confirmed_at"] == previous["confirmed_at"]
+    assert [r["version"] for r in recovered(electrical)["rows"]] == [1] * signed["saved"]
+
+
+def test_v2_compound_delta_signature_is_rechecked_on_reopen_and_reselect(electrical, lab, monkeypatch):
+    four_stage_plan(lab)
+    note = "Group 2 Final ∆R passed, ∆R After Thermal Shock failed"
+    content = four_stage_readings(note)
+    read = measurement_sources.extract_measurements
+
+    def previous(tables):
+        data = read(tables)
+        thermal = next(b for b in data["blocks"] if b["stage"] == "∆R After Thermal Shock")
+        final = next(b for b in data["blocks"] if b["stage"] == "Final ∆R")
+        thermal["facts"].pop("HP!B106", None)
+        thermal["issues"] = [i for i in thermal["issues"] if "HP!B106" not in i]
+        final["facts"]["HP!B106"] = note
+        final["issues"].append("Check the adverse test record at HP!B106.")
+        return data
+
+    with monkeypatch.context() as old:
+        old.setattr(measurement_sources, "extract_measurements", previous)
+        _, request = prepare(electrical, content)
+        signed = ok(electrical.post(BASE + "/confirm", json=request))
+        assert signed["saved"] == 3 and signed["rows"][1]["status"] == "confirmed"
+    _previous_reader(lab, "worksheet.resistance.v2")
+
+    rows = _check(electrical, ["confirmed", "review", "confirmed", "review"])
+    assert any("original" in issue for issue in rows[1]["issues"])
+    assert not ok(electrical.post(BASE + "/confirm", json=command(signed, [], [rows[1]["id"]])))["saved"]
+    for i in (0, 2):
+        assert rows[i]["confirmed_at"] == signed["rows"][i]["confirmed_at"]
+
+    reselected = upload(electrical, ("alias.xlsx", content))
+    assert [s["current"] for s in reselected["sources"]] == [False, True]
+    rows = review(electrical)["rows"]
+    assert [r["status"] for r in rows] == ["confirmed", "review", "confirmed", "ready"]
+    current = recovered(electrical)
+    assert [r["status"] for r in current["measurements"]] == ["confirmed", "review", "confirmed", "review"]
+    for i in (0, 2):
+        assert rows[i]["confirmed_at"] == signed["rows"][i]["confirmed_at"]
+    assert not rows[3]["confirmed_by"]
+    assert [r["version"] for r in current["rows"]] == [1] * 3
 
 
 @pytest.mark.parametrize(("phase", "delta", "expected"), [

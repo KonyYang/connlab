@@ -1,9 +1,12 @@
 """Isolated Chapter 6 evidence history, schema upgrade and project-library transfer."""
 from hashlib import sha256
 import json
+from pathlib import Path
+import shutil
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
@@ -13,6 +16,10 @@ from backend.infrastructure.project_library.ownership import capture, validate_r
 from backend.infrastructure.storage.database import init_db
 from tests.fixtures.project_library.full_graph import GROUP_ID, ROW_ID, seed_full_graph
 from tests.integration.test_internal_report_generation_api import lab
+from tests.integration.test_measurement_api import BASE, ok
+from tests.integration.test_measurement_resistance import (
+    _plan, prepare, readings, recovered, review as import_review,
+)
 from tests.integration.test_project_library_portability import (
     app_at, confirm, test_legacy_portable_snapshot_without_optional_families_restores as legacy_restore,
 )
@@ -154,5 +161,112 @@ def test_portable_transfer_includes_measurements_original_and_receipt(tmp_path):
         damaged = client_b.get(f"/api/project-library/members/{restored_member}/portable").json()
         assert damaged["status"] == "unavailable", damaged
         assert "original measurement file" in " ".join(damaged["blockers"])
+    finally:
+        engine_b.dispose()
+
+
+def test_current_signed_measurements_restore_from_a_project_snapshot_without_computer_a(tmp_path, lab):
+    content = readings(delta=True)
+    client_a = lab["client"]
+    from backend.api.routes_local_identity import get_profile_service
+    get_profile_service(lab["settings"]).save("QA")
+    _plan(lab, delta=True)
+    _, request = prepare(client_a, content)
+    signed = ok(client_a.post(BASE + "/confirm", json=request))
+    assert signed["saved"] == 2
+    before = import_review(client_a)
+    assert [r["status"] for r in before["rows"]] == ["confirmed", "confirmed"]
+
+    from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
+    from backend.infrastructure.storage.repositories.measurement_import import MeasurementStore
+    with lab["factory"]() as session:
+        store = MeasurementStore(session)
+        current_source = store.sources("P1")[0]
+        current_review = store.reviews("P1", MATRIX)[0]
+        current_drafts = [{column.name: getattr(row, column.name) for column in row.__table__.columns}
+                          for row in session.query(ResultsWorksheetRevisionModel).filter_by(project_id="P1")]
+    asset = ReportSource(current_source["id"], "evidence", current_source["name"], current_source["sha256"],
+                         current_source["size_bytes"], current_source["created_at"])
+    original_assets = ReportAuthoringAssets(lab["settings"].data_dir / "report_authoring_assets")
+    assert original_assets.read("P1", asset) == content
+
+    with seed_full_graph(tmp_path / "A") as graph:
+        lab_a = graph["lab"]
+        _plan(lab_a, delta=True)
+        ReportAuthoringAssets(lab_a["settings"].data_dir / "report_authoring_assets").retain("P1", asset, content)
+        with lab_a["factory"]() as session:
+            store = MeasurementStore(session)
+            store.append_sources("P1", [current_source])
+            store.append_review("P1", MATRIX, current_review)
+            for draft in current_drafts:
+                session.merge(ResultsWorksheetRevisionModel(**draft))
+            session.commit()
+        root = str(graph["project_root"])
+        plan = lab_a["client"].post("/api/project-library/intake-plan", json={"sources": [root]}).json()
+        batch = lab_a["client"].post("/api/project-library/batches", json={
+            **{k: plan[k] for k in ("plan_id", "fingerprint")}, "selected": [root]}).json()
+        member = batch["items"][0]["member_id"]
+        from dataclasses import replace
+        from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
+        with lab_a["factory"]() as session:
+            reports = ReportAuthoringRepository(session)
+            current = reports.get("P1")
+            reports.save(replace(current, outputs=(), customer_outputs=(), live=None), current.revision)
+            session.commit()
+        info = lab_a["client"].get(f"/api/project-library/members/{member}/portable").json()
+        ready = lab_a["client"].post(f"/api/project-library/members/{member}/prepare",
+                                    json={"fingerprint": info["fingerprint"]})
+        assert ready.status_code == 200, ready.text
+        travelling = tmp_path / "USB" / Path(root).name
+        shutil.copytree(root, travelling)
+
+    for name in ("connlab.sqlite3", "data", "projects", "templates", "public-history"):
+        old = tmp_path / "A" / name
+        if old.exists():
+            old.rename(old.with_name(name + "-unavailable"))
+
+    client_b, settings_b, engine_b = app_at(tmp_path / "B")
+    try:
+        plan = client_b.post("/api/project-library/restore-plan", json={"folder": str(travelling)}).json()
+        assert plan["status"] == "ready", plan
+        restored = confirm(client_b, "/api/project-library/restore", plan)
+        assert restored["member"]["snapshot_status"] == "current"
+
+        from backend.api import dependencies as deps
+        from backend.api.main import app
+
+        def session_b():
+            with Session(engine_b) as session:
+                yield session
+                session.commit()
+
+        app.dependency_overrides[deps.get_settings] = lambda: settings_b
+        app.dependency_overrides[deps.get_session] = session_b
+        client = TestClient(app, raise_server_exceptions=False)
+        try:
+            current = import_review(client)
+            differences = [{key: (old.get(key), row.get(key)) for key in (
+                "project_dl", "source_fingerprint", "word_basis", "target_hash", "draft_version",
+                "summary", "suggested", "confirmed_by") if old.get(key) != row.get(key)}
+                           for row, old in zip(current["rows"], before["rows"], strict=True)]
+            assert [r["status"] for r in current["rows"]] == ["confirmed", "confirmed"], differences
+            for row, previous in zip(current["rows"], before["rows"], strict=True):
+                assert row["confirmed_by"] == previous["confirmed_by"]
+                assert row["confirmed_at"] == previous["confirmed_at"]
+                assert row["version"] == previous["version"]
+            assert [r["status"] for r in recovered(client)["measurements"]] == ["confirmed", "confirmed"]
+            assert len(current["sources"]) == 1 and current["sources"][0]["current"]
+            assert current["sources"][0]["sha256"] == sha256(content).hexdigest()
+            with Session(engine_b) as session:
+                assert MeasurementStore(session).receipt("P1", request["request_id"])
+            duplicate = ok(client.post(BASE + "/confirm", json=request))
+            assert duplicate["saved"] == 2, duplicate
+            with Session(engine_b) as session:
+                assert not session.execute(text("PRAGMA foreign_key_check")).all()
+                assert session.execute(text(
+                    "SELECT COUNT(*) FROM measurement_review_revisions WHERE project_id='P1' AND matrix_id='cmv-1'",
+                )).scalar_one() == 1
+        finally:
+            app.dependency_overrides.clear()
     finally:
         engine_b.dispose()
