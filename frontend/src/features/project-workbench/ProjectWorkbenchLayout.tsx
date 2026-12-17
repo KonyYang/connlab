@@ -566,7 +566,7 @@ export function ProjectWorkbenchLayout({
           Fee
         </ActionButton>
         <ActionButton size="compact" icon="file" onClick={() => onOpenBasicInformation()}>
-          Basic Information
+          Project Info
         </ActionButton>
         {reviewFields.length > 0 && (
           <ActionButton size="compact" icon="bell" className="source-review-action"

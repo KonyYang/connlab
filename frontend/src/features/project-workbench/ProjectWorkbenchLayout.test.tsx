@@ -433,7 +433,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
 
     const actionBar = screen.getByLabelText("Project Workbench actions");
     expect(actionBar.textContent).toMatch(
-      /Matrix\s*Fee\s*Basic Information\s*Report/
+      /Matrix\s*Fee\s*Project Info\s*Report/
     );
     expect(screen.getByRole("button", { name: "Matrix" })).toHaveProperty(
       "disabled",
@@ -768,7 +768,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
 
     const actionBar = screen.getByLabelText("Project Workbench actions");
     expect(actionBar.textContent).toMatch(
-      /Matrix\s*Fee\s*Basic Information\s*Report/
+      /Matrix\s*Fee\s*Project Info\s*Report/
     );
     expect(screen.getByRole("button", { name: "Matrix" })).toHaveProperty(
       "disabled",
@@ -815,15 +815,15 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(actionBar).toBeTruthy();
     expect(screen.getByRole("button", { name: "Matrix" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Fee" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Basic Information" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Project Info" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Report" })).toHaveProperty(
       "disabled",
       false
     );
     expect(actionBar.textContent).toMatch(
-      /Matrix\s*Fee\s*Basic Information\s*Report/
+      /Matrix\s*Fee\s*Project Info\s*Report/
     );
-    await user.click(screen.getByRole("button", { name: "Basic Information" }));
+    await user.click(screen.getByRole("button", { name: "Project Info" }));
     expect(onOpenBasicInformation).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "Folder ready" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Generate folder" })).toBeNull();
@@ -896,7 +896,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(projectState.querySelector(".runtime-console-state-context")).toBeNull();
     const actionBar = screen.getByLabelText("Project Workbench actions");
     expect(actionBar.textContent).toMatch(
-      /Fee\s*Basic Information\s*Report/
+      /Fee\s*Project Info\s*Report/
     );
     expect(within(actionBar).queryByRole("button", { name: "Matrix" })).toBeNull();
     expect(screen.getByRole("button", { name: "Fee" })).toHaveProperty(
@@ -1135,7 +1135,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(Boolean(screen.getByLabelText("Folder Actions").compareDocumentPosition(card) &
       globalThis.Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(within(card).getByRole("button", {name: "LTR update preview"})).toHaveProperty("disabled", false);
-    expect(screen.getByRole("button", {name: "Basic Information"})).toBeTruthy();
+    expect(screen.getByRole("button", {name: "Project Info"})).toBeTruthy();
     expect(screen.queryByRole("region", {name: "Test Execution Workspace"})).toBeNull();
     expect(screen.getByText(matrixState === "draft" ? "Draft preview" : "No confirmed Matrix")).toBeTruthy();
     expect(screen.queryByLabelText("Step workspace")).toBeNull();
@@ -1154,7 +1154,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     const commands = within(screen.getByLabelText("Project Workbench actions"));
     await user.click(commands.getByRole("button", { name: label }));
     expect(onOpenBasicInformation).toHaveBeenCalledWith(fields[0]);
-    await user.click(commands.getByRole("button", { name: "Basic Information" }));
+    await user.click(commands.getByRole("button", { name: "Project Info" }));
     expect(onOpenBasicInformation).toHaveBeenLastCalledWith();
     expect(screen.queryByText("Needs review")).toBeNull();
   });
