@@ -15,6 +15,7 @@ import { ProjectFilesAction } from "./ProjectFilesAction";
 import { canPrepareAutomatically } from "./useBasicProjectWorkspace";
 import { ProjectFolderResolutionDialog } from "./ProjectFolderResolutionDialog";
 import { ProjectPublicFolderBindingDialog } from "./ProjectPublicFolderBindingDialog";
+import { ProjectFolderButton } from "../../components/layout/ProjectFolderAction";
 import { PageBack } from "../../components/layout/PageBack";
 import { ActionBar, ActionButton } from "../../components/common/Actions";
 import {
@@ -305,6 +306,7 @@ export function ProjectWorkbenchLayout({
     || publicFolderWorkflowConfirmingOperation || publicFolderWorkflowAutoSyncBusy || runtimeModel.officialFolderCheckRepairing
     || publicDriveUploading || requestMaterialCollecting || requiredFormsGenerating || runtimeModel.section2SyncSyncing);
   const projectFolderHeaderAction = {
+    shortcutInTitle: true,
     preparing: preparingBasicFolder,
     hidePrimary: preparingBasicFolder ||
       Boolean(basicWorkspace?.loading && !basicPreview && !basicWorkspace.error && !legacyRecovery) ||
@@ -524,10 +526,21 @@ export function ProjectWorkbenchLayout({
     ? basicInformation.changed_source_fields
     : [];
 
+  const folderTask = projectFolderTasks.find(task => task.key === "project_folder");
+  const canOpenFolder = folderTask?.actionTarget === "project_folder_open" && !registeredPath;
+  const folderButton = (
+    <ProjectFolderButton
+      title={canOpenFolder ? `Open project folder\n${folderTask.context}` : "Project folder is not available yet."}
+      disabled={!canOpenFolder}
+      onClick={() => handleProjectFolderTaskAction("project_folder_open")}
+    />
+  );
+  const titleSlot = topBarActionsRoot?.parentElement?.querySelector(".top-bar-title-slot");
   const runtimeConsoleTopbar = (
     <div className="runtime-console-topbar wb-topbar">
       <PageBack to="Projects" label="Back to projects" onBack={onBack} />
       <section className="wb-identity" aria-label="Project State">
+        {titleSlot ? createPortal(folderButton, titleSlot) : folderButton}
         <h2>{shellModel.projectIdentity}</h2>
       </section>
       <ActionBar className="wb-commands" label="Project Workbench actions">
