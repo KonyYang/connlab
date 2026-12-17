@@ -370,7 +370,8 @@ function FolderOperation({
     const issue = task.error ?? blocker;
     const busy = Boolean(task.busy);
     const messages = (task.detailMessages ?? []).filter(message => message !== issue && message !== "Working...");
-    const tooltip = [task.tooltip || task.context, blocker].filter(Boolean).join("\n");
+    const tooltip = task.dockActionDisabledReason
+      ?? [task.tooltip || task.context, blocker].filter(Boolean).join("\n");
     const publicShortcut = task.dockFolderShortcut;
     return (
       <>
@@ -378,7 +379,7 @@ function FolderOperation({
           title={tooltip}>
           <ActionButton ref={trigger} size="compact" icon={task.iconName} title={tooltip}
             aria-description={tooltip || undefined} aria-haspopup="dialog"
-            busy={busy} disabled={task.confirmationBusy} onClick={() => {
+            busy={busy} disabled={task.confirmationBusy || Boolean(task.dockActionDisabledReason)} onClick={() => {
               dialog.open();
               activateTaskAction();
             }}>
