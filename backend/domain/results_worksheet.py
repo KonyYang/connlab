@@ -311,7 +311,7 @@ _INCOMPLETE_RUN = re.compile(
     r'(?:only|partially) (?:completed|performed|executed)\s*\d+\s*cycles?)\b'
     r'|(?:未|没有)(?:执行|进行|做)\s*(?:(?:该|此|本)(?:项|个)?)?(?:步骤|项目|项|测试|试验|检查|(?=$|[\s,.。;!:()]))'
     # A named inspection must end within this clause, e.g. 未执行热冲击测试.
-    r'|(?<!并非)(?<!不是)(?:未|没有)(?:执行|进行|做)\s*[\u4e00-\u9fffa-z0-9 -]{1,24}?(?:测试|试验|检查)'
+    r'|(?<!并非)(?<!不是)(?:未|没有)(?:执行|进行|做)\s*[\u4e00-\u9fffa-z0-9 ()-]{1,24}?(?:测试|试验|检查)'
     r'|(?:仅|只)(?:完成|进行|执行)(?:了)?\s*\d+\s*(?:次|个)循环')
 _ACCEPT = re.compile(r'(?<![a-z])accept(?=\s*(?:$|[.,;:!。(、\]—]))')
 

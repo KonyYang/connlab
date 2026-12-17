@@ -160,6 +160,10 @@ def test_invalid_historical_text_never_reaches_word_or_coverage(lab, shock):
     'Step 2: Only 10 cycles completed, 100 cycles required',
     'Step 2: 未执行热冲击测试',
     'Step 2: 10/100 cycles completed',
+    'Step 2: Actual cycles completed: 10',
+    'Step 2: Actual: 10 cycles',
+    'Step 2: Completed 10/10 cycles',
+    'Step 2: 本次未做热冲击（Thermal Shock）试验',
     '3+2 samples; Step 2: Actual dwell time: 30 min, 10 cycles completed',
 ])
 def test_step_specific_execution_note_blocks_only_the_named_step(lab, shock, note):
@@ -179,6 +183,9 @@ def test_step_specific_execution_note_blocks_only_the_named_step(lab, shock, not
 @pytest.mark.parametrize('note', [
     'Step 2: Actual dwell time: 30 min, 100 cycles completed',
     'Step 2: 100/100 cycles completed',
+    'Step 2: Actual cycles completed: 100',
+    'Step 2: Actual: 100 cycles',
+    'Step 2: Completed 100/100 cycles',
     'Step 2: 实际驻留30分钟，完成100次循环',
     'Step 2: Actual dwell time: 0.5 h; Step 2: Actual cycles: 100',
     'Step 2: Dwell time required: 30 min, 100 cycles required',
@@ -199,6 +206,9 @@ def test_valid_exposure_or_allocation_preserves_group_confirmation(lab, shock, n
     ('2', 'Step 2: 未执行热冲击测试; 6/7 pcs tested', ['1', '2', '3']),
     ('2', 'Step 2: 10/100 cycles completed\nStep 1: Test skipped', ['1', '2']),
     ('2', 'Step 2: 10/100 cycles completed, Step 3: test skipped', ['1', '2', '3']),
+    ('2', 'Step 2: 100 cycles completed. Group 1: 6/7 pcs tested', ['1', '2', '3']),
+    ('2', 'Step 2: 正常。整组未执行测试', ['1', '2', '3']),
+    ('2', 'Step 1: 已完成Step 2: 未执行热冲击测试', ['1', '2', '3']),
 ])
 def test_sample_note_requires_a_unique_complete_token(lab, shock, tokens, note, blocked):
     with lab['factory']() as db:
