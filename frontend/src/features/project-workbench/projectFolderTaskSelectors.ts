@@ -260,12 +260,13 @@ function workflowFolderShortcut(
   operation: PublicFolderWorkflowOperationType,
   context: PublicFolderWorkflowContext | null
 ): ProjectFolderShortcut {
-  const closed = operation === "pull" || (operation === "submit" && context?.sync_locked);
+  const closed = operation === "pull" || context?.sync_locked === true;
   const labels = { sync: "Open public folder", submit: "Open approval package folder", pull: "Open Closed Folder" };
   return {
     label: labels[operation],
     location: closed ? "closed" : "open",
     projectId: context?.project_id,
+    path: closed ? context?.public_closed_path : context?.public_open_path,
     available: Boolean(closed ? context?.public_closed_folder_available : context?.public_open_folder_available),
   };
 }
