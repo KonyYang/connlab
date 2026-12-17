@@ -1,5 +1,5 @@
 import {runtimeLocalStorage} from '../../runtimeEnvironment';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useState } from 'react';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 import { StepEvidenceDetail, type LocateEvidence, type StepLink } from './StepReportEvidence';
@@ -19,7 +19,10 @@ function statusText(row: Row) {
   return row.applied_result_ids.length + ' of ' + row.result_ids.length + ' used in Word';
 }
 
-export function ReportGroupSteps({ projectId, state, step, coverageToken, ...actions }: EvidenceActions & {
+export type EvidencePosition = RefObject<{scope:string; destination?:string; selection:string} | null>;
+
+export function ReportGroupSteps({ projectId, state, step, coverageToken, position, ...actions }: EvidenceActions & {
+  position?: EvidencePosition;
   projectId: string; state: ReportAuthoringState; coverageToken?:string; step?: StepLink | null; onLocate?: LocateEvidence;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -31,10 +34,17 @@ export function ReportGroupSteps({ projectId, state, step, coverageToken, ...act
   // remount or reread coverage when moving between rows.
   const [selected,setSelected]=useState<string>();
   useLayoutEffect(()=>{
+    // Restoring table focus on chapter re-entry is not a new selection.
+    const saved = position?.current;
+    if (saved?.scope === storageKey && saved.destination === destination) {
+      setSelected(saved.selection);
+      return;
+    }
+    if (position) position.current = null;
     if (destination) { setSelected(undefined); return; }
     try { setSelected(runtimeLocalStorage.getItem(storageKey) || undefined); }
     catch { setSelected(undefined); }
-  },[destination,storageKey]);
+  },[destination,storageKey,position]);
   useEffect(()=>{
     if (!step || step.projectId!==projectId || step.matrix!==state.context.matrix_id) return;
     if (reading?.data?.matrix_id!==step.matrix || selected || !destination) return;
@@ -43,6 +53,7 @@ export function ReportGroupSteps({ projectId, state, step, coverageToken, ...act
     }
   },[destination,projectId,reading,selected,state.context.matrix_id,step,storageKey]);
   function choose(value:string) {
+    if (position) position.current = {scope:storageKey,destination,selection:value};
     setSelected(value);
     try {runtimeLocalStorage.setItem(storageKey,value);} catch { /* Navigation remains available. */ }
   }

@@ -5,6 +5,7 @@ import {
   applyWorksheetResults, getWorksheetDrafts, type WorksheetAdoption, type WorksheetApply, type WorksheetDrafts,
 } from '../../api/resultsWorksheet';
 import {rowKey, type Entry, type WorksheetEdits} from './worksheetEdits';
+import {readPending} from './pendingChapter';
 import {sameText} from './worksheetReplies';
 
 type View=Map<string,Entry>;
@@ -40,8 +41,8 @@ function project(view:View,remote:Approved):Check {
 type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
 export type ReportSave={
   slot:HTMLElement|null; blocked?:string;
-  onApplied:(state:ReportAuthoringState)=>void;
-  onReview:(token:string,coverage?:string)=>void;
+  onApplied?:(state:ReportAuthoringState)=>void;
+  onReview?:(token:string,coverage?:string)=>void;
 };
 
 // A newer approval must never authorize rows that aren't shown in this editor.
@@ -98,6 +99,10 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
     return ()=>abort.abort();
   },[data,refresh,view]);
   async function save() {
+    if (data && readPending(data.project_id,undefined,-1)) {
+      setProblem('Check unsaved chapter changes in this project before saving Word.');
+      return;
+    }
     if (conflict || !approval?.can_save || !approval.token || !edits || !data || report?.blocked || !edits.beginApply(view)) return;
     const {project_id,matrix_id}=data;
     if (request.current?.token!==approval.token) request.current={matrix_id,token:approval.token,request_id:crypto.randomUUID()};
@@ -110,7 +115,7 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
       snapshot=receipt.snapshot_failed;
       if (!mounted.current) return;
       setApplied(true);
-      if (report) {
+      if (report?.onApplied) {
         const next=await getReportAuthoring(project_id);
         if (!mounted.current) return;
         if (next.project_id!==project_id || next.revision<receipt.revision || !next.live) {
@@ -122,7 +127,7 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
     } catch (cause) {
       if (!mounted.current) return;
       if (cause instanceof ApiRequestError && cause.status===409) setConflict(true);
-      setProblem((committed?'Word saved. Reload the full report before editing. ':'')+
+      setProblem((committed?'Word saved. Reload Report before editing. ':'')+
         (cause instanceof Error?cause.message:'Could not verify the save. Check Word and retry.'));
     } finally {
       edits.finishApply(snapshot);

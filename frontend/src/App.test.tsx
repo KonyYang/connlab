@@ -1,9 +1,10 @@
 import "./api/runtime.testHelpers";
 import {storageNamespace} from "./runtimeEnvironment";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {useReportLeaveGuard} from './features/report-workspace/useReportLeaveGuard';
 import App from "./App";
 import { listLegacyProjects, getLegacyProject } from "./api/legacyProjects";
 import { getProject, listProjectRegistryRows } from "./api/client";
@@ -187,20 +188,21 @@ vi.mock("./pages/ProjectWorkbenchPage", () => ({
 }));
 
 vi.mock("./pages/ProjectFeeEvaluationPage", () => ({ ProjectFeeEvaluationPage: () => <section aria-label="Fee Evaluation" /> }));
-vi.mock("./pages/ProjectReportWorkspacePage", () => ({ ProjectReportWorkspacePage: ({onBackToWorkbench}:{onBackToWorkbench:()=>void}) =>
-  <section aria-label="Report"><button onClick={onBackToWorkbench}>Back to overview</button></section> }));
-
-vi.mock("./features/report-workspace/ResultsWorksheet", () => ({
-  default: ({target,openReport,onPendingChange}:{
-    target:{token:string};openReport:(value:unknown)=>void;onPendingChange:(value:boolean)=>void;
-  }) => <>
-    <button type="button" onClick={()=>openReport(target)}>Worksheet {target.token}</button>
-    <button type="button" onClick={()=>onPendingChange(true)}>Begin worksheet save</button>
-    <button type="button" onClick={()=>onPendingChange(false)}>Finish worksheet save</button>
-  </>,
+vi.mock("./pages/ProjectReportWorkspacePage", () => ({
+  ProjectReportWorkspacePage: ({onBackToWorkbench}:{onBackToWorkbench:()=>void}) => {
+    const [pending,setPending]=useState(false);
+    const leave=useReportLeaveGuard(pending);
+    const step=new URLSearchParams(location.search).get("step");
+    return <section aria-label="Report">
+      <button onClick={()=>leave(onBackToWorkbench)}>Back to overview</button>
+      {step && <span>Step {step}</span>}
+      <button onClick={()=>setPending(true)}>Begin worksheet save</button>
+      <button onClick={()=>setPending(false)}>Finish worksheet save</button>
+    </section>;
+  },
 }));
 
-it("guards unsaved worksheet input across the sidebar, refresh and the full editor on the same path",async()=>{
+it("guards unsaved worksheet input across the sidebar, refresh and return to Workspace",async()=>{
   const origin="/projects/P2/report-workspace?matrix=M&group=B&row=R&step=3%28a%29&worksheet=6";
   window.history.replaceState({}, "", origin);
   const user=userEvent.setup();
@@ -210,40 +212,39 @@ it("guards unsaved worksheet input across the sidebar, refresh and the full edit
     render(<App/>);
     await user.click(await screen.findByText("Begin worksheet save"));
     expect(unload()).toBe(false);
-    for (const target of ["Settings","Worksheet 3(a)"]) {
+    for (const target of ["Settings","Back to overview"]) {
       await user.click(screen.getByRole("button",{name:target}));
       expect(window.location.pathname + window.location.search).toBe(origin);
-      expect(screen.queryByRole("region",{name:"Report"})).toBeNull();
+      expect(screen.getByText("Step 3(a)")).toBeTruthy();
     }
     expect(confirm).toHaveBeenCalledTimes(2);
     await user.click(screen.getByText("Finish worksheet save"));
     expect(unload()).toBe(true);
-    await user.click(screen.getByText("Worksheet 3(a)"));
     await screen.findByRole("region",{name:"Report"});
     expect(confirm).toHaveBeenCalledTimes(2);
   } finally {confirm.mockRestore();}
 });
 
-it("keeps the original Matrix visit when the worksheet opens the full report",async()=>{
+it("keeps the original Matrix visit when a legacy link opens Report",async()=>{
   const position = {step:{projectId:"P2",matrix:"M",group:"B",row:"R",token:"3(a)"},view:{search:"Visual",filter:"open"},scroll:[[200,120]]};
   history.replaceState({connlabRuntimeScope:storageNamespace("history"),matrixReturn:{search:"?batch=a",position}},"",
     "/projects/P2/report-workspace?matrix=M&group=B&row=R&step=3%28a%29&worksheet=6");
   const user=userEvent.setup();
   render(<App/>);
-  await user.click(await screen.findByRole("button",{name:"Worksheet 3(a)"}));
+  await screen.findByText("Step 3(a)");
   await user.click(await screen.findByRole("button",{name:"Back to overview"}));
   await screen.findByRole("region",{name:"Project Workbench"});
   expect(location.search).toBe("?batch=a");
   expect(history.state.worksheetOrigin).toEqual(position);
 });
 
-it("resumes the exact worksheet from Projects until full report is requested", async () => {
-  const origin = "/projects/P2/report-workspace?matrix=M&group=B&row=R&step=3%28a%29&worksheet=6";
+it.each(["worksheet","chapter"])("resumes the Report target from Projects with %s", async parameter => {
+  const origin = "/projects/P2/report-workspace?matrix=M&group=B&row=R&step=3%28a%29&"+parameter+"=6";
   window.history.replaceState({}, "", origin);
   const user = userEvent.setup();
   render(<App />);
   const sidebar = within(screen.getByRole("navigation", {name:"Test sidebar"}));
-  await screen.findByRole("button", {name:"Worksheet 3(a)"});
+  await screen.findByText("Step 3(a)");
   for (const away of [false,true]) {
     if (away) {
       window.history.replaceState({...window.history.state,connlabWorksheetPosition:{step:{token:"5(b)"}}}, "");
@@ -251,13 +252,11 @@ it("resumes the exact worksheet from Projects until full report is requested", a
     }
     await user.click(sidebar.getByRole("button", {name:"Projects"}));
     expect(window.location.pathname + window.location.search).toBe(origin);
-    await screen.findByRole("button", {name:"Worksheet 3(a)"});
-    expect(screen.queryByRole("region", {name:"Report"})).toBeNull();
+    await screen.findByText("Step 3(a)");
+    expect(screen.getByRole("region", {name:"Report"})).toBeTruthy();
     if (away) expect(window.history.state.connlabWorksheetPosition.step.token).toBe("5(b)");
   }
-  await user.click(screen.getByRole("button", {name:"Worksheet 3(a)"}));
-  await screen.findByRole("region", {name:"Report"});
-  expect(window.location.search).toBe("?matrix=M&group=B&row=R&step=3%28a%29");
+  expect(window.location.pathname + window.location.search).toBe(origin);
 });
 
 it.each(["matrix-editor", "fee-evaluation", "basic-information", "report-workspace"])(

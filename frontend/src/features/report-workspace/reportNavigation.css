@@ -1,0 +1,25 @@
+.report-nav-title, .report-nav-title strong {
+  display: flex; align-items: center; gap: var(--cl-gap);
+}
+.report-nav-title { justify-content: space-between; padding: 0 2px 5px 8px; }
+.report-nav-title strong { color: var(--cl-muted); font-size: var(--cl-data); font-weight: var(--cl-emphasis); }
+.report-nav-title strong svg { width: 16px; height: 16px; }
+.report-editor-list .report-nav-title button { width: 30px; min-height: 30px; padding: 5px; }
+.report-editor-controls .cl-button { max-width: 100%; }
+.report-editor-columns .report-editor-detail > .report-step-tools { min-width: 0; }
+.report-editor-detail .c6-title .c6-source { flex: 1; min-width: 140px; }
+.report-editor-detail .c6-step-name { overflow-wrap: anywhere; }
+@media(min-width:761px) {
+  .report-editor-columns[data-collapsed=true] { grid-template-columns: 52px minmax(0,1fr); }
+  .report-editor-columns[data-collapsed=true] .report-editor-sidebar { padding: 6px; }
+  .report-editor-columns[data-collapsed=true] .report-nav-title { justify-content: center; padding: 0 0 6px; }
+  .report-editor-columns[data-collapsed=true] :is(.report-nav-title strong,.report-numbered-chapter span:last-child,
+    .report-editor-controls,.report-editor-sidebar > details) { display: none; }
+  .report-editor-columns[data-collapsed=true] .report-editor-list > button {
+    padding: 4px; display: flex; justify-content: center; overflow-wrap: anywhere; font-size: var(--cl-data);
+  }
+  .report-editor-columns[data-collapsed=true] .report-chapter-number { min-width: 26px; }
+}
+@media(max-width:760px) {
+  .report-editor-detail .c6-title .c6-state { flex-wrap: wrap; }
+}

@@ -1,4 +1,4 @@
-import { PageBack } from "../../components/layout/PageBack";
+import {ReportHeader} from "./ReportLayout";
 import { ActionBar, ActionButton } from "../../components/common/Actions";
 import {downloadBlob} from './downloadBlob';
 import {clearPending} from './pendingChapter';
@@ -6,8 +6,6 @@ import {runtimeSessionStorage} from '../../runtimeEnvironment';
 import {useReportLeaveGuard} from './useReportLeaveGuard';
 import {DeliveryRecovery} from './DeliveryRecovery';
 import {useCallback,useEffect,useRef,useState,type ReactElement} from "react";
-import {createPortal} from "react-dom";
-import {useTopBarActionsRoot} from "../../components/layout/TopBarActionsContext";
 import {
   ApiRequestError, cancelLlcrResultPreview, confirmLlcrResultImport, fetchReportWorkspace,
   inspectLlcrResultWorkbook, type EquipmentListOneClickResult,
@@ -38,6 +36,7 @@ import {
 } from "./reportWorkspaceModel";
 
 type ReportWorkspaceProps = {
+  initialChapter?:number;
   evidenceStep?: StepLink | null;
   projectId: string;
   onBack: () => void;
@@ -53,8 +52,7 @@ export function ReportWorkspace(props:ReportWorkspaceProps) {
   return <ProjectReport key={props.projectId} {...props} />;
 }
 
-function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,onHeaderReturned,identityLabel="Connector Project",evidenceStep}:ReportWorkspaceProps):ReactElement {
-  const topBarRoot = useTopBarActionsRoot();
+function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,returnToHeader,onHeaderReturned,identityLabel="Connector Project",evidenceStep}:ReportWorkspaceProps):ReactElement {
   const [state,setState] = useState<ReportWorkspaceState|null>(null);
   const [finderError,setFinderError] = useState(false);
   const [activeDirty,setDirty] = useState(false);
@@ -418,14 +416,6 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
               ) : null}
             </div>);
 
-  const commandbar = (
-    <ActionBar className="report-workspace-commandbar" label="Report Workspace actions">
-      <span className="report-workspace-identity" title={identityLabel}>{identityLabel}</span>
-      <PageBack to="Workspace" label="Back To Workspace" onBack={() => leave(onBack)} />
-    </ActionBar>
-  );
-
-
   const unavailableTarget = preparing && live?.replacement_pending && (!live.can_create || !live.creation_replace_sha256);
   const liveMessage = session.notice?.message || (session.advisory ?? live?.message) ||
     (unavailableTarget ? 'Check the original Word file before saving this draft.' : '');
@@ -442,7 +432,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
     });
   }
   return <section className="report-workspace-page" aria-busy={session.loading}>
-    {topBarRoot ? createPortal(commandbar,topBarRoot) : <header className="report-workspace-header"><h1>Report</h1>{commandbar}</header>}
+    <ReportHeader identity={identityLabel} back={()=>leave(onBack)}/>
     {session.loading && <p className={workingCopy ? "report-refresh" : "report-loading"} role="status">Checking project report…</p>}
     {error && !importing && error !== liveMessage && <ErrorMessage message={error} />}
     {message && <p role="status">{message}</p>}
@@ -473,7 +463,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
         && !field.closest('.report-results-worksheet,.rt-editor,.report-word-chapter,.report-equipment-editor,.report-editor-picker,.report-workspace-dialog,.customer-content-dialog')
         && !field.matches('[aria-label="LLCR result workbook"],[data-wording-scan]')) setToolEdited(true);
     }}>
-      <ReportContentEditor saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
+      <ReportContentEditor initialChapter={initialChapter} saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
         handledLink={handledLink} setHandledLink={setHandledLink}
         officialCustomerToCheck={officialCustomerForHeaderReview(live?.customer_target ? {
           project_id:projectId,mode:'official',file_name:live.customer_target.file_name,

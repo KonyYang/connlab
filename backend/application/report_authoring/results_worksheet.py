@@ -123,12 +123,20 @@ def _source(authoring, state):
 
 
 def worksheet_word(authoring, reader, project_id, matrix_id, *, confirming=False, include_context=False):
+    word, _, _ = read_word_source(authoring, reader, project_id, matrix_id,
+                                  confirming=confirming, include_context=include_context)
+    return word
+
+
+def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=False, include_context=False):
+    """Keep the exact source and report revision available for same-request draft checks."""
     if not matrix_id or authoring.project_context(project_id)['matrix_id'] != matrix_id:
         raise ReportAuthoringConflict('The confirmed Matrix changed. Reopen the step from Workbench.')
     result = dict(project_id=project_id, matrix_id=matrix_id, groups=[], file_name='', basis='')
     state = authoring.repository.get(project_id)
     try:
-        status, path, data, notice = _source(authoring, state)
+        source = _source(authoring, state)
+        status, path, data, notice = source
         if status in {'none', 'preparing'}:
             result['basis'] = 'none'
         if path is not None:
@@ -151,10 +159,11 @@ def worksheet_word(authoring, reader, project_id, matrix_id, *, confirming=False
                 notice = ('Word result rows, symbols or cell contents cannot be read reliably. '
                           'Only the Matrix plan is shown. Review the original Word in Report.')
     except (ValueError, OSError, CurrentReportFileConflictError):
-        return dict(result, basis='', status='unavailable',
-                    notice='Cannot verify the current Word or its results tables. Check the original in Report.')
+        notice = 'Cannot verify the current Word or its results tables. Check the original in Report.'
+        word = dict(result, basis='', status='unavailable', notice=notice)
+        return word, state, None
     # A large, protected document may have taken longer to read than a simultaneous revision.
     if path is not None and (authoring.project_context(project_id)['matrix_id'] != matrix_id
                              or authoring.repository.get(project_id).revision != state.revision):
         raise ReportAuthoringConflict('The Matrix or report changed while loading. Reopen the step from Workbench.')
-    return dict(result, status=status, notice=notice)
+    return dict(result, status=status, notice=notice), state, source

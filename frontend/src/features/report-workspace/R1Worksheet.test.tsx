@@ -1,17 +1,18 @@
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import type {Project} from '../../api/client';
 import {applyWorksheetResults, saveWorksheetDraft, getWorksheetDrafts, getWorksheetWord, getWorksheet, submitWorksheetBatch,
   type WorksheetDraft, type WorksheetDrafts, type WorksheetWord} from '../../api/resultsWorksheet';
 import ResultsWorksheet from './ResultsWorksheet';
 
-vi.mock('../../api/resultsWorksheet',()=>({
+vi.mock('../../api/resultsWorksheet',() => ({
+  checkWorksheet: async (...args:Parameters<typeof import('../../api/resultsWorksheet').checkWorksheet>) =>
+    (await import('./worksheetCheck.testHelpers')).checkedRead(...args),
   getWorksheetDrafts:vi.fn(), getWorksheetWord:vi.fn(), getWorksheet:vi.fn(),
   saveWorksheetDraft:vi.fn(), submitWorksheetBatch:vi.fn(), applyWorksheetResults:vi.fn(),
 }));
 vi.mock('../../currentUser',()=>({useCurrentProfile:()=>({profile:{display_name:'Engineer'},loaded:true,busy:false,error:null})}));
 
-const props={project:{project_id:'R1'} as Project, target:null, back:vi.fn(),openReport:vi.fn()};
+const props={projectId:'R1', target:null, onPrepare:vi.fn()};
 const identity={project_id:'R1',matrix_id:'M'};
 const rows=['1','2','3'].map(token=>({
   row_id:token,token,qualitative:true,test:token==='2'?'Thermal Shock':'Visual Examination',
@@ -121,7 +122,7 @@ it('permits the first group signature without a Word file or stored rows and doe
   fireEvent.click(check(group));
   await screen.findByText('3/3 confirmed');
   expect(applyWorksheetResults).not.toHaveBeenCalled();
-  expect(props.openReport).not.toHaveBeenCalled();
+  expect(props.onPrepare).not.toHaveBeenCalled();
   expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
 });
 

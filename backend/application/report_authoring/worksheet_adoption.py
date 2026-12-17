@@ -8,7 +8,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict,
 from .delivery_scope import step_key
 from .first_report import preparing
 from .live import bound, latest
-from .results_worksheet import _source
+from .results_worksheet import _source, read_word_source
 from .worksheet_drafts import _digest, _label, _target
 
 _UNAVAILABLE = 'Cannot verify this Word row. Compare the original in Report.'
@@ -98,12 +98,14 @@ def _signature(draft):
 class Comparison:
     """Read each retained version at most once per request. No shared document cache."""
 
-    def __init__(self, ws, state, plan, data, basis):
+    def __init__(self, ws, state, plan, data, basis, *, current_index=None):
         self.ws, self.state, self.plan = ws, state, plan
         self.basis = basis
         self.labels = Counter(map(_label, plan['groups']))
         self.records = receipts(state)
-        self.cache = {basis: self._read(data) if data else {}}
+        if current_index is None:
+            current_index = self._read(data) if data else {}
+        self.cache = {basis: current_index}
         self.artifacts = {i['artifact']['sha256']: i['artifact'] for i in state.outputs}
 
     def _read(self, data):
@@ -234,26 +236,61 @@ def creation_ticket(ws, state, result=None):
     return ''
 
 
+def _needs_projection(service, result):
+    return (bool(result.get('measurements')) or any(d['basis'] != 'none' for d in result['rows'])
+            or service.store.has_outputs(result['project_id']))
+
+
+def worksheet_check(service, store, project, matrix):
+    """Share only this request's checked Matrix and Word between preview and recovery."""
+    from .measurement_summary import recover_plan
+
+    plan = service._plan(project, matrix)
+    result = recover_plan(service, store, plan)
+    word, state, source = read_word_source(service.authoring, service.reader, project, matrix,
+                                           include_context=True)
+    contexts = word.pop('contexts', None)
+    if _needs_projection(service, result):
+        # Never retry unreadable rows with a weaker parser. An adapter without
+        # context on a readable file still requires the normal adoption reader.
+        index = {} if not word['groups'] else None
+        if contexts is not None:
+            index = _index(word['groups'], contexts)
+        result = _project(service, result, state, source, plan=plan, current_index=index)
+    if source:
+        _, path, data, _ = source
+        if path is not None and service.authoring.live.files.read(path) != data:
+            raise Conflict('Word changed while loading. Reopen the step to review the current report.')
+    return dict(word=word, drafts=result)
+
+
 def project_drafts(service, result, *, overview=False, state=None):
     """Only verified projections change the client baseline. The original audit rows remain immutable."""
     rows = result['rows']
-    project, matrix = result['project_id'], result['matrix_id']
+    project = result['project_id']
     if not rows and not result.get('measurements') and overview:
         return result
     if state is None:
-        if (not result.get('measurements') and all(d['basis'] == 'none' for d in rows)
-                and not service.store.has_outputs(project)):
+        if not _needs_projection(service, result):
             return result
         state = service.authoring.repository.get(project)
     try:
-        status, path, data, message = _source(service.authoring, state)
+        source = _source(service.authoring, state)
     except _ERRORS:
-        status, path, data, message = 'unavailable', None, None, _UNAVAILABLE
+        source = None
+    return _project(service, result, state, source, overview=overview)
+
+
+def _project(service, result, state, source, *, overview=False, plan=None, current_index=None):
+    rows = result['rows']
+    status, path, data, message = source or ('unavailable', None, None, _UNAVAILABLE)
     if status == 'none' and all(d['basis'] == 'none' for d in rows):
         return result
     basis = sha256(data).hexdigest() if data else ('none' if status == 'preparing' else '')
     if data or basis != 'none':
-        diff = Comparison(service, state, service._plan(project, matrix), data, basis)
+        if plan is None:
+            plan = service._plan(result['project_id'], result['matrix_id'])
+        diff = Comparison(service, state, plan, data, basis, current_index=current_index)
         rows = diff.rows(rows)
         _professional(result, diff)
     result = dict(result, rows=rows)

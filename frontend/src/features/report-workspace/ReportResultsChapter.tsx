@@ -1,8 +1,9 @@
 import {useState, type ReactNode} from 'react';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import type {ReportSave} from './useWorksheetAdoption';
-import {EmbeddedResultsWorksheet} from './ResultsWorksheet';
-import {ReportGroupSteps} from './ReportGroupSteps';
+import type {WorksheetGroup} from '../../api/resultsWorksheet';
+import ResultsWorksheet from './ResultsWorksheet';
+import {ReportGroupSteps, type EvidencePosition} from './ReportGroupSteps';
 import type {LocateEvidence, StepLink} from './StepReportEvidence';
 import type {EvidenceActions} from './WordVerdictDifference';
 
@@ -23,22 +24,24 @@ type Props = {
   reportSave?: ReportSave;
   coverageToken?:string;
   step?: StepLink | null;
+  onStepChange?: (step:StepLink, group:WorksheetGroup)=>void;
+  onPrepare?:()=>void;
   disabled: boolean;
   onPendingChange: (pending: boolean) => void;
-  evidence?: EvidenceActions & {onLocate: LocateEvidence};
+  evidence?: EvidenceActions & {onLocate: LocateEvidence; position?:EvidencePosition};
 };
 
-export function ReportResultsChapter({projectId, state, step, disabled, onPendingChange, evidence, reportSave, coverageToken}: Props) {
+export function ReportResultsChapter({projectId, state, step, onStepChange, onPrepare, disabled, onPendingChange, evidence, reportSave, coverageToken}: Props) {
   // A deep link is consumed by the chapter navigator once. Hold that initial
   // destination for this visit while the worksheet owns subsequent focus.
   const [target] = useState(step ?? null);
   const [current, setCurrent] = useState(target);
-  if (!target && !state?.context.matrix_id) return <p>Confirm a Matrix to enter test results.</p>;
+  if (!target && state && !state.context.matrix_id) return <p>Confirm a Matrix to enter test results.</p>;
   return <>
     <div className="report-results-worksheet">
-      <EmbeddedResultsWorksheet projectId={projectId} target={target}
+      <ResultsWorksheet onPrepare={onPrepare} projectId={projectId} target={target}
         reportRevision={state?.revision} reportSave={reportSave} disabled={disabled}
-        onPendingChange={onPendingChange} onStepChange={setCurrent} />
+        onPendingChange={onPendingChange} onStepChange={(next,group)=>{ setCurrent(next); onStepChange?.(next,group); }} />
     </div>
     {state && <ResultTool label="Step evidence and Word differences">
       <ReportGroupSteps coverageToken={coverageToken} projectId={projectId} state={state} step={current} {...evidence} />

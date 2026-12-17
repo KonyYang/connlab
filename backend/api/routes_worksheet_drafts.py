@@ -73,6 +73,16 @@ def _request(action, *args, **kwargs):
         raise HTTPException(503, 'The worksheet is unavailable. Keep your edits and retry.') from exc
 
 
+@router.get('/check')
+def check_worksheet(project_id: str, matrix_id: str, response: Response,
+                    service=Depends(get_worksheet_drafts),
+                    store=Depends(get_measurement_store)):
+    from backend.application.report_authoring.worksheet_adoption import worksheet_check
+
+    response.headers['Cache-Control'] = 'no-store'
+    return _request(worksheet_check, service, store, project_id, matrix_id)
+
+
 @router.get('/drafts')
 def worksheet_drafts(project_id: str, matrix_id: str, response: Response, overview: bool = False,
                      service=Depends(get_worksheet_drafts),

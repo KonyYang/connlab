@@ -1,16 +1,18 @@
 import {act, cleanup, fireEvent, waitFor, render, screen, within} from '@testing-library/react';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import {ApiRequestError, type Project} from '../../api/client';
+import {ApiRequestError} from '../../api/client';
 import {getWorksheetDrafts, saveWorksheetDraft, confirmWorksheetResult, type WorksheetDraft, getWorksheet, getWorksheetWord, type WorksheetWord} from '../../api/resultsWorksheet';
 import ResultsWorksheet from './ResultsWorksheet';
 
-vi.mock('../../api/resultsWorksheet', () => ({getWorksheetDrafts:vi.fn(), saveWorksheetDraft:vi.fn(),confirmWorksheetResult:vi.fn(),getWorksheet:vi.fn(), getWorksheetWord:vi.fn()}));
+vi.mock('../../api/resultsWorksheet', () => ({
+  checkWorksheet: async (...args:Parameters<typeof import('../../api/resultsWorksheet').checkWorksheet>) =>
+    (await import('./worksheetCheck.testHelpers')).checkedRead(...args),
+  getWorksheetDrafts:vi.fn(), saveWorksheetDraft:vi.fn(),confirmWorksheetResult:vi.fn(),getWorksheet:vi.fn(), getWorksheetWord:vi.fn()}));
 
 const profile=vi.hoisted(()=>({profile:{display_name:'QA'},loaded:true,busy:false,error:null}));
 vi.mock('../../currentUser',()=>({useCurrentProfile:()=>profile,refreshCurrentProfile:vi.fn()}));
 
 const step = {projectId:'P1',matrix:'M6',group:'idB',row:'contact',token:'10(b)'};
-const project = {project_id:'P1',product_name:'Fixture'} as Project;
 const rows = ['10(a)','10(b)'].map(token => ({
   token,qualitative:false,row_id:'contact',test:'LLCR',requirement:'After ≤ 0.35 mΩ',description:'Final LLCR',
 }));
@@ -22,7 +24,7 @@ const word: WorksheetWord = {
   groups:[{label:'B',headers:['No.','Test','Requirement','Step Description','Result','Comment'],
     rows:[manual,['10(a)','LLCR','','','Initial','']]}],
 };
-const props = {project, target:step, back:vi.fn(), openReport:vi.fn()};
+const props = {projectId:'P1', target:step, onPendingChange:vi.fn(), onStepChange:vi.fn()};
 
 const empty = {project_id:'P1',matrix_id:'M6',editable:true,reason:'',rows:[]};
 const blank = {...word,status:'none' as const,basis:'none',notice:'',file_name:'',groups:[]};
@@ -47,8 +49,7 @@ it('focuses the exact blank result and needs no Word output', async () => {
   expect(screen.getAllByRole('textbox')).toHaveLength(4);
   expect(screen.queryByDisplayValue('Pass')).toBeNull();
   expect(textBox('Step 10(b) Comment').value).toBe('');
-  fireEvent.click(screen.getByText('Back to Workbench'));
-  expect(props.back).toHaveBeenCalledTimes(1);
+  expect(props.onPendingChange).toHaveBeenLastCalledWith(false);
 });
 
 it('preserves manual text, header and the differing Matrix requirement', async () => {
@@ -61,8 +62,7 @@ it('preserves manual text, header and the differing Matrix requirement', async (
   expect(row.getByDisplayValue('Fail')).toBeTruthy();
   expect(screen.getByText('No.')).toBeTruthy();
   expect(screen.getByText('External changes')).toBeTruthy();
-  fireEvent.click(screen.getByText('Open full report'));
-  expect(props.openReport).toHaveBeenCalledWith(step);
+  expect(props.onStepChange).toHaveBeenLastCalledWith(step,plan.groups[1]);
 });
 
 it.each(['duplicate','missing suffix','different test'])('keeps %s Word rows separate from the plan', async mismatch => {
@@ -108,8 +108,7 @@ it('late Word reads cannot steal focus or change the chosen group', async () => 
   expect(document.activeElement).toBe(tab);
   expect(screen.getByRole('table',{name:'Test results for A'})).toBeTruthy();
   expect(screen.queryByText('Hand edited')).toBeNull();
-  fireEvent.click(screen.getByText('Open full report'));
-  expect(props.openReport).toHaveBeenCalledWith({...step,group:'idA',token:'10(a)'});
+  expect(props.onStepChange).toHaveBeenLastCalledWith({...step,group:'idA',token:'10(a)'},plan.groups[0]);
 });
 
 it('drops the stale plan if the confirmed revision changes during the Word read', async () => {
@@ -206,8 +205,7 @@ it('keeps local text after an error, retries the identical request, and blocks l
   enter('Retain this');
   fireEvent.blur(textBox());
   await screen.findByText(/Save failed/);
-  fireEvent.click(screen.getByText('Open full report'));
-  expect(props.openReport).not.toHaveBeenCalled();
+  expect(props.onPendingChange).toHaveBeenLastCalledWith(true);
   fireEvent.click(screen.getByRole('button',{name:'Retry save'}));
   await screen.findByText(/Draft saved/);
   expect(textBox().value).toBe('Retain this');

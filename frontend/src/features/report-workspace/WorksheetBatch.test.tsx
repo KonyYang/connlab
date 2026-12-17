@@ -4,9 +4,11 @@ import {
   getWorksheet, getWorksheetDrafts, getWorksheetWord, submitWorksheetBatch, retryWorksheetSnapshot, saveWorksheetDraft,
   type WorksheetBatch, type WorksheetBatchResult, type WorksheetDraft,
 } from '../../api/resultsWorksheet';
-import {EmbeddedResultsWorksheet} from './ResultsWorksheet';
+import ResultsWorksheet from './ResultsWorksheet';
 
-vi.mock('../../api/resultsWorksheet',()=>({
+vi.mock('../../api/resultsWorksheet',() => ({
+  checkWorksheet: async (...args:Parameters<typeof import('../../api/resultsWorksheet').checkWorksheet>) =>
+    (await import('./worksheetCheck.testHelpers')).checkedRead(...args),
   getWorksheetDrafts:vi.fn(), getWorksheet:vi.fn(), getWorksheetWord:vi.fn(),
   submitWorksheetBatch:vi.fn(), retryWorksheetSnapshot:vi.fn(), saveWorksheetDraft:vi.fn(),
 }));
@@ -25,7 +27,7 @@ const draft:WorksheetDraft={group_id:'Aa',row_id:'row',step_token:'1',basis:'non
   base_result:'',decision:null,result:'Manual',comment:'Pending',observation:'Manual',observation_mode:'result'};
 const docs={...project,editable:true,reason:'',review_token:'rt',rows:[]};
 const target={projectId:'P',matrix:'M',group:'Aa',row:'row',token:'1'};
-const open=(onPendingChange=vi.fn())=>render(<EmbeddedResultsWorksheet projectId="P" target={target} onPendingChange={onPendingChange}/>);
+const open=(onPendingChange=vi.fn())=>render(<ResultsWorksheet projectId="P" target={target} onPendingChange={onPendingChange}/>);
 const button=(name:string)=>screen.getByRole('button',{name}) as HTMLButtonElement;
 const click=(name:string)=>fireEvent.click(button(name));
 const response=({rows,batch_id,action,confirmed_by}:WorksheetBatch):WorksheetBatchResult=>({

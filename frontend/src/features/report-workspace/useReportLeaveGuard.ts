@@ -10,7 +10,7 @@ export function useReportLeaveGuard(unsaved:boolean) {
       event.preventDefault();
       event.returnValue = '';
     };
-    // The full editor and standalone worksheet share a pathname. Only a URL
+    // A report visit and a step link share a pathname. Only a URL
     // change can remove the mounted editor. Saving focus with replaceState is safe.
     const address = () => location.pathname + location.search;
     const origin = address();
