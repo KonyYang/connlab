@@ -8,10 +8,11 @@ import type {
   RequestMaterialPreview,
 } from "../../api/client";
 import { PublicSyncConflictReview } from "./PublicSyncConflictReview";
-import { openProjectFolderAfterAction, ProjectFolderRowHeading, type ProjectFolderShortcut } from "./ProjectFolderRowHeading";
+import { openProjectFolderAfterAction, ProjectFolderRowHeading } from "./ProjectFolderRowHeading";
 import { UiIcon } from "../../components/common/UiIcon";
 import {
   PUBLIC_FOLDER_SYNC_LABEL,
+  type DockFolderShortcut,
   type ProjectFolderTaskActionTarget,
   type ProjectFolderTaskKey,
   type ProjectFolderTaskRow,
@@ -185,7 +186,7 @@ export function WorkspaceFolderActions({
 }
 
 function OpenPublicFolderShortcut({ shortcut, canShowError }: {
-  shortcut: ProjectFolderShortcut;
+  shortcut: DockFolderShortcut;
   canShowError: boolean;
 }): ReactElement {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -209,7 +210,10 @@ function OpenPublicFolderShortcut({ shortcut, canShowError }: {
   return (
     <>
       <IconButton ref={trigger} label={shortcut.label} icon="folder" busy={opening}
-        title={[shortcut.label, shortcut.path].filter(Boolean).join("\n")} onClick={() => void openFolder()} />
+        disabled={Boolean(shortcut.unavailableHint)}
+        style={shortcut.unavailableHint ? {pointerEvents: "auto"} : undefined}
+        title={[shortcut.label, shortcut.unavailableHint ?? shortcut.path].filter(Boolean).join("\n")}
+        onClick={() => void openFolder()} />
       {error && canShowError && (
         <ProjectManagementDialog title="Could not open public folder" onCancel={closeError}>
           <div className="folder-action-feedback">
@@ -366,16 +370,16 @@ function FolderOperation({
     const issue = task.error ?? blocker;
     const busy = Boolean(task.busy);
     const messages = (task.detailMessages ?? []).filter(message => message !== issue && message !== "Working...");
-    const tooltip = [task.tooltip || task.context, blocker].filter(Boolean).join("\n");
-    const canBrowseSubmittedPackage = task.operation === "submit" && task.folderShortcut?.location === "closed";
-    const publicShortcut = isSync || canBrowseSubmittedPackage ? task.folderShortcut : undefined;
+    const tooltip = task.dockActionDisabledReason
+      ?? [task.tooltip || task.context, blocker].filter(Boolean).join("\n");
+    const publicShortcut = task.dockFolderShortcut;
     return (
       <>
         <span className={publicShortcut ? "folder-action-button-slot has-public-folder-shortcut" : "folder-action-button-slot"}
           title={tooltip}>
           <ActionButton ref={trigger} size="compact" icon={task.iconName} title={tooltip}
             aria-description={tooltip || undefined} aria-haspopup="dialog"
-            busy={busy} disabled={task.confirmationBusy} onClick={() => {
+            busy={busy} disabled={task.confirmationBusy || Boolean(task.dockActionDisabledReason)} onClick={() => {
               dialog.open();
               activateTaskAction();
             }}>
