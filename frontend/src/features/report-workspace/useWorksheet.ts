@@ -59,7 +59,18 @@ export function useWorksheet(projectId:string, target:StepLink|null) {
           setRead({error:'The Matrix changed during the check. Reopen this step from Workbench.'});
           return;
         }
-        edits=new WorksheetEdits(drafts);
+        if (drafts.adoption && drafts.adoption.basis!==word.basis) {
+          setRead({plan,error:'Word changed while opening this worksheet. Retry to check the current file.'});
+          return;
+        }
+        // The empty-state API skips the adoption read when there is no
+        // project file or no stored row yet. It still returns a scope token.
+        const empty=!drafts.adoption && drafts.review_token && word.basis &&
+          (!drafts.rows.length || word.status==='none');
+        edits=new WorksheetEdits(empty?{...drafts,adoption:{
+          token:'',basis:word.basis,ready:0,written:0,outdated:0,conflicts:0,can_save:false,
+          message:word.status==='none'?'Open full report to create Word.':'Confirm a result first.',
+        }}:drafts);
         setRead({plan,word,edits});
       } catch (cause) {
         if (signal.aborted) return;

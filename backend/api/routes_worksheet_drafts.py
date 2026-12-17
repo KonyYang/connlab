@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.api.dependencies import get_worksheet_drafts, get_measurement_store
 from backend.application.report_authoring.measurement_summary import recover
 from backend.api.project_registry_access_guard import require_registry_write_access
+from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.report_authoring.worksheet_batch import save_batch
 from backend.application.report_authoring.worksheet_drafts import WorksheetLocked
@@ -52,7 +53,7 @@ class WorksheetBatch(BaseModel):
 
     batch_id: UUID
     review_token: str = Field(pattern=r'^[0-9a-f]{64}$')
-    action: Literal['save', 'suggest', 'remove', 'confirm']
+    action: Literal['save', 'suggest', 'remove', 'confirm', 'accept', 'revoke']
     confirmed_by: str | None = Field(default=None, max_length=120)
     rows: list[DraftEdit] = Field(min_length=1, max_length=1000)
 
@@ -77,7 +78,10 @@ def worksheet_drafts(project_id: str, matrix_id: str, response: Response, overvi
                      service=Depends(get_worksheet_drafts),
                      store=Depends(get_measurement_store)):
     response.headers['Cache-Control'] = 'no-store'
-    return _request(recover, service, store, project_id, matrix_id, overview)
+    from backend.application.report_authoring.worksheet_adoption import project_drafts
+
+    result = _request(recover, service, store, project_id, matrix_id, overview)
+    return _request(project_drafts, service, result, overview=overview)
 
 
 def _receipt(request, project_id, saved):
@@ -110,3 +114,17 @@ def batch(request: Request, project_id: str, command: WorksheetBatch, service=De
 def retry_snapshot(request: Request, project_id: str):
     statuses = request.state.finish_project_write(retry_snapshot=True)
     return {'snapshot_failed': statuses.get(project_id, True)}
+
+
+class WorksheetApply(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    matrix_id: Identity
+    token: str = Field(pattern=r'^[0-9a-f]{64}$')
+    request_id: UUID
+
+
+@router.post('/apply', dependencies=[Depends(require_project_folder_write_slot), *_WRITES])
+def apply_results(request: Request, project_id: str, command: WorksheetApply, service=Depends(get_worksheet_drafts)):
+    from backend.application.report_authoring.worksheet_publish import apply
+    result = _request(apply, service, project_id, command.model_dump(mode='json'))
+    return _receipt(request, project_id, result)

@@ -113,7 +113,16 @@ class ReportDocumentReview:
             return source_cache[key]
         ancestry = list(self._ancestors(state, output))
         decisions, applied_regions = _region_history(ancestry)
+        from .worksheet_coverage import checks, stamp
+        from .worksheet_adoption import _label
         findings = list(report['issues'])
+        worksheet_stamp = stamp(service, state, context)
+        verified_cells = set()
+        if worksheet_stamp:
+            coverage = service.working_coverage(state, context)
+            findings.extend(checks(coverage))
+            verified_cells = {(_label({'label': r['group_label']}), r['step_token']) for r in coverage['rows']
+                       if any(k.startswith('worksheet:') for k in r['applied_result_ids'])}
         for region in report['regions']:
             value = region['text']
             conflicts = []
@@ -163,6 +172,8 @@ class ReportDocumentReview:
                 except (LookupError, ValueError, OSError):
                     continue
             owned = region_result is not None and region_result['outcome'] != 'pending'
+            if region.pop('worksheet_cell', None) in verified_cells and not region['has_fields']:
+                owned = True
             structural = value.strip() in {'E-3707', 'E-4515'} or bool(re.fullmatch(r'[\s*\-–—]*End of Report[\s*\-–—]*', value, re.I))
             whole_fact = any(value.strip() == mapping.value.strip() for mapping in mappings)
             status = 'conflict' if conflicts else ('verified' if whole_fact or owned or structural or decision else
@@ -198,6 +209,8 @@ class ReportDocumentReview:
         snapshot = {'output': artifact.sha256, 'sources': [asdict(item) for item in state.sources],
                     'mappings': [asdict(item) for item in state.mappings], 'results': list(state.results),
                     'active_results': sorted(applied), 'context': context, 'decisions': decisions}
+        if worksheet_stamp:
+            snapshot['worksheet'] = worksheet_stamp
         return {**report, 'output_id': output_id, 'output_sha256': artifact.sha256,
             'base_role': base.role, 'findings': findings, 'numbering': numbering,
             'photo_candidates': photo_candidates(state, report['slots']),

@@ -221,7 +221,9 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
       const review=current.live?.creation_review;
       if (review && !window.confirm('Project details or the template changed. Create with the content shown here? Cancel to compare and update first.')) return null;
       try {
-        const next=review ? await liveReportAction(projectId,'create',current.revision,undefined,review)
+        const worksheetReview=current.live?.worksheet_review;
+        const next=worksheetReview ? await liveReportAction(projectId,'create',current.revision,undefined,review,undefined,worksheetReview)
+          : review ? await liveReportAction(projectId,'create',current.revision,undefined,review)
                           : await liveReportAction(projectId,'create',current.revision);
         if (mounted.current) acceptAuthoringState(next);
       } catch (cause) {
@@ -564,6 +566,8 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
         try {
           if (!canChange || collision.revision!==authoringState?.revision || collision.hash!==live?.creation_replace_sha256 ||
               collision.outputId!==workingCopy?.output_id || collision.review!==live.creation_review) throw new Error('The report changed. Check it again before saving.');
+          // The replacement flow keeps its own original-Word approval; it
+          // must not adopt the worksheet as if this were a new empty report.
           const next=await liveReportAction(projectId,'create',collision.revision,undefined,collision.review,collision.hash);
           if (mounted.current) acceptAuthoringState(next);
           return null;

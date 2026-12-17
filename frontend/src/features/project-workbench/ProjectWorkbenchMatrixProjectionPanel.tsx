@@ -6,6 +6,7 @@ import {LaunchWorksheet, rememberPosition, restorePosition, returnPosition} from
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 import {buildProgress, defaultView, filters, matchesProgress, reports, type Filter, type MatrixView} from "./matrixProgress";
 import {MatrixStep} from "./MatrixStep";
+import "../report-workspace/worksheetProgress.css";
 import {useGroupEditGuard} from "./groupEditGuard";
 import {useOverviewReads, type OverviewSource} from "./overviewReads";
 
@@ -209,8 +210,14 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
                 <th scope="row">{row.testItem}</th>
                 {columns.map((cells,column) => <td key={plan.groupColumns[column].groupKey}>
                   {cells.length > 0 && <div className="runtime-console-matrix-token-stack">
-                    {cells.map((cell,index) => <MatrixStep key={cell.tokenReference + ":" + index}
-                      step={progress.steps.get(cell)!} selected={selected === cell} activate={activate} restoring={restoring}/>)}
+                    {cells.map((cell,index) => {
+                      const step = progress.steps.get(cell)!;
+                      const key = cell.tokenReference + ":" + index;
+                      const outcome = step.report === "word" ? step.record?.decision?.outcome : null;
+                      return <span key={key} data-worksheet-outcome={outcome ?? ""}>
+                        <MatrixStep step={step} selected={selected === cell} activate={activate} restoring={restoring}/>
+                      </span>;
+                    })}
                   </div>}
                 </td>)}
               </tr>;

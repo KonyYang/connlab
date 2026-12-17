@@ -1,0 +1,276 @@
+"""Compare signed steps with the exact Word branch, without changing the signing history."""
+from collections import Counter
+from hashlib import sha256
+
+from backend.application.current_report_update_service import CurrentReportFileConflictError
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
+
+from .delivery_scope import step_key
+from .first_report import preparing
+from .live import bound, latest
+from .results_worksheet import _source
+from .worksheet_drafts import _digest, _label, _target
+
+_UNAVAILABLE = 'Cannot verify this Word row. Compare the original in Report.'
+_OLD = 'Word still contains the previous result. Review this step before release.'
+_CONFLICT = 'The original Word row or test conditions changed. Compare them before confirming.'
+_ERRORS = (ValueError, LookupError, OSError, CurrentReportFileConflictError)
+
+
+def receipts(state):
+    """Follow actual parentage. A restored branch or another template is not the latest list entry."""
+    from .document_review import ReportDocumentReview
+    current = {}
+    if state.outputs:
+        for item in ReportDocumentReview._ancestors(state, state.outputs[-1]):
+            for receipt in item.get('evidence', {}).get('worksheet_rows', ()):
+                current.setdefault(step_key(receipt), receipt)
+    return current
+
+
+def _text(value):
+    return ' '.join((value or '').split())
+
+
+def _key(group, row):
+    return _label(group), row['token']
+
+
+def _index(groups, contexts):
+    index = {}
+    duplicates = Counter(_label(g) for g in groups)
+    for group in groups:
+        label = _label(group)
+        if duplicates[label] != 1:
+            continue
+        for cells in group['rows']:
+            if not cells:
+                continue
+            key = label, cells[0].strip()
+            if key in index or len(cells) != 6:
+                index[key] = None
+                continue
+            context = contexts.get(key, {})
+            if context.get('issue'):
+                index[key] = None
+                continue
+            facts = {k: (_text(context[k]) if context.get(k) is not None else None) for k in ('test', 'method', 'requirement', 'condition', 'samples')}
+            index[key] = ([_text(c) for c in cells[1:4]], facts, tuple(cells[4:]))
+    return index
+
+
+def _compatible(row, entry):
+    if not entry:
+        return False
+    fields, facts, _ = entry
+    if (fields[0].casefold() != _text(row['test']).casefold()
+            or fields[1:] != [_text(row['requirement']), _text(row['description'])]):
+        return False
+    return _same_facts(row, facts)
+
+
+def _same_facts(row, facts):
+    return all(value is None or _text(value) == _text(row.get(k))
+               for k, value in facts.items() if k != 'test')
+
+
+def check_conditions(word, group, row):
+    if 'contexts' not in word:
+        return
+    facts = word['contexts'].get(_key(group, row))
+    if (not facts or facts.get('issue') or not _same_facts(row, {
+            k: facts.get(k) for k in ('method', 'condition', 'requirement', 'samples')})):
+        raise Conflict('Compare the Chapter 4 samples and Chapter 5 conditions with the Matrix.')
+
+
+def _active(draft):
+    return (draft.get('decision') or {}).get('outcome') in {'pass', 'fail', 'not_applicable'}
+
+
+def _cells(item):
+    return item['result'], item['comment']
+
+
+def _signature(draft):
+    return _digest([step_key(draft), draft['version'], draft.get('decision'), _cells(draft)])
+
+
+class Comparison:
+    """Read each retained version at most once per request. No shared document cache."""
+
+    def __init__(self, ws, state, plan, data, basis):
+        self.ws, self.state, self.plan = ws, state, plan
+        self.basis = basis
+        self.labels = Counter(map(_label, plan['groups']))
+        self.records = receipts(state)
+        self.cache = {basis: self._read(data) if data else {}}
+        self.artifacts = {i['artifact']['sha256']: i['artifact'] for i in state.outputs}
+
+    def _read(self, data):
+        try:
+            return _index(*self.ws.authoring.read_worksheet(data))
+        except _ERRORS:
+            return {}
+
+    def _previous(self, basis, key):
+        if basis not in self.cache and basis in self.artifacts:
+            try:
+                raw = self.ws.authoring.assets.read(self.state.project_id, ReportSource(**self.artifacts[basis]))
+                self.cache[basis] = self._read(raw)
+            except _ERRORS:
+                self.cache[basis] = {}
+        return self.cache.get(basis, {}).get(key)
+
+    def unchanged(self, item, basis):
+        if not self.basis:
+            return False
+        try:
+            group, row = _target(self.plan, item)
+        except Conflict:
+            return False
+        key = _key(group, row)
+        current = self.cache[self.basis].get(key)
+        if not _compatible(row, current):
+            return False
+        return not any(current[2]) if basis == 'none' else current == self._previous(basis, key)
+
+    def check(self, draft):
+        group, row = _target(self.plan, draft)
+        key = _key(group, row)
+        receipt = self.records.get(step_key(draft))
+        entry = self.cache[self.basis].get(key)
+        if self.labels[key[0]] != 1 or not entry or not self.basis:
+            return dict(draft, decision=None, word_state='conflict', word_reason=_UNAVAILABLE)
+        original = (draft['base_result'], draft['base_comment'])
+        values = entry[2]
+        owned = (receipt and receipt['matrix_id'] == self.plan['matrix_id']
+                 and values == _cells(receipt) and receipt['context'] == _digest(entry[:2]))
+        previous = self._previous(draft['basis'], key)
+        compatible = _compatible(row, entry)
+        # A cleared row is an external edit, even when its values happen to
+        # match the blanks observed before publication.
+        if receipt and not owned and (receipt['matrix_id'] != self.plan['matrix_id']
+                or draft['version'] <= receipt['version'] or draft['basis'] != self.basis):
+            return dict(draft, decision=None, word_state='conflict', word_reason=_CONFLICT)
+        if (not compatible or (not owned and (values != original or (
+                draft['basis'] != 'none' and previous != entry)))):
+            return dict(draft, decision=None, word_state='conflict', word_reason=_CONFLICT)
+        updated = dict(draft, basis=self.basis, base_result=values[0], base_comment=values[1])
+        if _active(draft):
+            if owned and receipt['signature'] == _signature(draft):
+                return dict(updated, word_state='written')
+            if not owned and any(values) and values != _cells(draft):
+                return dict(updated, word_state='conflict', word_reason='Protected manual Word result. Review in Report.')
+            if not all(text.strip() for text in _cells(draft)):
+                return dict(updated, word_state='conflict', word_reason='Complete Result and Comment before saving.')
+            return dict(updated, word_state='ready')
+        if receipt or (any(values) and not draft.get('measurement_id')):
+            return dict(updated, word_state='outdated', word_reason=_OLD)
+        return updated
+
+    def rows(self, drafts):
+        return [self.check(draft) for draft in drafts]
+
+
+def managed_cells(service, project_id, matrix_id):
+    state = service.authoring.repository.get(project_id)
+    if not bound(state):
+        return {}
+    data = service.authoring.assets.read(project_id, latest(state))
+    plan = service._plan(project_id, matrix_id)
+    comparison = Comparison(service, state, plan, data, latest(state).sha256)
+    return {k: _cells(record) for k, record in comparison.records.items()
+            if record['matrix_id'] == matrix_id and (entry := comparison.cache[comparison.basis].get(
+                (record['label'], record['step_token']))) and entry[2] == _cells(record)
+            and _digest(entry[:2]) == record['context']}
+
+
+def _professional(result, comparison):
+    items = result.get('measurements', [])
+    verified = set()
+    for item in items:
+        if item['status'] != 'confirmed':
+            continue
+        if comparison.unchanged(item, item['basis']):
+            item['basis'] = comparison.basis
+            verified.add(step_key(item))
+        else:
+            item.update(status='review', outcome='pending', basis='')
+    for item in items:
+        if item.get('baseline') and step_key(item['baseline']) not in verified:
+            item.update(status='review', outcome='pending', basis='')
+
+
+def measurement_comparison(ws, plan, basis):
+    """Bind a specialist review only to the Word bytes checked by its caller."""
+    if not basis or basis == 'none':
+        return None
+    try:
+        state = ws.authoring.repository.get(plan['project_id'])
+        _, _, data, _ = _source(ws.authoring, state)
+        if data and sha256(data).hexdigest() == basis:
+            return Comparison(ws, state, plan, data, basis)
+    except _ERRORS:
+        return None
+    return None
+
+
+def _ticket(state, result, basis):
+    return _digest([state.project_id, state.revision, result['review_token'], basis,
+                    [(step_key(d), d['version'], _signature(d), d.get('word_state')) for d in result['rows']
+                     if _active(d) or d.get('word_state')]])
+
+
+def creation_ticket(ws, state, result=None):
+    if not preparing(state) or state.live.get('replacement') or state.live.get('selected_legacy'):
+        return ''
+    if result is None:
+        matrix = ws.authoring.project_context(state.project_id)['matrix_id']
+        if not matrix or not ws.store.rows(state.project_id, matrix):
+            return ''
+        result = ws.recover(state.project_id, matrix)
+    if any(_active(d) and d['basis'] == 'none' for d in result['rows']):
+        return _ticket(state, result, 'none')
+    return ''
+
+
+def project_drafts(service, result, *, overview=False, state=None):
+    """Only verified projections change the client baseline. The original audit rows remain immutable."""
+    rows = result['rows']
+    project, matrix = result['project_id'], result['matrix_id']
+    if not rows and not result.get('measurements') and overview:
+        return result
+    if state is None:
+        if (not result.get('measurements') and all(d['basis'] == 'none' for d in rows)
+                and not service.store.has_outputs(project)):
+            return result
+        state = service.authoring.repository.get(project)
+    try:
+        status, path, data, message = _source(service.authoring, state)
+    except _ERRORS:
+        status, path, data, message = 'unavailable', None, None, _UNAVAILABLE
+    if status == 'none' and all(d['basis'] == 'none' for d in rows):
+        return result
+    basis = sha256(data).hexdigest() if data else ('none' if status == 'preparing' else '')
+    if data or basis != 'none':
+        diff = Comparison(service, state, service._plan(project, matrix), data, basis)
+        rows = diff.rows(rows)
+        _professional(result, diff)
+    result = dict(result, rows=rows)
+    if overview:
+        return result
+    stats = Counter(r.get('word_state') for r in rows)
+    ready = stats['ready']
+    if status == 'preparing' and not data:
+        ready = sum(_active(r) and r['basis'] == 'none' for r in rows)
+    reason = result.get('reason') or ''
+    if status != 'current' or not bound(state):
+        reason = reason or message or 'Open Report and check or create the project Word first.'
+    elif path and service.authoring.live.files.busy(path):
+        reason = reason or 'Save and close the report in Word, then retry.'
+    if not ready:
+        reason = reason or ('Review the flagged steps first.' if stats['conflict'] + stats['outdated']
+                            else 'No confirmed changes to save.')
+    return dict(result, adoption=dict(token=_ticket(state, result, basis), basis=basis,
+                worksheet_review=creation_ticket(service, state, result), ready=ready, written=stats['written'],
+                conflicts=stats['conflict'], outdated=stats['outdated'], can_save=not reason, message=reason))

@@ -244,7 +244,7 @@ class LiveReportFiles:
         return _retain(_history(source, history_root), data)
 
     def publish(self, path: Path, content: bytes, expected_sha256: str | None, history_root: Path | None,
-                *, allow_nested_history=False) -> Path | None:
+                *, allow_nested_history=False, on_staged=None) -> Path | None:
         target = _checked(path, document=True)
         root = _history(target, history_root, allow_nested=allow_nested_history) if history_root is not None else None
         if not 0 < len(content) <= _LIMIT:
@@ -252,6 +252,8 @@ class LiveReportFiles:
         try:
             if expected_sha256 is None:
                 with _staged(target.parent, content) as stage:
+                    if on_staged:
+                        on_staged(stage)
                     _install_new(stage, _checked(target, document=True))
                 if self.read(target) != content:
                     raise ReportAuthoringConflict(_CHANGED)
@@ -262,6 +264,8 @@ class LiveReportFiles:
                 return None
             saved = _retain(root, old) if root is not None else None
             with _staged(target.parent, content) as stage:
+                if on_staged:
+                    on_staged(stage)
                 _replace(target, stage, old, content, root)
             if self.read(target) != content:
                 raise ReportAuthoringConflict(_CHANGED)

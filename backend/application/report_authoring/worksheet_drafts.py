@@ -3,6 +3,7 @@
 Only an explicit confirmation records an observation. It is not a file-backed
 report result, an appendix instruction, a Word update or a completion event.
 """
+from functools import cache
 from hashlib import sha256
 import json
 import re
@@ -58,6 +59,8 @@ def _check_original(plan, group, row, word, request, *, normal=False):
     if word['basis'] != 'none':
         # Match the same six-column row as the read-only comparison. A token
         # duplicated under another test must not disappear during filtering.
+        from .worksheet_adoption import check_conditions
+        check_conditions(word, group, row)
         label = _label(group)
         sources = [g for g in word['groups'] if _label(g) == label]
         if len(sources) != 1 or sum(_label(g) == label for g in plan['groups']) != 1:
@@ -75,27 +78,64 @@ def _check_original(plan, group, row, word, request, *, normal=False):
 
 
 def _validate(request, row):
-    if not row['qualitative']:
+    if not row['qualitative'] or row.get('metrics'):
         raise ValueError('Use the specialist result workflow for this test or combined requirement.')
     validate_observation(request, row['requirement'], condition=row.get('condition', ''),
                          sample_note=row.get('sample_note', ''), description=row.get('description', ''),
-                         method=row.get('method', ''))
+                         method=row.get('method', ''), environment=bool(row.get('condition_review')))
 
 
-def _current_decision(draft, row, linked):
+def reviewed_scope(row):
+    return {key: row.get(key, '') for key in (
+        'test', 'method', 'description', 'category', 'phase', 'samples', 'sample_note', 'condition', 'requirement',
+    )}
+
+
+def current_decision(draft, row, linked):
     # Recheck old decisions on read. Never rewrite the saved row or its audit history.
     if draft['decision']:
         if step_key(draft) in linked:
             return dict(draft, decision=None)
         scope = draft.get('reviewed_scope')
-        if scope and (row.get('normal_result') != draft['result']
-                      or any(row.get(key, '') != value for key, value in scope.items())):
+        # Older batch receipts have fewer fields. Compare every fact they
+        # did capture; a change to default prose alone is not a changed fact.
+        if scope and any(row.get(key, '') != value for key, value in scope.items()):
+            return dict(draft, decision=None)
+        if scope and draft.get('batch_id') and not row.get('normal_result'):
             return dict(draft, decision=None)
         try:
             _validate({**draft, **draft['decision']}, row)
         except ValueError:
             return dict(draft, decision=None)
     return draft
+
+
+_current_decision = current_decision
+
+
+def draft_baseline(service, plan):
+    """Resolve unchanged content against a newer Word only on demand, once per request."""
+    @cache
+    def projected():
+        from .worksheet_adoption import project_drafts
+        drafts = service.recover(plan['project_id'], plan['matrix_id'])
+        return {step_key(item): item for item in project_drafts(service, drafts, overview=True)['rows']}
+
+    def original(previous, request):
+        # A new Word fingerprint alone is neither an edit nor a new signature.
+        # Ordinary typing and same-basis retries never trigger a document read.
+        if (not previous or previous['version'] != request['expected_version']
+                or previous['basis'] == request['basis']
+                or any(previous.get(k) != request.get(k) for k in
+                       ('result', 'comment', 'observation', 'observation_mode'))):
+            return previous
+        checked = projected().get(step_key(previous))
+        if (checked and checked['version'] == previous['version'] and checked.get('word_state') != 'conflict'
+                and _values(checked) == _values(request)):
+            return checked
+        return previous
+
+    return original
 
 
 class WorksheetDrafts:
@@ -172,6 +212,7 @@ class WorksheetDrafts:
             if key in linked:
                 raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
         # Keep retries and unchanged writes idempotent, including on a legacy row.
+        previous = draft_baseline(self, plan)(previous, request)
         unchanged = previous and _values(previous) == values
         if retry or unchanged:
             if not confirm:
@@ -179,8 +220,8 @@ class WorksheetDrafts:
                     return _current_decision(previous, row, self.store.associated_steps(project_id, matrix_id))
                 return previous
             signed = previous['decision']
-            if signed and previous.get('reviewed_scope') and request['outcome'] == 'pass':
-                # A fresh request or a renamed leader must not revive an invalid batch receipt.
+            if signed and previous.get('reviewed_scope'):
+                # A fresh request or a renamed leader must not revive an invalid signature.
                 if not _current_decision(previous, row, linked)['decision']:
                     raise ValueError('The reviewed scope changed. Check the samples and observation before confirming.')
             if (signed and signed['outcome'] == request['outcome']
@@ -192,6 +233,8 @@ class WorksheetDrafts:
         decision = (dict(outcome=request['outcome'], confirmed_by=self._leader(request['confirmed_by']),
                          confirmed_at=now) if confirm else None)
         saved = values
+        if decision:
+            saved['reviewed_scope'] = reviewed_scope(row)
         saved.update(version=version + 1, decision=decision)
         self.store.append(project_id, matrix_id, saved, request['request_id'], digest, now)
         return saved

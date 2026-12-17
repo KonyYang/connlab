@@ -4,7 +4,11 @@ import logging
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
-from backend.api.dependencies import get_report_authoring_service, get_worksheet_matrices, get_worksheet_reader
+from backend.api.dependencies import (
+    get_report_authoring_service, get_session, get_settings, get_worksheet_matrices, get_worksheet_reader,
+)
+from backend.infrastructure.office.report_authoring.application_conditions import transfer_constraint
+from backend.infrastructure.storage.repositories.records import FileAssetRepository
 from backend.application.report_authoring.results_worksheet import worksheet_plan, worksheet_word
 from backend.api.routes_report_candidates import router as candidates_router
 from backend.api.routes_live_report import router as live_router
@@ -218,10 +222,16 @@ def upload_source(project_id: str, role: str = Form(...), expected_revision: int
 
 
 @router.get('/worksheet')
-def get_worksheet(project_id: str, response: Response, matrices=Depends(get_worksheet_matrices)):
+def get_worksheet(project_id: str, response: Response, matrices=Depends(get_worksheet_matrices),
+                  session=Depends(get_session), settings=Depends(get_settings)):
     response.headers['Cache-Control'] = 'no-store'
+
+    def read_transfer():
+        assets = FileAssetRepository(session).list_by_project(project_id)
+        return transfer_constraint(assets, (settings.data_dir, settings.projects_dir))
+
     try:
-        return worksheet_plan(matrices, project_id)
+        return worksheet_plan(matrices, project_id, read_transfer=read_transfer)
     except (LookupError, ValueError) as exc:
         raise _error(exc) from exc
 

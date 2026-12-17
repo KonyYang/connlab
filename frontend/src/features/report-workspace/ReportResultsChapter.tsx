@@ -1,5 +1,6 @@
 import {useState, type ReactNode} from 'react';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
+import type {ReportSave} from './useWorksheetAdoption';
 import {EmbeddedResultsWorksheet} from './ResultsWorksheet';
 import {ReportGroupSteps} from './ReportGroupSteps';
 import type {LocateEvidence, StepLink} from './StepReportEvidence';
@@ -19,13 +20,15 @@ export function ResultTool({label, tool, children}: {label: string; tool?: strin
 type Props = {
   projectId: string;
   state: ReportAuthoringState | null;
+  reportSave?: ReportSave;
+  coverageToken?:string;
   step?: StepLink | null;
   disabled: boolean;
   onPendingChange: (pending: boolean) => void;
   evidence?: EvidenceActions & {onLocate: LocateEvidence};
 };
 
-export function ReportResultsChapter({projectId, state, step, disabled, onPendingChange, evidence}: Props) {
+export function ReportResultsChapter({projectId, state, step, disabled, onPendingChange, evidence, reportSave, coverageToken}: Props) {
   // A deep link is consumed by the chapter navigator once. Hold that initial
   // destination for this visit while the worksheet owns subsequent focus.
   const [target] = useState(step ?? null);
@@ -34,11 +37,11 @@ export function ReportResultsChapter({projectId, state, step, disabled, onPendin
   return <>
     <div className="report-results-worksheet">
       <EmbeddedResultsWorksheet projectId={projectId} target={target}
-        reportRevision={state?.revision} disabled={disabled}
+        reportRevision={state?.revision} reportSave={reportSave} disabled={disabled}
         onPendingChange={onPendingChange} onStepChange={setCurrent} />
     </div>
     {state && <ResultTool label="Step evidence and Word differences">
-      <ReportGroupSteps projectId={projectId} state={state} step={current} {...evidence} />
+      <ReportGroupSteps coverageToken={coverageToken} projectId={projectId} state={state} step={current} {...evidence} />
     </ResultTool>}
   </>;
 }

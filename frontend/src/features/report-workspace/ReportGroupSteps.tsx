@@ -19,11 +19,11 @@ function statusText(row: Row) {
   return row.applied_result_ids.length + ' of ' + row.result_ids.length + ' used in Word';
 }
 
-export function ReportGroupSteps({ projectId, state, step, ...actions }: EvidenceActions & {
-  projectId: string; state: ReportAuthoringState; step?: StepLink | null; onLocate?: LocateEvidence;
+export function ReportGroupSteps({ projectId, state, step, coverageToken, ...actions }: EvidenceActions & {
+  projectId: string; state: ReportAuthoringState; coverageToken?:string; step?: StepLink | null; onLocate?: LocateEvidence;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const key = JSON.stringify([projectId, state.context.matrix_id, state.revision, attempt]);
+  const key = JSON.stringify([projectId, state.context.matrix_id, state.revision, attempt, coverageToken]);
   const [reading, setReading] = useState<{key: string; data?: ReportCoverage; error?: string}>();
   const storageKey=JSON.stringify(['report-step',projectId,state.context.matrix_id,state.base_source_id]);
   const destination=step ? JSON.stringify([step.group,step.row,step.token]) : undefined;

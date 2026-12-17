@@ -173,7 +173,7 @@ def _snapshot(service, state, context, scope, source_ids, version=2, *, coverage
         else:
             # LLCR reconciliation adds location and import metadata to a dataset receipt.
             # Only the verified dataset identity and content describe the observation.
-            adopted = [_hash(results[i]) if i in results else
+            adopted = [_hash(results[i]) if i in results else _hash(i) if i.startswith('worksheet:') else
                        _hash([i, receipt.get('dataset_id'), receipt.get('sha256')]) for i in sorted(applied)]
             evidence.append([step,row.get('status'),adopted,row.get('word_differences',[]),
                              row.get('test_item'),row.get('requirement')])

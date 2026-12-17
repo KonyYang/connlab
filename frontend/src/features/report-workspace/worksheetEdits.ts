@@ -56,6 +56,7 @@ export class WorksheetEdits {
   batchSkipped:WorksheetSkip[]=[];
   snapshotFailed=false;
   snapshotBusy=false;
+  applying=false;
 
   constructor(readonly data: WorksheetDrafts) {
     this.backup = 'worksheet-unsent:' + JSON.stringify([data.project_id,data.matrix_id]);
@@ -70,7 +71,7 @@ export class WorksheetEdits {
   get snapshot() {return this.entries;}
   get batchRetryable() {return !!this.batchRetry;}
   private get locked() {
-    return this.stopped || !this.data.editable || this.batchBusy || this.batchRetryable || this.snapshotBusy;
+    return this.stopped || this.applying || !this.data.editable || this.batchBusy || this.batchRetryable || this.snapshotBusy;
   }
   subscribe = (notify:()=>void) => {
     this.listeners.add(notify);
@@ -309,6 +310,19 @@ export class WorksheetEdits {
   }
 
   private get pending() {return this.composing.size>0 || Array.from(this.entries.values()).some(e=>e.status);}
+  // Share the queue lock with Word adoption. An outstanding composition or
+  // a newer keystroke must block a save, even before React rerenders.
+  beginApply(view:Map<string,Entry>) {
+    if (this.locked || this.pending || this.entries!==view) return false;
+    this.applying=true;
+    this.publish();
+    return true;
+  }
+  finishApply(snapshotFailed?:boolean) {
+    this.applying=false;
+    this.recordSnapshot(snapshotFailed);
+    this.publish();
+  }
   async batch(action:WorksheetReviewAction,values:Row[],leader?:string) {
     if (this.locked || this.pending || !values.length) return;
     const rows=values.map(value=>this.request({value:observation(value),saved:this.entries.get(rowKey(value))?.saved}));

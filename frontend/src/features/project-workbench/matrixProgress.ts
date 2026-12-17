@@ -12,7 +12,8 @@ export const reports = {
   fail: ["Recorded Fail", "×"],
   pending: ["Pending", "…"],
   not_applicable: ["N/A", "–"],
-  word: ["Check Word", "!"],
+  word: ["Written to Word", "W"],
+  word_review: ["Check Word", "!"],
   review: ["Check identity", "!"],
 } as const;
 export type ReportState = keyof typeof reports;
@@ -28,6 +29,7 @@ export const defaultView: MatrixView = {search:"",filter:"all"};
 export type StepProgress = {
   cell: MatrixProjectionTokenCell;
   unique: boolean;
+  linked?: boolean;
   report: ReportState;
   record?: WorksheetDraft;
   group?: GroupCompletion["groups"][number];
@@ -40,8 +42,10 @@ function identity(matrix: string, key: WorksheetIdentity) {
 
 function recordStatus(record?: WorksheetDraft): ReportState {
   if (!record) return "none";
-  // Recovery rechecks engineering rules. It does not read the current Word file.
-  if (record.basis !== "none") return "word";
+  // Older overviews carry no verified per-row Word state.
+  if (record.word_state === "written" && record.decision) return "word";
+  if (record.word_state === "conflict" || record.word_state === "outdated" ||
+      (!record.word_state && record.basis !== "none")) return "word_review";
   if (record.decision) return record.decision.outcome;
   if (record.suggestion_id) return "suggestion";
   return record.result || record.comment || record.observation ? "draft" : "none";
@@ -64,12 +68,14 @@ export function buildProgress(plan: MatrixProjectionViewModel, completion: Group
     const key = cell.tokenReference;
     const unique = !!cell.evidenceStep && counts.get(key) === 1;
     const row = records.get(key);
+    const needsWordReview = row?.word_state === "conflict" || row?.word_state === "outdated";
+    const specialist = linked.has(key);
     const report = !unique || row === null ? "review" : !drafts ? "unknown" :
-      linked.has(key) ? "linked" : recordStatus(row);
+      specialist && !needsWordReview ? "linked" : recordStatus(row);
     const words = [cell.testItem, cell.groupLabel, cell.rawToken, cell.description,
       cell.method,cell.condition,cell.requirement,cell.section].join(" ").toLowerCase();
-    steps.set(cell,{cell,unique,report,group:groups.get(cell.groupKey),words,
-      record:unique && row && !linked.has(key) ? row : undefined});
+    steps.set(cell,{cell,unique,report,group:groups.get(cell.groupKey),words,linked:specialist,
+      record:unique && row && (!specialist || needsWordReview) ? row : undefined});
   }
   return {steps,groups};
 }
@@ -77,13 +83,16 @@ export function buildProgress(plan: MatrixProjectionViewModel, completion: Group
 export function matchesProgress(step: StepProgress, view: MatrixView) {
   if (!step.words.includes(view.search.trim().toLowerCase())) return false;
   const {report,group} = step;
+  const decision = step.record?.word_state === "written" ? step.record.decision?.outcome : undefined;
+  const status = decision || report;
   switch (view.filter) {
     case "all": return true;
-    case "attention": return !!group?.needs_review || ["fail","pending","review","word","linked"].includes(report);
+    case "attention": return !!group?.needs_review || ["fail","pending","review","word_review","linked"].includes(status);
     case "fail":
-    case "pending": return report === view.filter || (report === "word" && step.record?.decision?.outcome === view.filter);
+    case "pending": return report === view.filter || (report === "word_review" && step.record?.decision?.outcome === view.filter) || decision===view.filter;
+    case "linked": return report === "linked" || (report === "word_review" && !!step.linked);
     case "open": return !!group && (!group.completed || group.needs_review);
-    case "signed": return ["pass","fail","not_applicable"].includes(report);
+    case "signed": return ["pass","fail","not_applicable"].includes(status);
     case "draft": return report === "draft" || report === "suggestion";
     default: return report === view.filter;
   }
@@ -92,7 +101,11 @@ export function matchesProgress(step: StepProgress, view: MatrixView) {
 
 export function reportLabel({report, record}:StepProgress) {
   const outcome = record?.decision?.outcome;
-  if (report === "word" && outcome) return `${reports[outcome][0]} · Check Word`;
+  if (report === "word_review" && record?.word_state === "outdated") return "Review again · Previous result in Word";
+  if (report === "word_review" && record?.word_state === "conflict") return "Check Word · Conflicting result";
+  if (record?.word_state === "written" && outcome) return reports[outcome][0]+" · Written to Word";
+  if (record?.word_state === "ready" && outcome) return reports[outcome][0]+" · Not yet written";
+  if (report === "word_review" && outcome) return `${reports[outcome][0]} · Check Word`;
   if (report === "linked") return "Specialist link · Check mapping and evidence";
   return reports[report][0];
 }

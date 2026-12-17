@@ -1630,6 +1630,15 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
     service.live = LiveReports(service, locate=lambda pid: resolve(service.delivery.workspace, pid),
         files=LiveReportFiles(), protection=protection, filename=official_name,
         compare=changed_evidence, purpose=purpose)
+
+    def write_worksheet(data, rows):
+        from backend.infrastructure.office.report_authoring.worksheet_writer import write_worksheet
+        return write_worksheet(data, rows)
+
+    service.read_worksheet = get_worksheet_reader().with_context
+    service.write_worksheet = write_worksheet
+    service.worksheet = lambda: get_worksheet_drafts(
+        session, get_worksheet_matrices(session), service, get_worksheet_reader(), settings)
     return service
 
 
@@ -1637,9 +1646,18 @@ def get_worksheet_matrices(session: Session = Depends(get_session)):
     return ConfirmedMatrixAuthorityRepository(session)
 
 
+class WorksheetReader:
+    def __call__(self, data):
+        from backend.infrastructure.office.report_authoring.results_worksheet import read_result_tables
+        return read_result_tables(data)
+
+    def with_context(self, data):
+        from backend.infrastructure.office.report_authoring.worksheet_writer import read_worksheet
+        return read_worksheet(data)
+
+
 def get_worksheet_reader():
-    from backend.infrastructure.office.report_authoring.results_worksheet import read_result_tables
-    return read_result_tables
+    return WorksheetReader()
 
 
 def get_measurement_store(session: Session = Depends(get_session)):

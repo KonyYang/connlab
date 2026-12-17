@@ -22,6 +22,10 @@ class WorksheetRepository:
         return (select(report.payload_json).where(report.project_id == project_id)
                 .order_by(report.revision.desc()).limit(1).scalar_subquery())
 
+    def has_outputs(self, project_id):
+        outputs = func.json_array_length(self._latest_report(project_id), '$.outputs')
+        return bool(self.session.scalar(select(outputs)))
+
     def project_identity(self, project_id):
         project = self.session.get(ProjectModel, project_id, populate_existing=True)
         return [project.project_id, project.project_no, project.product_name, project.requestor,

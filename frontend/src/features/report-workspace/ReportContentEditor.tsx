@@ -241,6 +241,13 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
     return ()=>onHeldPurpose?.(undefined);
   },[held,onHeldPurpose]);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
+  const [saveSlot,setSaveSlot]=useState<HTMLSpanElement|null>(null);
+  const worksheetReview=useRef<{revision:number;token:string}|null>(null);
+  const [coverageToken,setCoverageToken]=useState('');
+  const recordReview=useCallback((token:string,coverage?:string)=>{
+    if (coverage!==undefined) setCoverageToken(coverage);
+    worksheetReview.current={revision:state.revision,token};
+  },[state.revision]);
   const [prepareError, setPrepareError] = useState('');
   const equipmentChapter = chapter?.number === 7;
   const revisionChapter = chapter?.number === 8 && !!state.live?.file_name;
@@ -288,6 +295,12 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
       } finally {
         release();
       }
+    }
+    // Signing a row does not bump the Word revision. Carry the worksheet's
+    // current review token, including an explicit reset after a withdrawal.
+    const reviewed=worksheetReview.current;
+    if (reviewed?.revision===current.revision && current.live) {
+      current={...current,live:{...current.live,worksheet_review:reviewed.token || undefined}};
     }
     onPrepareAction?.(action,current,trigger);
   }
@@ -377,6 +390,9 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
     return <div ref={evidenceTools} className="report-step-tools">
       <ReportResultsChapter key={linkKey} projectId={projectId} state={state} step={fromStep ? step : undefined}
         disabled={worksheetDisabled} onPendingChange={onWorksheetPendingChange}
+        coverageToken={coverageToken} reportSave={{slot:saveSlot,onApplied:onChanged,onReview:recordReview,
+          blocked:dirty || held?'Save other edits first':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
+            interruptedSave?'Recover the interrupted save first':!chapterReady?'Check the current Word headings first':undefined}}
         evidence={{...toolProps, onLocate: locateEvidence}} />
       <ResultTool tool="force" label="Mating and unmating force workbook"><StepForceImport {...toolProps} /></ResultTool>
       <div data-tool="electrical" className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
@@ -451,6 +467,8 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
     setImportNotice(false);
     setCustomer(true);
   };
+  const worksheetAction=!preparing && !dirty && !customer && !!state.context.matrix_id &&
+    (chapter?.number===6 || (!chapter && section==='results'));
   const chapterReady=outline?.output===output.output_id && outline.preferredTitle===preferredTitle && !outline.error;
   const importButton=importActions(!!stale);
   const templateName=origin?.template_origin?.file_name ?? (origin?.mode==='similar'
@@ -573,14 +591,15 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
         : <button type="button" className="report-editor-link" disabled={!canNavigate} onClick={() => choose(header!.id)}>Review updated header</button>)}
       {!held && !dirty && !prepareError && creating && !equipmentPending && <span className="report-wide-only">Create the Word file in the project folder.</span>}
       {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
-      {(tables.dirty || preparing || (chapter && !revisionChapter)) && <ActionBar label="Report changes" className="report-save-controls">
+      {(tables.dirty || preparing || worksheetAction || (chapter && !revisionChapter)) && <ActionBar label="Report changes" className="report-save-controls">
         {preparing && dirty && !equipmentChapter && <ActionButton icon="edit" variant="quiet" size="compact" type="button" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></ActionButton>}
         {preparing && chapter?.number !== 3 && <ActionButton icon="file" type="button" disabled={disabled || !!stale || !!toolEdited || !chapterReady || (equipmentChapter && dirty && !tables.dirty)}
           onClick={event=>void prepare('preview',event.currentTarget)}>Preview</ActionButton>}
+        {worksheetAction ? <span className="c6-save-slot" ref={setSaveSlot}/> :
         <ActionButton icon={creating ? "file" : "save"} type="button" variant={preparing || canSaveChapter ? 'primary' : 'secondary'}
           disabled={disabled || !!stale || tables.stale || !chapterReady || (preparing ? !!toolEdited || !canWriteDraft || (equipmentChapter && dirty && !tables.dirty) : !canSaveChapter)}
           aria-label={creating ? 'Create report' : 'Save report'}
-          onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</ActionButton>
+          onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</ActionButton>}
       </ActionBar>}
     </footer>
   </section>;

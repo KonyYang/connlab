@@ -17,6 +17,10 @@ class ReportAuthoringAssets:
     def __init__(self, root: Path):
         self.root = root
 
+    def worksheet_publication(self, project_id, revision):
+        from .worksheet_publication import WorksheetPublication
+        return WorksheetPublication(self.root.parent, project_id, revision)
+
     def path(self, project_id, source):
         return self.root / sha256(project_id.encode()).hexdigest() / (source.sha256 + Path(source.file_name).suffix.lower())
 
