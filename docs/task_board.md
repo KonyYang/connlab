@@ -1484,11 +1484,11 @@
   "tasks": {
     "TASK_WORKSPACE_FOLDER_20261217": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\folder-1217\\connlab",
       "branch": "codex/folder-1217",
       "resources": [],
-      "integrated_head": "3bee7d9a4eb8833d8fea45210543add953d48f8a",
+      "integrated_head": "bf3253a5ac9a933ca71d1c48393de480104e7552",
       "task": {
         "task_id": "TASK_WORKSPACE_FOLDER_20261217",
         "summary": "Move project folder shortcut beside Workspace title",
@@ -1512,7 +1512,7 @@
         "risk_reasons": [],
         "activation_head": "e6d7caa7ebbbbc5d243110e936d11675a35b975d",
         "started_at": "2026-12-17T10:58:59.255321Z",
-        "updated_at": "2026-12-17T12:27:01.758657Z",
+        "updated_at": "2026-12-17T12:44:38.002761Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1522,7 +1522,58 @@
           "summary": "Place LTR after Report and open the existing workbook preview from the toolbar",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "validation": [
+            {
+              "name": "495 Project Info, Workbench and App tests",
+              "status": "passed"
+            },
+            {
+              "name": "Frontend typecheck and build",
+              "status": "passed"
+            },
+            {
+              "name": "Edge checked fixed footer at four viewport sizes; opening and cancelling close without POST; LTR simulated ready preview only",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "qa": {
+              "summary": "Same-agent focused regression and build",
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "summary": "Self-review of toolbar and footer placement, scroll behavior, focus and confirmation",
+              "status": "passed"
+            }
+          },
+          "subject": "8343bc759a31d7a4faeae85359591a613a25f33a",
+          "scope_ok": true,
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "8343bc759a31d7a4faeae85359591a613a25f33a",
+            "primary_before": "9c388ccd223c2ab825db362fecc5613ff72db4f7",
+            "integrated_head": "bf3253a5ac9a933ca71d1c48393de480104e7552",
+            "recovered": false
+          },
+          "summary": "Keep LTR preview after Report and place the existing Close project confirmation at the left of the sticky Workspace footer.",
+          "version": 1,
+          "changed_paths": [
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchActiveMatrixWorkspace.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLifecycleSections.tsx",
+            "frontend/src/features/project-workbench/workbenchShell.css"
+          ],
+          "schema": "connlab.sol-task-report",
+          "task_id": "TASK_WORKSPACE_FOLDER_20261217"
+        }
       }
     }
   }
