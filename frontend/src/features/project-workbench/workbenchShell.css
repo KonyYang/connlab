@@ -163,6 +163,19 @@
 .folder-action-button-slot { display: inline-flex; max-width: 100%; }
 .folder-action-button-slot > .cl-action { white-space: normal; text-align: start; }
 .folder-action-button-slot > .cl-action:disabled { pointer-events: none; }
+.has-public-folder-shortcut > .cl-action:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.has-public-folder-shortcut > .cl-icon-action {
+  margin-inline-start: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.has-public-folder-shortcut > .cl-action:focus-visible {
+  position: relative;
+  z-index: 1;
+}
 .app-workspace-workbench .app-main-scroll-region:has(.workspace-folder-actions) {
   scroll-padding-bottom: 126px;
 }
