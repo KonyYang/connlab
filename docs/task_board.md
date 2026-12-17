@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3D1C_MECHANICAL_FORCE_MEASUREMENT_IMPORT",
-    "tier": "high_risk",
-    "subject": "392c83c00a571e5f27e8bcfba42d70eadf67300d",
-    "summary": "3D-1C 第6章机械力值测试数据统一导入与专业核对",
+    "task_id": "TASK_UNIFIED_BACK_20261217",
+    "tier": "standard",
+    "subject": "38854056dfcedda205912a92c335634d8889af6b",
+    "summary": "Unify eight page Back actions and retain drafts",
     "disposition": "completed",
-    "decision_ref": "User accepted 3D-1C after independent verification and requested local closure only. Wait for further instructions.",
-    "closed_at": "2026-12-17T08:47:40.076126Z"
+    "decision_ref": "User requested closing navigation task then moving Workspace folder shortcut",
+    "closed_at": "2026-12-17T10:58:58.109432Z"
   },
   "retained_history": [
     {
@@ -1470,85 +1470,46 @@
       "disposition": "completed",
       "decision_ref": "User explicitly accepted final 3D-1B and authorized local CloseAndSubmit to 3D-1C on 2026-12-17",
       "closed_at": "2026-12-17T07:21:05.427374Z"
+    },
+    {
+      "task_id": "TASK_UI_3D1C_MECHANICAL_FORCE_MEASUREMENT_IMPORT",
+      "tier": "high_risk",
+      "subject": "392c83c00a571e5f27e8bcfba42d70eadf67300d",
+      "summary": "3D-1C 第6章机械力值测试数据统一导入与专业核对",
+      "disposition": "completed",
+      "decision_ref": "User accepted 3D-1C after independent verification and requested local closure only. Wait for further instructions.",
+      "closed_at": "2026-12-17T08:47:40.076126Z"
     }
   ],
   "tasks": {
-    "TASK_UNIFIED_BACK_20261217": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\back-20261217\\connlab",
-      "branch": "codex/back-20261217",
+    "TASK_WORKSPACE_FOLDER_20261217": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\folder-1217\\connlab",
+      "branch": "codex/folder-1217",
       "resources": [],
-      "integrated_head": "2b98aad4675efec66a548d34ac6e5a9581959b4a",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UNIFIED_BACK_20261217",
-        "summary": "Unify eight page Back actions and retain drafts",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Frontend navigation, responsive header and retention on Back",
+        "task_id": "TASK_WORKSPACE_FOLDER_20261217",
+        "summary": "Move project folder shortcut beside Workspace title",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Reuse existing folder button and workbench open action, preserve folder recovery and archive controls",
         "scope_paths": [
-          "frontend/src"
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+          "frontend/src/features/project-workbench/workbenchShell.css",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLifecycleSections.tsx",
+          "frontend/src/components/layout/ProjectFolderAction.tsx"
         ],
         "risk_reasons": [],
-        "activation_head": "bc8f113979203f118e9be42ef96cd68dbdcf0cae",
-        "started_at": "2026-12-17T10:25:28.765210Z",
-        "updated_at": "2026-12-17T10:56:05.436615Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UNIFIED_BACK_20261217",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Remove the Back button on the top-level Project Library list only",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "subject": "38854056dfcedda205912a92c335634d8889af6b",
-          "validation": [
-            {
-              "status": "passed",
-              "name": "102 targeted tests"
-            },
-            {
-              "status": "passed",
-              "name": "npm run build and git diff --check"
-            },
-            {
-              "status": "passed",
-              "name": "Edge 552 and 1366 with isolated empty library responses"
-            }
-          ],
-          "summary": "Remove Back from top-level library while preserving browser history and detail returns. Restore two approved files from Back-20261217/restore-after-close after Close.",
-          "changed_paths": [
-            "frontend/src/App.test.tsx",
-            "frontend/src/App.tsx"
-          ],
-          "scope_ok": true,
-          "roles": {
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent focused review of routes and state"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Same-agent targeted tests and Edge"
-            }
-          },
-          "task_id": "TASK_UNIFIED_BACK_20261217",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "38854056dfcedda205912a92c335634d8889af6b",
-            "primary_before": "cb217686aaa22cee4a766e7f2d7bf73af1a0a5ea",
-            "integrated_head": "2b98aad4675efec66a548d34ac6e5a9581959b4a",
-            "recovered": false
-          },
-          "version": 1
-        }
+        "activation_head": "e6d7caa7ebbbbc5d243110e936d11675a35b975d",
+        "started_at": "2026-12-17T10:58:59.255321Z",
+        "updated_at": "2026-12-17T10:58:59.255321Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
