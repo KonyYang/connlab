@@ -1475,7 +1475,7 @@
   "tasks": {
     "TASK_UNIFIED_BACK_20261217": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\back-20261217\\connlab",
       "branch": "codex/back-20261217",
       "resources": [],
@@ -1492,81 +1492,17 @@
         "risk_reasons": [],
         "activation_head": "bc8f113979203f118e9be42ef96cd68dbdcf0cae",
         "started_at": "2026-12-17T10:25:28.765210Z",
-        "updated_at": "2026-12-17T10:44:35.346606Z",
-        "checkpoint": null,
-        "report": {
-          "changed_paths": [
-            "frontend/src/App.temperatureNavigation.test.tsx",
-            "frontend/src/App.tsx",
-            "frontend/src/components/layout/PageBack.tsx",
-            "frontend/src/components/layout/pageBack.css",
-            "frontend/src/features/fee-evaluation/FeeEvaluationReviewExportPage.pricingDraftHydration.test.tsx",
-            "frontend/src/features/fee-evaluation/FeeEvaluationReviewExportPage.test.tsx",
-            "frontend/src/features/fee-evaluation/FeeEvaluationReviewExportPage.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.confirmProtection.test.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.editing.test.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.tsx",
-            "frontend/src/features/matrix-editor/useMatrixDraftPersistence.ts",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.tsx",
-            "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/workbenchShell.css",
-            "frontend/src/features/report-workspace/ReportWorkspace.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/temperature/ClearWorkspaceDialog.tsx",
-            "frontend/src/features/temperature/temperature.css",
-            "frontend/src/features/temperature/temperatureWorkspace.tsx",
-            "frontend/src/features/temperature/temperatureWorkspaceStorage.ts",
-            "frontend/src/features/temperature/useTemperatureTool.ts",
-            "frontend/src/features/tools/ToolsFeeWorkspace.tsx",
-            "frontend/src/pages/TemperatureRisePage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.tsx",
-            "frontend/src/workbench.css"
-          ],
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-17T10:52:31.991598Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
-          "scope_ok": true,
-          "summary": "Unified eight top-right Back actions and preserved project and Tools drafts. Restore two approved external files from Back-20261217/restore-after-close after Close.",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "dbdfcb5c45bb1b437731b9f9873c4d1cc223541c",
-            "primary_before": "680c7c6a4ca055bec476d8191610030d5cad29fd",
-            "integrated_head": "baaacc7fd2635731c6995bc7b8f7d9fb257d01e9",
-            "recovered": false
-          },
           "task_id": "TASK_UNIFIED_BACK_20261217",
-          "validation": [
-            {
-              "name": "Vitest maxWorkers=4 rerun 1959 passed 1 skipped after initial six failures and two guard test updates",
-              "status": "passed"
-            },
-            {
-              "name": "npm run build and git diff --check",
-              "status": "passed"
-            },
-            {
-              "name": "Edge isolated 07-115 plus Tools, 8 pages x 5 sizes, keyboard, session drafts",
-              "status": "passed"
-            }
-          ],
-          "subject": "dbdfcb5c45bb1b437731b9f9873c4d1cc223541c",
-          "roles": {
-            "qa": {
-              "summary": "Same agent verification, see Back-20261217",
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "Same agent focused review of navigation, drafts, guards and responsive styles",
-              "status": "passed"
-            }
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "Remove the Back button on the top-level Project Library list only",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
