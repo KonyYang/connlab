@@ -1484,7 +1484,7 @@
   "tasks": {
     "TASK_WORKSPACE_FOLDER_20261217": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\folder-1217\\connlab",
       "branch": "codex/folder-1217",
       "resources": [],
@@ -1509,67 +1509,17 @@
         "risk_reasons": [],
         "activation_head": "e6d7caa7ebbbbc5d243110e936d11675a35b975d",
         "started_at": "2026-12-17T10:58:59.255321Z",
-        "updated_at": "2026-12-17T12:11:38.405129Z",
+        "updated_at": "2026-12-17T12:27:01.274819Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKSPACE_FOLDER_20261217",
           "stage": "revision",
           "status": "running",
-          "summary": "Move Create Files in front of Report on the Workspace toolbar",
+          "summary": "Place LTR after Report and open the existing workbook preview from the toolbar",
           "requires_user": false
         },
-        "report": {
-          "summary": "Move Create Files from Folder Actions to immediately before Report and preserve preview and guards.",
-          "scope_ok": true,
-          "subject": "ebf09bc06049e487fccc11394a2275e29e95ac79",
-          "schema": "connlab.sol-task-report",
-          "roles": {
-            "reviewer": {
-              "status": "passed",
-              "summary": "Self-review of six-file diff and file-creation guards"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Same-agent focused regression and build"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "ebf09bc06049e487fccc11394a2275e29e95ac79",
-            "primary_before": "63251b57bb55aa88ddd4e05891716ae3ac923d71",
-            "integrated_head": "3bee7d9a4eb8833d8fea45210543add953d48f8a",
-            "recovered": false
-          },
-          "task_id": "TASK_WORKSPACE_FOLDER_20261217",
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFilesAction.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/workbenchShell.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "428 Workbench and App tests, including preview, retry, and focus restoration"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend typecheck and build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge isolated 07-115 at 360, 719, and 1366 pixels, read-only preview and Escape focus return"
-            }
-          ],
-          "version": 1
-        }
+        "report": null
       }
     }
   }
