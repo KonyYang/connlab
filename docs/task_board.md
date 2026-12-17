@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PUBLIC_FOLDER_ACTION_CLARITY_20261218",
+    "task_id": "TASK_OPEN_PUBLIC_FOLDER_SHORTCUT_20261218",
     "tier": "micro",
-    "subject": "a8d2f031c19c52cf1ba947703f6c15eb5df448db",
-    "summary": "Clarify public folder actions and keep interrupted Closed copies out of history",
+    "subject": "e0a253b6fdab948b682341e5d0a9b1e399fccfbd",
+    "summary": "Open the current project's public directory from the Workspace dock",
     "disposition": "completed",
-    "decision_ref": "User accepted the micro task and requested workflow closure on 2026-12-18",
-    "closed_at": "2026-12-17T22:29:32.115633Z"
+    "decision_ref": "User accepted the public folder shortcut and authorized remote synchronization on 2026-12-18",
+    "closed_at": "2026-12-17T22:42:00.741367Z"
   },
   "retained_history": [
     {
@@ -1515,6 +1515,15 @@
       "disposition": "completed",
       "decision_ref": "User accepted 3D-R2 and approved local close and R3-A only",
       "closed_at": "2026-12-17T22:20:04.787262Z"
+    },
+    {
+      "task_id": "TASK_PUBLIC_FOLDER_ACTION_CLARITY_20261218",
+      "tier": "micro",
+      "subject": "a8d2f031c19c52cf1ba947703f6c15eb5df448db",
+      "summary": "Clarify public folder actions and keep interrupted Closed copies out of history",
+      "disposition": "completed",
+      "decision_ref": "User accepted the micro task and requested workflow closure on 2026-12-18",
+      "closed_at": "2026-12-17T22:29:32.115633Z"
     }
   ],
   "tasks": {
@@ -1559,81 +1568,6 @@
         "updated_at": "2026-12-17T22:20:05.068085Z",
         "checkpoint": null,
         "report": null
-      }
-    },
-    "TASK_OPEN_PUBLIC_FOLDER_SHORTCUT_20261218": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\public-folder-open-261218\\connlab",
-      "branch": "codex/public-folder-open-261218",
-      "resources": [
-        "public-folder-open-shortcut-fixtures"
-      ],
-      "integrated_head": "baae88c15bf149a4393d4e133ef300791ed990dc",
-      "task": {
-        "task_id": "TASK_OPEN_PUBLIC_FOLDER_SHORTCUT_20261218",
-        "summary": "Open the current project's public directory from the Workspace dock",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Add an icon beside Sync to Public Drive with full path tooltip and a dialog on open failure. Use the existing verified public folder open endpoints. Keep synchronization, backup, approval and shared source behavior out of scope.",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "frontend/src/features/project-workbench/ProjectFolderRowHeading.tsx",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-          "frontend/src/features/project-workbench/workbenchShell.css",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "07037c6f128eb11b9494fb609d3564d9ca664052",
-        "started_at": "2026-12-17T22:34:24.661512Z",
-        "updated_at": "2026-12-17T22:38:11.056229Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_OPEN_PUBLIC_FOLDER_SHORTCUT_20261218",
-          "subject": "e0a253b6fdab948b682341e5d0a9b1e399fccfbd",
-          "summary": "Add a folder icon beside Sync to Public Drive. It uses the current project's verified Open or Closed browsing endpoint and shows the full path and a dismissible error dialog without initiating sync.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderRowHeading.tsx",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "frontend/src/features/project-workbench/workbenchShell.css",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
-          ],
-          "validation": [
-            {
-              "check": "Workbench selector, layout, folder actions and model tests",
-              "status": "passed",
-              "result": "190 passed. Three targeted tests first failed without the shortcut, then passed for Open, Closed, full path tooltip, no sync, and error dialog with returning keyboard focus."
-            },
-            {
-              "check": "Project folder opener unit tests",
-              "status": "passed",
-              "result": "5 passed with isolated fixtures."
-            },
-            {
-              "check": "Frontend build and exact diff review",
-              "status": "passed",
-              "result": "TypeScript and Vite build succeeded. Same-agent diff review and git diff --check passed. Real public share and native Explorer launch not exercised."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed the five reserved files."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "e0a253b6fdab948b682341e5d0a9b1e399fccfbd",
-            "primary_before": "74e7ecd91344cd76a48191bfa330fbd320bc0d82",
-            "integrated_head": "baae88c15bf149a4393d4e133ef300791ed990dc",
-            "recovered": false
-          }
-        }
       }
     }
   }
