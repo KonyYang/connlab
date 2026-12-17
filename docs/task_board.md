@@ -1493,7 +1493,7 @@
   "tasks": {
     "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr1-261217\\connlab",
       "branch": "codex/ui3dr1-261217",
       "resources": [],
@@ -1531,126 +1531,17 @@
         ],
         "activation_head": "43bbab1eef050fadf50b0a166560a2aa311f5173",
         "started_at": "2026-12-17T13:37:09.033824Z",
-        "updated_at": "2026-12-17T14:22:32.168353Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-17T14:56:47.304561Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD",
-          "subject": "68562f4eb488b4c8a6400f6e679f865ba054d75d",
-          "summary": "R1 restores applicable historical qualitative decisions, allows single and group confirmation and withdrawal, writes only reviewed rows to Chapter 6 with safe replay, protects human Word content, and aligns coverage, review, Workbench and delivery. No production edits, schema change, release or R2.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/routes_live_report.py",
-            "backend/api/routes_report_authoring.py",
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/document_review.py",
-            "backend/application/report_authoring/live.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/wording_evidence.py",
-            "backend/application/report_authoring/worksheet_adoption.py",
-            "backend/application/report_authoring/worksheet_batch.py",
-            "backend/application/report_authoring/worksheet_coverage.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/application/report_authoring/worksheet_publish.py",
-            "backend/application/report_authoring/worksheet_recovery.py",
-            "backend/domain/results_worksheet.py",
-            "backend/infrastructure/files/report_authoring_assets.py",
-            "backend/infrastructure/files/worksheet_publication.py",
-            "backend/infrastructure/office/report_authoring/application_conditions.py",
-            "backend/infrastructure/office/report_authoring/document_review.py",
-            "backend/infrastructure/office/report_authoring/live_files.py",
-            "backend/infrastructure/office/report_authoring/results_worksheet.py",
-            "backend/infrastructure/office/report_authoring/worksheet_context.py",
-            "backend/infrastructure/office/report_authoring/worksheet_writer.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/matrixProgress.test.ts",
-            "frontend/src/features/project-workbench/matrixProgress.ts",
-            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportGroupSteps.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
-            "frontend/src/features/report-workspace/resultsWorksheet.css",
-            "frontend/src/features/report-workspace/useWorksheet.ts",
-            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
-            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "frontend/src/features/report-workspace/worksheetProgress.css",
-            "frontend/src/features/report-workspace/worksheetReplies.ts",
-            "tests/integration/test_r1_decisions.py",
-            "tests/integration/test_results_worksheet.py",
-            "tests/integration/test_worksheet_adoption.py",
-            "tests/integration/test_worksheet_drafts.py",
-            "tests/integration/test_worksheet_recovery.py",
-            "tests/unit/report_authoring/test_r1_word.py"
-          ],
-          "validation": [
-            {
-              "check": "Application and professional compatibility",
-              "status": "passed",
-              "result": "Initial failing tests for restored signatures, qualitative scope, project evidence, adoption and interruptions are protected. 1236 passed with one optional single-group IR reference unavailable. 910 professional/related checks and 314 focused passed. Runs overlap."
-            },
-            {
-              "check": "Independent QA and failure retry",
-              "status": "passed",
-              "result": "Independent 71 passed plus 8 recovery checks. Isolated 003 post-Word/pre-SQL failure recovered with identical bytes, 3 receipts and no second write or signing. Windows open handle returned 409 and kept original bytes. Released retry saved 3 and duplicate did not write."
-            },
-            {
-              "check": "Frontend and real Chrome",
-              "status": "passed",
-              "result": "612 passed across 50 files, production build passed, 39 targeted checks passed after stable focus wrapper. A timing-sensitive test failed once in an earlier run and passed in both final runs. Chrome restored 8 revisions, confirmed Thermal Shock, 3/3 saved with 9 revisions after re-entry. Fresh report started at zero, confirmed three in one group and wrote all six cells at first creation."
-            },
-            {
-              "check": "Installed Word 16 and source safety",
-              "status": "passed",
-              "result": "Word 16.0.20527 rendered both 3-page documents. Six centered Arial 11 pt cells on page 2 match the worksheet. All other visible regions unchanged. Only isolated copies tested. Transfer time needs engineering verification. Evidence in ConnLab-3DR1."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "r1_plan independently checked the 003 evidence, scope, workflow and risks. The activation base included the adjacent board-only closure."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "R1 implementation across application, adapters and UI with r1_word, r1_domain and r1_ui. Added regression guards and local documentation."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "r1_reviewer independently checked semantic validity, file handling, adoption, stale decisions and the Workbench risk display. Follow-up findings addressed. No blockers."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "r1_qa independently verified isolated old and new reports, receipt recovery, external edits, failure and handoff boundaries, Word render, and the final exposure and Workbench changes. Final browser and build checked locally."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "r1_integrator verified the two clean trees, merge base, board hash and unique active task, all 56 paths, evidence and checked delivery 68562f4e. Approved controlled local finish."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "68562f4eb488b4c8a6400f6e679f865ba054d75d",
-            "primary_before": "36804ba89a4fbd3e18f78a87c6b40b61229537c4",
-            "integrated_head": "22328882ccc11afa00e82759f00e838c6eb81dbf",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User requests R1 Revise on the same task only. Reject incomplete tests, inconsistent environmental exposure in all fields and Accept. as ordinary Pass through recovery and Word adoption. No R2, no push.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
