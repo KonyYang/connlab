@@ -1544,7 +1544,7 @@
       "resources": [
         "approval-closed-folder-shortcut-fixtures"
       ],
-      "integrated_head": "01687d8c14df2bed431c514ab3ce84688f6efe9b",
+      "integrated_head": "6db2099a5a0553056db59529cb31adbb53045d54",
       "task": {
         "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
         "summary": "Open the verified Closed folder beside Submit for Approval after submission",
@@ -1553,58 +1553,59 @@
         "scope": "Show the existing read-only folder shortcut beside Submit for Approval only after successful submission, targeting Closed with full path and existing error dialog. Preserve submit, sync and approval behavior.",
         "scope_paths": [
           "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts"
         ],
         "risk_reasons": [],
         "activation_head": "e3f2a65d6b77f1f465892e3b4663da95df5f1b72",
         "started_at": "2026-12-17T22:45:24.603170Z",
-        "updated_at": "2026-12-17T23:17:10.247437Z",
+        "updated_at": "2026-12-17T23:22:36.360384Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
           "stage": "revision",
           "status": "running",
-          "summary": "User requested disabling Sync to Public Drive and Submit for Approval after submission while retaining Closed browsing on 2026-12-18",
+          "summary": "User requested the labels Sync to Open and Move to Closed on 2026-12-18",
           "requires_user": false
         },
         "report": {
           "schema": "connlab.sol-task-report",
           "version": 1,
           "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
-          "subject": "4b59de0db0c5900ac2576d230e8fd0610d185bef",
-          "summary": "Disable the Workspace Sync to Public Drive and Submit for Approval primary buttons using the existing submission lock. Explain the locked state on hover and keep Closed browsing and the other folder actions usable.",
+          "subject": "20dfb29e36a0d6c909335c1ed68ad4aa3fbfda66",
+          "summary": "Rename the Workspace action and dialog titles to Sync to Open and Move to Closed.",
           "scope_ok": true,
           "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
             "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts"
           ],
           "validation": [
             {
-              "check": "Workbench selector, layout, folder actions and model suites",
+              "check": "Workbench layout and folder task selector regression",
               "status": "passed",
-              "result": "192 passed. The regression first failed on the old behavior, then passed for both actions transitioning to disabled, hover text on the wrapper, Closed browse, and zero sync or submit calls."
+              "result": "125 passed including new titles, dialog wiring, submitted disabled actions and Closed browsing."
             },
             {
-              "check": "Frontend production build and exact scope review",
+              "check": "Same-agent exact diff review",
               "status": "passed",
-              "result": "TypeScript and Vite build passed. Same-agent review and git diff --check passed. Only the existing three Workbench files changed."
+              "result": "Three reserved paths, title literals and corresponding test expectations only. git diff --check passed."
             }
           ],
           "roles": {
             "developer": {
               "status": "passed",
-              "summary": "Implemented and self-reviewed the authorized UI-only revision."
+              "summary": "Implemented and self-reviewed the requested title literals."
             }
           },
           "integration": {
             "status": "passed",
             "mode": "serial_local_merge",
-            "subject": "4b59de0db0c5900ac2576d230e8fd0610d185bef",
-            "primary_before": "c13ba8f9d5e73a9284ebaf19d09b2b4a339fa757",
-            "integrated_head": "01687d8c14df2bed431c514ab3ce84688f6efe9b",
+            "subject": "20dfb29e36a0d6c909335c1ed68ad4aa3fbfda66",
+            "primary_before": "bd504295cacfd1bd9b899178aefae8b9d2df15b7",
+            "integrated_head": "6db2099a5a0553056db59529cb31adbb53045d54",
             "recovered": false
           }
         }
