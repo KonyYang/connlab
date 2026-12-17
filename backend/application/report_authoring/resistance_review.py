@@ -10,7 +10,7 @@ def coverage_warnings(rows, targets):
             mapped.add((row["target_id"], row["metric"]))
     missing = defaultdict(list)
     for target in targets.values():
-        for metric in sorted(kinds.intersection(target["metrics"], {"llcr", "cr"})):
+        for metric in sorted(kinds.intersection(target["metrics"], {"llcr", "cr", "force"})):
             if (target["id"], metric) not in mapped:
                 missing[metric].append(f"{target['group_label']} · {target['step_token']}")
     return [f"{metric.upper()} · {len(steps)} unmapped Matrix steps (Group · Step): "

@@ -59,7 +59,8 @@ function scope(data:MeasurementReview,step:StepLink,filter:Filters) {
   const exception=(r:MeasurementBlock)=>matchesStatus(r,'issues',checks.has(r.id));
   const visible=scoped.filter(r=>matchesStatus(r,filter.status,checks.has(r.id)));
   // During review retain the relative order of the stages within each state.
-  if (visible.some(isResistance)) visible.sort((a,b)=>Number(exception(b))-Number(exception(a)));
+  if (visible.some(row=>isResistance(row) || row.metric==='force'))
+    visible.sort((a,b)=>Number(exception(b))-Number(exception(a)));
   const eligible=visible.filter(r=>!r.excluded && !r.retest && r.status!=='confirmed' && !!r.target_id);
   const ready=visible.filter(r=>batchable(r) && !checks.has(r.id));
   const verification=eligible.filter(r=>r.can_verify && r.needs_scope && !r.verify_scope);
@@ -95,7 +96,7 @@ function ReviewRows({data,step,stepOnly,session,locked}:{
       </select>}
       <select className="cl-select" aria-label="Measurement test" value={filter.metric} onChange={e=>set({...filter,metric:e.target.value})}>
         <option value="">All tests</option><option value="llcr">LLCR</option><option value="cr">CR</option>
-        <option value="ir">IR</option><option value="dwv">DWV</option>
+        <option value="ir">IR</option><option value="dwv">DWV</option><option value="force">Mechanical force</option>
       </select>
       <select className="cl-select" aria-label="Measurement status" value={filter.status} onChange={e=>set({...filter,status:e.target.value})}>
         <option value="">All states</option><option value="issues">Exceptions</option>
@@ -124,7 +125,8 @@ function ReviewRows({data,step,stepOnly,session,locked}:{
         DWV · {noBreakdown} · {observation.length}</ActionButton>}
     </ActionBar>}
     {visible.length?<MeasurementTable data={data} visible={visible} initialChecks={checks} edits={edits} checking={checking} checkFailed={!!error}
-      change={change} locked={locked} canConfirm={canConfirm} confirm={submit}/>:
+      change={change} locked={locked} canConfirm={canConfirm} confirm={submit}
+      conflict={session.conflict} sourceChanged={session.sourceChanged}/>:
       <div className="c6-note">{filter.status==='ready' && checks.size?
         'Check Exceptions for steps waiting on initial measurements.':'No matching blocks. Check all steps for unmapped data.'}</div>}
     <ActionBar label="Measurement confirmation">

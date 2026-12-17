@@ -2,12 +2,17 @@ import {requestJson} from './client';
 import type {ReportInventory} from './reportAuthoringBatch';
 import type {WorksheetIdentity} from './resultsWorksheet';
 
-export type MeasurementMetric='ir'|'dwv'|'llcr'|'cr';
+export type MeasurementMetric='ir'|'dwv'|'llcr'|'cr'|'force';
 type StatisticValues=Partial<Record<'min'|'max'|'average'|'stdev',string|null>>;
 export type ResistanceStatistic={
   category:string; quantity:string; unit:string; count:number;
   min:string|null; max:string|null; average:string|null; stdev:string|null; source?:string;
   values?:StatisticValues; recorded?:StatisticValues;
+};
+export type ForceStatistic={
+  direction:string; unit:string; count:number; locator:string;
+  min:string|null; max:string|null; average:string|null; stdev:string|null;
+  limit:string|null; comparison:string; outcome:'pass'|'fail'|'pending';
 };
 export type MeasurementTarget=WorksheetIdentity & {
   id:string; group_label:string; test_item:string; condition:string; requirement:string;
@@ -15,7 +20,11 @@ export type MeasurementTarget=WorksheetIdentity & {
   expected_points?:Record<string,string[]>;
   counts?:Partial<Record<MeasurementMetric,number>>;
 };
-export type MeasurementChoice={
+export type ForceChoice={
+  magnitude:boolean; button:''|'pressed'|'released'; sample_map:Record<string,string>;
+  part_assignment:''|'peak_board'|'peak_cable'; hold_field:''|'end'|'end1'; force_observation:string;
+};
+export type MeasurementChoice=Partial<ForceChoice> & {
   id:string; target_id:string; reason:string; verify_scope:boolean;
   allocation:number; specimens:string[];
   observation:''|'no_breakdown'|'breakdown'; excluded:boolean;
@@ -25,6 +34,11 @@ export type MeasurementBlock=MeasurementChoice & {
   source_id:string; sheet_name:string; anchor:string; metric:MeasurementMetric; stage:string; group:string;
   count:number; choices:string[]; issues:string[]; notes:string[]; summary:string;
   preview?:string; statistics?:ResistanceStatistic[]; expected_points?:Record<string,string[]>;
+  kind?:'mating'|'retention'|'hold'|'pull'|'torsion'|'polarisation';
+  directions?:string[]; condition?:string; force_summary?:ForceStatistic[]; component_sources?:string[];
+  needs_magnitude?:boolean; needs_button?:boolean; curves?:string[];
+  needs_assignment?:boolean; needs_hold_field?:boolean; needs_force_observation?:boolean;
+  force_violations?:string[];
   sample_ids:string[]; allocations:number[]; scope_key:string;
   facts:Record<string,string>; retest:boolean; limit_warning:string;
   suggested:'pass'|'fail'|'pending'; status:'ready'|'review'|'confirmed'|'fail'; needs_scope:boolean;
@@ -49,6 +63,12 @@ export type Reading={
   current_a?:string|null; specified_current_a?:string|null; current_source?:string;
   unit:string; source_unit:string; raw_condition?:string; source_cells:Record<string,string>;
 };
+export type ForceReading={
+  direction:string; sample_id:string; colour:string; part:string; curve:string; position?:string;
+  raw_value:string; value:string|null; unit:string; missing?:boolean;
+  sheet_name:string; source_name?:string; source_cells:Record<string,string>;
+  duration_s?:string; observation?:string; displacement?:string; peak?:string; end?:string; end1?:string;
+};
 export type ImportSelection={root_token?:string;items?:{relative_path:string;file_token:string}[];source_ids?:string[]};
 export type ImportCommand={
   matrix_id:string;token:string;request_id:string;rows:MeasurementChoice[];selected:string[];leader:string;
@@ -59,8 +79,8 @@ export const getMeasurementReview=(project:string,matrix:string,signal:AbortSign
   requestJson<MeasurementReview>(url(project)+scope(matrix),{signal});
 export const getMeasurementInventory=(project:string,signal:AbortSignal)=>
   requestJson<ReportInventory>(url(project)+'/inventory',{signal});
-export const getReadings=(project:string,matrix:string,id:string,signal:AbortSignal)=>
-  requestJson<{records:Reading[]}>(url(project)+'/blocks/'+encodeURIComponent(id)+scope(matrix),{signal});
+export const getReadings=<T extends Reading | ForceReading=Reading>(project:string,matrix:string,id:string,signal:AbortSignal)=>
+  requestJson<{records:T[];source_fingerprint?:string}>(url(project)+'/blocks/'+encodeURIComponent(id)+scope(matrix),{signal});
 export function importSources(project:string,matrix:string,request:string,files:File[],selection:ImportSelection) {
   const body=new FormData();
   body.append('matrix_id',matrix);

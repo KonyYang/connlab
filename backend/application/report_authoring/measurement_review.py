@@ -9,6 +9,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import checked_leader
 from .delivery_scope import STEP_KEYS, step_key
 from .measurement_recheck import SourceChecks
+from .force_evidence import check_components, join_force
 from .measurement_sources import RECHECK_PROFILES, needs_expanded_scan, valid_profile, retain, source_index, source_options
 from .measurement_targets import BLANK, EDIT, assess, bind, electrical_targets, settle
 from .resistance_review import baseline_applies, check_baselines, coverage_warnings, require_initial
@@ -85,7 +86,7 @@ def _prior_versions(history, canonical):
                     part = block['block_id']
                     # Resistance gaps are captured on each affected block. An
                     # unrelated Group's missing stage must not revoke this one.
-                    if block['metric'] not in ('llcr', 'cr'):
+                    if block['metric'] not in ('llcr', 'cr', 'force'):
                         warnings = previous['warnings'] + source['warnings']
                         if expanded:
                             warnings = [w for w in warnings if not w.endswith('No supported IR/DWV block found.')]
@@ -114,6 +115,7 @@ class Review:
         self.sources = store.sources(project)
         _, self.canonical = source_index(self.sources)
         self.links = _prior_versions(self.sources, self.canonical)
+        join_force(self.canonical, self.targets)
         self.history = store.reviews(project, matrix)
         self.latest = _latest(self.history)
         self.drafts = {step_key(d): d for d in ws.store.rows(project, matrix)}
@@ -134,17 +136,20 @@ class Review:
             for block in source['blocks']:
                 key = source['id'] + ':' + block['block_id']
                 old = self.previous(key)
+                fingerprint = block.get('fingerprint') or _digest(block)
+                if old and block['metric'] == 'force' and old.get('source_fingerprint') != fingerprint:
+                    old = None
                 if old and old['target_id'] and not old['excluded']:
                     current = self.drafts.get(step_key(old))
                     if (old.get('project_dl') != self.dl or old['word_basis'] != self.word['basis'] or
                             old['draft_version'] != (current['version'] if current else 0)):
-                        old = dict(old, reason='', verify_scope=False, observation='', allocation=0, specimens=[])
+                        old = dict(old, **{k: v for k, v in BLANK.items() if k != 'target_id'})
                 row = bind(source, block, self.targets, old, edits)
                 target = self.targets.get(row['target_id'])
                 if row['target_id'] and row['target_id'] not in row['choices']:
                     raise ValueError('Choose a compatible step in this Matrix.')
-                row['source_fingerprint'] = _digest(block)
-                problem = self.checks.issue(source, block['block_id'], row['source_fingerprint'])
+                row['source_fingerprint'] = fingerprint
+                problem = check_components(self.checks, source, block, fingerprint)
                 if problem:
                     row['issues'].append(problem)
                 draft = self.drafts.get(step_key(target)) if target else None
@@ -175,7 +180,10 @@ class Review:
         info = [{k: s[k] for k in ('id','name','sha256','version','current','aliases','warnings')}
                 for s in self.canonical.values()]
         stamps = {k: _digest(r) for k, r in rows.items()}
-        token = _seal([self.common, stamps, len(self.history)])
+        # An auxiliary file can change without changing the primary row ID
+        # or writing a review. Bind preview edits to the evidence the user saw.
+        force = {k: row['source_fingerprint'] for k, row in rows.items() if row['metric'] == 'force'}
+        token = _seal([self.common, stamps, len(self.history), force])
         warnings = list(warnings) + [s['name'] + ' · ' + m for s in info if s['current']
                                      for m in s['warnings']]
         warnings.extend(coverage_warnings(rows, self.targets))
@@ -194,17 +202,23 @@ def import_files(ws, store, read_tables, project, matrix, request_id, files, sel
 
 
 def readings(ws, store, project, matrix, key):
-    ws._plan(project, matrix)
-    for source in store.sources(project):
+    plan = ws._plan(project, matrix)
+    _, canonical = source_index(store.sources(project))
+    if any(b['metric'] == 'force' for s in canonical.values() for b in s['blocks']):
+        targets = electrical_targets(ws.matrices.get_active_by_project(project), plan, ws.read_points)
+        join_force(canonical, targets)
+    for source in canonical.values():
         for block in source['blocks']:
             if source['id'] + ':' + block['block_id'] == key:
                 dl = fingerprint = None
                 if source['profile'] in RECHECK_PROFILES:
                     dl = ws.authoring.project_context(project, require_matching_ltr=True)['dl_number']
                     fingerprint = _digest(block)
-                checks = SourceChecks(ws, project, dl, {})
-                if issue := checks.issue(source, block['block_id'], fingerprint):
+                checks = SourceChecks(ws, project, dl, canonical)
+                if issue := check_components(checks, source, block, fingerprint):
                     raise Conflict(issue)
+                if block['metric'] == 'force':
+                    return dict(records=block['records'], source_fingerprint=block.get('fingerprint') or _digest(block))
                 return {'records':block['records']}
     raise ValueError('This source block is unavailable.')
 
@@ -280,7 +294,7 @@ def submit(ws, store, project, action, command):
             return Review(ws, store, project, matrix).view(saved=prior['saved'], skipped=prior['skipped'])
         _assert_editable(ws, project)
     ctx = Review(ws, store, project, matrix, signing=signing)
-    common, stamps, revision = _open(command['token'])
+    common, stamps, revision, force = _open(command['token'])
     if ctx.common != common or ctx.leader != command['leader']:
         raise Conflict('Project, Matrix, Word or Project Leader changed. Review again.')
     edits = {r['id']: _settings(r) for r in command['rows']}
@@ -292,6 +306,9 @@ def submit(ws, store, project, action, command):
         ws._leader(command['leader'])
     base = ctx.compute({})
     missing = (edits.keys() | selected) - base.keys()
+    if action == 'preview' and any(
+            key in force and force[key] != base[key]['source_fingerprint'] for key in edits.keys() - missing):
+        raise Conflict('The mechanical evidence changed. Reload before editing the measurements.')
     if action == 'preview' and missing:
         raise Conflict('A source changed. Reopen this review before editing.')
     for key, edit in edits.items():
