@@ -58,6 +58,8 @@ export type SyncConflictReview = {
   restore?: (items: PublicSyncRestoreSelection[]) => Promise<PublicSyncRestoreResult | null>;
 };
 
+export type DockFolderShortcut = ProjectFolderShortcut & { unavailableHint?: string };
+
 export type ProjectFolderTaskRow = {
   key: ProjectFolderTaskKey;
   title: string;
@@ -83,6 +85,7 @@ export type ProjectFolderTaskRow = {
   cancelLabel?: string;
   detailMessages?: string[];
   folderShortcut?: ProjectFolderShortcut;
+  dockFolderShortcut?: DockFolderShortcut;
   syncReview?: SyncConflictReview;
 };
 
@@ -253,14 +256,35 @@ function deriveWorkflowTask(
     detailMessages,
     syncReview,
     folderShortcut: workflowFolderShortcut(operation, input.publicFolderWorkflowContext),
+    dockFolderShortcut: workflowDockFolderShortcut(operation, input.publicFolderWorkflowContext),
+  };
+}
+
+function workflowDockFolderShortcut(
+  operation: PublicFolderWorkflowOperationType,
+  context: PublicFolderWorkflowContext | null
+): DockFolderShortcut | undefined {
+  if (operation === "pull") return undefined;
+  if (operation === "sync") {
+    const shortcut = workflowFolderShortcut(operation, context, "open");
+    return {
+      ...shortcut,
+      unavailableHint: shortcut.available && !context?.sync_locked
+        ? undefined : "The public Open folder does not exist or is unavailable.",
+    };
+  }
+  return {
+    ...workflowFolderShortcut(operation, context, "closed"),
+    unavailableHint: context?.sync_locked ? undefined : "You can open Closed after submitting for approval.",
   };
 }
 
 function workflowFolderShortcut(
   operation: PublicFolderWorkflowOperationType,
-  context: PublicFolderWorkflowContext | null
+  context: PublicFolderWorkflowContext | null,
+  location?: "open" | "closed"
 ): ProjectFolderShortcut {
-  const closed = operation === "pull" || context?.sync_locked === true;
+  const closed = location ? location === "closed" : operation === "pull" || context?.sync_locked === true;
   const labels = {
     sync: "Open public folder",
     submit: closed ? "Open Closed Folder" : "Open approval package folder",

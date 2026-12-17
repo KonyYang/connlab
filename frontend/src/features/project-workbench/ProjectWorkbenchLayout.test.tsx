@@ -212,7 +212,8 @@ it("places the four folder actions in the bottom bar and opens operation details
   expect(within(screen.getByRole("region", {name: "Matrix", exact: true})).queryByRole("group", {name: "Folder Actions"})).toBeNull();
   const labels = ["Sync to Public Drive", "Submit for Approval", "Save Closed Copy", "Encrypt project files"];
   expect(actions.getAllByRole("button")).toEqual(
-    [labels[0], "Open public folder", ...labels.slice(1)].map(name => actions.getByRole("button", {name})),
+    [labels[0], "Open public folder", labels[1], "Open Closed Folder", ...labels.slice(2)]
+      .map(name => actions.getByRole("button", {name})),
   );
   expect(actions.getByRole("button", {name: labels[0]}).title).toContain(context.public_open_path);
   expect(actions.getByRole("button", {name: labels[1]}).title).toContain(context.public_closed_path);
@@ -232,27 +233,38 @@ it("places the four folder actions in the bottom bar and opens operation details
   expect(openClosedProjectFolder).not.toHaveBeenCalled();
 });
 
-it.each([false, true])("opens the current public folder directly with submitted=%s", async submitted => {
-  const context = {...buildRuntimeModel({}).publicFolderWorkflowContext!, sync_locked: submitted};
+it("opens only the Open directory from the sync shortcut", async () => {
+  const context = {...buildRuntimeModel({}).publicFolderWorkflowContext!, public_open_folder_available: true};
   const preview = vi.fn();
-  const opener = submitted ? openClosedProjectFolder : openPublicProjectFolder;
-  vi.mocked(opener).mockResolvedValueOnce({
+  vi.mocked(openPublicProjectFolder).mockResolvedValueOnce({
     project_id: context.project_id, status: "opened", message: "Project folder opened.",
     local_official_folder_path: null,
   });
   renderWorkbench({publicFolderWorkflowContext: context, onPreviewPublicFolderWorkflowOperation: preview});
 
   const shortcut = screen.getByRole("button", {name: "Open public folder"});
-  expect(shortcut.title).toContain(submitted ? context.public_closed_path : context.public_open_path);
+  expect(shortcut.title).toContain(context.public_open_path);
   await userEvent.setup().click(shortcut);
 
-  expect(opener).toHaveBeenCalledExactlyOnceWith(context.project_id);
+  expect(openPublicProjectFolder).toHaveBeenCalledExactlyOnceWith(context.project_id);
+  expect(openClosedProjectFolder).not.toHaveBeenCalled();
   expect(preview).not.toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+it("leaves the Open shortcut visible but disabled when the folder has not been created", async () => {
+  const context = {...buildRuntimeModel({}).publicFolderWorkflowContext!, public_open_folder_available: false};
+  renderWorkbench({publicFolderWorkflowContext: context});
+  const shortcut = screen.getByRole("button", {name: "Open public folder"});
+  expect(shortcut).toHaveProperty("disabled", true);
+  expect(shortcut.title).toContain("The public Open folder does not exist or is unavailable.");
+  await userEvent.setup().click(shortcut);
+  expect(openPublicProjectFolder).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 it("shows the public folder open failure and path in a dismissible dialog", async () => {
-  const context = buildRuntimeModel({}).publicFolderWorkflowContext!;
+  const context = {...buildRuntimeModel({}).publicFolderWorkflowContext!, public_open_folder_available: true};
   const preview = vi.fn();
   vi.mocked(openPublicProjectFolder).mockResolvedValueOnce({
     project_id: context.project_id, status: "blocked", message: "The network path could not be reached.",
@@ -272,7 +284,7 @@ it("shows the public folder open failure and path in a dismissible dialog", asyn
   expect(document.activeElement).toBe(shortcut);
 });
 
-it("shows the Closed folder shortcut beside Submit for Approval only after submission", async () => {
+it("switches availability from Open to Closed after submission while keeping both shortcuts visible", async () => {
   const context = buildRuntimeModel({}).publicFolderWorkflowContext!;
   const preview = vi.fn();
   const confirm = vi.fn();
@@ -283,14 +295,24 @@ it("shows the Closed folder shortcut beside Submit for Approval only after submi
   const layout = (submitted: boolean) => (
     <ProjectWorkbenchLayout {...callbacks} project={project}
       runtimeModel={buildRuntimeModel({
-        publicFolderWorkflowContext: {...context, sync_locked: submitted},
+        publicFolderWorkflowContext: {
+          ...context, sync_locked: submitted, public_open_folder_available: !submitted,
+          public_closed_folder_available: submitted,
+        },
         onPreviewPublicFolderWorkflowOperation: preview,
         onConfirmPublicFolderWorkflowOperation: confirm,
       })} />
   );
   const view = render(layout(false));
   const label = "Open Closed Folder";
-  expect(screen.queryByRole("button", {name: label})).toBeNull();
+  const beforeSubmit = screen.getByRole("button", {name: label});
+  expect(beforeSubmit).toHaveProperty("disabled", true);
+  expect(beforeSubmit.title).toContain("You can open Closed after submitting for approval.");
+  const openBeforeSubmit = screen.getByRole("button", {name: "Open public folder"});
+  expect(openBeforeSubmit).toHaveProperty("disabled", false);
+  const user = userEvent.setup();
+  await user.click(beforeSubmit);
+  expect(openClosedProjectFolder).not.toHaveBeenCalled();
 
   vi.mocked(openClosedProjectFolder).mockResolvedValueOnce({
     project_id: context.project_id, status: "opened", message: "Project folder opened.",
@@ -300,8 +322,13 @@ it("shows the Closed folder shortcut beside Submit for Approval only after submi
 
   const shortcut = screen.getByRole("button", {name: label});
   expect(screen.getByRole("button", {name: "Submit for Approval"}).nextElementSibling).toBe(shortcut);
+  expect(shortcut).toHaveProperty("disabled", false);
   expect(shortcut.title).toContain(context.public_closed_path);
-  await userEvent.setup().click(shortcut);
+  const openAfterSubmit = screen.getByRole("button", {name: "Open public folder"});
+  expect(openAfterSubmit).toHaveProperty("disabled", true);
+  expect(openAfterSubmit.title).toContain("The public Open folder does not exist or is unavailable.");
+  await user.click(openAfterSubmit);
+  await user.click(shortcut);
 
   expect(openClosedProjectFolder).toHaveBeenCalledExactlyOnceWith(context.project_id);
   expect(openPublicProjectFolder).not.toHaveBeenCalled();
