@@ -45,7 +45,8 @@ export type UiIconName =
   | "outlook"
   | "tray-import" | "tray-export"
   | "upload"
-  | "workbench";
+  | "workbench"
+  | "yuan";
 
 type UiIconProps = {
   name: UiIconName;
@@ -191,6 +192,7 @@ const PATHS: Record<UiIconName, ReactElement> = {
       <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
     </>
   ),
+  yuan: <path d="m5 4 7 8 7-8M12 12v8M6.5 12h11m-11 4h11" />,
   list: (
     <>
       <path d="M8 6h13M8 12h13M8 18h13" />
