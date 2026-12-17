@@ -86,8 +86,14 @@ def check_basis(text, rows, all_rows, outcomes, basis, rules, all_claim):
             test = single[1].casefold()
             verdicts = [outcome for row, outcome in zip(rows, outcomes)
                         if _test_name(row.get('test_item', '')).casefold() == test]
-            if test != values.get('test_name', '').casefold() or set(verdicts) != {'pass'}:
+            if test != values.get('test_name', '').casefold() or not verdicts:
                 raise ValueError('Check the named test item against the selected Matrix steps.')
+            if 'fail' in verdicts:
+                raise ValueError(f'The named test item ({single[1]}) has a failed step. Describe the exception.')
+            if 'not_applicable' in verdicts:
+                raise ValueError(f'The named test item ({single[1]}) includes N/A. Limit the claim to tested items.')
+            if set(verdicts) != {'pass'}:
+                raise ValueError(f'Check the named test item ({single[1]}). A verified Pass in Word is missing.')
 
         # "See Section 6" is a report cross-reference, not a qualification clause.
         scope = re.sub(r'\b(?:see|in|refer to|as shown in) section 6\b(?!\.\d)', '', text, flags=re.I)
