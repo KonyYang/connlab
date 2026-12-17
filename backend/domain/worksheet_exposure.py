@@ -79,3 +79,23 @@ def check_exposure(condition, text, field):
         if not fact or fact != _planned(condition, fact[0]):
             raise ValueError(f'Check the cycles and dwell time in {field} against the Matrix condition.')
     return '; '.join(filter(None, remaining))
+
+
+# Sample allocation and plan references are not assertions about the run.
+# Restrict this check to explicit dwell values and actual/completed cycle counts.
+_RECORDED = re.compile(
+    rf'{_DWELL}|(?:actual|实际)\s*(?:\d+\s*)?(?:cycles?|循环)|'
+    r'(?:completed|finished|完成)\s*\d+\s*(?:cycles?|次循环|个循环)|'
+    r'\d+\s*(?:cycles?|次循环|个循环)\s*(?:completed|finished|已完成)')
+_PLANNED = re.compile(r'\b(?:required|planned|target|specified)\b|要求|目标|计划')
+_ACTUAL = re.compile(r'\b(?:actual|completed|finished|only)\b|实际|完成')
+
+
+def check_sample_exposure(condition, text):
+    for part in _PART.split(text):
+        if not _RECORDED.search(part) or not _MENTION.search(part):
+            continue
+        if _PLANNED.search(part) and not _ACTUAL.search(part):
+            continue
+        claim = re.sub(r'^(?:actual\b|实际)\s*', '', part.strip())
+        check_exposure(condition, claim, 'Sample note')

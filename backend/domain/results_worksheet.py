@@ -6,7 +6,8 @@ from unicodedata import normalize
 
 from backend.domain.electrical_workbook_blocks import step_families
 from backend.domain.force_semantics import is_mis_mating
-from backend.domain.worksheet_exposure import check_exposure, partial_cycles
+from backend.domain.worksheet_exposure import check_exposure, check_sample_exposure, partial_cycles
+from backend.domain.worksheet_sample_notes import sample_execution_text
 
 
 DWV_OBSERVATION = (r'No (?:evidence of )?arc[- ]?over(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)'
@@ -309,6 +310,8 @@ _INCOMPLETE_RUN = re.compile(
     r'\b(?:not (?:yet )?(?:finished|fully completed)|did not (?:finish|complete)|'
     r'(?:only|partially) (?:completed|performed|executed)\s*\d+\s*cycles?)\b'
     r'|(?:未|没有)(?:执行|进行|做)\s*(?:(?:该|此|本)(?:项|个)?)?(?:步骤|项目|项|测试|试验|检查|(?=$|[\s,.。;!:()]))'
+    # A named inspection must end within this clause, e.g. 未执行热冲击测试.
+    r'|(?<!并非)(?<!不是)(?:未|没有)(?:执行|进行|做)\s*[\u4e00-\u9fffa-z0-9 -]{1,24}?(?:测试|试验|检查)'
     r'|(?:仅|只)(?:完成|进行|执行)(?:了)?\s*\d+\s*(?:次|个)循环')
 _ACCEPT = re.compile(r'(?<![a-z])accept(?=\s*(?:$|[.,;:!。(、\]—]))')
 
@@ -330,6 +333,12 @@ def _incomplete(text):
 
 def _execution_issue(*, condition, description, method, sample_note, qualitative=False):
     """Keep evidence of non-execution separate from eligibility for suggested wording."""
+    if qualitative and sample_note:
+        sample_note = sample_execution_text(sample_note)
+        try:
+            check_sample_exposure(_current_text(condition), _current_text(sample_note))
+        except ValueError as issue:
+            return str(issue)
     for label, raw in (('Sample note', sample_note), ('Condition', condition),
                        ('Step Description', description), ('Method', method)):
         text = _current_text(raw).strip(' .。;!,')

@@ -99,7 +99,11 @@ def current_decision(draft, row, linked):
         scope = draft.get('reviewed_scope')
         # Older batch receipts have fewer fields. Compare every fact they
         # did capture; a change to default prose alone is not a changed fact.
-        if scope and any(row.get(key, '') != value for key, value in scope.items()):
+        # Earlier signatures captured the entire group note. An identical original
+        # still requires the same row-level execution checks below.
+        if scope and any(row.get(key, '') != value and
+                         not (key == 'sample_note' and value == row.get('group_sample_note'))
+                         for key, value in scope.items()):
             return dict(draft, decision=None)
         if scope and draft.get('batch_id') and not row.get('normal_result'):
             return dict(draft, decision=None)

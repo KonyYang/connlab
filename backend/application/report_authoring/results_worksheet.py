@@ -8,6 +8,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.force_review_mapping import force_kind
 from .resistance_targets import step_metrics
 from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, inspection_intent, normal_inspection
+from backend.domain.worksheet_sample_notes import step_sample_notes
 from .first_report import check_folder, preparing
 from .live import bound, latest
 
@@ -23,11 +24,14 @@ def worksheet_plan(matrices, project_id, *, read_transfer=None):
     metrics_for = step_metrics(snapshot)
     for group in preview.groups:
         rows = []
-        for step, fields in zip(group.steps, report_results(group), strict=True):
-            # Canonical identity uses the sequence, even if a source displays a leading zero.
+        # Canonical identity uses the sequence, even if a source displays a leading zero.
+        tokens = [str(step.sequence) + (step.suffix_note or '') for step in group.steps]
+        group_note = allocations.get(group.steps[0].confirmed_group_id, '')
+        notes = step_sample_notes(group_note, tokens)
+        for step, fields, token, note in zip(group.steps, report_results(group), tokens, notes, strict=True):
             intent = inspection_intent(step)
             criterion = intent.criterion if intent else ''
-            row = dict(row_id=step.confirmed_row_id, token=str(step.sequence) + (step.suffix_note or ''),
+            row = dict(row_id=step.confirmed_row_id, token=token,
                        test=fields[1], requirement=fields[2], description=fields[3], qualitative=bool(criterion))
             metrics = metrics_for(step)
             # A stated insertion load alone does not turn a qualitative check into a measurement.
@@ -55,8 +59,10 @@ def worksheet_plan(matrices, project_id, *, read_transfer=None):
                 row['wordings'] = ENGAGEMENT_WORDINGS[criterion]
             row.update(normal_inspection(
                 step, intent, len(rows), len(group.steps), group.sample_quantity_expression,
-                sample_note=allocations.get(step.confirmed_group_id, ''),
+                sample_note=note,
             ))
+            if criterion and note != group_note:
+                row['group_sample_note'] = group_note
             rows.append(row)
         groups.append(dict(id=group.steps[0].confirmed_group_id, label=group.group_label, rows=rows))
     return dict(project_id=preview.project_id, matrix_id=preview.confirmed_matrix_id,
