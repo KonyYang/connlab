@@ -1538,7 +1538,7 @@
   "tasks": {
     "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\approval-folder-shortcut-261218\\connlab",
       "branch": "codex/approval-folder-shortcut-261218",
       "resources": [
@@ -1560,55 +1560,17 @@
         "risk_reasons": [],
         "activation_head": "e3f2a65d6b77f1f465892e3b4663da95df5f1b72",
         "started_at": "2026-12-17T22:45:24.603170Z",
-        "updated_at": "2026-12-17T23:22:36.360384Z",
+        "updated_at": "2026-12-17T23:24:29.666165Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
           "stage": "revision",
           "status": "running",
-          "summary": "User requested the labels Sync to Open and Move to Closed on 2026-12-18",
+          "summary": "User requested the exact title Back Closed for Save Closed Copy on 2026-12-18",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
-          "subject": "20dfb29e36a0d6c909335c1ed68ad4aa3fbfda66",
-          "summary": "Rename the Workspace action and dialog titles to Sync to Open and Move to Closed.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts"
-          ],
-          "validation": [
-            {
-              "check": "Workbench layout and folder task selector regression",
-              "status": "passed",
-              "result": "125 passed including new titles, dialog wiring, submitted disabled actions and Closed browsing."
-            },
-            {
-              "check": "Same-agent exact diff review",
-              "status": "passed",
-              "result": "Three reserved paths, title literals and corresponding test expectations only. git diff --check passed."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed the requested title literals."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "20dfb29e36a0d6c909335c1ed68ad4aa3fbfda66",
-            "primary_before": "bd504295cacfd1bd9b899178aefae8b9d2df15b7",
-            "integrated_head": "6db2099a5a0553056db59529cb31adbb53045d54",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     },
     "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY": {
