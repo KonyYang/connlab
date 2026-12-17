@@ -210,7 +210,7 @@ it("places the four folder actions in the bottom bar and opens operation details
   const actions = within(actionGroup);
   expect(within(dock).getAllByRole("button")[0].textContent).toBe("Close project");
   expect(within(screen.getByRole("region", {name: "Matrix", exact: true})).queryByRole("group", {name: "Folder Actions"})).toBeNull();
-  const labels = ["Public working copy", "Approval package", "Approved folder", "Encrypt project files"];
+  const labels = ["Sync to Public Drive", "Submit for Approval", "Save Closed Copy", "Encrypt project files"];
   expect(actions.getAllByRole("button").map(button => button.textContent)).toEqual(labels);
   expect(actions.getByRole("button", {name: labels[0]}).title).toContain(context.public_open_path);
   expect(actions.getByRole("button", {name: labels[1]}).title).toContain(context.public_closed_path);
@@ -243,8 +243,8 @@ it("opens confirmation in a dialog and cancels the prepared operation without ex
   });
   expect(screen.queryByText(message)).toBeNull();
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", {name: "Approved folder"}));
-  const dialog = within(screen.getByRole("dialog", {name: "Approved folder"}));
+  await user.click(screen.getByRole("button", {name: "Save Closed Copy"}));
+  const dialog = within(screen.getByRole("dialog", {name: "Save Closed Copy"}));
   expect(dialog.getByRole("alert").textContent).toBe(message);
   await user.click(dialog.getByRole("button", {name: "Cancel"}));
   expect(onCancel).toHaveBeenCalledExactlyOnceWith("pull");
@@ -1361,7 +1361,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
       });
 
       expect(screen.getByLabelText("Folder Actions").textContent).toContain(
-        "Approval package"
+        "Submit for Approval"
       );
       expect(screen.getByLabelText("Folder Actions").textContent).not.toContain(
         item.selectedTask

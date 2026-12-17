@@ -88,6 +88,38 @@ describe("deriveProjectFolderTasks", () => {
     expect(tasks[2].detailMessages).toEqual([]);
     expect(tasks[3].detailMessages).toEqual([]);
   });
+  it("shows a repeated approval blocker once and identifies every public file to review", () => {
+    const blocker = "Complete final delivery checks in Report Workbench before submitting.";
+    const message = "Public Open file is not managed by ConnLab.";
+    const files = ["report.docx", "Test results/record.xlsx"];
+    const preview = { operation_type: "submit", status: "blocked", blockers: [blocker],
+      conflicts: [message, message], warnings: [], required_confirmations: [],
+      items: files.map(relative_path => ({kind: "file", status: "conflict", relative_path, message})),
+    } as never;
+    const task = deriveProjectFolderTasks({...readyInput(),
+      publicFolderWorkflowPreviews: {sync: null, submit: preview, pull: null},
+      publicFolderWorkflowFeedbackOperation: "submit",
+      publicFolderWorkflowMessage: blocker,
+    })[2];
+
+    expect(task.blockers).toEqual([blocker]);
+    expect(task.detailMessages).toEqual([blocker, message, ...files]);
+  });
+
+  it("shows the actual local save destination while reviewing a Closed copy", () => {
+    const target = "D:/Test Project/DL-2026-06-001 - Pull Closed (2)";
+    const preview = {operation_type: "pull", status: "ready", target_path: target,
+      blockers: [], conflicts: [], warnings: [], required_confirmations: [],
+    } as never;
+    const task = deriveProjectFolderTasks({...readyInput(),
+      publicFolderWorkflowPreviews: {sync: null, submit: null, pull: preview},
+      publicFolderWorkflowConfirmingOperation: "pull",
+    })[3];
+
+    expect(task.context).toBe("Save to " + target);
+    expect(task.confirmLabel).toBe("Save Local Copy");
+  });
+
   it("reports a completed sync", () => {
     const input = readyInput();
     const result = { operation_type: "sync", status: "completed", counts: { add: 1 }, errors: [], items: [], preview: {} } as never;
@@ -99,9 +131,9 @@ describe("deriveProjectFolderTasks", () => {
 
     expect(tasks.map((task) => task.title)).toEqual([
       "Project folder",
-      "Public working copy",
-      "Approval package",
-      "Approved folder",
+      "Sync to Public Drive",
+      "Submit for Approval",
+      "Save Closed Copy",
     ]);
     expect(tasks.map((task) => task.actionLabel)).toEqual([
       "Open",

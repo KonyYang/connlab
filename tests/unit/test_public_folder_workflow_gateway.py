@@ -255,6 +255,46 @@ def test_gateway_reports_cross_device_move_without_copying(tmp_path: Path, monke
     assert not target.exists()
 
 
+def test_interrupted_closed_copy_leaves_no_partial_history(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "Closed"
+    source.mkdir()
+    (source / "report.docx").write_bytes(b"approved report")
+    target = tmp_path / "local" / "archive"
+
+    def interrupted_copy(_source, destination):
+        destination.mkdir()
+        (destination / "report.docx").write_bytes(b"partial")
+        raise OSError("share disconnected")
+
+    monkeypatch.setattr(shutil, "copytree", interrupted_copy)
+    with pytest.raises(OSError, match="share disconnected"):
+        PublicFolderWorkflowGateway().copy_tree_no_overwrite(source, target)
+
+    assert list(target.parent.iterdir()) == []
+    assert (source / "report.docx").read_bytes() == b"approved report"
+
+
+def test_closed_copy_preserves_destination_created_during_copy(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "Closed"
+    source.mkdir()
+    (source / "report.docx").write_bytes(b"approved report")
+    target = tmp_path / "local" / "archive"
+    copytree = shutil.copytree
+
+    def copy_while_destination_appears(source_path, destination):
+        copytree(source_path, destination)
+        if destination != target:
+            target.mkdir()
+
+    monkeypatch.setattr(shutil, "copytree", copy_while_destination_appears)
+    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="Local pull target already exists"):
+        PublicFolderWorkflowGateway().copy_tree_no_overwrite(source, target)
+
+    assert target.is_dir()
+    assert list(target.iterdir()) == []
+    assert list(target.parent.iterdir()) == [target]
+
+
 def test_gateway_pull_uses_unique_history_target(tmp_path: Path) -> None:
     gateway = PublicFolderWorkflowGateway()
     current = tmp_path / "DL-1"

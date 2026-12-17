@@ -204,11 +204,21 @@ function deriveWorkflowTask(
   );
   const syncReview = operation === "sync" ? selectConflictReview(input, preview, result) : undefined;
   const displayedConflicts = new Set(syncReview?.items.map(item => item.relative_path));
-  const detailMessages = [
+  const detailMessages = [...new Set([
     ...(preview && !result ? selectPreviewDetailMessages(preview, displayedConflicts) : []),
     ...(result ? selectResultDetailMessages(result, displayedConflicts) : []),
     ...selectOperationFeedback(input, operation),
-  ];
+  ])];
+  let context = workflowContextCopy(input, operation);
+  if (confirming && operation === "sync" && preview?.public_open_path) {
+    context = preview.public_open_path;
+  }
+  if (confirming && operation === "submit") {
+    context = "Move the project from Public Open to Closed.";
+  }
+  if (confirming && operation === "pull" && preview?.target_path) {
+    context = "Save to " + preview.target_path;
+  }
 
   return {
     key: definition.key,
@@ -217,8 +227,7 @@ function deriveWorkflowTask(
     statusLabel: definition.statusLabel,
     status: blocker ? "blocked" : "neutral",
     summary: definition.summary,
-    context: operation === "sync" && confirming && preview?.public_open_path
-      ? preview.public_open_path : workflowContextCopy(input, operation),
+    context,
     tooltip: [definition.summary,
       operation === "pull" ? "Copy to local history after confirmation." : null,
       operation === "sync"
@@ -252,7 +261,7 @@ function workflowFolderShortcut(
   context: PublicFolderWorkflowContext | null
 ): ProjectFolderShortcut {
   const closed = operation === "pull" || (operation === "submit" && context?.sync_locked);
-  const labels = { sync: "Open public folder", submit: "Open approval package folder", pull: "Open approved folder" };
+  const labels = { sync: "Open public folder", submit: "Open approval package folder", pull: "Open Closed Folder" };
   return {
     label: labels[operation],
     location: closed ? "closed" : "open",
@@ -275,7 +284,7 @@ function workflowDefinition(operation: PublicFolderWorkflowOperationType): {
   if (operation === "sync") {
     return {
       key: "public_working_copy",
-      title: "Public working copy",
+      title: "Sync to Public Drive",
       iconName: "cloud-sync",
       statusLabel: "Sync",
       summary: "",
@@ -288,25 +297,25 @@ function workflowDefinition(operation: PublicFolderWorkflowOperationType): {
   if (operation === "submit") {
     return {
       key: "approval_package",
-      title: "Approval package",
+      title: "Submit for Approval",
       iconName: "folder-move",
       statusLabel: "Submit",
       summary: "Moves Open package to Closed after confirmation.",
       actionLabel: "Submit",
       busyLabel: "Checking...",
-      confirmLabel: "Confirm submit",
+      confirmLabel: "Submit",
       actionTarget: "public_folder_workflow_submit",
     };
   }
   return {
     key: "approved_folder",
-    title: "Approved folder",
+    title: "Save Closed Copy",
     iconName: "download",
     statusLabel: "Pull",
     summary: "",
     actionLabel: "Pull",
     busyLabel: "Checking...",
-    confirmLabel: "Confirm pull",
+    confirmLabel: "Save Local Copy",
     actionTarget: "public_folder_workflow_pull",
   };
 }
@@ -414,11 +423,15 @@ function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview, displ
     ])];
   }
   if (preview.status === "ready") {
-    return ["Preview can be confirmed."];
+    return [];
   }
+  const conflictingFiles = preview.operation_type === "submit"
+    ? preview.items.filter(item => item.kind === "file" && item.status === "conflict")
+    : [];
   return [
     ...preview.blockers.slice(0, 1),
     ...preview.conflicts.slice(0, 1),
+    ...conflictingFiles.map(item => item.relative_path),
     ...preview.warnings.slice(0, 1),
   ];
 }
