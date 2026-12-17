@@ -358,6 +358,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("offers LTR registration only on an active temporary project", () => {
     const temporary = renderWorkbench({ latestLtr: null }, { project_no: null });
     expect(screen.getByRole('button', { name: 'Apply LTR Number' })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "LTR" })).toBeNull();
     temporary.unmount();
     const formal = renderWorkbench({ latestLtr: 'DL-2026-11-001' });
     expect(screen.queryByRole('button', { name: 'Apply LTR Number' })).toBeNull();
@@ -1127,18 +1128,18 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     );
   });
 
-  it.each(["starter", "draft", "imported-empty"] as const)("shows one LTR Information card after Folder Actions before Matrix confirmation (%s)", (matrixState) => {
+  it.each(["starter", "draft", "imported-empty"] as const)("keeps the LTR command beside Report before Matrix confirmation (%s)", (matrixState) => {
     renderWorkbench({
       activeMatrixPreview: null,
       matrixDraft: matrixState === "draft" ? noMatrixPreviewDraft : null,
       basicInformation: confirmedBasicInformation,
     }, matrixState === "imported-empty" ? { library_member_id: "imported-member" } : {});
 
-    const card = screen.getByLabelText("LTR Information");
-    expect(screen.getAllByLabelText("LTR Information")).toHaveLength(1);
-    expect(Boolean(screen.getByLabelText("Folder Actions").compareDocumentPosition(card) &
-      globalThis.Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-    expect(within(card).getByRole("button", {name: "LTR update preview"})).toHaveProperty("disabled", false);
+    const commands = within(screen.getByRole("group", {name: "Project Workbench actions"}));
+    const ltr = commands.getByRole("button", {name: "LTR"});
+    expect(commands.getByRole("button", {name: "Report"}).nextElementSibling).toBe(ltr);
+    expect(ltr).toHaveProperty("disabled", false);
+    expect(screen.getAllByRole("button", {name: "LTR"})).toEqual([ltr]);
     expect(screen.getByRole("button", {name: "Project Info"})).toBeTruthy();
     expect(screen.queryByRole("region", {name: "Test Execution Workspace"})).toBeNull();
     expect(screen.getByText(matrixState === "draft" ? "Draft preview" : "No confirmed Matrix")).toBeTruthy();
@@ -1163,7 +1164,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByText("Needs review")).toBeNull();
   });
 
-  it("shows the on-demand LTR Information update card after Folder Action", () => {
+  it("puts the on-demand LTR command after Report in the shared header", () => {
     const { container } = renderWorkbench({
       latestLtr: "DL-2026-06-001",
       activeMatrixPreview: confirmedMatrixPreview,
@@ -1172,18 +1173,13 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
       requestMaterialPreview: collectedRequestMaterialPreview,
       folderReady: true,
       basicInformation: confirmedBasicInformation,
-    });
+    }, {}, {}, AppShellWrapper);
 
-    const folderActionCard = screen.getByLabelText("Folder Actions");
-    const basicInformationCard = screen.getByLabelText("LTR Information");
-    expect(basicInformationCard).toBeTruthy();
-    expect(
-      Boolean(
-        folderActionCard.compareDocumentPosition(basicInformationCard) &
-          globalThis.Node.DOCUMENT_POSITION_FOLLOWING
-      )
-    ).toBe(true);
-    expect(basicInformationCard.textContent).not.toContain("Confirmed");
+    const header = within(screen.getByLabelText("Page actions"));
+    const ltr = header.getByRole("button", {name: "LTR"});
+    expect(header.getByRole("button", {name: "Report"}).nextElementSibling).toBe(ltr);
+    expect(screen.getAllByRole("button", {name: "LTR"})).toEqual([ltr]);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Review .*fields?$/ })).toBeNull();
     const summaryLabels = Array.from(
       container.querySelectorAll(".runtime-console-basic-information-list.is-summary dt")
@@ -1204,7 +1200,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByText("Test Item")).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "View" })).toBeNull();
-    expect(screen.getByRole("button", { name: "LTR update preview" }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: "LTR" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("does not show mode tabs when the active Matrix workspace is the main task", () => {
@@ -1771,7 +1767,7 @@ describe("ProjectWorkbenchLayout top bar action slot", () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
-  it.each([false, true])("places Close project at the right of the top bar with active Matrix=%s and retains confirmation", async (hasMatrix) => {
+  it.each([false, true])("places Close project first in the bottom dock with active Matrix=%s and retains confirmation", async (hasMatrix) => {
     const onCloseLifecycle = vi.fn().mockResolvedValue(undefined);
     renderWorkbench({
       activeMatrixPreview: hasMatrix ? confirmedMatrixPreview : null,
@@ -1779,9 +1775,12 @@ describe("ProjectWorkbenchLayout top bar action slot", () => {
     }, {}, {}, AppShellWrapper);
     const user = userEvent.setup();
     const banner = within(screen.getByLabelText("Page actions"));
-    const close = banner.getByRole("button", {name: "Close project"});
+    const dock = screen.getByRole("region", {name: "Project lifecycle"});
+    expect(banner.queryByRole("button", {name: "Close project"})).toBeNull();
+    const close = within(dock).getByRole("button", {name: "Close project"});
+    expect(within(dock).getAllByRole("button")[0]).toBe(close);
     expect(screen.getAllByRole("button", {name: "Close project"})).toHaveLength(1);
-    expect(screen.queryByRole("region", {name: "Project lifecycle"})).toBeNull();
+    expect(dock.classList.contains("is-compact-bottom")).toBe(true);
     await user.click(close);
     expect(onCloseLifecycle).not.toHaveBeenCalled();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", {name: "Cancel"}));
