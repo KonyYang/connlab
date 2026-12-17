@@ -5,7 +5,7 @@ vi.mock('../../api/reportPurpose', async () => ({
   ...await vi.importActual<typeof import('../../api/reportPurpose')>('../../api/reportPurpose'),
   getPurposeDraft:vi.fn(),savePurposeDraft:vi.fn(),
 }));
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {inspectProjectCustomerSource} from '../../api/customerContent';
 vi.mock('../../api/customerContent', () => ({inspectProjectCustomerSource:vi.fn()}));
@@ -32,7 +32,7 @@ vi.mock('../../api/client', async () => ({
 }));
 vi.mock('../../api/reportAuthoring', async () => ({
   ...await vi.importActual<typeof import('../../api/reportAuthoring')>('../../api/reportAuthoring'),
-  pickReportSource:vi.fn(),
+  pickReportSource:vi.fn(),previewTableFormat:vi.fn(),applyTableFormat:vi.fn(),
   syncLiveReport:vi.fn(),getLiveStatus:vi.fn(),liveReportAction:vi.fn(),findReportCandidates:vi.fn(),retainReportCandidate:vi.fn(),openReportTemplate:vi.fn(), downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
   openReportOutput: vi.fn(), checkCustomerReviewCopy: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
@@ -148,6 +148,31 @@ it('retains a local similar report and previews its exact source before applying
     fireEvent.click(review.getByRole('button',{name:'Cancel'}));
     expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
   } finally {vi.unstubAllGlobals();}
+});
+
+it('only repairs missing table formatting after reviewing the current project Word',async()=>{
+  const request = {expected_revision:4, output_id:'W1', output_sha256:'w'.repeat(64)};
+  vi.mocked(authoring.previewTableFormat).mockResolvedValueOnce({cells:37,preview_sha256:'reviewed'})
+    .mockResolvedValueOnce({cells:0,preview_sha256:'none'});
+  vi.mocked(authoring.applyTableFormat).mockResolvedValueOnce({...retained,revision:5});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  await screen.findByLabelText('More tools');
+  expect(authoring.previewTableFormat).not.toHaveBeenCalled();
+  await act(async () => {await openReportTool('Repair table formatting…');});
+  const review=within(await screen.findByRole('dialog',{name:'Repair table formatting'}));
+  const apply=await review.findByRole('button',{name:'Repair 37 cells'});
+  expect(authoring.previewTableFormat).toHaveBeenCalledWith('P1',request);
+  expect(authoring.applyTableFormat).not.toHaveBeenCalled();
+  await act(async () => {fireEvent.click(apply);});
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(authoring.applyTableFormat).toHaveBeenCalledExactlyOnceWith('P1',{...request,preview_sha256:'reviewed'});
+  expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+  await act(async () => {await openReportTool('Repair table formatting…');});
+  await screen.findByText(/No eligible cells/);
+  expect(screen.queryByRole('button',{name:/Repair 0 cells/})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Close'}));
+  await waitFor(()=>expect(document.activeElement).toBe(screen.getByLabelText('More tools')));
+  expect(authoring.applyTableFormat).toHaveBeenCalledTimes(1);
 });
 
 it('reviews project changes against the selected output and retains the working copy on a stale preview', async () => {
@@ -1276,7 +1301,7 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   const menu=within(tools.closest('details')!);
   fireEvent.click(tools);
   expect(menu.getAllByRole('button').map(item=>item.textContent)).toEqual([
-    'Version history','Advanced import…',...(current?['Show in folder','Back up report']:[]),
+    'Version history','Advanced import…',...(current?['Repair table formatting…','Show in folder','Back up report']:[]),
     'Download Draft',...(current?['Export a copy']:[]),
     'Report progress',...(current?['Check chapter consistency']:[]),'Template information',
     'Import wording from reports','Archived Purpose templates','Sources and decisions','Batch updates','Document review',

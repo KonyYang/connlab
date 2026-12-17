@@ -124,6 +124,28 @@ def _pagination_flag(element, container_name, name, enabled):
     flag.set(f'{{{NS["w"]}}}val', '1' if enabled else '0')
 
 
+def keep_closing_note(body):
+    """Keep a standard closing note with the end marker, without forcing a page."""
+    tail = [child for child in body if child.tag != _node('sectPr').tag][-3:]
+    if len(tail) != 3 or any(p.tag != _node('p').tag for p in tail):
+        return
+    if [''.join(t.text or '' for t in p.iter(_node('t').tag)).strip() for p in tail] != [
+            'Note: Each new revision replaces/supersedes all previous revisions.', '', '*** End of Report ***']:
+        return
+    # Do not change an author's pagination choice, styles, fields, or graphics.
+    for p in tail:
+        if any(child.tag not in {_node('pPr').tag, _node('r').tag} for child in p):
+            return
+        if any(item.tag not in {_node('t').tag, _node('rPr').tag}
+               for run in p.findall('w:r', NS) for item in run):
+            return
+        if any(item.tag not in {_node(key).tag for key in ('spacing', 'rPr', 'tabs', 'jc')}
+               for item in p.findall('w:pPr/*', NS)):
+            return
+    for p in tail[:2]:
+        _pagination_flag(p, 'pPr', 'keepNext', True)
+
+
 def protect_method_rows(root):
     """Keep ordinary customer method rows intact. Preserve explicit and complex layout."""
     from backend.application.report_authoring.methods import method_headers

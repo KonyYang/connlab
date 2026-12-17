@@ -6,6 +6,7 @@ import re
 
 from lxml import etree
 
+from .cell_typography import empty_cell_run, format_cell_text
 from .narrative import _VISIBLE
 from .word_copy import NS
 
@@ -171,11 +172,12 @@ def _replace_token(token, fragment):
 def _write_paragraph(p, value):
     tokens = _VISIBLE(p)
     if not tokens:
-        tokens = [etree.SubElement(etree.SubElement(p, W+"r"), W+"t")]
+        tokens = [etree.SubElement(empty_cell_run(p), W+"t")]
     parts = list(map(_visible, tokens))
     for node, before, after in zip(tokens, parts, run_fragments(parts, value)):
         if before != after:
             _replace_token(node, after)
+    format_cell_text(p)
 
 
 def _new_paragraph(example, value):

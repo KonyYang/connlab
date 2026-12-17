@@ -13,6 +13,7 @@ from backend.infrastructure.office.office_file_password_gateway import OfficeFil
 from backend.infrastructure.office.office_protected_document_gateway import (
     OfficeProtectedDocumentError, ProtectedWordPackageGateway,
 )
+from .cell_typography import format_cell_text
 from .chapters import PART, W, _root
 from .results_worksheet import _groups, read_result_tables
 from .table_cells import visible_rows, write_cell
@@ -62,27 +63,6 @@ def _physical_row(table, rows, index, cells=None):
     return selected
 
 
-def _text_style(run):
-    # The paragraph mark's font is not inherited by a new text run in Word.
-    properties = run.find('w:rPr', NS)
-    if properties is None:
-        properties = etree.Element(W + 'rPr')
-        run.insert(0, properties)
-    fonts = properties.find('w:rFonts', NS)
-    if fonts is None:
-        fonts = etree.Element(W + 'rFonts')
-        properties.insert(int(properties.find('w:rStyle', NS) is not None), fonts)
-    for attribute in ('asciiTheme', 'hAnsiTheme', 'eastAsiaTheme', 'cstheme'):
-        fonts.attrib.pop(W + attribute, None)
-    for attribute in ('ascii', 'hAnsi', 'eastAsia', 'cs'):
-        fonts.set(W + attribute, 'Arial')
-    for tag in ('sz', 'szCs'):
-        size = properties.find(W + tag)
-        if size is None:
-            size = etree.SubElement(properties, W + tag)
-        size.set(W + 'val', '22')
-
-
 def _update(group, table, row, cells):
     token = row['step_token']
     matches = [i for i, values in enumerate(group['rows']) if values[0].strip() == token]
@@ -107,9 +87,8 @@ def _update(group, table, row, cells):
         if cell.xpath('.//w:bookmarkStart | .//w:bookmarkEnd | .//w:numPr', namespaces=NS):
             raise ValueError('Keep bookmarks or numbering intact. Update this cell in Word.')
         write_cell(cell, value)
-        for run in cell.findall('w:p/w:r', NS):
-            if run.find('w:t', NS) is not None:
-                _text_style(run)
+        for paragraph in cell.findall('w:p', NS):
+            format_cell_text(paragraph, fallback=not values[col])
         values[col] = value
     return True
 

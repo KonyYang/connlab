@@ -75,6 +75,7 @@
   overflow-wrap: anywhere;
   background: var(--cl-paper);
 }
+.report-workspace-page .report-workspace-dialog:has(.report-format-file) { max-width: 520px; }
 .report-workspace-page .report-workspace-dialog:has(.report-history-list, .report-import) {
   width: min(100%, 980px);
   padding: clamp(12px, 2vw, 20px);
