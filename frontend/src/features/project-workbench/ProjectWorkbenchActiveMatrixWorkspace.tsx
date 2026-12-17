@@ -1,44 +1,15 @@
 import type { ReactElement } from "react";
 import { ProjectWorkbenchExecutionConsole } from "./ProjectWorkbenchExecutionConsole";
-import type { ProjectLifecycleReadonlyView } from "../project-lifecycle/projectLifecycleReadonlyModel";
-import type { PublicFolderWorkflowOperationType } from "../../api/client";
-import type {
-  ProjectFolderTaskActionTarget,
-  ProjectFolderTaskRow,
-} from "./projectFolderTaskSelectors";
-import {
-  ProjectFolderActionsSurface,
-  type ProjectFolderHeaderAction,
-} from "./ProjectFolderTaskList";
-import { ProjectFileEncryptionAction } from "./ProjectFileEncryptionAction";
 import type { ProjectRuntimeConsoleModel } from "./useProjectRuntimeConsoleModel";
 
 type ProjectWorkbenchActiveMatrixWorkspaceProps = {
-  effectiveFolderReady: boolean;
-  localFolderPath: string | null;
-  onProjectFolderTaskAction: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onProjectFolderTaskConfirm: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
-  onProjectFolderTaskCancel: (operation: PublicFolderWorkflowOperationType) => void;
-
-  projectFolderTasks: ProjectFolderTaskRow[];
-  projectFolderHeaderAction: ProjectFolderHeaderAction;
   projectId: string;
-  lifecycleReadonlyView: ProjectLifecycleReadonlyView;
   preview: NonNullable<ProjectRuntimeConsoleModel["activeMatrixPreview"]>;
   lifecycle: ProjectRuntimeConsoleModel["lifecycle"];
 };
 
 export function ProjectWorkbenchActiveMatrixWorkspace({
-  effectiveFolderReady,
-  localFolderPath,
-  onProjectFolderTaskAction,
-  onProjectFolderTaskConfirm,
-  onProjectFolderTaskCancel,
-
-  projectFolderTasks,
-  projectFolderHeaderAction,
   projectId,
-  lifecycleReadonlyView,
   preview,
   lifecycle,
 }: ProjectWorkbenchActiveMatrixWorkspaceProps): ReactElement {
@@ -49,27 +20,8 @@ export function ProjectWorkbenchActiveMatrixWorkspace({
           projectId={projectId}
           preview={preview}
           lifecycle={lifecycle}
-        >
-          <ProjectFolderActionsSurface
-            compact
-            tasks={projectFolderTasks}
-            headerAction={projectFolderHeaderAction}
-            onTaskAction={onProjectFolderTaskAction}
-            onTaskConfirm={onProjectFolderTaskConfirm}
-            onTaskCancel={onProjectFolderTaskCancel}
-            readonlyReason={
-              lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined
-            }
-            footerAction={
-              <ProjectFileEncryptionAction
-                projectId={projectId}
-                available={effectiveFolderReady}
-                folderPath={localFolderPath}
-                readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
-              />
-            }
-          />
-        </ProjectWorkbenchExecutionConsole>
+          children={null}
+        />
       </section>
     </section>
   );

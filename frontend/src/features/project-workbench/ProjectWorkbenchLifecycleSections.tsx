@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useMemo, useState, type ReactElement } from "react";
 import { ActionButton } from "../../components/common/Actions";
 import { UiIcon } from "../../components/common/UiIcon";
@@ -26,9 +27,7 @@ import type {
   WorkbenchLifecycleViewModel,
 } from "./projectWorkbenchLifecycleSelectors";
 import {
-  ProjectFolderActionsSurface,
   ProjectFolderTaskList,
-  type ProjectFolderHeaderAction,
 } from "./ProjectFolderTaskList";
 import type {
   ProjectFolderTaskActionTarget,
@@ -273,6 +272,7 @@ export function TemporaryPlanningMode({
 
 export function ProjectLifecycleManagementPanel({
   compactBottom = false,
+  folderActions,
   lifecycleActions,
   lifecycleBusy,
   lifecycleError,
@@ -284,6 +284,7 @@ export function ProjectLifecycleManagementPanel({
 }: {
   allowDelete: boolean;
   compactBottom?: boolean;
+  folderActions?: ReactNode;
   deletePreview: TemporaryProjectDeletePreview | null;
   lifecycleActions: WorkbenchLifecycleActionsViewModel;
   lifecycleBusy: boolean;
@@ -295,11 +296,11 @@ export function ProjectLifecycleManagementPanel({
   projectIdentity: string;
   projectReference: string | null;
 }): ReactElement | null {
-  if (!lifecycleActions.canActivate && !lifecycleActions.canClose && !lifecycleError) {
+  if (!lifecycleActions.canActivate && !lifecycleActions.canClose && !lifecycleError && !folderActions) {
     return null;
   }
 
-  const showCloseDock = compactBottom && lifecycleActions.canClose;
+  const showCloseDock = compactBottom && (lifecycleActions.canClose || Boolean(folderActions));
   return (
     <section
       className={`runtime-console-lifecycle-management${showCloseDock ? " is-compact-bottom" : ""}`}
@@ -325,6 +326,7 @@ export function ProjectLifecycleManagementPanel({
           </ActionButton>
         </div>
       ) : null}
+      {folderActions}
       {lifecycleError ? <p className="runtime-console-error" role="alert">{lifecycleError}</p> : null}
     </section>
   );
@@ -365,24 +367,14 @@ export function RegisteredSetupMode({
 }
 
 export function NoMatrixWorkspaceEmptyState({
-  projectFolderTasks,
-  projectFolderHeaderAction,
   matrixDraft,
   matrixEditorDraft,
-  onProjectFolderTaskAction,
-  onProjectFolderTaskConfirm,
-  onProjectFolderTaskCancel,
   readonlyReason,
   loading,
   error,
 }: {
-  projectFolderTasks: ProjectFolderTaskRow[];
-  projectFolderHeaderAction: ProjectFolderHeaderAction;
   matrixDraft: ProjectTestPlanDraft | null;
   matrixEditorDraft: MatrixEditorSessionDraft | null;
-  onProjectFolderTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onProjectFolderTaskConfirm?: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
-  onProjectFolderTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
   readonlyReason?: string;
   loading: boolean;
   error: string | null;
@@ -410,17 +402,6 @@ export function NoMatrixWorkspaceEmptyState({
           </details>
         </div>
       )}
-      <div className="wb-management">
-        <ProjectFolderActionsSurface
-          compact
-          tasks={projectFolderTasks}
-          headerAction={projectFolderHeaderAction}
-          onTaskAction={onProjectFolderTaskAction}
-          onTaskConfirm={onProjectFolderTaskConfirm}
-          onTaskCancel={onProjectFolderTaskCancel}
-          readonlyReason={readonlyReason}
-        />
-      </div>
     </section>
   );
 }

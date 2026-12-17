@@ -1,3 +1,5 @@
+import { ProjectFileEncryptionAction } from "./ProjectFileEncryptionAction";
+import { ProjectFolderActionsSurface, WorkspaceFolderActions } from "./ProjectFolderTaskList";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { GroupEditGuard } from "./groupEditGuard";
 import { createPortal } from "react-dom";
@@ -77,6 +79,7 @@ export function ProjectWorkbenchLayout({
   const [resolutionProject, setResolutionProject] = useState<string | null>(null);
   const [showRegistration, setShowRegistration] = useState(false);
   const [recoveryPreviewCheckedProject, setRecoveryPreviewCheckedProject] = useState<string | null>(null);
+  const [folderDialog, setFolderDialog] = useState<{projectId: string; operation: PublicFolderWorkflowOperationType} | null>(null);
   const topBarActionsRoot = useTopBarActionsRoot();
 
   const {
@@ -534,6 +537,10 @@ export function ProjectWorkbenchLayout({
     />
   );
   const titleSlot = topBarActionsRoot?.parentElement?.querySelector(".top-bar-title-slot");
+  const showFolderSetup = !projectFolderHeaderAction.hidePrimary || projectFolderHeaderAction.preparing
+    || projectFolderHeaderAction.resolution || projectFolderHeaderAction.materialArchive || projectFolderHeaderAction.feedback;
+  const folderDialogOperation = folderDialog?.projectId === project.project_id
+    ? folderDialog.operation : null;
   const runtimeConsoleTopbar = (
     <div className="runtime-console-topbar wb-topbar">
       <PageBack to="Projects" label="Back to projects" onBack={onBack} />
@@ -656,7 +663,7 @@ export function ProjectWorkbenchLayout({
           onRecheck={recheckProjectFolder} onResolved={finishFolderResolution} /> : null}
       {publicFolderBinding?.preview ? <ProjectPublicFolderBindingDialog key={`${project.project_id}:${publicFolderBinding.preview.expected_context}`}
         preview={publicFolderBinding.preview} busy={publicFolderBinding.busy} error={publicFolderBinding.error}
-        onConfirm={publicFolderBinding.onConfirm} onCancel={publicFolderBinding.onCancel} /> : null}
+        onConfirm={publicFolderBinding.onConfirm} onCancel={() => { setFolderDialog(null); publicFolderBinding.onCancel(); }} /> : null}
 
       <GroupEditGuard.Provider value={groupEditGuard}>
       <section
@@ -672,17 +679,9 @@ export function ProjectWorkbenchLayout({
         )}
         {activeMatrixPreview ? (
           <ProjectWorkbenchActiveMatrixWorkspace
-            effectiveFolderReady={effectiveFolderReady}
-            localFolderPath={currentFolderContext?.local_official_folder_path ?? basicWorkspace?.folderPath ?? null}
-            onProjectFolderTaskAction={handleProjectFolderTaskAction}
-            onProjectFolderTaskConfirm={handleProjectFolderTaskConfirm}
-            onProjectFolderTaskCancel={handleProjectFolderTaskCancel}
-            projectFolderTasks={projectFolderTasks}
-            projectFolderHeaderAction={projectFolderHeaderAction}
             projectId={project.project_id}
             preview={activeMatrixPreview}
             lifecycle={lifecycleBusy || runtimeModel.lifecycleLoading ? null : currentLifecycle}
-            lifecycleReadonlyView={lifecycleReadonlyView}
           />
         ) : (
           <NoMatrixWorkspaceEmptyState
@@ -690,20 +689,43 @@ export function ProjectWorkbenchLayout({
             loading={runtimeModel.activeConfirmedMatrixLoading || runtimeModel.matrixDraftLoading}
             error={runtimeModel.activeConfirmedMatrixError ||
               (runtimeModel.matrixDraftError ? "Unable to load the Matrix draft. Reload the project to retry." : null)}
-            projectFolderTasks={projectFolderTasks}
-            projectFolderHeaderAction={projectFolderHeaderAction}
             matrixDraft={matrixCandidateDraft ?? matrixDraft ?? null}
             matrixEditorDraft={matrixEditorDraft}
-            onProjectFolderTaskAction={handleProjectFolderTaskAction}
-            onProjectFolderTaskConfirm={handleProjectFolderTaskConfirm}
-            onProjectFolderTaskCancel={handleProjectFolderTaskCancel}
             readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
           />
+        )}
+        {showFolderSetup && (
+          <div className="wb-management">
+            <ProjectFolderActionsSurface compact label="Project folder setup"
+              tasks={projectFolderTasks.filter(task => task.key === "project_folder")}
+              headerAction={projectFolderHeaderAction} onTaskAction={handleProjectFolderTaskAction} />
+          </div>
         )}
       </section>
       <ProjectLifecycleManagementPanel
         allowDelete={allowTemporaryDelete}
         compactBottom
+        folderActions={
+          <WorkspaceFolderActions
+            tasks={projectFolderTasks}
+            dialogOperation={folderDialogOperation}
+            dialogSuspended={Boolean(publicFolderBinding?.preview)}
+            onOpenDialog={operation => setFolderDialog({projectId: project.project_id, operation})}
+            onCloseDialog={operation => {
+              if (operation === publicFolderWorkflowConfirmingOperation) handleProjectFolderTaskCancel(operation);
+              setFolderDialog(null);
+            }}
+            onTaskAction={handleProjectFolderTaskAction}
+            onTaskConfirm={handleProjectFolderTaskConfirm}
+            readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
+          >
+            {activeMatrixPreview && (
+              <ProjectFileEncryptionAction projectId={project.project_id} available={effectiveFolderReady}
+                folderPath={currentFolderContext?.local_official_folder_path ?? basicWorkspace?.folderPath ?? null}
+                readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined} />
+            )}
+          </WorkspaceFolderActions>
+        }
         deletePreview={allowTemporaryDelete ? deletePreview : null}
         lifecycleActions={lifecycleActions}
         lifecycleBusy={lifecycleBusy}

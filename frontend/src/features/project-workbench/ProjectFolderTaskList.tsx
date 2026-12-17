@@ -1,5 +1,6 @@
 import { ActionButton } from "../../components/common/Actions";
-import type { ReactElement, ReactNode } from "react";
+import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
+import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import type {
   ProjectFolderRequiredFormsPreview,
   PublicFolderWorkflowOperationType,
@@ -73,7 +74,7 @@ export function ProjectFolderActionsSurface({
   onTaskConfirm,
   onTaskCancel,
   readonlyReason,
-  footerAction,
+  label = "Folder Actions",
   compact = false,
 }: {
   tasks: ProjectFolderTaskRow[];
@@ -83,7 +84,7 @@ export function ProjectFolderActionsSurface({
   onTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
 
   readonlyReason?: string;
-  footerAction?: ReactNode;
+  label?: string;
   compact?: boolean;
 }): ReactElement {
   const resolving = Boolean(headerAction?.resolution);
@@ -96,7 +97,7 @@ export function ProjectFolderActionsSurface({
     ? localBlocker ?? sharedBlocker : selectPanelBlocker(tasks, resolving));
   const showHeader = !compact || headerAction?.preparing || (headerAction && !resolving && !headerAction.hidePrimary);
   return (
-    <section className="runtime-console-folder-actions" aria-label="Folder Actions">
+    <section className="runtime-console-folder-actions" aria-label={label}>
       {showHeader && <header className="runtime-console-folder-actions-header">
         <p className="eyebrow">Folder Actions</p>
         {headerAction ? (
@@ -126,19 +127,48 @@ export function ProjectFolderActionsSurface({
             onTaskConfirm={onTaskConfirm}
             onTaskCancel={onTaskCancel}
             readonlyReason={readonlyReason}
-            compact={compact}
-            sharedBlocker={panelBlocker ?? undefined}
           />
         ))}
-        {compact && footerAction}
       </div>
-      {!compact && footerAction}
       {headerAction?.feedback && <p className="runtime-console-folder-actions-blocker"
         role={headerAction.feedback.isError ? "alert" : "status"}>{headerAction.feedback.message}</p>}
       {panelBlocker ? (
         <p className="runtime-console-folder-actions-blocker" role={isMissingDirectory(panelBlocker) ? "alert" : undefined} style={isMissingDirectory(panelBlocker) ? { color: "var(--color-danger)" } : undefined}>{panelBlocker}</p>
       ) : null}
     </section>
+  );
+}
+
+type FolderDialogControls = {visible: boolean; selected: boolean; open: () => void; close: () => void};
+
+export function WorkspaceFolderActions({
+  tasks, dialogOperation, dialogSuspended, onOpenDialog, onCloseDialog, onTaskAction, onTaskConfirm, readonlyReason, children,
+}: {
+  tasks: ProjectFolderTaskRow[];
+  dialogOperation: PublicFolderWorkflowOperationType | null;
+  dialogSuspended: boolean;
+  onOpenDialog: (operation: PublicFolderWorkflowOperationType) => void;
+  onCloseDialog: (operation: PublicFolderWorkflowOperationType) => void;
+  onTaskAction: (target: ProjectFolderTaskActionTarget) => void;
+  onTaskConfirm: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
+  readonlyReason?: string;
+  children?: ReactNode;
+}): ReactElement {
+  return (
+    <div role="group" aria-label="Folder Actions" className="workspace-folder-actions">
+      {tasks.map(task => {
+        const operation = task.operation;
+        if (!operation) return null;
+        const selected = dialogOperation === operation;
+        const close = () => onCloseDialog(operation);
+        return (
+          <FolderOperation key={task.key} task={task} readonlyReason={readonlyReason}
+            onTaskAction={onTaskAction} onTaskConfirm={onTaskConfirm} onTaskCancel={close}
+            dialog={{visible: selected && !dialogSuspended, selected, open: () => onOpenDialog(operation), close}} />
+        );
+      })}
+      {children}
+    </div>
   );
 }
 
@@ -207,8 +237,7 @@ function FolderOperation({
   onTaskConfirm,
   onTaskCancel,
   readonlyReason,
-  compact,
-  sharedBlocker,
+  dialog,
 }: {
   task: ProjectFolderTaskRow;
   onTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
@@ -216,9 +245,30 @@ function FolderOperation({
   onTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
 
   readonlyReason?: string;
-  compact: boolean;
-  sharedBlocker?: string;
+  dialog?: FolderDialogControls;
 }): ReactElement {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const dialogBody = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Preview completion can replace the focused control or leave focus on the page body.
+    const modal = dialogBody.current?.closest<HTMLElement>('[role="dialog"]');
+    const focused = document.activeElement;
+    if (modal && (!modal.contains(focused) || focused === modal || focused?.matches(":disabled"))) {
+      (modal.querySelector<HTMLElement>("[data-folder-dialog-dismiss]:not(:disabled)") ?? modal).focus();
+    }
+  }, [dialog?.visible, task.busy, task.confirming, task.confirmationBusy]);
+  useEffect(() => {
+    if (dialog?.selected) restoreFocus.current = true;
+    else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      trigger.current?.focus();
+    }
+  }, [dialog?.selected]);
+  function closeDialog() {
+    if (!dialog) return;
+    dialog.close();
+  }
   const blocker = readonlyReason || task.blockers[0] || null;
   const disabled = Boolean(readonlyReason || !task.actionTarget);
   const isSync = task.operation === "sync";
@@ -247,7 +297,8 @@ function FolderOperation({
             <button
               type="button"
               disabled={task.confirmationBusy}
-              onClick={() => onTaskCancel?.(task.operation as PublicFolderWorkflowOperationType)}
+              data-folder-dialog-dismiss={dialog ? true : undefined}
+              onClick={() => dialog ? closeDialog() : onTaskCancel?.(task.operation as PublicFolderWorkflowOperationType)}
             >
               {task.cancelLabel ?? "Cancel"}
             </button>
@@ -259,35 +310,48 @@ function FolderOperation({
     <PublicSyncConflictReview key={task.syncReview.version + "/" + Boolean(readonlyReason)} review={task.syncReview}
       disabled={!!readonlyReason || !!task.confirmationBusy || !task.actionTarget} />
   );
-  if (compact) {
-    const issue = task.error ?? (blocker === sharedBlocker ? undefined : blocker);
-    const messages = (task.completedWithoutIssues && !task.confirming ? [] : task.detailMessages ?? []).filter(message =>
-      message !== issue && message !== sharedBlocker && message !== "Working...");
+  if (dialog) {
+    const issue = task.error ?? blocker;
+    const busy = Boolean(task.busy);
+    const messages = (task.detailMessages ?? []).filter(message => message !== issue && message !== "Working...");
     const tooltip = [task.tooltip || task.context, blocker].filter(Boolean).join("\n");
     return (
       <>
         <span className="folder-action-button-slot" title={tooltip}>
-          <ActionButton size="compact" icon={task.iconName} title={tooltip}
-            aria-description={tooltip || undefined} aria-expanded={task.confirming || undefined}
-            busy={task.busy} disabled={disabled || task.confirming} onClick={activateTaskAction}>
+          <ActionButton ref={trigger} size="compact" icon={task.iconName} title={tooltip}
+            aria-description={tooltip || undefined} aria-haspopup="dialog"
+            busy={busy} disabled={task.confirmationBusy} onClick={() => {
+              dialog.open();
+              activateTaskAction();
+            }}>
             {task.title}
           </ActionButton>
         </span>
-        {(issue || messages.length > 0 || task.confirming || review) && (
-          <div className="folder-action-feedback">
-            <strong>{task.title}</strong>
-            {issue && <p role="alert">{issue}</p>}
-            {review}
-            {messages.length > 2 && !task.confirming ? (
-              <details>
-                <summary>{messages[0]} · View details</summary>
-                <ul>{messages.slice(1).map(message => <li key={message}>{message}</li>)}</ul>
-              </details>
-            ) : messages.length > 0 && (
-              <ul aria-live="polite">{messages.map(message => <li key={message}>{message}</li>)}</ul>
+        {dialog.visible && (
+          <ProjectManagementDialog title={task.title} onCancel={closeDialog} busy={busy}>
+            <div ref={dialogBody} className="folder-action-feedback" aria-live="polite">
+              {busy && <p role="status">Working…</p>}
+              {issue && <p role="alert">{issue}</p>}
+              {task.confirming && task.context && <p>{task.context}</p>}
+              {review}
+              {messages.length > 2 && !task.confirming ? (
+                <details>
+                  <summary>{messages[0]} · View details</summary>
+                  <ul>{messages.slice(1).map(message => <li key={message}>{message}</li>)}</ul>
+                </details>
+              ) : messages.length > 0 && (
+                <ul>{messages.map(message => <li key={message}>{message}</li>)}</ul>
+              )}
+              {!busy && !issue && !task.confirming && !messages.length && !review && (
+                <p role="status">{task.completedWithoutIssues ? "Completed." : "No changes are needed."}</p>
+              )}
+            </div>
+            {task.confirming ? controls : (
+              <ActionButton size="compact" onClick={closeDialog} disabled={busy} data-folder-dialog-dismiss>
+                Close
+              </ActionButton>
             )}
-            {task.confirming && controls}
-          </div>
+          </ProjectManagementDialog>
         )}
       </>
     );

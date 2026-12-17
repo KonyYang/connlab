@@ -1,9 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import {
   executeProjectFileEncryption, previewProjectFileEncryption,
   type ProjectFileEncryptionItem, type ProjectFileEncryptionResult,
 } from "../../api/client";
 import { ActionButton } from "../../components/common/Actions";
+import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
 import { openProjectFolderAfterAction } from "./ProjectFolderRowHeading";
 
 type EncryptionActionProps = {
@@ -33,15 +34,52 @@ function EncryptionAction({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const active = useRef(false);
   const encryptButton = useRef<HTMLButtonElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const cancelReplacement = useRef<HTMLButtonElement>(null);
+  const wasReviewing = useRef(false);
+  const restoreFocus = useRef(false);
   const disabledReason = readonlyReason ??
     (!available ? "Create the local project folder before encrypting project files." : null);
   useLayoutEffect(() => {
     active.current = true;
     return () => { active.current = false; };
   }, []);
+
+  useEffect(() => {
+    if (review) cancelReplacement.current?.focus();
+    else if (wasReviewing.current) (reviewButton.current ?? closeButton.current)?.focus();
+    wasReviewing.current = Boolean(review);
+  }, [review]);
+
+  useEffect(() => {
+    if (!dialogOpen && restoreFocus.current) {
+      restoreFocus.current = false;
+      encryptButton.current?.focus();
+    }
+  }, [dialogOpen]);
+
+  function dismiss() {
+    if (busy) return;
+    if (review) setReview(null);
+    else {
+      restoreFocus.current = true;
+      setDialogOpen(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!dialogOpen || review) return;
+    const close = closeButton.current;
+    const modal = close?.closest<HTMLElement>('[role="dialog"]');
+    const focused = document.activeElement;
+    if (close && modal && (!modal.contains(focused) || focused === modal || focused?.matches(":disabled"))) {
+      (close.disabled ? modal : close).focus();
+    }
+  }, [dialogOpen, busy, review]);
 
   async function run(action: "encrypt" | "review" | "replace"): Promise<void> {
     if (busy || disabledReason) return;
@@ -120,37 +158,57 @@ function EncryptionAction({
     .filter(Boolean).join("\n");
 
   const current = replacement ?? result;
-  const routineSuccess = current && !current.failed_count && !current.skipped_count && !skippedCopies.size && !error;
-  const showDetails = !routineSuccess && (current || skippedCopies.size > 0 || (busy && !review) || notice || error);
   return (
     <>
       <span className="folder-action-button-slot" title={tooltip}>
         <ActionButton ref={encryptButton} size="compact" icon="lock" aria-description={tooltip} title={tooltip}
-          busy={busy} disabled={Boolean(disabledReason)} onClick={() => void run("encrypt")}>
+          busy={busy} aria-haspopup="dialog" onClick={() => {
+            setDialogOpen(true);
+            void run("encrypt");
+          }}>
           Encrypt project files
         </ActionButton>
       </span>
-      {routineSuccess && <span className="folder-action-announcement" role="status">
-        {encryptionSummary(current, Boolean(replacement))}
-      </span>}
-      {showDetails && (
-        <div className="folder-action-feedback">
-          <strong>Encrypt project files</strong>
-          {current && <EncryptionSummary result={current} replaced={Boolean(replacement)} />}
-          {skippedCopies.size > 0 && <p>Skipped originals remain in Test results.</p>}
-          {busy && !review && <p role="status">Working…</p>}
-          {notice && <p role="status">{notice}</p>}
-          {error && <p role="alert">{error}</p>}
-          {skippedCopies.size > 0 && (
-            <ActionButton ref={reviewButton} size="compact" disabled={busy} onClick={() => void run("review")}>
-              Review skipped copies
-            </ActionButton>
+      {dialogOpen && (
+        <ProjectManagementDialog title={review ? "Replace secured copies?" : "Encrypt project files"}
+          onCancel={dismiss} busy={busy}>
+          {review ? (
+            <>
+              <p>Replace these files in Test results with newly encrypted copies?</p>
+              <ul className="project-file-encryption-preview-list">
+                {review.copies.map(item => <li key={fileKey(item)}>{item.target_file_name}</li>)}
+              </ul>
+              <div className="project-management-dialog-actions">
+                <ActionButton ref={cancelReplacement} size="compact" onClick={dismiss} disabled={busy}>Cancel</ActionButton>
+                <ActionButton size="compact" variant="primary" disabled={busy} onClick={() => void run("replace")}>
+                  {busy ? "Replacing…" : "Replace copies"}
+                </ActionButton>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="folder-action-feedback">
+                {disabledReason && <p role="alert">{disabledReason}</p>}
+                {busy && <p role="status">Working…</p>}
+                {current && <EncryptionSummary result={current} replaced={Boolean(replacement)} />}
+                {skippedCopies.size > 0 && <p>Skipped originals remain in Test results.</p>}
+                {notice && <p role="status">{notice}</p>}
+                {error && <p role="alert">{error}</p>}
+              </div>
+              <div className="project-management-dialog-actions">
+                {skippedCopies.size > 0 && (
+                  <ActionButton ref={reviewButton} size="compact" disabled={busy} onClick={() => void run("review")}>
+                    Review skipped copies
+                  </ActionButton>
+                )}
+                <ActionButton ref={closeButton} size="compact" onClick={dismiss} disabled={busy}>
+                  Close
+                </ActionButton>
+              </div>
+            </>
           )}
-        </div>
+        </ProjectManagementDialog>
       )}
-      {review && <ReplacementDialog review={review} busy={busy}
-        returnFocus={reviewButton} fallbackFocus={encryptButton}
-        onCancel={() => setReview(null)} onReplace={() => void run("replace")} />}
     </>
   );
 }
@@ -180,37 +238,4 @@ function EncryptionSummary({ result, replaced = false }: { result: ProjectFileEn
       )}
     </div>}
   </>;
-}
-
-function ReplacementDialog({ review, busy, returnFocus, fallbackFocus, onCancel, onReplace }: {
-  review: ReplacementReview;
-  busy: boolean;
-  returnFocus: RefObject<HTMLButtonElement | null>;
-  fallbackFocus: RefObject<HTMLButtonElement | null>;
-  onCancel: () => void;
-  onReplace: () => void;
-}): ReactElement {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    cancel.current?.focus();
-    return () => { element.close(); (returnFocus.current ?? fallbackFocus.current)?.focus(); };
-  }, [returnFocus, fallbackFocus]);
-  return <dialog ref={dialog} className="runtime-console-conflict-dialog project-file-encryption-dialog"
-    aria-labelledby={titleId} onCancel={event => { event.preventDefault(); if (!busy) onCancel(); }}>
-    <header>
-      <h2 id={titleId}>Replace secured copies?</h2>
-      <p>Replace these files in Test results with newly encrypted copies?</p>
-    </header>
-    <ul className="project-file-encryption-preview-list">
-      {review.copies.map(item => <li key={fileKey(item)}><span>{item.target_file_name}</span></li>)}
-    </ul>
-    <div className="runtime-console-conflict-actions">
-      <button ref={cancel} type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-      <button type="button" disabled={busy} onClick={onReplace}>{busy ? "Replacing…" : "Replace copies"}</button>
-    </div>
-  </dialog>;
 }

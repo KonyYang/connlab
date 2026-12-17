@@ -127,6 +127,7 @@
   border-top: 1px solid var(--cl-line);
   padding-top: var(--cl-gap);
 }
+.wb-management:empty { display: none; }
 .wb-management > .runtime-console-folder-actions { display: contents; }
 .wb-management .runtime-console-folder-actions-header {
   grid-area: 1 / 1 / auto / -1;
@@ -148,27 +149,31 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: var(--cl-inset);
 }
-.wb-management .runtime-console-folder-operation-list.is-compact {
+.workspace-folder-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  justify-content: flex-end;
+  align-items: center;
   gap: 6px 8px;
-}
-.folder-action-announcement {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  flex: 1 1 320px;
+  margin-inline-start: auto;
+  min-width: 0;
+  max-width: 100%;
 }
 .folder-action-button-slot { display: inline-flex; max-width: 100%; }
 .folder-action-button-slot > .cl-action { white-space: normal; text-align: start; }
 .folder-action-button-slot > .cl-action:disabled { pointer-events: none; }
-.runtime-console-folder-operation-list.is-compact > :is(.folder-action-feedback, .runtime-console-folder-operation) {
-  order: 1;
-  flex: 1 0 100%;
-  min-width: 0;
+.app-workspace-workbench .app-main-scroll-region:has(.workspace-folder-actions) {
+  scroll-padding-bottom: 126px;
+}
+@media (max-width: 620px) {
+  .workspace-folder-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, max-content));
+  }
+  .app-workspace-workbench .app-main-scroll-region:has(.workspace-folder-actions) {
+    scroll-padding-bottom: 158px;
+  }
 }
 .folder-action-feedback {
   display: grid;
