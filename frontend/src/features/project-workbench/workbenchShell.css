@@ -19,6 +19,7 @@
 }
 .wb-commands { gap: 6px; justify-content: flex-end; }
 .wb-commands .cl-action { padding-inline: 8px; }
+.wb-commands > .project-files-check-error { order: 1; }
 .wb-commands :is(.source-review-action, .is-review-required):enabled {
   background: var(--cl-warning-bg);
   color: var(--cl-warning);

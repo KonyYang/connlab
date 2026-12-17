@@ -320,13 +320,6 @@ export function ProjectWorkbenchLayout({
     } : undefined,
     resolution: registeredPath ? {registeredPath, recheckDisabled: Boolean(basicWorkspace?.loading || folderWriteBusy),
       onRecheck: () => { void recheckProjectFolder(); }} : undefined,
-    secondaryAction: <ProjectFilesAction key={project.project_id} projectId={project.project_id}
-      readonly={lifecycleReadonlyView.readonly}
-      disabled={lifecycleReadonlyView.readonly || !basicWorkspace?.directoryAvailable || basicRecovery ||
-        Boolean(basicWorkspace?.busy || basicWorkspace?.loading) || legacyRecovery || officialWorkspaceCreating}
-      title={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message
-        : basicRecovery ? "Resume folder preparation before generating files."
-        : !basicWorkspace?.directoryAvailable ? "Create or link the project folder before generating files." : undefined} />,
     label: registeredPath ? (basicPreview?.resolution_operation_id ? "Resume folder change…" : "Resolve folder…")
       : legacyRecovery ? "Resume folder operation"
       : basicRecovery ? "Resume folder preparation"
@@ -576,6 +569,13 @@ export function ProjectWorkbenchLayout({
               : `Review ${reviewFields.length} fields`}
           </ActionButton>
         )}
+        <ProjectFilesAction key={project.project_id} projectId={project.project_id}
+          readonly={lifecycleReadonlyView.readonly}
+          disabled={lifecycleReadonlyView.readonly || !basicWorkspace?.directoryAvailable || basicRecovery ||
+            Boolean(basicWorkspace?.busy || basicWorkspace?.loading) || legacyRecovery || officialWorkspaceCreating}
+          title={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message
+            : basicRecovery ? "Resume folder preparation before generating files."
+            : !basicWorkspace?.directoryAvailable ? "Create or link the project folder before generating files." : undefined} />
         <TestReportDraftButton primary={activeMatrixAuthorityReady && !lifecycleReadonlyView.readonly}
           onOpen={onOpenReportWorkspace} />
       </ActionBar>
