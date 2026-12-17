@@ -16,6 +16,7 @@ import {
 } from "./projectFolderTaskSelectors";
 
 export type ProjectFolderHeaderAction = {
+  shortcutInTitle?: boolean;
   resolution?: {registeredPath: string; recheckDisabled: boolean; onRecheck: () => void};
   secondaryAction?: ReactNode;
   materialArchive?: {
@@ -130,9 +131,11 @@ function ProjectFolderOperation({ task, headerAction, onTaskAction }: {
   task: ProjectFolderTaskRow;
   headerAction?: ProjectFolderHeaderAction;
   onTaskAction?: (action: ProjectFolderTaskActionTarget) => void;
-}): ReactElement {
+}): ReactElement | null {
   const resolution = headerAction?.resolution;
   const materialArchive = headerAction?.materialArchive;
+  const showShortcut = !headerAction?.shortcutInTitle;
+  if (!showShortcut && !resolution && !materialArchive) return null;
   const canOpen = task.actionTarget === "project_folder_open" && !resolution;
   return (
     <article className="runtime-console-folder-operation has-folder-shortcut">
@@ -140,11 +143,11 @@ function ProjectFolderOperation({ task, headerAction, onTaskAction }: {
       <div className="runtime-console-folder-operation-copy">
         <div className="runtime-console-folder-operation-title">
           <h3>{task.title}</h3>
-          <button className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
+          {showShortcut && <button className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
             type="button" aria-label="Open" title={task.blockers[0] ?? (resolution ? "Project folder is not available yet." : undefined)}
             disabled={!canOpen} onClick={() => onTaskAction?.("project_folder_open")}>
             <UiIcon name="folder" />
-          </button>
+          </button>}
         </div>
         {resolution && headerAction ? (
           <>
@@ -157,7 +160,7 @@ function ProjectFolderOperation({ task, headerAction, onTaskAction }: {
                 disabled={resolution.recheckDisabled} onClick={resolution.onRecheck}>Recheck</button>
             </div>
           </>
-        ) : (
+        ) : showShortcut && (
           <>
             {task.summary && <p>{task.summary}</p>}
             {task.context && <small>{task.context}</small>}

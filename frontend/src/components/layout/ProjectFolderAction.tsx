@@ -2,6 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { getPublicFolderWorkflowContext, openLocalProjectFolder } from "../../api/client";
 import { UiIcon } from "../common/UiIcon";
 
+export function ProjectFolderButton({ title, disabled, onClick }: {
+  title: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="ui-secondary-action top-bar-folder-action" aria-label="Open project folder"
+      title={title} disabled={disabled} onClick={onClick}>
+      <UiIcon name="folder" />
+    </button>
+  );
+}
+
 export function ProjectFolderAction({ projectId, blockedReason }: { projectId: string; blockedReason?: string }) {
   const [available, setAvailable] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -62,10 +75,8 @@ export function ProjectFolderAction({ projectId, blockedReason }: { projectId: s
 
   const title = blockedReason ?? (opening ? "Opening project folder…" : available ? "Open project folder" : "Project folder is not available yet");
   return <>
-    <button type="button" className="ui-secondary-action top-bar-folder-action" aria-label="Open project folder"
-      title={title} disabled={Boolean(blockedReason) || !available || opening} onClick={() => void openFolder()}>
-      <UiIcon name="folder" />
-    </button>
+    <ProjectFolderButton title={title} disabled={Boolean(blockedReason) || !available || opening}
+      onClick={() => void openFolder()} />
     {feedback && <p className="top-bar-folder-feedback" role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
   </>;
 }

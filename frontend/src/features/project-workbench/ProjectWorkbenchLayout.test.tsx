@@ -79,6 +79,7 @@ it("resolves an unavailable registered folder from its workbench row and leaves 
   };
   renderWorkbench({basicWorkspace: basic});
   const row = within(screen.getByRole("heading", {name: "Project folder"}).closest("article")!);
+  expect(screen.getByRole("button", { name: "Open project folder" })).toHaveProperty("disabled", true);
   expect(row.getByText("D:/Retired/DL-001/Connector")).toBeTruthy();
   expect(screen.queryByRole("button", {name: "Create folder"})).toBeNull();
   await userEvent.click(row.getByRole("button", {name: "Recheck"}));
@@ -98,7 +99,7 @@ it("opens a prepared folder using its existing shortcut and does not offer creat
   expect(screen.queryByText("Review request materials")).toBeNull();
   expect(screen.queryByRole("button", {name:"Retry archiving materials"})).toBeNull();
   expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",false);
-  await userEvent.click(screen.getByRole("button", {name:"Open",exact:true}));
+  await userEvent.click(screen.getByRole("button", {name:"Open project folder",exact:true}));
   expect(open).toHaveBeenCalledOnce();
   expect(basic.create).not.toHaveBeenCalled();
 });
@@ -153,7 +154,7 @@ it("keeps the folder openable during recovery but enables file generation only w
   const view = render(<ProjectWorkbenchLayout {...callbacks} project={project}
     runtimeModel={buildRuntimeModel({basicWorkspace:basic,onOpenLocalProjectFolder:open})} />);
   expect(basic.prepareAutomatically).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button", {name:"Open",exact:true}));
+  await userEvent.click(screen.getByRole("button", {name:"Open project folder",exact:true}));
   expect(open).toHaveBeenCalledOnce();
   const generate = screen.getByRole("button", {name:"Generate files"});
   expect(generate).toHaveProperty("disabled",true);
@@ -1216,9 +1217,9 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByRole("tab", { name: "Project Folder" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Execution" })).toBeNull();
     expect(screen.getByRole("region", { name: "Test Execution Workspace" })).toBeTruthy();
-    expect(screen.getByLabelText("Folder Actions").textContent).toContain("Project folder");
+    expect(screen.queryByRole("heading", { name: "Project folder" })).toBeNull();
     expect(container.querySelector(".runtime-console-folder-operation-list")).toBeTruthy();
-    expect(container.querySelectorAll(".runtime-console-folder-operation")).toHaveLength(4);
+    expect(container.querySelectorAll(".runtime-console-folder-operation")).toHaveLength(3);
     expect(screen.queryByText("Project package panel")).toBeNull();
     expect(screen.getByText("Matrix projection panel")).toBeTruthy();
     expect(screen.queryByLabelText("Step workspace")).toBeNull();
@@ -1231,7 +1232,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
 
   it("keeps an existing folder openable despite incomplete forms", () => {
  renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true}),requiredFormsPreview:basicInformationBlockedRequiredFormsPreview});
- expect(screen.getByRole("button",{name:"Open",exact:true})).toHaveProperty("disabled",false);
+ expect(screen.getByRole("button",{name:"Open project folder",exact:true})).toHaveProperty("disabled",false);
 });
 
   it("ignores legacy full-output blockers during initial basic directory creation", () => {
@@ -1417,7 +1418,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     });
 
     const folderActions = screen.getByLabelText("Folder Actions");
-    expect(folderActions.textContent).toContain("Project folder");
+    expect(within(folderActions).queryByRole("heading", { name: "Project folder" })).toBeNull();
     expect(folderActions.textContent).not.toContain("Local project folder");
     expect(folderActions.textContent).not.toContain("Needs repair");
     expect(screen.queryByRole("button", { name: "Repair folder structure" })).toBeNull();
@@ -1440,9 +1441,9 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     });
 
     const folderActions = screen.getByLabelText("Folder Actions");
-    expect(folderActions.textContent).toContain("D:/Test Project/DL-2026-06-001");
+    expect(folderActions.textContent).not.toContain("D:/Test Project/DL-2026-06-001");
 
-    await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.click(screen.getByRole("button", { name: "Open project folder" }));
 
     expect(onOpenLocalProjectFolder).toHaveBeenCalledTimes(1);
     expect(onUpdateOfficialWorkspace).not.toHaveBeenCalled();
@@ -1467,8 +1468,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
 
     await user.keyboard("{Escape}");
-    const folderActions = screen.getByLabelText("Folder Actions");
-    await user.click(within(folderActions).getByRole("button", { name: "Open" }));
+    await user.click(screen.getByRole("button", { name: "Open project folder" }));
 
     expect(onOpenLocalProjectFolder).toHaveBeenCalledTimes(1);
     expect(onUpdateOfficialWorkspace).not.toHaveBeenCalled();
@@ -1535,7 +1535,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
  const open = vi.fn();
  renderWorkbench({basicWorkspace:basic,onOpenLocalProjectFolder:open});
  expect(screen.getByText("Attachment needs review")).toBeTruthy();
- await userEvent.click(screen.getByRole("button",{name:"Open",exact:true}));expect(open).toHaveBeenCalledOnce();expect(basic.create).not.toHaveBeenCalled();
+ await userEvent.click(screen.getByRole("button",{name:"Open project folder",exact:true}));expect(open).toHaveBeenCalledOnce();expect(basic.create).not.toHaveBeenCalled();
  await userEvent.click(screen.getByRole("button", {name:"Retry archiving materials"}));
  expect(basic.create).toHaveBeenCalledOnce();
  expect(open).toHaveBeenCalledOnce();
@@ -1752,6 +1752,21 @@ function AppShellWrapper({ children }: { children: ReactNode }): ReactElement {
  * command bar actually lands.
  */
 describe("ProjectWorkbenchLayout top bar action slot", () => {
+  it.each([false, true])("places a single folder shortcut beside Workspace with active Matrix=%s", async (hasMatrix) => {
+    const open = vi.fn();
+    renderWorkbench({
+      activeMatrixPreview: hasMatrix ? confirmedMatrixPreview : null,
+      onOpenLocalProjectFolder: open,
+    }, {}, {}, AppShellWrapper);
+    const slot = screen.getByRole("heading", { name: "Workspace" }).parentElement!;
+    const shortcut = within(slot).getByRole("button", { name: "Open project folder" });
+    expect(shortcut.title).toContain("D:/Test Project/DL-2026-06-001");
+    expect(screen.queryByRole("heading", { name: "Project folder" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
+    await userEvent.click(shortcut);
+    expect(open).toHaveBeenCalledOnce();
+  });
+
   it.each([false, true])("places Close project at the right of the top bar with active Matrix=%s and retains confirmation", async (hasMatrix) => {
     const onCloseLifecycle = vi.fn().mockResolvedValue(undefined);
     renderWorkbench({
