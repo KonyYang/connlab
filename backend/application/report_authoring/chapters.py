@@ -257,9 +257,29 @@ def _unfilled(chapter, edits=()):
 
 
 def _conclusion_text(chapter, edits=()):
-    # A hand-written conclusion can also live in a retained table.
-    return ' '.join(text for kind, value in _word_contents(chapter, edits) for text in
-                    ([value] if kind == 'paragraph' else [cell for row in value for cell in row]))
+    # Some legacy reports have Group ... Test Results without a numbered Chapter 6.
+    # Requirements and per-row verdict labels are not narrative. Keep claims,
+    # including protected cells, in the claim check and leave the fingerprint intact.
+    from backend.infrastructure.office.report_authoring.results_worksheet import is_group_result_grid
+    from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
+    parts = []
+    heading = ''
+    for kind, value in _word_contents(chapter, edits):
+        if kind == 'paragraph':
+            parts.append(value)
+            heading = value.strip()
+            continue
+        grid = is_group_result_grid(heading, value)
+        for index, row in enumerate(value):
+            if grid and index and row[1].strip():
+                tokens, problems = parse_step_tokens(row[0], normalize_editor_suffix=True)
+                if len(tokens) == 1 and not problems:
+                    # The requirement may itself say "approved" or "must pass".
+                    comment = '' if row[5].strip().casefold() == 'pass' else row[5]
+                    row = [row[0], row[1], row[3], row[4], comment]
+            parts.extend(row)
+        heading = ''
+    return ' '.join(parts)
 
 
 def conclusion_status(service, state, context, output, chapter=None, *, coverage=None, info=None):

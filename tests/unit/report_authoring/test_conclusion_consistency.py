@@ -140,3 +140,33 @@ def test_contradictory_claim_in_a_protected_conclusion_table_is_visible_and_read
     office.apply(source, updated, chapter["id"], [dict(id=body["id"], text="Step 2 failed inspection.")])
     assert office.inspect(updated)[0]["blocks"][1] == protected
     assert source.read_bytes() == original
+
+
+@pytest.mark.parametrize('title,step,comment,conflict_expected', [
+    ('Group 1 Test Results', '2(a)', 'Pass', False),
+    ('Group 1 Test Results', '2', 'All steps passed.', True),
+    ('Group 1 Test Results', 'Overall', 'Pass', True),
+    ('Conclusion notes', '2', 'Pass', True),
+])
+def test_unlabelled_results_after_chapter_two_distinguish_verdict_from_claim(
+        tmp_path, title, step, comment, conflict_expected):
+    doc = Document()
+    doc.add_paragraph('2. Conclusions')
+    doc.add_paragraph('Tests completed.')
+    doc.add_paragraph(title)
+    table = doc.add_table(rows=2, cols=6)
+    requirement = 'No damage' if conflict_expected else 'Approved test requirement'
+    for cells, texts in zip(table.rows, [('Step', 'Test', 'Requirement', 'Step Description', 'Result', 'Comment'),
+                                         (step, 'Thermal Shock', requirement, 'Thermal Shock', 'No damage', comment)]):
+        for cell, value in zip(cells.cells, texts):
+            cell.text = value
+    source = tmp_path / 'legacy.docx'
+    doc.save(source)
+    chapter, = WordChapters().inspect(source)
+    _, info, coverage = thermal_project()
+    coverage['rows'][1]['evidence'][0]['outcome'] = 'fail'
+    service = SimpleNamespace(working_coverage=lambda *_: coverage, read_information=None)
+    output = dict(output_id='w', operation='chapter_update')
+    state = ReportAuthoringState('p', outputs=(output,))
+    status = conclusion_status(service, state, {}, output, chapter, info=info)
+    assert bool(status['conflict']) == conflict_expected
