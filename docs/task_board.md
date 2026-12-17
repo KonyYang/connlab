@@ -1484,11 +1484,11 @@
   "tasks": {
     "TASK_WORKSPACE_FOLDER_20261217": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\folder-1217\\connlab",
       "branch": "codex/folder-1217",
       "resources": [],
-      "integrated_head": "bf3253a5ac9a933ca71d1c48393de480104e7552",
+      "integrated_head": "7fe1ec996f178731c39bd683479cb5c08824ad2e",
       "task": {
         "task_id": "TASK_WORKSPACE_FOLDER_20261217",
         "summary": "Move project folder shortcut beside Workspace title",
@@ -1520,7 +1520,7 @@
         "risk_reasons": [],
         "activation_head": "e6d7caa7ebbbbc5d243110e936d11675a35b975d",
         "started_at": "2026-12-17T10:58:59.255321Z",
-        "updated_at": "2026-12-17T12:52:40.327196Z",
+        "updated_at": "2026-12-17T13:05:08.999611Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1530,7 +1530,64 @@
           "summary": "Compact the Workspace folder actions and open existing folder destinations on successful manual execution",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "task_id": "TASK_WORKSPACE_FOLDER_20261217",
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "0327f627f3ce54215315eee3cce6b3edee22ba7c",
+            "primary_before": "a23e0019c78803095f9409f28017b206bd176086",
+            "integrated_head": "7fe1ec996f178731c39bd683479cb5c08824ad2e",
+            "recovered": false
+          },
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
+            "frontend/src/features/project-workbench/ProjectFolderRowHeading.tsx",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchActiveMatrixWorkspace.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLifecycleSections.tsx",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+            "frontend/src/features/project-workbench/useProjectRuntimeConsoleModel.ts",
+            "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
+            "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
+            "frontend/src/features/project-workbench/workbenchShell.css"
+          ],
+          "roles": {
+            "qa": {
+              "summary": "Same-agent focused regression and build",
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "summary": "Self-review of layout, output destinations, operation consent and error handling",
+              "status": "passed"
+            }
+          },
+          "validation": [
+            {
+              "name": "497 Project Info, Workbench and App tests",
+              "status": "passed"
+            },
+            {
+              "name": "Frontend typecheck and build",
+              "status": "passed"
+            },
+            {
+              "name": "Edge 360, 719 and 1366 pixels; isolated project with mocked sync, submit, pull, encrypt and folder opening, including failure and no reopen",
+              "status": "passed"
+            }
+          ],
+          "version": 1,
+          "subject": "0327f627f3ce54215315eee3cce6b3edee22ba7c",
+          "scope_ok": true,
+          "schema": "connlab.sol-task-report",
+          "summary": "Compact Workspace folder buttons, preserve operation confirmations and open the registered folder after success."
+        }
       }
     }
   }
