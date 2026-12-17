@@ -1560,6 +1560,36 @@
         "checkpoint": null,
         "report": null
       }
+    },
+    "TASK_OPEN_PUBLIC_FOLDER_SHORTCUT_20261218": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\public-folder-open-261218\\connlab",
+      "branch": "codex/public-folder-open-261218",
+      "resources": [
+        "public-folder-open-shortcut-fixtures"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_OPEN_PUBLIC_FOLDER_SHORTCUT_20261218",
+        "summary": "Open the current project's public directory from the Workspace dock",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Add an icon beside Sync to Public Drive with full path tooltip and a dialog on open failure. Use the existing verified public folder open endpoints. Keep synchronization, backup, approval and shared source behavior out of scope.",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+          "frontend/src/features/project-workbench/ProjectFolderRowHeading.tsx",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+          "frontend/src/features/project-workbench/workbenchShell.css",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "07037c6f128eb11b9494fb609d3564d9ca664052",
+        "started_at": "2026-12-17T22:34:24.661512Z",
+        "updated_at": "2026-12-17T22:34:24.661512Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
