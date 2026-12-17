@@ -331,9 +331,7 @@ describe("FeeEvaluationReviewExportPage", () => {
     expect(screen.queryByRole("button", { name: "Back to Workbench" })).toBeNull();
     const completionDock = screen.getByLabelText("Fee Evaluation completion actions");
     expect(completionDock.classList.contains("fee-evaluation-completion-dock")).toBe(true);
-    const cancelButton = within(completionDock).getByRole("button", {
-      name: "Cancel",
-    });
+    const cancelButton = screen.getByRole("button", { name: "Back" });
     expect(within(completionDock).getByRole("button", { name: "Confirm" })).toBeTruthy();
     fireEvent.click(cancelButton);
     expect(onBackToWorkbench).toHaveBeenCalledTimes(1);
@@ -1624,7 +1622,7 @@ describe("FeeEvaluationReviewExportPage", () => {
 
     await screen.findByRole("table", { name: "Testing Prices preview rows" });
     expect(screen.queryByText("Loaded saved pricing draft.")).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back" }));
 
     expect(apiMocks.discardFeeEvaluationPricingDraft).not.toHaveBeenCalled();
     expect(apiMocks.saveFeeEvaluationPricingDraft).not.toHaveBeenCalled();
@@ -1690,6 +1688,25 @@ describe("FeeEvaluationReviewExportPage", () => {
     );
   });
 
+  it("retains the latest pricing edit on immediate Back without restoring the baseline", async () => {
+    arrangeSuccessfulContext({pricingDraft: currentPricingDraftResponse({
+      status:"current_v2", payload:promotedPricingDraftPayload({notes:"original price note"})
+    })});
+    apiMocks.fetchConfirmedMatrixFeeDraft.mockResolvedValue(createDraftWithEditableSingleLine());
+    apiMocks.saveFeeEvaluationPricingDraft.mockResolvedValueOnce(currentPricingDraftResponse({
+      status:"current_v2", payload:promotedPricingDraftPayload({notes:"new price note"})
+    }));
+    const back = vi.fn();
+    render(<FeeEvaluationReviewExportPage projectId="P1" onBackToWorkbench={back} />);
+    await screen.findByDisplayValue("original price note");
+    fireEvent.change(screen.getByLabelText("Notes for Visual Examination"), {target:{value:"new price note"}});
+    fireEvent.click(screen.getByRole("button", {name:"Back"}));
+    expect(back).not.toHaveBeenCalled();
+    await waitFor(() => expect(back).toHaveBeenCalledOnce(), {timeout:2000});
+    expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledOnce();
+    expect(apiMocks.discardFeeEvaluationPricingDraft).not.toHaveBeenCalled();
+  });
+
   it("restores the entry baseline before leaving when autosave already saved edits", async () => {
     const baseline = promotedPricingDraftPayload({ notes: "baseline note", unit_price: "10", testing_fee: "10" });
     const dirty = promotedPricingDraftPayload({ notes: "dirty note", unit_price: "10", testing_fee: "10" });
@@ -1720,7 +1737,7 @@ describe("FeeEvaluationReviewExportPage", () => {
     });
     await waitFor(() => expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(1), { timeout: 1600 });
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
     await waitFor(() => expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(2));
 
     const restorePayload = apiMocks.saveFeeEvaluationPricingDraft.mock.calls[1]?.[1];
@@ -1769,7 +1786,7 @@ describe("FeeEvaluationReviewExportPage", () => {
       target: { value: "12" },
     });
     await waitFor(() => expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(1), { timeout: 1600 });
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
 
     await waitFor(() => {
       expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(2);
@@ -1805,7 +1822,7 @@ describe("FeeEvaluationReviewExportPage", () => {
     });
     expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500);
     });
@@ -1816,7 +1833,7 @@ describe("FeeEvaluationReviewExportPage", () => {
     expect(onBackToWorkbench).not.toHaveBeenCalled();
     expect(
       await screen.findAllByText(
-        "Fee Evaluation is still saving. Wait a moment and retry Cancel."
+        "Fee Evaluation is still saving. Wait a moment and retry Discard edits."
       )
     ).toHaveLength(1);
   });
@@ -1841,7 +1858,7 @@ describe("FeeEvaluationReviewExportPage", () => {
       target: { value: "12" },
     });
     await waitFor(() => expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(1), { timeout: 1600 });
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
 
     await waitFor(() => expect(apiMocks.getFeeEvaluationPricingDraft).toHaveBeenCalledTimes(2));
     expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(1);

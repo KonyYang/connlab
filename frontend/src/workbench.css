@@ -6432,6 +6432,7 @@
 
 .fee-evaluation-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 10px 10px 0;
 }
@@ -6485,6 +6486,7 @@
 
 .fee-evaluation-preview-surface {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 12px;
 }
@@ -10707,3 +10709,21 @@
 .project-folder-binding-choices input { width: auto; flex: 0 0 auto; margin-top: 0.2rem; }
 .project-folder-binding-choices span, .project-basic-folder-path { overflow-wrap: anywhere; }
 .project-folder-resolution-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem; }
+
+@media (max-width: 820px) {
+  .fee-evaluation-page .fee-evaluation-preview-totals { grid-template-columns: minmax(0, 1fr); }
+  .fee-evaluation-preview-header,
+  .fee-evaluation-preview-controls,
+  .fee-evaluation-preview-totals div,
+  .fee-evaluation-preview-rate-entry dd,
+  .fee-evaluation-preview-external-entry dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-start;
+  }
+  .fee-evaluation-preview-cost-entry input#fee-evaluation-external-cost-note {
+    min-width: min(100%, 120px);
+    width: 120px;
+  }
+}

@@ -1,3 +1,4 @@
+import { getRuntimeEnvironment } from "../../runtimeEnvironment";
 import { useEffect, useRef, useState } from "react";
 import {
   confirmProjectBasicInformation,
@@ -43,8 +44,16 @@ export type ProjectBasicInformationModel = {
   lifecycleReadonlyView: ProjectLifecycleReadonlyView;
   updateValue: (key: string, value: string) => void;
   confirm: () => Promise<void>;
-  cancel: () => void;
+  back: () => void;
+  pending: boolean;
+  returnTarget: string;
 };
+
+// Resume only this tab's retained draft, while both the authority and draft still match.
+const retained = new Map<string, string>();
+function snapshot(response: ProjectBasicInformationResponse) {
+  return JSON.stringify([response.latest_confirmed, response.draft, response.changed_source_fields]);
+}
 
 export function useProjectBasicInformationModel({
   projectId,
@@ -57,6 +66,9 @@ export function useProjectBasicInformationModel({
   onDraftSaved?: () => void;
   onBackToWorkbench: (options: BackToWorkbenchOptions) => void;
 }): ProjectBasicInformationModel {
+  const runtime = getRuntimeEnvironment();
+  const key = JSON.stringify([runtime?.environment, runtime?.instance_id, projectId]);
+  const edited = useRef(false);
   const [response, setResponse] = useState<ProjectBasicInformationResponse | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [completionOptions, setCompletionOptions] =
@@ -69,6 +81,7 @@ export function useProjectBasicInformationModel({
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [draftDirty, setDraftDirty] = useState(false);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autosaveRevisionRef = useRef(0);
@@ -94,9 +107,12 @@ export function useProjectBasicInformationModel({
         setResponse(nextResponse);
         setLifecycle(nextLifecycle);
         setCompletionOptions(nextCompletionOptions);
+        const resume = retained.get(key) === snapshot(nextResponse) && !nextLifecycle.readonly;
+        if (!resume) retained.delete(key);
+        edited.current = false;
         setValues(
           normalizeBasicInformationFieldValues(
-            initialValuesMode === "authoritative"
+            initialValuesMode === "authoritative" && !resume
               ? selectAuthoritativeValues(nextResponse)
               : nextResponse.draft.values
           )
@@ -116,7 +132,7 @@ export function useProjectBasicInformationModel({
     return () => {
       cancelled = true;
     };
-  }, [initialValuesMode, projectId]);
+  }, [initialValuesMode, projectId, key]);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,13 +195,14 @@ export function useProjectBasicInformationModel({
         clearTimeout(autosaveTimerRef.current);
       }
     };
-  }, [draftDirty, lifecycle, projectId, values]);
+  }, [draftDirty, lifecycle, projectId, values, retry]);
 
   function updateValue(key: string, value: string): void {
     if (lifecycle?.readonly) {
       return;
     }
     setSavedMessage(null);
+    setError(null);
     autosaveRevisionRef.current += 1;
     setValues((previous) => {
       const nextValues = { ...previous, [key]: value };
@@ -202,6 +219,7 @@ export function useProjectBasicInformationModel({
       }
       return nextValues;
     });
+    edited.current = true;
     setDraftDirty(true);
   }
 
@@ -227,6 +245,7 @@ export function useProjectBasicInformationModel({
       );
       setResponse(nextResponse);
       setValues(normalizeBasicInformationFieldValues(nextResponse.draft.values));
+      retained.delete(key);
       onBackToWorkbench({ refreshBasicInformation: true });
     } catch (err) {
       setError(readonlyAwareErrorMessage(err, "Failed to confirm Basic Information."));
@@ -235,7 +254,13 @@ export function useProjectBasicInformationModel({
     }
   }
 
-  function cancel(): void {
+  function back(): void {
+    if (draftDirty) {
+      setError(null);
+      setRetry(n => n + 1);
+      return;
+    }
+    if (response && (edited.current || initialValuesMode === "draft")) retained.set(key, snapshot(response));
     onBackToWorkbench({ refreshBasicInformation: false });
   }
 
@@ -258,7 +283,9 @@ export function useProjectBasicInformationModel({
     lifecycleReadonlyView: deriveProjectLifecycleReadonlyView(lifecycle),
     updateValue,
     confirm,
-    cancel,
+    back,
+    pending: saving || (draftDirty && !error),
+    returnTarget: window.history.state?.reportOrigin === projectId ? "Report" : "Workbench",
   };
 }
 

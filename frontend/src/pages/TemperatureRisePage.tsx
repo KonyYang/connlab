@@ -1,6 +1,6 @@
 import { useMemo, useRef, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
-import { UiIcon } from '../components/common/UiIcon';
+import { PageBack } from '../components/layout/PageBack';
 import { useTopBarActionsRoot } from '../components/layout/TopBarActionsContext';
 import { incompleteSampleGroups } from '../features/temperature/sourceColumns';
 import { sourceColumnOptions } from '../features/temperature/sourcePresentation';
@@ -25,7 +25,7 @@ function TemperatureRiseWorkspace(): ReactElement {
   const fileInput = useRef<HTMLInputElement>(null);
   const tool = useTemperatureTool();
   const s = tool.state;
-  const busy = Boolean(s.busy) || workspace.clearing;
+  const busy = Boolean(s.busy) || workspace.exiting;
   const currentDecimals = s.selection?.current_decimals ?? 0;
   const extraStableCurrent = s.review?.stable_auxiliary_current_columns !== undefined
     ? s.review.stable_auxiliary_current_columns.length > 0
@@ -38,8 +38,8 @@ function TemperatureRiseWorkspace(): ReactElement {
   const roleIssue = s.selection && (!ambientValid || !currentValid)
     ? `Choose ${[!ambientValid && 'Ambient Column (temperature)', !currentValid && 'Current Column (current)'].filter(Boolean).join(' and ')} to match the source units.`
     : null;
-  const backButton = <button type="button" className="temperature-tools-return" disabled={workspace.clearing} onClick={() => workspace.requestExit(tool.cancelPending)}
-    aria-label="Back To Tools" title="Back to Tools and clear workspace"><UiIcon name="tools" /></button>;
+  const backButton = <PageBack to="Tools" label="Back To Tools" disabled={workspace.exiting}
+    onBack={() => workspace.requestExit(tool.cancelPending)} />;
   const dataParameters = s.table && s.selection && <div className="temperature-import-fields" role="group" aria-label="Data parameters">
     <label>Ambient Column<select value={ambientValid ? s.selection.ambient_column : ''} title={columns.find(column => column.id === s.selection?.ambient_column)?.original}
       disabled={busy} onChange={event => tool.changeData({ ambient_column: Number(event.target.value) })}>{!ambientValid && <option value="" disabled>Choose Ambient Column</option>}{columns.filter(col => col.kind === 'temperature').map(col => <option key={col.id} value={col.id} title={col.original}>{col.label}</option>)}</select></label>
@@ -59,7 +59,7 @@ function TemperatureRiseWorkspace(): ReactElement {
     {backButton}
     <div className="temperature-header-inputs">
       <div className="temperature-import-actions">
-        <button type="button" className="temperature-load-initial-data" disabled={workspace.clearing} onClick={() => fileInput.current?.click()}>Load Initial Data</button>
+        <button type="button" className="temperature-load-initial-data" disabled={workspace.exiting} onClick={() => fileInput.current?.click()}>Load Initial Data</button>
         {s.file && s.table && <select className="temperature-sheet-select" aria-label="Sheet Name" title={s.file.name}
           value={s.table.sheet_name} disabled={busy} onChange={event => tool.load(s.file, event.target.value)}>
           {s.table.sheet_names.map(name => <option key={name}>{name}</option>)}

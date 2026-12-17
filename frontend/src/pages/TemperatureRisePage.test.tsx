@@ -140,59 +140,18 @@ describe('temperature preparation and calculation workflow', () => {
     view.unmount();
   });
 
-  it('cancels Back To Tools without clearing and clears only after confirmation and durable completion', async () => {
-    const onBack = vi.fn();
-    const view = await renderPage(<TemperatureRisePage onBack={onBack} />);
-    await upload();
-    fireEvent.click(screen.getByRole('button', { name: 'Back To Tools' }));
-    const cancel = within(screen.getByRole('dialog', { name: 'Clear workspace?' })).getByRole('button', { name: 'Cancel' });
-    expect(document.activeElement).toBe(cancel);
-    fireEvent.click(cancel);
-    expect(onBack).not.toHaveBeenCalled();
-    expect(workspaceStorage.clearTemperatureWorkspace).not.toHaveBeenCalled();
-    expect(screen.getByRole('region', { name: 'Scanner Data Preview' })).toBeTruthy();
-    let finish!: () => void;
-    vi.mocked(workspaceStorage.clearTemperatureWorkspace).mockImplementationOnce(() => new Promise<void>(resolve => { finish = () => { savedWorkspace = null; resolve(); }; }));
-    fireEvent.click(screen.getByRole('button', { name: 'Back To Tools' }));
-    expect(screen.getByRole('dialog', { name: 'Clear workspace?' }).textContent).toContain('Original files and downloaded Excel files will not be deleted.');
-    fireEvent.click(screen.getByRole('button', { name: 'Clear and Return' }));
-    await waitFor(() => expect(workspaceStorage.clearTemperatureWorkspace).toHaveBeenCalledOnce());
-    expect(onBack).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Confirm Data' }).hasAttribute('disabled')).toBe(true);
-    await act(async () => finish());
-    expect(onBack).toHaveBeenCalledOnce();
-    view.unmount();
-    await renderPage(<TemperatureRisePage onBack={() => undefined} />);
-    expect(screen.queryByRole('region', { name: 'Scanner Data Preview' })).toBeNull();
-  });
-
-  it('retains the current workspace when clearing fails and allows retry without navigating', async () => {
+  it('retains the latest change on direct Back and stays if storage fails', async () => {
     const onBack = vi.fn();
     await renderPage(<TemperatureRisePage onBack={onBack} />);
     await upload();
-    vi.mocked(workspaceStorage.clearTemperatureWorkspace).mockRejectedValueOnce(new Error('disk unavailable'));
-    fireEvent.click(screen.getByRole('button', { name: 'Back To Tools' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear and Return' }));
-    await screen.findByText(/Could not clear the workspace/);
+    vi.mocked(workspaceStorage.writeTemperatureWorkspace).mockRejectedValueOnce(new Error('quota'));
+    fireEvent.change(screen.getByLabelText('LTR'), { target: { value: 'LAST-EDIT' } });
+    fireEvent.click(screen.getByRole('button', {name:'Back To Tools'}));
+    await screen.findByText(/Could not save the workspace/);
     expect(onBack).not.toHaveBeenCalled();
-    expect(screen.getByText('4 Included / 0 Excluded Rows')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back To Tools' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear and Return' }));
+    expect(screen.getByLabelText('LTR')).toHaveProperty('value','LAST-EDIT');
+    fireEvent.click(screen.getByRole('button', {name:'Back To Tools'}));
     await waitFor(() => expect(onBack).toHaveBeenCalledOnce());
-  });
-
-  it('treats Escape as Cancel and returns focus to Back To Tools without clearing', async () => {
-    const user = userEvent.setup();
-    const onBack = vi.fn();
-    await renderPage(<TemperatureRisePage onBack={onBack} />);
-    const back = screen.getByRole('button', { name: 'Back To Tools' });
-    await user.click(back);
-    const dialog = screen.getByRole('dialog', { name: 'Clear workspace?' });
-    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
-    fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }));
-    expect(screen.queryByRole('dialog', { name: 'Clear workspace?' })).toBeNull();
-    expect(document.activeElement).toBe(back);
-    expect(onBack).not.toHaveBeenCalled();
     expect(workspaceStorage.clearTemperatureWorkspace).not.toHaveBeenCalled();
   });
 
@@ -218,7 +177,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(savedWorkspace?.tool.selection?.current_decimals).toBe(2);
   });
 
-  it('does not resurrect or download a late operation after confirmed workspace clearing', async () => {
+  it('does not resurrect or download a late operation after direct return', async () => {
     let resolve!: (value: api.TemperatureAnalysis) => void;
     vi.mocked(api.analyzeTemperatureData).mockReturnValueOnce(new Promise(done => { resolve = done; }));
     const view = await renderPage(<TemperatureRisePage onBack={() => undefined} />);
@@ -226,14 +185,13 @@ describe('temperature preparation and calculation workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await waitFor(() => expect(api.analyzeTemperatureData).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole('button', { name: 'Back To Tools' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear and Return' }));
-    await waitFor(() => expect(workspaceStorage.clearTemperatureWorkspace).toHaveBeenCalledOnce());
+    await waitFor(() => expect(workspaceStorage.writeTemperatureWorkspace).toHaveBeenCalled());
     await act(async () => resolve(analysis));
     expect(api.calculateTemperatureCurrent).not.toHaveBeenCalled();
     expect(api.generateTemperatureDerating).not.toHaveBeenCalled();
     view.unmount();
     await renderPage(<TemperatureRisePage onBack={() => undefined} />);
-    expect(screen.queryByRole('region', { name: 'Scanner Data Preview' })).toBeNull();
+    expect(screen.getByText('4 Included / 0 Excluded Rows')).toBeTruthy();
   });
 
   it('retains the previous analysis and Undo when a replacement import fails', async () => {
@@ -1025,14 +983,12 @@ describe('temperature preparation and calculation workflow', () => {
     expect(within(banner).getByRole('button', { name: 'Load Initial Data' })).toBeTruthy();
     expect(within(screen.getByRole('main')).queryByRole('button', { name: 'Load Initial Data' })).toBeNull();
     const back = within(banner).getByRole('button', { name: 'Back To Tools' });
-    expect(back.textContent).toBe('');
-    expect(back.getAttribute('title')).toBe('Back to Tools and clear workspace');
+    expect(back.textContent).toBe('Back');
+    expect(back.getAttribute('title')).toBe('Back to Tools');
     expect(within(screen.getByRole('main')).queryByRole('button', { name: 'Back To Tools' })).toBeNull();
     back.focus();
     await user.keyboard('{Enter}');
-    expect(onBack).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Clear and Return' }));
-    expect(onBack).toHaveBeenCalledOnce();
+    await waitFor(() => expect(onBack).toHaveBeenCalledOnce());
     view.unmount();
     expect(screen.queryByRole('button', { name: 'Back To Tools' })).toBeNull();
   });

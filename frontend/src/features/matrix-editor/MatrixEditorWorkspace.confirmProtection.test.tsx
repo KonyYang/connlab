@@ -77,7 +77,7 @@ it.each([true, false])("blocks writes, allows reading and saves the next edit af
     "Post-test buffer", "Estimated completion",
   ];
   for (const label of controls) expect(field(label).disabled, label).toBe(true);
-  for (const name of ["Cancel", "Import Matrix", "Update Method versions", "Confirming..."]) {
+  for (const name of ["Back", "Discard draft", "Import Matrix", "Update Method versions", "Confirming..."]) {
     expect(button(name).disabled, name).toBe(true);
     fireEvent.click(button(name));
   }

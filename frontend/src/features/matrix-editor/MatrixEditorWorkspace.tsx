@@ -1,3 +1,4 @@
+import { PageBack } from "../../components/layout/PageBack";
 import { importPlanningMatrix } from '../tools/preparePlanningImport';
 import { loadPlanningSeed, savePlanningDraft, suggestPlanningMethods, planningExportApis } from "../../api/toolsPlanning";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement } from "react";
@@ -968,7 +969,7 @@ function MatrixEditorSession({
     return <section role="alert">
       <p>{model.error}</p>
       <button type="button" onClick={model.retry}>Retry project information</button>
-      <button type="button" onClick={onBackToWorkbench}>Back to Workbench</button>
+      <PageBack to={standalone ? "Tools" : "Workbench"} onBack={onBackToWorkbench} />
     </section>;
   }
   if (model.loading || (!standalone && !model.project) || draftLoading) {
@@ -1665,6 +1666,13 @@ function MatrixEditorSession({
 
   return (
     <section className="workbench-page matrix-editor-shell matrix-editor-target-shell" onClick={() => setContextMenu(null)}>
+      <PageBack to={standalone ? "Tools" : "Workbench"}
+        disabled={checking || isPublishBusy || matrixImport.inProgress}
+        pending={!standalone && (hasUnsavedChanges || saveState === "saving")}
+        blocked={draftPersistence.cannotRetainDraft}
+        onBack={async () => {
+          if (!standalone || await draftPersistence.retainPlanning()) onBackToWorkbench();
+        }} />
       {topBarActionsRoot ? createPortal(matrixCommandbar, topBarActionsRoot) : matrixCommandbar}
 
       {isLifecycleReadonly ? (
@@ -2287,9 +2295,9 @@ function MatrixEditorSession({
         {!standalone && <span className="mx-revision">{activeConfirmedRevision ? "v" + activeConfirmedRevision : "Draft"}</span>}
         <span aria-live="polite" role={confirmActiveState === "error" ? "alert" : undefined}>{checking ? "Checking revision…" : standalone ? "Planning session — export files to keep a copy." : completionStatusMessage}</span>
         <ActionBar label="Matrix decision" className="matrix-editor-completion-actions">
-          <ActionButton icon="arrow-left" disabled={checking || confirming} onClick={() => standalone ? void draftPersistence.retainPlanning().then(saved => {if(saved) onBackToWorkbench();}) : void draftPersistence.cancel()}>
-            {standalone ? "Back" : "Cancel"}
-          </ActionButton>
+          {!standalone && !isLifecycleReadonly && (savedEditorDraftId || hasUnsavedChanges) &&
+            <ActionButton variant="quiet" disabled={checking || isPublishBusy}
+              onClick={() => void draftPersistence.cancel()}>Discard draft</ActionButton>}
           <ActionButton variant="primary" icon={standalone ? "arrow-right" : "save"} busy={checking || confirming}
             disabled={!canPublishActiveMatrix}
             title={publishDisabledReason || undefined}

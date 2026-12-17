@@ -490,7 +490,7 @@ describe("MatrixEditorWorkspace editing behavior", () => {
     expect(plannedStart.disabled).toBe(true);
     fireEvent.change(plannedStart, { target: { value: "2026-06-04" } });
     expect(plannedStart.value).toBe("2026-06-01");
-    const cancel = screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement;
+    const cancel = screen.getByRole("button", { name: "Back" }) as HTMLButtonElement;
     expect(cancel.disabled).toBe(true);
     fireEvent.click(cancel);
     expect(apiMocks.discardMatrixEditorSessionDraft).not.toHaveBeenCalled();
@@ -528,13 +528,25 @@ describe("MatrixEditorWorkspace editing behavior", () => {
     expect(apiMocks.confirmMatrixEditorSession.mock.calls[0][1].schedule_confirmation).toBeUndefined();
   });
 
-  it("warns before discarding schedule-only edits through Cancel", async () => {
+  it("retains schedule edits on immediate Back without confirming or discarding", async () => {
+    const back = vi.fn();
+    render(<MatrixEditorWorkspace projectId="P1" onBackToWorkbench={back} />);
+    fireEvent.change(await screen.findByLabelText("Planned start"), { target: { value: "2026-06-01" } });
+    fireEvent.click(screen.getByRole("button", {name:"Back"}));
+    expect(back).not.toHaveBeenCalled();
+    await waitFor(() => expect(back).toHaveBeenCalledOnce(), {timeout:2000});
+    expect(apiMocks.saveMatrixEditorSessionDraft).toHaveBeenCalledOnce();
+    expect(apiMocks.discardMatrixEditorSessionDraft).not.toHaveBeenCalled();
+    expect(apiMocks.confirmMatrixEditorSession).not.toHaveBeenCalled();
+  });
+
+  it("warns before discarding schedule-only edits through Discard draft", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const onBackToWorkbench = vi.fn();
     render(<MatrixEditorWorkspace projectId="P1" onBackToWorkbench={onBackToWorkbench} />);
 
     fireEvent.change(await screen.findByLabelText("Planned start"), { target: { value: "2026-06-01" } });
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("Matrix edits"));
     expect(onBackToWorkbench).not.toHaveBeenCalled();
     expect(apiMocks.discardMatrixEditorSessionDraft).not.toHaveBeenCalled();
@@ -909,7 +921,7 @@ describe("MatrixEditorWorkspace editing behavior", () => {
     expect(screen.queryByRole("button", { name: "Fee Evaluation" })).toBeNull();
     const completionDock = screen.getByRole("contentinfo", { name: "Matrix editor completion actions" });
     expect((completionDock as HTMLElement).classList.contains("matrix-editor-completion-dock")).toBe(true);
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
     const confirmMatrix = screen.getByRole("button", { name: "Confirm Matrix" }) as HTMLButtonElement;
     expect(confirmMatrix.disabled).toBe(true);
     expect(confirmMatrix.title).toBe("No Matrix changes to confirm.");

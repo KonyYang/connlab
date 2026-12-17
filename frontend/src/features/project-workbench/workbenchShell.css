@@ -5,7 +5,7 @@
 }
 .top-bar-workbench .wb-topbar,
 .wb-overview .wb-topbar {
-  grid-template-columns: auto minmax(180px, 1fr) fit-content(74%);
+  grid-template-columns: minmax(160px, 1fr) fit-content(78%);
   min-width: 0;
   gap: var(--cl-gap);
 }
@@ -244,25 +244,18 @@
 
 /* Wrap the command group as a whole, keeping the identity readable at laptop zoom. */
 @media (max-width: 1160px) {
-  .top-bar-workbench:has(.wb-topbar) {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-    gap: 6px var(--cl-gap);
-    padding-inline: var(--cl-inset);
-  }
   .top-bar-workbench .top-bar-actions:has(> .wb-topbar),
   .top-bar-workbench .wb-topbar { display: contents; }
   .top-bar-workbench .wb-topbar .wb-commands {
     grid-area: 2 / 1 / auto / -1;
     justify-content: flex-start;
   }
-  .top-bar-workbench .wb-identity { grid-column: 3; }
+  .top-bar-workbench .wb-identity { grid-area: 1 / 2; align-self: center; }
   .wb-commands .cl-action { padding-inline: 6px; }
 }
 @media (max-width: 640px) {
-  .top-bar-workbench:has(.wb-topbar) { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .top-bar-workbench:has(.wb-topbar) .top-bar-title-slot { grid-column: 1 / -1; }
   .top-bar-workbench .wb-topbar .wb-commands { grid-row: 3; }
-  .top-bar-workbench .wb-identity { grid-column: 2; }
+  .top-bar-workbench .wb-identity { grid-area: 2 / 1 / auto / -1; }
   .wb-management { grid-template-columns: minmax(0, 1fr); }
   .wb-management .runtime-console-basic-information-actions { grid-area: auto; }
   .wb-overview .runtime-console-shell-primary { padding: var(--cl-gap); }

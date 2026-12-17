@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { PageBack } from "../../components/layout/PageBack";
+import { useTopBarActionsRoot } from "../../components/layout/TopBarActionsContext";
 import {runtimeSessionStorage} from "../../runtimeEnvironment";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type FeeEvaluationDraft } from '../../api/client';
@@ -14,6 +17,8 @@ const initialCost: FeeEvaluationCostPreviewValues = {conditionConfirmationSpendT
 type SavedFee = {matrix: unknown; signature: string; draft: FeeEvaluationDraft; edits: FeeEvaluationPreviewEditState; cost: FeeEvaluationCostPreviewValues};
 
 export function ToolsFeeWorkspace({onBack}: {onBack: () => void}) {
+  const host = useTopBarActionsRoot();
+  const [storageFailed, setStorageFailed] = useState(false);
   const calculation = useRef(0);
   const [saved, setSaved] = useState<SavedFee | null>(null);
   const [error, setError] = useState('');
@@ -47,8 +52,8 @@ export function ToolsFeeWorkspace({onBack}: {onBack: () => void}) {
   function update(next: SavedFee) {
     // Keep the visible edits even if browser storage is full, and report the failure.
     setSaved(next);
-    try {runtimeSessionStorage.setItem(KEY, JSON.stringify(next)); setError('');}
-    catch {setError('The browser could not retain this estimate. Download the Fee Form before leaving.');}
+    try {runtimeSessionStorage.setItem(KEY, JSON.stringify(next)); setStorageFailed(false); setError('');}
+    catch {setStorageFailed(true);}
   }
   const rows = useMemo(() => saved ? applyFeeEvaluationPreviewEdits(buildFeeEvaluationPreviewRows(saved.draft),saved.edits) : [], [saved]);
   const hours = buildFeeEvaluationPreviewWorkingHours(rows, saved?.cost.conditionConfirmationSpendTime ?? '0');
@@ -66,7 +71,11 @@ export function ToolsFeeWorkspace({onBack}: {onBack: () => void}) {
     finally {setExporting(false);}
   }
   return <section className="fee-evaluation-page" aria-label="Tools Fee Evaluation">
-    <header><h2>Fee Evaluation</h2><button onClick={onBack}>Back to Matrix</button></header>
+    {host ? createPortal(<strong className="planning-fee-title">Fee Evaluation</strong>, host) : <h2>Fee Evaluation</h2>}
+    <PageBack to="Matrix" disabled={exporting} onBack={() => {
+      if (!storageFailed || window.confirm('The estimate could not be retained. Leave without keeping your edits?')) onBack();
+    }} />
+    {storageFailed && <p role="alert">The browser could not retain this estimate. Download the Fee Form before leaving.</p>}
     <p>Planning estimate only. Download the Fee Form to retain a file copy.</p>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">Calculating fees…</p>}

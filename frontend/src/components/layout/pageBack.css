@@ -1,0 +1,54 @@
+.top-bar.top-bar:has(> .page-back) {
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 10px;
+  row-gap: 6px;
+  padding: 7px 12px;
+}
+.top-bar:has(> .page-back) > .top-bar-title-slot {
+  grid-area: 1 / 1;
+  min-height: 36px;
+}
+.top-bar:has(> .page-back) > .top-bar-actions {
+  grid-area: 1 / 2;
+  align-self: center;
+  min-width: 0;
+}
+.top-bar > .page-back.cl-action {
+  grid-area: 1 / -2;
+  align-self: start;
+  justify-self: end;
+  white-space: nowrap;
+}
+@media (max-width: 960px) {
+  .top-bar.top-bar:has(> .page-back) > .top-bar-actions:not(:has(.wb-topbar, .report-workspace-commandbar, .basic-information-commandbar, .planning-fee-title)) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+}
+@media (max-width: 540px) {
+  .top-bar.top-bar:has(> .page-back) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .top-bar.top-bar:has(> .page-back) > .top-bar-actions:not(:has(.wb-topbar)) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+}
+
+.top-bar:has(> .page-back) .top-bar-actions:has(.planning-fee-title) {
+  justify-content: flex-start;
+}
+@media (min-width: 541px) and (max-width: 960px) {
+  .top-bar:has(> .page-back) .top-bar-actions:has(.matrix-editor-commandbar),
+  .top-bar:has(> .page-back) .matrix-editor-commandbar {
+    display: contents;
+  }
+  .top-bar:has(> .page-back) .matrix-editor-commandbar-context {
+    grid-area: 1 / 2;
+    align-self: center;
+  }
+  .top-bar:has(> .page-back) .matrix-editor-commandbar-actions {
+    grid-area: 2 / 1 / auto / -1;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}

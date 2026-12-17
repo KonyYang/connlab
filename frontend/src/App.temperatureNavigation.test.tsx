@@ -1,5 +1,5 @@
 import "./api/runtime.testHelpers";
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -49,7 +49,7 @@ async function openImportedWorkspace() {
   await screen.findByRole('button', { name: 'Confirm Data', exact: true });
 }
 
-describe('Tools sidebar resumes the temperature workspace', () => {
+describe('Tools directory and temperature workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     saved = null;
@@ -70,7 +70,7 @@ describe('Tools sidebar resumes the temperature workspace', () => {
     });
   });
 
-  it('retains analysis, parameters and Undo through Settings → sidebar Tools and only clears on confirmed exit', async () => {
+  it('retains analysis, parameters and Undo through Settings → sidebar Tools and Back', async () => {
     const user = userEvent.setup();
     render(<App />);
     await openImportedWorkspace();
@@ -83,6 +83,7 @@ describe('Tools sidebar resumes the temperature workspace', () => {
     await user.click(sidebar().getByRole('button', { name: 'Settings', exact: true }));
     await screen.findByRole('heading', { name: 'Settings', exact: true });
     await user.click(sidebar().getByRole('button', { name: 'Tools', exact: true }));
+    await userEvent.setup().click(await screen.findByRole('button', {name:'Temperature rise & derating'}));
     await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
     expect(window.location.pathname).toBe('/tools/temperature-rise');
     expect(screen.getByLabelText('Current Decimals')).toHaveProperty('value', '1');
@@ -91,24 +92,13 @@ describe('Tools sidebar resumes the temperature workspace', () => {
     await user.click(screen.getByRole('button', { name: 'Undo', exact: true }));
     expect(screen.getByText('4 Included / 0 Excluded Rows')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Back To Tools' }));
-    await user.click(within(screen.getByRole('dialog', { name: 'Clear workspace?' })).getByRole('button', { name: 'Cancel' }));
-    await user.click(sidebar().getByRole('button', { name: 'Settings', exact: true }));
-    await user.click(sidebar().getByRole('button', { name: 'Tools', exact: true }));
+    await user.click(await screen.findByRole('button', { name: 'Temperature rise & derating' }));
     await screen.findByText('4 Included / 0 Excluded Rows');
     expect(storage.clearTemperatureWorkspace).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Back To Tools' }));
-    await user.click(screen.getByRole('button', { name: 'Clear and Return' }));
-    await screen.findByRole('button', { name: 'Temperature rise & derating', exact: true });
-    expect(window.location.pathname).toBe('/tools');
-    await user.click(sidebar().getByRole('button', { name: 'Settings', exact: true }));
-    await user.click(sidebar().getByRole('button', { name: 'Tools', exact: true }));
-    await screen.findByRole('button', { name: 'Temperature rise & derating', exact: true });
-    expect(window.location.pathname).toBe('/tools');
     expect(api.importTemperatureWorkbook).toHaveBeenCalledOnce();
-    expect(storage.clearTemperatureWorkspace).toHaveBeenCalledOnce();
   }, 15000);
 
-  it('resumes the persisted workspace from the sidebar in a freshly mounted app', async () => {
+  it('resumes the persisted workspace after tool selection in a freshly mounted app', async () => {
     const user = userEvent.setup();
     const view = render(<App />);
     await openImportedWorkspace();
@@ -117,11 +107,12 @@ describe('Tools sidebar resumes the temperature workspace', () => {
     window.history.replaceState({}, '', '/settings');
     render(<App />);
     await user.click(sidebar().getByRole('button', { name: 'Tools', exact: true }));
+    await userEvent.setup().click(await screen.findByRole('button', {name:'Temperature rise & derating'}));
     await screen.findByText('4 Included / 0 Excluded Rows');
     expect(window.location.pathname).toBe('/tools/temperature-rise');
     expect(screen.getByLabelText('LTR')).toHaveProperty('value', 'FRESH-APP');
     expect(api.importTemperatureWorkbook).toHaveBeenCalledOnce();
-    expect(storage.hasTemperatureWorkspace).toHaveBeenCalledOnce();
+    expect(storage.hasTemperatureWorkspace).not.toHaveBeenCalled();
   });
 
   it('keeps the tool directory when there is no recent workspace', async () => {
@@ -133,46 +124,16 @@ describe('Tools sidebar resumes the temperature workspace', () => {
     expect(storage.clearTemperatureWorkspace).not.toHaveBeenCalled();
   });
 
-  it('does not remount or clear the active chart when clicking its selected sidebar item', async () => {
+  it('returns to the directory from the active chart without losing the chart', async () => {
     const user = userEvent.setup();
     render(<App />);
     await openImportedWorkspace();
     await user.click(screen.getByRole('button', { name: 'Confirm Data', exact: true }));
-    const chart = await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
+    await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
     await user.click(sidebar().getByRole('button', { name: 'Tools', exact: true }));
-    expect(screen.getByRole('img', { name: 'Current vs Ambient Temperature' })).toBe(chart);
+    await user.click(await screen.findByRole('button', { name: 'Temperature rise & derating' }));
+    await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
     expect(storage.clearTemperatureWorkspace).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog', { name: 'Clear workspace?' })).toBeNull();
-  });
-
-  it('keeps sidebar resumption active when the confirmed deletion fails', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-    await openImportedWorkspace();
-    vi.mocked(storage.clearTemperatureWorkspace).mockRejectedValueOnce(new Error('storage busy'));
-    await user.click(screen.getByRole('button', { name: 'Back To Tools' }));
-    await user.click(screen.getByRole('button', { name: 'Clear and Return' }));
-    await screen.findByText(/Could not clear the workspace/);
-    expect(window.location.pathname).toBe('/tools/temperature-rise');
-    await user.click(sidebar().getByRole('button', { name: 'Settings', exact: true }));
-    await user.click(sidebar().getByRole('button', { name: 'Tools', exact: true }));
-    await screen.findByText('4 Included / 0 Excluded Rows');
-    expect(window.location.pathname).toBe('/tools/temperature-rise');
-  });
-
-  it.each(['later navigation', 'app unmount'] as const)('ignores a late saved-workspace lookup after %s', async action => {
-    let resolve!: (exists: boolean) => void;
-    vi.mocked(storage.hasTemperatureWorkspace).mockReturnValueOnce(new Promise(done => { resolve = done; }));
-    window.history.replaceState({}, '', '/settings');
-    const user = userEvent.setup();
-    const view = render(<App />);
-    await user.click(sidebar().getByRole('button', { name: 'Tools', exact: true }));
-    await waitFor(() => expect(storage.hasTemperatureWorkspace).toHaveBeenCalledOnce());
-    if (action === 'app unmount') view.unmount();
-    else await user.click(sidebar().getByRole('button', { name: 'Settings', exact: true }));
-    await act(async () => resolve(true));
-    expect(window.location.pathname).toBe('/settings');
-    expect(screen.queryByRole('heading', { name: 'Temperature Rise', exact: true })).toBeNull();
   });
 
   it('opens the workspace recovery error instead of silently treating storage failure as an empty directory', async () => {
@@ -181,6 +142,7 @@ describe('Tools sidebar resumes the temperature workspace', () => {
     window.history.replaceState({}, '', '/settings');
     render(<App />);
     await userEvent.setup().click(sidebar().getByRole('button', { name: 'Tools', exact: true }));
+    await userEvent.setup().click(await screen.findByRole('button', {name:'Temperature rise & derating'}));
     await screen.findByText(/Could not restore the workspace/);
     expect(window.location.pathname).toBe('/tools/temperature-rise');
     expect(storage.clearTemperatureWorkspace).not.toHaveBeenCalled();

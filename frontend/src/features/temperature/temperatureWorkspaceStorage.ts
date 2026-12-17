@@ -34,18 +34,6 @@ function completed(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-export async function hasTemperatureWorkspace(): Promise<boolean> {
-  const expectedScope=storageNamespace(DATABASE);
-  const database = await openDatabase();
-  if(storageNamespace(DATABASE)!==expectedScope)throw new Error("The data instance changed. Reload before restoring work.");
-  const transaction = database.transaction('workspace', 'readonly');
-  const done = completed(transaction);
-  const count = transaction.objectStore('workspace').count('draft');
-  await done;
-  if(storageNamespace(DATABASE)!==expectedScope)throw new Error("The data instance changed. Reload before restoring work.");
-  return count.result > 0;
-}
-
 export async function readTemperatureWorkspace(): Promise<TemperatureWorkspaceDraft | null> {
   const expectedScope=storageNamespace(DATABASE);
   const database = await openDatabase();
@@ -95,16 +83,4 @@ export async function writeTemperatureWorkspace(value: TemperatureWorkspaceDraft
   await done;
   if(storageNamespace(DATABASE)!==expectedScope)throw new Error("The data instance changed. Reload before restoring work.");
   if (changedSource) source = { file, table };
-}
-
-export async function clearTemperatureWorkspace(): Promise<void> {
-  const expectedScope=storageNamespace(DATABASE);
-  const database = await openDatabase();
-  if(storageNamespace(DATABASE)!==expectedScope)throw new Error("The data instance changed. Reload before restoring work.");
-  const transaction = database.transaction('workspace', 'readwrite');
-  const done = completed(transaction);
-  transaction.objectStore('workspace').clear();
-  await done;
-  if(storageNamespace(DATABASE)!==expectedScope)throw new Error("The data instance changed. Reload before restoring work.");
-  source = undefined;
 }
