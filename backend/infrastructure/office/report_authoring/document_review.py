@@ -29,6 +29,29 @@ def _target(part, index, paragraph):
             'sha256': sha256(etree.tostring(paragraph, method='c14n')).hexdigest()}
 
 
+def _worksheet_cells(root):
+    """Map only actual result paragraphs. Never verify another occurrence of 'Pass' by text."""
+    from .results_worksheet import _groups
+    from .worksheet_writer import _physical_row, group_key
+    from .table_cells import visible_rows
+    tables, cells = [], {}
+    try:
+        groups = _groups(root, physical_tables=tables)
+        for group, table in zip(groups, tables, strict=True):
+            physical = visible_rows(table)
+            for index, fields in enumerate(group['rows']):
+                try:
+                    row = _physical_row(table, group['rows'], index, physical)
+                except ValueError:
+                    continue
+                for cell in row[4:]:
+                    for paragraph in cell.findall('w:p', NS):
+                        cells[paragraph] = (group_key(group['label']), fields[0].strip())
+    except ValueError:
+        return {}
+    return cells
+
+
 def _visible(paragraph):
     return not paragraph.xpath('ancestor::w:del | ancestor::w:moveFrom', namespaces=NS)
 
@@ -81,6 +104,7 @@ class ReportDocumentInspector:
                         by_paragraph.setdefault(parents[0], []).append(slot_id)
                 pending_photos, section, group_id, group_title = [], 'unclassified', f'group:{name}:0', 'Front matter / unclassified content'
                 paragraphs = root.xpath('//w:p', namespaces=NS)
+                cells = _worksheet_cells(root) if name == 'word/document.xml' else {}
                 for index, paragraph in enumerate(paragraphs):
                     if not _visible(paragraph):
                         continue
@@ -101,6 +125,7 @@ class ReportDocumentInspector:
                         table_header = bool(rows and not rows[0].xpath('preceding-sibling::w:tr', namespaces=NS))
                         regions.append({'region_id': f'{name}:{index}', 'kind': role or section,
                             'group_id': group_id, 'group_title': group_title,
+                            **({'worksheet_cell': cells[paragraph]} if paragraph in cells else {}),
                             'text': value, 'target': target, 'sha256': target['sha256'],
                             'has_fields': bool(paragraph.xpath('.//w:fldChar|.//w:fldSimple|.//w:instrText', namespaces=NS)),
                             'associated_result': associated, 'semantic_heading': bool(associated or heading or table_header),

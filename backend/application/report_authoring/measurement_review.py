@@ -111,7 +111,8 @@ class Review:
         self.dl = ws.authoring.project_context(project, require_matching_ltr=True)['dl_number']
         self.leader = _leader(ws)
         self.targets = electrical_targets(ws.matrices.get_active_by_project(project), self.plan, ws.read_points)
-        self.word = worksheet_word(ws.authoring, ws.reader, project, matrix, confirming=signing)
+        self.word = worksheet_word(ws.authoring, ws.reader, project, matrix,
+                                   confirming=signing, include_context=True)
         self.sources = store.sources(project)
         _, self.canonical = source_index(self.sources)
         self.links = _prior_versions(self.sources, self.canonical)
@@ -119,6 +120,13 @@ class Review:
         self.history = store.reviews(project, matrix)
         self.latest = _latest(self.history)
         self.drafts = {step_key(d): d for d in ws.store.rows(project, matrix)}
+        self.word_diff = None
+        if any(r.get('word_basis') != self.word['basis'] and r.get('target_id') for r in self.latest.values()):
+            from .worksheet_adoption import measurement_comparison
+            self.word_diff = measurement_comparison(ws, self.plan, self.word['basis'])
+            if self.word_diff:
+                self.drafts = {k: self.word_diff.check(d) if d.get('measurement_id') else d
+                               for k, d in self.drafts.items()}
         self.linked = ws.store.associated_steps(project, matrix)
         if any(b['metric'] == 'llcr' for s in self.sources for b in s['blocks']):
             self.linked = self.linked | dataset_steps(ws, project, matrix, self.targets)
@@ -126,7 +134,11 @@ class Review:
         self.checks = SourceChecks(ws, project, self.dl, self.canonical)
 
     def previous(self, key):
-        return self.checks.previous(key, self.latest, self.links)
+        old = self.checks.previous(key, self.latest, self.links)
+        if (old and self.word_diff and old.get('target_id') and old['word_basis'] != self.word['basis']
+                and all(k in old for k in STEP_KEYS) and self.word_diff.unchanged(old, old['word_basis'])):
+            return dict(old, word_basis=self.word['basis'])
+        return old
 
     def compute(self, edits):
         rows = []

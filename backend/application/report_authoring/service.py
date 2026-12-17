@@ -50,7 +50,9 @@ class ReportAuthoringService:
                          (item.matrix_id and item.matrix_id != context["matrix_id"]) else item
                          for item in state.mappings)
         current = replace(state, mappings=mappings)
-        fingerprint = self._review_context_sha256(current, context, self._llcr_review_context(current, context))
+        from .worksheet_coverage import stamp
+        fingerprint = self._review_context_sha256(current, context, self._llcr_review_context(current, context),
+                                                  stamp(self, current, context) if current.customer_outputs else '')
         outputs = []
         for output in current.customer_outputs:
             recorded = output.get('recorded_audit') or output.get('audit')
@@ -111,6 +113,8 @@ class ReportAuthoringService:
             getattr(self.sections, 'dataset_store', None), self.active_result_ids(state))
         result = report_coverage(state, context, applied_result_ids=applied,
             result_errors=errors, projected_results=projected, stale_projected=stale, dataset_issues=issues)
+        from .worksheet_coverage import include
+        include(self, state, context, result, issues)
         return {**result, 'llcr_dataset': describe_dataset(dataset) if dataset else None,
                 'llcr_unavailable_reason': reason}
 
@@ -864,6 +868,10 @@ class ReportAuthoringService:
                         issues.append({'code': 'old_temperature_evidence', 'location': key, 'message': 'Old temperature table, curve or conclusion remains in this Group. Replace the explicit evidence region; content-review approval cannot bypass this check.', 'sha256': None})
             except (ValueError, LookupError):
                 issues.append({'code': 'stale_result', 'location': key, 'message': 'An applied result no longer matches the retained source or current Matrix.', 'sha256': None})
+        from .worksheet_coverage import checks, stamp
+        worksheet_stamp = stamp(self, state, context)
+        if worksheet_stamp:
+            issues.extend(dict(item, sha256=None) for item in checks(self.working_coverage(state, context)))
         llcr_context = self._llcr_review_context(state, context)
         if llcr_context:
             if (not llcr_context['applied_sha256'] or llcr_context['applied_dataset_id'] != llcr_context['current_dataset_id']
@@ -879,7 +887,7 @@ class ReportAuthoringService:
             sensitive_terms=request['sensitive_terms'], forbidden_project_ids=forbidden,
             reviewed_parts=request['reviewed_parts'], disclosure_scope_confirmed=request['disclosure_scope_confirmed'])
         audit['content_review_sha256'] = request.get('content_review_sha256')
-        audit['review_context_sha256'] = self._review_context_sha256(state, context, llcr_context)
+        audit['review_context_sha256'] = self._review_context_sha256(state, context, llcr_context, worksheet_stamp)
         record = {**output, 'audit': audit, 'status': 'package_checked' if audit['passed'] else 'needs_review'}
         record.pop('recorded_audit', None)
         return self.repository.save(replace(state, customer_outputs=tuple(record if item['output_id'] == output['output_id'] else item for item in state.customer_outputs)), request['expected_revision'])
@@ -932,7 +940,7 @@ class ReportAuthoringService:
         return list(active.values())
 
     @classmethod
-    def _review_context_sha256(cls, state, context, llcr_context=None):
+    def _review_context_sha256(cls, state, context, llcr_context=None, worksheet_stamp=''):
         active_ids = set(cls.active_result_ids(state))
         results = [item for item in state.results if item['result_id'] in active_ids]
         used_sources = {item.source_id for item in state.mappings} | {item['source_id'] for item in results}
@@ -964,6 +972,8 @@ class ReportAuthoringService:
         facts['report_evidence'] = [{'output_id': item['output_id'], 'evidence': item.get('evidence'),
             'region_decisions': item.get('region_decisions', [])}
             for item in ancestors]
+        if worksheet_stamp:
+            facts['worksheet'] = worksheet_stamp
         if llcr_context is not None:
             facts['llcr'] = llcr_context
         return sha256(json.dumps(facts, sort_keys=True, ensure_ascii=False).encode()).hexdigest()

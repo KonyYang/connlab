@@ -63,7 +63,7 @@ function move(event:KeyboardEvent<HTMLTextAreaElement>,column:string,composing:b
 }
 
 type Field='result'|'comment';
-function CellInput({field,value,edits,locked}:{field:Field;value:Row;edits:WorksheetEdits;locked:boolean}) {
+function CellInput({field,value,edits,locked,hint}:{field:Field;hint?:string;value:Row;edits:WorksheetEdits;locked:boolean}) {
   const input=useRef<HTMLTextAreaElement>(null);
   const composing=useRef(false);
   const key=rowKey(value);
@@ -77,10 +77,10 @@ function CellInput({field,value,edits,locked}:{field:Field;value:Row;edits:Works
     resize();
     window.addEventListener('resize',resize);
     return ()=>window.removeEventListener('resize',resize);
-  },[value[field]]);
+  },[value[field],hint]);
   return <textarea ref={input} data-field={field} disabled={locked} rows={1} maxLength={16384}
     aria-label={'Step '+value.step_token+(field==='result'?' Result':' Comment')}
-    value={value[field]}
+    value={value[field]} placeholder={hint}
     onChange={event=>edits.change({...value,[field]:event.target.value})}
     onCompositionStart={()=>{composing.current=true;edits.compose(key,true);}}
     onCompositionEnd={()=>{composing.current=false;edits.compose(key,false);}}
@@ -89,16 +89,20 @@ function CellInput({field,value,edits,locked}:{field:Field;value:Row;edits:Works
 }
 export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   selected:boolean; select:(match:Match)=>void;
+  // Keep row props primitive so editing one cell doesn't invalidate the whole table.
+  index:number; signed?:boolean; reason?:string; suggest:boolean; sign?:(index:number)=>void;
 }) {
   const {match,selected,edits,entry}=props;
   const {step,values,baseline,differences,unmatched}=match;
   const {value,allowed,locked,review,stale}=context(props);
   const measurement=props.measurements;
+  const {signed,reason,suggest}=props;
+  const previous=entry?.saved?.word_state==='outdated' || (entry?.status && entry.saved?.word_state==='written');
   const fresh=measurement?.status==='confirmed' && measurement.basis===props.word?.basis && !entry?.status &&
     !stale && !unmatched && !differences.includes(2) && !step.execution_issue;
   const decision=entry?.saved?.decision;
   const checkMatrix=step.execution_issue && (!decision || blockedDecision(step,decision.outcome));
-  const verdict=checkMatrix?'':review ? (decision?'Review again':'') : outcome(entry);
+  const verdict=checkMatrix?'':review || entry?.saved?.word_state==='conflict' ? (decision?'Review again':'') : outcome(entry);
   return <tr className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
     {values.map((text,i)=>{
       const field=i===4?'result':i===5?'comment':undefined;
@@ -107,10 +111,23 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         tabIndex={i===4?-1:undefined}
         aria-label={i===4?'Step '+step.token+' Result':undefined}
         onClick={event=>{if (event.target===event.currentTarget) props.select(match);}}>
-        {field && edits && allowed ? <CellInput field={field} value={value} edits={edits} locked={locked}/> :
+        {i===0 && signed!==undefined && <label className="c6-row-check" title={reason ||
+          (signed?'Withdraw this confirmation and retain its text':'Confirm the displayed observation and Pass')}>
+          <input type="checkbox" checked={signed}
+            aria-label={(signed?'Withdraw confirmation for step ':'Confirm step ')+step.token}
+            disabled={!props.sign || !!reason || !allowed || locked}
+            onChange={()=>props.sign?.(props.index)}/>
+        </label>}
+        {field && edits && allowed ? <CellInput field={field} value={value} edits={edits} locked={locked}
+          hint={suggest?(field==='result'?step.normal_result:'Pass'):undefined}/> :
           field && entry && !unmatched ? value[field] : text}
-        {field && entry && !unmatched && baseIsWord(props.word) && (text!==value[field] || stale) &&
+        {field && entry && !unmatched && baseIsWord(props.word) && (text || stale) && (text!==value[field] || stale) &&
           <details className="c6-note"><summary>Word original</summary>{text || '(blank)'}</details>}
+        {i===4 && suggest && (!value.result || !value.comment) && !entry?.saved?.suggestion_id &&
+          <span className="c6-suggested">Suggested</span>}
+        {i===4 && previous && <span className="c6-difference">Previous result in Word · Review again</span>}
+        {i===4 && entry?.saved?.word_state==='conflict' && <span className="c6-difference">
+          {entry.saved.word_reason || 'Word conflict · Review again'}</span>}
         {i===4 && unmatched && <span className="c6-difference">Unmatched</span>}
         {i===5 && measurement && <span className="c6-verdict" title={measurement.source_name}
           data-outcome={fresh?labels[measurement.outcome]:undefined}>
@@ -245,7 +262,7 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
     {!props.batchOpen && match.step.execution_issue && <div className="c6-warning" role="status">
       {match.step.execution_issue}
     </div>}
-    {decision && !pending && !review && !blockedDecision(match.step,decision.outcome) && <div className="c6-note">
+    {decision && !pending && !review && entry?.saved?.word_state!=='conflict' && !blockedDecision(match.step,decision.outcome) && <div className="c6-note">
       {labels[decision.outcome]} · {decision.confirmed_by} · {localTime(decision.confirmed_at)} · {value.observation}
     </div>}
     {expanded && !props.batchOpen && allowed && !review &&

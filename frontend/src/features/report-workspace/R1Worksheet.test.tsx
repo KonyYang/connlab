@@ -1,0 +1,218 @@
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {afterEach, beforeEach, expect, it, vi} from 'vitest';
+import type {Project} from '../../api/client';
+import {applyWorksheetResults, saveWorksheetDraft, getWorksheetDrafts, getWorksheetWord, getWorksheet, submitWorksheetBatch,
+  type WorksheetDraft, type WorksheetDrafts, type WorksheetWord} from '../../api/resultsWorksheet';
+import ResultsWorksheet from './ResultsWorksheet';
+
+vi.mock('../../api/resultsWorksheet',()=>({
+  getWorksheetDrafts:vi.fn(), getWorksheetWord:vi.fn(), getWorksheet:vi.fn(),
+  saveWorksheetDraft:vi.fn(), submitWorksheetBatch:vi.fn(), applyWorksheetResults:vi.fn(),
+}));
+vi.mock('../../currentUser',()=>({useCurrentProfile:()=>({profile:{display_name:'Engineer'},loaded:true,busy:false,error:null})}));
+
+const props={project:{project_id:'R1'} as Project, target:null, back:vi.fn(),openReport:vi.fn()};
+const identity={project_id:'R1',matrix_id:'M'};
+const rows=['1','2','3'].map(token=>({
+  row_id:token,token,qualitative:true,test:token==='2'?'Thermal Shock':'Visual Examination',
+  requirement:'No damage',description:'Visual',normal_result:token==='2'?'No damage':'No detriment',
+  condition_review:token==='2'?'Check transfer time with the application':'',
+}));
+const basis='a'.repeat(64);
+const word:WorksheetWord={...identity,status:'current',basis,notice:'',file_name:'A.docx',groups:[
+  {label:'1',headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+    rows:rows.map(r=>[r.token,r.test,r.requirement,r.description,'',''])}]};
+const decision={outcome:'pass' as const,confirmed_by:'Original',confirmed_at:'2026-01-01T00:00:00Z'};
+function restored():WorksheetDraft[] {
+  return rows.map(r=>{
+    const result=r.token==='2'?'No damage':'No detrimental condition observed.';
+    return {group_id:'g',row_id:r.row_id,step_token:r.token,basis,base_result:'',base_comment:'',
+      result,comment:'Pass',observation:result,observation_mode:'result',version:3,
+      decision:r.token==='2'?null:decision,word_state:r.token==='2'?undefined:'ready'};
+  });
+}
+let drafts:WorksheetDrafts;
+const check=(name:string)=>screen.getByRole('checkbox',{name}) as HTMLInputElement;
+const group='Confirm normal results for Group 1';
+const save=()=>screen.getByRole('button',{name:'Save report'}) as HTMLButtonElement;
+
+beforeEach(()=>{
+  vi.resetAllMocks();
+  window.history.replaceState({},'');
+  drafts={...identity,editable:true,review_token:'project',reason:'',rows:[],adoption:{
+    basis,token:'t0',ready:0,written:0,outdated:0,conflicts:0,can_save:false,message:'Confirm a result first.'}};
+  vi.mocked(getWorksheet).mockResolvedValue({...identity,revision:1,groups:[{id:'g',label:'1',rows}]});
+  vi.mocked(getWorksheetWord).mockResolvedValue(word);
+  vi.mocked(getWorksheetDrafts).mockImplementation(async()=>drafts);
+  vi.mocked(submitWorksheetBatch).mockImplementation(async(_,request)=>{
+    const saved=request.rows.map(row=>({...row,batch_id:request.batch_id,version:row.expected_version+1,
+      decision:request.action==='accept'?{...decision,confirmed_by:'Engineer'}:null}));
+    const next=[...drafts.rows.filter(r=>!saved.some(item=>item.row_id===r.row_id)),...saved];
+    drafts={...drafts,rows:next,adoption:{...drafts.adoption!,token:'t1',ready:next.filter(r=>r.decision).length,
+      can_save:request.action==='accept',message:''}};
+    return {batch_id:request.batch_id,rows:saved,skipped:[]};
+  });
+});
+afterEach(cleanup);
+
+it('previews the three unconfirmed suggestions without writes, then signs all once and never toggles them off as a group',async()=>{
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  expect(screen.getAllByPlaceholderText('Pass')).toHaveLength(3);
+  expect(screen.getAllByPlaceholderText('No detriment')).toHaveLength(2);
+  expect(screen.getByPlaceholderText('No damage')).toBeTruthy();
+  expect(screen.getByText(/Check transfer time/)).toBeTruthy();
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+  expect(save().disabled).toBe(true);
+  fireEvent.click(check(group));
+  await screen.findByText('3/3 confirmed');
+  expect(check(group).checked).toBe(true);
+  expect(check(group).disabled).toBe(true);
+  expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
+  expect(submitWorksheetBatch).toHaveBeenCalledWith('R1',expect.objectContaining({
+    action:'accept',confirmed_by:'Engineer',review_token:'project',
+    rows:rows.map(row=>expect.objectContaining({result:row.normal_result,observation:row.normal_result,comment:'Pass',expected_version:0})),
+  }));
+});
+
+it('keeps original signatures, accepts only the saved environmental result and rechecks the save token before Word',async()=>{
+  drafts={...drafts,rows:restored(),adoption:{...drafts.adoption!,ready:2,can_save:true}};
+  let finish!:(v:{saved:number;written:number;revision:number})=>void;
+  vi.mocked(applyWorksheetResults).mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('2/3 confirmed');
+  expect(check(group).indeterminate).toBe(true);
+  fireEvent.click(check('Confirm step 2'));
+  await screen.findByText('3/3 confirmed');
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows).toHaveLength(1);
+  await waitFor(()=>expect(save().disabled).toBe(false));
+  fireEvent.click(save());
+  expect(applyWorksheetResults).toHaveBeenCalledWith('R1',{matrix_id:'M',token:'t1',request_id:expect.any(String)});
+  expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('disabled',true);
+  expect(save().disabled).toBe(true);
+  drafts={...drafts,adoption:{...drafts.adoption!,token:'written',written:3,ready:0,can_save:false}};
+  await act(async()=>finish({saved:3,written:3,revision:2}));
+  await screen.findByText(/3 written to Word/);
+  expect(save().disabled).toBe(true);
+  expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
+});
+
+it('excludes manual exceptions and can withdraw a single signature without clearing its text',async()=>{
+  const saved=restored();
+  saved[1].comment='Accept.';
+  drafts={...drafts,rows:saved};
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('2/3 confirmed');
+  expect(check(group).disabled).toBe(true);
+  expect(check('Confirm step 2').disabled).toBe(true);
+  fireEvent.click(check('Withdraw confirmation for step 1'));
+  await screen.findByText('1/3 confirmed');
+  expect(submitWorksheetBatch).toHaveBeenCalledWith('R1',expect.objectContaining({
+    action:'revoke',rows:[expect.objectContaining({result:saved[0].result,comment:'Pass',expected_version:3})],
+  }));
+  expect(screen.getByRole('textbox',{name:'Step 1 Result'})).toHaveProperty('value',saved[0].result);
+});
+
+it('permits the first group signature without a Word file or stored rows and does not start Office',async()=>{
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,basis:'none',status:'none',groups:[],file_name:''});
+  vi.mocked(getWorksheetDrafts).mockImplementation(async()=>({...drafts,adoption:undefined}));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  fireEvent.click(check(group));
+  await screen.findByText('3/3 confirmed');
+  expect(applyWorksheetResults).not.toHaveBeenCalled();
+  expect(props.openReport).not.toHaveBeenCalled();
+  expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
+});
+
+it('excludes Fail, a withdrawn row, linked data, incomplete tests and a measurement from group acceptance',async()=>{
+  const more=['4','5','6'].map(token=>({...rows[0],row_id:token,token}));
+  vi.mocked(getWorksheet).mockResolvedValue({...identity,revision:1,groups:[{id:'g',label:'1',
+    rows:[...rows,{...more[0],execution_issue:'Not tested'}, {...more[1],qualitative:false},more[2]]}]});
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,basis:'none',status:'none',groups:[],file_name:''});
+  const saved=restored();
+  drafts={...drafts,adoption:{...drafts.adoption!,basis:'none'},blocked:[saved[2]],
+    rows:[{...saved[0],basis:'none',decision:null,word_state:undefined,comment:'Fail'},
+      {...saved[1],basis:'none',revocation:{confirmed_by:'Engineer',confirmed_at:'2026-12-17',version:3}}]};
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/6 confirmed');
+  expect(check('Confirm step 2').disabled).toBe(false);
+  fireEvent.click(check(group));
+  await screen.findByText('1/6 confirmed');
+  expect(submitWorksheetBatch).toHaveBeenCalledWith('R1',expect.objectContaining({
+    rows:[expect.objectContaining({step_token:'6',expected_version:0})],
+  }));
+});
+
+it('retries a lost save acknowledgement with the identical authorized request',async()=>{
+  drafts={...drafts,rows:restored(),adoption:{...drafts.adoption!,can_save:true,ready:2}};
+  vi.mocked(applyWorksheetResults).mockRejectedValue(new Error('Connection interrupted'));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('2/3 confirmed');
+  fireEvent.click(save());
+  await screen.findByText(/Connection interrupted/);
+  fireEvent.click(save());
+  await waitFor(()=>expect(applyWorksheetResults).toHaveBeenCalledTimes(2));
+  const calls=vi.mocked(applyWorksheetResults).mock.calls;
+  expect(calls[0]).toEqual(calls[1]);
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+});
+
+it('refuses to adopt a different version returned during post-confirmation review',async()=>{
+  vi.mocked(getWorksheetDrafts).mockResolvedValueOnce(drafts).mockImplementation(async()=>({
+    ...drafts,rows:drafts.rows.map(row=>({...row,version:row.version+1})),
+  }));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  fireEvent.click(check(group));
+  await screen.findByText(/results or Word file changed/);
+  expect(save().disabled).toBe(true);
+  expect(applyWorksheetResults).not.toHaveBeenCalled();
+});
+
+it('does not re-read Word, refresh unrelated signatures or submit implicit Pass for ordinary typing',async()=>{
+  const unchanged=restored()[0];
+  drafts={...drafts,rows:[unchanged],adoption:{...drafts.adoption!,can_save:true,ready:1}};
+  vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>({...row,version:1,decision:null}));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('1/3 confirmed');
+  fireEvent.change(screen.getByRole('textbox',{name:'Step 2 Result'}),{target:{value:'Crack'}});
+  expect(save().disabled).toBe(true);
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledExactlyOnceWith('R1',expect.objectContaining({
+    result:'Crack',comment:'',step_token:'2',
+  })));
+  await waitFor(()=>expect(save().disabled).toBe(false));
+  expect(getWorksheetDrafts).toHaveBeenCalledTimes(1);
+  expect(getWorksheetWord).toHaveBeenCalledTimes(1);
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+});
+
+it('shows that old Word text survives withdrawal and excludes the withdrawn step from a normal group',async()=>{
+  const first={...restored()[0],result:'No detriment',observation:'No detriment',base_result:'No detriment',base_comment:'Pass',
+    word_state:'written' as const};
+  const original=word.groups[0];
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...original,rows:original.rows.map((r,i)=>
+    i?r:[...r.slice(0,4),first.result,first.comment])}]});
+  drafts={...drafts,rows:[first],adoption:{...drafts.adoption!,written:1}};
+  vi.mocked(getWorksheetDrafts).mockImplementation(async()=>drafts.rows[0].decision?drafts:{
+    ...drafts,rows:[{...drafts.rows[0],word_state:'outdated',revocation:{confirmed_by:'QA',confirmed_at:'2026-12-17',version:3}}],
+    adoption:{...drafts.adoption!,outdated:1,written:0},
+  });
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('1/3 confirmed');
+  fireEvent.click(check('Withdraw confirmation for step 1'));
+  await screen.findByText('Previous result in Word · Review again');
+  expect(screen.getByText('Confirm 2 normal')).toBeTruthy();
+  expect(check('Confirm step 1').disabled).toBe(false);
+  expect(screen.getByRole('textbox',{name:'Step 1 Result'})).toHaveProperty('value','No detriment');
+  expect(applyWorksheetResults).not.toHaveBeenCalled();
+});
+
+it('requires a fresh check if Word changes between the two opening reads',async()=>{
+  drafts={...drafts,rows:restored(),adoption:{...drafts.adoption!,basis:'b'.repeat(64),ready:2,can_save:true}};
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText(/Word changed while opening/);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(applyWorksheetResults).not.toHaveBeenCalled();
+});

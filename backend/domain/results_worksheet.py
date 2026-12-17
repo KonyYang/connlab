@@ -156,9 +156,33 @@ def _specialist(text):
     return bool(step_families({'test_item': text}) or _MEASURED.search(text) or _SPECIALIST.search(text))
 
 
+_ENVIRONMENT = re.compile(
+    r'(?:thermal|temperature) (?:shock|cycling)|damp heat|冷热冲击|温度冲击|温度循环|湿热')
+_EXPOSURE = re.compile(
+    r'(?:[<>]=?|[≤≥±])?\s*[+\-−]?\s*\d+(?:\.\d+)?\s*'
+    r'(?:°\s*c|%\s*rh|cycles?|minutes?|min|hours?|hrs?|h|seconds?|sec|s|秒|分钟|小时|次|循环)(?![a-z])')
+
+
+def _environmental_inspection(step):
+    # Only named exposures with a complete visual criterion qualify. Removing a
+    # temperature range from the execution conditions must not mask a second metric.
+    requirement = _phrase(step.requirement)
+    if requirement not in _VISUAL_NORMAL:
+        return InspectionIntent('Composite' if _specialist(requirement) else 'Review')
+    details = (_ENVIRONMENT.sub(' ', _phrase(s)) for s in (step.condition, step.method, step.description))
+    for text in details:
+        rest = _EXPOSURE.sub(' ', text)
+        if (_specialist(rest) or PLACEHOLDER.search(text) or _INDETERMINATE.search(text)
+                or _interrupted_or_repeated(text)):
+            return InspectionIntent('Review')
+    return InspectionIntent('Qualitative', 'environment', step.condition)
+
+
 def inspection_intent(step):
     """Project a Matrix inspection once for plan previews and confirmation eligibility."""
     name = _normalized(step.test_item)
+    if _ENVIRONMENT.fullmatch(name):
+        return _environmental_inspection(step)
     expected = ('codes' if _CODING.fullmatch(name) else
                 'reverse' if is_mis_mating(name) and _MIS.fullmatch(name) else '')
     if not (expected or _VISUAL.fullmatch(name)):
@@ -266,18 +290,60 @@ _HISTORY_QUOTE = re.compile(
     r'(?:“[^“”]*”|"[^"]*")')
 
 
-def _execution_issue(*, condition, description, method, sample_note):
+_STOP = r'(?:aborted|cancell?ed|interrupted|terminated)'
+_REVIEW_RUN = re.compile(rf'\b(?:{_STOP}|re[ -]?test(?:ed|ing)?|replaced)\b|中止|终止|取消|复测|重测')
+_DENIED_RUN_CHANGE = re.compile(
+    rf'\bnot {_STOP}(?: or {_STOP})?\b|\b(?:no|not a) re[ -]?test\b'
+    r'|\bre[ -]?test (?:was )?not (?:required|needed|necessary)\b'
+    r'|(?:未|没有|无)(?:发生)?(?:中止|终止|取消)|(?:无需|不需要|非)(?:复测|重测)')
+
+
+def _interrupted_or_repeated(text):
+    # Exempt only the quoted or explicitly denied event. A subsequent
+    # interruption in the same field still requires an individual check.
+    current = _HISTORY_QUOTE.sub(' ', text)
+    return _REVIEW_RUN.search(_DENIED_RUN_CHANGE.sub(' ', current))
+
+
+def _execution_issue(*, condition, description, method, sample_note, qualitative=False):
     """Keep evidence of non-execution separate from eligibility for suggested wording."""
     for label, raw in (('Sample note', sample_note), ('Condition', condition),
                        ('Step Description', description), ('Method', method)):
         text = _HISTORY_QUOTE.sub(' ', _phrase(raw)).strip(' .。;!,')
+        # Professional measurements have their own reviewed retest provenance.
+        if qualitative and _interrupted_or_repeated(text):
+            return f'{label} indicates an interruption or a retest. Check the actual run before recording Pass or Fail.'
         if (_partial_count(text) or _INCOMPLETE_TEST.search(text)
                 or _NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', text))):
             return f'{label} indicates incomplete testing or sample coverage. Check the Matrix before recording Pass or Fail.'
     return ''
 
 
-def _check_comment(kind, outcome, comment, condition):
+_EXPOSURE_NOTE = re.compile(
+    r'(?<![\d.+\-<>≤≥])\b(\d+(?:\.\d+)?)\s*(cycles?|minutes?|min)\b(?:\s*/?\s*(dwell time))?')
+
+
+def _matches_exposure(condition, note):
+    """Only an unambiguous planned cycle count or dwell time can explain this whole note."""
+    def fact(match):
+        count, unit, dwell = match.groups()
+        return ('cycles' if unit.startswith('cycle') else 'minutes', bool(dwell), Decimal(count))
+
+    stated = _EXPOSURE_NOTE.fullmatch(_phrase(note))
+    if not stated:
+        return False
+    value = fact(stated)
+    # The entire field must express equality. Do not drop a comparator or
+    # lower bound even when a space separates the operator and the number.
+    text = _phrase(condition)
+    mentions = [m for m in _EXPOSURE_NOTE.finditer(text) if fact(m)[0] == value[0]]
+    if len(mentions) != 1 or fact(mentions[0]) != value or (value[0] == 'minutes' and not value[1]):
+        return False
+    return any(_EXPOSURE_NOTE.fullmatch(part.strip()) and part.strip() == mentions[0][0]
+               for part in re.split('[,;]', text))
+
+
+def _check_comment(kind, outcome, comment, condition, environment):
     # A dot immediately before a digit may be decimal punctuation ("Pass .6 s").
     note = re.sub(r'^(?:pass|fail|通过|未通过|不?合格)\s*(?:[,;: ]|\.(?!\d))\s*', '', comment)
     if kind and _ENGAGEMENT_NOTE.search(note):
@@ -287,6 +353,8 @@ def _check_comment(kind, outcome, comment, condition):
         # Descriptive context such as "After test" specifies no hold time.
         check_time = kind or _LOAD_NOTE.search(_phrase(condition))
         measurement = _MEASURED.search(note) or (check_time and _LOAD_NOTE.search(note))
+        if measurement and environment and _matches_exposure(condition, note):
+            return
         if measurement and not _matches_load(condition, note):
             duration = None if kind else _duration_only_seconds(condition)
             if duration is None or duration != _duration_only_seconds(note):
@@ -317,7 +385,8 @@ def _check_verdict(outcome, texts, *, engagement):
                 raise ValueError('A negative finding alone cannot support Fail. Describe the defect.')
 
 
-def validate_observation(request, requirement, *, condition='', sample_note='', description='', method=''):
+def validate_observation(request, requirement, *, condition='', sample_note='', description='', method='',
+                         environment=False):
     """Guard the engineer's explicit decision. Never infer a verdict from wording."""
     signer, observation, result, comment = (_normalized(request[key]) for key in
                                             ('confirmed_by', 'observation', 'result', 'comment'))
@@ -332,13 +401,16 @@ def validate_observation(request, requirement, *, condition='', sample_note='', 
                for key in ('result', 'comment')):
             raise ValueError('Review the report verdict before confirming Pending or N/A.')
         return
-    issue = _execution_issue(condition=condition, description=description, method=method, sample_note=sample_note)
+    issue = _execution_issue(condition=condition, description=description, method=method,
+                             sample_note=sample_note, qualitative=True)
     if issue:
         raise ValueError(issue)
+    if any(_interrupted_or_repeated(value) for value in (observation, result, comment)):
+        raise ValueError('Review the interrupted or repeated test before confirming. Keep the observation pending.')
     if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', value)) for value in (observation, result, comment)):
         raise ValueError('An unperformed inspection cannot support Pass or Fail. Check the observation or keep it pending.')
     kind = engagement_criterion(requirement)
-    _check_comment(kind, outcome, comment, condition)
+    _check_comment(kind, outcome, comment, condition, environment)
     if kind:
         _check_engagement(kind, outcome, observation, result, condition)
     elif _MEASURED.search(observation) or _MEASURED.search(result):
@@ -356,7 +428,7 @@ def validate_observation(request, requirement, *, condition='', sample_note='', 
 # Only these reviewed observation forms may be proposed for a whole scope.
 # Other qualitative requirements still support an engineer's individual review.
 _VISUAL_NORMAL = {
-    'no detrimental condition': 'No detrimental condition observed.',
+    'no detrimental condition': 'No detriment',
     'no detriment': 'No detriment',
     'no damage': 'No damage',
     'no visible damage': 'No visible damage',
@@ -387,7 +459,7 @@ def normal_inspection(step, intent, position, size, samples, *, sample_note=''):
     if not intent or not intent.criterion:
         return {}
     kind = intent.criterion
-    category = {'visual': 'Visual', 'codes': 'Coding', 'reverse': 'Mis-mating'}[kind]
+    category = {'visual': 'Visual', 'codes': 'Coding', 'reverse': 'Mis-mating', 'environment': 'Environment'}[kind]
     phases = {m[0].title() for field in (step.description, step.condition)
               for m in _PHASE.finditer(field or '')}
     translated = {'初始': 'Initial', '最终': 'Final', '中间': 'Intermediate'}
@@ -403,19 +475,35 @@ def normal_inspection(step, intent, position, size, samples, *, sample_note=''):
     if sample_note:
         fields['sample_note'] = sample_note
     issue = _execution_issue(condition=step.condition, description=step.description,
-                             method=step.method, sample_note=sample_note)
+                             method=step.method, sample_note=sample_note, qualitative=True)
     if issue:
         fields['execution_issue'] = issue
         if step.method:
             fields['method'] = step.method
         return fields
-    wording = (_VISUAL_NORMAL.get(_phrase(step.requirement)) if kind == 'visual'
+    wording = (_VISUAL_NORMAL.get(_phrase(step.requirement)) if kind in {'visual', 'environment'}
                else ENGAGEMENT_WORDINGS[kind][0])
     if (wording and phase != 'Unspecified'
             and all(_ALLOCATION.fullmatch(part.strip()) for part in _normalized(samples).split('+'))
             and _normal_context(step, sample_note)):
         fields['normal_result'] = wording
+        fields['normal_alternatives'] = [wording]
+        if _phrase(step.requirement) == 'no detrimental condition':
+            fields['normal_alternatives'].append('No detrimental condition observed.')
     return fields
+
+
+def check_normal_observation(row, values):
+    """Approve only equivalent suggested wording. Keep the exact signed input intact."""
+    allowed = row.get('normal_alternatives') or [row.get('normal_result')]
+    def normalize_wording(text):
+        return text.strip().rstrip('.。').strip().casefold()
+
+    if (not row.get('normal_result') or row.get('metrics')
+            or normalize_wording(values['result']) not in {normalize_wording(text) for text in allowed}
+            or normalize_wording(values['comment']) != 'pass'
+            or values.get('observation_mode') != 'result' or values['observation'] != values['result']):
+        raise ValueError('Review this step separately. Only approved normal wording and Pass can be accepted.')
 
 
 def checked_leader(profile):

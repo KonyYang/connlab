@@ -1,4 +1,5 @@
 """Read visible six-column Group results without mutating the native Word package."""
+from copy import deepcopy
 from io import BytesIO
 import re
 from zipfile import BadZipFile, ZipFile
@@ -104,7 +105,7 @@ def _result_table(headers, *, follows_group):
     return False
 
 
-def _groups(root):
+def _groups(root, *, physical_tables=None):
     groups, label, active, seen = [], '', False, False
     body = root.find('w:body', NS)
     if body is None:
@@ -137,6 +138,11 @@ def _groups(root):
             if block.find('.//w:tbl', NS) is not None or block.tag == W + 'sdt':
                 raise ValueError('Unrecognized Word results container.')
             continue
+        # Project symbols and revisions on a disposable copy for writers. Keep a
+        # reference to the untouched table; never save a flattened read projection.
+        original = block
+        if physical_tables is not None:
+            block = deepcopy(block)
         rows = _visible_table(block)
         if not rows:
             continue
@@ -149,6 +155,8 @@ def _groups(root):
             raise ValueError('Unidentified or merged result rows require Word review.')
         headers = [_result_text(cell).strip() for cell in rows[0]]
         # Preserve duplicate labels and rows. Only a unique identity can be reconciled.
+        if physical_tables is not None:
+            physical_tables.append(original)
         groups.append(dict(label=label, headers=headers,
                            rows=[[_result_text(cell) for cell in row] for row in rows[1:]]))
         label = ''

@@ -1,0 +1,23 @@
+/* Use the same visual distinction for a reviewed worksheet decision and
+   its Matrix shortcut. Completion and release remain separate. */
+.wb-progress .wb-step .runtime-console-matrix-token[data-report="word_review"] {
+  background: var(--cl-warning-bg);
+  border-color: #ead19b;
+  color: var(--cl-warning);
+}
+.wb-progress [data-worksheet-outcome] { display: contents; }
+.wb-progress [data-worksheet-outcome] .runtime-console-matrix-token[data-report="word"] {
+  background: var(--cl-head);
+  color: var(--cl-muted);
+  border-color: var(--cl-control-border);
+}
+.wb-progress [data-worksheet-outcome="pass"] .runtime-console-matrix-token[data-report="word"] {
+  background: #e7f6ee;
+  border-color: #b1dbc3;
+  color: #176341;
+}
+.wb-progress [data-worksheet-outcome="fail"] .runtime-console-matrix-token[data-report="word"] {
+  background: var(--cl-danger-bg);
+  border-color: #efc4c2;
+  color: var(--cl-danger);
+}

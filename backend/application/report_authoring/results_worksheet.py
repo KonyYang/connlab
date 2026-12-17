@@ -12,13 +12,14 @@ from .first_report import check_folder, preparing
 from .live import bound, latest
 
 
-def worksheet_plan(matrices, project_id):
+def worksheet_plan(matrices, project_id, *, read_transfer=None):
     snapshot = matrices.get_active_by_project(project_id)
     if snapshot is None:
         raise LookupError('No confirmed Matrix.')
     preview = project_confirmed_matrix(snapshot)
     allocations = {g.confirmed_group_id: g.sample_note for g in snapshot.groups if g.sample_note}
     groups = []
+    transfer = None
     metrics_for = step_metrics(snapshot)
     for group in preview.groups:
         rows = []
@@ -34,7 +35,21 @@ def worksheet_plan(matrices, project_id):
                 metrics = ['force']
             if metrics:
                 row['metrics'] = metrics
-            if criterion and step.condition:
+            row['samples'] = group.sample_quantity_expression
+            if step.method:
+                row['method'] = step.method
+            if criterion == 'environment':
+                row['condition_review'] = 'Verify exposure conditions against the application form and the actual test.'
+                if 'shock' in row['test'].lower() or '冲击' in row['test']:
+                    if transfer is None and read_transfer:
+                        transfer = read_transfer()
+                    # The application is a prompt to check applicability, never
+                    # a silent change to the approved plan or evidence of execution.
+                    row['condition_review'] = (
+                        f'Application form: transfer time {transfer}. Verify the Matrix and the actual transfer time.'
+                        if transfer else 'Check transfer time against the application form and the actual test.'
+                    )
+            if step.condition:
                 row['condition'] = step.condition
             if criterion in ENGAGEMENT_WORDINGS:
                 row['wordings'] = ENGAGEMENT_WORDINGS[criterion]
@@ -101,7 +116,7 @@ def _source(authoring, state):
     return 'changed', path, data, 'Word changed outside ConnLab. Displaying the saved file without syncing.'
 
 
-def worksheet_word(authoring, reader, project_id, matrix_id, *, confirming=False):
+def worksheet_word(authoring, reader, project_id, matrix_id, *, confirming=False, include_context=False):
     if not matrix_id or authoring.project_context(project_id)['matrix_id'] != matrix_id:
         raise ReportAuthoringConflict('The confirmed Matrix changed. Reopen the step from Workbench.')
     result = dict(project_id=project_id, matrix_id=matrix_id, groups=[], file_name='', basis='')
@@ -112,7 +127,10 @@ def worksheet_word(authoring, reader, project_id, matrix_id, *, confirming=False
             result['basis'] = 'none'
         if path is not None:
             try:
-                groups = reader(data)
+                if (include_context or confirming) and getattr(reader, 'with_context', None):
+                    groups, result['contexts'] = reader.with_context(data)
+                else:
+                    groups = reader(data)
             except ValueError:
                 # Never expose a partial set of results as uniquely matched.
                 groups = []

@@ -43,7 +43,7 @@ export function checkBatch(result:WorksheetBatchResult, request:WorksheetBatch, 
     else {
       const returned=request.action==='remove'
         ? {...row,result:'',comment:'',observation:'',observation_mode:'result' as const} : row;
-      const decisionOK=request.action==='confirm'
+      const decisionOK=request.action==='confirm' || request.action==='accept'
         ? saved.decision?.outcome==='pass' && saved.decision.confirmed_by===request.confirmed_by
         : !saved.decision;
       if (saved.version!==row.expected_version+1 || !sameText(returned,saved) || !decisionOK ||

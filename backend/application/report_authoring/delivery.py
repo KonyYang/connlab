@@ -10,6 +10,7 @@ from zipfile import BadZipFile
 from lxml.etree import XMLSyntaxError
 
 from .delivery_scope import resolve_delivery_scope, step_key
+from .worksheet_coverage import stamp as worksheet_stamp
 from .chapters import conclusion_status, unfilled_variables
 from .interim_output import prepare_interim_preview, retained_interim_preview
 from . import consistency
@@ -116,7 +117,7 @@ class ReportDelivery:
         # Unused retained candidates do not revoke an otherwise unchanged content
         # review. Actual consumed sources are re-read separately before saving.
         return digest({'facts': self.authoring._review_context_sha256(state, context,
-            self.authoring._llcr_review_context(state, context)),
+            self.authoring._llcr_review_context(state, context), worksheet_stamp(self.authoring, state, context)),
             'regions': [{'id': item['region_id'], 'sha256': item['sha256'], 'status': item['status'],
                          'reasons': item['reasons']} for item in review['regions']],
             'findings': review['findings'], 'numbering': review['numbering']})
@@ -253,7 +254,8 @@ class ReportDelivery:
                     issue('content_incomplete', f"Customer Word ({region['region_id']}): complete "
                           + ', '.join(sorted(fields)) + ' before delivery.')
             audit = customer.get('audit') or {}
-            fingerprint = service._review_context_sha256(state, context, service._llcr_review_context(state, context))
+            fingerprint = service._review_context_sha256(state, context, service._llcr_review_context(state, context),
+                                                         worksheet_stamp(service, state, context))
             if not audit.get('passed') or audit.get('output_sha256') != customer['artifact']['sha256'] or audit.get('review_context_sha256') != fingerprint:
                 issue('customer_disclosure_required', 'Run the current customer content and confidentiality check; unresolved items cannot be waived here.')
             if not self._visual(customer):

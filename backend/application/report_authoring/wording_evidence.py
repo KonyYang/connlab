@@ -93,7 +93,7 @@ def mismatch(rows, state, rules, *, compliance=False):
             if key not in row.get('applied_result_ids', ()):
                 continue
             component = item.get('component', '').partition(':')[0]
-            if component == 'external_reference':
+            if component == 'external_reference' or (component == 'observation' and key.startswith('worksheet:')):
                 continue
             data = results.get(key, {}).get('data', {})
             metrics = _metrics(component, data)

@@ -120,6 +120,9 @@ class LiveReports:
             if first_report.preparing(state):
                 ready = first_report.readiness(self, state, location)
                 result.update(ready)
+                if getattr(self.service, 'worksheet', None):
+                    from .worksheet_adoption import creation_ticket
+                    result['worksheet_review'] = creation_ticket(self.service.worksheet(), state)
                 if reason:
                     result.update(message=reason, can_create=False)
                 return result
@@ -218,8 +221,17 @@ class LiveReports:
         updated = replace(state, live=binding, base_source_id=source.source_id, outputs=(*state.outputs, record))
         return self.repo.save_with_file(updated, state.revision, verify_selection)
 
+    def recover_worksheet(self, state):
+        if not (state.outputs and getattr(self.service, 'worksheet', None)
+                and (bound(state) or first_report.preparing(state))):
+            return state
+        from .worksheet_recovery import recover
+        return recover(self, state)
+
     def sync(self, project_id):
         state = self.repo.get(project_id)
+        if self.recover_worksheet(state) is not state:
+            return
         if state.live is None:
             state = self.repo.save(replace(state, live={}), state.revision)
         if first_report.preparing(state):
@@ -269,6 +281,10 @@ class LiveReports:
         binding = _binding(previous, location, path)
         updated = replace(updated, live=binding, outputs=(*updated.outputs[:-1], record))
 
+        journal = None
+        if record['operation'] == 'worksheet_update' and record.get('evidence', {}).get('worksheet_rows'):
+            journal = self.service.assets.worksheet_publication(previous.project_id, previous.revision)
+
         def write():
             expected = previous_sha256
             self.require_write(previous)
@@ -285,9 +301,21 @@ class LiveReports:
                 before_commit()
             from .wording_workflow import verify_auto_drafts
             verify_auto_drafts(self.service, updated, first=first_report.preparing(previous))
-            self.files.publish(path, data, expected, location.history)
+            if journal:
+                from .worksheet_recovery import stage_receipt
+                receipt = stage_receipt(previous, record, binding)
+                try:
+                    self.files.publish(path, data, expected, location.history,
+                                       on_staged=lambda stage: journal.stage(stage, receipt))
+                except _FAILURES:
+                    journal.discard_uninstalled(path)
+                    raise
+            else:
+                self.files.publish(path, data, expected, location.history)
 
         saved = self.repo.save_with_file(updated, previous.revision, write)
+        if journal:
+            journal.clear()
         from .wording_workflow import published_wording
         published_wording(self.service, saved, first=first_report.preparing(previous))
         return saved
@@ -295,10 +323,13 @@ class LiveReports:
     def prepare(self, previous, updated, *, replacing=False, before_commit=None):
         return first_report.remember(self, previous, updated, replacing=replacing, before_commit=before_commit)
 
-    def create(self, project_id, revision, review, replace_sha256=''):
+    def create(self, project_id, revision, review, replace_sha256='', worksheet_review=''):
         state = self.repo.get(project_id)
         if state.revision != revision:
             raise Conflict(_CHANGED)
+        recovered = self.recover_worksheet(state)
+        if recovered is not state:
+            return recovered
         location = self._location(state)
         path, existing_sha256 = first_report.verify_create(self, state, location, review, replace_sha256)
         updated = state
@@ -315,7 +346,10 @@ class LiveReports:
                           status='needs_review', issues=[])
             updated = replace(state, sources=(*state.sources, source),
                               outputs=(*state.outputs[:-1], record, state.outputs[-1]))
-        return self._publish(state, updated, path, location, review=review, replace_sha256=replace_sha256)
+        from .worksheet_publish import for_creation
+        updated, verify = for_creation(self.service, updated, path, worksheet_review, replacing=bool(existing_sha256))
+        return self._publish(state, updated, path, location, review=review, replace_sha256=replace_sha256,
+                             before_commit=verify)
 
     def commit(self, updated, expected_revision, *, before_commit=None):
         previous = self.repo.get(updated.project_id)

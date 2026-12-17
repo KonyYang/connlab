@@ -3,7 +3,7 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {beforeEach, expect, it, vi} from 'vitest';
 import {fetchReportWorkspace, type Project} from '../../api/client';
 import {getReportChapters, saveReportTables, saveWordChapter, type ReportChapter} from '../../api/reportChapters';
-import {getLiveStatus, liveReportAction, syncLiveReport, type ReportAuthoringState} from '../../api/reportAuthoring';
+import {getReportAuthoring, getLiveStatus, liveReportAction, syncLiveReport, type ReportAuthoringState} from '../../api/reportAuthoring';
 import {getReportCoverage} from '../../api/reportAuthoringBatch';
 import * as worksheet from '../../api/resultsWorksheet';
 import ResultsWorksheet from './ResultsWorksheet';
@@ -18,7 +18,7 @@ vi.mock('../../api/reportChapters', async importOriginal => ({
 }));
 vi.mock('../../api/reportAuthoring', async importOriginal => ({
   ...await importOriginal<typeof import('../../api/reportAuthoring')>(),
-  syncLiveReport:vi.fn(), getLiveStatus:vi.fn(), liveReportAction:vi.fn(),
+  getReportAuthoring:vi.fn(), syncLiveReport:vi.fn(), getLiveStatus:vi.fn(), liveReportAction:vi.fn(),
   getReportProjectInformation:async () => ({fields:[], warnings:[], update_available:false}),
 }));
 vi.mock('../../api/reportAuthoringBatch', async importOriginal => ({
@@ -26,7 +26,7 @@ vi.mock('../../api/reportAuthoringBatch', async importOriginal => ({
 }));
 vi.mock('../../api/resultsWorksheet', () => ({
   getWorksheet:vi.fn(), getWorksheetWord:vi.fn(), getWorksheetDrafts:vi.fn(),
-  saveWorksheetDraft:vi.fn(), confirmWorksheetResult:vi.fn(),
+  applyWorksheetResults:vi.fn(), submitWorksheetBatch:vi.fn(), saveWorksheetDraft:vi.fn(), confirmWorksheetResult:vi.fn(),
 }));
 
 vi.mock('../../currentUser',()=>({
@@ -232,4 +232,63 @@ it('protects unsaved Chapters 4 and 5 through a delayed save, recovery and confi
       expect.objectContaining({chapter_id:'methods',edits:[expect.objectContaining({rows:[expect.anything(),['DWV','EIA','60 s DC','10⁶ nA']]})]}),
     ]));
   } finally {confirm.mockRestore();}
+});
+
+const liveDraft:worksheet.WorksheetDraft={
+  row_id:'v',group_id:'b',step_token:'3(a)',basis:'w'.repeat(64),base_result:'',base_comment:'',
+  result:'No damage',comment:'Pass',observation:'No damage',observation_mode:'result',
+  decision:{outcome:'pass',confirmed_by:'Engineer',confirmed_at:'2026-12-17'},version:5,word_state:'ready',
+};
+const adoption={basis:liveDraft.basis,token:'first',ready:1,written:0,conflicts:0,outdated:0,can_save:true,message:''};
+
+it('saves confirmed worksheet results with the full report footer and refreshes the Word revision without a chapter edit',async()=>{
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({
+    project_id:'P',matrix_id:'M',status:'current',basis:liveDraft.basis,file_name:'Report.docx',notice:'',
+    groups:[{label:'B',headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+      rows:['1','3(a)'].map(token=>[token,'Visual inspection','No damage','Examine sample','',''])}],
+  });
+  vi.mocked(worksheet.getWorksheetDrafts).mockResolvedValue({
+    project_id:'P',matrix_id:'M',editable:true,reason:'',rows:[liveDraft],review_token:'plan',adoption,
+  });
+  vi.mocked(worksheet.applyWorksheetResults).mockResolvedValue({revision:8,saved:1,written:1});
+  vi.mocked(getReportAuthoring).mockResolvedValue({...report,revision:8});
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  await result();
+  expect(button('Save report')).toHaveProperty('disabled',false);
+  fireEvent.click(button('Save report'));
+  await waitFor(()=>expect(getReportAuthoring).toHaveBeenCalledWith('P'));
+  expect(worksheet.applyWorksheetResults).toHaveBeenCalledExactlyOnceWith('P',{
+    matrix_id:'M',token:'first',request_id:expect.any(String),
+  });
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  expect(liveReportAction).not.toHaveBeenCalled();
+  await waitFor(()=>expect(vi.mocked(getReportChapters).mock.calls.at(-1)?.[2]).toBe(8));
+});
+
+it('uses the new worksheet ticket when creating the first Word immediately after a confirmation',async()=>{
+  vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,status:'preparing'}});
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({
+    project_id:'P',matrix_id:'M',status:'preparing',basis:'none',file_name:'',notice:'',groups:[],
+  });
+  let saved:worksheet.WorksheetDraft|undefined;
+  vi.mocked(worksheet.getWorksheetDrafts).mockImplementation(async()=>({
+    project_id:'P',matrix_id:'M',editable:true,reason:'',rows:saved?[saved]:[],review_token:'plan',
+    adoption:saved?{...adoption,basis:'none',worksheet_review:'checked',can_save:false}:undefined,
+  }));
+  vi.mocked(worksheet.confirmWorksheetResult).mockImplementation(async(_,request)=>{
+    saved={...request,version:1,decision:{outcome:'pass',confirmed_by:'Reviewer',confirmed_at:'2026-12-17'}};
+    return saved;
+  });
+  vi.mocked(liveReportAction).mockResolvedValue({...report,revision:8});
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  fireEvent.change(await result(),{target:{value:'No damage'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Step 3(a) Comment'}),{target:{value:'Pass'}});
+  fireEvent.click(button('Confirm result'));
+  edit('Decision','pass');
+  fireEvent.click(button('Confirm observation'));
+  await screen.findByText('Decision · Pass');
+  await waitFor(()=>expect(button('Create report')).toHaveProperty('disabled',false));
+  fireEvent.click(button('Create report'));
+  await waitFor(()=>expect(liveReportAction).toHaveBeenCalledExactlyOnceWith('P','create',7,undefined,undefined,undefined,'checked'));
+  expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
 });

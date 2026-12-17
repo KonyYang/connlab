@@ -1,14 +1,17 @@
 """One authorized worksheet command, one shared review, one set of immutable versions."""
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.domain.results_worksheet import check_normal_observation
 from .delivery_scope import STEP_KEYS, step_key
 from .results_worksheet import worksheet_word
 from .worksheet_drafts import (
-    WorksheetLocked, _check_original, _current_decision, _digest, _target, _validate, _values,
+    WorksheetLocked, _check_original, current_decision, _digest, draft_baseline, _target, _validate, _values, reviewed_scope,
 )
 
 
 def _check_scope(service, project_id, command):
     rows = command['rows']
+    if command['action'] == 'revoke' and len(rows) != 1:
+        raise ValueError('Withdraw one decision at a time.')
     matrix_ids = {item['matrix_id'] for item in rows}
     if len(matrix_ids) != 1:
         raise Conflict('Review a single Matrix revision at a time.')
@@ -36,13 +39,12 @@ def _normal_values(action, item, previous, row, batch_id):
     values = _values(item)
     if issue := row.get('execution_issue'):
         raise ValueError(issue)
-    wording = row.get('normal_result')
-    if (not wording or values['result'] != wording or values['observation'] != wording
-            or values.get('observation_mode') != 'result' or values['comment'] != 'Pass'):
-        raise ValueError('Review this step separately. Only the planned normal wording is eligible.')
+    check_normal_observation(row, values)
     if values['base_result'].strip() or values['base_comment'].strip():
         raise ValueError('Original Word content is protected.')
     if action == 'suggest':
+        if values['result'] != row['normal_result'] or values['comment'] != 'Pass':
+            raise ValueError('Review this step separately. Only the planned normal wording is eligible.')
         if previous and (previous['decision'] or previous['basis'] != item['basis']
                          or any(previous[k] for k in ('result', 'comment', 'observation', 'base_result', 'base_comment'))):
             raise ValueError('This step already has content or a different Word baseline.')
@@ -55,28 +57,69 @@ def _normal_values(action, item, previous, row, batch_id):
     return dict(values, suggested_in=previous['suggestion_id'])
 
 
-def _row_change(item, current, *, action, batch_id, plan, group, row, word, linked, signer, timestamp):
+def _accept(item, previous, row, individual, managed):
+    if issue := row.get('execution_issue'):
+        raise ValueError(issue)
+    values = _values(item)
+    check_normal_observation(row, values)
+    original = (item['base_result'], item['base_comment'])
+    withdrawn = previous and previous.get('revocation')
+    if withdrawn and not individual:
+        raise Conflict('This result was withdrawn. Confirm it individually.')
+    if any(original) and not (withdrawn and individual and managed.get(step_key(item)) == original):
+        raise Conflict('Original Word content is protected. Check this result separately.')
+    if previous:
+        if previous['decision'] or previous.get('measurement_id'):
+            raise Conflict('Check the existing decision or measurement separately.')
+        if (previous['base_result'], previous['base_comment']) != original:
+            raise Conflict('The original Word values changed. Check this step separately.')
+        for key in ('result', 'comment', 'observation'):
+            if previous[key] and previous[key] != values[key]:
+                raise Conflict('Keep the existing observation and report text. Review this step individually.')
+        if previous.get('suggestion_id'):
+            values['suggested_in'] = previous['suggestion_id']
+    return values
+
+
+def _revoke(item, previous, row, signer, timestamp):
+    if (not previous or previous.get('measurement_id')
+            or not current_decision(previous, row, set())['decision']):
+        raise Conflict('No current observation to withdraw. Review the saved result.')
+    values = _values(item)
+    if any(previous.get(key) != values.get(key)
+           for key in ('result', 'comment', 'observation', 'observation_mode')):
+        raise Conflict('Withdraw the existing decision before changing the observation or report text.')
+    values['revocation'] = dict(confirmed_by=signer, confirmed_at=timestamp, version=previous['version'])
+    return values
+
+
+def _row_change(item, current, *, action, batch_id, plan, group, row, word, linked, signer, timestamp,
+                individual, managed):
     request_id, digest, previous = current
     version = previous['version'] if previous else 0
     if action == 'save' and request_id == item['request_id']:
         if digest != _digest(item):
             raise Conflict('A different edit used this request. Check the latest draft.')
-        return _current_decision(previous, row, linked), False
+        return current_decision(previous, row, linked), False
     if item['expected_version'] != version:
         raise Conflict('A different version was saved. Compare the latest draft.')
     decision = None
     if action == 'save':
         values = _values(item)
         if previous and _values(previous) == values:
-            return _current_decision(previous, row, linked), False
+            return current_decision(previous, row, linked), False
     else:
-        _check_original(plan, group, row, word, item, normal=True)
+        _check_original(plan, group, row, word, item, normal=action != 'revoke')
         if step_key(item) in linked:
             raise Conflict('Review the professional evidence for this step.')
-        values = _normal_values(action, item, previous, row, batch_id)
-        if action == 'confirm':
-            values['reviewed_scope'] = {key: row.get(key, '') for key in
-                                        ('category', 'phase', 'samples', 'sample_note', 'condition', 'requirement')}
+        if action == 'accept':
+            values = _accept(item, previous, row, individual, managed)
+        elif action == 'revoke':
+            values = _revoke(item, previous, row, signer, timestamp)
+        else:
+            values = _normal_values(action, item, previous, row, batch_id)
+        if action in {'accept', 'confirm'}:
+            values['reviewed_scope'] = reviewed_scope(row)
             decision = dict(outcome='pass', confirmed_by=signer, confirmed_at=timestamp)
             _validate({**values, **decision}, row)
     return dict(values, version=version + 1, batch_id=batch_id, decision=decision), True
@@ -100,25 +143,37 @@ def save_batch(service, project_id, command):
             raise Conflict('This save request changed. Check the latest draft.')
     word = _source(service, plan, command)
     linked = store.associated_steps(project_id, matrix_id)
-    signer = service._leader(command.get('confirmed_by')) if action == 'confirm' and not history else None
+    signing = action in {'accept', 'revoke', 'confirm'}
+    signer = service._leader(command.get('confirmed_by')) if signing and not history else None
+    individual = len(command['rows']) == 1
+    managed = {}
+    if action == 'accept' and individual and not history:
+        candidate = command['rows'][0]
+        if candidate['base_result'] or candidate['base_comment']:
+            from .worksheet_adoption import managed_cells
+            managed = managed_cells(service, project_id, matrix_id)
     timestamp = service.authoring._now()
     changes, accepted, skipped = [], [], []
+    baseline = draft_baseline(service, plan)
     for item in command['rows']:
         key, request_id = step_key(item), item['request_id']
         prior = current.get(key, (None, None, None))
         try:
             group, row = _target(plan, item)
+            if action == 'save':
+                prior = prior[0], prior[1], baseline(prior[2], item)
             if history:
                 # An unchanged manual row contributes no INSERT to a mixed save.
                 unchanged = (action == 'save' and prior[2] and prior[2]['version'] == item['expected_version']
                              and _values(prior[2]) == _values(item))
                 if not unchanged and (request_id != prior[0] or request_id not in history):
                     raise Conflict('This step was skipped or has a newer version. Review it separately.')
-                saved, changed = _current_decision(prior[2], row, linked), False
+                saved, changed = current_decision(prior[2], row, linked), False
             else:
                 saved, changed = _row_change(item, prior, action=action, batch_id=batch_id, plan=plan,
                                              group=group, row=row, word=word, linked=linked,
-                                             signer=signer, timestamp=timestamp)
+                                             signer=signer, timestamp=timestamp,
+                                             individual=individual, managed=managed)
         except (Conflict, ValueError) as exc:
             skipped.append({**dict(zip(STEP_KEYS, key)), 'reason': str(exc)})
             continue

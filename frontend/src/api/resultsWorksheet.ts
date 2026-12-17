@@ -4,7 +4,7 @@ export type WorksheetRow = {
   row_id: string; token: string; test: string; requirement: string; description: string; qualitative: boolean;
   metrics?: string[]; condition?: string; wordings?: string[]; normal_result?: string;
   phase?: string; samples?: string; sample_note?: string; category?: string;
-  execution_issue?: string; method?: string;
+  execution_issue?: string; method?: string; condition_review?: string; normal_alternatives?: string[];
 };
 export type WorksheetGroup = {id: string; label: string; rows: WorksheetRow[]};
 export type WorksheetPlan = {
@@ -31,6 +31,8 @@ export type WorksheetIdentity = {group_id: string; row_id: string; step_token: s
 export type WorksheetBase = {basis: string; base_result: string; base_comment: string};
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
   version: number; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;
+  revocation?: {confirmed_by: string; confirmed_at: string; version: number};
+  word_state?: 'ready' | 'written' | 'outdated' | 'conflict'; word_reason?: string;
   decision: {outcome: Outcome; confirmed_by: string; confirmed_at: string} | null;
 };
 export type WorksheetMeasurement=WorksheetIdentity & {
@@ -38,7 +40,12 @@ export type WorksheetMeasurement=WorksheetIdentity & {
   status:'confirmed'|'review'; outcome:'pass'|'fail'|'pending'; summary:string; source_name:string;
   confirmed_by:string; confirmed_at:string; basis:string;
 };
+export type WorksheetAdoption = {
+  token: string; basis: string; worksheet_review?: string; ready: number; written: number; outdated: number; conflicts: number;
+  can_save: boolean; message: string;
+};
 export type WorksheetDrafts = {
+  adoption?: WorksheetAdoption;
   measurements?:WorksheetMeasurement[];
   review_token?: string;
   project_id: string; matrix_id: string; editable: boolean; reason: string; blocked?: WorksheetIdentity[]; rows: WorksheetDraft[];
@@ -55,7 +62,7 @@ export const saveWorksheetDraft = (id: string, data: WorksheetWrite) =>
 export const confirmWorksheetResult = (id: string, data: WorksheetConfirmation) =>
   requestJson<WorksheetDraft>(url(id) + '/confirm', {method:'POST', body:JSON.stringify(data)});
 
-export type WorksheetReviewAction = 'suggest' | 'confirm' | 'remove';
+export type WorksheetReviewAction = 'suggest' | 'confirm' | 'remove' | 'accept' | 'revoke';
 export type WorksheetBatchAction = WorksheetReviewAction | 'save';
 export type WorksheetBatch = {
   batch_id: string; review_token?: string; action: WorksheetBatchAction; rows: WorksheetWrite[]; confirmed_by?: string;
@@ -68,3 +75,8 @@ export const submitWorksheetBatch = (id: string, data: WorksheetBatch) =>
   requestJson<WorksheetBatchResult>(url(id) + '/batch', {method:'POST', body:JSON.stringify(data)});
 export const retryWorksheetSnapshot = (id: string) =>
   requestJson<{snapshot_failed: boolean}>(url(id) + '/snapshot-retry', {method:'POST'});
+
+export type WorksheetApply = {matrix_id: string; token: string; request_id: string};
+export type WorksheetReceipt = {saved: number; written: number; revision: number; snapshot_failed?: boolean};
+export const applyWorksheetResults = (id: string, data: WorksheetApply) =>
+  requestJson<WorksheetReceipt>(url(id) + '/apply', {method:'POST', body:JSON.stringify(data)});

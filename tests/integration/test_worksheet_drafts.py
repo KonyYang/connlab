@@ -452,6 +452,11 @@ def test_visual_duration_rechecks_legacy_decisions_without_rewriting_history(lab
     request = confirm(outcome=outcome, **values)
     signed = ok(client.post(CONFIRM, json=request))
     assert signed['decision']['outcome'] == outcome
+    # Reproduce the legacy payload, not the new condition-bound signature.
+    signed.pop('reviewed_scope')
+    with lab['factory']() as session:
+        session.query(ResultsWorksheetRevisionModel).one().payload_json = json.dumps(signed)
+        session.commit()
     row = inspection(lab, 'Visual Inspection', requirement, condition)
     assert row['condition'] == condition and not row.get('normal_result')
 

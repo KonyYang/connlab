@@ -266,3 +266,35 @@
   .c6-item > .cl-action { justify-self: start; }
   .c6-intent { flex-basis: 100%; }
 }
+
+.c6-save-slot { display: contents; }
+.c6-confirm, .c6-confirm label, .c6-row-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.c6-confirm { flex-wrap: wrap; gap: var(--cl-gap); margin-right: auto; }
+.c6-confirm label, .c6-row-check {
+  cursor: pointer;
+  min-height: var(--cl-compact);
+  font-weight: var(--cl-emphasis);
+  color: var(--cl-accent);
+}
+.c6-confirm input[type="checkbox"], .c6-row-check input[type="checkbox"] {
+  accent-color: var(--cl-accent);
+  height: 16px;
+  width: 16px;
+  min-height: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.c6-confirm input:disabled, .c6-row-check input:disabled { cursor: default; }
+.c6-confirm input:focus-visible, .c6-row-check input:focus-visible { outline: 2px solid var(--cl-accent); outline-offset: 2px; }
+.c6-confirm summary { color: var(--cl-warning); }
+.c6-confirm details[open] { flex-basis: 100%; }
+.c6-row-check { margin-right: 6px; vertical-align: middle; }
+.c6-scroll table:has(.c6-row-check) tr > :first-child { width: max(8%,82px); padding-inline: 5px; }
+.c6-scroll table:has(.c6-row-check) th:nth-child(3) { width: 21%; }
+.c6-scroll table:has(.c6-row-check) th:nth-child(5) { width: 23%; }
+.c6-suggested, .c6-attest { font-size: var(--cl-label); color: var(--cl-muted); }
+.c6-entry textarea::placeholder { color: var(--cl-muted); font-style: italic; opacity: 1; }

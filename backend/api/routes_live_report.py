@@ -28,6 +28,7 @@ class VersionAction(BaseModel):
     expected_revision: int = Field(ge=0)
     output_id: str = ''
     creation_review: str = Field(default='', max_length=64)
+    worksheet_review: str = Field(default='', pattern=r'^(?:[a-f0-9]{64})?$')
     replace_sha256: str = Field(default='', pattern=r'^(?:[a-f0-9]{64})?$')
 
 
@@ -211,7 +212,8 @@ def version_action(project_id: str, action: Literal['begin','create','migrate','
         if action == 'begin':
             begin(get_working_report_preparation(service), project_id, ReportStart(request.expected_revision))
         elif action == 'create':
-            service.live.create(project_id, request.expected_revision, request.creation_review, request.replace_sha256)
+            service.live.create(project_id, request.expected_revision, request.creation_review, request.replace_sha256,
+                                request.worksheet_review)
         else:
             service.live.action(project_id, action, request.expected_revision, request.output_id)
         return _state(service, project_id)
