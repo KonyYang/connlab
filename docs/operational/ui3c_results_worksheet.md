@@ -2,12 +2,19 @@
 
 本页取代原定的 Workbench 四页签结果编辑区。按下列阶段分别开发、验收。第 6 章是唯一的结果编辑工作区，现场记录和集中出报告共用同一条确认路径。Matrix Editor 负责计划及依据，Tools 处理专业数据。Workbench 只做项目管理、进度、异常和导航。
 
+## 3D-R2 · 从 Workspace 直达第 6 章
+
+- [Report 入口](../../frontend/src/pages/ProjectReportWorkspacePage.tsx)识别 `chapter=6`、旧 `worksheet=6` 和完整步骤链接。带步骤参数时必须唯一且齐全。先展示目标组，核对原稿及草稿通过后才可输入。链接失效时返回 Workspace 重选，不能猜测同名步骤。
+- 两种入口使用同一[章节导航](../../frontend/src/features/report-workspace/ReportLayout.tsx)、结果表格、编辑队列与保存按钮。桌面可折叠为编号栏，按运行环境记忆，窄屏用下拉列表。专业入口跟随当前组的测量种类，旧稿可通过 Other test results and evidence → Show all workbook tools 核对。
+- 直达和刷新步骤链接仅请求计划和只读核对，不运行正式报告同步或模板准备。主动选其他章节、Report files 或 Prepare report 后才按原流程加载报告文件和文档操作。切章先保护未保存输入，回第 6 章沿用本次步骤。刷新步骤链接仍回第 6 章。其他章节有暂存编辑时先核对该章再写 Word。
+- 返回沿用原访问位置，重新读取当前 Matrix 和一份结果摘要。若结果变化使目标离开筛选范围，临时显示该步骤并提示。确认不变更 Group Completed。验收分别计时到目标可见、可编辑、返回焦点恢复，另核对后缀、旧链接、冲突重试、无 Word 与大表。
+
 ## 3C-1 保留的定位和只读核对路径
 
 - 在已确认 Matrix 中单击步骤或聚焦后按 Enter，进入 Report 的第 6 章。分组按钮切表。目标行着色，焦点落在 Result。自动选中、悬停、Space、焦点移动及返回恢复都不跳转。未保存的 Group 说明必须先保存或改回原文，保存中的请求需先结束。
-- 跳转沿用项目、已确认 Matrix、组、行 ID 和完整步骤 token（含后缀）。浏览器返回或 Back to Workbench 恢复原历史项、滚动和焦点。Matrix 版本或身份不再唯一时提示重选。Folder Actions、LTR、Group Completed 及正常报告入口仍可用。3C-3 已将旧 Step Actions 的信息改为按需查看。
-- [工作表](../../frontend/src/features/report-workspace/ResultsWorksheet.tsx) 单独加载。两个 GET 位于 `/api/projects/{id}/report-workspace/authoring/worksheet` 和其下的 `/word?matrix_id=…`。前者复用生成第 6 章的 [report_results](../../backend/application/matrix_step_output_fields.py)，结果和判定留空。后者读取磁盘 Word 的可见文本，保留 Step 或 No. 表头。两者都不启动 Office、不创建、同步或保存报告。
-- 首份报告准备期间仍核对磁盘上新出现的人工稿。没有正式原文时展示计划和本项目工作草稿。若已选项目原稿却无法核实文件，先回完整报告处理。替换准备期间核对原正式文件。未绑定的单一可靠候选和外部修改稿明确标注预览来源。按组、含后缀的步骤、测试项目保守比对。已删除或改名的原组可在表下单独展开。无法唯一匹配的原稿行单独展示，不能把旧 Pass 当作已确认事实。找不到可安全解析的表时仅显示计划及核对提示。从侧栏 Projects 重返工作表仍保持原始步骤身份。Open full report 是显式进入原有报告流程，原流程的同步和保存规则不变。
+- 跳转沿用项目、已确认 Matrix、组、行 ID 和完整步骤 token（含后缀）。浏览器返回或 Back 恢复原历史项、滚动和焦点。Matrix 版本或身份不再唯一时提示重选。Folder Actions、LTR、Group Completed 及正常报告入口仍可用。3C-3 已将旧 Step Actions 的信息改为按需查看。
+- [工作表](../../frontend/src/features/report-workspace/ResultsWorksheet.tsx) 在 Report 内按需加载。两个 GET 位于 `/api/projects/{id}/report-workspace/authoring/worksheet` 和其下的 `/check?matrix_id=…`。前者复用生成第 6 章的 [report_results](../../backend/application/matrix_step_output_fields.py)，结果和判定留空。后者同时返回 Word 原文和已核对的草稿，保留 Step 或 No. 表头。两者都不启动 Office、不创建、同步或保存报告。
+- 首份报告准备期间仍核对磁盘上新出现的人工稿。没有正式原文时展示计划和本项目工作草稿。若已选项目原稿却无法核实文件，先在 Report files 核对。替换准备期间核对原正式文件。未绑定的单一可靠候选和外部修改稿明确标注预览来源。按组、含后缀的步骤、测试项目保守比对。已删除或改名的原组可在表下单独展开。无法唯一匹配的原稿行单独展示，不能把旧 Pass 当作已确认事实。找不到可安全解析的表时仅显示计划及核对提示。从侧栏 Projects 重返工作表仍保持原始步骤身份。
 - 第 6 章只读解析须保留行级内容控件内的可见行及已识别的 Word 符号。同一步的 Pass 与 Fail 都保留在原表，计划行显示 Unmatched。遇到无法确认的结构、符号或单元格，只显示计划并提示核对原稿。自动描述不重复包裹步骤后缀，已有 Word 原文和显式覆盖不做修正。
 - 工作表先展示计划，核对原文和独立草稿后才允许编辑。原稿无法可靠解析时保留计划及核对提示，不在缺少依据时显示已确认判定。
 
@@ -51,7 +58,7 @@ Matrix 预览、换版比较和工作表按[同一判据](../../backend/domain/r
 
 ### 持久化和复验
 
-- [接口](../../backend/api/routes_worksheet_drafts.py) 沿用工作表前缀。GET /drafts?matrix_id=… 与 Word 核对并行。POST /drafts 只存文字、观察及比较基线，不解析 Word。POST /confirm 复用同一计划、保护和原稿读取服务，额外检查定性判据。两个入口共用[同一提交队列](../../frontend/src/features/report-workspace/worksheetEdits.ts)。
+- [接口](../../backend/api/routes_worksheet_drafts.py) 沿用工作表前缀。`GET /check` 在同一请求内复用计划、原稿和行级依据，`GET /drafts` 仍用于独立刷新、保存核对和进度摘要。POST /drafts 只存文字、观察及比较基线，不解析 Word。POST /confirm 复用同一计划、保护和原稿读取服务，额外检查定性判据。两个入口共用[同一提交队列](../../frontend/src/features/report-workspace/worksheetEdits.ts)。
 - [POST /batch](../../backend/application/report_authoring/worksheet_batch.py) 统一处理多行手填、填入、撤回或确认。每次有变更的命令共用一次项目写锁、一次数据库提交，已入库且有工作目录时再生成一份完整快照。逐行追加独立版本，集中签认留存来源批次、覆盖范围、确认人和时间。按原请求重试，不能把跳过的行加入已确认范围。手填不读取 Word。数据库提交成功而快照失败时显示独立警告，通过 Retry snapshot 调用 POST /snapshot-retry，仅恢复项目库快照。禁止重签解决归档失败。
 - [行版本](../../backend/infrastructure/storage/repositories/results_worksheet.py) 在 SQLite 的 results_worksheet_revisions 表中追加。项目、Matrix、组、行、完整 token 和版本共同标识一条记录。项目内请求 UUID 和内容摘要用于重试。只读取当前版本，历史版本留存。初始化时增表，旧项目无草稿即为空。项目库快照包含版本历史，旧快照按空表兼容。无独立逐步执行记录，不新造测量来源。
 - 项目写锁忙（409 project_registry_busy）时允许原请求重试。若回执丢失，放弃输入后也要重读项目，不能沿用旧判定。已加入项目库且有工作目录时，沿用现有便携快照保护，资料量大时可能延长持锁和保存时间。自动刷新在锁内复用首次采集，保留复制后复核、每次变更的归档和发布后回读。手工准备快照仍核对预览指纹。性能复验应在已入库隔离副本连续写十行，分别记录输入、请求和归档数、排队、末行至全部落盘、返回与重开恢复。
@@ -90,7 +97,7 @@ Matrix 预览、换版比较和工作表按[同一判据](../../backend/domain/r
 R1 沿用方案 B 和两个入口的同一张工作表。可直接勾选一条已核实的正常结果，或核实本组已执行范围、样品和条件后勾选组头。组头显示本次可确认数量与排除项。全部确认后组头不可反向撤销。跨组继续使用 Fill normal results。打开页面时显示的建议没有签认、行版本和快照。新外观检查可建议 No detriment，旧签认保留当时的措辞和姓名时间。
 
 - **实际依据**。Thermal Shock 的温区、驻留时间和循环数属于执行条件。要求仅为可观察结果时可确认 No damage。按申请表核对转移时间等差异，不修改 Matrix。测量或复合判据仍走专业核对。未测、覆盖不足、中止、复测、文字矛盾和不明确的原稿单独处理。Fail、N/A 逐项核实，Pending 不作为已通过或可写入的结果。
-- **保存**。已有项目报告可在直达页或完整第 6 章按 Save report。检查待写数量，此操作覆盖所有组中当前有效且可采用的普通签认。无 Word 时可先记录和确认，再进入完整报告，通过 Create report 在首次创建时带入适用结果。先处理第 4、5 章未保存的编辑。写入不能代替发行或组完成。
+- **保存**。已有项目报告可在第 6 章底栏按 Save report。检查待写数量，此操作覆盖所有组中当前有效且可采用的普通签认。无 Word 时可先记录和确认，再选择 Prepare report，通过 Create report 在首次创建时带入适用结果。先处理第 4、5 章未保存的编辑。写入不能代替发行或组完成。
 - **撤销与复核**。逐行撤销会记录操作人和版本。已写入的文字留在 Word，当前结果退出可用覆盖范围。Workbench 的 W 表示已有写入回执，感叹号表示需要核对。修改原稿、手动清空、改变判据或证据失效时核对抵触的行。原稿不唯一、内容受保护或无法验证时先在完整报告核对。不要以默认建议覆盖人工内容。
 - **版本保护**。[行级比较](../../backend/application/report_authoring/worksheet_adoption.py) 使用项目、确认版 Matrix、组、行、完整步骤、原文字和第 4、5 章相关条件。无关章节或字体变化不重签。专业来源仍按导入版本、测量身份、确认范围和初测依赖核对。旧版未记录的条件不得凭空推断。
 - **采用与恢复**。[应用服务](../../backend/application/report_authoring/worksheet_publish.py) 核对请求、版本和整稿摘要，在独立副本修改六列表的后两列。新文字使用 Arial 11 pt。只在内容及落盘字节验证成功后保留对应输出回执。复用项目锁、历史文件、签认行版本和项目库快照。[Coverage](../../backend/application/report_authoring/worksheet_coverage.py)、结论和核对依据均取当前签认和回执，不生成测量来源。文件已落盘但数据库提交中断时，重新读取或重试会核对临时发布记录、父版本、文件身份和精确字节，仅补回执。缺少可靠凭据时保留文件、核对外部改动。

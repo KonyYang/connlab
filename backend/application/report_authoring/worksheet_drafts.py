@@ -180,7 +180,10 @@ class WorksheetDrafts:
         return ''
 
     def recover(self, project_id, matrix_id):
-        plan = self._plan(project_id, matrix_id)
+        return self.recover_plan(self._plan(project_id, matrix_id))
+
+    def recover_plan(self, plan):
+        project_id, matrix_id = plan['project_id'], plan['matrix_id']
         reason = self._protection(project_id)
         linked = self.store.associated_steps(project_id, matrix_id)
         rows = []

@@ -2,9 +2,12 @@ import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import * as api from '../../api/client';
 import {getWorksheet, getWorksheetDrafts, getWorksheetWord} from '../../api/resultsWorksheet';
-import ResultsWorksheet, {EmbeddedResultsWorksheet} from './ResultsWorksheet';
+import ResultsWorksheet from './ResultsWorksheet';
 
-vi.mock('../../api/resultsWorksheet', () => ({getWorksheet:vi.fn(),getWorksheetDrafts:vi.fn(),getWorksheetWord:vi.fn(),retryWorksheetSnapshot:vi.fn()}));
+vi.mock('../../api/resultsWorksheet', () => ({
+  checkWorksheet: async (...args:Parameters<typeof import('../../api/resultsWorksheet').checkWorksheet>) =>
+    (await import('./worksheetCheck.testHelpers')).checkedRead(...args),
+  getWorksheet:vi.fn(),getWorksheetDrafts:vi.fn(),getWorksheetWord:vi.fn(),retryWorksheetSnapshot:vi.fn()}));
 vi.mock('../../currentUser',()=>({useCurrentProfile:()=>({profile:{display_name:'QA'},loaded:true,busy:false,error:null}),refreshCurrentProfile:vi.fn()}));
 
 const ids={project_id:'P',matrix_id:'M'};
@@ -13,9 +16,7 @@ const steps=['10','10(b)'].map(token=>({row_id:'r',token,test:'IR',description:'
 const review={...ids,token:'v1',leader:'QA',sources:[],targets:[],available:[],rows:[],warnings:[],skipped:[],saved:0};
 const button=(name:string)=>screen.getByRole('button',{name}) as HTMLButtonElement;
 const click=(name:string)=>fireEvent.click(button(name));
-const renderSheet=(full=false)=>render(full?
-  <EmbeddedResultsWorksheet target={step} projectId="P"/>:
-  <ResultsWorksheet project={{project_id:'P',product_name:'Test'} as api.Project} target={step} back={vi.fn()} openReport={vi.fn()}/>);
+const renderSheet=()=>render(<ResultsWorksheet projectId="P" target={step}/>);
 beforeEach(()=>{
   window.history.replaceState({}, '');
   vi.clearAllMocks();
@@ -27,8 +28,8 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 
-it.each([false,true])('opens one import path on demand, locks editing and returns to the exact step (embedded %s)',async full=>{
-  renderSheet(full);
+it('opens one import path on demand, locks editing and returns to the exact step',async()=>{
+  renderSheet();
   await screen.findByText('No project Word report');
   expect(api.requestJson).not.toHaveBeenCalled();
   click('Import data');

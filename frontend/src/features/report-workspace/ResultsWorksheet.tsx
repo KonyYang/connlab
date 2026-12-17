@@ -4,7 +4,6 @@ import {useWorksheetAdoption, type ReportSave} from './useWorksheetAdoption';
 import {useWorksheetLeader} from './WorksheetLeader';
 import {groupTargets} from './worksheetConfirmations';
 import {WorksheetConfirm} from './WorksheetConfirm';
-import type {Project} from '../../api/client';
 import type {Outcome, WorksheetGroup, WorksheetRow as Step, WordGroup} from '../../api/resultsWorksheet';
 import {ActionBar, ActionButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
@@ -17,24 +16,12 @@ import {BatchNotice, WorksheetBatch} from './WorksheetBatch';
 import {MeasurementImport} from './MeasurementImport';
 import './resultsWorksheet.css';
 
-type Navigation = {
-  project: Project; back: () => void; openReport: (step: StepLink | null) => void;
+type Props = {
+  projectId:string; target:StepLink|null; reportSave?:ReportSave; reportRevision?:number|string; disabled?:boolean;
+  onPendingChange?:(pending:boolean)=>void; onStepChange?:(step:StepLink, group:WorksheetGroup)=>void;
+  onPrepare?:()=>void;
 };
-type Shared = {
-  target: StepLink | null; onPendingChange?: (pending:boolean)=>void;
-};
-type Embedded = Shared & {
-  projectId:string; reportSave?:ReportSave; reportRevision?:number|string; disabled?:boolean; onStepChange?:(step:StepLink)=>void;
-};
-export default function ResultsWorksheet({target,onPendingChange,...navigation}: Shared & Navigation) {
-  return <Frame projectId={navigation.project.project_id} target={target} navigation={navigation}
-    onPendingChange={onPendingChange}/>;
-}
-export function EmbeddedResultsWorksheet(props:Embedded) {
-  return <Frame {...props}/>;
-}
-type Props=Embedded & {navigation?:Navigation};
-function Frame(props:Props) {
+export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
   return <Sheet key={JSON.stringify([props.projectId,props.target,props.reportRevision,attempt])}
     {...props} retry={()=>retry(n=>n+1)}/>;
@@ -50,7 +37,7 @@ function statusOf(entries:Map<string,Entry>,outcome?:Outcome) {
     outcome?decisionStatus[outcome]:Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
   return {problem,label,pending:issues.length>0};
 }
-function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,disabled,reportSave}: Props & {retry:()=>void}) {
+function Sheet({projectId,target,onPrepare,retry,onStepChange,onPendingChange,disabled,reportSave}: Props & {retry:()=>void}) {
   const [origin]=useState(target);
   const {plan,word,error,edits,entries}=useWorksheet(projectId,origin);
   const [chosen,choose]=useState<StepLink>();
@@ -122,10 +109,10 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
   useLayoutEffect(()=>{callbacks.current.onPendingChange?.(pending);},[pending]);
   useLayoutEffect(()=>()=>callbacks.current.onPendingChange?.(false),[]);
   useLayoutEffect(()=>{
-    if (!plan || !selected) return;
+    if (!plan || !selected || !group) return;
     rememberStep(plan,origin,selected);
-    callbacks.current.onStepChange?.(selected);
-  },[plan,selected,origin]);
+    callbacks.current.onStepChange?.(selected,group);
+  },[plan,selected,origin,group]);
   const selectStep=useCallback((next:WorksheetGroup,row:Step)=>{
     if (plan) choose({projectId,matrix:plan.matrix_id,group:next.id,row:row.row_id,token:row.token});
   },[plan,projectId]);
@@ -152,7 +139,8 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
     if (reload) retry();
     else requestAnimationFrame(()=>table.current?.querySelector<HTMLTextAreaElement>('tr.is-target textarea[data-field=result]')?.focus());
   }
-  const project=navigation?.project;
+  const importAvailable=group?.rows.some(row=>row.metrics?.length) ||
+    edits?.data.measurements?.some(item=>item.group_id===group?.id);
   const readOnly=word && (adoption.applied || !word.basis || !edits?.data.editable || disabled);
   const groupTitle=group && (/^group\s/i.test(group.label)?group.label:'Group '+group.label);
   const canSign=!!(edits && !readOnly && !pending && !batch && !adoption.stale && !adoption.applied && leader.signer);
@@ -169,20 +157,15 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
     title={reportSave?.blocked || approval?.message || 'Write confirmed results to Word'}
     onClick={()=>{if (!saveBlocked) void adoption.save();}}>Save report</ActionButton>;
   const feedback=reportSave?.blocked || (adoption.refresh?'Checking results…':approval &&
-    (needsWord && approval.ready ? (navigation?'Open full report to create Word':'Create report to write confirmed results') :
+    (needsWord && approval.ready ? 'Create report to write confirmed results' :
     approval.ready && approval.can_save?approval.ready+' ready to write':
     approval.ready && approval.message?approval.message:
     approval.outdated?'Previous results in Word · Review again':
     approval.conflicts?'Review Word differences before saving':
     approval.written?approval.written+' written to Word':approval.message || 'Confirm a result first.'));
   return <section className="c6-page" aria-label="Chapter 6 · Test Results">
-    {navigation && project && <header className="c6-heading">
-      <ActionButton icon="arrow-left" disabled={pending} onClick={navigation.back}>Back to Workbench</ActionButton>
-      <div className="c6-identity">{[project.display_project_id || project.project_no, project.product_name].filter(Boolean).join(' · ')}</div>
-      <ActionButton icon="reports" disabled={pending} onClick={()=>navigation.openReport(selected ?? null)}>Open full report</ActionButton>
-    </header>}
     <div className="c6-sheet" data-worksheet="" data-word-state={state} data-batch-busy={!!edits?.batchBusy}>
-      <div className="c6-title">{navigation && <h2>6. Test Results</h2>}
+      <div className="c6-title">
         {plan && <span>Matrix Rev.{plan.revision}</span>}
         {word && <span className="c6-source"><UiIcon name={word.groups.length?'file':'grid'}/>
           {state==='none'?'No project Word report':state==='preparing'?'No published Word report':
@@ -194,15 +177,17 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
             {edits?.data.adoption ? <span>{feedback}</span> : <span>Word unchanged</span>}
             {approval?.ready && !approval.can_save && state==='current' ?
               <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>Recheck Word</ActionButton> : null}
-            {edits?.data.adoption && navigation && !needsWord && saveButton}
+            {edits?.data.adoption && !reportSave && !needsWord && saveButton}
           </span>}
       </div>
-      {reportSave?.slot && createPortal(saveButton,reportSave.slot)}
+      {reportSave?.slot && word && createPortal(needsWord && onPrepare ?
+        <ActionButton icon="file" type="button" disabled={pending} onClick={onPrepare}>Prepare report</ActionButton>
+        : saveButton,reportSave.slot)}
       {approval && approval.ready>0 && approval.can_save && (approval.outdated>0 || approval.conflicts>0) &&
         <div className="c6-warning" role="status">Only confirmed changes will be saved.
           {' '}{approval.outdated+approval.conflicts} steps need review. Existing Word text will be kept.</div>}
       {state==='changed' && edits?.data.adoption && <div className="c6-warning" role="alert">
-        Word changed outside ConnLab. Open the full report and check the current file before saving.
+        Word changed outside ConnLab. Check the current file in Report files before saving.
       </div>}
       {adoption.issue && <div className="c6-warning" role="alert">{adoption.issue}
         {!adoption.applied && <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>Recheck project</ActionButton>}
@@ -249,8 +234,8 @@ function Sheet({projectId,target,navigation,retry,onStepChange,onPendingChange,d
             {!targets && <span className="c6-keys">Enter ↓ · Shift + Enter new line · Tab → · Ctrl + Z undo</span>}
             {word && !readOnly && <>
               {receipt && !pending && <span className="c6-receipt" role="status">{receipt}</span>}
-              <ActionButton icon="tray-import" size="compact" disabled={pending}
-                onClick={()=>openImport('all')}>Import data</ActionButton>
+              {importAvailable && <ActionButton icon="tray-import" size="compact" disabled={pending}
+                onClick={()=>openImport('all')}>Import data</ActionButton>}
               {normal && <ActionButton icon="insert" size="compact" disabled={pending}
                 onClick={()=>setBatch('fill')}>Fill normal results</ActionButton>}
               {suggestions && <ActionButton icon="list" size="compact" disabled={pending}

@@ -55,6 +55,8 @@ export type WorksheetWrite = WorksheetIdentity & WorksheetText & WorksheetBase &
 };
 export type WorksheetConfirmation = WorksheetWrite & {outcome: Outcome; confirmed_by: string};
 
+export const checkWorksheet = (id:string, matrix:string, signal:AbortSignal) =>
+  requestJson<{word:WorksheetWord; drafts:WorksheetDrafts}>(url(id) + '/check?matrix_id=' + encodeURIComponent(matrix), {signal});
 export const getWorksheetDrafts = (id: string, matrix: string, signal?: AbortSignal, overview=false) =>
   requestJson<WorksheetDrafts>(url(id) + '/drafts?matrix_id=' + encodeURIComponent(matrix) + (overview?'&overview=true':''), {signal});
 export const saveWorksheetDraft = (id: string, data: WorksheetWrite) =>

@@ -11,7 +11,12 @@ from .measurement_review import _digest, _ident, _latest, _prior_versions
 
 
 def recover(ws, store, project, matrix, overview=False):
-    result = ws.recover(project, matrix)
+    return recover_plan(ws, store, ws._plan(project, matrix), overview)
+
+
+def recover_plan(ws, store, plan, overview=False):
+    project, matrix = plan['project_id'], plan['matrix_id']
+    result = ws.recover_plan(plan)
     sources = store.sources(project, details=False)
     if not sources:
         return result
@@ -30,8 +35,11 @@ def recover(ws, store, project, matrix, overview=False):
     links = _prior_versions(sources, canonical)
     checks = SourceChecks(ws, project, number, canonical)
     latest = _latest(store.reviews(project, matrix))
-    plan = ws._plan(project, matrix)
-    targets = electrical_targets(ws.matrices.get_active_by_project(project), plan, ws.read_points)
+    snapshot = ws.matrices.get_active_by_project(project)
+    if (not snapshot or snapshot.version.project_id != project
+            or snapshot.version.confirmed_matrix_id != matrix):
+        raise ReportAuthoringConflict('The confirmed Matrix changed. Reopen the step from Workbench.')
+    targets = electrical_targets(snapshot, plan, ws.read_points)
     drafts = {step_key(d): d for d in result['rows']}
     blocked = {step_key(d) for d in result['blocked']}
     if identity_ok and any(b['metric'] == 'llcr' for s in sources for b in s['blocks']):

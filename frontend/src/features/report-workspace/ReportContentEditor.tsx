@@ -26,6 +26,8 @@ import {readPending,clearPending} from "./pendingChapter";
 import { tableChapter, showMatrixComparison, useReportTables } from './useReportTables';
 import { WordChapterEditor, type ChapterHandle } from "./WordChapterEditor";
 import { SamplePreview } from "./SamplePreview";
+import type {WorksheetGroup} from '../../api/resultsWorksheet';
+import { ReportLayout } from "./ReportLayout";
 import { ReportResultsChapter, ResultTool } from "./ReportResultsChapter";
 import type { ReportIssueSection } from "./ReportIssueActions";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
@@ -88,6 +90,7 @@ function ReportActionMenu({ label, trigger, children }: { label: string; trigger
 }
 
 type Props = {
+  initialChapter?: number;
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
   saveRef:RefObject<ChapterHandle|null>; importActions:(hasStaleEdits:boolean)=>ReactNode; toolEdited?:boolean;
@@ -112,7 +115,7 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -132,6 +135,7 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
   const origin = [...state.outputs].reverse().find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
+  const [requested, setRequested] = useState(initialChapter);
   const [selected, setSelection] = useState<string>(() => {
     if (pending && !pending.purposeKey && !stale) return pending.chapter;
     try { return runtimeLocalStorage.getItem(storageKey) || ""; } catch { return ""; }
@@ -174,11 +178,16 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
   const firstBodyChapter = chapters.find(item => item.number !== 0);
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
   const equipmentJump = showEquipment && chapters.find(item => item.number === 7);
-  const fromStep = !showHeader && !showEquipment && linkKey && linkKey !== handledLink && (!pending || !!stale);
+  const lastStep = useRef(step);
+  const [group, setGroup] = useState<WorksheetGroup>();
+  const fromStep = (requested === undefined || requested === 6) && !showHeader && !showEquipment && linkKey && linkKey !== handledLink && (!pending || !!stale);
   const resultsFallback = fromStep && currentChapters && !numberCounts.has(6);
+  const requestedChapter = requested !== undefined && (!pending || !!stale) && numberCounts.get(requested) === 1
+    ? chapters.find(item => item.number === requested) : undefined;
   const chapter = resultsFallback ? undefined : (showHeader && header)
     || equipmentJump
     || (fromStep && chapters.find(item => item.number === 6))
+    || requestedChapter
     || chapters.find(item => item.id === selection)
     || (isSection(selection) && chapters.find(item => item.number === chapterForTool[selection]))
     || (!isSection(selection) && (origin || state.live) && chapters.find(item => item.number === 0))
@@ -196,7 +205,11 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (showHeader && customer) { setCustomer(false); return; }
-    if (resultsFallback || (chapter && (showHeader || equipmentJump || (fromStep && chapter.number===6)))) {
+    if (currentChapters && requested !== undefined) {
+      setRequested(undefined);
+      setHandledLink(linkKey);
+    }
+    if (resultsFallback || (chapter && (requestedChapter || showHeader || equipmentJump || (fromStep && chapter.number===6)))) {
       const id = chapter?.id ?? "results";
       setSelection(id);
       setHandledLink(linkKey);
@@ -207,7 +220,7 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
       }
       if (equipmentJump) onEquipmentShown?.();
     }
-  },[showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,resultsFallback,storageKey,linkKey,setHandledLink]);
+  },[currentChapters,requested,requestedChapter,showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,resultsFallback,storageKey,linkKey,setHandledLink]);
   const section: Section = resultsFallback ? "results" : isSection(selection) ? selection : "llcr";
   const activeId = chapter?.id ?? section;
   const inactiveEditor=useRef<ChapterHandle>(null);
@@ -378,27 +391,38 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
       </>;
     }
   }
+  const [allWorkbooks,setAllWorkbooks] = useState(false);
   function locateEvidence(tool:'force'|'electrical'|'llcr'|'results'|'sources',resultId?:string) {
     if (tool === 'sources') { choose(tool); return; }
+    setAllWorkbooks(true);
     const section = evidenceTools.current?.querySelector<HTMLElement>('[data-tool="' + tool + '"]');
     const details = section?.matches('details') ? section : section?.querySelector('details');
     details?.setAttribute('open','');
-    details?.querySelector('summary')?.focus();
+    requestAnimationFrame(()=>details?.querySelector('summary')?.focus());
     if (resultId) setLocateResult({id:resultId});
   }
   function resultsContent() {
+    // Keep previously opened tools mounted. Changing groups must not discard
+    // a selected file. A linked source can also point outside this group.
+    const metrics = new Set(group?.rows.flatMap(row => row.metrics ?? []));
+    const all = allWorkbooks || toolEdited;
+    const electrical = ['llcr','cr','ir','dwv'].some(metric=>metrics.has(metric));
     return <div ref={evidenceTools} className="report-step-tools">
-      <ReportResultsChapter key={linkKey} projectId={projectId} state={state} step={fromStep ? step : undefined}
+      <ReportResultsChapter key={linkKey} projectId={projectId} state={state} step={fromStep ? step : lastStep.current}
+        onStepChange={(selected,next)=>{ lastStep.current=selected; setGroup(next); }}
         disabled={worksheetDisabled} onPendingChange={onWorksheetPendingChange}
         coverageToken={coverageToken} reportSave={{slot:saveSlot,onApplied:onChanged,onReview:recordReview,
           blocked:dirty || held?'Save other edits first':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
             interruptedSave?'Recover the interrupted save first':!chapterReady?'Check the current Word headings first':undefined}}
         evidence={{...toolProps, onLocate: locateEvidence}} />
-      <ResultTool tool="force" label="Mating and unmating force workbook"><StepForceImport {...toolProps} /></ResultTool>
-      <div data-tool="electrical" className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
-      <details data-tool="llcr" open={selection === "llcr" || undefined}><summary>LLCR dataset and readings</summary>
+      <div hidden={!all && !metrics.has('force')}>
+        <ResultTool tool="force" label="Mating and unmating force workbook"><StepForceImport {...toolProps} /></ResultTool>
+      </div>
+      <div hidden={!all && !electrical} data-tool="electrical" className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
+      <details hidden={!all && !metrics.has('llcr') && selection!=='llcr'} data-tool="llcr" open={selection === "llcr" || undefined}><summary>LLCR dataset and readings</summary>
         <fieldset className="report-context-actions" disabled={dirty}>{content("llcr")}</fieldset></details>
       <details data-tool="results" open={selection === "results" || undefined}><summary>Other test results and evidence</summary>
+        {!all && <ActionButton icon="tools" size="compact" onClick={()=>setAllWorkbooks(true)}>Show all workbook tools</ActionButton>}
         <fieldset className="report-context-actions" disabled={dirty}>{content("results")}</fieldset></details>
     </div>;
   }
@@ -531,26 +555,15 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
     {customer ? <div className="report-editor-detail"><button ref={releaseReviewStart} type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => {if (leaveTool()) setCustomer(false);}}>Back to report content</button>
       <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={openReviewSection} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail report-outline-loading"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
-      : <div className="report-editor-columns">
-        <aside className="report-editor-sidebar">
-          <nav className="report-editor-list" aria-label="Report sections">
-            <strong><UiIcon name="list" />{chapters.length ? "Word chapters" : "Report content"}</strong>
-            {options.map(item => sectionButton(item.id, item.name, item.number))}
-          </nav>
-          <div className="report-editor-controls">
-            <label className="report-editor-picker">Report section<select aria-label="Report section" value={activeId} disabled={!canNavigate} onChange={e => choose(e.target.value)}>
-              <optgroup label="Report content">{options.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
-              {!chapter && moreTools.includes(section) && <option hidden value={section}>{sections[section]}</option>}
-            </select></label>
-            <ReportActionMenu label="More tools" trigger={<><UiIcon name="tools" />More tools <UiIcon name="chevron-down" /></>}>
+      : <ReportLayout title={chapters.length ? "Word chapters" : "Report content"}
+          options={options} activeId={activeId} disabled={!canNavigate} choose={choose} extra={deliveryHistory}
+          currentTool={!chapter && moreTools.includes(section) ? sections[section] : undefined}
+          tools={<ReportActionMenu label="More tools" trigger={<><UiIcon name="tools" />More tools <UiIcon name="chevron-down" /></>}>
               {fileActions}
               <div className="report-section-tools">{moreTools.map(id =>
                 id==="archivedPurpose" && (chapter?.number===2 || section==="archivedConclusions")
                   ? sectionButton("archivedConclusions",sections.archivedConclusions) : sectionButton(id, sections[id]))}</div>
-            </ReportActionMenu>
-          </div>
-          {deliveryHistory}
-        </aside>
+            </ReportActionMenu>}>
         <section className="report-editor-detail"
           aria-label={chapterTitle ?? (section === "progress" || section === "consistency" ? undefined : sections[section])}>
           {chapter && <header className="report-section-heading">
@@ -564,7 +577,7 @@ export function ReportContentEditor({ projectId, state, disabled:workspaceDisabl
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word report. Its report tools are available below.</p>}
           {chapter ? chapterContent(chapter) : section === "results" ? resultsContent() : content(section)}
         </section>
-      </div>}
+      </ReportLayout>}
     <footer className="report-save-bar" hidden={customer}>
       {!preparing && <CustomerReportDownload key={output.output_id} live={state.live} primary={emphasizeRelease && !hasCustomerCopy}
         disabled={releaseBlocked || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}

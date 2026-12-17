@@ -1,7 +1,6 @@
 import {getRuntimeEnvironment, storageNamespace} from "./runtimeEnvironment";
 import { LaunchWorksheet, returnPosition } from './features/project-workbench/worksheetNavigation';
-import { readStepLink, stepQuery } from './features/report-workspace/stepLink';
-import { useReportLeaveGuard } from './features/report-workspace/useReportLeaveGuard';
+import { isResultsRoute, stepQuery } from './features/report-workspace/stepLink';
 import { LegacyPlanningBoundary } from './features/tools/LegacyPlanningBoundary';
 import { lazy, Suspense, useEffect, useState, type ComponentProps, type ReactElement } from "react";
 import { AppShell } from "./components/layout/AppShell";
@@ -46,14 +45,6 @@ const ProjectBasicInformationPage = lazy(() =>
     default: module.ProjectBasicInformationPage,
   }))
 );
-const ResultsWorksheet = lazy(() => import('./features/report-workspace/ResultsWorksheet'));
-
-function WorksheetRoute(props: ComponentProps<typeof ResultsWorksheet>) {
-  const [pending, setPending] = useState(false);
-  useReportLeaveGuard(pending);
-  return <ResultsWorksheet {...props} onPendingChange={setPending} />;
-}
-
 const ProjectWorkbenchPage = lazy(() =>
   import("./pages/ProjectWorkbenchPage").then((module) => ({
     default: module.ProjectWorkbenchPage,
@@ -239,7 +230,7 @@ function parseCurrentRoute(): Route {
 // live editor and synchronize Word as a side effect of returning from the sidebar.
 function projectVisit(route: Route) {
   const {pathname, search} = window.location;
-  const worksheet = route.name === "projectReportWorkspace" && new URLSearchParams(search).get("worksheet") === "6";
+  const worksheet = route.name === "projectReportWorkspace" && isResultsRoute(search);
   const resume = worksheet ? {
     matrixReturn: history.state?.connlabRuntimeScope === storageNamespace("history") ? history.state.matrixReturn : undefined,
     connlabWorksheetPosition: history.state?.connlabWorksheetPosition,
@@ -415,21 +406,8 @@ export default function App(): ReactElement {
       )}
       {isProjectWorkspaceRoute(route) && 'projectId' in route ? <LegacyPlanningBoundary key={route.projectId} projectId={route.projectId}
         onTools={()=>navigate('/tools?planning=matrix')} onIntake={()=>navigate('/intake')}
-        renderProject={route.name === "projectReportWorkspace" ? entryProject => projectParams.get('worksheet') === '6' ? (
-          <WorksheetRoute key={route.projectId + window.location.search} project={entryProject}
-            target={readStepLink(route.projectId, window.location.search)}
-            back={() => {
-              const origin = window.history.state;
-              if (origin?.fromMatrix === route.projectId && origin.connlabRuntimeScope === storageNamespace('history')) {
-                window.history.back();
-              } else {
-                backToMatrix(route.projectId);
-              }
-            }}
-            openReport={step => navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace` +
-              (step ? '?' + stepQuery(step) : ''), {matrixReturn:matrixReturn(route.projectId)})} />
-        ) : (
-          <ReportRoute entryProject={entryProject}
+        renderProject={route.name === "projectReportWorkspace" ? entryProject => (
+          <ReportRoute key={route.projectId+window.location.search} entryProject={entryProject}
             onOpenBasicInformation={() => {
               window.history.replaceState({
                 ...window.history.state,reportHeaderReturn:route.projectId,connlabRuntimeScope:storageNamespace("history"),
@@ -442,14 +420,21 @@ export default function App(): ReactElement {
               window.history.replaceState(historyState,"",window.location.href);
             }}
             projectId={route.projectId}
-            onBackToWorkbench={() => backToMatrix(route.projectId)}
+            onBackToWorkbench={() => {
+              const origin = window.history.state;
+              if (origin?.fromMatrix === route.projectId && origin.connlabRuntimeScope === storageNamespace('history')) {
+                window.history.back();
+              } else {
+                backToMatrix(route.projectId);
+              }
+            }}
           />
         ) : route.name === "projectDetail" ? entryProject => (
-        <LaunchWorksheet.Provider value={(step,destination) => {
+        <LaunchWorksheet.Provider value={step => {
           const query = stepQuery(step);
-          if (destination !== 'report') query.set('worksheet', '6');
+          query.set('chapter', '6');
           navigate(`/projects/${encodeURIComponent(route.projectId)}/report-workspace?${query}`, {
-            fromMatrix:destination === "report" ? undefined : route.projectId,
+            fromMatrix:route.projectId,
             matrixReturn:{search:window.location.search, position:returnPosition(route.projectId)},
           });
         }}>

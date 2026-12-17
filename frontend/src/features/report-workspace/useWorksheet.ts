@@ -1,6 +1,6 @@
 import {useEffect, useState, useSyncExternalStore} from 'react';
 import {ApiRequestError} from '../../api/client';
-import {getWorksheet, getWorksheetDrafts, getWorksheetWord, type WorksheetPlan, type WorksheetWord} from '../../api/resultsWorksheet';
+import {getWorksheet, checkWorksheet, type WorksheetPlan, type WorksheetWord} from '../../api/resultsWorksheet';
 import {runtimeLocalStorage as storage, storageNamespace} from '../../runtimeEnvironment';
 import type {StepLink} from './stepLink';
 import {locateTarget} from './worksheetComparison';
@@ -51,9 +51,7 @@ export function useWorksheet(projectId:string, target:StepLink|null) {
           return;
         }
         setRead({plan});
-        const [word,drafts]=await Promise.all([
-          getWorksheetWord(projectId,plan.matrix_id,signal),getWorksheetDrafts(projectId,plan.matrix_id,signal),
-        ]);
+        const {word,drafts}=await checkWorksheet(projectId,plan.matrix_id,signal);
         if (signal.aborted) return;
         if ([word,drafts].some(data=>data.project_id!==projectId || data.matrix_id!==plan?.matrix_id)) {
           setRead({error:'The Matrix changed during the check. Reopen this step from Workbench.'});
@@ -69,7 +67,7 @@ export function useWorksheet(projectId:string, target:StepLink|null) {
           (!drafts.rows.length || word.status==='none');
         edits=new WorksheetEdits(empty?{...drafts,adoption:{
           token:'',basis:word.basis,ready:0,written:0,outdated:0,conflicts:0,can_save:false,
-          message:word.status==='none'?'Open full report to create Word.':'Confirm a result first.',
+          message:word.status==='none'?'Prepare a report to create Word.':'Confirm a result first.',
         }}:drafts);
         setRead({plan,word,edits});
       } catch (cause) {
