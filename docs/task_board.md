@@ -1484,7 +1484,7 @@
   "tasks": {
     "TASK_WORKSPACE_FOLDER_20261217": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\folder-1217\\connlab",
       "branch": "codex/folder-1217",
       "resources": [],
@@ -1507,57 +1507,17 @@
         "risk_reasons": [],
         "activation_head": "e6d7caa7ebbbbc5d243110e936d11675a35b975d",
         "started_at": "2026-12-17T10:58:59.255321Z",
-        "updated_at": "2026-12-17T11:06:57.325986Z",
-        "checkpoint": null,
-        "report": {
+        "updated_at": "2026-12-17T11:10:13.915008Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
-          "subject": "0fd406213e24841e29be13ec4327bed5ae6d6e09",
-          "scope_ok": true,
-          "validation": [
-            {
-              "status": "passed",
-              "name": "437 frontend tests including Workbench, TopBar and App"
-            },
-            {
-              "status": "passed",
-              "name": "npm run build and git diff --check"
-            },
-            {
-              "status": "passed",
-              "name": "Edge 07-115 isolated copy, six widths, invalid association disabled, POST intercepted for mouse and keyboard"
-            }
-          ],
           "task_id": "TASK_WORKSPACE_FOLDER_20261217",
-          "roles": {
-            "reviewer": {
-              "summary": "Self-review of four files and folder guards",
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Same-agent checks",
-              "status": "passed"
-            }
-          },
-          "summary": "Workspace uses the shared title folder shortcut and retains folder resolution and material archive recovery.",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "0fd406213e24841e29be13ec4327bed5ae6d6e09",
-            "primary_before": "662e9069c0df9a663ede865c1cac724c8f0d78e6",
-            "integrated_head": "3f5b4f97571796881b367f1d685732e2c011798b",
-            "recovered": false
-          },
-          "schema": "connlab.sol-task-report",
-          "changed_paths": [
-            "frontend/src/components/layout/ProjectFolderAction.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx"
-          ]
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User acceptance feedback: shorten the Workspace Matrix Editor command to Matrix",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
