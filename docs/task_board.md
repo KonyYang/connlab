@@ -1607,13 +1607,13 @@
     },
     "TASK_WORKSPACE_FEE_YUAN_ICON_20261218": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\fee-yuan-icon-261218\\connlab",
       "branch": "codex/fee-yuan-icon-261218",
       "resources": [
         "workspace-fee-icon-checks"
       ],
-      "integrated_head": null,
+      "integrated_head": "53fc202278ff105babc3181c3c8b1d604a625562",
       "task": {
         "task_id": "TASK_WORKSPACE_FEE_YUAN_ICON_20261218",
         "summary": "Use a yuan symbol for the Workspace Fee button",
@@ -1627,9 +1627,46 @@
         "risk_reasons": [],
         "activation_head": "03d29e556888f34288207dc384cd22de77236a59",
         "started_at": "2026-12-17T23:33:07.844625Z",
-        "updated_at": "2026-12-17T23:33:07.844625Z",
+        "updated_at": "2026-12-17T23:34:49.572170Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKSPACE_FEE_YUAN_ICON_20261218",
+          "subject": "bdd2592b03851545b926c01f89575b1385761e1f",
+          "summary": "Use a yuan line icon for the ordinary Workspace Fee button and preserve the review bell.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx"
+          ],
+          "validation": [
+            {
+              "check": "Workbench layout tests",
+              "status": "passed",
+              "result": "107 tests passed, including Fee navigation, disabled and review states."
+            },
+            {
+              "check": "Frontend production build and exact diff review",
+              "status": "passed",
+              "result": "TypeScript and Vite build succeeded. Same-agent review verified only the shared icon and its Workspace Fee use."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed two reserved files."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "bdd2592b03851545b926c01f89575b1385761e1f",
+            "primary_before": "88ce7e2636a2fce0514e9e227880e25112a1f7a2",
+            "integrated_head": "53fc202278ff105babc3181c3c8b1d604a625562",
+            "recovered": false
+          }
+        }
       }
     }
   }
