@@ -332,3 +332,38 @@ def test_visual_duration_does_not_consume_a_decimal_point_after_the_verdict(outc
     with pytest.raises(ValueError, match='hold time'):
         validate_observation(dict(request, comment=outcome.title() + ' .6 s'),
                              'Housing shall remain intact', condition='Keep 6 seconds')
+
+
+@pytest.mark.parametrize('field', ['observation', 'result', 'comment'])
+@pytest.mark.parametrize('phrase,valid', [
+    ('1,100 cycles', False), ('1,030 minutes dwell time', False),
+    ('10ms dwell time', False), ('10 milliseconds dwell time', False),
+    ('10毫秒驻留时间', False), ('10 min驻留', False), ('驻留时间10秒', False), ('10 cycles后', False),
+    ('All 100 cycles completed', True), ('Test completed after 100 cycles', True),
+    ('测试完成100次循环', True), ('30 min驻留', True),
+    ('30 minutes dwell time, 10 cycles', False), ('> 100 cycles', False),
+    ('Previous report: “10 min dwell time”. Test not skipped', True),
+    ('Test was not skipped. Test on hold', False),
+    ('Step 2 skipped', False), ('Step 2(a) was skipped', False),
+    ('No skipped tests', True), ('No skipped steps', True),
+    ('本次未做：试验室', False), ('本次未做（原因待核）', False),
+])
+def test_explicit_exposure_clauses_are_checked_in_every_result_field(field, phrase, valid):
+    request = dict(outcome='pass', confirmed_by='QA', observation='No damage', result='No damage', comment='Pass')
+    request[field] += '. ' + phrase
+
+    def check():
+        validate_observation(request, 'No damage', condition='-40℃~125℃, 30minutes/dwell time, 100cycles',
+                             environment=True)
+    if valid:
+        check()
+    else:
+        with pytest.raises(ValueError):
+            check()
+
+
+def test_exposure_and_verdict_alone_are_not_an_observation():
+    request = dict(outcome='pass', confirmed_by='QA', observation='Pass, 100 cycles',
+                   result='No damage', comment='Pass')
+    with pytest.raises(ValueError):
+        validate_observation(request, 'No damage', condition='100 cycles', environment=True)

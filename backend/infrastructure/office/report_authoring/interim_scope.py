@@ -11,6 +11,7 @@ from backend.domain.force_semantics import force_directions
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.chapters import W, _heading, _plain, _value
 from backend.domain.results_worksheet import (
+    original_observation_requires_review,
     PLACEHOLDER as _PLACEHOLDER, ABSENT_DEFECT as _ABSENT_DEFECT, ADVERSE_RESULT as _ADVERSE_RESULT,
 )
 from backend.infrastructure.office.report_authoring.results_document import _headers
@@ -113,6 +114,7 @@ def _historical_table_rows(table):
     step_cols = [i for i, h in enumerate(headers) if re.sub(r'[^a-z]', '', h) in {'step', 'stepno', 'no'}]
     item_cols = [i for i, h in enumerate(headers) if h in {'test item', 'test'}]
     requirement_cols = [i for i, h in enumerate(headers) if h in {'requirement', 'requirements'}]
+    descriptions = [i for i, h in enumerate(headers) if h == 'step description']
     if len(step_cols) != 1 or len(item_cols) > 1 or headers.count('result') != 1 or headers.count('comment') != 1:
         return
     for row in table.findall('w:tr', NS)[1:]:
@@ -135,13 +137,18 @@ def _historical_table_rows(table):
         limits = _simple_cell_lines(cells[requirement_cols[0]]) if requirement_cols else []
         if len(requirement_cols) > 1:
             limits = None
+        description = _simple_cell_lines(cells[descriptions[0]]) if descriptions else []
         yield token, item, (_simple_cell_lines(cells[headers.index('result')]),
-                            _simple_cell_lines(cells[headers.index('comment')]), limits)
+                            _simple_cell_lines(cells[headers.index('comment')]), limits,
+                            None if len(descriptions) > 1 or description is None else '; '.join(description))
 
 
 def _matched_outcome(row, fields, initial_draft):
-    result, comment, limits = fields
+    result, comment, limits, description = fields
     outcome = _word_outcome(result, comment)
+    if outcome == 'pass' and original_observation_requires_review(
+            row['test_item'], '; '.join(result), description=description, plan=row.get('inspection_plan')):
+        return None
     if initial_draft and outcome == 'pass':
         # Old drafts copied the requirement as the observation, without any measurement.
         observed = ' '.join(result)

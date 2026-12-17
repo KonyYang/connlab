@@ -6,6 +6,7 @@ from unicodedata import normalize
 
 from backend.domain.electrical_workbook_blocks import step_families
 from backend.domain.force_semantics import is_mis_mating
+from backend.domain.worksheet_exposure import check_exposure, partial_cycles
 
 
 DWV_OBSERVATION = (r'No (?:evidence of )?arc[- ]?over(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)'
@@ -291,59 +292,88 @@ _HISTORY_QUOTE = re.compile(
 
 
 _STOP = r'(?:aborted|cancell?ed|interrupted|terminated)'
-_REVIEW_RUN = re.compile(rf'\b(?:{_STOP}|re[ -]?test(?:ed|ing)?|replaced)\b|中止|终止|取消|复测|重测')
+_HALT = r'(?:skipped|stopped|paused|suspended|(?:put )?on hold)'
+_ACTION = rf'(?:{_STOP}|{_HALT})'
+_RUN = r'(?:tests?|testing|inspections?|steps?|cycles?|samples?)(?:\s*#?\d+(?:\([a-z0-9]+\))?)?'
+_REVIEW_RUN = re.compile(
+    rf'\b(?:{_STOP}|re[ -]?test(?:ed|ing)?|replaced)\b|中止|终止|取消|复测|重测'
+    rf'|(?:^|[,;:.。]\s*|\b{_RUN}\s+(?:(?:is|was|were|has been)\s+)?){_HALT}\b'
+    rf'|\b{_HALT}\s+(?:the )?{_RUN}\b'
+    r'|暂停|跳过|中断|(?:测试|试验|步骤)(?:已)?停止')
 _DENIED_RUN_CHANGE = re.compile(
-    rf'\bnot {_STOP}(?: or {_STOP})?\b|\b(?:no|not a) re[ -]?test\b'
-    r'|\bre[ -]?test (?:was )?not (?:required|needed|necessary)\b'
-    r'|(?:未|没有|无)(?:发生)?(?:中止|终止|取消)|(?:无需|不需要|非)(?:复测|重测)')
+    rf'\bnot {_ACTION}(?: (?:or|and) {_ACTION})*\b|\bno {_RUN} (?:was |were )?{_ACTION}\b'
+    rf'|\bno {_HALT} {_RUN}\b'
+    r'|\b(?:no|not a) re[ -]?test\b|\bre[ -]?test (?:was )?not (?:required|needed|necessary)\b'
+    r'|(?:未|没有|无)(?:曾|被|发生)?(?:中止|终止|取消|跳过|暂停|中断|停止)|(?:无需|不需要|非)(?:复测|重测)')
+_INCOMPLETE_RUN = re.compile(
+    r'\b(?:not (?:yet )?(?:finished|fully completed)|did not (?:finish|complete)|'
+    r'(?:only|partially) (?:completed|performed|executed)\s*\d+\s*cycles?)\b'
+    r'|(?:未|没有)(?:执行|进行|做)\s*(?:(?:该|此|本)(?:项|个)?)?(?:步骤|项目|项|测试|试验|检查|(?=$|[\s,.。;!:()]))'
+    r'|(?:仅|只)(?:完成|进行|执行)(?:了)?\s*\d+\s*(?:次|个)循环')
+_ACCEPT = re.compile(r'(?<![a-z])accept(?=\s*(?:$|[.,;:!。(、\]—]))')
+
+
+def _current_text(text):
+    return _HISTORY_QUOTE.sub(' ', _normalized(text)).strip()
 
 
 def _interrupted_or_repeated(text):
-    # Exempt only the quoted or explicitly denied event. A subsequent
-    # interruption in the same field still requires an individual check.
-    current = _HISTORY_QUOTE.sub(' ', text)
-    return _REVIEW_RUN.search(_DENIED_RUN_CHANGE.sub(' ', current))
+    # Remove just the denied event. A later adverse clause must still count.
+    current = _DENIED_RUN_CHANGE.sub(' ', _current_text(text))
+    return _REVIEW_RUN.search(current) or _INCOMPLETE_RUN.search(current) or partial_cycles(current)
+
+
+def _incomplete(text):
+    return (_partial_count(text) or _INCOMPLETE_TEST.search(text)
+            or _NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', text)))
 
 
 def _execution_issue(*, condition, description, method, sample_note, qualitative=False):
     """Keep evidence of non-execution separate from eligibility for suggested wording."""
     for label, raw in (('Sample note', sample_note), ('Condition', condition),
                        ('Step Description', description), ('Method', method)):
-        text = _HISTORY_QUOTE.sub(' ', _phrase(raw)).strip(' .。;!,')
+        text = _current_text(raw).strip(' .。;!,')
         # Professional measurements have their own reviewed retest provenance.
         if qualitative and _interrupted_or_repeated(text):
-            return f'{label} indicates an interruption or a retest. Check the actual run before recording Pass or Fail.'
-        if (_partial_count(text) or _INCOMPLETE_TEST.search(text)
-                or _NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', text))):
+            return f'{label} indicates incomplete testing, interruption or retest. Check the actual run.'
+        if _incomplete(text):
             return f'{label} indicates incomplete testing or sample coverage. Check the Matrix before recording Pass or Fail.'
     return ''
 
 
-_EXPOSURE_NOTE = re.compile(
-    r'(?<![\d.+\-<>≤≥])\b(\d+(?:\.\d+)?)\s*(cycles?|minutes?|min)\b(?:\s*/?\s*(dwell time))?')
+def _checked_text(field, text, condition, environment):
+    if _ACCEPT.search(text):
+        raise ValueError('Review Accept. separately. It cannot be used as an ordinary Pass or Fail.')
+    if _interrupted_or_repeated(text):
+        raise ValueError('Review the interrupted or repeated test before confirming. Keep the observation pending.')
+    if _incomplete(text):
+        raise ValueError('An unperformed inspection cannot support Pass or Fail. Check the observation or keep it pending.')
+    if environment:
+        return check_exposure(_current_text(condition), text, field)
+    return text
 
 
-def _matches_exposure(condition, note):
-    """Only an unambiguous planned cycle count or dwell time can explain this whole note."""
-    def fact(match):
-        count, unit, dwell = match.groups()
-        return ('cycles' if unit.startswith('cycle') else 'minutes', bool(dwell), Decimal(count))
+def original_observation_requires_review(test, result, *, description, plan=None):
+    """An original Word can supply human text, never override contrary execution facts."""
+    plan = plan or {}
+    name = _normalized(test)
+    environment = bool(_ENVIRONMENT.fullmatch(name))
+    if not (environment or _VISUAL.fullmatch(name) or _MIS.fullmatch(name) or _CODING.fullmatch(name)):
+        return False  # Professional Word results retain their own evidence and retest rules.
+    if description is None or _interrupted_or_repeated(description) or _incomplete(_current_text(description)):
+        return True
+    if plan.get('execution_issue') or _execution_issue(
+            condition=plan.get('condition'), description=plan.get('description'),
+            method=plan.get('method'), sample_note=plan.get('sample_note'), qualitative=True):
+        return True
+    try:
+        remaining = _checked_text('Result', _current_text(result), plan.get('condition'), environment)
+    except ValueError:
+        return True
+    return not any(c.isalnum() for c in remaining)
 
-    stated = _EXPOSURE_NOTE.fullmatch(_phrase(note))
-    if not stated:
-        return False
-    value = fact(stated)
-    # The entire field must express equality. Do not drop a comparator or
-    # lower bound even when a space separates the operator and the number.
-    text = _phrase(condition)
-    mentions = [m for m in _EXPOSURE_NOTE.finditer(text) if fact(m)[0] == value[0]]
-    if len(mentions) != 1 or fact(mentions[0]) != value or (value[0] == 'minutes' and not value[1]):
-        return False
-    return any(_EXPOSURE_NOTE.fullmatch(part.strip()) and part.strip() == mentions[0][0]
-               for part in re.split('[,;]', text))
 
-
-def _check_comment(kind, outcome, comment, condition, environment):
+def _check_comment(kind, outcome, comment, condition):
     # A dot immediately before a digit may be decimal punctuation ("Pass .6 s").
     note = re.sub(r'^(?:pass|fail|通过|未通过|不?合格)\s*(?:[,;: ]|\.(?!\d))\s*', '', comment)
     if kind and _ENGAGEMENT_NOTE.search(note):
@@ -353,8 +383,6 @@ def _check_comment(kind, outcome, comment, condition, environment):
         # Descriptive context such as "After test" specifies no hold time.
         check_time = kind or _LOAD_NOTE.search(_phrase(condition))
         measurement = _MEASURED.search(note) or (check_time and _LOAD_NOTE.search(note))
-        if measurement and environment and _matches_exposure(condition, note):
-            return
         if measurement and not _matches_load(condition, note):
             duration = None if kind else _duration_only_seconds(condition)
             if duration is None or duration != _duration_only_seconds(note):
@@ -393,6 +421,7 @@ def validate_observation(request, requirement, *, condition='', sample_note='', 
     outcome = request['outcome']
     if not any(c.isalnum() for c in signer) or PLACEHOLDER.search(signer):
         raise ValueError('Enter the name of the engineer confirming this result.')
+    observation, result, comment = map(_current_text, (observation, result, comment))
     if (not any(c.isalpha() for c in observation) or PLACEHOLDER.search(observation)
             or _VERDICT_ONLY.fullmatch(observation.strip('[]() .!。:;')) or _INDETERMINATE.fullmatch(observation)):
         raise ValueError('Describe the actual observation or reason for this decision.')
@@ -405,12 +434,13 @@ def validate_observation(request, requirement, *, condition='', sample_note='', 
                              sample_note=sample_note, qualitative=True)
     if issue:
         raise ValueError(issue)
-    if any(_interrupted_or_repeated(value) for value in (observation, result, comment)):
-        raise ValueError('Review the interrupted or repeated test before confirming. Keep the observation pending.')
-    if any(_NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', value)) for value in (observation, result, comment)):
-        raise ValueError('An unperformed inspection cannot support Pass or Fail. Check the observation or keep it pending.')
+    observation = _checked_text('Actual observation', observation, condition, environment)
+    result = _checked_text('Result', result, condition, environment)
+    comment = _checked_text('Comment', comment, condition, environment)
+    if not any(c.isalpha() for c in observation) or _VERDICT_ONLY.fullmatch(observation.strip('[]() .!。:;')):
+        raise ValueError('Record the actual observation in addition to the test conditions.')
     kind = engagement_criterion(requirement)
-    _check_comment(kind, outcome, comment, condition, environment)
+    _check_comment(kind, outcome, comment, condition)
     if kind:
         _check_engagement(kind, outcome, observation, result, condition)
     elif _MEASURED.search(observation) or _MEASURED.search(result):

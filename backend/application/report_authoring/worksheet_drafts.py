@@ -82,7 +82,7 @@ def _validate(request, row):
         raise ValueError('Use the specialist result workflow for this test or combined requirement.')
     validate_observation(request, row['requirement'], condition=row.get('condition', ''),
                          sample_note=row.get('sample_note', ''), description=row.get('description', ''),
-                         method=row.get('method', ''), environment=bool(row.get('condition_review')))
+                         method=row.get('method', ''), environment=row.get('category') == 'Environment')
 
 
 def reviewed_scope(row):
