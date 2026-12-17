@@ -15,12 +15,15 @@ PAIR = 'Mating force ≤100 N; Withdraw force ≥210 N'
 STEP = dict(group_id='g', row_id='r', group_label='Ab', step_token='4', test_item=FORCE)
 
 
-def preview(tmp_path, result, comment='Pass', *, item='Visual', requirement='No damage', omit_test=False):
+def preview(tmp_path, result, comment='Pass', *, item='Visual', requirement='No damage', omit_test=False,
+            condition=None, description=None):
     path = tmp_path / 'original.docx'
     doc = Document()
     doc.add_paragraph('6. TEST RESULTS')
     doc.add_paragraph('Group Ab Test Results')
     fields = {'Step': '4', 'Test': item, 'Requirement': requirement, 'Result': result, 'Comment': comment}
+    if description is not None:
+        fields['Step Description'] = description
     if omit_test:
         del fields['Test']
     table = doc.add_table(rows=0, cols=len(fields))
@@ -30,7 +33,12 @@ def preview(tmp_path, result, comment='Pass', *, item='Visual', requirement='No 
     doc.save(path)
     original = path.read_bytes()
     service = Mock()
-    service._editable.return_value = (object(), {})
+    context = {}
+    if condition is not None:
+        context['matrix_id'] = 'matrix'
+        service.worksheet.return_value._plan.return_value = {'groups': [
+            {'id': 'g', 'rows': [{'row_id': 'r', 'token': '4', 'condition': condition}]}]}
+    service._editable.return_value = (object(), context)
     service._current_output.return_value = dict(base_source_id='base', artifact=dict(
         source_id='original', file_name=path.name, role='original', size_bytes=len(original),
         sha256='hash', created_at='today'))
@@ -109,6 +117,30 @@ def test_force_original_accepts_a_clear_manual_pair(tmp_path, result):
     response = preview(tmp_path, result, item=FORCE, requirement=LIMITS)
     assert 'met the requirements' in response['text']
     assert not response.get('warnings')
+
+@pytest.mark.parametrize('result', [
+    'No damage. Test skipped', 'No damage. Test on hold', 'No damage. 本次未执行该步骤',
+    'No damage. 仅完成10次循环，目标100次', 'No damage. Accept.',
+    'No damage. 10 minutes dwell time',
+])
+def test_original_without_a_signature_cannot_bypass_observation_review(tmp_path, result):
+    response = preview(tmp_path, result, item='Thermal Shock')
+    assert 'awaiting confirmed results' in response['text'] and response['warnings']
+    assert 'met the requirements' not in response['text']
+
+
+@pytest.mark.parametrize('condition,description,result,valid', [
+    ('30minutes/dwell time, 100cycles', 'Thermal Shock', 'No damage. 30 minutes dwell time', True),
+    ('30minutes/dwell time, 100cycles', 'Thermal Shock', 'No damage. 10 minutes dwell time', False),
+    ('30minutes/dwell time, 100cycles', 'Thermal Shock', 'No damage. 100 cycles', True),
+    ('30minutes/dwell time, 100cycles', 'Test skipped', 'No damage', False),
+    ('30minutes/dwell time, 100cycles', '测试暂停', 'No damage', False),
+    ('Test on hold', 'Thermal Shock', 'No damage', False),
+])
+def test_original_result_uses_exact_plan_and_original_description(tmp_path, condition, description, result, valid):
+    response = preview(tmp_path, result, item='Thermal Shock', condition=condition, description=description)
+    assert ('met the requirements' in response['text']) is valid
+    assert bool(response.get('warnings')) is not valid
 
 
 def test_explicit_force_failure_and_contradictory_verdict(tmp_path):

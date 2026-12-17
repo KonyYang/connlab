@@ -36,17 +36,29 @@ def _read(service, project_id, output_id, revision):
     return state, context, output, service.assets.path(project_id, source)
 
 
+def _original_outcomes(service, project_id, context, path, rows):
+    # The public coverage model intentionally contains only step identities.
+    # Look up the approved conditions only if the conclusion needs an original.
+    if context.get('matrix_id') and getattr(service, 'worksheet', None):
+        plan = service.worksheet()._plan(project_id, context['matrix_id'])
+        by_step = {(group['id'], row['row_id'], row['token']): row
+                   for group in plan['groups'] for row in group['rows']}
+        rows = [dict(row, inspection_plan=by_step.get(_key(row))) for row in rows]
+    return historical_step_outcomes(path, rows)
+
+
 def preview_conclusion(service, project_id, output_id, revision, scope, details=None):
     from .wording_scope import evidence_details, selected_rows
     from .wording_workflow import describe
     state, context, output, path = _read(service, project_id, output_id, revision)
     base = service._source(state, output['base_source_id'])
-    read_word = partial(historical_step_outcomes, path) if base.role == 'original' else None
+    read_word = partial(_original_outcomes, service, project_id, context, path)
     warnings = []
     coverage = service.working_coverage(state,context)
     rows = selected_rows(coverage, scope)
     checked = evidence_details(service,state,rows,details)
-    text = conclusion_draft(coverage['rows'], scope, read_word_outcomes=read_word, warnings=warnings)
+    text = conclusion_draft(coverage['rows'], scope, warnings=warnings,
+                            read_word_outcomes=read_word if base.role == 'original' else None)
     options = {}
     if service.read_information:
         chapter = next((c for c in WordChapters().inspect(path) if c['number']==2),None)
