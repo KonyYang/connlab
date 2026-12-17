@@ -1,3 +1,4 @@
+import { ActionButton } from "../../components/common/Actions";
 import type { ReactElement, ReactNode } from "react";
 import type {
   ProjectFolderRequiredFormsPreview,
@@ -17,6 +18,7 @@ import {
 
 export type ProjectFolderHeaderAction = {
   shortcutInTitle?: boolean;
+  feedback?: {message: string; isError: boolean};
   resolution?: {registeredPath: string; recheckDisabled: boolean; onRecheck: () => void};
   materialArchive?: {
     issues: string[];
@@ -72,6 +74,7 @@ export function ProjectFolderActionsSurface({
   onTaskCancel,
   readonlyReason,
   footerAction,
+  compact = false,
 }: {
   tasks: ProjectFolderTaskRow[];
   headerAction?: ProjectFolderHeaderAction;
@@ -81,11 +84,20 @@ export function ProjectFolderActionsSurface({
 
   readonlyReason?: string;
   footerAction?: ReactNode;
+  compact?: boolean;
 }): ReactElement {
-  const panelBlocker = readonlyReason ?? selectPanelBlocker(tasks, Boolean(headerAction?.resolution));
+  const resolving = Boolean(headerAction?.resolution);
+  const workflowTasks = tasks.filter(task => task.key !== "project_folder");
+  const commonBlocker = workflowTasks[0]?.blockers[0];
+  const localBlocker = resolving ? undefined : tasks.find(task => task.key === "project_folder")?.blockers[0];
+  const sharedBlocker = commonBlocker && workflowTasks.every(task => task.blockers[0] === commonBlocker)
+    ? commonBlocker : undefined;
+  const panelBlocker = readonlyReason ?? (compact
+    ? localBlocker ?? sharedBlocker : selectPanelBlocker(tasks, resolving));
+  const showHeader = !compact || headerAction?.preparing || (headerAction && !resolving && !headerAction.hidePrimary);
   return (
     <section className="runtime-console-folder-actions" aria-label="Folder Actions">
-      <header className="runtime-console-folder-actions-header">
+      {showHeader && <header className="runtime-console-folder-actions-header">
         <p className="eyebrow">Folder Actions</p>
         {headerAction ? (
           <div className="runtime-console-folder-header-actions">
@@ -101,8 +113,8 @@ export function ProjectFolderActionsSurface({
           </button>}
           </div>
         ) : null}
-      </header>
-      <div className="runtime-console-folder-operation-list">
+      </header>}
+      <div className={compact ? "runtime-console-folder-operation-list is-compact" : "runtime-console-folder-operation-list"}>
         {tasks.map((task) => task.key === "project_folder" ? (
           <ProjectFolderOperation key={task.key} task={task} headerAction={headerAction}
             onTaskAction={onTaskAction} />
@@ -114,10 +126,15 @@ export function ProjectFolderActionsSurface({
             onTaskConfirm={onTaskConfirm}
             onTaskCancel={onTaskCancel}
             readonlyReason={readonlyReason}
+            compact={compact}
+            sharedBlocker={panelBlocker ?? undefined}
           />
         ))}
+        {compact && footerAction}
       </div>
-      {footerAction}
+      {!compact && footerAction}
+      {headerAction?.feedback && <p className="runtime-console-folder-actions-blocker"
+        role={headerAction.feedback.isError ? "alert" : "status"}>{headerAction.feedback.message}</p>}
       {panelBlocker ? (
         <p className="runtime-console-folder-actions-blocker" role={isMissingDirectory(panelBlocker) ? "alert" : undefined} style={isMissingDirectory(panelBlocker) ? { color: "var(--color-danger)" } : undefined}>{panelBlocker}</p>
       ) : null}
@@ -190,6 +207,8 @@ function FolderOperation({
   onTaskConfirm,
   onTaskCancel,
   readonlyReason,
+  compact,
+  sharedBlocker,
 }: {
   task: ProjectFolderTaskRow;
   onTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
@@ -197,6 +216,8 @@ function FolderOperation({
   onTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
 
   readonlyReason?: string;
+  compact: boolean;
+  sharedBlocker?: string;
 }): ReactElement {
   const blocker = readonlyReason || task.blockers[0] || null;
   const disabled = Boolean(readonlyReason || !task.actionTarget);
@@ -207,41 +228,7 @@ function FolderOperation({
     }
   }
 
-  return (
-    <article className={task.folderShortcut ? "runtime-console-folder-operation has-folder-shortcut" : "runtime-console-folder-operation"}>
-      {task.actionLabel ? (
-        <button
-          className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
-          type="button"
-          aria-label={isSync ? PUBLIC_FOLDER_SYNC_LABEL : task.actionLabel}
-          aria-description={isSync ? blocker ?? undefined : undefined}
-          aria-busy={isSync && task.confirmationBusy ? true : undefined}
-          disabled={disabled || (isSync && task.confirming)}
-          title={isSync ? PUBLIC_FOLDER_SYNC_LABEL : blocker ?? undefined}
-          onClick={activateTaskAction}
-        >
-          <UiIcon name={task.iconName} />
-        </button>
-      ) : (
-        <span className="runtime-console-folder-operation-icon" aria-hidden="true">
-          <UiIcon name={task.iconName} />
-        </span>
-      )}
-      <div className="runtime-console-folder-operation-copy">
-        <ProjectFolderRowHeading title={task.title} shortcut={task.folderShortcut}
-          onUnavailable={() => onTaskAction?.("folder_availability_refresh")} />
-        {task.summary ? <p>{task.summary}</p> : null}
-        {task.context ? <small>{task.context}</small> : null}
-        {task.syncReview && <PublicSyncConflictReview key={`${task.syncReview.version}/${Boolean(readonlyReason)}`} review={task.syncReview}
-          disabled={!!readonlyReason || !!task.confirmationBusy || !task.actionTarget} />}
-        {task.detailMessages && task.detailMessages.length > 0 ? (
-          <ul className="runtime-console-folder-operation-details" aria-live={task.operation === "sync" ? "polite" : undefined}>
-            {task.detailMessages.map((message) => (
-              <li key={message} role={isMissingDirectory(message) ? "alert" : undefined} style={isMissingDirectory(message) ? { color: "var(--color-danger)" } : undefined}>{message}</li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+  const controls = (
       <div className="runtime-console-folder-operation-controls">
         {task.confirming && task.operation ? (
           <div className="runtime-console-folder-operation-confirmation">
@@ -267,6 +254,79 @@ function FolderOperation({
           </div>
         ) : null}
       </div>
+  );
+  const review = task.syncReview && (
+    <PublicSyncConflictReview key={task.syncReview.version + "/" + Boolean(readonlyReason)} review={task.syncReview}
+      disabled={!!readonlyReason || !!task.confirmationBusy || !task.actionTarget} />
+  );
+  if (compact) {
+    const issue = task.error ?? (blocker === sharedBlocker ? undefined : blocker);
+    const messages = (task.completedWithoutIssues && !task.confirming ? [] : task.detailMessages ?? []).filter(message =>
+      message !== issue && message !== sharedBlocker && message !== "Working...");
+    const tooltip = [task.tooltip || task.context, blocker].filter(Boolean).join("\n");
+    return (
+      <>
+        <span className="folder-action-button-slot" title={tooltip}>
+          <ActionButton size="compact" icon={task.iconName} title={tooltip}
+            aria-description={tooltip || undefined} aria-expanded={task.confirming || undefined}
+            busy={task.busy} disabled={disabled || task.confirming} onClick={activateTaskAction}>
+            {task.title}
+          </ActionButton>
+        </span>
+        {(issue || messages.length > 0 || task.confirming || review) && (
+          <div className="folder-action-feedback">
+            <strong>{task.title}</strong>
+            {issue && <p role="alert">{issue}</p>}
+            {review}
+            {messages.length > 2 && !task.confirming ? (
+              <details>
+                <summary>{messages[0]} · View details</summary>
+                <ul>{messages.slice(1).map(message => <li key={message}>{message}</li>)}</ul>
+              </details>
+            ) : messages.length > 0 && (
+              <ul aria-live="polite">{messages.map(message => <li key={message}>{message}</li>)}</ul>
+            )}
+            {task.confirming && controls}
+          </div>
+        )}
+      </>
+    );
+  }
+  return (
+    <article className={task.folderShortcut ? "runtime-console-folder-operation has-folder-shortcut" : "runtime-console-folder-operation"}>
+      {task.actionLabel ? (
+        <button
+          className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
+          type="button"
+          aria-label={isSync ? PUBLIC_FOLDER_SYNC_LABEL : task.actionLabel}
+          aria-description={isSync ? blocker ?? undefined : undefined}
+          aria-busy={isSync && task.confirmationBusy ? true : undefined}
+          disabled={disabled || (isSync && task.confirming)}
+          title={isSync ? PUBLIC_FOLDER_SYNC_LABEL : blocker ?? undefined}
+          onClick={activateTaskAction}
+        >
+          <UiIcon name={task.iconName} />
+        </button>
+      ) : (
+        <span className="runtime-console-folder-operation-icon" aria-hidden="true">
+          <UiIcon name={task.iconName} />
+        </span>
+      )}
+      <div className="runtime-console-folder-operation-copy">
+        <ProjectFolderRowHeading title={task.title} shortcut={task.folderShortcut}
+          onUnavailable={() => onTaskAction?.("folder_availability_refresh")} />
+        {task.summary ? <p>{task.summary}</p> : null}
+        {task.context ? <small>{task.context}</small> : null}
+        {review}
+        {task.detailMessages && task.detailMessages.length > 0 ? (
+          <ul className="runtime-console-folder-operation-details" aria-live={task.operation === "sync" ? "polite" : undefined}>
+            {task.detailMessages.map((message) => (
+              <li key={message} role={isMissingDirectory(message) ? "alert" : undefined} style={isMissingDirectory(message) ? { color: "var(--color-danger)" } : undefined}>{message}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      {controls}
     </article>
   );
 }

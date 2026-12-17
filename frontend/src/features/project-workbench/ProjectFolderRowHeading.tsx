@@ -15,6 +15,18 @@ export type ProjectFolderShortcut = {
   available: boolean;
 };
 
+// Use the registered-folder endpoints after a successful Workspace action.
+export async function openProjectFolderAfterAction(location: keyof typeof openFolder, projectId: string): Promise<string | null> {
+  try {
+    const result = await openFolder[location](projectId);
+    if (result.project_id === projectId && result.status === "opened") return null;
+    return result.project_id === projectId && result.message
+      ? result.message : "Use the folder path to open it in File Explorer.";
+  } catch {
+    return "Check the folder connection or open the path in File Explorer.";
+  }
+}
+
 export function ProjectFolderRowHeading({ title, shortcut, onUnavailable }: {
   title: string;
   shortcut?: ProjectFolderShortcut;

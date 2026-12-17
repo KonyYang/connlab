@@ -15,7 +15,7 @@ import type { ProjectRuntimeConsoleModel } from "./useProjectRuntimeConsoleModel
 
 type ProjectWorkbenchActiveMatrixWorkspaceProps = {
   effectiveFolderReady: boolean;
-  localFolderAvailable: boolean;
+  localFolderPath: string | null;
   onProjectFolderTaskAction: (actionTarget: ProjectFolderTaskActionTarget) => void;
   onProjectFolderTaskConfirm: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
   onProjectFolderTaskCancel: (operation: PublicFolderWorkflowOperationType) => void;
@@ -30,7 +30,7 @@ type ProjectWorkbenchActiveMatrixWorkspaceProps = {
 
 export function ProjectWorkbenchActiveMatrixWorkspace({
   effectiveFolderReady,
-  localFolderAvailable,
+  localFolderPath,
   onProjectFolderTaskAction,
   onProjectFolderTaskConfirm,
   onProjectFolderTaskCancel,
@@ -51,6 +51,7 @@ export function ProjectWorkbenchActiveMatrixWorkspace({
           lifecycle={lifecycle}
         >
           <ProjectFolderActionsSurface
+            compact
             tasks={projectFolderTasks}
             headerAction={projectFolderHeaderAction}
             onTaskAction={onProjectFolderTaskAction}
@@ -63,8 +64,7 @@ export function ProjectWorkbenchActiveMatrixWorkspace({
               <ProjectFileEncryptionAction
                 projectId={projectId}
                 available={effectiveFolderReady}
-                folderAvailable={localFolderAvailable}
-                onFolderUnavailable={() => onProjectFolderTaskAction("folder_availability_refresh")}
+                folderPath={localFolderPath}
                 readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
               />
             }

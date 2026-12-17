@@ -66,12 +66,16 @@ export type ProjectFolderTaskRow = {
   status: ProjectFolderTaskStatus;
   summary: string;
   context: string;
+  tooltip?: string;
+  error?: string;
+  completedWithoutIssues?: boolean;
   actionLabel?: string;
   actionTarget?: ProjectFolderTaskActionTarget;
   blockers: string[];
   warnings: string[];
   operation?: PublicFolderWorkflowOperationType;
   confirming?: boolean;
+  busy?: boolean;
   confirmationBusy?: boolean;
   confirmLabel?: string;
   confirmUpdates?: boolean;
@@ -99,6 +103,7 @@ export type ProjectFolderTaskSelectorInput = {
   >;
   publicFolderWorkflowBusyOperation: PublicFolderWorkflowOperationType | null;
   publicFolderWorkflowConfirmingOperation: PublicFolderWorkflowOperationType | null;
+  publicFolderWorkflowFeedbackOperation?: PublicFolderWorkflowOperationType | null;
   publicFolderWorkflowError: string | null;
   publicFolderWorkflowMessage: string | null;
   requiredFormsPreview: ProjectFolderRequiredFormsPreview | null;
@@ -214,12 +219,23 @@ function deriveWorkflowTask(
     summary: definition.summary,
     context: operation === "sync" && confirming && preview?.public_open_path
       ? preview.public_open_path : workflowContextCopy(input, operation),
+    tooltip: [definition.summary,
+      operation === "pull" ? "Copy to local history after confirmation." : null,
+      operation === "sync"
+      ? input.publicFolderWorkflowContext?.public_open_path : input.publicFolderWorkflowContext?.public_closed_path]
+      .filter(Boolean).join("\n"),
+    completedWithoutIssues: result?.status === "completed" && !result.errors.length &&
+      !preview?.warnings.length && !syncReview &&
+      !result.items?.some(item => item.status === "unconfirmed" || item.status === "conflict"),
+    error: input.publicFolderWorkflowFeedbackOperation === operation
+      ? input.publicFolderWorkflowError ?? result?.errors[0] : result?.errors[0],
     actionLabel: busy ? definition.busyLabel : definition.actionLabel,
     actionTarget: canRun ? definition.actionTarget : null,
     blockers: blocker ? [blocker] : [],
     warnings: [...(input.publicFolderWorkflowContext?.warnings ?? []), ...(preview?.warnings ?? [])],
     operation,
     confirming,
+    busy,
     confirmationBusy: Boolean(input.publicFolderWorkflowBusyOperation),
     confirmLabel: needsUpdateConsent ? "备份并更新" : createsPublicFolder ? "创建目录并复制" : definition.confirmLabel,
     confirmUpdates: needsUpdateConsent,
@@ -426,7 +442,7 @@ function selectResultDetailMessages(result: PublicFolderWorkflowResult, displaye
   if (result.status === "completed") {
     return [`${operationLabel(result.operation_type)} completed.`];
   }
-  return result.errors.slice(0, 1);
+  return result.errors.length ? result.errors.slice(0, 1) : [operationLabel(result.operation_type) + " " + result.status + "."];
 }
 
 function selectOperationFeedback(
@@ -439,6 +455,8 @@ function selectOperationFeedback(
   if (input.publicFolderWorkflowConfirmingOperation === operation) {
     return [];
   }
+  if (input.publicFolderWorkflowFeedbackOperation !== undefined &&
+      input.publicFolderWorkflowFeedbackOperation !== operation) return [];
   const feedback = input.publicFolderWorkflowError ?? input.publicFolderWorkflowMessage;
   if (feedback?.startsWith("Required public directory is missing or not a folder:") && Object.values(input.publicFolderWorkflowPreviews).some(
     (preview) => preview?.blockers.includes(feedback)

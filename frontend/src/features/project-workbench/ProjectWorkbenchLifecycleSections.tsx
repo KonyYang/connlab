@@ -412,6 +412,7 @@ export function NoMatrixWorkspaceEmptyState({
       )}
       <div className="wb-management">
         <ProjectFolderActionsSurface
+          compact
           tasks={projectFolderTasks}
           headerAction={projectFolderHeaderAction}
           onTaskAction={onProjectFolderTaskAction}

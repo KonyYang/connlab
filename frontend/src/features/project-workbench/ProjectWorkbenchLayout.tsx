@@ -112,6 +112,7 @@ export function ProjectWorkbenchLayout({
     publicFolderWorkflowResults,
     publicFolderWorkflowBusyOperation,
     publicFolderWorkflowConfirmingOperation,
+    publicFolderWorkflowFeedbackOperation,
     publicFolderWorkflowError,
     publicFolderWorkflowMessage,
     publicFolderWorkflowAutoSyncBusy,
@@ -223,6 +224,7 @@ export function ProjectWorkbenchLayout({
     restoreSyncMissing: onRestorePublicSyncMissing,
     publicFolderWorkflowBusyOperation,
     publicFolderWorkflowConfirmingOperation,
+    publicFolderWorkflowFeedbackOperation,
     publicFolderWorkflowError,
     publicFolderWorkflowMessage,
     requiredFormsPreview,
@@ -305,8 +307,11 @@ export function ProjectWorkbenchLayout({
   const folderWriteBusy = Boolean(officialWorkspaceCreating || basicWorkspace?.busy || publicFolderWorkflowBusyOperation
     || publicFolderWorkflowConfirmingOperation || publicFolderWorkflowAutoSyncBusy || runtimeModel.officialFolderCheckRepairing
     || publicDriveUploading || requestMaterialCollecting || requiredFormsGenerating || runtimeModel.section2SyncSyncing);
+  const folderFeedback = publicFolderWorkflowError ?? publicFolderWorkflowMessage;
   const projectFolderHeaderAction = {
     shortcutInTitle: true,
+    feedback: !publicFolderWorkflowFeedbackOperation && folderFeedback
+      ? {message: folderFeedback, isError: Boolean(publicFolderWorkflowError)} : undefined,
     preparing: preparingBasicFolder,
     hidePrimary: preparingBasicFolder ||
       Boolean(basicWorkspace?.loading && !basicPreview && !basicWorkspace.error && !legacyRecovery) ||
@@ -668,7 +673,7 @@ export function ProjectWorkbenchLayout({
         {activeMatrixPreview ? (
           <ProjectWorkbenchActiveMatrixWorkspace
             effectiveFolderReady={effectiveFolderReady}
-            localFolderAvailable={Boolean(currentFolderContext?.local_official_folder_available)}
+            localFolderPath={currentFolderContext?.local_official_folder_path ?? basicWorkspace?.folderPath ?? null}
             onProjectFolderTaskAction={handleProjectFolderTaskAction}
             onProjectFolderTaskConfirm={handleProjectFolderTaskConfirm}
             onProjectFolderTaskCancel={handleProjectFolderTaskCancel}
