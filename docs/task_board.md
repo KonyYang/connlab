@@ -1551,6 +1551,36 @@
         "checkpoint": null,
         "report": null
       }
+    },
+    "TASK_PUBLIC_FOLDER_ACTION_CLARITY_20261218": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\closed-copy-261218\\connlab",
+      "branch": "codex/closed-copy-261218",
+      "resources": [
+        "closed-copy-isolated-tests"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PUBLIC_FOLDER_ACTION_CLARITY_20261218",
+        "summary": "Clarify public folder actions and keep interrupted Closed copies out of history",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Clarify Workspace folder action titles and deduplicate approval feedback in existing Workbench selectors. Stage Closed-to-local copies before moving them to their existing final target. Test with disposable files only. Preserve filesystem targets, public writes and report review policy.",
+        "scope_paths": [
+          "backend/infrastructure/files/public_folder_workflow_gateway.py",
+          "tests/unit/test_public_folder_workflow_gateway.py",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "f8c02bd410161928011ef1cc0035140176f9f80c",
+        "started_at": "2026-12-17T22:21:09.209733Z",
+        "updated_at": "2026-12-17T22:21:09.209733Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
