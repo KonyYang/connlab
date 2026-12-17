@@ -554,7 +554,7 @@ export function ProjectWorkbenchLayout({
           <ActionButton size="compact" icon="grid" onClick={onOpenMatrixEditor}
             variant={!activeMatrixAuthorityReady && !runtimeModel.activeConfirmedMatrixLoading &&
               !runtimeModel.activeConfirmedMatrixError ? "primary" : "secondary"}>
-            Matrix Editor
+            Matrix
           </ActionButton>
         ) : null}
         <ActionButton size="compact" icon={visibleFeeEvaluationButtonState.className ? "bell" : "list"}
