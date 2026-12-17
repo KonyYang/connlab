@@ -99,6 +99,19 @@ export type ReportProjectInformation = {
   warnings: string[];
 };
 
+export type TableFormatRequest = { expected_revision:number; output_id:string; output_sha256:string };
+export type TableFormatPreview = { cells:number; preview_sha256:string };
+
+export const previewTableFormat = (projectId:string, request:TableFormatRequest) =>
+  requestJson<TableFormatPreview>(base(projectId) + '/table-format/preview', {
+    method:'POST', body:JSON.stringify(request),
+  });
+
+export const applyTableFormat = (projectId:string, request:TableFormatRequest & {preview_sha256:string}) =>
+  requestJson<ReportAuthoringState>(base(projectId) + '/table-format/apply', {
+    method:'POST', body:JSON.stringify(request),
+  });
+
 export type ReportPreparationRequest = { expected_revision: number } & (
   | { mode: 'standard'; output_id?:string }
   | { mode: 'similar'; source_id: string; output_id?:string }

@@ -1,5 +1,6 @@
 """Render independently reviewed workbook quantities into one step result cell."""
 import re
+from copy import deepcopy
 from hashlib import sha256
 from zipfile import ZipFile
 from lxml import etree
@@ -91,16 +92,44 @@ def write_measurement_paragraph(cell, paragraph, displayed, *, dwv):
     from backend.infrastructure.office.report_authoring.results_document import node, set_text
     if paragraph is None:
         paragraph = node('p')
+        prototype = cell.find('w:p/w:pPr', NS)
+        if prototype is not None:
+            properties = node('pPr')
+            for prop in prototype:
+                if prop.tag in {W+'pStyle', W+'spacing', W+'jc', W+'rPr'} and not any(
+                        t.tag in {W+'ins', W+'del', W+'rPrChange'} for t in prop.iter()):
+                    properties.append(deepcopy(prop))
+            paragraph.append(properties)
         cell.append(paragraph)
     set_text(paragraph, dwv_paragraph_text(paragraph, displayed) if dwv else displayed)
     return paragraph
+
+
+def _retire_marker(root, paragraph, key):
+    """Retire exactly the application's old marker, never a user's bookmark."""
+    if paragraph is None or not markers(paragraph, key):
+        return
+    starts = paragraph.findall('w:bookmarkStart', NS)
+    ends = paragraph.findall('w:bookmarkEnd', NS)
+    if len(starts) == len(ends) == 1:
+        ident = starts[0].get(W+'id', '')
+        if (ident.isdigit() and ends[0].get(W+'id') == ident
+                and starts[0].get(W+'name') in markers(paragraph, key)
+                and all(len(root.findall(f'.//w:{tag}[@w:id="{ident}"]', NS)) == 1
+                        for tag in ('bookmarkStart', 'bookmarkEnd'))):
+            paragraph.remove(starts[0])
+            paragraph.remove(ends[0])
+            return
+    raise ValueError('Review the measurement bookmarks in Word before updating this paragraph.')
 
 
 def render(root, result, cell, comment, displayed, *, force_grade=None):
     from backend.infrastructure.office.report_authoring.results_document import node
     key = component_key(result)
     prefix = _prefix(key)
-    owned = write_measurement_paragraph(cell, existing_paragraph(result, cell, markers), displayed, dwv=key == 'dwv')
+    paragraph = existing_paragraph(result, cell, markers)
+    _retire_marker(root, paragraph, key)
+    owned = write_measurement_paragraph(cell, paragraph, displayed, dwv=key == 'dwv')
     ids = [int(n) for n in root.xpath('//w:bookmarkStart/@w:id', namespaces=NS) if n.isdigit()]
     start, end = node('bookmarkStart'), node('bookmarkEnd')
     number = str(max(ids, default=0) + 1)

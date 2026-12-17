@@ -4,6 +4,7 @@ import logging
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
+from pydantic import Field
 from backend.api.dependencies import (
     get_report_authoring_service, get_session, get_settings, get_worksheet_matrices, get_worksheet_reader,
 )
@@ -307,6 +308,36 @@ def download_source(project_id: str, source_id: str, service=Depends(get_report_
         return Response(content, media_type="application/octet-stream", headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(source.file_name, safe='')}",
             "X-Content-Type-Options": "nosniff"})
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+class TableFormatApply(DocumentReviewRequest):
+    preview_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+def get_table_format_repair(service=Depends(get_report_authoring_service)):
+    from backend.application.report_authoring.table_format import TableFormatRepair
+    from backend.infrastructure.office.report_authoring.table_format import repair_table_format
+
+    return TableFormatRepair(service, repair_table_format)
+
+
+@router.post('/table-format/preview')
+def preview_table_format(project_id: str, request: DocumentReviewRequest,
+                         repair=Depends(get_table_format_repair)):
+    try:
+        return repair.preview(project_id, request)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/table-format/apply', dependencies=[Depends(require_project_folder_write_slot)])
+def apply_table_format(project_id: str, request: TableFormatApply,
+                       repair=Depends(get_table_format_repair)):
+    try:
+        repair.apply(project_id, request)
+        return _state(repair.service, project_id)
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc
 
