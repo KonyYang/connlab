@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR2_UNIFIED_REPORT_NAVIGATION",
-    "tier": "high_risk",
-    "subject": "6b15b7c459d72076ad4b9580eacc5d0ce9b3562e",
-    "summary": "3D-R2 统一 Report 入口与轻量导航",
+    "task_id": "TASK_PUBLIC_FOLDER_ACTION_CLARITY_20261218",
+    "tier": "micro",
+    "subject": "a8d2f031c19c52cf1ba947703f6c15eb5df448db",
+    "summary": "Clarify public folder actions and keep interrupted Closed copies out of history",
     "disposition": "completed",
-    "decision_ref": "User accepted 3D-R2 and approved local close and R3-A only",
-    "closed_at": "2026-12-17T22:20:04.787262Z"
+    "decision_ref": "User accepted the micro task and requested workflow closure on 2026-12-18",
+    "closed_at": "2026-12-17T22:29:32.115633Z"
   },
   "retained_history": [
     {
@@ -1506,6 +1506,15 @@
       "disposition": "completed",
       "decision_ref": "User accepted R1 second revision and explicitly authorized local CloseAndSubmit to R2 only. Do not push.",
       "closed_at": "2026-12-17T15:58:18.722266Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR2_UNIFIED_REPORT_NAVIGATION",
+      "tier": "high_risk",
+      "subject": "6b15b7c459d72076ad4b9580eacc5d0ce9b3562e",
+      "summary": "3D-R2 统一 Report 入口与轻量导航",
+      "disposition": "completed",
+      "decision_ref": "User accepted 3D-R2 and approved local close and R3-A only",
+      "closed_at": "2026-12-17T22:20:04.787262Z"
     }
   ],
   "tasks": {
@@ -1550,81 +1559,6 @@
         "updated_at": "2026-12-17T22:20:05.068085Z",
         "checkpoint": null,
         "report": null
-      }
-    },
-    "TASK_PUBLIC_FOLDER_ACTION_CLARITY_20261218": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\closed-copy-261218\\connlab",
-      "branch": "codex/closed-copy-261218",
-      "resources": [
-        "closed-copy-isolated-tests"
-      ],
-      "integrated_head": "2011e7c52e6208539db5cc0a15c563f0b9b514a3",
-      "task": {
-        "task_id": "TASK_PUBLIC_FOLDER_ACTION_CLARITY_20261218",
-        "summary": "Clarify public folder actions and keep interrupted Closed copies out of history",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Clarify Workspace folder action titles and deduplicate approval feedback in existing Workbench selectors. Stage Closed-to-local copies before moving them to their existing final target. Test with disposable files only. Preserve filesystem targets, public writes and report review policy.",
-        "scope_paths": [
-          "backend/infrastructure/files/public_folder_workflow_gateway.py",
-          "tests/unit/test_public_folder_workflow_gateway.py",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "f8c02bd410161928011ef1cc0035140176f9f80c",
-        "started_at": "2026-12-17T22:21:09.209733Z",
-        "updated_at": "2026-12-17T22:25:34.494615Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PUBLIC_FOLDER_ACTION_CLARITY_20261218",
-          "subject": "a8d2f031c19c52cf1ba947703f6c15eb5df448db",
-          "summary": "Clarify Workspace public-drive, approval and Closed copy actions. Deduplicate approval feedback and reveal file names and the previewed local destination. Keep failed or competing Closed copies from publishing a partial local folder.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/infrastructure/files/public_folder_workflow_gateway.py",
-            "tests/unit/test_public_folder_workflow_gateway.py",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
-          ],
-          "validation": [
-            {
-              "check": "Filesystem gateway and workflow unit suite",
-              "status": "passed",
-              "result": "100 passed on isolated Windows directories. Two new cases reproduced incomplete output and lack of race detection on the baseline."
-            },
-            {
-              "check": "Workbench selector, layout, folder actions and model tests",
-              "status": "passed",
-              "result": "187 passed. Three targeted baseline failures reproduced old labels, repeated or incomplete errors and the misleading copy destination."
-            },
-            {
-              "check": "Frontend build and exact diff review",
-              "status": "passed",
-              "result": "TypeScript and Vite build succeeded, git diff --check passed. Same-agent review of all five paths, no real public-drive write or business GUI verification."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed five reserved files."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a8d2f031c19c52cf1ba947703f6c15eb5df448db",
-            "primary_before": "2c3c2592f03a6f6c5edc0e6b5ca4db64cc986690",
-            "integrated_head": "2011e7c52e6208539db5cc0a15c563f0b9b514a3",
-            "recovered": false
-          }
-        }
       }
     }
   }
