@@ -272,6 +272,64 @@ it("shows the public folder open failure and path in a dismissible dialog", asyn
   expect(document.activeElement).toBe(shortcut);
 });
 
+it("shows the Closed folder shortcut beside Submit for Approval only after submission", async () => {
+  const context = buildRuntimeModel({}).publicFolderWorkflowContext!;
+  const preview = vi.fn();
+  const confirm = vi.fn();
+  const callbacks = {
+    onBack: vi.fn(), onOpenMatrixEditor: vi.fn(), onOpenFeeEvaluation: vi.fn(),
+    onOpenBasicInformation: vi.fn(), onOpenReportWorkspace: vi.fn(), onOpenSettings: vi.fn(),
+  };
+  const layout = (submitted: boolean) => (
+    <ProjectWorkbenchLayout {...callbacks} project={project}
+      runtimeModel={buildRuntimeModel({
+        publicFolderWorkflowContext: {...context, sync_locked: submitted},
+        onPreviewPublicFolderWorkflowOperation: preview,
+        onConfirmPublicFolderWorkflowOperation: confirm,
+      })} />
+  );
+  const view = render(layout(false));
+  const label = "Open Closed Folder";
+  expect(screen.queryByRole("button", {name: label})).toBeNull();
+
+  vi.mocked(openClosedProjectFolder).mockResolvedValueOnce({
+    project_id: context.project_id, status: "opened", message: "Project folder opened.",
+    local_official_folder_path: null,
+  });
+  view.rerender(layout(true));
+
+  const shortcut = screen.getByRole("button", {name: label});
+  expect(screen.getByRole("button", {name: "Submit for Approval"}).nextElementSibling).toBe(shortcut);
+  expect(shortcut.title).toContain(context.public_closed_path);
+  await userEvent.setup().click(shortcut);
+
+  expect(openClosedProjectFolder).toHaveBeenCalledExactlyOnceWith(context.project_id);
+  expect(openPublicProjectFolder).not.toHaveBeenCalled();
+  expect(preview).not.toHaveBeenCalled();
+  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("shows the Closed path and the reason when the approval folder cannot be opened", async () => {
+  const context = {...buildRuntimeModel({}).publicFolderWorkflowContext!, sync_locked: true};
+  const error = "Approved project folder is not available yet.";
+  vi.mocked(openClosedProjectFolder).mockResolvedValueOnce({
+    project_id: context.project_id, status: "blocked", message: error,
+    local_official_folder_path: null,
+  });
+  renderWorkbench({publicFolderWorkflowContext: context});
+  const user = userEvent.setup();
+  const shortcut = screen.getByRole("button", {name: "Open Closed Folder"});
+  await user.click(shortcut);
+
+  const dialog = within(await screen.findByRole("dialog", {name: "Could not open public folder"}));
+  expect(dialog.getByRole("alert").textContent).toBe(error);
+  expect(dialog.getByText(context.public_closed_path!)).toBeTruthy();
+  await user.click(dialog.getByRole("button", {name: "Close"}));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(shortcut));
+});
+
 it("opens confirmation in a dialog and cancels the prepared operation without executing", async () => {
   const onCancel = vi.fn();
   const onConfirm = vi.fn();

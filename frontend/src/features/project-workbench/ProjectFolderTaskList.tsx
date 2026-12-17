@@ -367,7 +367,8 @@ function FolderOperation({
     const busy = Boolean(task.busy);
     const messages = (task.detailMessages ?? []).filter(message => message !== issue && message !== "Working...");
     const tooltip = [task.tooltip || task.context, blocker].filter(Boolean).join("\n");
-    const publicShortcut = isSync ? task.folderShortcut : undefined;
+    const canBrowseSubmittedPackage = task.operation === "submit" && task.folderShortcut?.location === "closed";
+    const publicShortcut = isSync || canBrowseSubmittedPackage ? task.folderShortcut : undefined;
     return (
       <>
         <span className={publicShortcut ? "folder-action-button-slot has-public-folder-shortcut" : "folder-action-button-slot"}
