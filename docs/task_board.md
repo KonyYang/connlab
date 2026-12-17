@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_SETTINGS_LIST_20261216",
+    "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
     "tier": "high_risk",
-    "subject": "bb249d2eb7f6a0c2f924945ba08913f7038c6c38",
-    "summary": "Settings grouped paths, per-row drafts and checked save",
+    "subject": "bcb0789ec0482377b47cebb8fe352200d7e2909e",
+    "summary": "3D-1B 第6章 LLCR、CR 专业测量统一导入、多阶段计算、统计核对及报告预览",
     "disposition": "completed",
-    "decision_ref": "User accepted Settings and LTR identification and explicitly requested formal closure per project workflow",
-    "closed_at": "2026-12-16T11:43:03.432712Z"
+    "decision_ref": "User explicitly accepted final 3D-1B and authorized local CloseAndSubmit to 3D-1C on 2026-12-17",
+    "closed_at": "2026-12-17T07:21:05.427374Z"
   },
   "retained_history": [
     {
@@ -1452,36 +1452,45 @@
       "disposition": "completed",
       "decision_ref": "User explicitly accepted the final 3D-1A revision after independent verification and approved local closure only. No remote push.",
       "closed_at": "2026-12-16T10:54:39.173926Z"
+    },
+    {
+      "task_id": "TASK_SETTINGS_LIST_20261216",
+      "tier": "high_risk",
+      "subject": "bb249d2eb7f6a0c2f924945ba08913f7038c6c38",
+      "summary": "Settings grouped paths, per-row drafts and checked save",
+      "disposition": "completed",
+      "decision_ref": "User accepted Settings and LTR identification and explicitly requested formal closure per project workflow",
+      "closed_at": "2026-12-16T11:43:03.432712Z"
     }
   ],
   "tasks": {
-    "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT": {
+    "TASK_UI_3D1C_MECHANICAL_FORCE_MEASUREMENT_IMPORT": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1b-261216\\connlab",
-      "branch": "codex/ui3d1b-261216",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1c-261217\\connlab",
+      "branch": "codex/ui3d1c-261217",
       "resources": [
-        "llcr-cr-results",
+        "mechanical-force-results",
         "report-measurement-import"
       ],
-      "integrated_head": "77b490b5a1abb4f70fdce2fad10aaef85585741b",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
-        "summary": "3D-1B 第6章 LLCR、CR 专业测量统一导入、多阶段计算、统计核对及报告预览",
+        "task_id": "TASK_UI_3D1C_MECHANICAL_FORCE_MEASUREMENT_IMPORT",
+        "summary": "3D-1C 第6章机械力值测试数据统一导入与专业核对",
         "tier": "high_risk",
         "route": "full_chain",
-        "scope": "Extend Chapter 6 unified measurement import and shared versioned professional confirmation for LLCR and CR. Verify legacy workbook formats, Matrix scope, statistics, result and appendix previews, legacy dataset compatibility, recovery, isolation and browser performance. No Word writing, 3D-1C or remote publication.",
+        "scope": "Integrate force workbooks and applicable existing Tools results with the shared Chapter 6 import, traceable measurement checks, mapping, per-step decisions, safe recovery and preview. Preserve prior paths. No Word or real data writes, no 3D-1D or remote publication.",
         "scope_paths": [
           "backend/domain",
           "backend/application/report_authoring",
-          "backend/application/llcr_result_dataset_service.py",
-          "backend/application/matrix_result_intent.py",
+          "backend/application/mechanical_summary.py",
+          "backend/application/mechanical_summary_folder.py",
           "backend/api",
           "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/office/llcr_result_workbook_gateway.py",
+          "backend/infrastructure/office/mechanical_summary_workbook.py",
+          "backend/infrastructure/files",
           "backend/infrastructure/storage",
           "backend/infrastructure/project_library",
-          "backend/infrastructure/files",
           "frontend/src/features/report-workspace",
           "frontend/src/api",
           "frontend/src/features/project-workbench/matrixProgress.ts",
@@ -1490,86 +1499,17 @@
           "tests/unit",
           "tests/integration",
           "docs/operational",
-          "docs/FRONTEND_GUIDE.md"
+          "docs/mechanical_summary_tool.md"
         ],
         "risk_reasons": [
-          "Multi-stage measurement judgement and shared confirmation authority",
-          "Versioned evidence, legacy result protection and portable restoration"
+          "Force directions, requirement interpretation, raw units and step applicability",
+          "Shared evidence versioning, confirmation and project library restore"
         ],
-        "activation_head": "c41df7b20480218aedad2171ea410fbc157d3a1a",
-        "started_at": "2026-12-16T14:10:08.872090Z",
-        "updated_at": "2026-12-17T06:04:47.082141Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
-          "stage": "revision",
-          "status": "running",
-          "summary": "user-2026-12-17-compound-dr-stage-attribution",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
-          "subject": "bcb0789ec0482377b47cebb8fe352200d7e2909e",
-          "summary": "Fixed compound delta note attribution across groups, disciplines, nested stages and statement order; protected signatures, dependencies and snapshot restoration.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/measurement_sources.py",
-            "backend/domain/measurement_facts.py",
-            "backend/domain/resistance_evidence.py",
-            "docs/operational/ui3d1b_resistance_import.md",
-            "tests/integration/test_measurement_revalidation.py",
-            "tests/integration/test_measurement_stage_notes.py",
-            "tests/integration/test_measurement_storage.py",
-            "tests/unit/report_authoring/test_electrical_workbooks.py",
-            "tests/unit/test_measurement_annotations.py"
-          ],
-          "validation": [
-            {
-              "name": "measurement-regression",
-              "status": "passed",
-              "detail": "310 passed, 3 skipped focused measurement suite; lint 0"
-            },
-            {
-              "name": "full-gate",
-              "status": "passed",
-              "detail": "625 test files grouped: 7071 passed; failures match master baseline environment issues"
-            },
-            {
-              "name": "browser-recovery",
-              "status": "passed",
-              "detail": "Unified import, concentrated confirmation and reopen reuse verified"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Final independent review GO, no P0/P1"
-            },
-            "qa": {
-              "status": "passed"
-            },
-            "integrator": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "bcb0789ec0482377b47cebb8fe352200d7e2909e",
-            "primary_before": "b871555683ffb471328b4f6b3de8578ec71dd32a",
-            "integrated_head": "77b490b5a1abb4f70fdce2fad10aaef85585741b",
-            "recovered": false
-          }
-        }
+        "activation_head": "9cfa31219e587f01c2c407b7f10c28fe50159fd0",
+        "started_at": "2026-12-17T07:21:05.635051Z",
+        "updated_at": "2026-12-17T07:21:05.635051Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
