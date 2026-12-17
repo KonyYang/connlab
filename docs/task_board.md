@@ -1472,7 +1472,32 @@
       "closed_at": "2026-12-17T07:21:05.427374Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UNIFIED_BACK_20261217": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\back-20261217\\connlab",
+      "branch": "codex/back-20261217",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UNIFIED_BACK_20261217",
+        "summary": "Unify eight page Back actions and retain drafts",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Frontend navigation, responsive header and retention on Back",
+        "scope_paths": [
+          "frontend/src"
+        ],
+        "risk_reasons": [],
+        "activation_head": "bc8f113979203f118e9be42ef96cd68dbdcf0cae",
+        "started_at": "2026-12-17T10:25:28.765210Z",
+        "updated_at": "2026-12-17T10:25:28.765210Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
