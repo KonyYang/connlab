@@ -38,7 +38,7 @@ const initialResult = {
     { file_name: "record.docx", location: "test_results", status: "skipped", message: "" },
   ],
 } as const;
-const encryptButton = () => screen.getByRole("button", { name: "Encrypt project files" });
+const encryptButton = () => screen.getByRole("button", { name: "Encrypt Files" });
 const reviewButton = () => screen.getByRole("button", { name: /review skipped copies/i });
 
 describe("ProjectFileEncryptionAction", () => {
@@ -67,7 +67,7 @@ describe("ProjectFileEncryptionAction", () => {
       expected_plan_token: "initial", conflict_action: "skip",
     });
     expect((await screen.findByRole("status")).textContent).toMatch(/encrypted 1.*skipped 1.*failed 0/i);
-    expect(screen.getByRole("dialog", {name: "Encrypt project files"})).toBeTruthy();
+    expect(screen.getByRole("dialog", {name: "Encrypt Files"})).toBeTruthy();
     expect(screen.getByText(/skipped originals remain in test results/i)).toBeTruthy();
     expect(reviewButton()).toBeTruthy();
     expect(openLocalProjectFolder).toHaveBeenCalledExactlyOnceWith("P1");
@@ -110,7 +110,7 @@ describe("ProjectFileEncryptionAction", () => {
     const cancel = dialog.getByRole("button", { name: "Cancel" });
     expect(document.activeElement).toBe(cancel);
     await user.click(cancel);
-    expect(screen.getByRole("dialog", {name: "Encrypt project files"})).toBeTruthy();
+    expect(screen.getByRole("dialog", {name: "Encrypt Files"})).toBeTruthy();
     expect(screen.queryByRole("dialog", {name: /replace secured copies/i})).toBeNull();
     expect(document.activeElement).toBe(reviewButton());
     expect(execute).toHaveBeenCalledTimes(1);
@@ -141,7 +141,7 @@ describe("ProjectFileEncryptionAction", () => {
     await user.click(encryptButton());
     await user.click(reviewButton());
     expect(await screen.findByText(/select the lock button/i)).toBeTruthy();
-    expect(screen.getByRole("dialog", {name: "Encrypt project files"})).toBeTruthy();
+    expect(screen.getByRole("dialog", {name: "Encrypt Files"})).toBeTruthy();
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
@@ -154,7 +154,7 @@ describe("ProjectFileEncryptionAction", () => {
     expect((await screen.findByRole(status === "blocked" ? "alert" : "status")).textContent)
       .toMatch(status === "blocked" ? /Create the local Source Book/ : /no .*files/i);
     expect(execute).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", {name: "Encrypt project files"})).toBeTruthy();
+    expect(screen.getByRole("dialog", {name: "Encrypt Files"})).toBeTruthy();
   });
 
   it("disables repeat clicks and drops an unfinished preview when the project changes", async () => {
