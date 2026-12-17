@@ -322,18 +322,24 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
           condition:"10x",requirement:"No damage"}))}],
     });
     const base = {group_id:"ga", row_id:"r1", basis:"none", result:"OK"};
-    apiMocks.getWorksheetDrafts.mockResolvedValue({project_id:"P1",matrix_id:matrix,rows:[
+    const summary = {project_id:"P1",matrix_id:matrix,rows:[
       {...base,step_token:"3",decision:{outcome:"pass"}},
       {...base,step_token:"3(a)",decision:{outcome:"fail"}},
       {...base,step_token:"4",decision:null,comment:"Pass"},
       {...base,step_token:"5",decision:null,suggestion_id:"auto"},
       {...base,step_token:"6",decision:{outcome:"pending"}},
       {...base,step_token:"7",decision:{outcome:"pass"},basis:"old-word"},
-    ]});
+    ]};
+    apiMocks.getWorksheetDrafts.mockResolvedValue(summary);
+    return summary;
   }
 
   it("keeps recorded decisions, suggestions and incomplete execution distinct, even on completed groups", async () => {
-    progressPreview();
+    const summary = progressPreview();
+    let deliver!: () => void;
+    apiMocks.getWorksheetDrafts.mockReturnValueOnce(new Promise(resolve => {
+      deliver = () => resolve(summary);
+    }));
     apiMocks.getGroupCompletion.mockResolvedValue({confirmed_matrix_id:"cm-1", groups:[
       {group_key:"g1",group_label:"Group 1",completed:true,needs_review:true},
     ]});
@@ -343,6 +349,10 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByRole("checkbox")).toHaveProperty("disabled", true);
     expect(screen.getByText(/0\/1 group completed/i)).toBeTruthy();
     const token = (name:string) => screen.getByRole("button",{name});
+    // Group completion may arrive before the independent Chapter 6 overview.
+    await waitFor(() => expect(apiMocks.getWorksheetDrafts).toHaveBeenCalledOnce());
+    expect(token("3").getAttribute("aria-description")).toContain("Chapter 6 · Unknown");
+    await act(async () => deliver());
     for (const [step,report] of [["3","Recorded Pass"],["3(a)","Recorded Fail"],["4","Draft"],
        ["5","Suggestion"],["6","Pending"],["7","Check Word"]]) {
       expect(token(step).getAttribute("aria-description")).toContain("Execution unknown");
