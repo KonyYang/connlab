@@ -148,6 +148,45 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: var(--cl-inset);
 }
+.wb-management .runtime-console-folder-operation-list.is-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 8px;
+}
+.folder-action-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.folder-action-button-slot { display: inline-flex; max-width: 100%; }
+.folder-action-button-slot > .cl-action { white-space: normal; text-align: start; }
+.folder-action-button-slot > .cl-action:disabled { pointer-events: none; }
+.runtime-console-folder-operation-list.is-compact > :is(.folder-action-feedback, .runtime-console-folder-operation) {
+  order: 1;
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.folder-action-feedback {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--cl-head);
+  border-inline-start: 2px solid var(--cl-line);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  font-size: var(--cl-data);
+}
+.folder-action-feedback:has([role="alert"]) { border-inline-start-color: var(--cl-danger); }
+.folder-action-feedback [role="alert"] { color: var(--cl-danger); }
+.folder-action-feedback :is(p, ul) { margin: 0; }
+.folder-action-feedback ul { padding-inline-start: 18px; }
+.folder-action-feedback > .cl-action { justify-self: start; }
+.folder-action-feedback .runtime-console-folder-operation-controls { justify-self: start; }
+.folder-action-feedback small { display: block; }
 .wb-management .runtime-console-folder-operation {
   align-items: start;
   align-content: start;

@@ -38,7 +38,7 @@ const initialResult = {
     { file_name: "record.docx", location: "test_results", status: "skipped", message: "" },
   ],
 } as const;
-const encryptButton = () => screen.getByRole("button", { name: "Encrypt files" });
+const encryptButton = () => screen.getByRole("button", { name: "Encrypt project files" });
 const reviewButton = () => screen.getByRole("button", { name: /review skipped copies/i });
 
 describe("ProjectFileEncryptionAction", () => {
@@ -50,18 +50,18 @@ describe("ProjectFileEncryptionAction", () => {
     vi.resetAllMocks();
     preview.mockResolvedValue(plan);
     execute.mockResolvedValue({ ...initialResult, items: [...initialResult.items] });
+    vi.mocked(openLocalProjectFolder).mockResolvedValue({ project_id: "P1", status: "opened", message: "", local_official_folder_path: null });
   });
 
   it("processes available files in one click, skips existing secured copies and reports outcomes", async () => {
     const user = userEvent.setup();
-    render(<ProjectFileEncryptionAction projectId="P1" available folderAvailable />);
-    expect(screen.getByText(/Source Book/)).toBeTruthy();
+    render(<ProjectFileEncryptionAction projectId="P1" available folderPath="D:/isolated/P1" />);
+    expect(screen.queryByText(/Source Book/)).toBeNull();
     const lock = encryptButton();
-    expect(lock.title).toBe("Encrypt files");
-    expect(lock.textContent).toBe("");
-    expect(screen.getAllByRole("button")).toEqual([
-      lock, screen.getByRole("button", { name: "Open project files folder" }),
-    ]);
+    expect(lock.title).toContain("D:/isolated/P1");
+    expect(lock.title).toContain("Source Book");
+    expect(screen.getAllByRole("button")).toEqual([lock]);
+    expect(openLocalProjectFolder).not.toHaveBeenCalled();
     await user.tab();
     expect(document.activeElement).toBe(lock);
     await user.keyboard("{Enter}");
@@ -74,6 +74,7 @@ describe("ProjectFileEncryptionAction", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText(/skipped originals remain in test results/i)).toBeTruthy();
     expect(reviewButton()).toBeTruthy();
+    expect(openLocalProjectFolder).toHaveBeenCalledExactlyOnceWith("P1");
   });
 
   it("lists each failure with its file and reason, alongside successful files", async () => {
@@ -94,6 +95,7 @@ describe("ProjectFileEncryptionAction", () => {
     const failures = within(screen.getByRole("alert"));
     expect(failures.getByText(/file\.docx.*Close this file/)).toBeTruthy();
     expect(failures.getByText(/sheet\.xlsx.*Source Book is unavailable/)).toBeTruthy();
+    expect(openLocalProjectFolder).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /review skipped copies/i })).toBeNull();
   });
 
@@ -173,17 +175,28 @@ describe("ProjectFileEncryptionAction", () => {
     expect((encryptButton() as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("keeps read-only and unavailable encryption disabled and the available folder shortcut independent", async () => {
+  it("keeps read-only and unavailable encryption disabled", async () => {
     const user = userEvent.setup();
     const view = render(<ProjectFileEncryptionAction projectId="P1" available={false} />);
-    expect((encryptButton() as HTMLButtonElement).disabled).toBe(true);
+    expect(encryptButton()).toHaveProperty("disabled", true);
     expect(encryptButton().title).toMatch(/create the local project folder/i);
-    view.rerender(<ProjectFileEncryptionAction projectId="P1" available readonlyReason="Project is closed." folderAvailable />);
-    expect((encryptButton() as HTMLButtonElement).disabled).toBe(true);
+    view.rerender(<ProjectFileEncryptionAction projectId="P1" available readonlyReason="Project is closed." />);
+    expect(encryptButton()).toHaveProperty("disabled", true);
     expect(encryptButton().title).toBe("Project is closed.");
-    vi.mocked(openLocalProjectFolder).mockResolvedValue({ project_id: "P1", status: "opened", message: "Opened", local_official_folder_path: null });
-    await user.click(screen.getByRole("button", { name: "Open project files folder" }));
-    expect(openLocalProjectFolder).toHaveBeenCalledWith("P1");
+    await user.click(encryptButton());
+    expect(openLocalProjectFolder).not.toHaveBeenCalled();
     expect(preview).not.toHaveBeenCalled();
+  });
+
+  it("reports an unavailable opener without misreporting encryption or running it again", async () => {
+    const user = userEvent.setup();
+    vi.mocked(openLocalProjectFolder).mockResolvedValueOnce({
+      project_id: "P1", status: "blocked", message: "Reconnect the drive.", local_official_folder_path: null,
+    });
+    render(<ProjectFileEncryptionAction projectId="P1" available />);
+    await user.click(encryptButton());
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Files were encrypted.*Reconnect the drive/);
+    expect(screen.getByText(/Encrypted 1 · skipped 1/)).toBeTruthy();
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 });

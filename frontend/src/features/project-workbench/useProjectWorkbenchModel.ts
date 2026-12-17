@@ -1,3 +1,4 @@
+import { openProjectFolderAfterAction } from "./ProjectFolderRowHeading";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentUserDisplayName } from "../../currentUser";
 import { readCurrentEditorDraft } from "./editorDraftPreview";
@@ -188,6 +189,7 @@ export type ProjectWorkbenchModel = {
   >;
   publicFolderWorkflowBusyOperation: PublicFolderWorkflowOperationType | null;
   publicFolderWorkflowConfirmingOperation: PublicFolderWorkflowOperationType | null;
+  publicFolderWorkflowFeedbackOperation: PublicFolderWorkflowOperationType | null;
   publicFolderWorkflowError: string | null;
   publicFolderWorkflowMessage: string | null;
   publicFolderWorkflowAutoSyncBusy: boolean;
@@ -418,6 +420,8 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     publicFolderWorkflowConfirmingOperation,
     setPublicFolderWorkflowConfirmingOperation,
   ] = useState<PublicFolderWorkflowOperationType | null>(null);
+  const [publicFolderWorkflowFeedbackOperation, setPublicFolderWorkflowFeedbackOperation] =
+    useState<PublicFolderWorkflowOperationType | null>(null);
   const [publicFolderWorkflowError, setPublicFolderWorkflowError] =
     useState<string | null>(null);
   const [publicFolderWorkflowMessage, setPublicFolderWorkflowMessage] =
@@ -453,6 +457,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     setBindingPreview(null);
     setBindingBusy(false);
     setBindingError(null);
+    setPublicFolderWorkflowFeedbackOperation(null);
     setPublicFolderWorkflowError(null);
     setPublicFolderWorkflowMessage(null);
     setPublicFolderWorkflowAutoSyncBusy(false);
@@ -894,6 +899,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     const epoch = lifecycleEpoch.current;
     const request = ++publicFolderRequestEpoch.current;
     publicFolderExecutionRef.current = { epoch, request };
+    setPublicFolderWorkflowFeedbackOperation("sync");
     setPublicFolderWorkflowAutoSyncBusy(true);
     try {
       if (enabled && !bindingConfirmed && !await ensurePublicFolderBinding("auto_sync", epoch, request)) return;
@@ -912,7 +918,18 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     }
   }
 
+  async function openCompletedFolder(
+    operation: PublicFolderWorkflowOperationType, epoch: number, request: number
+  ): Promise<void> {
+    if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;
+    const error = await openProjectFolderAfterAction(operation === "sync" ? "open" : "closed", projectId);
+    if (error && epoch === lifecycleEpoch.current && request === publicFolderRequestEpoch.current) {
+      setPublicFolderWorkflowError("The operation completed, but the folder could not be opened. " + error);
+    }
+  }
+
   async function onOpenLocalProjectFolder(): Promise<void> {
+    setPublicFolderWorkflowFeedbackOperation(null);
     setPublicFolderWorkflowError(null);
     setPublicFolderWorkflowMessage(null);
     try {
@@ -941,6 +958,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     const epoch = lifecycleEpoch.current;
     const request = ++publicFolderRequestEpoch.current;
     publicFolderExecutionRef.current = { epoch, request };
+    setPublicFolderWorkflowFeedbackOperation(operation);
     setPublicFolderWorkflowBusyOperation(operation);
     if (operation === "sync") {
       setPublicFolderWorkflowPreviews(previous => ({ ...previous, sync: null }));
@@ -967,7 +985,8 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
       if (operation === "sync") void onRefreshPublicFolderWorkflowContext();
       const issue = selectPublicFolderWorkflowPreviewIssue(preview);
       if (operation === "sync" && preview.status === "current" && !issue) {
-        setPublicFolderWorkflowMessage(null);
+        // Nothing changed, but the explicit button click can still open the current copy.
+        await openCompletedFolder(operation, epoch, request);
         return;
       }
       if ((preview.status !== "ready" && !(operation === "sync" && preview.status === "partial")) || issue || !preview.preview_hash) {
@@ -1005,6 +1024,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     operation: PublicFolderWorkflowOperationType, approveUpdates = false
   ): Promise<void> {
     if (publicFolderExecutionRef.current) return;
+    setPublicFolderWorkflowFeedbackOperation(operation);
     const preview = publicFolderWorkflowPreviews[operation];
     if (!preview?.preview_hash || preview.project_id !== projectId || publicFolderWorkflowConfirmingOperation !== operation) {
       setPublicFolderWorkflowError("Refresh preview before confirming.");
@@ -1053,7 +1073,10 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
       [operation]: result.preview,
     }));
     setPublicFolderWorkflowConfirmingOperation(null);
-    setPublicFolderWorkflowMessage(operation === "sync" ? null : `${publicFolderWorkflowOperationLabel(operation)} completed.`);
+    if (result.status === "completed" && result.operation_type === operation && !result.errors.length) {
+      await openCompletedFolder(operation, epoch, request);
+    }
+    if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;
     await onRefreshPublicFolderWorkflowContext();
     if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;
     await onRefreshOfficialFolderCheck();
@@ -1066,6 +1089,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     const epoch = lifecycleEpoch.current;
     const request = ++publicFolderRequestEpoch.current;
     publicFolderExecutionRef.current = { epoch, request };
+    setPublicFolderWorkflowFeedbackOperation("sync");
     setPublicFolderWorkflowBusyOperation("sync");
     setPublicFolderWorkflowError(null);
     try {
@@ -1597,6 +1621,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     publicFolderWorkflowResults,
     publicFolderWorkflowBusyOperation,
     publicFolderWorkflowConfirmingOperation,
+    publicFolderWorkflowFeedbackOperation,
     publicFolderWorkflowError,
     publicFolderWorkflowMessage,
     publicFolderWorkflowAutoSyncBusy,
@@ -1966,18 +1991,6 @@ function selectPublicFolderWorkflowPreviewIssue(
   preview: PublicFolderWorkflowPreview
 ): string | null {
   return preview.blockers[0] ?? (preview.operation_type === "sync" && preview.status === "partial" ? null : preview.conflicts[0]) ?? null;
-}
-
-function publicFolderWorkflowOperationLabel(
-  operation: PublicFolderWorkflowOperationType
-): string {
-  if (operation === "sync") {
-    return "Sync";
-  }
-  if (operation === "submit") {
-    return "Submit";
-  }
-  return "Pull";
 }
 
 function deriveApprovalInputAutofill(input: {

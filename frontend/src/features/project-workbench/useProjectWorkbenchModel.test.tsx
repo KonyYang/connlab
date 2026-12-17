@@ -65,6 +65,8 @@ const apiMocks = vi.hoisted(() => ({
   listProjectTestPlanDrafts: vi.fn(),
   listProjectTestPlanSourceCandidates: vi.fn(),
   openLocalProjectFolder: vi.fn(),
+  openPublicProjectFolder: vi.fn(),
+  openClosedProjectFolder: vi.fn(),
   placeEvidence: vi.fn(),
   previewApprovalPackage: vi.fn(),
   previewEvidencePlacement: vi.fn(),
@@ -107,6 +109,9 @@ describe("useProjectWorkbenchModel", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    for (const mock of [apiMocks.openPublicProjectFolder, apiMocks.openClosedProjectFolder]) {
+      mock.mockResolvedValue({project_id: "project-1", status: "opened", message: "", local_official_folder_path: null});
+    }
     apiMocks.createBasicProjectWorkspace.mockResolvedValue({operation_id:"basic-op",status:"completed",directory_available:true,official_project_folder_path:"D:/isolated/project",issues:[],message:null});
     apiMocks.previewBasicProjectWorkspace.mockResolvedValue({project_id:"project-1", status:"ready", directory_available:false, official_project_folder_path:"D:/isolated/project", target_identity:null, blockers:[], operation_id:null, expected_context:"basic"});
     apiMocks.previewPublicProjectFolderBinding.mockResolvedValue({project_id:"project-1", status:"bound", expected_context:"binding", public_folder_year:2026, full_ltr_number:"DL-2026-01-001", current_path:"D:/isolated/public", proposed_path:null, candidates:[], can_create:false, blockers:[]});
@@ -636,7 +641,7 @@ describe("useProjectWorkbenchModel", () => {
       }
     );
     expect(result.current.publicFolderWorkflowConfirmingOperation).toBeNull();
-    expect(result.current.publicFolderWorkflowMessage).toBe("Submit completed.");
+    expect(apiMocks.openClosedProjectFolder).toHaveBeenCalledExactlyOnceWith("project-1");
   });
 
   it("allows a partial sync only after explicit existing-folder confirmation and allows cancel", async () => {
@@ -663,7 +668,31 @@ describe("useProjectWorkbenchModel", () => {
     await act(async () => { await result.current.onConfirmPublicFolderWorkflowOperation("sync"); });
     expect(result.current.publicFolderWorkflowMessage).toBeNull();
     expect(result.current.publicFolderWorkflowResults.sync?.counts.conflict).toBe(1);
+    expect(apiMocks.openPublicProjectFolder).not.toHaveBeenCalled();
     expect(result.current.publicFolderWorkflowResults.sync?.items?.[0].relative_path).toBe("conflict.txt");
+  });
+
+  it.each(["sync", "pull"] as const)("opens the matching registered folder once after confirmed %s", async operation => {
+    const { result } = renderHook(() => useProjectWorkbenchModel("project-1"));
+    await waitFor(() => expect(result.current.project).toBeTruthy());
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation(operation));
+    expect(apiMocks.openPublicProjectFolder).not.toHaveBeenCalled();
+    expect(apiMocks.openClosedProjectFolder).not.toHaveBeenCalled();
+    await act(() => result.current.onConfirmPublicFolderWorkflowOperation(operation));
+    const opener = operation === "sync" ? apiMocks.openPublicProjectFolder : apiMocks.openClosedProjectFolder;
+    expect(opener).toHaveBeenCalledExactlyOnceWith("project-1");
+  });
+
+  it("keeps successful sync separate from a folder-open error", async () => {
+    apiMocks.openPublicProjectFolder.mockResolvedValueOnce({project_id: "project-1", status: "blocked", message: "Reconnect the drive."});
+    const { result } = renderHook(() => useProjectWorkbenchModel("project-1"));
+    await waitFor(() => expect(result.current.project).toBeTruthy());
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
+    await act(() => result.current.onConfirmPublicFolderWorkflowOperation("sync"));
+    expect(result.current.publicFolderWorkflowResults.sync?.status).toBe("completed");
+    expect(result.current.publicFolderWorkflowFeedbackOperation).toBe("sync");
+    expect(result.current.publicFolderWorkflowError).toMatch(/completed.*Reconnect the drive/);
+    expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenCalledTimes(1);
   });
 
   it("does not supersede an Auto sync change with another preview", async () => {

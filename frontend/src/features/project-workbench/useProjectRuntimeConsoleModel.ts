@@ -62,6 +62,7 @@ export type ProjectRuntimeConsoleModel = Pick<
   | "publicFolderWorkflowResults"
   | "publicFolderWorkflowBusyOperation"
   | "publicFolderWorkflowConfirmingOperation"
+  | "publicFolderWorkflowFeedbackOperation"
   | "publicFolderWorkflowError"
   | "publicFolderWorkflowMessage"
   | "publicFolderWorkflowAutoSyncBusy"
@@ -171,6 +172,7 @@ export function selectProjectRuntimeConsoleModel(
     publicFolderWorkflowBusyOperation: model.publicFolderWorkflowBusyOperation,
     publicFolderWorkflowConfirmingOperation:
       model.publicFolderWorkflowConfirmingOperation,
+    publicFolderWorkflowFeedbackOperation: model.publicFolderWorkflowFeedbackOperation,
     publicFolderWorkflowError: model.publicFolderWorkflowError,
     publicFolderWorkflowMessage: model.publicFolderWorkflowMessage,
     publicFolderWorkflowAutoSyncBusy: model.publicFolderWorkflowAutoSyncBusy,

@@ -3,14 +3,13 @@ import {
   executeProjectFileEncryption, previewProjectFileEncryption,
   type ProjectFileEncryptionItem, type ProjectFileEncryptionResult,
 } from "../../api/client";
-import { UiIcon } from "../../components/common/UiIcon";
-import { ProjectFolderRowHeading } from "./ProjectFolderRowHeading";
+import { ActionButton } from "../../components/common/Actions";
+import { openProjectFolderAfterAction } from "./ProjectFolderRowHeading";
 
 type EncryptionActionProps = {
   projectId: string;
   available: boolean;
-  folderAvailable?: boolean;
-  onFolderUnavailable?: () => void;
+  folderPath?: string | null;
   readonlyReason?: string;
 };
 type ReplacementReview = { token: string; copies: ProjectFileEncryptionItem[] };
@@ -25,7 +24,7 @@ function fileKey(item: Pick<ProjectFileEncryptionItem, "location" | "file_name">
 }
 
 function EncryptionAction({
-  projectId, available, folderAvailable, onFolderUnavailable, readonlyReason,
+  projectId, available, folderPath, readonlyReason,
 }: EncryptionActionProps): ReactElement {
   const [result, setResult] = useState<ProjectFileEncryptionResult | null>(null);
   const [replacement, setReplacement] = useState<ProjectFileEncryptionResult | null>(null);
@@ -58,6 +57,7 @@ function EncryptionAction({
         if (!active.current) return;
         setReplacement(response);
         setSkippedCopies(new Set());
+        await openEncryptedFolder(response);
         return;
       }
       if (action === "encrypt") {
@@ -96,6 +96,7 @@ function EncryptionAction({
       const skipped = new Set(response.items.filter(item => item.status === "skipped").map(fileKey));
       setSkippedCopies(new Set(conflicts.map(fileKey).filter(key => skipped.has(key))));
       setResult(response);
+      await openEncryptedFolder(response);
     } catch (err) {
       if (active.current) {
         setError(err instanceof Error ? err.message : "Could not complete encryption. Check the project files and try again.");
@@ -108,37 +109,45 @@ function EncryptionAction({
     }
   }
 
+  async function openEncryptedFolder(response: ProjectFileEncryptionResult): Promise<void> {
+    if (response.project_id !== projectId || !response.encrypted_count || response.failed_count) return;
+    const issue = await openProjectFolderAfterAction("local", projectId);
+    if (issue && active.current) setError("Files were encrypted, but the folder could not be opened. " + issue);
+  }
+
+  const tooltip = [folderPath, disabledReason ??
+    "Encrypt supported files at the project root and in Test results. Originals are retained in Source Book."]
+    .filter(Boolean).join("\n");
+
+  const current = replacement ?? result;
+  const routineSuccess = current && !current.failed_count && !current.skipped_count && !skippedCopies.size && !error;
+  const showDetails = !routineSuccess && (current || skippedCopies.size > 0 || (busy && !review) || notice || error);
   return (
     <>
-      <article className="project-file-encryption-action has-folder-shortcut">
-        <button ref={encryptButton} type="button"
-          className="runtime-console-folder-operation-icon runtime-console-folder-operation-icon-button"
-          aria-label="Encrypt files" aria-description={disabledReason ?? undefined} aria-busy={busy || undefined}
-          disabled={busy || Boolean(disabledReason)} title={disabledReason ?? (busy ? "Working…" : "Encrypt files")}
-          onClick={() => void run("encrypt")}>
-          <UiIcon name="lock" />
-        </button>
-        <div className="runtime-console-folder-operation-copy">
-          <ProjectFolderRowHeading title="Encrypt project files" shortcut={{
-            label: "Open project files folder", projectId, location: "local", available: Boolean(folderAvailable),
-          }} onUnavailable={() => onFolderUnavailable?.()} />
-          <p>Encrypt .doc, .docx and .pptx in the project folder and Test results, plus .xls and .xlsx in Test results. Direct files only.</p>
-          <small>Originals of encrypted files are kept in Source Book or Source Book/Test results.</small>
-          {result && <EncryptionSummary result={result} />}
-          {replacement && <EncryptionSummary result={replacement} replaced />}
-          {skippedCopies.size > 0 && <small>Skipped originals remain in Test results.</small>}
-          {busy && !review && <small role="status">Working…</small>}
-          {notice && <small role="status">{notice}</small>}
-          {error && <small className="is-danger" role="alert">{error}</small>}
-        </div>
-        {skippedCopies.size > 0 && (
-          <div className="runtime-console-folder-operation-controls">
-            <button ref={reviewButton} type="button" disabled={busy} onClick={() => void run("review")}>
+      <span className="folder-action-button-slot" title={tooltip}>
+        <ActionButton ref={encryptButton} size="compact" icon="lock" aria-description={tooltip} title={tooltip}
+          busy={busy} disabled={Boolean(disabledReason)} onClick={() => void run("encrypt")}>
+          Encrypt project files
+        </ActionButton>
+      </span>
+      {routineSuccess && <span className="folder-action-announcement" role="status">
+        {encryptionSummary(current, Boolean(replacement))}
+      </span>}
+      {showDetails && (
+        <div className="folder-action-feedback">
+          <strong>Encrypt project files</strong>
+          {current && <EncryptionSummary result={current} replaced={Boolean(replacement)} />}
+          {skippedCopies.size > 0 && <p>Skipped originals remain in Test results.</p>}
+          {busy && !review && <p role="status">Working…</p>}
+          {notice && <p role="status">{notice}</p>}
+          {error && <p role="alert">{error}</p>}
+          {skippedCopies.size > 0 && (
+            <ActionButton ref={reviewButton} size="compact" disabled={busy} onClick={() => void run("review")}>
               Review skipped copies
-            </button>
-          </div>
-        )}
-      </article>
+            </ActionButton>
+          )}
+        </div>
+      )}
       {review && <ReplacementDialog review={review} busy={busy}
         returnFocus={reviewButton} fallbackFocus={encryptButton}
         onCancel={() => setReview(null)} onReplace={() => void run("replace")} />}
@@ -146,16 +155,29 @@ function EncryptionAction({
   );
 }
 
-function EncryptionSummary({ result, replaced }: { result: ProjectFileEncryptionResult; replaced?: boolean }): ReactElement {
+function encryptionSummary(result: ProjectFileEncryptionResult, replaced: boolean): string {
+  return (replaced ? "Replaced " : "Encrypted ") + result.encrypted_count +
+    " · skipped " + result.skipped_count + " · failed " + result.failed_count + ".";
+}
+
+function EncryptionSummary({ result, replaced = false }: { result: ProjectFileEncryptionResult; replaced?: boolean }): ReactElement {
   const failures = result.items.filter(item => item.status === "failed");
+  const [first, ...remaining] = failures;
+  function failureMessage(item: ProjectFileEncryptionResult["items"][number]): ReactElement {
+    return <small key={fileKey(item)} className="is-danger">
+      {item.location === "test_results" ? "Test results/" : "Project folder/"}{item.file_name} — {item.message}
+    </small>;
+  }
   return <>
-    <small role="status" className={result.failed_count ? "is-danger" : "is-success"}>
-      {replaced ? "Replaced" : "Encrypted"} {result.encrypted_count} · skipped {result.skipped_count} · failed {result.failed_count}.
-    </small>
-    {failures.length > 0 && <div role="alert">
-      {failures.map(item => <small key={fileKey(item)} className="is-danger">
-        {item.location === "test_results" ? "Test results/" : "Project folder/"}{item.file_name} — {item.message}
-      </small>)}
+    <small role="status">{encryptionSummary(result, replaced)}</small>
+    {first && <div role="alert">
+      {failureMessage(first)}
+      {remaining.length > 0 && (
+        <details>
+          <summary>View remaining failures ({remaining.length})</summary>
+          {remaining.map(failureMessage)}
+        </details>
+      )}
     </div>}
   </>;
 }
