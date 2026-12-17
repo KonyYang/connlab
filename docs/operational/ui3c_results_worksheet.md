@@ -2,6 +2,16 @@
 
 本页取代原定的 Workbench 四页签结果编辑区。按下列阶段分别开发、验收。第 6 章是唯一的结果编辑工作区，现场记录和集中出报告共用同一条确认路径。Matrix Editor 负责计划及依据，Tools 处理专业数据。Workbench 只做项目管理、进度、异常和导航。
 
+## 3D-R3-A · Word 表格文字和版式
+
+新建报告、Matrix 同步、第 3～5 章单元格编辑、第 6 章工作表和原有测量结果更新共用[文字格式规则](../../backend/infrastructure/office/report_authoring/cell_typography.py)。空格首次写入时优先沿用已有文字格式或唯一可用的空文字段。缺少字体或字号时从本格段落标记提取，保留表格样式、原有对齐、边框、底纹、行列尺寸和人工上下标。E-3707_H 六列结果表的 Step 标记为 Arial 10.5 pt、同行其余五格均为 Arial 11 pt 时，新增的步骤号跟随同行。不能把这个特例套到任意模板。
+
+已有项目 Word 在完整 Report 的 **More tools → Repair table formatting…** 只读预览。仅对可识别的第 3～6 章标准表格补缺失直接格式，计数含适用的第 4 章标题。明确选择 **Repair N cells** 才生成版本，标准末尾说明与结束标记按需保持同页。外部改稿或版本变化需重新预览。可通过 **Version history** 恢复。无可修复格时不写入。普通打开、草稿、确认均不触发旧稿修复。自定义版式、修订、复杂单元格仍由工程师在 Word 核对。修复不替代内容同步、签认或发行审核。
+
+回归使用[模板写入与保护测试](../../tests/unit/report_authoring/test_word_table_format.py)和[版本及签认测试](../../tests/integration/test_report_table_format.py)。隔离验收分别核对 003 五列样品表的 10、7、8、18 个数据格，或标准七列样品表实际非空的 12、7、8、18 格。检查 XML 后应另用安装版 Word 核对字体、特殊符号、表头重复、分页和逐页显示。历史多组报告验证人工格式与图片保留。
+
+R3-B 处理项目事实与跨章节结论，R3-C 处理设备、标题、命名、修订及发行保护，另行授权。
+
 ## 3D-R2 · 从 Workspace 直达第 6 章
 
 - [Report 入口](../../frontend/src/pages/ProjectReportWorkspacePage.tsx)识别 `chapter=6`、旧 `worksheet=6` 和完整步骤链接。带步骤参数时必须唯一且齐全。先展示目标组，核对原稿及草稿通过后才可输入。链接失效时返回 Workspace 重选，不能猜测同名步骤。
@@ -100,7 +110,7 @@ R1 沿用方案 B 和两个入口的同一张工作表。可直接勾选一条�
 - **保存**。已有项目报告可在第 6 章底栏按 Save report。检查待写数量，此操作覆盖所有组中当前有效且可采用的普通签认。无 Word 时可先记录和确认，再选择 Prepare report，通过 Create report 在首次创建时带入适用结果。先处理第 4、5 章未保存的编辑。写入不能代替发行或组完成。
 - **撤销与复核**。逐行撤销会记录操作人和版本。已写入的文字留在 Word，当前结果退出可用覆盖范围。Workbench 的 W 表示已有写入回执，感叹号表示需要核对。修改原稿、手动清空、改变判据或证据失效时核对抵触的行。原稿不唯一、内容受保护或无法验证时先在完整报告核对。不要以默认建议覆盖人工内容。
 - **版本保护**。[行级比较](../../backend/application/report_authoring/worksheet_adoption.py) 使用项目、确认版 Matrix、组、行、完整步骤、原文字和第 4、5 章相关条件。无关章节或字体变化不重签。专业来源仍按导入版本、测量身份、确认范围和初测依赖核对。旧版未记录的条件不得凭空推断。
-- **采用与恢复**。[应用服务](../../backend/application/report_authoring/worksheet_publish.py) 核对请求、版本和整稿摘要，在独立副本修改六列表的后两列。新文字使用 Arial 11 pt。只在内容及落盘字节验证成功后保留对应输出回执。复用项目锁、历史文件、签认行版本和项目库快照。[Coverage](../../backend/application/report_authoring/worksheet_coverage.py)、结论和核对依据均取当前签认和回执，不生成测量来源。文件已落盘但数据库提交中断时，重新读取或重试会核对临时发布记录、父版本、文件身份和精确字节，仅补回执。缺少可靠凭据时保留文件、核对外部改动。
+- **采用与恢复**。[应用服务](../../backend/application/report_authoring/worksheet_publish.py) 核对请求、版本和整稿摘要，在独立副本修改六列表的后两列。标准报告的新增结果文字采用 Arial 11 pt，自定义模板和人工格式遵循上方 R3-A 规则。只在内容及落盘字节验证成功后保留对应输出回执。复用项目锁、历史文件、签认行版本和项目库快照。[Coverage](../../backend/application/report_authoring/worksheet_coverage.py)、结论和核对依据均取当前签认和回执，不生成测量来源。文件已落盘但数据库提交中断时，重新读取或重试会核对临时发布记录、父版本、文件身份和精确字节，仅补回执。缺少可靠凭据时保留文件、核对外部改动。
 - **复验**。使用隔离项目跑 [定性确认](../../tests/integration/test_r1_decisions.py)、[Word 采用](../../tests/integration/test_worksheet_adoption.py)、[提交中断](../../tests/integration/test_worksheet_recovery.py) 和 [界面回归](../../frontend/src/features/report-workspace/R1Worksheet.test.tsx)。用 003 副本核对八条历史恢复到两条既有签认、第三条确认、六格实际写入和重开。XML 与安装的 Word 渲染分别检验。
 
 ### 后续范围

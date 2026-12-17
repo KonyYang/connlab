@@ -6,6 +6,7 @@ import re
 from docx.oxml.ns import qn
 from docx.table import Table
 from docx.text.paragraph import Paragraph
+from docx.text.run import Run
 from backend.application.report_authoring.header import project_header_fields, report_number_matches, structured_value
 from backend.application.report_authoring.purpose_wording import PENDING, generated_purpose, purpose_specification
 from backend.domain.local_identity import DEFAULT_LAB_TEST_TITLE
@@ -17,6 +18,7 @@ from backend.infrastructure.office.test_report_document_gateway import (
 from .word_headers import _Headers, header_literal_groups, replace_header_literal
 
 from .sample_content import add_sample_row, initialize_samples, repeat_header, sample_paragraphs, sample_values
+from .cell_typography import empty_cell_run, format_cell_text
 from .matrix_sync import _chapters
 from .sample_mapping import sample_columns, sample_roles, sample_locations, table_title
 from .sample_receipt import receipt_date, receipt_matches
@@ -207,6 +209,8 @@ def replace_text(paragraph, value, *, previous=None):
         return
     if previous:
         _replace_paragraph(paragraph._p, previous, value)
+    elif paragraph._p.getparent().tag == qn('w:tc'):
+        Run(empty_cell_run(paragraph._p), paragraph).text = value
     else:
         paragraph.add_run(value)
 
@@ -375,7 +379,9 @@ def update_samples(document, report, plan, *, tables=None):
             if chosen != old:
                 while i >= len(table.rows):
                     add_sample_row(table)
-                replace_text(table.cell(i, j).paragraphs[0], chosen, previous=old)
+                paragraph = table.cell(i, j).paragraphs[0]
+                replace_text(paragraph, chosen, previous=old)
+                format_cell_text(paragraph._p)
     if report.sample_rows and len(table.rows) > len(rows)+1:
         extra = table.rows[len(rows)+1:]
         if any(_sample_text(cell).strip() or cell._tc.xpath('.//w:drawing|.//w:pict|.//w:object|.//w:tbl')

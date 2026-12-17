@@ -10,6 +10,7 @@ from backend.domain.report_result_semantics import electrical_write_issues
 from backend.domain.force_semantics import force_direction, force_directions, force_issue, force_row_verdict
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
+from .table_cells import _write_paragraph, editable_cell
 from backend.infrastructure.office.report_authoring.region_parts import remove_replaced_region_parts, R
 from backend.infrastructure.office.report_authoring.pagination import protect_table_starts, reflow_headings, protect_reflow_headings
 
@@ -23,6 +24,18 @@ def set_text(element, value):
     if paragraph is None:
         paragraph = node('p')
         element.append(paragraph)
+    owner = paragraph.getparent()
+    if owner is not None and owner.tag == node('tc').tag:
+        # Force and electrical writers target a paragraph within a shared cell.
+        # Only a whole-cell replacement may remove additional plain paragraphs.
+        if (not editable_cell(owner) or element.xpath(
+                './/w:bookmarkStart|.//w:bookmarkEnd|.//w:ins|.//w:del', namespaces=NS)):
+            raise ValueError('Keep protected report content intact. Check the result in Word.')
+        _write_paragraph(paragraph, str(value))
+        if element is owner:
+            for extra in owner.findall('w:p', NS)[1:]:
+                owner.remove(extra)
+        return
     prototype = paragraph.find('w:r/w:rPr', NS)
     for child in list(paragraph):
         if child.tag != node('pPr').tag:

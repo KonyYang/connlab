@@ -11,6 +11,7 @@ from .narrative import (
     accepted_text, apply_narrative, final_blocks, historical_paragraphs, narrative_block, narrative_edits,
 )
 from .sample_photos import SamplePhotos
+from .cell_typography import empty_cell_run
 from .table_cells import _paragraph_text, _write_paragraph, cell_protection, cell_text, editable_cell, run_fragments, visible_rows, write_rows
 from .sample_grid import inspect_grid, write_grid
 from .sample_photo_layout import is_photo_table
@@ -205,13 +206,16 @@ def _root(archive):
     return etree.fromstring(archive.read(PART), parser=etree.XMLParser(resolve_entities=False, no_network=True))
 
 
-def _replace(p, value):
+def _replace(p, value, *, in_cell=False):
     old = _value(p)
     if old == value:
         return
     nodes = _tokens(p)
     if not nodes:
-        nodes = [etree.SubElement(etree.SubElement(p, W+'r'), W+'t')]
+        parent = p.getparent()
+        run = (empty_cell_run(p) if in_cell or (parent is not None and parent.tag == W+'tc')
+               else etree.SubElement(p, W+'r'))
+        nodes = [etree.SubElement(run, W+'t')]
     # Keep all unchanged text in the original styled runs. Insertions inherit the
     # nearest run's format; no runs, bookmarks, numbering or styles are recreated.
     fragments = run_fragments([_token_value(node) for node in nodes], value)

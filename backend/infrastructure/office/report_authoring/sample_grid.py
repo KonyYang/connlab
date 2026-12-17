@@ -4,6 +4,7 @@ from lxml import etree
 
 from backend.application.report_authoring.sample_grid import validate_shape, visible
 from .sample_mapping import sample_role, sample_roles, sample_title, ROLE_TITLE
+from .cell_typography import format_cell_text
 from .word_copy import NS
 
 W = '{' + NS['w'] + '}'
@@ -92,6 +93,7 @@ def _write_cell(cell, value):
     lines = value.split('\n', len(paragraphs) - 1)
     for paragraph, part in zip(paragraphs, lines):
         _replace(paragraph, part)
+        format_cell_text(paragraph)
     for paragraph in paragraphs[len(lines):]:
         if next(paragraph.iter(W+'bookmarkStart', W+'bookmarkEnd', W+'ins', W+'del'), None) is not None:
             raise ValueError('Keep marked paragraphs in the sample cell or edit them directly in Word.')

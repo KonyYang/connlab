@@ -21,6 +21,7 @@ from backend.infrastructure.office.test_report_document_gateway import _resize_r
 from .historical_layout import reuse_history, sections, startup_purpose
 from .selective_import import startup_samples
 from .matrix_sync import _chapters, guard_method_edit, sync_matrix
+from .pagination import keep_closing_note
 from .project_word_fields import FieldPlan, replace_text, update_headers, update_narrative, update_purpose, update_samples
 
 
@@ -204,6 +205,7 @@ def _prepare(source, template, target, report, mode, selected, baseline, referen
                             change['automatic'] = False
         if plan.initial and target is not None:
             _keep_template_headings(document)
+            keep_closing_note(document.element.body)
         if target is not None:
             if etree.tostring(document._element) != original:
                 replacements['word/document.xml'] = document._element

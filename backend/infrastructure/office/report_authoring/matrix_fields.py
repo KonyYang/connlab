@@ -6,6 +6,7 @@ from docx.oxml import parse_xml
 from lxml import etree
 
 from backend.application.report_authoring.methods import method_item_key, preserve_marker
+from .cell_typography import format_cell_text
 from .chapters import _plain, _replace
 from .table_cells import editable_cell, visible_rows, write_cell
 
@@ -57,8 +58,10 @@ def change_text(cell, value):
     """Retain native run formatting and bookmarks, including split styled text."""
     previous = cell.p_lst[0]
     paragraph = etree.fromstring(etree.tostring(previous))
-    _replace(paragraph, value)
-    cell.replace(previous, parse_xml(etree.tostring(paragraph)))
+    _replace(paragraph, value, in_cell=True)
+    updated = parse_xml(etree.tostring(paragraph))
+    cell.replace(previous, updated)
+    format_cell_text(updated)
 
 
 def unmarked_rows(rows, markers):

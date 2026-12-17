@@ -47,6 +47,7 @@ from backend.infrastructure.office.equipment_report_table import (
     replace_equipment_rows as _replace_equipment_table_rows,
 )
 from backend.infrastructure.office.report_purpose import write_purpose
+from backend.infrastructure.office.report_authoring.cell_typography import format_cell_text
 from backend.infrastructure.office.report_authoring.sample_content import initialize_samples, repeat_header, sample_values
 from backend.infrastructure.office.report_authoring.sample_mapping import sample_columns
 from backend.infrastructure.office.report_authoring.sample_receipt import receipt_date
@@ -159,7 +160,7 @@ class TestReportDocumentGateway:
             _fill_headers(document, report)
             _fill_narrative(document, report)
             _fill_sample_table(anchors.sample_table, report)
-            _fill_test_description_table(anchors.description_table, report)
+            _fill_test_description_table(anchors.description_table, report, link_rows=False)
             _fill_method_table(anchors.method_table, report)
             _fill_result_blocks(
                 document,
@@ -169,12 +170,12 @@ class TestReportDocumentGateway:
             )
             _insert_page_break_before_heading(document, "7. EQUIPMENTS")
             _fill_revision_table(anchors.revision_table, report)
-            _set_document_table_font(document, _TABLE_FONT_NAME)
             equipment = _find_table(document, _EQUIPMENT_HEADERS, "Equipment table")
             _set_equipment_table_geometry(equipment)
             _apply_report_body_format(document)
+            expected = _body_typography(document)
             document.save(temporary)
-            _audit_generated_document(temporary, report)
+            _audit_generated_document(temporary, report, expected)
             self._protected_package_gateway.restore_password_protection(
                 temporary,
                 protection_state,
@@ -639,10 +640,10 @@ def _fill_sample_table(table: Table, report: TestReportDraftData) -> None:
     repeat_header(table)
     for table_row, values in zip(table.rows[1:], rows, strict=True):
         for col, field in columns.items():
-            _set_cell_text(table_row.cells[col], values[field] or "")
+            _set_data_cell(table_row.cells[col], values[field] or "")
 
 
-def _fill_test_description_table(table: Table, report: TestReportDraftData) -> None:
+def _fill_test_description_table(table: Table, report: TestReportDraftData, *, link_rows=True) -> None:
     groups = report.groups
     table_width_dxa = _table_width_dxa(table)
     sequences = [report_sequences(group) for group in groups]
@@ -652,42 +653,42 @@ def _fill_test_description_table(table: Table, report: TestReportDraftData) -> N
     target_columns = len(groups) + 1
     _resize_columns(table, target_columns)
     _resize_rows(table, 2 + len(item_names) + 1)
-    _set_cell_text(table.cell(0, 0), "Test Items")
-    _set_cell_text(table.cell(1, 0), "")
+    _set_data_cell(table.cell(0, 0), "Test Items")
+    _set_data_cell(table.cell(1, 0), "")
     for column_index, group in enumerate(groups, start=1):
-        _set_cell_text(
+        _set_data_cell(
             table.cell(0, column_index),
             "Test Sequence" if column_index == 1 else "",
         )
-        _set_cell_text(
+        _set_data_cell(
             table.cell(1, column_index),
             _test_sequence_group_label(group.group_label),
         )
     if len(groups) > 1:
         table.cell(0, 1).merge(table.cell(0, len(groups)))
     table.cell(0, 0).merge(table.cell(1, 0))
-    _set_cell_text(table.cell(0, 0), "Test Items")
-    _set_cell_text(table.cell(0, 1), "Test Sequence")
+    _set_data_cell(table.cell(0, 0), "Test Items")
+    _set_data_cell(table.cell(0, 1), "Test Sequence")
     for cell in table.rows[0].cells:
         _set_cell_fill(cell, _HEADER_FILL)
     for cell in table.rows[1].cells[1:]:
         _set_cell_fill(cell, _HEADER_FILL)
 
     for row_index, item_name in enumerate(item_names, start=2):
-        _set_cell_text(table.cell(row_index, 0), item_name)
+        _set_data_cell(table.cell(row_index, 0), item_name)
         for column_index, group_tokens in enumerate(sequences, start=1):
-            _set_cell_text(table.cell(row_index, column_index), group_tokens.get(item_name, ""))
+            _set_data_cell(table.cell(row_index, column_index), group_tokens.get(item_name, ""))
     final_row = table.rows[-1]
-    _set_cell_text(final_row.cells[0], "Samples Size(sets)")
+    _set_data_cell(final_row.cells[0], "Samples Size(sets)")
     for column_index, group in enumerate(groups, start=1):
-        _set_cell_text(final_row.cells[column_index], group.sample_quantity_expression)
+        _set_data_cell(final_row.cells[column_index], group.sample_quantity_expression)
     for cell in final_row.cells:
         _set_cell_fill(cell, _SAMPLE_SIZE_FILL)
     _set_description_widths(table, len(groups), table_width_dxa)
-    _paginate_summary(table, sequence=True)
+    _paginate_summary(table, sequence=True, link_rows=link_rows)
 
 
-def _paginate_summary(table: Table, *, sequence=False) -> None:
+def _paginate_summary(table: Table, *, sequence=False, link_rows=True) -> None:
     # Apply only to newly generated tables. Existing Word spacing and page
     # decisions belong to the author and must survive individual cell changes.
     repeat_header(table)
@@ -714,7 +715,8 @@ def _paginate_summary(table: Table, *, sequence=False) -> None:
             for node in cell.p_lst:
                 fmt = Paragraph(node, None).paragraph_format
                 fmt.space_before = fmt.space_after = Pt(0)
-                fmt.keep_with_next = keep
+                if link_rows and fmt.keep_with_next is None:
+                    fmt.keep_with_next = keep
 
 
 def _fill_method_table(table: Table, report: TestReportDraftData) -> None:
@@ -723,7 +725,7 @@ def _fill_method_table(table: Table, report: TestReportDraftData) -> None:
     for row_index, (key, requirement) in enumerate(methods.items(), start=1):
         values = (*key, requirement)
         for cell, value in zip(table.rows[row_index].cells, values, strict=True):
-            _set_cell_text(cell, value)
+            _set_data_cell(cell, value)
     _paginate_summary(table)
 
 
@@ -756,8 +758,8 @@ def _fill_result_block(heading: Paragraph, table: Table, group) -> None:
     _set_paragraph_text(heading, f"Group {group_label} Test Results")
     _resize_rows(table, 1 + len(group.steps))
     for row_index, values in enumerate(report_results(group), start=1):
-        for cell, value in zip(table.rows[row_index].cells, values, strict=True):
-            _set_cell_text(cell, value)
+        for col, (cell, value) in enumerate(zip(table.rows[row_index].cells, values, strict=True)):
+            _set_data_cell(cell, value, result_step=col == 0)
 
 
 def _fill_revision_table(table: Table, report: TestReportDraftData) -> None:
@@ -1369,43 +1371,30 @@ def _insert_page_break_before_heading(document, heading: str) -> None:
     paragraph._p.addprevious(break_paragraph)
 
 
-def _set_document_table_font(document, font_name: str) -> None:
+def _apply_report_body_format(document) -> None:
+    """Bare legacy initialization templates have no explicit table type."""
+    for paragraph in document.paragraphs:
+        size = _CHAPTER_HEADING_FONT_SIZE if _is_report_chapter_heading(paragraph.text) else _BODY_FONT_SIZE
+        if paragraph._p.xpath('./w:pPr/w:pStyle|./w:pPr/w:rPr/w:sz'):
+            continue
+        for run in paragraph.runs:
+            if run.font.size is None and not run._r.xpath('./w:rPr/w:rStyle|./w:rPr/w:vertAlign'):
+                run.font.size = size
     tables = list(document.tables)
     for section in document.sections:
-        for header in (section.header, section.first_page_header):
-            tables.extend(header.tables)
-        for footer in (section.footer, section.first_page_footer):
-            tables.extend(footer.tables)
+        for story in (section.header, section.first_page_header, section.footer, section.first_page_footer):
+            tables.extend(story.tables)
     for table in tables:
-        for row in table.rows:
-            for cell in row.cells:
-                for paragraph in cell.paragraphs:
-                    for run in paragraph.runs:
-                        run.font.name = font_name
-                        fonts = run._element.get_or_add_rPr().get_or_add_rFonts()
-                        for attribute in ("ascii", "hAnsi", "eastAsia", "cs"):
-                            fonts.set(qn(f"w:{attribute}"), font_name)
+        for p in table._tbl.xpath('./w:tr/w:tc/w:p'):
+            format_cell_text(p, fallback=True)
 
 
-def _apply_report_body_format(document) -> bool:
-    before = document.element.body.xml
-    for keep_next in document.element.body.xpath(".//w:keepNext"):
-        keep_next.getparent().remove(keep_next)
-    for paragraph in document.paragraphs:
-        size = (
-            _CHAPTER_HEADING_FONT_SIZE
-            if _is_report_chapter_heading(paragraph.text)
-            else _BODY_FONT_SIZE
-        )
-        for run in paragraph.runs:
-            run.font.size = size
-    for table in document.tables:
-        for row in table.rows:
-            for cell in row.cells:
-                for paragraph in cell.paragraphs:
-                    for run in paragraph.runs:
-                        run.font.size = _BODY_FONT_SIZE
-    return document.element.body.xml != before
+def _body_typography(document):
+    # Verify that serialization retained the template-specific typography and
+    # pagination, rather than rejecting authored exceptions to a single size.
+    return [(node.tag, tuple(sorted(node.attrib.items()))) for node in document.element.body.iter(
+        qn('w:rFonts'), qn('w:sz'), qn('w:szCs'), qn('w:keepNext'), qn('w:vertAlign')
+    )]
 
 
 def _is_report_chapter_heading(value: str) -> bool:
@@ -1429,33 +1418,6 @@ def _page_break_paragraph():
     return paragraph
 
 
-def _audit_report_body_format(document) -> None:
-    if document.element.body.xpath(".//w:keepNext"):
-        raise ValueError("Generated report still contains keep-with-next pagination controls.")
-    for paragraph in document.paragraphs:
-        expected = (
-            _CHAPTER_HEADING_FONT_SIZE
-            if _is_report_chapter_heading(paragraph.text)
-            else _BODY_FONT_SIZE
-        )
-        if any(
-            run.font.size != expected
-            for run in paragraph.runs
-            if run.text.strip()
-        ):
-            raise ValueError("Generated report body typography is inconsistent.")
-    if any(
-        run.font.size != _BODY_FONT_SIZE
-        for table in document.tables
-        for row in table.rows
-        for cell in row.cells
-        for paragraph in cell.paragraphs
-        for run in paragraph.runs
-        if run.text
-    ):
-        raise ValueError("Generated report table typography is inconsistent.")
-
-
 def _set_cell_fill(cell: _Cell, fill: str) -> None:
     properties = cell._tc.get_or_add_tcPr()
     shading = properties.find(qn("w:shd"))
@@ -1465,6 +1427,11 @@ def _set_cell_fill(cell: _Cell, fill: str) -> None:
     shading.set(qn("w:val"), "clear")
     shading.set(qn("w:color"), "auto")
     shading.set(qn("w:fill"), fill)
+
+
+def _set_data_cell(cell: _Cell, text: str, *, result_step=False) -> None:
+    _set_cell_text(cell, text)
+    format_cell_text(cell.paragraphs[0]._p, result_step=result_step)
 
 
 def _set_cell_text(cell: _Cell, text: str) -> None:
@@ -1515,10 +1482,11 @@ def _display_header_date(value: str) -> str:
     return parsed.strftime("%d/%b/%Y")
 
 
-def _audit_generated_document(path: Path, report: TestReportDraftData) -> None:
+def _audit_generated_document(path: Path, report: TestReportDraftData, expected) -> None:
     document = Document(path)
     _validate_template_contract(document, populated=True)
-    _audit_report_body_format(document)
+    if _body_typography(document) != expected:
+        raise ValueError("Generated report typography or pagination changed when saving.")
     body_text = "\n".join(paragraph.text for paragraph in document.paragraphs)
     if "[PRODUCT NAME]" in body_text or "[TEST DESCRIPTION]" in body_text:
         raise ValueError("Generated report still contains required identity placeholders.")

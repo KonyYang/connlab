@@ -27,9 +27,11 @@ import {retainWordSource,useReportPreparation} from "./useReportPreparation";
 import type {StepLink} from './stepLink';
 import {ReportResultsChapter} from './ReportResultsChapter';
 import {adoptCurrentReportWorkingCopy, liveReportAction, syncLiveReport, updateWorkingCopyLlcr, updateWorkingCopyEquipment, selectReportBase,
+  previewTableFormat, applyTableFormat,
   downloadReportArtifact, downloadReportDraft, openReportOutput, type LiveAction, type ReportAuthoringState} from "../../api/reportAuthoring";
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
+import {ReportTableFormat, type TableFormatReview} from "./ReportTableFormat";
 import {
   buildLlcrConfirmationDecisions, buildEquipmentSelectionInput, createLlcrDecisionDrafts,
   officialCustomerForHeaderReview, deriveReportWorkspaceReadiness, type LlcrDecisionDrafts, type LlcrOutcome,
@@ -83,6 +85,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     setImporting({trigger:button.closest('.report-file-options')?.querySelector('summary') ?? null});
   }
   const [history,setHistory] = useState(false);
+  const [formatting,setFormatting] = useState<TableFormatReview>();
   const [collision,setCollision]=useState<{trigger:HTMLButtonElement;revision:number;outputId:string;name:string;hash:string;review?:string;externalChange?:boolean}>();
   const [historyError,setHistoryError] = useState('');
   const [pollPaused,setPollPaused] = useState(false);
@@ -109,7 +112,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const equipmentSequence = useRef(0);
   const equipmentTrigger = useRef<HTMLButtonElement>(null);
 
-  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || importing || pollPaused || collision);
+  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || formatting || importing || pollPaused || collision);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
   const unsaved = dirty || toolEdited || revisionEditing || worksheetPending;
   const saveRef=useRef<ChapterHandle>(null);
@@ -423,6 +426,33 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const canChange = !preparationLocked && !unsaved;
   const customerDraftSource = authoringState?.customer_outputs?.at(-1);
 
+  function reviewTableFormat(button: HTMLButtonElement) {
+    if (!canChange || preparing || !authoringState || !workingCopy?.artifact) return;
+    const trigger = button.closest('details')?.querySelector('summary') ?? null;
+    const request = {expected_revision:authoringState.revision, output_id:workingCopy.output_id,
+      output_sha256:workingCopy.artifact.sha256};
+    void runAction('authoring', async () => {
+      const preview = await previewTableFormat(projectId, request);
+      if (mounted.current) setFormatting({request, preview, name:workingCopy.file_name, trigger});
+      return null;
+    });
+  }
+
+  const currentFormat = !!formatting && !preparing && formatting.request.expected_revision === authoringState?.revision
+    && formatting.request.output_id === workingCopy?.output_id && formatting.request.output_sha256 === workingCopy.artifact?.sha256;
+  function repairTableFormat() {
+    if (!canChange || !currentFormat || !formatting) return;
+    void runAction('authoring', async () => {
+      try {
+        const next = await applyTableFormat(projectId, {...formatting.request, preview_sha256:formatting.preview.preview_sha256});
+        if (mounted.current) acceptAuthoringState(next);
+        return 'Table formatting updated in Word.';
+      } finally {
+        if (mounted.current) setFormatting(undefined);
+      }
+    });
+  }
+
   function exportDraft(outputId: string, revision: number) {
     void runAction('download', async () => {
       const response = await downloadReportDraft(projectId, {expected_revision: revision, output_id: outputId});
@@ -506,6 +536,8 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         fileActions={<>
           <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</ActionButton>
           <ActionButton icon="upload" variant="quiet" size="compact" type="button" disabled={!canChange} onClick={event=>openImport(event.currentTarget)}>Advanced import…</ActionButton>
+          {!preparing && <ActionButton icon="layout" variant="quiet" size="compact" disabled={!canChange || !workingCopy.artifact}
+            onClick={event=>reviewTableFormat(event.currentTarget)}>Repair table formatting…</ActionButton>}
           {!preparing && <ActionButton icon="folder" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</ActionButton>}
           {!preparing && <ActionButton icon="archive" variant="quiet" size="compact" disabled={!canChange} onClick={() => void fileAction('backup')}>Back up report</ActionButton>}
           <ActionButton icon="download" variant="quiet" size="compact" type="button" disabled={!!busyAction || unsaved || !!collision || !workingCopy.artifact}
@@ -568,6 +600,8 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
           throw cause;
         } finally {if (mounted.current) setCollision(undefined);}
       })}/>}
+    {formatting && <ReportTableFormat review={formatting} busy={!!busyAction} current={currentFormat && (canChange || !!busyAction)}
+      close={() => setFormatting(undefined)} apply={repairTableFormat}/>}
     {history && live && <ReportHistory live={live} busy={!!busyAction} canRestore={canChange && !!workingCopy || Boolean(live.can_restore_missing && !live.protected && !session.notice && !unsaved)}
       error={historyError} close={() => setHistory(false)} action={fileAction}/>}
     {importing && authoringState && !preparation.review && <ReportImport projectId={projectId}
