@@ -131,8 +131,8 @@ describe("deriveProjectFolderTasks", () => {
 
     expect(tasks.map((task) => task.title)).toEqual([
       "Project folder",
-      "Sync to Public Drive",
-      "Submit for Approval",
+      "Sync to Open",
+      "Move to Closed",
       "Save Closed Copy",
     ]);
     expect(tasks.map((task) => task.actionLabel)).toEqual([

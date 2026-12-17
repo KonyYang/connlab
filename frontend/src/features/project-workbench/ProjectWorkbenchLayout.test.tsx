@@ -210,7 +210,7 @@ it("places the four folder actions in the bottom bar and opens operation details
   const actions = within(actionGroup);
   expect(within(dock).getAllByRole("button")[0].textContent).toBe("Close project");
   expect(within(screen.getByRole("region", {name: "Matrix", exact: true})).queryByRole("group", {name: "Folder Actions"})).toBeNull();
-  const labels = ["Sync to Public Drive", "Submit for Approval", "Save Closed Copy", "Encrypt project files"];
+  const labels = ["Sync to Open", "Move to Closed", "Save Closed Copy", "Encrypt project files"];
   expect(actions.getAllByRole("button")).toEqual(
     [labels[0], "Open public folder", labels[1], "Open Closed Folder", ...labels.slice(2)]
       .map(name => actions.getByRole("button", {name})),
@@ -310,8 +310,8 @@ it("disables sync and approval after submission while keeping the Closed shortcu
   expect(beforeSubmit.title).toContain("You can open Closed after submitting for approval.");
   const openBeforeSubmit = screen.getByRole("button", {name: "Open public folder"});
   expect(openBeforeSubmit).toHaveProperty("disabled", false);
-  const sync = screen.getByRole("button", {name: "Sync to Public Drive"});
-  const submit = screen.getByRole("button", {name: "Submit for Approval"});
+  const sync = screen.getByRole("button", {name: "Sync to Open"});
+  const submit = screen.getByRole("button", {name: "Move to Closed"});
   expect(sync).toHaveProperty("disabled", false);
   expect(submit).toHaveProperty("disabled", false);
   const user = userEvent.setup();
@@ -1499,7 +1499,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
       });
 
       expect(screen.getByLabelText("Folder Actions").textContent).toContain(
-        "Submit for Approval"
+        "Move to Closed"
       );
       expect(screen.getByLabelText("Folder Actions").textContent).not.toContain(
         item.selectedTask
