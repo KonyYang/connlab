@@ -1457,14 +1457,14 @@
   "tasks": {
     "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1b-261216\\connlab",
       "branch": "codex/ui3d1b-261216",
       "resources": [
         "llcr-cr-results",
         "report-measurement-import"
       ],
-      "integrated_head": "9a305c35af7d3b99b5e0e6591d678b9841f71d1b",
+      "integrated_head": "77b490b5a1abb4f70fdce2fad10aaef85585741b",
       "task": {
         "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
         "summary": "3D-1B 第6章 LLCR、CR 专业测量统一导入、多阶段计算、统计核对及报告预览",
@@ -1498,7 +1498,7 @@
         ],
         "activation_head": "c41df7b20480218aedad2171ea410fbc157d3a1a",
         "started_at": "2026-12-16T14:10:08.872090Z",
-        "updated_at": "2026-12-16T23:15:53.448942Z",
+        "updated_at": "2026-12-17T06:04:47.082141Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1508,7 +1508,68 @@
           "summary": "user-2026-12-17-compound-dr-stage-attribution",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
+          "subject": "bcb0789ec0482377b47cebb8fe352200d7e2909e",
+          "summary": "Fixed compound delta note attribution across groups, disciplines, nested stages and statement order; protected signatures, dependencies and snapshot restoration.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/measurement_sources.py",
+            "backend/domain/measurement_facts.py",
+            "backend/domain/resistance_evidence.py",
+            "docs/operational/ui3d1b_resistance_import.md",
+            "tests/integration/test_measurement_revalidation.py",
+            "tests/integration/test_measurement_stage_notes.py",
+            "tests/integration/test_measurement_storage.py",
+            "tests/unit/report_authoring/test_electrical_workbooks.py",
+            "tests/unit/test_measurement_annotations.py"
+          ],
+          "validation": [
+            {
+              "name": "measurement-regression",
+              "status": "passed",
+              "detail": "310 passed, 3 skipped focused measurement suite; lint 0"
+            },
+            {
+              "name": "full-gate",
+              "status": "passed",
+              "detail": "625 test files grouped: 7071 passed; failures match master baseline environment issues"
+            },
+            {
+              "name": "browser-recovery",
+              "status": "passed",
+              "detail": "Unified import, concentrated confirmation and reopen reuse verified"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Final independent review GO, no P0/P1"
+            },
+            "qa": {
+              "status": "passed"
+            },
+            "integrator": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "bcb0789ec0482377b47cebb8fe352200d7e2909e",
+            "primary_before": "b871555683ffb471328b4f6b3de8578ec71dd32a",
+            "integrated_head": "77b490b5a1abb4f70fdce2fad10aaef85585741b",
+            "recovered": false
+          }
+        }
       }
     }
   }
