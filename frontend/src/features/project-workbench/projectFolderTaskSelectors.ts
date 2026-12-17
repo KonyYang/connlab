@@ -261,7 +261,11 @@ function workflowFolderShortcut(
   context: PublicFolderWorkflowContext | null
 ): ProjectFolderShortcut {
   const closed = operation === "pull" || context?.sync_locked === true;
-  const labels = { sync: "Open public folder", submit: "Open approval package folder", pull: "Open Closed Folder" };
+  const labels = {
+    sync: "Open public folder",
+    submit: closed ? "Open Closed Folder" : "Open approval package folder",
+    pull: "Open Closed Folder",
+  };
   return {
     label: labels[operation],
     location: closed ? "closed" : "open",
