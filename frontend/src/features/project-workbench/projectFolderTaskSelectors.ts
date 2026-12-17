@@ -317,7 +317,7 @@ function workflowDefinition(operation: PublicFolderWorkflowOperationType): {
   if (operation === "sync") {
     return {
       key: "public_working_copy",
-      title: "Sync to Public Drive",
+      title: "Sync to Open",
       iconName: "cloud-sync",
       statusLabel: "Sync",
       summary: "",
@@ -330,7 +330,7 @@ function workflowDefinition(operation: PublicFolderWorkflowOperationType): {
   if (operation === "submit") {
     return {
       key: "approval_package",
-      title: "Submit for Approval",
+      title: "Move to Closed",
       iconName: "folder-move",
       statusLabel: "Submit",
       summary: "Moves Open package to Closed after confirmation.",
