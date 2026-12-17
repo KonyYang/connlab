@@ -1484,7 +1484,7 @@
   "tasks": {
     "TASK_WORKSPACE_FOLDER_20261217": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\folder-1217\\connlab",
       "branch": "codex/folder-1217",
       "resources": [],
@@ -1507,63 +1507,17 @@
         "risk_reasons": [],
         "activation_head": "e6d7caa7ebbbbc5d243110e936d11675a35b975d",
         "started_at": "2026-12-17T10:58:59.255321Z",
-        "updated_at": "2026-12-17T11:13:33.960973Z",
+        "updated_at": "2026-12-17T11:20:28.915459Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKSPACE_FOLDER_20261217",
           "stage": "revision",
           "status": "running",
-          "summary": "Shorten the Workspace Fee Evaluation command label to Fee",
+          "summary": "Rename the Workspace Basic Information command to Project Info to describe the project record",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "task_id": "TASK_WORKSPACE_FOLDER_20261217",
-          "subject": "a4267f1ebda321d70ef1afa47edec0a1333a5938",
-          "validation": [
-            {
-              "status": "passed",
-              "name": "133 Workbench and App tests, including click-to-open fee evaluation"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend typecheck and build"
-            },
-            {
-              "status": "passed",
-              "name": "git diff --check"
-            }
-          ],
-          "roles": {
-            "qa": {
-              "status": "passed",
-              "summary": "Same-agent focused regression and build"
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Self-review of exact command and test changes"
-            }
-          },
-          "scope_ok": true,
-          "summary": "Shorten the Workspace Fee command label and preserve existing navigation.",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a4267f1ebda321d70ef1afa47edec0a1333a5938",
-            "primary_before": "a51594bd6fd0db607dab6bdb7289fa11edf736ec",
-            "integrated_head": "cf67133499f86994c8731957f9bb75e971dc0af6",
-            "recovered": false
-          },
-          "version": 1,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx"
-          ]
-        }
+        "report": null
       }
     }
   }
