@@ -148,6 +148,8 @@ function Details({row,target,props,current}:{row:Block;target?:Target;props:Prop
   const resistance=isResistance(row);
   const force=row.metric==='force';
   const declarations=force && row.status==='confirmed' && forceDeclarations(row);
+  const parts=row.component_sources;
+  const notes=force?[...new Set(row.notes)]:row.notes;
   const onDemand=resistance || force;
   const initialNeeded=props.initialChecks.has(row.id);
   const matched=value.target_id===row.target_id;
@@ -164,8 +166,10 @@ function Details({row,target,props,current}:{row:Block;target?:Target;props:Prop
   },[onDemand,row.id]);
   return <div className="c6m-detail" ref={panel}>
     {!resistance && row.stage && <div>Source stage · {row.stage}</div>}
-    {!!row.component_sources?.length && <div>Component sources · {row.component_sources.join(' · ')}</div>}
-    {target && <div><strong>{target.test_item}</strong> · {target.description} · {target.samples} samples
+    {!!parts?.length && <div>Component sources · {parts.length>1 && new Set(parts).size===1
+      ?parts[0]+' × '+parts.length:parts.join(' · ')}</div>}
+    {target && <div><strong>{target.test_item}</strong>
+      {(!force || target.description!==target.test_item) && ' · '+target.description} · {target.samples} samples
       <div>Requirement · {target.requirement}</div>
       {target.sample_note && <div>Sample note · {target.sample_note}</div>}
       {target.method && <div>Method · {target.method}</div>}
@@ -183,7 +187,7 @@ function Details({row,target,props,current}:{row:Block;target?:Target;props:Prop
           onChange={e=>patch({target_id:e.target.value,...clearScope})}>
           <option value="">Unassigned</option>
           {candidates.map(t=><option key={t.id} value={t.id}>
-            {targetName(t)} · {t.test_item} · {t.description}
+            {targetName(t)} · {t.test_item}{(!force || t.description!==t.test_item) && ' · '+t.description}
           </option>)}
         </select>
       </label>
@@ -221,7 +225,7 @@ function Details({row,target,props,current}:{row:Block;target?:Target;props:Prop
       {declarations && <div>Reviewed · {declarations}</div>}
       <SampleAllocation row={row} props={props}/>
     </>}
-    {matched && row.notes.map((note,i)=><div key={i}>{note}</div>)}
+    {matched && notes.map((note,i)=><div key={i}>{note}</div>)}
     {resistance && current && <ResistancePreview row={row} expected={target?.expected_points}/>}
     {force && current && <ForcePreview row={row}/>}
     {!(force && props.conflict) && <SourceMeasurements row={row} data={data} value={value}

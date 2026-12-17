@@ -65,6 +65,18 @@ export function ForceInputs({row,value,patch}:InputProps) {
   </>;
 }
 
+// Only descriptive statistics use a shortened display. Keep the exact server text
+// available to touch and keyboard users and never round limits or extrema.
+function descriptiveValue(raw:string|null) {
+  if (!raw || raw.length<=9) return raw || '—';
+  const value=Number(raw);
+  if (!Number.isFinite(value) || value===0) return raw;
+  return <details>
+    <summary title={raw}>≈{Number(value.toPrecision(6))}</summary>
+    <span>{raw}</span>
+  </details>;
+}
+
 function limit({comparison,limit,unit}:ForceStatistic) {
   if (limit==null || limit==='' || !comparison) return '—';
   const operator=comparison==='<='?'≤':comparison==='>='?'≥':comparison;
@@ -88,7 +100,7 @@ export function ForcePreview({row}:{row:MeasurementBlock}) {
         </tr></thead>
         <tbody>{statistics.map((s,index)=><tr key={index}>
           <td>{directionLabel(s.direction)}</td><td>{s.unit || '—'}</td><td>{s.count}</td>
-          <td>{s.min || '—'}</td><td>{s.max || '—'}</td><td>{s.average || '—'}</td><td>{s.stdev || '—'}</td>
+          <td>{s.min || '—'}</td><td>{s.max || '—'}</td><td>{descriptiveValue(s.average)}</td><td>{descriptiveValue(s.stdev)}</td>
           <td>{limit(s)}</td>
           <td><strong data-state={s.outcome==='pending'?'review':s.outcome}>
             {s.outcome==='pass'?'Pass':s.outcome==='fail'?'Fail':'Pending'}

@@ -55,7 +55,9 @@
 .c6m .c6m-stats table { min-width: 660px; }
 .c6m .c6m-stats th:nth-child(8) { width: 18%; }
 .c6m .c6m-stats :is(td,th):nth-child(n+3):nth-child(-n+7) { text-align: right; }
-.c6m .c6m-force-stats table { min-width: 790px; }
+.c6m .c6m-force-stats table { min-width: 890px; }
+.c6m-force-stats summary { cursor: pointer; color: var(--cl-accent); white-space: nowrap; }
+.c6m-force-stats details[open] span { overflow-wrap: anywhere; }
 .c6m .c6m-force-stats th:first-child, .c6m .c6m-force-stats th:nth-child(8) { width: 14%; }
 .c6m .c6m-force-stats th:nth-child(2), .c6m .c6m-force-stats th:nth-child(3) { width: 7%; }
 .c6m :is(.c6m-stats,.c6m-readings) td { font-variant-numeric: tabular-nums; }

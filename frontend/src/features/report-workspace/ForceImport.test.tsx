@@ -85,6 +85,28 @@ it('reviews exact directions and conditions on demand, and confirms just the vis
   expect(body(1)).toMatchObject({selected:['mf'],rows:[],leader:'QA',token:'v2'});
 });
 
+it('keeps both components visible without repeating the same name or instruction, with full statistics on demand',async()=>{
+  const note='Verify the applied test speed against the Matrix.';
+  const average='29.65083333333333333333333333';
+  const stdev='2.005149710699637654292818884';
+  const merged={...force,component_sources:['Summary.xlsx','Summary.xlsx'],notes:[note,note],
+    force_summary:[{...mating,average,stdev,max:'34.99999999'}]};
+  vi.mocked(api.requestJson).mockResolvedValueOnce({...data,rows:[merged]});
+  open();
+  await results();
+  press(review);
+  expect(screen.getByText(/Component sources/).textContent).toBe('Component sources · Summary.xlsx × 2');
+  expect(screen.getAllByText(note)).toHaveLength(1);
+  const stats=within(screen.getByRole('table',{name:'Force statistics'}));
+  expect(stats.getByText('34.99999999')).toBeTruthy();
+  expect(stats.getByText('≈29.6508')).toBeTruthy();
+  const compact=stats.getByText('≈2.00515');
+  fireEvent.click(compact);
+  expect(compact.closest('details')?.open).toBe(true);
+  expect(stats.getByText(stdev)).toBeTruthy();
+  expect(calls()).toHaveLength(1);
+});
+
 it('keeps each curve as text and binds explicit signed withdrawal and button choices to one target',async()=>{
   const input={...force,needs_magnitude:true,needs_button:true,curves:['1.20','1.21'],sample_ids:[],
     condition:'',preview:'',status:'review',suggested:'pending',issues:['Check signed withdrawal readings.']};
