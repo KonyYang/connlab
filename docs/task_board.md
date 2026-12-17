@@ -1556,7 +1556,7 @@
   "tasks": {
     "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr3b-261218\\connlab",
       "branch": "codex/ui3dr3b-261218",
       "resources": [],
@@ -1609,115 +1609,17 @@
         ],
         "activation_head": "153ba9ed1eefb26a92acac854e13dc8e6bcb3d18",
         "started_at": "2026-12-17T22:56:26.884010Z",
-        "updated_at": "2026-12-17T23:39:40.359649Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-17T23:53:35.015976Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY",
-          "subject": "63e7bca0e4cb1a73f0d046968721788c2e6162dd",
-          "summary": "R3-B: current project report facts, editable Purpose and sample wording, evidence and Word-consistent conclusions with chapter navigation and customer and delivery checks.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/conclusion_basis.py",
-            "backend/application/report_authoring/conclusion_consistency.py",
-            "backend/application/report_authoring/consistency.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/document_review.py",
-            "backend/application/report_authoring/project_basis.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/report_facts.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/wording.py",
-            "backend/application/report_authoring/wording_evidence.py",
-            "backend/application/report_authoring/wording_scope.py",
-            "backend/application/report_authoring/wording_workflow.py",
-            "backend/application/report_authoring/worksheet_coverage.py",
-            "backend/infrastructure/office/report_authoring/application_conditions.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/interim_scope.py",
-            "backend/infrastructure/office/report_authoring/results_worksheet.py",
-            "backend/infrastructure/office/report_authoring/word_headers.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/api/reportWording.ts",
-            "frontend/src/features/report-workspace/ChapterFacts.tsx",
-            "frontend/src/features/report-workspace/FindPurpose.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.tsx",
-            "frontend/src/features/report-workspace/ReportIssueActions.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/SampleChapter.test.tsx",
-            "frontend/src/features/report-workspace/SampleChapterFields.tsx",
-            "frontend/src/features/report-workspace/SampleWording.tsx",
-            "frontend/src/features/report-workspace/SaveWording.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.test.tsx",
-            "frontend/src/features/report-workspace/WordingChapter.tsx",
-            "frontend/src/features/report-workspace/chapterFacts.css",
-            "frontend/src/features/report-workspace/purposeSearch.ts",
-            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
-            "frontend/src/features/report-workspace/wordingBody.ts",
-            "tests/integration/test_report_conclusion_consistency.py",
-            "tests/unit/report_authoring/test_conclusion_consistency.py",
-            "tests/unit/report_authoring/test_historical_conclusion_safety.py",
-            "tests/unit/report_authoring/test_report_facts.py",
-            "tests/unit/report_authoring/test_wording.py",
-            "tests/unit/report_authoring/test_wording_scenarios.py"
-          ],
-          "validation": [
-            {
-              "check": "Backend",
-              "status": "passed",
-              "result": "2089 collected. 2082 passed, 4 skipped (3 optional external workbooks, 1 symlink privilege), 3 failed initially. Named claim messages and unnumbered LLCR verdict labels fixed. Final affected set 457 passed including all 3, independent last 8 passed. COM shutdown diagnostics in narrative test; actual Word validation also passed."
-            },
-            {
-              "check": "Web",
-              "status": "passed",
-              "result": "Default parallel 729/732; identical set with two workers 732 passed. Peer-only merges rechecked 143 then 152 then 125 and builds passed. Chrome 1366x768 003 step, save, navigation and reopen. Final warm 30 runs p95 visible/editable/back 63.6/139.4/52.5 ms, 4/14 API calls."
-            },
-            {
-              "check": "Office",
-              "status": "passed",
-              "result": "003 fresh and edited output verified in installed Word 16.0.20527 and DOCX. 43/43 Arial 11 centered each; approved wrong continuation identifier detected. Multi-group EK200 reused as similar source without old evidence or outcome. Isolated artifacts under ConnLab-3DR3B."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "Independent r3bplan traced chapter, evidence, original Word, interim, conversion and delivery boundaries."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "R3-B only. Project citations and active forms, explicit inspection wording, Chapter 2 and Section 6 navigation, professional coverage, working Word and customer consistency. Later scope, date, N/A and legacy result table safeguards."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Independent rbreview checked scope and changes plus follow-up tests. Resolved wrong step and named N/A, edition and product, protected rows and legacy narratives. Final 24 in-memory DOCX checks passed."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Independent rbqa checked three isolated 003 lifecycles, negative claims, reload, R1 adoption, 43 cells, 732 frontend checks, build and 8 final legacy checks. Lead validated actual Chrome and Word, XML and broader Python regressions."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "Independent rbint verified parents 47d0c973 and 42b83452, 50 exact reserved paths, no task blob movement, clean worktrees and QA. Local guarded integration via primary sole writer; no publication."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "63e7bca0e4cb1a73f0d046968721788c2e6162dd",
-            "primary_before": "a4f0e7f7f2637711219a95d9921215795961a788",
-            "integrated_head": "9cdaaaa3e1c16ea4496cfa891c3f7f03eee28632",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User review R3-B 2026-12-18: success and compliance claims, named scope and release evidence. R2-B analysis only.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
