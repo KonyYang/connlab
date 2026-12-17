@@ -1490,7 +1490,53 @@
       "closed_at": "2026-12-17T10:58:58.109432Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr1-261217\\connlab",
+      "branch": "codex/ui3dr1-261217",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD",
+        "summary": "3D-R1 普通定性结果确认、跨版本保护与第6章 Word 安全采用",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Recover valid historical signoffs, confirm/withdraw applicable qualitative observations in shared worksheet, scoped Word write/readback and downstream coverage/safety. Keep professional paths and existing reports. No R2 or production edits.",
+        "scope_paths": [
+          "backend/domain",
+          "backend/application",
+          "backend/api",
+          "backend/infrastructure/office",
+          "backend/infrastructure/storage",
+          "backend/infrastructure/project_library",
+          "backend/infrastructure/files",
+          "backend/interfaces",
+          "frontend/src/features/report-workspace",
+          "frontend/src/api",
+          "frontend/src/features/project-workbench/matrixProgress.ts",
+          "frontend/src/features/project-workbench/overviewReads.ts",
+          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+          "frontend/src/features/project-workbench/matrixProgress.test.ts",
+          "frontend/src/pages/ProjectReportWorkspacePage.tsx",
+          "tests/unit",
+          "tests/integration",
+          "tests/fixtures",
+          "docs/operational"
+        ],
+        "risk_reasons": [
+          "Recoverable Word writes, human content and engineering decisions",
+          "Cross-version compatibility, concurrent adoption, coverage and delivery"
+        ],
+        "activation_head": "43bbab1eef050fadf50b0a166560a2aa311f5173",
+        "started_at": "2026-12-17T13:37:09.033824Z",
+        "updated_at": "2026-12-17T13:37:09.033824Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
