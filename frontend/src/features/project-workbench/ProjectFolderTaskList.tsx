@@ -18,7 +18,6 @@ import {
 export type ProjectFolderHeaderAction = {
   shortcutInTitle?: boolean;
   resolution?: {registeredPath: string; recheckDisabled: boolean; onRecheck: () => void};
-  secondaryAction?: ReactNode;
   materialArchive?: {
     issues: string[];
     retry?: {disabled: boolean; onClick: () => void};
@@ -100,7 +99,6 @@ export function ProjectFolderActionsSurface({
           >
             {headerAction.label}
           </button>}
-          {headerAction.secondaryAction}
           </div>
         ) : null}
       </header>

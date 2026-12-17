@@ -41,7 +41,7 @@ describe("checking files from the workbench", () => {
   previewMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
   previewMock.mockResolvedValueOnce({...preview(), status: "blocked", blockers: ["Reconnect the project folder."]});
   render(<ProjectFilesAction projectId="p1" readonly={false} disabled={false}/>);
-  const trigger = screen.getByRole("button", {name: "Generate files"});
+  const trigger = screen.getByRole("button", {name: "Create Files"});
   await userEvent.click(trigger);
   expect((await screen.findByRole("alert")).textContent).toContain("connection");
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -65,7 +65,7 @@ describe("checking files from the workbench", () => {
   let resolve!: (list: ProjectFilesPreview) => void;
   previewMock.mockReturnValueOnce(new Promise(done => {resolve = done;}));
   const view = render(<ProjectFilesAction projectId="p1" disabled={false} readonly={false}/>);
-  await userEvent.click(screen.getByRole("button", {name: "Generate files"}));
+  await userEvent.click(screen.getByRole("button", {name: "Create Files"}));
   view.rerender(<ProjectFilesAction projectId="p1" disabled readonly/>);
   await act(async () => resolve(preview()));
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -76,7 +76,7 @@ describe("checking files from the workbench", () => {
   previewMock.mockResolvedValueOnce({...preview(), status: "blocked", blockers: ["Resume saved progress."],
     operation: operation({status: "interrupted", can_resume: true})});
   render(<ProjectFilesAction projectId="p1" disabled={false} readonly={false}/>);
-  await userEvent.click(screen.getByRole("button", {name: "Generate files"}));
+  await userEvent.click(screen.getByRole("button", {name: "Create Files"}));
   expect(await screen.findByRole("button", {name: "Resume saved operation"})).toHaveProperty("disabled", false);
   expect(screen.getByRole("button", {name: "Generate selected files"})).toHaveProperty("disabled", true);
   expect(resumeMock).not.toHaveBeenCalled();

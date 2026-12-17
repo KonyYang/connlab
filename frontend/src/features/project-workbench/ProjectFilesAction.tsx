@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ActionButton } from "../../components/common/Actions";
 import { previewProjectFiles, type ProjectFilesPreview } from "../../api/client";
 import { ProjectFilesDialog, safeMessage } from "./ProjectFilesDialog";
 
@@ -59,13 +60,13 @@ export function ProjectFilesAction({projectId, disabled, readonly, title}: {
   }
 
   return <>
-    <button ref={trigger} className="runtime-console-folder-header-action" type="button" title={title}
-      disabled={disabled || checking} aria-busy={checking} aria-haspopup="dialog" onClick={checkFiles}>
-      {check.state === "slow" ? "Checking…" : "Generate files"}
-    </button>
+    <ActionButton ref={trigger} size="compact" icon="copy" title={title}
+      disabled={disabled} busy={checking} aria-haspopup="dialog" onClick={checkFiles}>
+      {check.state === "slow" ? "Checking…" : "Create Files"}
+    </ActionButton>
     {check.state === "error" && <div className="project-files-check-error">
       <span role="alert">{check.reason}</span>
-      <button type="button" className="runtime-console-folder-header-action" onClick={checkFiles} disabled={disabled}>Retry</button>
+      <ActionButton size="compact" onClick={checkFiles} disabled={disabled}>Retry</ActionButton>
     </div>}
     {check.state === "review" && <ProjectFilesDialog projectId={projectId} initialPreview={check.preview}
       readonly={readonly} onClose={() => { returnFocus.current = true; setCheck({state: "idle"}); }} />}

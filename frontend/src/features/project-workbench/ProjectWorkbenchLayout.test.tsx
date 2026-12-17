@@ -45,8 +45,12 @@ it("opens file selection only after a single workbench check returns the file li
   let complete!: (value: ProjectFilesPreview) => void;
   const check = vi.mocked(previewProjectFiles);
   check.mockReturnValueOnce(new Promise(resolve => { complete = resolve; }));
-  renderWorkbench({basicWorkspace: basicDirectory({directoryAvailable: true})});
-  const trigger = screen.getByRole("button", {name: "Generate files"});
+  renderWorkbench({basicWorkspace: basicDirectory({directoryAvailable: true})}, {}, {}, AppShellWrapper);
+  const header = within(screen.getByLabelText("Page actions"));
+  const trigger = header.getByRole("button", {name: "Create Files"});
+  const report = header.getByRole("button", {name: "Report"});
+  expect(trigger.nextElementSibling).toBe(report);
+  expect(screen.getAllByRole("button", {name: "Create Files"})).toEqual([trigger]);
   await userEvent.dblClick(trigger);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(await screen.findByRole("button", {name: "Checking…"})).toHaveProperty("disabled", true);
@@ -98,7 +102,7 @@ it("opens a prepared folder using its existing shortcut and does not offer creat
   expect(screen.queryByRole("button", {name:"Create folder"})).toBeNull();
   expect(screen.queryByText("Review request materials")).toBeNull();
   expect(screen.queryByRole("button", {name:"Retry archiving materials"})).toBeNull();
-  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",false);
+  expect(screen.getByRole("button", {name:"Create Files"})).toHaveProperty("disabled",false);
   await userEvent.click(screen.getByRole("button", {name:"Open project folder",exact:true}));
   expect(open).toHaveBeenCalledOnce();
   expect(basic.create).not.toHaveBeenCalled();
@@ -111,7 +115,7 @@ it("dispatches eligible first preparation and shows progress while the folder is
   await waitFor(() => expect(basic.prepareAutomatically).toHaveBeenCalled());
   expect(screen.getByText("Preparing project folder…")).toBeTruthy();
   expect(screen.queryByRole("button", {name:"Create folder"})).toBeNull();
-  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",true);
+  expect(screen.getByRole("button", {name:"Create Files"})).toHaveProperty("disabled",true);
 });
 
 it("does not prepare a folder until this project's lifecycle is verified", () => {
@@ -156,7 +160,7 @@ it("keeps the folder openable during recovery but enables file generation only w
   expect(basic.prepareAutomatically).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", {name:"Open project folder",exact:true}));
   expect(open).toHaveBeenCalledOnce();
-  const generate = screen.getByRole("button", {name:"Generate files"});
+  const generate = screen.getByRole("button", {name:"Create Files"});
   expect(generate).toHaveProperty("disabled",true);
   expect(generate.getAttribute("title")).toContain("Resume folder preparation");
   const resume = screen.getByRole("button", {name:"Resume folder preparation"});
@@ -168,7 +172,7 @@ it("keeps the folder openable during recovery but enables file generation only w
   view.rerender(<ProjectWorkbenchLayout {...callbacks} project={project}
     runtimeModel={buildRuntimeModel({basicWorkspace:prepared,onOpenLocalProjectFolder:open})} />);
   expect(screen.queryByRole("button", {name:"Resume folder preparation"})).toBeNull();
-  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",false);
+  expect(screen.getByRole("button", {name:"Create Files"})).toHaveProperty("disabled",false);
 });
 it("requires explicit review before linking an unknown existing local folder", async () => {
  const basic=basicDirectory(); basic.preview={...basic.preview!,auto_prepare:true,status:"review_required"};
@@ -183,13 +187,13 @@ it("requires explicit review before linking an unknown existing local folder", a
 it("shows actual completed legacy operation issues while the basic directory remains available", () => {
   renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true}),legacyWorkspaceCompletion:{operationId:"old-operation",issues:[{key:"ir",label:"IR&DWV blank record",message:"Record template is missing."}],error:null}});
   const alert=screen.getByRole("alert");expect(alert.textContent).toContain("IR&DWV blank record");expect(alert.textContent).toContain("Record template is missing.");
-  expect(screen.queryByRole("button",{name:"Create folder"})).toBeNull();expect(screen.queryByRole("button",{name:"Resume folder operation"})).toBeNull();expect(screen.getByRole("button",{name:"Generate files"})).toHaveProperty("disabled",false);
+  expect(screen.queryByRole("button",{name:"Create folder"})).toBeNull();expect(screen.queryByRole("button",{name:"Resume folder operation"})).toBeNull();expect(screen.getByRole("button",{name:"Create Files"})).toHaveProperty("disabled",false);
 });
 it("retains the legacy completion refresh failure and keeps file generation available", () => {
   const error="Generation completed, but the displayed folder status could not refresh. Refresh this page to reconnect.";
   renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true}),legacyWorkspaceCompletion:{operationId:"old-operation",issues:[],error}});
   expect(screen.getByRole("alert").textContent).toContain(error);
-  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled", false);
+  expect(screen.getByRole("button", {name:"Create Files"})).toHaveProperty("disabled", false);
   expect(screen.queryByRole("button", {name:"Backup and Rebuild"})).toBeNull();
 });
 it.each([
@@ -240,7 +244,7 @@ it("reports a vanished folder in the clicked row and refreshes availability", as
 it("keeps old completed generation issues separate from basic folder availability", () => {
  renderWorkbench({basicWorkspace:basicDirectory({directoryAvailable:true}),officialWorkspaceIssues:[{key:"ir",label:"IR",message:"Old template failure"}]});
  expect(screen.queryByText("Old template failure")).toBeNull();
- expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled", false);
+ expect(screen.getByRole("button", {name:"Create Files"})).toHaveProperty("disabled", false);
 });
 it("shows archive issues and the next step in the usable project folder row", () => {
   const basic = basicDirectory({directoryAvailable:true, result:{
@@ -253,7 +257,7 @@ it("shows archive issues and the next step in the usable project folder row", ()
   expect(row.getByText("Open the project folder to review the files. After fixing the issue, retry archiving.")).toBeTruthy();
   expect(row.getByRole("button", {name:"Retry archiving materials"})).toHaveProperty("disabled",false);
   expect(screen.queryByText(/some materials could not be archived/)).toBeNull();
-  expect(screen.getByRole("button", {name:"Generate files"})).toHaveProperty("disabled",false);
+  expect(screen.getByRole("button", {name:"Create Files"})).toHaveProperty("disabled",false);
 });
 
 it("keeps archive issues visible for a read-only folder without offering a write", () => {
@@ -433,7 +437,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
 
     const actionBar = screen.getByLabelText("Project Workbench actions");
     expect(actionBar.textContent).toMatch(
-      /Matrix\s*Fee\s*Project Info\s*Report/
+      /Matrix\s*Fee\s*Project Info\s*Create Files\s*Report/
     );
     expect(screen.getByRole("button", { name: "Matrix" })).toHaveProperty(
       "disabled",
@@ -768,7 +772,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
 
     const actionBar = screen.getByLabelText("Project Workbench actions");
     expect(actionBar.textContent).toMatch(
-      /Matrix\s*Fee\s*Project Info\s*Report/
+      /Matrix\s*Fee\s*Project Info\s*Create Files\s*Report/
     );
     expect(screen.getByRole("button", { name: "Matrix" })).toHaveProperty(
       "disabled",
@@ -821,7 +825,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
       false
     );
     expect(actionBar.textContent).toMatch(
-      /Matrix\s*Fee\s*Project Info\s*Report/
+      /Matrix\s*Fee\s*Project Info\s*Create Files\s*Report/
     );
     await user.click(screen.getByRole("button", { name: "Project Info" }));
     expect(onOpenBasicInformation).toHaveBeenCalledTimes(1);
@@ -896,7 +900,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(projectState.querySelector(".runtime-console-state-context")).toBeNull();
     const actionBar = screen.getByLabelText("Project Workbench actions");
     expect(actionBar.textContent).toMatch(
-      /Fee\s*Project Info\s*Report/
+      /Fee\s*Project Info\s*Create Files\s*Report/
     );
     expect(within(actionBar).queryByRole("button", { name: "Matrix" })).toBeNull();
     expect(screen.getByRole("button", { name: "Fee" })).toHaveProperty(
@@ -1517,7 +1521,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("shows one basic folder creation action before package preparation", async () => {
  const basic=basicDirectory();renderWorkbench({basicWorkspace:basic,packagePreview:feeBlockedPackagePreview});
  expect(screen.getAllByRole("button",{name:"Create folder"})).toHaveLength(1);await userEvent.click(getProjectFolderCommandButton());expect(basic.create).toHaveBeenCalledOnce();
- expect(screen.getByRole("button",{name:"Generate files"})).toHaveProperty("disabled",true);
+ expect(screen.getByRole("button",{name:"Create Files"})).toHaveProperty("disabled",true);
 });
 
   it.each([null,"missing","stale","current"])("allows basic creation independently of Fee authority %s", status => {
@@ -1544,7 +1548,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   it("keeps saved legacy recovery behind a resume-only Folder Actions entry", async () => {
  const resume=vi.fn();const basic=basicDirectory();renderWorkbench({basicWorkspace:basic,officialWorkspaceCanResume:true,onResumeLegacyWorkspace:resume});
  await userEvent.click(screen.getByRole("button",{name:"Resume folder operation"}));expect(resume).toHaveBeenCalledOnce();expect(basic.create).not.toHaveBeenCalled();
- expect(screen.getByRole("button",{name:"Generate files"})).toHaveProperty("disabled",true);expect(screen.queryByRole("button",{name:"Backup and Rebuild"})).toBeNull();
+ expect(screen.getByRole("button",{name:"Create Files"})).toHaveProperty("disabled",true);expect(screen.queryByRole("button",{name:"Backup and Rebuild"})).toBeNull();
 });
 
   it("keeps the recovery blocker visible when the initial preview check fails", async () => {
