@@ -1656,13 +1656,13 @@
     },
     "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\approval-folder-shortcut-261218\\connlab",
       "branch": "codex/approval-folder-shortcut-261218",
       "resources": [
         "approval-closed-folder-shortcut-fixtures"
       ],
-      "integrated_head": null,
+      "integrated_head": "66659a3816174503b803ff580f05e030be7e3b37",
       "task": {
         "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
         "summary": "Open the verified Closed folder beside Submit for Approval after submission",
@@ -1677,9 +1677,47 @@
         "risk_reasons": [],
         "activation_head": "e3f2a65d6b77f1f465892e3b4663da95df5f1b72",
         "started_at": "2026-12-17T22:45:24.603170Z",
-        "updated_at": "2026-12-17T22:45:24.603170Z",
+        "updated_at": "2026-12-17T22:48:53.308784Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
+          "subject": "6a9944aade66f50e197f32ba11b75e080d525321",
+          "summary": "Display Open Closed Folder beside Submit for Approval after successful submission. Reuse the verified Closed browse endpoint, full path tooltip and dismissible error dialog.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
+          ],
+          "validation": [
+            {
+              "check": "Workbench selector, layout, folder actions and model suites",
+              "status": "passed",
+              "result": "192 passed on the latest master baseline. Two targeted tests failed without the shortcut and then passed, including the live transition, adjacency, exact Closed destination, browse-only behavior and error/focus feedback."
+            },
+            {
+              "check": "Frontend production build and exact scope review",
+              "status": "passed",
+              "result": "TypeScript and Vite build passed after merging the latest master. Same-agent review and git diff --check passed. No live public-share or native Explorer launch performed."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the three reserved Workbench files."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "6a9944aade66f50e197f32ba11b75e080d525321",
+            "primary_before": "3adb202507b16a3c565ae21b0bce45f8ae2ed364",
+            "integrated_head": "66659a3816174503b803ff580f05e030be7e3b37",
+            "recovered": false
+          }
+        }
       }
     }
   }
