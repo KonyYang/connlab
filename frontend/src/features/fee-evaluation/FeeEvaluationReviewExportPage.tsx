@@ -1,3 +1,4 @@
+import { PageBack } from "../../components/layout/PageBack";
 import {
   useEffect,
   useMemo,
@@ -1253,7 +1254,7 @@ export function FeeEvaluationReviewExportPage({
       setHasUserEditedPricingDraft(false);
       setSaveState({
         kind: "error",
-        message: "Fee Evaluation is still saving. Wait a moment and retry Cancel.",
+        message: "Fee Evaluation is still saving. Wait a moment and retry Discard edits.",
       });
       return;
     }
@@ -1345,6 +1346,11 @@ export function FeeEvaluationReviewExportPage({
 
   return (
     <section className="fee-evaluation-page" aria-label="Fee Evaluation review and export">
+      <PageBack to="Workbench" onBack={onBackToWorkbench}
+        disabled={isCancellingPricingSession || confirmFeeActionState.kind === "confirming"}
+        pending={hasPricingDraftLocalChanges || saveState.kind === "saving"}
+        blocked={hasPricingDraftLocalChanges && (saveState.kind === "error" ||
+          pricingDraftLoadStatus === "rebase_required" || pricingDraftLoadStatus === "error")} />
       {topBarActionsRoot ? createPortal(feeEvaluationCommandbar, topBarActionsRoot) : null}
       {isLifecycleReadonly ? (
         <div className="fee-evaluation-confirm-error" role="status">
@@ -1461,7 +1467,7 @@ export function FeeEvaluationReviewExportPage({
             "Confirm saves the current Fee authority and returns to Project Workbench."}
         </span>
         <div className="fee-evaluation-completion-actions">
-          <button
+          {hasSessionEditedPricingDraftRef.current && !isLifecycleReadonly && <button
             type="button"
             onClick={() => void handleBackToWorkbench()}
             disabled={
@@ -1469,8 +1475,8 @@ export function FeeEvaluationReviewExportPage({
               isCancellingPricingSession
             }
           >
-            {isCancellingPricingSession ? "Cancelling..." : "Cancel"}
-          </button>
+            {isCancellingPricingSession ? "Discarding..." : "Discard edits"}
+          </button>}
           <button
             className="fee-evaluation-primary-action"
             type="button"

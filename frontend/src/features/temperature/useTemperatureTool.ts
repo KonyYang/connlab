@@ -179,7 +179,7 @@ export function useTemperatureTool() {
     }, downloaded => ({ downloaded }));
   }
   return { state, load, changeData, correctRegion, confirm, analyze, zeroIntercept,
-    cancelPending: () => { generation.current += 1; setState(old => ({ ...old, busy: null })); },
+    cancelPending: () => { generation.current += 1; setState(old => old.busy ? { ...old, busy: null } : old); },
     editParameter, current, derating, download, exportForReport: () => download(true), reportInfo,
     editReportInfo: (key: keyof ReportInfoFields, value: string) => {
       reportInfo.edit(key, value);

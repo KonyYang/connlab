@@ -275,7 +275,7 @@ describe("FeeEvaluationReviewExportPage pricing-draft hydration", () => {
       () => expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(1),
       { timeout: 1600 }
     );
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
     await waitFor(() => expect(apiMocks.getFeeEvaluationPricingDraft).toHaveBeenCalledTimes(2));
 
     expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(1);
@@ -316,7 +316,7 @@ describe("FeeEvaluationReviewExportPage pricing-draft hydration", () => {
       () => expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(1),
       { timeout: 1600 }
     );
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
     await waitFor(() => expect(onBackToWorkbench).toHaveBeenCalledTimes(1));
 
     expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledTimes(2);

@@ -170,6 +170,7 @@ export function useMatrixDraftPersistence({
     currentPayload.rows.some((row) => !row.is_sample_row && row.test_item.trim().length > 0) &&
     currentPayload.cells.some((cell) => cell.cell_value.trim().length > 0);
 
+  const missingDraftSource = !activeConfirmedMatrixId && (!sourceImportId || !sourceSnapshotId) && !hasManualMatrixContent;
   const acceptSavedDraft = (response: MatrixEditorSessionDraftSaveResponse, signature: string): void => {
     latestAutosaveResultRef.current = response;
     setSavedEditorDraftId(response.editor_draft_id);
@@ -205,7 +206,7 @@ export function useMatrixDraftPersistence({
       (!standalone && autosaveInFlightRef.current !== null) ||
       !hasUnsavedChanges ||
       (!standalone && !projectId.trim()) ||
-      (!standalone && !activeConfirmedMatrixId && (!sourceImportId || !sourceSnapshotId) && !hasManualMatrixContent) ||
+      (!standalone && missingDraftSource) ||
       draftLoading ||
       Boolean(readonlyMessage) ||
       (!standalone && Boolean(saveBlockedReason)) ||
@@ -560,6 +561,8 @@ export function useMatrixDraftPersistence({
     cancel,
     clearAfterLoadFailure,
     hasCurrentSavedDraft,
+    cannotRetainDraft: !standalone && hasUnsavedChanges &&
+      (saveState === "error" || Boolean(saveBlockedReason) || missingDraftSource),
     hasUnsavedChanges,
     hydrateSession,
     isCancelling,

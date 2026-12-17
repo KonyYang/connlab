@@ -4,7 +4,7 @@ import { LaunchWorksheet, returnPosition } from './features/project-workbench/wo
 import { readStepLink, stepQuery } from './features/report-workspace/stepLink';
 import { useReportLeaveGuard } from './features/report-workspace/useReportLeaveGuard';
 import { LegacyPlanningBoundary } from './features/tools/LegacyPlanningBoundary';
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps, type ReactElement } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentProps, type ReactElement } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { RouteLoadBoundary } from "./components/layout/RouteLoadBoundary";
 import { FrontendDiagnosticsReporter } from "./components/support/FrontendDiagnosticsReporter";
@@ -17,7 +17,6 @@ import {
 } from "./features/intake/intakeSession";
 import { ProjectListPage } from "./pages/ProjectListPage";
 const ReferenceLibraryPage = lazy(() => import("./pages/ReferenceLibraryPage").then(module => ({ default: module.ReferenceLibraryPage })));
-import { hasTemperatureWorkspace } from "./features/temperature/temperatureWorkspaceStorage";
 import "./styles.css";
 
 const IntakeInboxPage = lazy(() =>
@@ -264,8 +263,6 @@ function projectVisit(route: Route) {
 
 export default function App(): ReactElement {
   const [route, setRoute] = useState<Route>(parseCurrentRoute);
-  const resumeTemperatureWorkspace = useRef<boolean | null>(route.name === "temperatureRise" ? true : null);
-  const navigationGeneration = useRef(0);
   const [intakeSession, setIntakeSession] =
     useState<IntakeSessionState>(loadIntakeSession);
   const [lastProjectRoute, setLastProjectRoute] = useState(() => {
@@ -276,14 +273,11 @@ export default function App(): ReactElement {
 
   useEffect(() => {
     const onPopState = () => {
-      navigationGeneration.current += 1;
       const next = parseCurrentRoute();
-      if (next.name === "temperatureRise") resumeTemperatureWorkspace.current = true;
       setRoute(next);
     };
     window.addEventListener("popstate", onPopState);
     return () => {
-      navigationGeneration.current += 1;
       window.removeEventListener("popstate", onPopState);
     };
   }, []);
@@ -306,7 +300,6 @@ export default function App(): ReactElement {
 
 
   function handleShellNavigate(path: string): void {
-    const generation = ++navigationGeneration.current;
     if (intakeInteractionLockReason && route.name === "intake") {
       return;
     }
@@ -318,17 +311,6 @@ export default function App(): ReactElement {
     }
     if (path === "/projects" && route.name !== "projects" && lastProjectRoute) {
       navigate(lastProjectRoute.path, lastProjectRoute.resume);
-      return;
-    }
-    if (path === "/tools") {
-      const openTools = (resume: boolean) => {
-        if (generation !== navigationGeneration.current) return;
-        resumeTemperatureWorkspace.current = resume;
-        navigate(resume ? "/tools/temperature-rise" : "/tools");
-      };
-      if (resumeTemperatureWorkspace.current !== null) openTools(resumeTemperatureWorkspace.current);
-      // A fresh app can find the saved draft without loading its source file or table here.
-      else void hasTemperatureWorkspace().then(openTools, () => openTools(true));
       return;
     }
     navigate(path);
@@ -556,8 +538,6 @@ export default function App(): ReactElement {
       {route.name === "projectLibraryMember" && <ProjectLibraryMember backLabel={fromReference ? "Back to Library" : returnProjectId ? "Back to Project" : "Back to Projects"} memberId={route.memberId} onBack={() => navigate(fromReference ? "/reference" : returnProjectId ? `/projects/${encodeURIComponent(returnProjectId)}` : projectsPath)} onOpenProject={(id, destination) => navigate(`/projects/${encodeURIComponent(id)}${destination === 'matrix' ? '/matrix-editor' : destination === 'report' ? '/report-workspace' : ''}`)} />}
       {route.name === "legacyProjectDetail" && <LegacyProjectBrowser backLabel={fromReference ? "Back to Library" : "Back to Projects"} recordId={route.recordId} onBack={() => navigate(fromReference ? "/reference" : projectsPath)} />}
       {route.name === "temperatureRise" && <TemperatureRisePage onBack={() => {
-        // Called only after the confirmed workspace deletion has committed successfully.
-        resumeTemperatureWorkspace.current = false;
         navigate('/tools');
       }} />}
       {route.name === "notFound" && (

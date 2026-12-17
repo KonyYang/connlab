@@ -15,7 +15,8 @@ import { ProjectFilesAction } from "./ProjectFilesAction";
 import { canPrepareAutomatically } from "./useBasicProjectWorkspace";
 import { ProjectFolderResolutionDialog } from "./ProjectFolderResolutionDialog";
 import { ProjectPublicFolderBindingDialog } from "./ProjectPublicFolderBindingDialog";
-import { ActionBar, ActionButton, IconButton } from "../../components/common/Actions";
+import { PageBack } from "../../components/layout/PageBack";
+import { ActionBar, ActionButton } from "../../components/common/Actions";
 import {
   ProjectWorkbenchActiveMatrixWorkspace,
 } from "./ProjectWorkbenchActiveMatrixWorkspace";
@@ -525,12 +526,7 @@ export function ProjectWorkbenchLayout({
 
   const runtimeConsoleTopbar = (
     <div className="runtime-console-topbar wb-topbar">
-      <IconButton
-        label="Back to projects"
-        title="Back to Projects overview"
-        icon="project-overview"
-        onClick={onBack}
-      />
+      <PageBack to="Projects" label="Back to projects" onBack={onBack} />
       <section className="wb-identity" aria-label="Project State">
         <h2>{shellModel.projectIdentity}</h2>
       </section>

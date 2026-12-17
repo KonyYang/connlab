@@ -1,3 +1,4 @@
+import { PageBack } from "../../components/layout/PageBack";
 import { ActionBar, ActionButton } from "../../components/common/Actions";
 import {downloadBlob} from './downloadBlob';
 import {clearPending} from './pendingChapter';
@@ -418,8 +419,7 @@ function ProjectReport({projectId,onBack,onOpenBasicInformation,returnToHeader,o
   const commandbar = (
     <ActionBar className="report-workspace-commandbar" label="Report Workspace actions">
       <span className="report-workspace-identity" title={identityLabel}>{identityLabel}</span>
-      <ActionButton icon="arrow-left" onClick={() => leave(onBack)} type="button"
-        aria-label="Back To Workspace" title="Back To Workspace">Back</ActionButton>
+      <PageBack to="Workspace" label="Back To Workspace" onBack={() => leave(onBack)} />
     </ActionBar>
   );
 

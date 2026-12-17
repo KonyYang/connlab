@@ -2,8 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { TemperatureToolState } from './useTemperatureTool';
 import type { GridEditingState } from './useDataGridEditing';
 import type { ReportInfoFields } from './reportInfo';
-import { clearTemperatureWorkspace, readTemperatureWorkspace, writeTemperatureWorkspace } from './temperatureWorkspaceStorage';
-import { ClearWorkspaceDialog } from './ClearWorkspaceDialog';
+import { readTemperatureWorkspace, writeTemperatureWorkspace } from './temperatureWorkspaceStorage';
+import { PageBack } from '../../components/layout/PageBack';
 
 export type TemperatureWorkspaceDraft = {
   version: 1;
@@ -18,7 +18,7 @@ type Workspace = {
   initial: TemperatureWorkspaceDraft | null;
   update: (patch: Partial<TemperatureWorkspaceDraft>) => void;
   requestExit: (beforeClear?: () => void) => void;
-  clearing: boolean;
+  exiting: boolean;
 };
 const Context = createContext<Workspace | null>(null);
 // Survives route unmount: a rapid return must wait for the departing page's final write.
@@ -28,12 +28,10 @@ export const useTemperatureWorkspace = () => useContext(Context);
 export function TemperatureWorkspace({ children, onBack }: { children: ReactNode; onBack: () => void }) {
   const [loaded, setLoaded] = useState<{ draft: TemperatureWorkspaceDraft | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [clearing, setClearing] = useState(false);
-  const [exitRequested, setExitRequested] = useState(false);
-  const beforeClear = useRef<(() => void) | undefined>(undefined);
+  const [exiting, setLeaving] = useState(false);
   const current = useRef<TemperatureWorkspaceDraft | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const paused = useRef(false);
+  const leaving = useRef(false);
   const mounted = useRef(true);
   const revision = useRef(0);
   const load = useCallback(async () => {
@@ -53,10 +51,10 @@ export function TemperatureWorkspace({ children, onBack }: { children: ReactNode
   const flush = useCallback(() => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
-    if (paused.current || !current.current) return;
+    if (!current.current) return;
     const snapshot = current.current;
     const token = revision.current;
-    // Queue writes, including final unmount/pagehide writes, before any destructive clear.
+    // Serialize final writes with rapid re-entry and visibility changes.
     workspaceWrites = workspaceWrites.catch(() => undefined).then(() => writeTemperatureWorkspace(snapshot));
     void workspaceWrites.then(() => {
       if (mounted.current && token === revision.current) setError(null);
@@ -65,7 +63,6 @@ export function TemperatureWorkspace({ children, onBack }: { children: ReactNode
     });
   }, []);
   const update = useCallback((patch: Partial<TemperatureWorkspaceDraft>) => {
-    if (paused.current) return;
     current.current = { version: 1, report: {}, grid: null, ...current.current, ...patch } as TemperatureWorkspaceDraft;
     revision.current += 1;
     if (timer.current !== null) clearTimeout(timer.current);
@@ -79,44 +76,43 @@ export function TemperatureWorkspace({ children, onBack }: { children: ReactNode
     document.addEventListener('visibilitychange', hide);
     return () => {
       mounted.current = false;
-      flush();
+      if (!leaving.current) flush();
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', hide);
     };
   }, [load, flush]);
-  async function clear() {
-    paused.current = true;
-    setClearing(true);
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
-    try {
-      await workspaceWrites.catch(() => undefined);
-      await clearTemperatureWorkspace();
-      current.current = null;
-      return true;
-    } catch {
-      paused.current = false;
-      setError('Could not clear the workspace. Your current data is still available. Retry.');
-      return false;
-    } finally {
-      if (mounted.current) setClearing(false);
+  async function requestExit(cancelPending?: () => void) {
+    if (leaving.current) return;
+    if (!loaded) {
+      onBack();
+      return;
     }
-  }
-  function requestExit(cancelPending?: () => void) {
-    beforeClear.current = cancelPending;
-    setExitRequested(true);
-  }
-  async function confirmExit() {
-    beforeClear.current?.();
-    if (await clear()) onBack();
-    if (mounted.current) setExitRequested(false);
+    leaving.current = true;
+    setLeaving(true);
+    cancelPending?.();
+    try {
+      // An edit may arrive while IndexedDB is committing the previous snapshot.
+      let savedRevision: number;
+      do {
+        savedRevision = revision.current;
+        flush();
+        await workspaceWrites;
+      } while (mounted.current && savedRevision !== revision.current);
+    } catch {
+      leaving.current = false;
+      if (mounted.current) {
+        setLeaving(false);
+        setError('Could not save the workspace on this computer. Retry before closing the software.');
+      }
+      return; // flush reports the failure and leaves the editable draft in place.
+    }
+    if (mounted.current) onBack();
   }
   return <>
     {!loaded && !error && <p role="status">Restoring workspace…</p>}
     {error && <div role="alert" className="temperature-error">{error}{' '}
-      <button type="button" disabled={clearing} onClick={() => loaded ? flush() : void load()}>Retry</button>
-      {!loaded && <button type="button" disabled={clearing} onClick={() => requestExit()}>Back To Tools</button>}</div>}
-    {loaded && <Context.Provider value={{ initial: loaded.draft, update, requestExit, clearing }}>{children}</Context.Provider>}
-    {exitRequested && <ClearWorkspaceDialog busy={clearing} onCancel={() => setExitRequested(false)} onConfirm={() => void confirmExit()} />}
+      <button type="button" disabled={exiting} onClick={() => loaded ? flush() : void load()}>Retry</button>
+      {!loaded && <PageBack to="Tools" label="Back To Tools" onBack={() => void requestExit()} />}</div>}
+    {loaded && <Context.Provider value={{ initial: loaded.draft, update, requestExit, exiting }}>{children}</Context.Provider>}
   </>;
 }

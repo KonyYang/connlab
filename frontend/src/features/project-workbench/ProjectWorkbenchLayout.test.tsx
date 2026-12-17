@@ -413,7 +413,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     renderWorkbench({}, undefined, { onBack });
 
     const backButton = screen.getByRole("button", { name: "Back to projects" });
-    expect(backButton.getAttribute("title")).toBe("Back to Projects overview");
+    expect(backButton.getAttribute("title")).toBe("Back to Projects");
     expect(screen.queryByText("Project Workbench")).toBeNull();
 
     await user.click(backButton);

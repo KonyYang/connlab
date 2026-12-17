@@ -76,7 +76,7 @@ describe("ProjectBasicInformationWorkspace", () => {
     const description = document.getElementById(requester.getAttribute("aria-describedby")!);
     expect(description?.textContent).toContain("ConfirmedMP Cao");
     expect(description?.textContent).toContain("Current sourceNot provided");
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(back).toHaveBeenCalledWith({ refreshBasicInformation: false });
     expect(api.confirmProjectBasicInformation).not.toHaveBeenCalled();
   });
@@ -138,6 +138,28 @@ describe("ProjectBasicInformationWorkspace", () => {
     expect(identity.textContent).toBe("DL-2026-05-011");
     expect(screen.getByLabelText("Page actions").contains(identity)).toBe(true);
     expect(screen.queryByRole("region", { name: "LTR information" })).toBeNull();
+  });
+
+  it("waits for the last edit on Back and resumes only the matching draft", async () => {
+    const back = vi.fn();
+    const original = response({project_leader:"Original"}, "confirmed");
+    const edited = {...original, draft:{...original.draft, values:{...original.draft.values, project_leader:"Retained"}}};
+    api.getProjectBasicInformation.mockResolvedValueOnce(original).mockResolvedValueOnce(edited)
+      .mockResolvedValueOnce({...edited, latest_confirmed:response({project_leader:"Updated"}, "confirmed").latest_confirmed});
+    api.saveProjectBasicInformationDraft.mockResolvedValueOnce(edited);
+    const open = () => render(<ProjectBasicInformationWorkspace projectId="P1" onBackToWorkbench={back}/>);
+    const first = open();
+    fireEvent.change(await screen.findByDisplayValue("Original"), {target:{value:"Retained"}});
+    fireEvent.click(screen.getByRole("button", {name:"Back"}));
+    expect(back).not.toHaveBeenCalled();
+    await waitFor(() => expect(back).toHaveBeenCalledOnce(), {timeout:2000});
+    expect(api.confirmProjectBasicInformation).not.toHaveBeenCalled();
+    first.unmount();
+    const second = open();
+    expect(await screen.findByDisplayValue("Retained")).toBeTruthy();
+    second.unmount();
+    open();
+    expect(await screen.findByDisplayValue("Updated")).toBeTruthy();
   });
 
   it("imports the latest confirmed values for an authority-mode entry", async () => {
@@ -848,7 +870,7 @@ describe("ProjectBasicInformationWorkspace", () => {
     );
 
     await screen.findByText("DL-2026-05-011");
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
 
     expect(api.saveProjectBasicInformationDraft).not.toHaveBeenCalled();
     expect(api.confirmProjectBasicInformation).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { PageBack } from "../../components/layout/PageBack";
 import { useLayoutEffect, useRef, type ReactElement } from "react";
 import type { ProjectBasicInformationResponse } from "../../api/client";
 import { createPortal } from "react-dom";
@@ -79,6 +80,8 @@ export function ProjectBasicInformationWorkspace({
 
   return (
     <section className="basic-information-page" aria-label="Project Basic Information">
+      <PageBack to={model.returnTarget} onBack={model.back} disabled={model.confirming}
+        pending={model.pending} />
       {topBarActionsRoot ? createPortal(topBarLtrIdentity, topBarActionsRoot) : null}
       {model.loading ? (
         <section className="basic-information-surface" aria-busy="true">
@@ -149,9 +152,6 @@ export function ProjectBasicInformationWorkspace({
           <span>No Basic Information changes to confirm.</span>
         ) : null}
         <div className="basic-information-completion-actions">
-          <button type="button" onClick={model.cancel}>
-            Cancel
-          </button>
           <button
             type="button"
             className="basic-information-primary-action"

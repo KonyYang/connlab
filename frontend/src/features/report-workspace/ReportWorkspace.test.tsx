@@ -150,7 +150,7 @@ describe("ReportWorkspace", () => {
     const actions = screen.getByLabelText("Report Workspace actions");
     const back = within(actions).getByRole("button", { name: "Back To Workspace", exact: true });
     expect(back.textContent?.trim()).toBe("Back");
-    expect(back.title).toBe("Back To Workspace");
+    expect(back.title).toBe("Back to Workspace");
     expect(actions.lastElementChild).toBe(back);
     expect(within(actions).queryByRole("button", { name: "Open Project Folder", exact: true })).toBeNull();
     await user.click(back);
