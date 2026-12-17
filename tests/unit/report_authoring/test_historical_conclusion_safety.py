@@ -53,6 +53,7 @@ def preview(tmp_path, result, comment='Pass', *, item='Visual', requirement='No 
 @pytest.mark.parametrize('result', [
     'TBD', 'To be confirmed', '  t.B.d.  ', '[TBD]', '(TO BE CONFIRMED).', 'TBC!',
     'To be determined', 'Result: [T.B.C.]', 'No damage\nFinal: TBD', '待确认', '...', '',
+    '本次未执行热冲击测试', 'No damage. 本次未做热冲击试验',
     'Damage observed', 'Cracks found', 'Breakdown occurred', 'Out of specification',
     'Did not pass', 'Not acceptable', 'No damage, but cracks were found',
     'T–B–D', '[T_B_D]', 'To-be-confirmed!', '未通过', '击穿', 'Arc-over observed', 'NG',

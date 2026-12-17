@@ -6,7 +6,7 @@ import pytest
 
 from backend.application.report_authoring.conclusion_draft import _outcome
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
-    ConfirmedMatrixGroupModel, ConfirmedMatrixRowModel, ConfirmedMatrixStepTextOverrideModel,
+    ConfirmedMatrixCellModel, ConfirmedMatrixGroupModel, ConfirmedMatrixRowModel, ConfirmedMatrixStepTextOverrideModel,
 )
 from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
 from tests.integration.test_r1_decisions import (
@@ -35,6 +35,8 @@ def _set_fact(lab, field, note):
 
 
 @pytest.mark.parametrize('field,note', [
+    ('condition', '本次未执行热冲击测试'), ('description', '本次未做热冲击试验'),
+    ('sample_note', 'Step 2: Actual dwell time: 10 min'),
     ('condition', 'Test skipped'), ('description', 'Test not finished'),
     ('sample_note', 'Test on hold'), ('condition', 'Test stopped after 10 cycles'),
     ('description', '本次未执行该步骤'), ('sample_note', '本次未做'),
@@ -74,6 +76,8 @@ def test_one_interrupted_step_leaves_independent_steps_signable(lab, shock, fiel
 
 
 @pytest.mark.parametrize('field,note', [
+    ('result', '本次未执行热冲击测试'), ('result', 'No damage. 本次未做热冲击试验'),
+    ('observation', '本次未执行热冲击测试'), ('comment', 'Pass. 本次未做热冲击试验'),
     ('comment', 'Pass, Test skipped'), ('result', 'No damage. Test not finished'),
     ('observation', 'No damage. Test on hold'), ('result', 'No damage. Test stopped after 10 cycles'),
     ('observation', '本次未执行该步骤'), ('comment', 'Pass，本次未做'),
@@ -148,4 +152,111 @@ def test_invalid_historical_text_never_reaches_word_or_coverage(lab, shock):
     assert {r['step_token']: _outcome(r) for r in coverage if r['group_id'] == 'cmg-cmv-1-1'} == {
         '1': 'pass', '2': 'pending', '3': 'pass'}
     assert not ok(shock.get(RECOVER))['adoption']['ready']
+    assert count(lab)[0] == 3
+
+
+@pytest.mark.parametrize('note', [
+    'Step 2: Actual dwell time: 10 min',
+    'Step 2: Only 10 cycles completed, 100 cycles required',
+    'Step 2: 未执行热冲击测试',
+    'Step 2: 10/100 cycles completed',
+    'Step 2: Actual cycles completed: 10',
+    'Step 2: Actual: 10 cycles',
+    'Step 2: Completed 10/10 cycles',
+    'Step 2: 本次未做热冲击（Thermal Shock）试验',
+    '3+2 samples; Step 2: Actual dwell time: 30 min, 10 cycles completed',
+])
+def test_step_specific_execution_note_blocks_only_the_named_step(lab, shock, note):
+    _set_fact(lab, 'sample_note', note)
+    rows = ok(shock.get(PLAN))['groups'][0]['rows']
+    assert [r['token'] for r in rows if r.get('normal_result')] == ['1', '3']
+    assert 'Sample note' in rows[1]['execution_issue']
+    assert shock.post(CONFIRM, json=_sign(_cell('2'))).status_code == 422
+    command = _batch(shock, [_cell(k) for k in '123'])
+    for _ in range(2):
+        reply = ok(shock.post(BATCH, json=command))
+        assert [r['step_token'] for r in reply['skipped']] == ['2']
+        assert [r['step_token'] for r in reply['rows'] if r['decision']] == ['1', '3']
+    assert count(lab)[0] == 2
+
+
+@pytest.mark.parametrize('note', [
+    'Step 2: Actual dwell time: 30 min, 100 cycles completed',
+    'Step 2: 100/100 cycles completed',
+    'Step 2: Actual cycles completed: 100',
+    'Step 2: Actual: 100 cycles',
+    'Step 2: Completed 100/100 cycles',
+    'Step 2: 实际驻留30分钟，完成100次循环',
+    'Step 2: Actual dwell time: 0.5 h; Step 2: Actual cycles: 100',
+    'Step 2: Dwell time required: 30 min, 100 cycles required',
+    '3+2 samples. #1–3 LLCR, #4–5 IR/DWV',
+    'Step 2: Previous report: “未执行热冲击测试”. 100 cycles completed',
+])
+def test_valid_exposure_or_allocation_preserves_group_confirmation(lab, shock, note):
+    _set_fact(lab, 'sample_note', note)
+    signed = ok(shock.post(BATCH, json=_batch(shock, [_cell(k) for k in '123'])))
+    assert not signed['skipped'] and len(signed['rows']) == 3
+    assert all(r['decision'] for r in ok(shock.get(RECOVER))['rows'])
+
+
+@pytest.mark.parametrize('tokens, note, blocked', [
+    ('2(a),2(b)', 'Step 2(a): 未执行热冲击测试', ['2(a)']),
+    ('2(a),2(b)', 'Step 2: 未执行热冲击测试', ['1', '2(a)', '2(b)', '3']),
+    ('2', 'Step 22: Actual dwell time: 10 min', ['1', '2', '3']),
+    ('2', 'Step 2: 未执行热冲击测试; 6/7 pcs tested', ['1', '2', '3']),
+    ('2', 'Step 2: 10/100 cycles completed\nStep 1: Test skipped', ['1', '2']),
+    ('2', 'Step 2: 10/100 cycles completed, Step 3: test skipped', ['1', '2', '3']),
+    ('2', 'Step 2: 100 cycles completed. Group 1: 6/7 pcs tested', ['1', '2', '3']),
+    ('2', 'Step 2: 正常。整组未执行测试', ['1', '2', '3']),
+    ('2', 'Step 1: 已完成Step 2: 未执行热冲击测试', ['1', '2', '3']),
+])
+def test_sample_note_requires_a_unique_complete_token(lab, shock, tokens, note, blocked):
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixCellModel, 'step-two').cell_value = tokens
+        db.commit()
+    _set_fact(lab, 'sample_note', note)
+    rows = ok(shock.get(PLAN))['groups'][0]['rows']
+    assert sorted(r['token'] for r in rows if r.get('execution_issue')) == blocked
+
+
+def test_duplicate_step_number_cannot_narrow_a_group_warning(lab, shock):
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixCellModel, 'cmc-cmv-1-1').cell_value = '1,2,3'
+        db.commit()
+    _set_fact(lab, 'sample_note', 'Step 2: 未执行热冲击测试')
+    rows = ok(shock.get(PLAN))['groups'][0]['rows']
+    assert len(rows) == 4 and all(r.get('execution_issue') for r in rows)
+
+
+def test_unchanged_legacy_group_note_is_rechecked_without_losing_sibling_history(lab, shock):
+    note = 'Step 2: 未执行热冲击测试'
+    signed = ok(shock.post(BATCH, json=_batch(shock, [_cell(k) for k in '123'])))
+    original = {r['step_token']: r['decision'] for r in signed['rows']}
+    # Older versions stored the whole group note in each signature.
+    with lab['factory']() as db:
+        for item in db.query(ResultsWorksheetRevisionModel):
+            old = json.loads(item.payload_json)
+            old['reviewed_scope']['sample_note'] = note
+            item.payload_json = json.dumps(old)
+        db.commit()
+    _set_fact(lab, 'sample_note', note)
+    restored = ok(shock.get(RECOVER))['rows']
+    assert {r['step_token']: r['decision'] for r in restored} == {**original, '2': None}
+    assert count(lab)[0] == 3
+
+
+def test_later_sample_note_rechecks_only_step_two_before_word_adoption(lab, shock):
+    empty(lab)
+    state = begin(shock)
+    signed = ok(shock.post(BATCH, json=_batch(shock, [_cell(k) for k in '123'])))
+    assert len(signed['rows']) == 3
+    _set_fact(lab, 'sample_note', 'Step 2: Actual dwell time: 10 min')
+    drafts = ok(shock.get(RECOVER))
+    assert sorted(r['step_token'] for r in drafts['rows'] if r['decision']) == ['1', '3']
+    ok(action(shock, state, 'create', worksheet_review=drafts['adoption']['worksheet_review']))
+    result = ok(shock.get(WORD))['groups'][0]['rows']
+    assert [r[-2:] for r in result] == [['No detriment', 'Pass'], ['', ''], ['No detriment', 'Pass']]
+    coverage = ok(shock.get(BASE+'/coverage'))['rows']
+    assert {r['step_token']: _outcome(r) for r in coverage if r['group_id'] == 'cmg-cmv-1-1'} == {
+        '1': 'pass', '2': 'pending', '3': 'pass'}
     assert count(lab)[0] == 3

@@ -23,7 +23,7 @@ _CYCLES = re.compile(
 _MENTION = re.compile(
     rf'\d\s*[-‐‑]?\s*[^\W\d_]{{1,20}}\s*[-/]?\s*{_DWELL}|'
     rf'\d\s*[-‐‑]?\s*(?:cycles?(?![a-z])|次(?:循环)?|个循环|循环|{_TIME})|'
-    rf'(?:{_DWELL}|cycle count|cycles|循环次数)\s*(?:[:=]|为)?\s*[<>≤≥]?\s*\d')
+    rf'(?:{_DWELL}|cycle count|cycles(?: completed)?|循环次数)\s*(?:[:=]|为)?\s*[<>≤≥]?\s*\d')
 
 
 def partial_cycles(text):
@@ -75,7 +75,25 @@ def check_exposure(condition, text, field):
         if verdict := re.match(r'^(pass|fail|通过|未通过|不?合格)\s*[: ]\s*', clause):
             remaining.append(verdict[1])
             clause = clause[verdict.end():]
+        clause = re.sub(r'^(?:actual\b|实际)\s*[:=]?\s*', '', clause)
+        clause = re.sub(r'^cycles completed(?=\s*[:=])', 'cycles', clause)
         fact = _fact(clause)
         if not fact or fact != _planned(condition, fact[0]):
             raise ValueError(f'Check the cycles and dwell time in {field} against the Matrix condition.')
     return '; '.join(filter(None, remaining))
+
+
+# Sample allocation and plan references are not assertions about the run.
+# Restrict this check to explicit dwell values and actual/completed cycle counts.
+_PLANNED = re.compile(r'\b(?:required|planned|target|specified)\b|要求|目标|计划')
+_ACTUAL = re.compile(r'\b(?:actual|completed|finished|only)\b|实际|完成')
+
+
+def check_sample_exposure(condition, text):
+    for part in _PART.split(text):
+        actual = _ACTUAL.search(part)
+        if _PLANNED.search(part) and not actual:
+            continue
+        if (re.search(_DWELL, part) or _COVERAGE.search(part)
+                or (actual and re.search(r'cycles?|循环', part))):
+            check_exposure(condition, part, 'Sample note')
