@@ -1484,11 +1484,11 @@
   "tasks": {
     "TASK_WORKSPACE_FOLDER_20261217": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\folder-1217\\connlab",
       "branch": "codex/folder-1217",
       "resources": [],
-      "integrated_head": "7fe1ec996f178731c39bd683479cb5c08824ad2e",
+      "integrated_head": "25316a2b44d47c21970a9697780ce8d3a5286627",
       "task": {
         "task_id": "TASK_WORKSPACE_FOLDER_20261217",
         "summary": "Move project folder shortcut beside Workspace title",
@@ -1520,7 +1520,7 @@
         "risk_reasons": [],
         "activation_head": "e6d7caa7ebbbbc5d243110e936d11675a35b975d",
         "started_at": "2026-12-17T10:58:59.255321Z",
-        "updated_at": "2026-12-17T13:18:22.332831Z",
+        "updated_at": "2026-12-17T13:32:18.169905Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1530,7 +1530,59 @@
           "summary": "Move the four Workspace folder actions to the right of the existing bottom dock and present all operation feedback in dialogs",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "validation": [
+            {
+              "status": "passed",
+              "name": "497 Project Info, Workbench and App tests with maxWorkers=3"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend typecheck and build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 360, 569 and 1366 with isolated project and mock file operations; confirms dialog focus, binding and approval cancellation, failure and directory open"
+            }
+          ],
+          "task_id": "TASK_WORKSPACE_FOLDER_20261217",
+          "subject": "284328e2912682b886ebbd2f8e051afd3d73fe1f",
+          "version": 1,
+          "scope_ok": true,
+          "schema": "connlab.sol-task-report",
+          "summary": "Place Folder Actions to the right of Close project and move all four operations interaction and feedback into dialogs.",
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchActiveMatrixWorkspace.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLifecycleSections.tsx",
+            "frontend/src/features/project-workbench/workbenchShell.css"
+          ],
+          "roles": {
+            "qa": {
+              "summary": "Same-agent focused regression and build",
+              "status": "passed"
+            },
+            "reviewer": {
+              "summary": "Self-review of bottom placement, focus, managed dialogs and preserved operation actions",
+              "status": "passed"
+            },
+            "developer": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "284328e2912682b886ebbd2f8e051afd3d73fe1f",
+            "primary_before": "18f69b9020f46585836a23cfaf73c748c00ae124",
+            "integrated_head": "25316a2b44d47c21970a9697780ce8d3a5286627",
+            "recovered": false
+          }
+        }
       }
     }
   }
