@@ -63,19 +63,18 @@ it("opens the library from home and only picks a folder after an explicit librar
 });
 
 it.each(["/reference", "/reference?receive=1"])(
-  "uses Projects as the Back destination for direct entry at %s without opening a picker",
+  "shows a top-level library without Back or a picker at %s",
   async (path) => {
     window.history.replaceState({}, "", path);
-    const user = userEvent.setup(); render(<App />);
+    render(<App />);
     await screen.findByRole("region", { name: "Project materials library" });
-    expect(receipts.pickReceiptFolder).not.toHaveBeenCalled();
-    await user.click(within(screen.getByRole("banner", { name: "Page header" })).getByRole("button", { name: "Back", exact: true }));
-    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/projects"));
+    expect(screen.queryByRole("button", { name: "Back", exact: true })).toBeNull();
+    expect(window.location.pathname + window.location.search).toBe(path);
     expect(receipts.pickReceiptFolder).not.toHaveBeenCalled();
   }
 );
 
-it("returns to the exact Workbench page that opened the library", async () => {
+it("preserves browser Back to the exact Workbench page that opened the library", async () => {
   const origin = "/projects/P1/matrix-editor?tab=tests#sequence";
   window.history.replaceState({ preserved: true }, "", origin);
   const user = userEvent.setup(); render(<App />);
@@ -83,7 +82,8 @@ it("returns to the exact Workbench page that opened the library", async () => {
   await user.click(screen.getByRole("button", { name: "Library", exact: true }));
   await screen.findByRole("region", { name: "Project materials library" });
   await user.click(screen.getByRole("button", { name: "Library", exact: true }));
-  await user.click(within(screen.getByRole("banner", { name: "Page header" })).getByRole("button", { name: "Back", exact: true }));
+  expect(screen.queryByRole("button", { name: "Back", exact: true })).toBeNull();
+  window.history.back();
   await screen.findByRole("region", { name: "Matrix editor" });
   expect(window.location.pathname + window.location.search + window.location.hash).toBe(origin);
   expect(window.history.state).toEqual({ preserved: true });
@@ -120,7 +120,8 @@ it.each(["", "batch-1"])("returns from the library to the Projects list with its
   await user.click(await screen.findByRole("button", { name: "Open library" }));
   await screen.findByRole("region", { name: "Project materials library" });
   expect(window.location.pathname).toBe("/reference");
-  await user.click(within(screen.getByRole("banner", { name: "Page header" })).getByRole("button", { name: "Back", exact: true }));
+  expect(screen.queryByRole("button", { name: "Back", exact: true })).toBeNull();
+  window.history.back();
   await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/projects' + suffix));
   await user.click(await screen.findByRole("button", { name: /Open Workbench.*DL-2026-09-032/ }));
   expect(window.location.pathname + window.location.search).toBe("/projects/project-1" + suffix);
