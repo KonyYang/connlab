@@ -196,7 +196,7 @@ it("retains the legacy completion refresh failure and keeps file generation avai
   expect(screen.getByRole("button", {name:"Create Files"})).toHaveProperty("disabled", false);
   expect(screen.queryByRole("button", {name:"Backup and Rebuild"})).toBeNull();
 });
-it("combines the four Workspace actions into one button each and keeps the paths in tooltips", async () => {
+it("places the four folder actions in the bottom bar and opens operation details in one dialog", async () => {
   const context = buildRuntimeModel({}).publicFolderWorkflowContext!;
   const preview = vi.fn();
   renderWorkbench({
@@ -205,30 +205,51 @@ it("combines the four Workspace actions into one button each and keeps the paths
     publicFolderWorkflowContext: context,
     onPreviewPublicFolderWorkflowOperation: preview,
   });
-  const actions = within(screen.getByLabelText("Folder Actions"));
+  const dock = screen.getByRole("region", {name: "Project lifecycle"});
+  const actionGroup = within(dock).getByRole("group", {name: "Folder Actions"});
+  const actions = within(actionGroup);
+  expect(within(dock).getAllByRole("button")[0].textContent).toBe("Close project");
+  expect(within(screen.getByRole("region", {name: "Matrix", exact: true})).queryByRole("group", {name: "Folder Actions"})).toBeNull();
   const labels = ["Public working copy", "Approval package", "Approved folder", "Encrypt project files"];
   expect(actions.getAllByRole("button").map(button => button.textContent)).toEqual(labels);
   expect(actions.getByRole("button", {name: labels[0]}).title).toContain(context.public_open_path);
   expect(actions.getByRole("button", {name: labels[1]}).title).toContain(context.public_closed_path);
   expect(actions.getByRole("button", {name: labels[2]}).title).toContain(context.public_closed_path);
   expect(actions.getByRole("button", {name: labels[3]}).title).toContain(context.local_official_folder_path);
-  expect(screen.getByLabelText("Folder Actions").textContent).not.toContain(context.public_open_path);
+  expect(actionGroup.textContent).not.toContain(context.public_open_path);
   const user = userEvent.setup();
   for (const [index, operation] of ["sync", "submit", "pull"].entries()) {
     await user.click(actions.getByRole("button", {name: labels[index]}));
     expect(preview).toHaveBeenNthCalledWith(index + 1, operation);
+    const dialog = within(screen.getByRole("dialog", {name: labels[index]}));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    await user.click(dialog.getByRole("button", {name: "Close"}));
+    expect(screen.queryByRole("dialog")).toBeNull();
   }
   expect(openPublicProjectFolder).not.toHaveBeenCalled();
   expect(openClosedProjectFolder).not.toHaveBeenCalled();
 });
 
-it("shows a folder opening failure once beside its originating action", () => {
-  const message = "The operation completed, but the approved folder could not be opened.";
-  renderWorkbench({ publicFolderWorkflowFeedbackOperation: "pull", publicFolderWorkflowError: message });
-  const alert = screen.getByText(message);
-  expect(alert.getAttribute("role")).toBe("alert");
-  expect(alert.closest(".folder-action-feedback")?.textContent).toContain("Approved folder");
-  expect(screen.getAllByText(message)).toHaveLength(1);
+it("opens confirmation in a dialog and cancels the prepared operation without executing", async () => {
+  const onCancel = vi.fn();
+  const onConfirm = vi.fn();
+  const message = "The approved folder is unavailable.";
+  renderWorkbench({
+    publicFolderWorkflowConfirmingOperation: "pull",
+    publicFolderWorkflowFeedbackOperation: "pull",
+    publicFolderWorkflowError: message,
+    onCancelPublicFolderWorkflowOperation: onCancel,
+    onConfirmPublicFolderWorkflowOperation: onConfirm,
+  });
+  expect(screen.queryByText(message)).toBeNull();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", {name: "Approved folder"}));
+  const dialog = within(screen.getByRole("dialog", {name: "Approved folder"}));
+  expect(dialog.getByRole("alert").textContent).toBe(message);
+  await user.click(dialog.getByRole("button", {name: "Cancel"}));
+  expect(onCancel).toHaveBeenCalledExactlyOnceWith("pull");
+  expect(onConfirm).not.toHaveBeenCalled();
+  expect(screen.queryByText(message)).toBeNull();
 });
 
 it("keeps old completed generation issues separate from basic folder availability", () => {
@@ -316,7 +337,7 @@ vi.mock("../../api/client", () => ({
 }));
 
 function getProjectFolderCommandButton(): HTMLButtonElement {
-  const folderActions = screen.getByLabelText("Folder Actions");
+  const folderActions = screen.getByRole("region", {name: "Project folder setup"});
   return within(folderActions).getByRole("button", {
     name: /^(Create folder|Open folder|Link existing folder|Review folder)$/,
   }) as HTMLButtonElement;
@@ -1208,7 +1229,6 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByRole("tab", { name: "Execution" })).toBeNull();
     expect(screen.getByRole("region", { name: "Test Execution Workspace" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Project folder" })).toBeNull();
-    expect(container.querySelector(".runtime-console-folder-operation-list")).toBeTruthy();
     expect(container.querySelectorAll(".folder-action-button-slot")).toHaveLength(4);
     expect(screen.queryByText("Project package panel")).toBeNull();
     expect(screen.getByText("Matrix projection panel")).toBeTruthy();

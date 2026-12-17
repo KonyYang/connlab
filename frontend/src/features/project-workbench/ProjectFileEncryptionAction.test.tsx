@@ -1,6 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   executeProjectFileEncryption,
   openLocalProjectFolder,
@@ -42,10 +42,6 @@ const encryptButton = () => screen.getByRole("button", { name: "Encrypt project 
 const reviewButton = () => screen.getByRole("button", { name: /review skipped copies/i });
 
 describe("ProjectFileEncryptionAction", () => {
-  beforeAll(() => {
-    HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
-    HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
-  });
   beforeEach(() => {
     vi.resetAllMocks();
     preview.mockResolvedValue(plan);
@@ -71,7 +67,7 @@ describe("ProjectFileEncryptionAction", () => {
       expected_plan_token: "initial", conflict_action: "skip",
     });
     expect((await screen.findByRole("status")).textContent).toMatch(/encrypted 1.*skipped 1.*failed 0/i);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("dialog", {name: "Encrypt project files"})).toBeTruthy();
     expect(screen.getByText(/skipped originals remain in test results/i)).toBeTruthy();
     expect(reviewButton()).toBeTruthy();
     expect(openLocalProjectFolder).toHaveBeenCalledExactlyOnceWith("P1");
@@ -114,7 +110,8 @@ describe("ProjectFileEncryptionAction", () => {
     const cancel = dialog.getByRole("button", { name: "Cancel" });
     expect(document.activeElement).toBe(cancel);
     await user.click(cancel);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("dialog", {name: "Encrypt project files"})).toBeTruthy();
+    expect(screen.queryByRole("dialog", {name: /replace secured copies/i})).toBeNull();
     expect(document.activeElement).toBe(reviewButton());
     expect(execute).toHaveBeenCalledTimes(1);
 
@@ -129,6 +126,8 @@ describe("ProjectFileEncryptionAction", () => {
     });
     expect(await screen.findByText(/replaced 1.*failed 0/i)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /review skipped copies/i })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
     expect(document.activeElement).toBe(encryptButton());
   });
 
@@ -142,7 +141,7 @@ describe("ProjectFileEncryptionAction", () => {
     await user.click(encryptButton());
     await user.click(reviewButton());
     expect(await screen.findByText(/select the lock button/i)).toBeTruthy();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("dialog", {name: "Encrypt project files"})).toBeTruthy();
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
@@ -155,7 +154,7 @@ describe("ProjectFileEncryptionAction", () => {
     expect((await screen.findByRole(status === "blocked" ? "alert" : "status")).textContent)
       .toMatch(status === "blocked" ? /Create the local Source Book/ : /no .*files/i);
     expect(execute).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("dialog", {name: "Encrypt project files"})).toBeTruthy();
   });
 
   it("disables repeat clicks and drops an unfinished preview when the project changes", async () => {
@@ -175,15 +174,16 @@ describe("ProjectFileEncryptionAction", () => {
     expect((encryptButton() as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("keeps read-only and unavailable encryption disabled", async () => {
+  it("explains unavailable and read-only encryption in a dialog without executing", async () => {
     const user = userEvent.setup();
     const view = render(<ProjectFileEncryptionAction projectId="P1" available={false} />);
-    expect(encryptButton()).toHaveProperty("disabled", true);
     expect(encryptButton().title).toMatch(/create the local project folder/i);
-    view.rerender(<ProjectFileEncryptionAction projectId="P1" available readonlyReason="Project is closed." />);
-    expect(encryptButton()).toHaveProperty("disabled", true);
-    expect(encryptButton().title).toBe("Project is closed.");
     await user.click(encryptButton());
+    expect(screen.getByRole("alert").textContent).toMatch(/create the local project folder/i);
+    await user.click(screen.getByRole("button", {name: "Close"}));
+    view.rerender(<ProjectFileEncryptionAction projectId="P1" available readonlyReason="Project is closed." />);
+    await user.click(encryptButton());
+    expect(screen.getByRole("alert").textContent).toBe("Project is closed.");
     expect(openLocalProjectFolder).not.toHaveBeenCalled();
     expect(preview).not.toHaveBeenCalled();
   });
