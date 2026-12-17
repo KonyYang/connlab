@@ -1484,11 +1484,11 @@
   "tasks": {
     "TASK_WORKSPACE_FOLDER_20261217": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\folder-1217\\connlab",
       "branch": "codex/folder-1217",
       "resources": [],
-      "integrated_head": "3f5b4f97571796881b367f1d685732e2c011798b",
+      "integrated_head": "56896b330443d2c9005487acb0c70ea3a3911eac",
       "task": {
         "task_id": "TASK_WORKSPACE_FOLDER_20261217",
         "summary": "Move project folder shortcut beside Workspace title",
@@ -1507,7 +1507,7 @@
         "risk_reasons": [],
         "activation_head": "e6d7caa7ebbbbc5d243110e936d11675a35b975d",
         "started_at": "2026-12-17T10:58:59.255321Z",
-        "updated_at": "2026-12-17T11:10:13.915008Z",
+        "updated_at": "2026-12-17T11:11:39.752626Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1517,7 +1517,53 @@
           "summary": "User acceptance feedback: shorten the Workspace Matrix Editor command to Matrix",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "version": 1,
+          "subject": "bfd76fd08691a5a827210610aecfa19f39895d78",
+          "roles": {
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "summary": "Self-review of exact command and test changes",
+              "status": "passed"
+            },
+            "qa": {
+              "summary": "Same-agent focused regression and build",
+              "status": "passed"
+            }
+          },
+          "summary": "Shorten only the Workspace Matrix command label and preserve its navigation.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx"
+          ],
+          "schema": "connlab.sol-task-report",
+          "validation": [
+            {
+              "name": "133 Workbench and App tests, including click-to-open editor",
+              "status": "passed"
+            },
+            {
+              "name": "Frontend typecheck and build",
+              "status": "passed"
+            },
+            {
+              "name": "git diff --check",
+              "status": "passed"
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "bfd76fd08691a5a827210610aecfa19f39895d78",
+            "primary_before": "51a9fa0592d3d92265645a2c111d4134b75aa57b",
+            "integrated_head": "56896b330443d2c9005487acb0c70ea3a3911eac",
+            "recovered": false
+          },
+          "task_id": "TASK_WORKSPACE_FOLDER_20261217"
+        }
       }
     }
   }
