@@ -1484,7 +1484,7 @@
   "tasks": {
     "TASK_WORKSPACE_FOLDER_20261217": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\folder-1217\\connlab",
       "branch": "codex/folder-1217",
       "resources": [],
@@ -1507,63 +1507,17 @@
         "risk_reasons": [],
         "activation_head": "e6d7caa7ebbbbc5d243110e936d11675a35b975d",
         "started_at": "2026-12-17T10:58:59.255321Z",
-        "updated_at": "2026-12-17T11:21:41.255973Z",
+        "updated_at": "2026-12-17T12:09:18.513828Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKSPACE_FOLDER_20261217",
           "stage": "revision",
           "status": "running",
-          "summary": "Rename the Workspace Basic Information command to Project Info to describe the project record",
+          "summary": "Move Create Files in front of Report on the Workspace toolbar",
           "requires_user": false
         },
-        "report": {
-          "task_id": "TASK_WORKSPACE_FOLDER_20261217",
-          "subject": "02cefe7d8f06523b31b5130c7e2d2d3fbe869f94",
-          "validation": [
-            {
-              "name": "133 Workbench and App tests, including Project Info and source review navigation",
-              "status": "passed"
-            },
-            {
-              "name": "Frontend typecheck and build",
-              "status": "passed"
-            },
-            {
-              "name": "git diff --check",
-              "status": "passed"
-            }
-          ],
-          "schema": "connlab.sol-task-report",
-          "summary": "Label the Workspace command Project Info based on the project record it opens.",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "02cefe7d8f06523b31b5130c7e2d2d3fbe869f94",
-            "primary_before": "dff7847bb3dee87bc88b599cca1504651f6c8907",
-            "integrated_head": "4fa1a5a8e1178448ca919dad6d87aff343453152",
-            "recovered": false
-          },
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx"
-          ],
-          "version": 1,
-          "roles": {
-            "reviewer": {
-              "summary": "Self-review of exact command and test changes",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Same-agent focused regression and build",
-              "status": "passed"
-            },
-            "developer": {
-              "status": "passed"
-            }
-          }
-        }
+        "report": null
       }
     }
   }
