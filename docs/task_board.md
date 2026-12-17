@@ -1538,13 +1538,13 @@
   "tasks": {
     "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\approval-folder-shortcut-261218\\connlab",
       "branch": "codex/approval-folder-shortcut-261218",
       "resources": [
         "approval-closed-folder-shortcut-fixtures"
       ],
-      "integrated_head": "c7c881cdff03ed41dcc7ca60e9ebadbee5b3c845",
+      "integrated_head": "01687d8c14df2bed431c514ab3ce84688f6efe9b",
       "task": {
         "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
         "summary": "Open the verified Closed folder beside Submit for Approval after submission",
@@ -1559,7 +1559,7 @@
         "risk_reasons": [],
         "activation_head": "e3f2a65d6b77f1f465892e3b4663da95df5f1b72",
         "started_at": "2026-12-17T22:45:24.603170Z",
-        "updated_at": "2026-12-17T23:14:42.757714Z",
+        "updated_at": "2026-12-17T23:17:10.247437Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1569,7 +1569,45 @@
           "summary": "User requested disabling Sync to Public Drive and Submit for Approval after submission while retaining Closed browsing on 2026-12-18",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
+          "subject": "4b59de0db0c5900ac2576d230e8fd0610d185bef",
+          "summary": "Disable the Workspace Sync to Public Drive and Submit for Approval primary buttons using the existing submission lock. Explain the locked state on hover and keep Closed browsing and the other folder actions usable.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
+          ],
+          "validation": [
+            {
+              "check": "Workbench selector, layout, folder actions and model suites",
+              "status": "passed",
+              "result": "192 passed. The regression first failed on the old behavior, then passed for both actions transitioning to disabled, hover text on the wrapper, Closed browse, and zero sync or submit calls."
+            },
+            {
+              "check": "Frontend production build and exact scope review",
+              "status": "passed",
+              "result": "TypeScript and Vite build passed. Same-agent review and git diff --check passed. Only the existing three Workbench files changed."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the authorized UI-only revision."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4b59de0db0c5900ac2576d230e8fd0610d185bef",
+            "primary_before": "c13ba8f9d5e73a9284ebaf19d09b2b4a339fa757",
+            "integrated_head": "01687d8c14df2bed431c514ab3ce84688f6efe9b",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY": {
