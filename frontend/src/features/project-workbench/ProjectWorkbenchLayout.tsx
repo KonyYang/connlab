@@ -562,7 +562,7 @@ export function ProjectWorkbenchLayout({
             Matrix
           </ActionButton>
         ) : null}
-        <ActionButton size="compact" icon={visibleFeeEvaluationButtonState.className ? "bell" : "list"}
+        <ActionButton size="compact" icon={visibleFeeEvaluationButtonState.className ? "bell" : "yuan"}
           className={visibleFeeEvaluationButtonState.className}
           disabled={visibleFeeEvaluationButtonState.disabled}
           title={visibleFeeEvaluationButtonState.title}

@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR3A_WORD_FORMAT_AND_LAYOUT_FIDELITY",
-    "tier": "high_risk",
-    "subject": "c510ab077cdd28ab27d02523d35d9c7dded5e0a8",
-    "summary": "3D-R3-A 公共 Word 格式及版式保护",
+    "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
+    "tier": "micro",
+    "subject": "f65d2da0cec021494eb7490e6b2295e5839d9dfe",
+    "summary": "Open the verified Closed folder beside Submit for Approval after submission",
     "disposition": "completed",
-    "decision_ref": "User accepted 3D-R3-A and approved local close and R3-B only",
-    "closed_at": "2026-12-17T22:56:26.600131Z"
+    "decision_ref": "User accepted the final Backup Closed and Encrypt Files revision and requested closure and remote synchronization on 2026-12-18",
+    "closed_at": "2026-12-17T23:29:33.304809Z"
   },
   "retained_history": [
     {
@@ -1533,88 +1533,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted the public folder shortcut and authorized remote synchronization on 2026-12-18",
       "closed_at": "2026-12-17T22:42:00.741367Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR3A_WORD_FORMAT_AND_LAYOUT_FIDELITY",
+      "tier": "high_risk",
+      "subject": "c510ab077cdd28ab27d02523d35d9c7dded5e0a8",
+      "summary": "3D-R3-A 公共 Word 格式及版式保护",
+      "disposition": "completed",
+      "decision_ref": "User accepted 3D-R3-A and approved local close and R3-B only",
+      "closed_at": "2026-12-17T22:56:26.600131Z"
     }
   ],
   "tasks": {
-    "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\approval-folder-shortcut-261218\\connlab",
-      "branch": "codex/approval-folder-shortcut-261218",
-      "resources": [
-        "approval-closed-folder-shortcut-fixtures"
-      ],
-      "integrated_head": "34b4ca7e337e43e78f2eafcada726bf9adefb3f2",
-      "task": {
-        "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
-        "summary": "Open the verified Closed folder beside Submit for Approval after submission",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Show the existing read-only folder shortcut beside Submit for Approval only after successful submission, targeting Closed with full path and existing error dialog. Preserve submit, sync and approval behavior.",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/ProjectFileEncryptionAction.test.tsx",
-          "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts"
-        ],
-        "risk_reasons": [],
-        "activation_head": "e3f2a65d6b77f1f465892e3b4663da95df5f1b72",
-        "started_at": "2026-12-17T22:45:24.603170Z",
-        "updated_at": "2026-12-17T23:27:14.845438Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requested the exact title Back Closed for Save Closed Copy on 2026-12-18",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
-          "subject": "f65d2da0cec021494eb7490e6b2295e5839d9dfe",
-          "summary": "Use the final requested Workspace button and dialog labels Backup Closed and Encrypt Files.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
-            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.test.tsx"
-          ],
-          "validation": [
-            {
-              "check": "Workbench layout, folder selector and encryption action regression",
-              "status": "passed",
-              "result": "134 tests passed, including the final labels, backup dialog and encryption interaction."
-            },
-            {
-              "check": "Exact diff self-review",
-              "status": "passed",
-              "result": "Final source diff contains only the requested two UI label changes and related test expectations."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed the title-only revision."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "f65d2da0cec021494eb7490e6b2295e5839d9dfe",
-            "primary_before": "e12d5cb81ac7e115f6dfd843cfdeb0d9bfd58267",
-            "integrated_head": "34b4ca7e337e43e78f2eafcada726bf9adefb3f2",
-            "recovered": false
-          }
-        }
-      }
-    },
     "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY": {
       "slot": "main",
       "state": "running",
@@ -1673,6 +1603,70 @@
         "updated_at": "2026-12-17T22:56:26.884010Z",
         "checkpoint": null,
         "report": null
+      }
+    },
+    "TASK_WORKSPACE_FEE_YUAN_ICON_20261218": {
+      "slot": "micro",
+      "state": "ready_for_close",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\fee-yuan-icon-261218\\connlab",
+      "branch": "codex/fee-yuan-icon-261218",
+      "resources": [
+        "workspace-fee-icon-checks"
+      ],
+      "integrated_head": "53fc202278ff105babc3181c3c8b1d604a625562",
+      "task": {
+        "task_id": "TASK_WORKSPACE_FEE_YUAN_ICON_20261218",
+        "summary": "Use a yuan symbol for the Workspace Fee button",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Add a matching yuan line icon to UiIcon and use it for the Workspace Fee button in the ordinary state. Keep the existing review bell, navigation and fee behavior.",
+        "scope_paths": [
+          "frontend/src/components/common/UiIcon.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "03d29e556888f34288207dc384cd22de77236a59",
+        "started_at": "2026-12-17T23:33:07.844625Z",
+        "updated_at": "2026-12-17T23:34:49.572170Z",
+        "checkpoint": null,
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKSPACE_FEE_YUAN_ICON_20261218",
+          "subject": "bdd2592b03851545b926c01f89575b1385761e1f",
+          "summary": "Use a yuan line icon for the ordinary Workspace Fee button and preserve the review bell.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx"
+          ],
+          "validation": [
+            {
+              "check": "Workbench layout tests",
+              "status": "passed",
+              "result": "107 tests passed, including Fee navigation, disabled and review states."
+            },
+            {
+              "check": "Frontend production build and exact diff review",
+              "status": "passed",
+              "result": "TypeScript and Vite build succeeded. Same-agent review verified only the shared icon and its Workspace Fee use."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed two reserved files."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "bdd2592b03851545b926c01f89575b1385761e1f",
+            "primary_before": "88ce7e2636a2fce0514e9e227880e25112a1f7a2",
+            "integrated_head": "53fc202278ff105babc3181c3c8b1d604a625562",
+            "recovered": false
+          }
+        }
       }
     }
   }
