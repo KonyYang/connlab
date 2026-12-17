@@ -1,4 +1,3 @@
-import { ActionButton } from "./components/common/Actions";
 import {getRuntimeEnvironment, storageNamespace} from "./runtimeEnvironment";
 import { LaunchWorksheet, returnPosition } from './features/project-workbench/worksheetNavigation';
 import { readStepLink, stepQuery } from './features/report-workspace/stepLink';
@@ -203,13 +202,9 @@ function parseRoute(pathname: string): Route {
 }
 
 function navigate(path: string, state: Record<string, unknown> = {}): void {
-  const destination = parseRoute(new URL(path, window.location.href).pathname);
-  const current = parseRoute(window.location.pathname);
-  const referenceHasOrigin = destination.name === "reference" && current.name !== "reference";
   window.history.pushState({
     ...state,
     connlabRuntimeScope: storageNamespace("history"),
-    referenceHasOrigin,
   }, "", path);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
@@ -225,15 +220,6 @@ function backToMatrix(projectId: string) {
   const path = `/projects/${encodeURIComponent(projectId)}`;
   if (resume) navigate(path + (resume.search || ""), {worksheetOrigin:resume.position});
   else navigate(path);
-}
-
-function backFromReference(): void {
-  const entry = window.history.state;
-  if (entry?.referenceHasOrigin === true && entry.connlabRuntimeScope === storageNamespace("history")) {
-    window.history.back();
-    return;
-  }
-  navigate("/projects");
 }
 
 function parseCurrentRoute(): Route {
@@ -371,11 +357,6 @@ export default function App(): ReactElement {
       interactionLocked={Boolean(intakeInteractionLockReason)}
       interactionLockedReason={intakeInteractionLockReason ?? undefined}
       topBarTitle={topBarTitle}
-      topBarActions={route.name === "reference" ? (
-        <ActionButton icon="arrow-left" onClick={backFromReference}>
-          Back
-        </ActionButton>
-      ) : undefined}
       onNavigate={handleShellNavigate}
     >
       <RouteLoadBoundary key={JSON.stringify(route)}>
