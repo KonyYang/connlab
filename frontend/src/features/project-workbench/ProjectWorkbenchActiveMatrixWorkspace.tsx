@@ -1,5 +1,4 @@
 import type { ReactElement } from "react";
-import { ProjectBasicInformationSummaryCard } from "../project-basic-information/ProjectBasicInformationSummaryCard";
 import { ProjectWorkbenchExecutionConsole } from "./ProjectWorkbenchExecutionConsole";
 import type { ProjectLifecycleReadonlyView } from "../project-lifecycle/projectLifecycleReadonlyModel";
 import type { PublicFolderWorkflowOperationType } from "../../api/client";
@@ -24,10 +23,6 @@ type ProjectWorkbenchActiveMatrixWorkspaceProps = {
   projectFolderTasks: ProjectFolderTaskRow[];
   projectFolderHeaderAction: ProjectFolderHeaderAction;
   projectId: string;
-  registeredLtrNumber: string | null;
-  basicInformation: ProjectRuntimeConsoleModel["basicInformation"];
-  basicInformationLoading: ProjectRuntimeConsoleModel["basicInformationLoading"];
-  basicInformationError: ProjectRuntimeConsoleModel["basicInformationError"];
   lifecycleReadonlyView: ProjectLifecycleReadonlyView;
   preview: NonNullable<ProjectRuntimeConsoleModel["activeMatrixPreview"]>;
   lifecycle: ProjectRuntimeConsoleModel["lifecycle"];
@@ -43,10 +38,6 @@ export function ProjectWorkbenchActiveMatrixWorkspace({
   projectFolderTasks,
   projectFolderHeaderAction,
   projectId,
-  registeredLtrNumber,
-  basicInformation,
-  basicInformationLoading,
-  basicInformationError,
   lifecycleReadonlyView,
   preview,
   lifecycle,
@@ -77,13 +68,6 @@ export function ProjectWorkbenchActiveMatrixWorkspace({
                 readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
               />
             }
-          />
-          <ProjectBasicInformationSummaryCard
-            projectId={projectId}
-            basicInformation={basicInformation}
-            registeredLtrNumber={registeredLtrNumber}
-            loading={basicInformationLoading}
-            error={basicInformationError}
           />
         </ProjectWorkbenchExecutionConsole>
       </section>

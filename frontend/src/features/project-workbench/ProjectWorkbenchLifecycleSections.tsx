@@ -385,7 +385,6 @@ export function NoMatrixWorkspaceEmptyState({
   readonlyReason,
   loading,
   error,
-  ltrInformation,
 }: {
   projectFolderTasks: ProjectFolderTaskRow[];
   projectFolderHeaderAction: ProjectFolderHeaderAction;
@@ -397,7 +396,6 @@ export function NoMatrixWorkspaceEmptyState({
   readonlyReason?: string;
   loading: boolean;
   error: string | null;
-  ltrInformation?: ReactElement;
 }): ReactElement {
   const hasDraftSteps = matrixDraft?.payload.groups?.some(group => group.steps?.length);
   return (
@@ -431,7 +429,6 @@ export function NoMatrixWorkspaceEmptyState({
           onTaskCancel={onProjectFolderTaskCancel}
           readonlyReason={readonlyReason}
         />
-        {ltrInformation}
       </div>
     </section>
   );

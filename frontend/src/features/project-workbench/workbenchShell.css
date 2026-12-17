@@ -19,7 +19,13 @@
 }
 .wb-commands { gap: 6px; justify-content: flex-end; }
 .wb-commands .cl-action { padding-inline: 8px; }
-.wb-commands > .project-files-check-error { order: 1; }
+.wb-commands > :is(.project-files-check-error, .ltr-workbook-action-error) { order: 1; }
+.wb-commands > .ltr-workbook-action-error {
+  flex-basis: 100%;
+  min-width: 0;
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
 .wb-commands :is(.source-review-action, .is-review-required):enabled {
   background: var(--cl-warning-bg);
   color: var(--cl-warning);
@@ -32,8 +38,7 @@
   border-left: 1px solid var(--cl-line);
 }
 .top-bar-workbench .runtime-console-close-action,
-.wb-management :is(.runtime-console-folder-header-action, .runtime-console-basic-information-actions button,
-  .runtime-console-folder-operation-controls button) {
+.wb-management :is(.runtime-console-folder-header-action, .runtime-console-folder-operation-controls button) {
   min-height: var(--cl-compact);
   padding: 4px 10px;
   color: var(--cl-ink);
@@ -46,8 +51,7 @@
   box-shadow: none;
 }
 .top-bar-workbench .runtime-console-close-action:hover:enabled,
-.wb-management :is(.runtime-console-folder-header-action, .runtime-console-basic-information-actions button,
-  .runtime-console-folder-operation-controls button):hover:enabled {
+.wb-management :is(.runtime-console-folder-header-action, .runtime-console-folder-operation-controls button):hover:enabled {
   background: var(--cl-tint);
   color: var(--cl-accent-hover);
   border-color: var(--cl-accent);
@@ -92,7 +96,7 @@
 .wb-plan-message[role="alert"] { color: var(--cl-danger); background: var(--cl-danger-bg); }
 .wb-overview .runtime-console-lifecycle-actions .cl-action:enabled { color: var(--cl-accent); border-color: currentColor; }
 
-/* Keep Folder Actions and LTR alongside one another without reserving a side rail. */
+/* Keep folder operations aligned with the Matrix content. */
 .wb-management {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -101,10 +105,9 @@
   border-top: 1px solid var(--cl-line);
   padding-top: var(--cl-gap);
 }
-.wb-management > .runtime-console-folder-actions,
-.wb-management > .runtime-console-basic-information { display: contents; }
+.wb-management > .runtime-console-folder-actions { display: contents; }
 .wb-management .runtime-console-folder-actions-header {
-  grid-area: 1 / 1;
+  grid-area: 1 / 1 / auto / -1;
   min-width: 0;
   flex-wrap: wrap;
 }
@@ -113,14 +116,12 @@
   font-weight: var(--cl-emphasis);
   color: var(--cl-ink);
 }
-.wb-management .runtime-console-basic-information-actions { grid-area: 1 / 2; }
 .wb-management :is(.runtime-console-folder-operation-list, .runtime-console-folder-actions-blocker,
-  .project-file-encryption-action, .runtime-console-basic-information-error, .runtime-console-ltr-sync-panel) {
+  .project-file-encryption-action) {
   grid-column: 1 / -1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.wb-management :is(.runtime-console-basic-information-error, .runtime-console-ltr-sync-panel) { grid-row: 2; }
 .wb-management .runtime-console-folder-operation-list {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: var(--cl-inset);
@@ -258,6 +259,5 @@
   .top-bar-workbench .wb-topbar .wb-commands { grid-row: 3; }
   .top-bar-workbench .wb-identity { grid-area: 2 / 1 / auto / -1; }
   .wb-management { grid-template-columns: minmax(0, 1fr); }
-  .wb-management .runtime-console-basic-information-actions { grid-area: auto; }
   .wb-overview .runtime-console-shell-primary { padding: var(--cl-gap); }
 }

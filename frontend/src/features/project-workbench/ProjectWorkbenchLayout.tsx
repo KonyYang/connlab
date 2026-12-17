@@ -45,7 +45,7 @@ import type { ProjectRuntimeConsoleModel } from "./useProjectRuntimeConsoleModel
 import { TestReportDraftButton } from "./TestReportDraftButton";
 import { TemporaryProjectRegistrationDialog } from "./TemporaryProjectRegistrationDialog";
 import { sourceReviewFieldLabel } from "../project-basic-information/basicInformationSelectors";
-import { ProjectBasicInformationSummaryCard } from "../project-basic-information/ProjectBasicInformationSummaryCard";
+import { LtrWorkbookAction } from "../project-basic-information/ProjectBasicInformationSummaryCard";
 
 type ProjectWorkbenchLayoutProps = {
   runtimeModel: ProjectRuntimeConsoleModel;
@@ -578,6 +578,16 @@ export function ProjectWorkbenchLayout({
             : !basicWorkspace?.directoryAvailable ? "Create or link the project folder before generating files." : undefined} />
         <TestReportDraftButton primary={activeMatrixAuthorityReady && !lifecycleReadonlyView.readonly}
           onOpen={onOpenReportWorkspace} />
+        {projectNumber && (
+          <LtrWorkbookAction key={"ltr-" + project.project_id}
+            projectId={project.project_id}
+            basicInformation={basicInformation}
+            registeredLtrNumber={projectNumber}
+            loading={basicInformationLoading || !currentLifecycle}
+            error={basicInformationError}
+            readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
+          />
+        )}
       </ActionBar>
     </div>
   );
@@ -665,12 +675,8 @@ export function ProjectWorkbenchLayout({
             projectFolderTasks={projectFolderTasks}
             projectFolderHeaderAction={projectFolderHeaderAction}
             projectId={project.project_id}
-            registeredLtrNumber={projectNumber}
             preview={activeMatrixPreview}
             lifecycle={lifecycleBusy || runtimeModel.lifecycleLoading ? null : currentLifecycle}
-            basicInformation={basicInformation}
-            basicInformationLoading={basicInformationLoading || !currentLifecycle}
-            basicInformationError={basicInformationError}
             lifecycleReadonlyView={lifecycleReadonlyView}
           />
         ) : (
@@ -679,15 +685,6 @@ export function ProjectWorkbenchLayout({
             loading={runtimeModel.activeConfirmedMatrixLoading || runtimeModel.matrixDraftLoading}
             error={runtimeModel.activeConfirmedMatrixError ||
               (runtimeModel.matrixDraftError ? "Unable to load the Matrix draft. Reload the project to retry." : null)}
-            ltrInformation={
-              <ProjectBasicInformationSummaryCard
-                projectId={project.project_id}
-                basicInformation={basicInformation}
-                registeredLtrNumber={projectNumber}
-                loading={basicInformationLoading || !currentLifecycle}
-                error={basicInformationError}
-              />
-            }
             projectFolderTasks={projectFolderTasks}
             projectFolderHeaderAction={projectFolderHeaderAction}
             matrixDraft={matrixCandidateDraft ?? matrixDraft ?? null}

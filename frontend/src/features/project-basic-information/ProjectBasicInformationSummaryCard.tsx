@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import {
   commitLtrWorkbookBasicInformationSync,
   openLtrWorkbookBasicInformationSyncReadonly,
@@ -7,21 +7,30 @@ import {
   type LtrWorkbookBasicInformationSyncPreview,
   type ProjectBasicInformationResponse,
 } from "../../api/client";
-type ProjectBasicInformationSummaryCardProps = {
+import { ActionButton } from "../../components/common/Actions";
+import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
+
+type LtrWorkbookActionProps = {
   projectId: string;
   basicInformation: ProjectBasicInformationResponse | null;
   registeredLtrNumber?: string | null;
   loading: boolean;
   error: string | null;
+  readonlyReason?: string;
 };
 
-export function ProjectBasicInformationSummaryCard({
+export function LtrWorkbookAction({
   projectId,
   basicInformation,
   registeredLtrNumber = null,
   loading,
   error,
-}: ProjectBasicInformationSummaryCardProps): ReactElement {
+  readonlyReason,
+}: LtrWorkbookActionProps): ReactElement {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const pendingPreview = useRef<symbol | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const [ltrPreview, setLtrPreview] =
     useState<LtrWorkbookBasicInformationSyncPreview | null>(null);
   const [ltrPreviewLoading, setLtrPreviewLoading] = useState(false);
@@ -38,31 +47,44 @@ export function ProjectBasicInformationSummaryCard({
     ltrPreview?.comparison_values.some((value) => value.changed)
   );
   const canCommitLtrPreview =
+    !readonlyReason && !loading && !error &&
     ltrPreview?.status === "ready" &&
     ltrPreview.confirmed_basic_information_version !== null &&
     ltrPreview.confirmed_basic_information_source_signature_hash !== null &&
     hasLtrPreviewChanges;
 
   async function handlePreviewLtrSync(): Promise<void> {
-    if (!canPreviewLtr) {
+    if (!canPreviewLtr || loading || error || pendingPreview.current) {
       return;
     }
+    const request = Symbol();
+    pendingPreview.current = request;
+    setDialogOpen(true);
     setLtrPreviewLoading(true);
     setLtrSyncError(null);
     setLtrSyncResult(null);
     try {
       const preview = await previewLtrWorkbookBasicInformationSync(projectId);
+      if (pendingPreview.current !== request) return;
+      if (preview.project_id !== projectId) {
+        setLtrSyncError("The workbook preview belongs to another project. Close the preview and try again.");
+        return;
+      }
       setLtrPreview(preview);
     } catch (previewError) {
+      if (pendingPreview.current !== request) return;
       setLtrPreview(null);
       setLtrSyncError(toLtrSyncOperatorMessage(previewError));
     } finally {
-      setLtrPreviewLoading(false);
+      if (pendingPreview.current === request) {
+        pendingPreview.current = null;
+        setLtrPreviewLoading(false);
+      }
     }
   }
 
   async function handleCommitLtrSync(): Promise<void> {
-    if (!canCommitLtrPreview || !ltrPreview) {
+    if (!canCommitLtrPreview || !ltrPreview || ltrCommitLoading) {
       return;
     }
     const expectedVersion = ltrPreview.confirmed_basic_information_version;
@@ -104,43 +126,56 @@ export function ProjectBasicInformationSummaryCard({
     }
   }
 
+  useEffect(() => {
+    if (!dialogOpen && restoreFocus.current) {
+      restoreFocus.current = false;
+      trigger.current?.focus();
+    }
+  }, [dialogOpen]);
+
+  function closePreview() {
+    if (ltrCommitLoading || ltrOpenLoading) return;
+    pendingPreview.current = null;
+    restoreFocus.current = true;
+    setDialogOpen(false);
+    setLtrPreviewLoading(false);
+    setLtrPreview(null);
+    setLtrSyncError(null);
+    setLtrSyncResult(null);
+  }
+
   return (
-    <section className="runtime-console-basic-information" aria-label="LTR Information" aria-busy={loading}>
-      {error && <p role="alert" className="runtime-console-basic-information-error">{error}</p>}
-      {!loading && !error ? (
-        <div className="runtime-console-basic-information-actions">
-          <button
-            type="button"
-            onClick={handlePreviewLtrSync}
-            disabled={!canPreviewLtr || ltrPreviewLoading || ltrCommitLoading}
-            title={
-              canPreviewLtr
-                ? "Preview the public-drive LTR workbook update."
-                : "Registered LTR is required before previewing LTR."
-            }
-          >
-            {ltrPreviewLoading ? "Previewing..." : "LTR update preview"}
-          </button>
-        </div>
-      ) : null}
-      {!loading && !error ? (
-        <LtrWorkbookSyncPanel
-          preview={ltrPreview}
-          previewLoading={ltrPreviewLoading}
-          commitLoading={ltrCommitLoading}
-          openLoading={ltrOpenLoading}
-          error={ltrSyncError}
-          result={ltrSyncResult}
-          canCommit={canCommitLtrPreview}
-          onCommit={handleCommitLtrSync}
-          onOpenWorkbook={handleOpenLtrWorkbookReadonly}
-          onCancel={() => {
-            setLtrPreview(null);
-            setLtrSyncError(null);
-          }}
-        />
-      ) : null}
-    </section>
+    <>
+      <ActionButton ref={trigger} size="compact" icon="list" aria-haspopup="dialog"
+        disabled={!canPreviewLtr || loading || Boolean(error)}
+        title={error ?? (loading
+          ? "Checking project information…"
+          : canPreviewLtr ? "Preview LTR update" : "Registered LTR is required before previewing LTR.")}
+        onClick={handlePreviewLtrSync}>
+        LTR
+      </ActionButton>
+      {error && <span role="alert" className="ltr-workbook-action-error">{error}</span>}
+      {dialogOpen && (
+        <ProjectManagementDialog title="LTR update preview" onCancel={closePreview}
+          busy={ltrCommitLoading || ltrOpenLoading}>
+          <section className="runtime-console-basic-information" aria-label="LTR Information">
+            {readonlyReason && <p role="status">{readonlyReason}</p>}
+            <LtrWorkbookSyncPanel
+              preview={ltrPreview}
+              previewLoading={ltrPreviewLoading}
+              commitLoading={ltrCommitLoading}
+              openLoading={ltrOpenLoading}
+              error={ltrSyncError}
+              result={ltrSyncResult}
+              canCommit={canCommitLtrPreview}
+              onCommit={handleCommitLtrSync}
+              onOpenWorkbook={handleOpenLtrWorkbookReadonly}
+              onCancel={closePreview}
+            />
+          </section>
+        </ProjectManagementDialog>
+      )}
+    </>
   );
 }
 
@@ -168,13 +203,21 @@ function LtrWorkbookSyncPanel({
   onCommit,
   onOpenWorkbook,
   onCancel,
-}: LtrWorkbookSyncPanelProps): ReactElement | null {
-  if (!previewLoading && !error && !preview && !result) {
-    return null;
-  }
+}: LtrWorkbookSyncPanelProps): ReactElement {
+
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const close = closeButton.current;
+    const dialog = close?.closest<HTMLElement>('[role="dialog"]');
+    const focused = document.activeElement;
+    // The focused action may disappear after an update or become disabled while waiting for Excel.
+    if (close && dialog && (!dialog.contains(focused) || focused === dialog || focused?.matches(":disabled"))) {
+      if (close.disabled) dialog.focus();
+      else close.focus();
+    }
+  }, [preview, commitLoading, openLoading]);
 
   const isBlocked = preview?.status !== "ready";
-  const hasChanges = Boolean(preview?.comparison_values.some((value) => value.changed));
   const canOpenWorkbook = preview?.status === "ready" && Boolean(preview.workbook_path);
 
   return (
@@ -196,7 +239,10 @@ function LtrWorkbookSyncPanel({
       {preview && !previewLoading ? (
         <>
           <div className="runtime-console-ltr-sync-heading">
-            <span>{preview.ltr_number}</span>
+            <strong>{preview.ltr_number}</strong>
+            {preview.target_sheet && preview.target_row !== null && (
+              <span>{preview.target_sheet} · Row {preview.target_row}</span>
+            )}
           </div>
           <dl className="runtime-console-ltr-sync-context">
             <div>
@@ -253,22 +299,20 @@ function LtrWorkbookSyncPanel({
               </table>
             </>
           ) : null}
-          <div className="runtime-console-ltr-sync-actions">
-            {!isBlocked ? (
-              <button
-                type="button"
-                onClick={onCommit}
-                disabled={!canCommit || commitLoading}
-              >
-                {commitLoading ? "Updating..." : "Confirm update"}
-              </button>
-            ) : null}
-            <button type="button" onClick={onCancel} disabled={commitLoading}>
-              Close preview
-            </button>
-          </div>
         </>
       ) : null}
+      <div className="runtime-console-ltr-sync-actions">
+        {preview && !previewLoading && !isBlocked && (
+          <ActionButton variant="primary" size="compact" onClick={onCommit}
+            disabled={!canCommit || openLoading} busy={commitLoading}>
+            {commitLoading ? "Updating..." : "Confirm update"}
+          </ActionButton>
+        )}
+        <ActionButton ref={closeButton} size="compact" onClick={onCancel} disabled={commitLoading || openLoading}
+          data-dialog-initial-focus>
+          Close preview
+        </ActionButton>
+      </div>
     </div>
   );
 }

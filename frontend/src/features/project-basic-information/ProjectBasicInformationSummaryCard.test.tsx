@@ -7,7 +7,7 @@ import {
   openLtrWorkbookBasicInformationSyncReadonly,
   previewLtrWorkbookBasicInformationSync,
 } from "../../api/client";
-import { ProjectBasicInformationSummaryCard } from "./ProjectBasicInformationSummaryCard";
+import { LtrWorkbookAction } from "./ProjectBasicInformationSummaryCard";
 
 vi.mock("../../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/client")>();
@@ -29,7 +29,7 @@ const openLtrWorkbookBasicInformationSyncReadonlyMock = vi.mocked(
   openLtrWorkbookBasicInformationSyncReadonly
 );
 
-describe("ProjectBasicInformationSummaryCard", () => {
+describe("LtrWorkbookAction", () => {
   beforeEach(() => {
     previewLtrWorkbookBasicInformationSyncMock.mockReset();
     commitLtrWorkbookBasicInformationSyncMock.mockReset();
@@ -38,7 +38,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
 
   it("keeps the registered workbook preview available before first confirmation", () => {
     render(
-      <ProjectBasicInformationSummaryCard
+      <LtrWorkbookAction
         projectId="P1"
         basicInformation={response("unconfirmed", null, ["Project Leader"])}
         registeredLtrNumber="DL-2026-05-011"
@@ -47,17 +47,17 @@ describe("ProjectBasicInformationSummaryCard", () => {
       />
     );
 
-    expect(screen.getByLabelText("LTR Information")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByText("LTR Information")).toBeNull();
     expect(screen.queryByText("Unconfirmed")).toBeNull();
     expect(screen.queryByText("Project Leader")).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-    expect(screen.getByRole("button", { name: "LTR update preview" }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: "LTR" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("renders an on-demand confirmed LTR workbook update entry", () => {
     const { container } = render(
-      <ProjectBasicInformationSummaryCard
+      <LtrWorkbookAction
         projectId="P1"
         basicInformation={response("confirmed", confirmedRecord())}
         loading={false}
@@ -77,7 +77,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
     expect(screen.queryByText("Description P/N")).toBeNull();
     expect(screen.queryByText("Test Item")).toBeNull();
     expect(screen.queryByRole("button", { name: "View" })).toBeNull();
-    expect(screen.getByRole("button", { name: "LTR update preview" }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: "LTR" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("opens the existing LTR update preview from unconfirmed initial Basic Information", async () => {
@@ -120,7 +120,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
     });
 
     render(
-      <ProjectBasicInformationSummaryCard
+      <LtrWorkbookAction
         projectId="P1"
         basicInformation={response("unconfirmed", null, ["Project Leader"])}
         registeredLtrNumber="DL-2026-05-011"
@@ -129,7 +129,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "LTR update preview" }));
+    await user.click(screen.getByRole("button", { name: "LTR" }));
 
     expect(previewLtrWorkbookBasicInformationSyncMock).toHaveBeenCalledWith("P1");
     expect(await screen.findByText("DL-2026-05-011")).toBeTruthy();
@@ -141,7 +141,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
 
   it("does not render empty LTR summary placeholders before preview", () => {
     render(
-      <ProjectBasicInformationSummaryCard
+      <LtrWorkbookAction
         projectId="P1"
         basicInformation={response("confirmed", {
           ...confirmedRecord(),
@@ -164,7 +164,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
       Object.entries(confirmedRecord().values).filter(([key]) => key !== "test_result")
     );
     render(
-      <ProjectBasicInformationSummaryCard
+      <LtrWorkbookAction
         projectId="P1"
         basicInformation={response("confirmed", {
           ...confirmedRecord(),
@@ -181,7 +181,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
 
   it("keeps source review separate from the workbook preview", () => {
     render(
-      <ProjectBasicInformationSummaryCard
+      <LtrWorkbookAction
         projectId="P1"
         basicInformation={response("needs_review", confirmedRecord(), [], ["requested_by"])}
         loading={false}
@@ -192,7 +192,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
     expect(screen.queryByText("Needs review")).toBeNull();
     expect(screen.queryByText("1 source field changed")).toBeNull();
     expect(screen.queryByText("Confirm from Basic Information")).toBeNull();
-    expect(screen.getByRole("button", { name: "LTR update preview" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "LTR" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("previews and commits the confirmed Basic Information LTR workbook update", async () => {
@@ -327,8 +327,8 @@ describe("ProjectBasicInformationSummaryCard", () => {
       message: "LTR workbook opened read-only at D42.",
     });
 
-    const { container } = render(
-      <ProjectBasicInformationSummaryCard
+    render(
+      <LtrWorkbookAction
         projectId="P1"
         basicInformation={response("confirmed", confirmedRecord())}
         loading={false}
@@ -336,17 +336,18 @@ describe("ProjectBasicInformationSummaryCard", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "LTR update preview" }));
+    await user.click(screen.getByRole("button", { name: "LTR" }));
 
     expect(previewLtrWorkbookBasicInformationSyncMock).toHaveBeenCalledWith("P1");
     expect(await screen.findByText("DL-2026-05-011")).toBeTruthy();
     expect(screen.queryByText("LTR workbook update preview")).toBeNull();
-    const previewHeading = container.querySelector(".runtime-console-ltr-sync-heading");
+    const dialog = screen.getByRole("dialog", { name: "LTR update preview" });
+    const previewHeading = dialog.querySelector(".runtime-console-ltr-sync-heading");
     expect(previewHeading?.textContent).toContain("DL-2026-05-011");
     expect(screen.getByText("P:\\LTR\\LTR.xlsx")).toBeTruthy();
     expect(screen.queryByText("2026 row 42")).toBeNull();
     const contextLabels = Array.from(
-      container.querySelectorAll(".runtime-console-ltr-sync-context dt")
+      dialog.querySelectorAll(".runtime-console-ltr-sync-context dt")
     ).map((item) => item.textContent);
     expect(contextLabels).toEqual(["Open read-only workbook"]);
     await user.click(screen.getByRole("button", { name: "Open read-only workbook" }));
@@ -354,10 +355,11 @@ describe("ProjectBasicInformationSummaryCard", () => {
     expect(
       screen.queryByText("Review the current LTR workbook row before updating it.")
     ).toBeNull();
+    expect(screen.getByText("2026 · Row 42")).toBeTruthy();
     expect(screen.getByText("LTR workbook")).toBeTruthy();
     expect(screen.getByText("LTR of Basic Info")).toBeTruthy();
     const previewFields = Array.from(
-      container.querySelectorAll(".runtime-console-ltr-sync-comparison tbody th")
+      dialog.querySelectorAll(".runtime-console-ltr-sync-comparison tbody th")
     ).map((item) => item.textContent);
     expect(previewFields).toEqual([
       "Project Type",
@@ -381,8 +383,9 @@ describe("ProjectBasicInformationSummaryCard", () => {
     expect(screen.getByText("OK")).toBeTruthy();
     expect(screen.getByText("1200")).toBeTruthy();
     expect(screen.getByText("12531")).toBeTruthy();
-    expect(container.querySelectorAll(".runtime-console-ltr-sync-comparison tbody tr.is-changed").length).toBe(12);
+    expect(dialog.querySelectorAll(".runtime-console-ltr-sync-comparison tbody tr.is-changed").length).toBe(12);
 
+    expect(commitLtrWorkbookBasicInformationSyncMock).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Confirm update" }));
 
     expect(commitLtrWorkbookBasicInformationSyncMock).toHaveBeenCalledWith("P1", {
@@ -396,6 +399,9 @@ describe("ProjectBasicInformationSummaryCard", () => {
     ).toBeTruthy();
     expect(screen.queryByText("Backup: P:\\LTR\\LTR.xlsx.bak")).toBeNull();
     expect(screen.queryByText("P:\\LTR\\LTR.xlsx.bak")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close preview" }));
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "LTR" }));
   });
 
   it("shows blocked LTR preview without a commit action", async () => {
@@ -416,7 +422,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
     });
 
     render(
-      <ProjectBasicInformationSummaryCard
+      <LtrWorkbookAction
         projectId="P1"
         basicInformation={response("confirmed", confirmedRecord())}
         loading={false}
@@ -424,7 +430,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "LTR update preview" }));
+    await user.click(screen.getByRole("button", { name: "LTR" }));
 
     expect(await screen.findByText("DL-2026-05-011")).toBeTruthy();
     expect(screen.queryByText("LTR workbook update is blocked")).toBeNull();
@@ -458,7 +464,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
     });
 
     render(
-      <ProjectBasicInformationSummaryCard
+      <LtrWorkbookAction
         projectId="P1"
         basicInformation={response("confirmed", confirmedRecord())}
         loading={false}
@@ -466,7 +472,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "LTR update preview" }));
+    await user.click(screen.getByRole("button", { name: "LTR" }));
 
     expect(await screen.findByText("LTR workbook")).toBeTruthy();
     expect(screen.queryByText("LTR workbook is already up to date.")).toBeNull();
@@ -481,7 +487,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
     );
 
     render(
-      <ProjectBasicInformationSummaryCard
+      <LtrWorkbookAction
         projectId="P1"
         basicInformation={response("confirmed", confirmedRecord())}
         loading={false}
@@ -489,7 +495,7 @@ describe("ProjectBasicInformationSummaryCard", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "LTR update preview" }));
+    await user.click(screen.getByRole("button", { name: "LTR" }));
 
     expect(
       await screen.findByText(
@@ -523,7 +529,10 @@ describe("ProjectBasicInformationSummaryCard", () => {
       new Error("Basic Information changed after preview")
     );
 
-    await user.click(screen.getByRole("button", { name: "LTR update preview" }));
+    await user.keyboard("{Escape}");
+    const trigger = screen.getByRole("button", { name: "LTR" });
+    expect(document.activeElement).toBe(trigger);
+    await user.click(trigger);
     await user.click(await screen.findByRole("button", { name: "Confirm update" }));
 
     expect(
