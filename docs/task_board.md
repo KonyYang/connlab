@@ -1493,7 +1493,7 @@
   "tasks": {
     "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr1-261217\\connlab",
       "branch": "codex/ui3dr1-261217",
       "resources": [],
@@ -1531,86 +1531,17 @@
         ],
         "activation_head": "43bbab1eef050fadf50b0a166560a2aa311f5173",
         "started_at": "2026-12-17T13:37:09.033824Z",
-        "updated_at": "2026-12-17T15:19:29.948131Z",
+        "updated_at": "2026-12-17T15:34:07.792396Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD",
           "stage": "revision",
           "status": "running",
-          "summary": "User requests R1 Revise on the same task only. Reject incomplete tests, inconsistent environmental exposure in all fields and Accept. as ordinary Pass through recovery and Word adoption. No R2, no push.",
+          "summary": "User requests another R1 correction on same ID only. Guard named unperformed tests and scoped actual sample notes. Local only, no R2.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD",
-          "subject": "02d63aea2047b6f218bb31491184aab250b9601a",
-          "summary": "R1 acceptance revision. Incomplete tests, incompatible exposure, and Accept. cannot support ordinary qualitative Pass in the worksheet, recovered decisions, Word adoption or original-Word conclusions. Retained legacy text and signatures for independent steps. Same task, backend only.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/domain/results_worksheet.py",
-            "backend/domain/worksheet_exposure.py",
-            "backend/infrastructure/office/report_authoring/interim_scope.py",
-            "tests/integration/test_r1_result_safety.py",
-            "tests/unit/report_authoring/test_historical_conclusion_safety.py",
-            "tests/unit/report_authoring/test_worksheet_observations.py"
-          ],
-          "validation": [
-            {
-              "check": "Failing regression evidence",
-              "status": "passed",
-              "result": "Initial red run 40 failures in 45 cases at 68562f4e. Proved 003 Step 2 with 10 minute dwell produced Word Pass and a pass conclusion. Extended failing denominator, numeric and unit cases covered in final regression. See rr-red.log, rr-003-before.log, rr-more-red.log, rr-ms-red.log."
-            },
-            {
-              "check": "Current decision and historical Word",
-              "status": "passed",
-              "result": "At 02d63aea, the identical invalid Word remains unchanged, just step 2 is pending/outdated. Two retries deny confirm and apply. Chrome shows 2/3 and one warning in Workbench. 30 actual 003 API refusals across observation, result and comment left history unchanged."
-            },
-            {
-              "check": "Normal Chrome and Word workflow",
-              "status": "passed",
-              "result": "Independent 003 fixture from the 8-record smoke baseline. Chrome signs and writes 3/3 in a single apply, with nine rows on reopen. Microsoft Word 16.0.20527 checked 6 cells and 3 pages. Normal report digest unchanged from accepted R1. No frontend, schema or production changes."
-            },
-            {
-              "check": "Independent risk-focused QA",
-              "status": "passed",
-              "result": "34 test files, 1564 distinct passed. 837 professional tests. 723 report/worksheet tests passed directly; four Windows hard-link delivery cases blocked by sandbox WinError 5, all four passed on isolated retry. 114 additional in-memory cases across execution facts, wording, measurement differences and historical recovery. No UI change."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "rr_planner separately verified scope, the shared confirmation paths and the legacy original-Word conclusion fallback."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "Implemented R1-scoped validation and preservation at public boundaries, with isolated red/green evidence, real Chrome and Word."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "rr_reviewer independently reviewed changes, found numeric boundary, denial, observation and unit cases and rechecked 02d63aea. No blockers."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "rr_qa independently checked 02d63aea, 34 files in two isolated sets, plus 114 boundary cases. Confirmed the four permission-limited tests on isolated retry."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "rr_integrator independently verified 02d63aea against 68562f4e, primary ccf53f08, the sole revision task, board SHA, all 8 paths, clean trees, QA, old/new Chrome and Word evidence. Approved guarded local finish."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "02d63aea2047b6f218bb31491184aab250b9601a",
-            "primary_before": "ccf53f0852c55bb44027dccca1674d86cdc184cc",
-            "integrated_head": "ffdbcac1c10f98fdfd325fb610a93bb66ffa4afb",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
