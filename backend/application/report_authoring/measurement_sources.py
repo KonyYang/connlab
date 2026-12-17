@@ -9,10 +9,10 @@ from backend.domain.report_authoring import ReportSource, ReportAuthoringConflic
 from .worksheet_drafts import _digest
 
 PROFILE = 'worksheet.ir-dwv.v4'
-RESISTANCE_PROFILE = 'worksheet.resistance.v2'
+RESISTANCE_PROFILE = 'worksheet.resistance.v3'
 # These readers stored complete block fingerprints, but could miss compound
 # remarks. Earlier IR/DWV versions cannot establish equivalent facts at all.
-RECHECK_PROFILES = ('worksheet.ir-dwv.v3', 'worksheet.resistance.v1')
+RECHECK_PROFILES = ('worksheet.ir-dwv.v3', 'worksheet.resistance.v1', 'worksheet.resistance.v2')
 _LIMIT = 256 * 1024 * 1024
 _PROJECT = re.compile(r'DL-\d{4}-\d{2}-\d{3}(?:[a-z][a-z0-9]*)?(?![a-z0-9])', re.I)
 

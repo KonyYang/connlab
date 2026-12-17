@@ -19,12 +19,31 @@
 - 已确认 Matrix、可用旧 LLCR Dataset、已有报告映射及手工草稿分别核对。旧 Dataset 占用的步骤不能再产生独立有效签认。历史判定和原始文件保留，未触发迁移、回填或改写。专业预览不替代正式 Word 的 Coverage 或审核状态。
 
 - 明确写出处理条件时，须同时核对阶段、完整 Step 和处理条件。比如同为 Final，热冲击后与湿热后不能互认。历史表头只写 Initial LLCR 或 Final LLCR 时仍按步骤和阶段核对。标签无法对应时先查原件与 Matrix，不能凭顺序或相同限值替代。
-- [复合备注](../../backend/domain/measurement_facts.py)按组、步骤、专业和阶段分辨明确的失败、未测、中止及复测。初测正常而终测失败时仅终测待核对。初测异常还会阻断依赖它的 ΔR。范围不清的相关候选保留核对，原稿、人工文字和历史签认保留。草稿中的 Pass 文字不能证明签认当前有效。
+- [复合备注](../../backend/domain/measurement_facts.py)按组、步骤、专业和阶段分辨明确的失败、未测、中止及复测。ΔR、∆R 和 Delta R 均可作为语句开头的专业主语，多个中间阶段按原始阶段名和处理条件消歧，语句排列顺序不改变归属。初测正常而终测失败时仅终测待核对。初测异常还会阻断依赖它的 ΔR。范围不清的相关候选保留核对，原稿、人工文字和历史签认保留。草稿中的 Pass 文字不能证明签认当前有效。
 
 ## 存储与复验
 
-沿用两张追加表、项目库原件、事务、快照与恢复机制。新解析版本为 `worksheet.resistance.v2` 和 `worksheet.ir-dwv.v4`。对上一版 v1 电阻和 v3 IR/DWV，[读取时](../../backend/application/report_authoring/measurement_recheck.py)核验留存原件，按新规则只读复查并缓存有限的块指纹。原件、事实和适用性未变化的独立块可继续沿用签认。原件缺失或变化需先恢复，复查差异按提示重新选择原件并核对。更早的 IR/DWV 记录仍须重新导入。重选旧版原件时追加解析记录，不改写旧版。轻量恢复也核对初测依赖、计划和草稿版本。恢复前保留数据库、库及原件的同版副本，仅在隔离目录验证。使用旧客户端前先还原匹配的快照，避免旧版写入新记录。
+沿用两张追加表、项目库原件、事务、快照与恢复机制。新解析版本为 `worksheet.resistance.v3` 和 `worksheet.ir-dwv.v4`。对 v1/v2 电阻和 v3 IR/DWV，[读取时](../../backend/application/report_authoring/measurement_recheck.py)核验留存原件，按新规则只读复查并缓存有限的块指纹。原件、事实和适用性未变化的独立块可继续沿用签认。原件缺失或变化需先恢复，复查差异按提示重新选择原件并核对。更早的 IR/DWV 记录仍须重新导入。重选旧版原件时追加解析记录，不改写旧版。轻量恢复也核对初测依赖、计划和草稿版本。恢复前保留数据库、库及原件的同版副本，仅在隔离目录验证。使用旧客户端前先还原匹配的快照，避免旧版写入新记录。
 
 补修复验覆盖[复合备注及换版](../../tests/integration/test_measurement_stage_notes.py)、[阶段与条件](../../tests/unit/test_resistance_phase.py)及[旧签认复核](../../tests/integration/test_measurement_revalidation.py)。
 
 回归入口包括[解析](../../tests/unit/test_resistance_import.py)、[判定](../../tests/unit/test_resistance_review.py)、[导入与恢复](../../tests/integration/test_measurement_resistance.py)和[界面](../../frontend/src/features/report-workspace/ResistanceImport.test.tsx)。用 018 对照正文和附录，用 021 验证阶段冲突，用 07-013 对比两版原件、重复标签及双类别，用 031 核对规定电流。原始读数不足的项目不能作为通过样本。分别记录读表、复算、请求、快照和浏览器可用耗时，3D-1E 按相同口径继续评估。
+
+## 2026-12-17 复合备注 P1 修订证据
+
+以 07-013 Group 2 双类别四阶段工作簿的内存副本，在 `HP!B106` 使用 `Group 2 Final ∆R passed, ∆R After Thermal Shock failed`：
+
+| 阶段 | 修复前异常顺序 | 修复后首次导入 | 集中签认及恢复后 |
+| --- | --- | --- | --- |
+| Initial LLCR | Pass，可保留签认 | Ready · Pass | Confirmed · pass |
+| ∆R After Thermal Shock | 错误 Pass，可错误保留签认 | Review · pending | Review · pending |
+| ∆R After Cyclic Temperature & Humidity | Pass，可保留签认 | Ready · Pass | Confirmed · pass |
+| Final ∆R | 被错误归属 failed | Ready · Pass | Confirmed · pass |
+
+交换语句顺序、使用 ΔR/∆R/Delta R、多个中间阶段、共享测试名及含连接词的阶段名均走相同归属规则。嵌套阶段名的两个独立出现按原始位置保留；不完整或未知处理条件使全部可能中间阶段复核。显式 Group 集合改变时清除上一组专业上下文；IR/DWV 后出现显式 ΔR 时，后续省略主语的 After 语句继承 ΔR，不回到 IR/DWV。
+
+- 换版、重新打开、重选原件、第 6 章轻量恢复均检查逐阶段状态及未受影响签认时间。中间阶段覆盖 `failed`、`not tested`、`retest`，歧义候选不得保留有效 Pass。
+- A→B 快照恢复使用真实 source/review/worksheet drafts，在另一隔离实例确认完整视图与轻量恢复均为 confirmed；签认人、时间、版本、原件 SHA 和 request receipt 保持一致，重复确认不新增修订。
+- 隔离浏览器沿 Matrix → Workbench → 第 6 章统一入口完成上传、集中确认、返回及重开复用。最终截图：`C:\Users\White\.agent-browser\tmp\screenshots\screenshot-1797470098166.png`。后续跨 Group 状态机修复不改变该同组路径，由对应单元及集成回归覆盖。
+- 最终相关测量回归为 `310 passed, 3 skipped`；跳过项是未配置可选真实资料环境。三轮独立只读审查后最终结论为 GO，无 P0/P1 阻断。
+- 完整 `not office_integration` 门禁按 625 个测试文件分组完成，汇总为 `7071 passed, 66 failed, 17 skipped, 311 errors, 31 deselected`。在 `master` 基线上运行其中 7 个代表性失败文件得到 `28 failed, 114 errors`，失败类别相同，均集中在 Windows 文件锁/属性、环境变量隔离和既有报告文件夹具；测量、IR/DWV、签认换版及快照文件没有新增失败。

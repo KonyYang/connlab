@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import pytest
 
+from backend.domain.measurement_facts import measurement_clauses
 from backend.domain.resistance_evidence import extract_measurements
 from tests.unit.test_measurement_import import sample
 from tests.unit.test_resistance_import import raw, sheet, summary
@@ -17,6 +18,210 @@ def _two_groups(note, *, stages=None):
     first = raw(**(dict(B10=stages[0], B12=stages[1], B14=stages[2]) if stages else {}))
     table = replace(first, rows=first.rows + other.rows[9:])
     return extract_measurements([table, sheet("Notes", [[note]])])["blocks"]
+
+
+_STAGES = (
+    "Initial LLCR",
+    "∆R After Thermal Shock",
+    "∆R After Cyclic Temperature & Humidity",
+    "Final ∆R",
+)
+
+
+def _multi_stage(note, *, stages=_STAGES, dual=False, electrical=False, group="2"):
+    def stage_table(name):
+        table = raw(name=name, A10=f"Group {group}")
+        readings = tuple(row for i, stage in enumerate(stages) for row in (
+            (f"Group {group}" if i == 0 else None, stage, "1",
+             .2767 if i == 0 else .326, .2794 if i == 0 else .398),
+            (None, None, "2", .2746 if i == 0 else .308, .277 if i == 0 else .335),
+        ))
+        return replace(table, rows=(*table.rows[:9], *readings))
+
+    tables = [stage_table("HP")]
+    if dual:
+        tables.append(stage_table("S"))
+    if electrical:
+        tables.append(sample())
+    stats = summary(labels=stages, categories=("Power", "Signal") if dual else ("Statistics",))
+    stats = replace(stats, rows=(
+        *stats.rows[:2], (f"Group {group}", *stats.rows[2][1:]), *stats.rows[3:],
+    ))
+    return extract_measurements([*tables, stats, sheet("Notes", [[note]])])["blocks"]
+
+
+def _stage(stage):
+    return {("2", "llcr", stage)}
+
+
+@pytest.mark.parametrize("symbol", ["∆R", "ΔR", "Delta R"])
+@pytest.mark.parametrize("message", [
+    "Group 2 Final {r} passed, {r} After Thermal Shock failed",
+    "Group 2 {r} After Thermal Shock failed, Final {r} passed",
+    "Group 2 Final {r} passed; {r} After Thermal Shock failed",
+    "Group 2 Final {r} passed and {r} After Thermal Shock failed",
+])
+def test_compound_delta_findings_follow_the_named_stage_regardless_of_order(symbol, message):
+    assert _affected(_multi_stage(message.format(r=symbol))) == _stage(_STAGES[1])
+
+
+def test_07_013_multi_stage_dual_category_note_affects_only_thermal_shock():
+    rows = _multi_stage("Group 2 Final ∆R passed, ∆R After Thermal Shock failed", dual=True)
+    assert _affected(rows) == _stage(_STAGES[1])
+    thermal = next(b for b in rows if b["stage"] == _STAGES[1])
+    assert thermal["categories"] == ["Power", "Signal"] and len(thermal["records"]) == 8
+    for row, original in zip(rows, _multi_stage("", dual=True), strict=True):
+        if row["stage"] != _STAGES[1]:
+            assert row == original
+
+
+@pytest.mark.parametrize("stage", _STAGES[1:3])
+def test_each_intermediate_stage_owns_only_its_own_finding(stage):
+    note = f"Group 2 Final ∆R passed, ∆R After {stage.removeprefix('∆R After ')} failed"
+    assert _affected(_multi_stage(note)) == _stage(stage)
+
+
+@pytest.mark.parametrize("finding", ["failed", "not tested", "retest"])
+def test_failure_untested_and_retest_do_not_cross_independent_stages(finding):
+    note = f"Group 2 Final ∆R passed, ∆R After Thermal Shock {finding}"
+    assert _affected(_multi_stage(note)) == _stage(_STAGES[1])
+
+
+def test_delta_failure_and_retest_remain_on_the_same_intermediate_stage():
+    rows = _multi_stage("Group 2 Final ∆R passed, ∆R After Thermal Shock failed; retest passed")
+    assert _affected(rows) == _stage(_STAGES[1])
+    thermal = next(b for b in rows if b["stage"] == _STAGES[1])
+    assert thermal["issues"] and thermal["retest"]
+
+
+def test_final_delta_failure_and_retest_remain_on_final_only():
+    rows = _multi_stage("Group 2 Final ∆R failed; retest passed")
+    assert _affected(rows) == _stage(_STAGES[3])
+    final = next(b for b in rows if b["stage"] == _STAGES[3])
+    assert final["issues"] and final["retest"]
+
+
+@pytest.mark.parametrize("finding", ["failed", "not tested"])
+def test_delta_and_ir_sharing_an_adverse_verdict_both_remain_reviewable(finding):
+    rows = _multi_stage(f"Group 2 Final ∆R and IR {finding}", electrical=True)
+    assert _affected(rows) == _stage(_STAGES[3]) | {("2", "ir", "Step 10(a)")}
+
+
+@pytest.mark.parametrize("metric", ["LLCR", "CR"])
+def test_shared_measurement_family_survives_an_explicit_delta_subject(metric):
+    clauses = list(measurement_clauses(f"Group 2 Final {metric} passed, ∆R After Thermal Shock failed"))
+    assert len(clauses) == 2 and metric in clauses[1]
+    clauses = list(measurement_clauses("Group 2 IR passed, ∆R After Thermal Shock failed"))
+    assert len(clauses) == 2 and "IR" not in clauses[1]
+
+
+@pytest.mark.parametrize("metric", ["IR", "DWV"])
+def test_explicit_delta_replaces_electrical_context_for_following_phases(metric):
+    stages = ("Initial LLCR", "∆R After Thermal Shock", "∆R After Vibration", "Final ∆R")
+    note = f"Group 2 {metric} passed, ∆R After Thermal Shock failed, After Vibration failed"
+    rows = _multi_stage(note, stages=stages, electrical=True)
+    assert _affected(rows) == _stage(stages[1]) | _stage(stages[2])
+
+
+@pytest.mark.parametrize(("first", "second"), [
+    ("Group 2 and Group 3", "Group 4 and Group 5"),
+    ("Group 2 and Group 3", "Group 4"),
+    ("Group 2", "Group 3 and Group 4"),
+])
+def test_explicit_group_set_change_clears_the_previous_measurement_family(first, second):
+    clauses = list(measurement_clauses(
+        f"{first} Final LLCR passed, {second} ∆R After Thermal Shock failed"))
+    assert len(clauses) == 2
+    assert second in clauses[1] and "∆R After Thermal Shock" in clauses[1]
+    assert "LLCR" not in clauses[1]
+
+
+def test_explicit_group_change_does_not_inherit_llcr_for_a_cr_stage():
+    first = raw(name="HP", A10="Group 2")
+    other = raw(name="CR", heading="Voltage", A10="Group 3", B10="Initial CR", B12="∆R After Thermal Shock", B14="Final CR")
+    stages = ("Initial LLCR", "∆R After durability", "Final LLCR", "Initial CR", "∆R After Thermal Shock", "Final CR")
+    stats = summary(labels=stages)
+    rows = list(stats.rows)
+    rows[2] = ("Group 2", *rows[2][1:])
+    rows[5] = ("Group 3", *rows[5][1:])
+    stats = replace(stats, rows=rows)
+    baseline_blocks = extract_measurements([first, other, stats, sheet("Notes", [[""]])])["blocks"]
+    note = "Group 2 Final LLCR passed, Group 3 ∆R After Thermal Shock failed"
+    blocks = extract_measurements([first, other, stats, sheet("Notes", [[note]])])["blocks"]
+    baseline = {b["block_id"]: (b["facts"], b["issues"], b["retest"]) for b in baseline_blocks}
+    changed = {b["block_id"] for b in blocks if (b["facts"], b["issues"], b["retest"]) != baseline[b["block_id"]]}
+    assert changed == {"CR!B12:cr"}
+
+
+def test_ambiguous_intermediate_treatment_blocks_every_possible_stage():
+    assert _affected(_multi_stage("Group 2 Final ∆R passed, ∆R After failed")) == {
+        *(_stage(_STAGES[1]) | _stage(_STAGES[2])),
+    }
+
+
+@pytest.mark.parametrize("treatment", ["Thermal Shock", "Thermal Shock Chamber"])
+def test_nested_stage_names_use_the_explicit_complete_treatment(treatment):
+    stages = ("Initial LLCR", "∆R After Thermal Shock", "∆R After Thermal Shock Chamber", "Final ∆R")
+    note = f"Group 2 Final ∆R passed, ∆R After {treatment} failed"
+    assert _affected(_multi_stage(note, stages=stages)) == _stage(f"∆R After {treatment}")
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_compound_nested_stage_names_keep_each_independent_occurrence(reverse):
+    short = "∆R After Thermal Shock"
+    long = "∆R After Thermal Shock Chamber"
+    stages = ("Initial LLCR", short, long, "Final ∆R")
+    first, second = (short, long) if reverse else (long, short)
+    rows = _multi_stage(f"Group 2 {first} and {second} failed", stages=stages)
+    assert _affected(rows) == _stage(short) | _stage(long)
+
+
+@pytest.mark.parametrize("separator", ["-", "_"])
+def test_hyphenated_long_stage_name_does_not_exonerate_the_explicit_stage(separator):
+    stages = ("Initial LLCR", "∆R After Thermal Shock", "∆R After Thermal Shock Chamber", "Final ∆R")
+    rows = _multi_stage(f"Group 2 Final ∆R passed, ∆R After Thermal Shock{separator}Chamber failed", stages=stages)
+    assert _affected(rows) == _stage("∆R After Thermal Shock Chamber")
+
+
+def test_shared_after_with_multiple_treatments_blocks_all_candidates():
+    rows = _multi_stage(
+        "Group 2 Final ∆R passed, ∆R After Thermal Shock and Cyclic Temperature & Humidity failed",
+    )
+    assert _affected(rows) == _stage(_STAGES[1]) | _stage(_STAGES[2])
+
+
+def test_two_complete_after_references_do_not_affect_an_unnamed_third_stage():
+    stages = (*_STAGES[:3], "∆R After Vibration", _STAGES[3])
+    rows = _multi_stage(
+        "Group 2 ∆R After Thermal Shock and ∆R After Cyclic Temperature & Humidity failed",
+        stages=stages,
+    )
+    assert _affected(rows) == _stage(_STAGES[1]) | _stage(_STAGES[2])
+
+
+def test_unknown_intermediate_treatment_cannot_exonerate_any_candidate():
+    rows = _multi_stage("Group 2 Final ∆R passed, ∆R After Humidity failed")
+    assert _affected(rows) == _stage(_STAGES[1]) | _stage(_STAGES[2])
+
+
+def test_shared_test_name_and_treatment_conjunction_keep_their_scope():
+    rows = _multi_stage("Group 2 Final LLCR passed, After Cyclic Temperature & Humidity failed")
+    assert _affected(rows) == _stage(_STAGES[2])
+
+
+def test_treatment_after_an_endpoint_does_not_become_an_intermediate_stage():
+    rows = _multi_stage("Group 2 Final ∆R after Thermal Shock failed")
+    assert _affected(rows) == _stage(_STAGES[3])
+
+
+def test_delta_finding_does_not_cross_into_ir_or_dwv():
+    table = raw(A10="Group 2", B10=_STAGES[0], B12=_STAGES[1], B14=_STAGES[2])
+    table = replace(table, rows=(*table.rows, (None, _STAGES[3], "1", .326, .398)))
+    stats = summary(labels=_STAGES)
+    stats = replace(stats, rows=(*stats.rows[:2], ("Group 2", *stats.rows[2][1:]), *stats.rows[3:]))
+    note = "Group 2 Final ∆R passed, ∆R After Thermal Shock failed, IR and DWV passed"
+    blocks = extract_measurements([table, stats, sample(), sheet("Notes", [[note]])])["blocks"]
+    assert _affected(blocks) == _stage(_STAGES[1])
 
 
 @pytest.mark.parametrize("message", [

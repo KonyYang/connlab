@@ -20,6 +20,10 @@ _RESISTANCE = re.compile(
     r"(?<![a-z])(?:(llcr|low[ -]level contact resistance|contact resistance,\s*low level)"
     r"|(cr|contact resistance))(?![a-z])", re.I,
 )
+_DELTA = re.compile(r"(?<![a-z])(?:[Δ∆]\s*r|delta\s*r)(?![a-z])", re.I)
+_RESISTANCE_SUBJECT = re.compile(
+    rf"(?:{_RESISTANCE.pattern}|{_DELTA.pattern})", re.I,
+)
 _SEPARATOR = re.compile(
     r"[,，/；;。\n]\s*(?:(?:and|but|however|whereas)\b[,\s]*|但(?:是)?\s*)?|(?<=\.)\s+|"
     r"\b(?:and|but|however|whereas)\b[,\s]*|但(?:是)?\s*", re.I,
@@ -101,13 +105,13 @@ def _statements(text):
         # A label can introduce a new subject ("Result: DWV failed") or
         # continue the previous verdict ("Result: NG").
         following = _NOTE.sub("", text[marker.end():])
-        subject = any(p.match(following) for p in (_METRIC, _RESISTANCE, _PHASE, _REFERENCE))
+        subject = any(p.match(following) for p in (_METRIC, _RESISTANCE_SUBJECT, _PHASE, _REFERENCE))
         guidance = _GUIDANCE.search(_NOTE.sub("", before.strip()))
         if marker[0][0] not in ";；。\n" and text[marker.start()-1] != ".":
             contrast = re.search(r"but|however|whereas|但", marker[0], re.I)
             if not subject or (not contrast and (guidance or not _verdict(before))):
                 continue
-        elif not subject and not guidance and (_RESISTANCE.search(before) or _METRIC.search(before)):
+        elif not subject and not guidance and (_RESISTANCE_SUBJECT.search(before) or _METRIC.search(before)):
             # "Final LLCR failed; retest passed" is one adverse record.
             # Carry neither the result nor its Step into a new named test.
             if _REPEAT.match(text, marker.end()) or _NOTE.match(text[marker.end():]):
@@ -119,18 +123,32 @@ def _statements(text):
 
 
 def measurement_clauses(text):
-    """Carry common context across adjacent verdicts, without inheriting Step or phase."""
-    group = metric = ""
+    """Carry common context within a Group set, never across explicit Group or discipline changes."""
+    group = metric = delta = ""
+    group_tokens = ()
     for part in _statements(_NOTE.sub("", text.strip())):
         names = [*_METRIC.finditer(part), *_RESISTANCE.finditer(part)]
         groups = list(re.finditer(r"\bgroup\s+[a-z0-9]+(?:[-.][a-z0-9]+)*", part, re.I))
         if groups:
+            current_tokens = tuple(sorted(match[0].casefold() for match in groups))
+            if current_tokens != group_tokens:
+                metric = delta = ""
+            group_tokens = current_tokens
             group = groups[0][0] if len(groups) == 1 else ""
+        deltas = list(_DELTA.finditer(part))
+        phased = _PHASE.search(part) or _REFERENCE.search(part)
         if names:
             metric = names[0][0] if len(names) == 1 else ""
-        elif metric and (_PHASE.search(part) or _REFERENCE.search(part)):
-            part = metric + " " + part
-        if group and not groups and (names or _PHASE.search(part) or _REFERENCE.search(part)):
+        if deltas:
+            delta = deltas[0][0] if len(deltas) == 1 else ""
+            if metric and not _RESISTANCE.fullmatch(metric):
+                metric = ""
+        if not names:
+            if metric and phased and (not deltas or _RESISTANCE.fullmatch(metric)):
+                part = metric + " " + part
+            elif delta and not deltas and phased:
+                part = delta + " " + part
+        if group and not groups and (names or deltas or phased):
             part = group + " " + part
         yield part
 
@@ -148,7 +166,7 @@ def _applicable(text, metric):
         if not part or _GUIDANCE.search(part):
             continue
         metrics = {"ir" if m[1] else "dwv" for m in _METRIC.finditer(part)}
-        if not metrics and _RESISTANCE.search(part):
+        if not metrics and _RESISTANCE_SUBJECT.search(part):
             if not _EVENT.search(_NEGATED_EVENT.sub(" ", part)):
                 continue
             metrics = {"dwv"}  # An explicit dielectric event still needs review on a mixed form.
@@ -201,7 +219,7 @@ def outside_findings(text):
             continue
         if event:
             yield "dwv", repeat, True
-        if not named and _RESISTANCE.search(note):
+        if not named and _RESISTANCE_SUBJECT.search(note):
             continue
         if (repeat or adverse) and not named and not event:
             yield "", repeat, adverse  # Unqualified verdict on the current form only.

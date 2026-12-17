@@ -7,13 +7,14 @@ from pathlib import Path
 
 import pytest
 from docx import Document
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from backend.application.report_authoring.electrical_workbooks import confirm, preview, target_options
 from backend.application.report_authoring.service import ReportAuthoringService
 from backend.domain.electrical_workbook_blocks import electrical_blocks, electrical_reading
 from backend.domain.electrical_workbook_summary import result_text
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportAuthoringState
+from backend.domain.resistance_evidence import extract_measurements
 from backend.domain.resistance_workbook_blocks import cr_blocks, llcr_blocks
 from backend.infrastructure.files.report_authoring_assets import ReportAuthoringAssets, inspect_upload
 from backend.infrastructure.office.report_authoring.electrical_workbook import workbook_tables
@@ -381,6 +382,39 @@ def test_real_qualification_workbooks():
     assert group_e['project_labels'] == ['Request  No.:  DL-2026-09-021']
     assert [(record['voltage_v'], record['duration_s']) for record in group_e['records']] == [('4000', '60')] * 3
 
+
+@pytest.mark.skipif(not os.environ.get('CONNLAB_ELECTRICAL_REFERENCE_ROOT'),
+                    reason='Optional read-only local qualification workbooks')
+def test_real_07_013_compound_delta_note_is_order_independent_on_an_in_memory_copy():
+    root = Path(os.environ['CONNLAB_ELECTRICAL_REFERENCE_ROOT']) / 'project' / 'DL-2026-07-013'
+    path = next(f for f in root.rglob('*LLCR Record.xlsx') if not f.name.startswith('~$'))
+    original = path.read_bytes()
+    digest = sha256(original).hexdigest()
+    expected = ['Initial LLCR', 'After Thermal Shock', 'After Cyclic Temperature & Humidity', 'Final LLCR']
+
+    def parse(note=None):
+        wb = load_workbook(BytesIO(original), data_only=True)
+        if note is not None:
+            wb['HP']['B106'] = note
+        payload = BytesIO()
+        wb.save(payload)
+        blocks = extract_measurements(workbook_tables(payload.getvalue(), 'DL-2026-07-013 LLCR Record.xlsx'))['blocks']
+        return sorted((b for b in blocks if b['group'] == '2'), key=lambda b: expected.index(b['stage']))
+
+    baseline = parse()
+    assert [b['stage'] for b in baseline] == expected
+    for note in (
+        'Group 2 Final ∆R passed, ∆R After Thermal Shock failed',
+        'Group 2 ∆R After Thermal Shock failed, Final ∆R passed',
+    ):
+        rows = parse(note)
+        assert [b['stage'] for b in rows if any('HP!B106' in issue for issue in b['issues'])] == [expected[1]]
+        thermal = rows[1]
+        assert thermal['categories'] == ['Power', 'Signal'] and thermal['facts']['HP!B106'] == note
+        for row, old in zip(rows, baseline, strict=True):
+            if row['stage'] != expected[1]:
+                assert row == old
+    assert sha256(path.read_bytes()).hexdigest() == digest
 
 
 @pytest.mark.skipif(not os.environ.get('CONNLAB_IR_ONLY_REFERENCE_ROOT'), reason='Optional read-only local single-group project')
