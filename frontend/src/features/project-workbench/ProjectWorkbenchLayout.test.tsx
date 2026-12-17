@@ -35,7 +35,7 @@ it("labels a transferred LTR as former in the project details", () => {
 
   expect(screen.getByRole("heading", { name: /^Project 2CD4B0E7/ }).textContent).not.toContain(number);
   expect(screen.getByText(`Former LTR (transferred) — ${number}`)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Matrix Editor", exact: true })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Matrix", exact: true })).toBeTruthy();
 });
 
 function basicDirectory(overrides: Partial<NonNullable<ProjectRuntimeConsoleModel["basicWorkspace"]>> = {}): NonNullable<ProjectRuntimeConsoleModel["basicWorkspace"]> {
@@ -119,7 +119,7 @@ it("does not prepare a folder until this project's lifecycle is verified", () =>
   basic.preview = {...basic.preview!, auto_prepare: true};
   renderWorkbench({basicWorkspace: basic, lifecycle: null, lifecycleError: "Cannot verify lifecycle"});
   expect(screen.getByRole("alert").textContent).toContain("Project status unavailable");
-  expect(screen.queryByRole("button", {name: "Matrix Editor"})).toBeNull();
+  expect(screen.queryByRole("button", {name: "Matrix"})).toBeNull();
   expect(basic.prepareAutomatically).not.toHaveBeenCalled();
   expect(getProjectFolderCommandButton()).toHaveProperty("disabled", true);
 });
@@ -373,7 +373,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(example.getByText("Visual Examination")).toBeTruthy();
     expect(example.getByText("EIA-364-18B")).toBeTruthy();
     expect(example.queryByRole("button")).toBeNull();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Matrix Editor", exact: true }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Matrix", exact: true }));
     expect(onOpenMatrixEditor).toHaveBeenCalledOnce();
   });
 
@@ -433,9 +433,9 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
 
     const actionBar = screen.getByLabelText("Project Workbench actions");
     expect(actionBar.textContent).toMatch(
-      /Matrix Editor\s*Fee Evaluation\s*Basic Information\s*Report/
+      /Matrix\s*Fee Evaluation\s*Basic Information\s*Report/
     );
-    expect(screen.getByRole("button", { name: "Matrix Editor" })).toHaveProperty(
+    expect(screen.getByRole("button", { name: "Matrix" })).toHaveProperty(
       "disabled",
       false
     );
@@ -454,7 +454,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.getByRole("button", { name: "Close project" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete temporary project" })).toBeNull();
     expect(onOpenFeeEvaluation).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Matrix Editor" }));
+    await user.click(screen.getByRole("button", { name: "Matrix" }));
     expect(onOpenMatrixEditor).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Folder setup panel")).toBeNull();
     expect(screen.queryByText("Section 2 dates panel")).toBeNull();
@@ -585,7 +585,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByText("Read-only project")).toBeNull();
     expect(screen.queryByRole("button", { name: "Stop project" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Delete temporary project" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Matrix Editor" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Matrix" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Convert to Formal Project" })).toBeNull();
   });
 
@@ -768,9 +768,9 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
 
     const actionBar = screen.getByLabelText("Project Workbench actions");
     expect(actionBar.textContent).toMatch(
-      /Matrix Editor\s*Fee Evaluation\s*Basic Information\s*Report/
+      /Matrix\s*Fee Evaluation\s*Basic Information\s*Report/
     );
-    expect(screen.getByRole("button", { name: "Matrix Editor" })).toHaveProperty(
+    expect(screen.getByRole("button", { name: "Matrix" })).toHaveProperty(
       "disabled",
       false
     );
@@ -813,7 +813,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByLabelText("Project commands")).toBeNull();
     const actionBar = screen.getByLabelText("Project Workbench actions");
     expect(actionBar).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Matrix Editor" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Matrix" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Fee Evaluation" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Basic Information" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Report" })).toHaveProperty(
@@ -821,7 +821,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
       false
     );
     expect(actionBar.textContent).toMatch(
-      /Matrix Editor\s*Fee Evaluation\s*Basic Information\s*Report/
+      /Matrix\s*Fee Evaluation\s*Basic Information\s*Report/
     );
     await user.click(screen.getByRole("button", { name: "Basic Information" }));
     expect(onOpenBasicInformation).toHaveBeenCalledTimes(1);
@@ -898,7 +898,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(actionBar.textContent).toMatch(
       /Fee Evaluation\s*Basic Information\s*Report/
     );
-    expect(actionBar.textContent).not.toContain("Matrix Editor");
+    expect(within(actionBar).queryByRole("button", { name: "Matrix" })).toBeNull();
     expect(screen.getByRole("button", { name: "Fee Evaluation" })).toHaveProperty(
       "disabled",
       true
@@ -916,7 +916,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByRole("region", { name: "History" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Stop project" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Delete temporary project" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Matrix Editor" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Matrix" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit Matrix" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Confirm Matrix authority" })).toBeNull();
   });
@@ -1305,7 +1305,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(screen.queryByRole("button", { name: "Collect request material" })).toBeNull();
     expect(screen.queryByText("Project package panel")).toBeNull();
     expect(screen.queryByText("Secondary links")).toBeNull();
-    expect(screen.getByRole("button", { name: "Matrix Editor" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Matrix" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open Matrix" })).toBeNull();
     expect(screen.getByRole("button", { name: "Fee Evaluation" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open Fee" })).toBeNull();
