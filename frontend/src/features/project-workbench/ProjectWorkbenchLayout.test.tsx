@@ -1767,7 +1767,7 @@ describe("ProjectWorkbenchLayout top bar action slot", () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
-  it.each([false, true])("places Close project at the right of the top bar with active Matrix=%s and retains confirmation", async (hasMatrix) => {
+  it.each([false, true])("places Close project first in the bottom dock with active Matrix=%s and retains confirmation", async (hasMatrix) => {
     const onCloseLifecycle = vi.fn().mockResolvedValue(undefined);
     renderWorkbench({
       activeMatrixPreview: hasMatrix ? confirmedMatrixPreview : null,
@@ -1775,9 +1775,12 @@ describe("ProjectWorkbenchLayout top bar action slot", () => {
     }, {}, {}, AppShellWrapper);
     const user = userEvent.setup();
     const banner = within(screen.getByLabelText("Page actions"));
-    const close = banner.getByRole("button", {name: "Close project"});
+    const dock = screen.getByRole("region", {name: "Project lifecycle"});
+    expect(banner.queryByRole("button", {name: "Close project"})).toBeNull();
+    const close = within(dock).getByRole("button", {name: "Close project"});
+    expect(within(dock).getAllByRole("button")[0]).toBe(close);
     expect(screen.getAllByRole("button", {name: "Close project"})).toHaveLength(1);
-    expect(screen.queryByRole("region", {name: "Project lifecycle"})).toBeNull();
+    expect(dock.classList.contains("is-compact-bottom")).toBe(true);
     await user.click(close);
     expect(onCloseLifecycle).not.toHaveBeenCalled();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", {name: "Cancel"}));

@@ -32,12 +32,7 @@
   border-color: #e4ca94;
 }
 .wb-commands :is(.source-review-action, .is-review-required):enabled:hover { border-color: currentColor; }
-.top-bar-workbench .runtime-console-topbar-close {
-  margin: 0;
-  padding-left: var(--cl-gap);
-  border-left: 1px solid var(--cl-line);
-}
-.top-bar-workbench .runtime-console-close-action,
+.wb-overview > .is-compact-bottom .runtime-console-close-action,
 .wb-management :is(.runtime-console-folder-header-action, .runtime-console-folder-operation-controls button) {
   min-height: var(--cl-compact);
   padding: 4px 10px;
@@ -50,7 +45,7 @@
   font-weight: var(--cl-emphasis);
   box-shadow: none;
 }
-.top-bar-workbench .runtime-console-close-action:hover:enabled,
+.wb-overview > .is-compact-bottom .runtime-console-close-action:hover:enabled,
 .wb-management :is(.runtime-console-folder-header-action, .runtime-console-folder-operation-controls button):hover:enabled {
   background: var(--cl-tint);
   color: var(--cl-accent-hover);
@@ -75,6 +70,33 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--cl-gap);
+}
+/* Fill the scroll area on short projects and keep the action visible on long ones. */
+.app-workspace-workbench .main-work-area:has(> .workbench-page .wb-overview > .is-compact-bottom) {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+}
+.workbench-page:has(.wb-overview > .is-compact-bottom),
+.wb-overview:has(> .is-compact-bottom) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.app-workspace-workbench .app-main-scroll-region:has(.wb-overview > .is-compact-bottom) {
+  scroll-padding-bottom: 68px;
+}
+.wb-overview > .runtime-console-lifecycle-management.is-compact-bottom {
+  bottom: 8px;
+  justify-content: flex-start;
+  margin-top: auto;
+  padding: 10px 12px;
+  background: var(--cl-paper);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius);
+  box-shadow: 0 -2px 6px #17203306;
 }
 .wb-overview .runtime-console-shell-primary {
   padding: 10px;

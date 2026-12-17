@@ -695,24 +695,23 @@ export function ProjectWorkbenchLayout({
             readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
           />
         )}
-        <ProjectLifecycleManagementPanel
-          allowDelete={allowTemporaryDelete}
-          closeActionHost={topBarActionsRoot}
-          compactBottom
-          deletePreview={allowTemporaryDelete ? deletePreview : null}
-          lifecycleActions={lifecycleActions}
-          lifecycleBusy={lifecycleBusy}
-          lifecycleError={lifecycleError}
-          outputStatusSummary={outputStatusSummary}
-          onDeleteTemporaryProject={() => {
-            if (allowTemporaryDelete) void handleDeleteTemporaryProject();
-          }}
-          onActivateProject={(reason) => void handleActivateProject(reason)}
-          onCloseProject={(reasonCategory, note) => void handleCloseProject(reasonCategory, note)}
-          projectIdentity={titleParts.join(" ")}
-          projectReference={projectNumber}
-        />
       </section>
+      <ProjectLifecycleManagementPanel
+        allowDelete={allowTemporaryDelete}
+        compactBottom
+        deletePreview={allowTemporaryDelete ? deletePreview : null}
+        lifecycleActions={lifecycleActions}
+        lifecycleBusy={lifecycleBusy}
+        lifecycleError={lifecycleError}
+        outputStatusSummary={outputStatusSummary}
+        onDeleteTemporaryProject={() => {
+          if (allowTemporaryDelete) void handleDeleteTemporaryProject();
+        }}
+        onActivateProject={(reason) => void handleActivateProject(reason)}
+        onCloseProject={(reasonCategory, note) => void handleCloseProject(reasonCategory, note)}
+        projectIdentity={titleParts.join(" ")}
+        projectReference={projectNumber}
+      />
       </GroupEditGuard.Provider>
 
       {officialWorkspaceCreating ? (

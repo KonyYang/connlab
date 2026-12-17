@@ -8,7 +8,6 @@ import {
   type NoMatrixDraftPreviewRow,
   type NoMatrixDraftPreviewToken,
 } from "./editorDraftPreview";
-import { createPortal } from "react-dom";
 import type {
   MatrixEditorSessionDraft,
   ProjectCloseReasonCategory,
@@ -274,7 +273,6 @@ export function TemporaryPlanningMode({
 
 export function ProjectLifecycleManagementPanel({
   compactBottom = false,
-  closeActionHost = null,
   lifecycleActions,
   lifecycleBusy,
   lifecycleError,
@@ -286,7 +284,6 @@ export function ProjectLifecycleManagementPanel({
 }: {
   allowDelete: boolean;
   compactBottom?: boolean;
-  closeActionHost?: HTMLElement | null;
   deletePreview: TemporaryProjectDeletePreview | null;
   lifecycleActions: WorkbenchLifecycleActionsViewModel;
   lifecycleBusy: boolean;
@@ -302,30 +299,25 @@ export function ProjectLifecycleManagementPanel({
     return null;
   }
 
-  const closeConfirmation = (
-    <ProjectWorkbenchCloseConfirmation
-      key={lifecycleActions.projectRecordId}
-      compact={compactBottom}
-      lifecycleActions={lifecycleActions}
-      lifecycleBusy={lifecycleBusy}
-      onCloseProject={onCloseProject}
-      outputStatusSummary={outputStatusSummary}
-      projectIdentity={projectIdentity}
-      projectReference={projectReference}
-    />
-  );
-  const showInlinePanel = lifecycleActions.canActivate || lifecycleError || !closeActionHost;
-
-  return <>
-    {closeActionHost && lifecycleActions.canClose ? createPortal(
-      <div className="runtime-console-topbar-close">{closeConfirmation}</div>, closeActionHost
-    ) : null}
-    {showInlinePanel ? (
+  const showCloseDock = compactBottom && lifecycleActions.canClose;
+  return (
     <section
-      className={`runtime-console-lifecycle-management${compactBottom ? " is-compact-bottom" : ""}`}
+      className={`runtime-console-lifecycle-management${showCloseDock ? " is-compact-bottom" : ""}`}
       aria-label="Project lifecycle"
       aria-busy={lifecycleBusy}
     >
+      {lifecycleActions.canClose && (
+        <ProjectWorkbenchCloseConfirmation
+          key={lifecycleActions.projectRecordId}
+          compact={showCloseDock}
+          lifecycleActions={lifecycleActions}
+          lifecycleBusy={lifecycleBusy}
+          onCloseProject={onCloseProject}
+          outputStatusSummary={outputStatusSummary}
+          projectIdentity={projectIdentity}
+          projectReference={projectReference}
+        />
+      )}
       {lifecycleActions.canActivate ? (
         <div className="runtime-console-lifecycle-actions">
           <ActionButton size="compact" icon="undo" disabled={lifecycleBusy} onClick={() => onActivateProject("")}>
@@ -333,11 +325,9 @@ export function ProjectLifecycleManagementPanel({
           </ActionButton>
         </div>
       ) : null}
-      {!closeActionHost ? closeConfirmation : null}
       {lifecycleError ? <p className="runtime-console-error" role="alert">{lifecycleError}</p> : null}
     </section>
-    ) : null}
-  </>;
+  );
 }
 
 export function RegisteredSetupMode({
