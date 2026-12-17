@@ -1604,6 +1604,33 @@
         "checkpoint": null,
         "report": null
       }
+    },
+    "TASK_WORKSPACE_FEE_YUAN_ICON_20261218": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\fee-yuan-icon-261218\\connlab",
+      "branch": "codex/fee-yuan-icon-261218",
+      "resources": [
+        "workspace-fee-icon-checks"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORKSPACE_FEE_YUAN_ICON_20261218",
+        "summary": "Use a yuan symbol for the Workspace Fee button",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Add a matching yuan line icon to UiIcon and use it for the Workspace Fee button in the ordinary state. Keep the existing review bell, navigation and fee behavior.",
+        "scope_paths": [
+          "frontend/src/components/common/UiIcon.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "03d29e556888f34288207dc384cd22de77236a59",
+        "started_at": "2026-12-17T23:33:07.844625Z",
+        "updated_at": "2026-12-17T23:33:07.844625Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
