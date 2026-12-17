@@ -1538,7 +1538,7 @@
   "tasks": {
     "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\approval-folder-shortcut-261218\\connlab",
       "branch": "codex/approval-folder-shortcut-261218",
       "resources": [
@@ -1559,55 +1559,17 @@
         "risk_reasons": [],
         "activation_head": "e3f2a65d6b77f1f465892e3b4663da95df5f1b72",
         "started_at": "2026-12-17T22:45:24.603170Z",
-        "updated_at": "2026-12-17T23:06:57.064080Z",
+        "updated_at": "2026-12-17T23:14:42.757714Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
           "stage": "revision",
           "status": "running",
-          "summary": "User requested always-visible Open and Closed folder shortcuts with distinct availability and hover feedback on 2026-12-18",
+          "summary": "User requested disabling Sync to Public Drive and Submit for Approval after submission while retaining Closed browsing on 2026-12-18",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
-          "subject": "b037d546e8e9c85ea541a109240e3f6f6c6b53ee",
-          "summary": "Keep both Workspace folder icons visible with fixed Open and Closed paths. Disable Open when unavailable or after submission. Disable Closed before submission. Preserve folder-opening error dialog, with no sync or approval writes.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
-          ],
-          "validation": [
-            {
-              "check": "Workbench selector, layout, folder actions and model suites",
-              "status": "passed",
-              "result": "192 tests passed. Two failing baseline cases became green for missing Open and the transition from enabled Open to enabled Closed. Other tests cover real action routing and failed-open modal behavior with mocks."
-            },
-            {
-              "check": "Frontend production build and exact diff review",
-              "status": "passed",
-              "result": "TypeScript and Vite build passed. Same-agent diff review and git diff --check passed."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Revised and self-reviewed the three reserved Workbench files."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b037d546e8e9c85ea541a109240e3f6f6c6b53ee",
-            "primary_before": "d9aaf57d10505ec239a5076d0e0628bcba04c8e4",
-            "integrated_head": "c7c881cdff03ed41dcc7ca60e9ebadbee5b3c845",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     },
     "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY": {
