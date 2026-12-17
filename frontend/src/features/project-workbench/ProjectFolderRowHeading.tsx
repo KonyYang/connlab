@@ -12,6 +12,7 @@ export type ProjectFolderShortcut = {
   label: string;
   location: keyof typeof openFolder;
   projectId?: string;
+  path?: string | null;
   available: boolean;
 };
 

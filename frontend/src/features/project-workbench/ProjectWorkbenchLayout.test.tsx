@@ -210,8 +210,10 @@ it("places the four folder actions in the bottom bar and opens operation details
   const actions = within(actionGroup);
   expect(within(dock).getAllByRole("button")[0].textContent).toBe("Close project");
   expect(within(screen.getByRole("region", {name: "Matrix", exact: true})).queryByRole("group", {name: "Folder Actions"})).toBeNull();
-  const labels = ["Public working copy", "Approval package", "Approved folder", "Encrypt project files"];
-  expect(actions.getAllByRole("button").map(button => button.textContent)).toEqual(labels);
+  const labels = ["Sync to Public Drive", "Submit for Approval", "Save Closed Copy", "Encrypt project files"];
+  expect(actions.getAllByRole("button")).toEqual(
+    [labels[0], "Open public folder", ...labels.slice(1)].map(name => actions.getByRole("button", {name})),
+  );
   expect(actions.getByRole("button", {name: labels[0]}).title).toContain(context.public_open_path);
   expect(actions.getByRole("button", {name: labels[1]}).title).toContain(context.public_closed_path);
   expect(actions.getByRole("button", {name: labels[2]}).title).toContain(context.public_closed_path);
@@ -230,6 +232,46 @@ it("places the four folder actions in the bottom bar and opens operation details
   expect(openClosedProjectFolder).not.toHaveBeenCalled();
 });
 
+it.each([false, true])("opens the current public folder directly with submitted=%s", async submitted => {
+  const context = {...buildRuntimeModel({}).publicFolderWorkflowContext!, sync_locked: submitted};
+  const preview = vi.fn();
+  const opener = submitted ? openClosedProjectFolder : openPublicProjectFolder;
+  vi.mocked(opener).mockResolvedValueOnce({
+    project_id: context.project_id, status: "opened", message: "Project folder opened.",
+    local_official_folder_path: null,
+  });
+  renderWorkbench({publicFolderWorkflowContext: context, onPreviewPublicFolderWorkflowOperation: preview});
+
+  const shortcut = screen.getByRole("button", {name: "Open public folder"});
+  expect(shortcut.title).toContain(submitted ? context.public_closed_path : context.public_open_path);
+  await userEvent.setup().click(shortcut);
+
+  expect(opener).toHaveBeenCalledExactlyOnceWith(context.project_id);
+  expect(preview).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("shows the public folder open failure and path in a dismissible dialog", async () => {
+  const context = buildRuntimeModel({}).publicFolderWorkflowContext!;
+  const preview = vi.fn();
+  vi.mocked(openPublicProjectFolder).mockResolvedValueOnce({
+    project_id: context.project_id, status: "blocked", message: "The network path could not be reached.",
+    local_official_folder_path: null,
+  });
+  renderWorkbench({publicFolderWorkflowContext: context, onPreviewPublicFolderWorkflowOperation: preview});
+  const user = userEvent.setup();
+  const shortcut = screen.getByRole("button", {name: "Open public folder"});
+  await user.click(shortcut);
+
+  const dialog = within(await screen.findByRole("dialog", {name: "Could not open public folder"}));
+  expect(dialog.getByRole("alert").textContent).toBe("The network path could not be reached.");
+  expect(dialog.getByText(context.public_open_path!)).toBeTruthy();
+  expect(preview).not.toHaveBeenCalled();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(shortcut);
+});
+
 it("opens confirmation in a dialog and cancels the prepared operation without executing", async () => {
   const onCancel = vi.fn();
   const onConfirm = vi.fn();
@@ -243,8 +285,8 @@ it("opens confirmation in a dialog and cancels the prepared operation without ex
   });
   expect(screen.queryByText(message)).toBeNull();
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", {name: "Approved folder"}));
-  const dialog = within(screen.getByRole("dialog", {name: "Approved folder"}));
+  await user.click(screen.getByRole("button", {name: "Save Closed Copy"}));
+  const dialog = within(screen.getByRole("dialog", {name: "Save Closed Copy"}));
   expect(dialog.getByRole("alert").textContent).toBe(message);
   await user.click(dialog.getByRole("button", {name: "Cancel"}));
   expect(onCancel).toHaveBeenCalledExactlyOnceWith("pull");
@@ -1361,7 +1403,7 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
       });
 
       expect(screen.getByLabelText("Folder Actions").textContent).toContain(
-        "Approval package"
+        "Submit for Approval"
       );
       expect(screen.getByLabelText("Folder Actions").textContent).not.toContain(
         item.selectedTask

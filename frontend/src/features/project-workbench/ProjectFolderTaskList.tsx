@@ -1,6 +1,6 @@
-import { ActionButton } from "../../components/common/Actions";
+import { ActionButton, IconButton } from "../../components/common/Actions";
 import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
-import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import type {
   ProjectFolderRequiredFormsPreview,
   PublicFolderWorkflowOperationType,
@@ -8,7 +8,7 @@ import type {
   RequestMaterialPreview,
 } from "../../api/client";
 import { PublicSyncConflictReview } from "./PublicSyncConflictReview";
-import { ProjectFolderRowHeading } from "./ProjectFolderRowHeading";
+import { openProjectFolderAfterAction, ProjectFolderRowHeading, type ProjectFolderShortcut } from "./ProjectFolderRowHeading";
 import { UiIcon } from "../../components/common/UiIcon";
 import {
   PUBLIC_FOLDER_SYNC_LABEL,
@@ -139,7 +139,13 @@ export function ProjectFolderActionsSurface({
   );
 }
 
-type FolderDialogControls = {visible: boolean; selected: boolean; open: () => void; close: () => void};
+type FolderDialogControls = {
+  visible: boolean;
+  selected: boolean;
+  canShowShortcutError: boolean;
+  open: () => void;
+  close: () => void;
+};
 
 export function WorkspaceFolderActions({
   tasks, dialogOperation, dialogSuspended, onOpenDialog, onCloseDialog, onTaskAction, onTaskConfirm, readonlyReason, children,
@@ -164,11 +170,57 @@ export function WorkspaceFolderActions({
         return (
           <FolderOperation key={task.key} task={task} readonlyReason={readonlyReason}
             onTaskAction={onTaskAction} onTaskConfirm={onTaskConfirm} onTaskCancel={close}
-            dialog={{visible: selected && !dialogSuspended, selected, open: () => onOpenDialog(operation), close}} />
+            dialog={{
+              visible: selected && !dialogSuspended,
+              selected,
+              canShowShortcutError: !dialogOperation && !dialogSuspended,
+              open: () => onOpenDialog(operation),
+              close,
+            }} />
         );
       })}
       {children}
     </div>
+  );
+}
+
+function OpenPublicFolderShortcut({ shortcut, canShowError }: {
+  shortcut: ProjectFolderShortcut;
+  canShowError: boolean;
+}): ReactElement {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function openFolder() {
+    setOpening(true);
+    const failure = shortcut.projectId
+      ? await openProjectFolderAfterAction(shortcut.location, shortcut.projectId)
+      : "The public folder location is not available yet.";
+    setOpening(false);
+    setError(failure);
+  }
+
+  function closeError() {
+    setError(null);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
+
+  return (
+    <>
+      <IconButton ref={trigger} label={shortcut.label} icon="folder" busy={opening}
+        title={[shortcut.label, shortcut.path].filter(Boolean).join("\n")} onClick={() => void openFolder()} />
+      {error && canShowError && (
+        <ProjectManagementDialog title="Could not open public folder" onCancel={closeError}>
+          <div className="folder-action-feedback">
+            <p role="alert">{error}</p>
+            {shortcut.path && <p>{shortcut.path}</p>}
+            <p>Check the public drive connection and the project folder link, then try again.</p>
+          </div>
+          <ActionButton size="compact" onClick={closeError}>Close</ActionButton>
+        </ProjectManagementDialog>
+      )}
+    </>
   );
 }
 
@@ -315,9 +367,11 @@ function FolderOperation({
     const busy = Boolean(task.busy);
     const messages = (task.detailMessages ?? []).filter(message => message !== issue && message !== "Working...");
     const tooltip = [task.tooltip || task.context, blocker].filter(Boolean).join("\n");
+    const publicShortcut = isSync ? task.folderShortcut : undefined;
     return (
       <>
-        <span className="folder-action-button-slot" title={tooltip}>
+        <span className={publicShortcut ? "folder-action-button-slot has-public-folder-shortcut" : "folder-action-button-slot"}
+          title={tooltip}>
           <ActionButton ref={trigger} size="compact" icon={task.iconName} title={tooltip}
             aria-description={tooltip || undefined} aria-haspopup="dialog"
             busy={busy} disabled={task.confirmationBusy} onClick={() => {
@@ -326,6 +380,10 @@ function FolderOperation({
             }}>
             {task.title}
           </ActionButton>
+          {publicShortcut && (
+            <OpenPublicFolderShortcut key={publicShortcut.projectId + ":" + publicShortcut.location}
+              shortcut={publicShortcut} canShowError={dialog.canShowShortcutError} />
+          )}
         </span>
         {dialog.visible && (
           <ProjectManagementDialog title={task.title} onCancel={closeDialog} busy={busy}>

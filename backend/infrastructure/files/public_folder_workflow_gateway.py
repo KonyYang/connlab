@@ -201,7 +201,7 @@ class PublicFolderWorkflowGateway:
             raise
 
     def copy_tree_no_overwrite(self, source: Path, target: Path) -> None:
-        """Copy a directory tree only when the target does not already exist."""
+        """Publish a completed local copy only when the target is still free."""
         if not source.is_dir():
             raise PublicFolderWorkflowTargetChangedError(
                 f"Public Closed source is missing: {source}"
@@ -211,7 +211,16 @@ class PublicFolderWorkflowGateway:
                 f"Local pull target already exists: {target}"
             )
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(source, target)
+        # Copy beside the destination so a failed share read cannot publish a partial tree.
+        with tempfile.TemporaryDirectory(prefix=".cl-", dir=target.parent) as temporary:
+            staged_copy = Path(temporary) / "copy"
+            shutil.copytree(source, staged_copy)
+            try:
+                _rename_directory_no_replace(staged_copy, target)
+            except FileExistsError as exc:
+                raise PublicFolderWorkflowTargetChangedError(
+                    f"Local pull target already exists: {target}"
+                ) from exc
 
     def unique_history_target(self, current_local_folder: Path, timestamp: str) -> Path:
         """Return a unique local history target next to the current local folder."""
