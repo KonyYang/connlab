@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORKSPACE_FOLDER_20261217",
-    "tier": "micro",
-    "subject": "284328e2912682b886ebbd2f8e051afd3d73fe1f",
-    "summary": "Move project folder shortcut beside Workspace title",
+    "task_id": "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD",
+    "tier": "high_risk",
+    "subject": "8b6e82574a03e56b4c16967d1d65bd7acfc1a7ea",
+    "summary": "3D-R1 普通定性结果确认、跨版本保护与第6章 Word 安全采用",
     "disposition": "completed",
-    "decision_ref": "User confirmed closing the Workspace folder actions task after local delivery",
-    "closed_at": "2026-12-17T13:36:12.731042Z"
+    "decision_ref": "User accepted R1 second revision and explicitly authorized local CloseAndSubmit to R2 only. Do not push.",
+    "closed_at": "2026-12-17T15:58:18.722266Z"
   },
   "retained_history": [
     {
@@ -1488,128 +1488,60 @@
       "disposition": "completed",
       "decision_ref": "User requested closing navigation task then moving Workspace folder shortcut",
       "closed_at": "2026-12-17T10:58:58.109432Z"
+    },
+    {
+      "task_id": "TASK_WORKSPACE_FOLDER_20261217",
+      "tier": "micro",
+      "subject": "284328e2912682b886ebbd2f8e051afd3d73fe1f",
+      "summary": "Move project folder shortcut beside Workspace title",
+      "disposition": "completed",
+      "decision_ref": "User confirmed closing the Workspace folder actions task after local delivery",
+      "closed_at": "2026-12-17T13:36:12.731042Z"
     }
   ],
   "tasks": {
-    "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD": {
+    "TASK_UI_3DR2_UNIFIED_REPORT_NAVIGATION": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr1-261217\\connlab",
-      "branch": "codex/ui3dr1-261217",
-      "resources": [],
-      "integrated_head": "5f765d0a83aa74435540b7965468c7dbffc15639",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr2-261218\\connlab",
+      "branch": "codex/ui3dr2-261218",
+      "resources": [
+        "r2-navigation-isolated-fixtures"
+      ],
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD",
-        "summary": "3D-R1 普通定性结果确认、跨版本保护与第6章 Word 安全采用",
+        "task_id": "TASK_UI_3DR2_UNIFIED_REPORT_NAVIGATION",
+        "summary": "3D-R2 统一 Report 入口与轻量导航",
         "tier": "high_risk",
         "route": "full_chain",
-        "scope": "Recover valid historical signoffs, confirm/withdraw applicable qualitative observations in shared worksheet, scoped Word write/readback and downstream coverage/safety. Keep professional paths and existing reports. No R2 or production edits.",
+        "scope": "Unify Chapter 6 and Workbench navigation in Report with lazy reads, collapsible chapters, safe focus, return, context tools and existing signing protections. Preserve R1 and professional workflows, no production writes or R3+.",
         "scope_paths": [
-          "backend/domain",
-          "backend/application",
-          "backend/api",
-          "backend/infrastructure/office",
-          "backend/infrastructure/storage",
-          "backend/infrastructure/project_library",
-          "backend/infrastructure/files",
-          "backend/interfaces",
-          "frontend/src/features/report-workspace",
-          "frontend/src/api",
-          "frontend/src/features/project-workbench/matrixProgress.ts",
-          "frontend/src/features/project-workbench/overviewReads.ts",
-          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-          "frontend/src/features/project-workbench/matrixProgress.test.ts",
+          "frontend/src/App.tsx",
+          "frontend/src/App.test.tsx",
           "frontend/src/pages/ProjectReportWorkspacePage.tsx",
-          "tests/unit",
+          "frontend/src/pages/ProjectReportWorkspacePage.test.tsx",
+          "frontend/src/pages/ProjectWorkbenchPage.tsx",
+          "frontend/src/pages/ProjectWorkbenchPage.test.tsx",
+          "frontend/src/features/report-workspace",
+          "frontend/src/features/project-workbench",
+          "frontend/src/api",
+          "frontend/src/styles",
+          "frontend/src/components/common",
+          "backend/api/routes_worksheet_drafts.py",
+          "backend/api/routes_report_authoring.py",
+          "backend/application/report_authoring",
           "tests/integration",
-          "tests/fixtures",
-          "docs/operational"
+          "tests/unit/report_authoring",
+          "docs/operational/ui3c_results_worksheet.md"
         ],
         "risk_reasons": [
-          "Recoverable Word writes, human content and engineering decisions",
-          "Cross-version compatibility, concurrent adoption, coverage and delivery"
+          "Report entry lifetime, concurrent draft safety, external Word synchronization and professional evidence protection"
         ],
-        "activation_head": "43bbab1eef050fadf50b0a166560a2aa311f5173",
-        "started_at": "2026-12-17T13:37:09.033824Z",
-        "updated_at": "2026-12-17T15:50:49.651711Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requests another R1 correction on same ID only. Guard named unperformed tests and scoped actual sample notes. Local only, no R2.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR1_QUALITATIVE_RESULTS_TO_WORD",
-          "subject": "8b6e82574a03e56b4c16967d1d65bd7acfc1a7ea",
-          "summary": "R1 second acceptance revision. Reject explicit non-execution with a named test. Check actual sample note dwell and cycle counts against the Matrix and keep unrelated steps eligible only with unique scope. Respect legacy observations, signatures, drafts and manual Word. No UI, storage or professional import changes.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/domain/results_worksheet.py",
-            "backend/domain/worksheet_exposure.py",
-            "backend/domain/worksheet_sample_notes.py",
-            "tests/integration/test_r1_result_safety.py",
-            "tests/unit/report_authoring/test_historical_conclusion_safety.py"
-          ],
-          "validation": [
-            {
-              "check": "Reproduction and focused regression",
-              "status": "passed",
-              "result": "At 02d63aea 13 failed / 57 passed and an actual isolated 003 Word accepted a named unperformed test as Pass. Initial fix 172 passed. Separate reviewer findings reproduced as 4+3 further failures, addressed with focused 113 passing tests. Logs rv2-red, rv2-before, rv2-green, rv2-review-red, rv2-mixed-red and rv2-review-green."
-            },
-            {
-              "check": "003 isolated group and individual decisions",
-              "status": "passed",
-              "result": "At 8b6e8257 five independent 003 Matrix copies, actual group accept, replay, Word apply and readback, Coverage conclusion. Four adverse notes each write steps 1/3 only with 2 blank and pending. 30 minutes and 100 cycles write all three. Eight individual refusals leave 8 original rows. Old erroneous Word stays intact after two confirm and apply replays, step 2 outdated. See rv2-matrix-0..4, rv2-final-note and rv2-final-after."
-            },
-            {
-              "check": "Chrome and Word",
-              "status": "passed",
-              "result": "At 8b6e8257 Chrome checks both states. Workbench shows exactly one review for the stale Word. Normal path retains two prior decisions, adds one, writes once, reopens consistently via both entries. Microsoft Word 16.0.20527 confirms 6 cells Arial 11pt and 3 pages, rendering delta limited to result area. Original smoke 15 rows, DB and Word SHA unchanged. See rv2-valid-qa, rv2-stale-qa, rv2-word-report."
-            },
-            {
-              "check": "Independent QA at 8b6e8257",
-              "status": "passed",
-              "result": "1592 passed, including 755 report and worksheet and 837 professional measurement tests. Additional 117 in-memory checks passed. Only the TestClient deprecation warning. Unaffected delivery hardlink and frontend suites excluded. Evidence: rv2-qa-report.log, rv2-qa-measurement.log, rv2-qa-cross-check.log."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "r1rev2_plan independently verified gaps and identified plan, scoped review, original Word, and professional measurement boundaries."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "Two local commits, API regressions first, then scoped execution checks and linked decisions. Chrome and Word on guarded 003 copies."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "r1rev2_review independently identified cycle formats, named parentheticals and mixed scopes at e09ceb92. Verified added regressions and rechecked 8b6e8257. No blockers."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "r1rev2_qa independently ran 33 files and 117 in-memory checks on clean 8b6e8257. No failures or skips. No UI or delivery code changed."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "r1rev2_int independently checked the clean trees, parentage at 02d63aea, primary a11c8303, 8b6e8257 subject, slot, board digest, seven reserved paths, red/green, 1592 QA tests plus 117 checks, Chrome, Word and 5 isolated Matrix scenarios. Cleared for guarded local finish."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "8b6e82574a03e56b4c16967d1d65bd7acfc1a7ea",
-            "primary_before": "a11c83036314876346f43f229b9a422ac714e405",
-            "integrated_head": "5f765d0a83aa74435540b7965468c7dbffc15639",
-            "recovered": false
-          }
-        }
+        "activation_head": "de5d60fd6b1ed36aa610d417be8193a0d8f6664f",
+        "started_at": "2026-12-17T15:58:19.154639Z",
+        "updated_at": "2026-12-17T15:58:19.154639Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
