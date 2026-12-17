@@ -166,11 +166,11 @@ function EncryptionAction({
             setDialogOpen(true);
             void run("encrypt");
           }}>
-          Encrypt project files
+          Encrypt Files
         </ActionButton>
       </span>
       {dialogOpen && (
-        <ProjectManagementDialog title={review ? "Replace secured copies?" : "Encrypt project files"}
+        <ProjectManagementDialog title={review ? "Replace secured copies?" : "Encrypt Files"}
           onCancel={dismiss} busy={busy}>
           {review ? (
             <>

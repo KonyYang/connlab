@@ -210,7 +210,7 @@ it("places the four folder actions in the bottom bar and opens operation details
   const actions = within(actionGroup);
   expect(within(dock).getAllByRole("button")[0].textContent).toBe("Close project");
   expect(within(screen.getByRole("region", {name: "Matrix", exact: true})).queryByRole("group", {name: "Folder Actions"})).toBeNull();
-  const labels = ["Sync to Open", "Move to Closed", "Save Closed Copy", "Encrypt project files"];
+  const labels = ["Sync to Open", "Move to Closed", "Backup Closed", "Encrypt Files"];
   expect(actions.getAllByRole("button")).toEqual(
     [labels[0], "Open public folder", labels[1], "Open Closed Folder", ...labels.slice(2)]
       .map(name => actions.getByRole("button", {name})),
@@ -330,7 +330,7 @@ it("disables sync and approval after submission while keeping the Closed shortcu
     expect(button.parentElement?.title).toContain("Already submitted");
     button.click();
   }
-  expect(screen.getByRole("button", {name: "Save Closed Copy"})).toHaveProperty("disabled", false);
+  expect(screen.getByRole("button", {name: "Backup Closed"})).toHaveProperty("disabled", false);
   const shortcut = screen.getByRole("button", {name: label});
   expect(submit.nextElementSibling).toBe(shortcut);
   expect(shortcut).toHaveProperty("disabled", false);
@@ -381,8 +381,8 @@ it("opens confirmation in a dialog and cancels the prepared operation without ex
   });
   expect(screen.queryByText(message)).toBeNull();
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", {name: "Save Closed Copy"}));
-  const dialog = within(screen.getByRole("dialog", {name: "Save Closed Copy"}));
+  await user.click(screen.getByRole("button", {name: "Backup Closed"}));
+  const dialog = within(screen.getByRole("dialog", {name: "Backup Closed"}));
   expect(dialog.getByRole("alert").textContent).toBe(message);
   await user.click(dialog.getByRole("button", {name: "Cancel"}));
   expect(onCancel).toHaveBeenCalledExactlyOnceWith("pull");
