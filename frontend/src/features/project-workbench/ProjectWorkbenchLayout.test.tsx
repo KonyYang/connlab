@@ -284,7 +284,7 @@ it("shows the public folder open failure and path in a dismissible dialog", asyn
   expect(document.activeElement).toBe(shortcut);
 });
 
-it("switches availability from Open to Closed after submission while keeping both shortcuts visible", async () => {
+it("disables sync and approval after submission while keeping the Closed shortcut usable", async () => {
   const context = buildRuntimeModel({}).publicFolderWorkflowContext!;
   const preview = vi.fn();
   const confirm = vi.fn();
@@ -310,6 +310,10 @@ it("switches availability from Open to Closed after submission while keeping bot
   expect(beforeSubmit.title).toContain("You can open Closed after submitting for approval.");
   const openBeforeSubmit = screen.getByRole("button", {name: "Open public folder"});
   expect(openBeforeSubmit).toHaveProperty("disabled", false);
+  const sync = screen.getByRole("button", {name: "Sync to Public Drive"});
+  const submit = screen.getByRole("button", {name: "Submit for Approval"});
+  expect(sync).toHaveProperty("disabled", false);
+  expect(submit).toHaveProperty("disabled", false);
   const user = userEvent.setup();
   await user.click(beforeSubmit);
   expect(openClosedProjectFolder).not.toHaveBeenCalled();
@@ -320,8 +324,15 @@ it("switches availability from Open to Closed after submission while keeping bot
   });
   view.rerender(layout(true));
 
+  for (const button of [sync, submit]) {
+    expect(button).toHaveProperty("disabled", true);
+    expect(button.title).toContain("Already submitted");
+    expect(button.parentElement?.title).toContain("Already submitted");
+    button.click();
+  }
+  expect(screen.getByRole("button", {name: "Save Closed Copy"})).toHaveProperty("disabled", false);
   const shortcut = screen.getByRole("button", {name: label});
-  expect(screen.getByRole("button", {name: "Submit for Approval"}).nextElementSibling).toBe(shortcut);
+  expect(submit.nextElementSibling).toBe(shortcut);
   expect(shortcut).toHaveProperty("disabled", false);
   expect(shortcut.title).toContain(context.public_closed_path);
   const openAfterSubmit = screen.getByRole("button", {name: "Open public folder"});

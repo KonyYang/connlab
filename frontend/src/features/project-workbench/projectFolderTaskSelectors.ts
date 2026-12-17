@@ -86,6 +86,7 @@ export type ProjectFolderTaskRow = {
   detailMessages?: string[];
   folderShortcut?: ProjectFolderShortcut;
   dockFolderShortcut?: DockFolderShortcut;
+  dockActionDisabledReason?: string;
   syncReview?: SyncConflictReview;
 };
 
@@ -257,6 +258,9 @@ function deriveWorkflowTask(
     syncReview,
     folderShortcut: workflowFolderShortcut(operation, input.publicFolderWorkflowContext),
     dockFolderShortcut: workflowDockFolderShortcut(operation, input.publicFolderWorkflowContext),
+    dockActionDisabledReason: operation !== "pull" && input.publicFolderWorkflowContext?.sync_locked
+      ? "Already submitted. Use the Closed folder shortcut to view the archived package."
+      : undefined,
   };
 }
 
