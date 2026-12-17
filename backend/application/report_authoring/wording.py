@@ -33,6 +33,7 @@ LABELS = {
     "specification": "Specification",
     "section": "Section",
     "test_standard": "Test standard",
+    "group_scope": "Matrix groups",
     "preconditioning": "Preconditioning",
     "ambient": "Ambient temperature",
     "airflow_limit": "Airflow limit",
@@ -62,6 +63,9 @@ _AMBIENT = ', with an ambient temperature of {{ambient}}'
 # A statement is an evidence-bound clause, never the historic verdict.
 _SEEDS = (
     ('p01', 'qualification', _QUAL + _SPEC + '.'),
+    ('p-method', 'test', 'This report summarizes the {{test_name}} testing ({{group_scope}}) conducted on '
+     '{{product}} to assess conformance to {{test_standard}} and AFCI product specification '
+     '{{specification}} Section {{section}}.'),
     ('p02', 'test', _BASE + _SPEC + '.'),
     ('p03', 'section', _QUAL + ' in accordance with Section {{section}} of AFCI product specification {{specification}}.'),
     ('p04', 'section_standard', _QUAL + _SPEC + ' for Section {{section}} with testing according to {{test_standard}}.'),
@@ -186,7 +190,7 @@ def validate_template(chapter, text, scenario):
         problems.append('Limit the claim to the tested items.')
     if scenario in {'preconditioned','post_treatment'} and 'preconditioning' not in tokens:
         problems.append('Include the verified preconditioning.')
-    if chapter == 1 and tokens - {'product','test_item','test_name','specification','section','test_standard',
+    if chapter == 1 and tokens - {'product','test_item','test_name','specification','section','test_standard','group_scope',
                                 'preconditioning','ambient','airflow_limit','retest_scope','change','cutoff_date'}:
         problems.append('Choose only project purpose fields for this chapter.')
     if (chapter == 2 and scenario not in {'custom','measured','measured_airflow','post_treatment'}
@@ -258,6 +262,8 @@ def _infer(chapter, text, *, placeholders=None):
         if 'temperature rise' in low and 'ambient' in low:
             return 'temperature'
         return 'spec_customer' if 'product specification' in low or 'specification' in tokens else 'customer'
+    if {'group_scope', 'test_standard', 'section'} <= tokens:
+        return 'test'
     if _CLAUSE.search(low) or 'section' in tokens:
         return 'section_standard' if _STANDARD.search(low) or 'test_standard' in tokens else 'section'
     if 'qualification' in low:
@@ -567,9 +573,12 @@ def choose(facts, templates):
     if eligible:
         # Prefer a full citation when the scope supplies it. A concise approved variant
         # remains selectable and can be made the local preference.
-        selected = max(eligible, key=lambda item:(bool(item.get('preferred')), item.get('uses') or 0,
+        selected = max(eligible, key=lambda item:(bool(item.get('preferred')),
+                        {'group_scope', 'section', 'test_standard'} <= set(_TOKEN.findall(item['text'])),
+                        item.get('uses') or 0,
                         (item.get('paired_purposes') or {}).get(facts.get('purpose_scenario'),0),
-                        item.get('last_used') or '', item['id'] not in {'seed-c02-short', 'seed-c07-short'}))
+                        item.get('last_used') or '',
+                        item['id'] not in {'seed-c02-short', 'seed-c07-short'}))
         result.update(selected_id=selected['id'],suggestion=selected['rendered'])
     elif not result.get('reason'):
         match = next((i for i in all_items if i.get('scenario') == facts['scenario']), None)

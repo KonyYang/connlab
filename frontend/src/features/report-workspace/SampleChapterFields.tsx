@@ -1,7 +1,7 @@
 import { SampleGrid } from './SampleGrid';
 import { sampleRows } from './sampleGridModel';
 import { SampleGallery } from './SampleGallery';
-import { SampleDates, SampleWording } from './SampleWording';
+import { SampleDates, SampleInspection, SampleWording } from './SampleWording';
 import { fixedNote, parseReceipt, receiptLine } from './sampleReceipt';
 import { useSampleDifferences } from './useSampleDifferences';
 import type { PhotoPlan } from '../../api/sampleGallery';
@@ -75,6 +75,7 @@ export function SampleChapterFields(props: Props) {
   const captions = new Set(group?.caption_ids);
   const placeholders = new Set(targets.filter(item => item.kind === 'placeholder').map(item => item.id));
   const notes = paragraphs.filter(b => b.text.trim() === fixedNote && !edits[b.id]);
+  const wordingBlocks = paragraphs.filter(b => !captions.has(b.id) && !placeholders.has(b.id));
   const dates = receipts.map(block => block.editable && <SampleDates key={block.id}
     text={edits[block.id]?.text ?? block.text} change={text => edit(block.id,{text})} />);
   return <div className="sample-chapter">
@@ -85,6 +86,7 @@ export function SampleChapterFields(props: Props) {
         differences={block === grid ? differences : {}} toolbar={block === grid ? toolbar : undefined}/>
       : <SampleTable key={block.id} block={block} rows={edits[block.id]?.rows ?? block.rows}
         change={rows => edit(block.id,{rows})}/>)}
+    <SampleInspection blocks={wordingBlocks} edits={edits} edit={edit} suggestion={chapter.inspection_suggestion}/>
     {notes.map(block => <p key={block.id} className="sample-fixed-note">{block.text}</p>)}
     {!chapter.blocks.length && !targets.length && !group && <p>No editable sample content was found in Word.</p>}
     {chapter.photo_plan_warning && <p role="status">{chapter.photo_plan_warning}</p>}
@@ -109,7 +111,7 @@ export function SampleChapterFields(props: Props) {
         textEdited={target.kind === 'placeholder' && !!edits[target.id]} />)}
     </section>}
     </>}
-    <SampleWording blocks={paragraphs.filter(b => !captions.has(b.id) && !placeholders.has(b.id))}
+    <SampleWording blocks={wordingBlocks}
       plan={plan} edits={edits} edit={edit} wording={wording}/>
   </div>;
 }

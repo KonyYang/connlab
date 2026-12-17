@@ -30,6 +30,8 @@ class ProjectInformation:
     prepared_title: str = DEFAULT_LAB_TEST_TITLE
     basis_review: str = ""
     matrix_basis_conflict: bool = False
+    application_notes: tuple[str, ...] = ()
+    application_sources: tuple[str, ...] = ()
 
     @property
     def approver(self):

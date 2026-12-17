@@ -218,6 +218,29 @@ it('reuses selected wording in the intended sample paragraph and keeps its origi
   ],undefined);
 });
 
+const inspectionAction='Record acceptable low-magnification inspection';
+const received='Samples were received at the laboratory on Sep.21, 2026. Keep my note.';
+it('offers the inspection beside the sample facts and appends exactly the selected wording once',async()=>{
+  const sentence='The samples passed low-magnification inspection before testing.';
+  show({...chapter,blocks:[paragraph('date',received)],sample_photos:[],inspection_suggestion:sentence,
+    fact_notes:['Check date against LTR.']});
+  expect(screen.getByText('Check date against LTR.')).toBeTruthy();
+  expect(screen.getByText(sentence)).toBeTruthy();
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:inspectionAction}));
+  expect(screen.queryByRole('button',{name:inspectionAction})).toBeNull();
+  save();
+  await waitFor(()=>expect(changed).toHaveBeenCalledWith(state));
+  expect(vi.mocked(saveWordChapter).mock.calls[0][4]).toEqual([{id:'date',text:received.replace(' Keep',' '+sentence+' Keep')}]);
+});
+
+it.each([['','Plain note.'],['Inspect first.','Inspection was not performed.']])(
+  'respects suppressed or contradictory inspection suggestions', (inspection_suggestion,note)=>{
+    show({...chapter,blocks:[paragraph('date',received),paragraph('extra',note)],sample_photos:[],inspection_suggestion});
+    fireEvent.click(screen.getByText('Report wording'));
+    expect(screen.queryByRole('button',{name:inspectionAction})).toBeNull();
+  });
+
 it('records the inspection explicitly without replacing a dotted date or following note', async () => {
   const line = 'Samples were received at the laboratory on Sep.21, 2026. Keep my note.';
   show({...chapter,blocks:[paragraph('date',line)],sample_photos:[]});

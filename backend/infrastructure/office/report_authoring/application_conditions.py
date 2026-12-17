@@ -18,6 +18,15 @@ _TRANSFER = re.compile(
     r'(≤|<|<=|不超过|at most)\s*(\d{1,4}(?:\.\d+)?)\s*(?:s(?:ec(?:onds?)?)?|秒)[.。;]?', re.I)
 
 
+def _limit(match):
+    return ('<' if match[1] == '<' else '≤') + match[2] + ' s'
+
+
+def transfer_limits(text):
+    """Structured application text may join table paragraphs. These are review hints only."""
+    return tuple(dict.fromkeys(_limit(m) for m in _TRANSFER.finditer(normalize('NFKC', text))))
+
+
 def _constraint(data):
     # A single plain statement, including one split over runs inside a form
     # control. Never infer a limit from dwell time, instructions or tracked edits.
@@ -35,7 +44,7 @@ def _constraint(data):
         text = ''.join(node.text or '' for node in paragraph.iter(_W + 't'))
         match = _TRANSFER.fullmatch(' '.join(normalize('NFKC', text).split()))
         if match:
-            times.add(('<' if match[1] == '<' else '≤') + match[2] + ' s')
+            times.add(_limit(match))
     return next(iter(times)) if len(times) == 1 else ''
 
 

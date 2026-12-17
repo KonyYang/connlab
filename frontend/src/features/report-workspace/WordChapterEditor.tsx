@@ -1,5 +1,6 @@
 import { inlinePurposeField, purposeNeedsAmbientConfirmation, readablePurpose } from './purposeSearch';
 import { PurposeSession, purposeSessionKey, usePurposeSession } from './purposeSession';
+import { ChapterFacts } from './ChapterFacts';
 import { WordingChapter } from './WordingChapter';
 import { stepKey } from './ConclusionEvidence';
 import { displayText, initialWording } from './wordingBody';
@@ -288,6 +289,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     {!!missingPhotos.length && <p role="alert">Reselect these local photos and check their captions: {missingPhotos.join(', ')}.{' '}
       <button type="button" onClick={()=>{setMissingPhotos([]);setError('');}}>Continue with the current photo selection</button></p>}
     {pendingFields.length > 0 && <p role="status">Fields to complete · {pendingFields.join(', ')}</p>}
+    <ChapterFacts chapter={chapter}/>
     {chapter.plan_changed && <p role="alert">The Matrix changed after this Purpose was written. Review its scope.</p>}
     {earlierCustomerCopy && <p role="status">The existing customer copy uses an earlier internal report. Generate a new customer copy to include the current header.</p>}
     <fieldset disabled={disabled || busy}>

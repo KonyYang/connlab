@@ -10,7 +10,8 @@ from backend.infrastructure.files.report_wording import WordingLibrary
 from backend.infrastructure.office.report_authoring.chapters import WordChapters, narrative_edits
 from .conclusion_draft import DRAFT
 from .conclusion_templates import drafts as conclusion_drafts
-from .wording import choose, purpose_drafts, purpose_facts, seed_templates
+from .wording import choose, purpose_drafts, seed_templates
+from .project_basis import purpose_basis
 from .wording_scope import conclusion_options
 
 AUTO = {'system', 'placeholder', 'blank'}
@@ -26,7 +27,7 @@ def templates(root, chapter):
 def prepare_report(report, root=None, basis_review=''):
     if report.purpose_revision or report.purpose_text.strip() or report.reviewed_purpose is not None:
         return report
-    facts = purpose_facts(report, basis_review=basis_review)
+    facts = purpose_basis(report, basis_review=basis_review)
     match = choose(facts, templates(root, 1))
     if match.get('reason'):
         # Do not silently turn a conflict, retest or unresolved special basis
@@ -139,7 +140,7 @@ def describe(service, state, context, output, chapter, info, *, scope=None, deta
     entry = provenance(service,state,output,chapter)
     options = templates(service.assets.root,number)
     if number == 1:
-        facts = purpose_facts(info.report, basis_review=info.basis_review, extra=conditions)
+        facts = purpose_basis(info.report, basis_review=info.basis_review, extra=conditions)
         if not info.basic_confirmed:
             facts['reason'] = 'Confirm Basic Information before using project values.'
         result = choose(facts, options)
@@ -191,7 +192,7 @@ def verify_auto_drafts(service, state, *, first):
                 info = service.read_information(state.project_id, context)
             options = templates(service.assets.root, int(number))
             if number == '1':
-                current = choose(purpose_facts(info.report, basis_review=info.basis_review), options)
+                current = choose(purpose_basis(info.report, basis_review=info.basis_review), options)
             else:
                 coverage = service.working_coverage(state, context)
                 current = conclusion_options(state, context, info, coverage, options)

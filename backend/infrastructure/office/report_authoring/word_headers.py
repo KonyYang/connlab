@@ -95,7 +95,7 @@ def _on(node):
     return node is not None and node.get(W+'val', 'true').lower() not in {'0', 'false', 'off'}
 
 
-def _header_parts(archive, *, include_inactive=False):
+def _header_parts(archive, *, include_inactive=False, part_type='header'):
     doc = _xml(archive, 'word/document.xml')
     if 'word/_rels/document.xml.rels' not in archive.namelist():
         return {}, None
@@ -103,7 +103,7 @@ def _header_parts(archive, *, include_inactive=False):
     names = set(archive.namelist())
     paths = {}
     for rel in rels:
-        if rel.get('Type') == _REL+'/header' and rel.get('TargetMode') != 'External':
+        if rel.get('Type') == _REL+'/'+part_type and rel.get('TargetMode') != 'External':
             name = normpath(join('word', rel.get('Target', ''))).lstrip('/')
             if name in names and name.startswith('word/'):
                 paths[rel.get('Id')] = name
@@ -114,7 +114,7 @@ def _header_parts(archive, *, include_inactive=False):
     cover = None
     for number, section in enumerate(doc.xpath(
             'w:body//w:p/w:pPr/w:sectPr[not(ancestor::w:del)] | w:body/w:sectPr', namespaces=NS), 1):
-        for ref in section.findall('w:headerReference', NS):
+        for ref in section.findall(f'w:{part_type}Reference', NS):
             inherited[ref.get(W+'type')] = paths.get(ref.get('{'+_REL+'}id'))
         if number == 1:
             cover = inherited.get('first' if _on(section.find('w:titlePg', NS)) else 'default')
@@ -345,11 +345,36 @@ class _Headers:
         return changed
 
 
+def report_numbers(archive):
+    """Inspect only active Word stories, joining split runs within the same paragraph."""
+    numbers = set()
+    for kind in ('header', 'footer'):
+        parts, _ = _header_parts(archive, part_type=kind)
+        for name in parts:
+            root = _xml(archive, name)
+            for p in root.iter(W + 'p'):
+                text = ''.join(p.xpath(
+                    './/w:t[not(ancestor::w:del or ancestor::w:moveFrom)]/text()', namespaces=NS))
+                if re.search(r'\b(?:related|reference|previous|supersedes)\b', text, re.I):
+                    continue
+                for value in re.findall(r'\bDL-\d{4}-\d{2}-\d{3,}\b', text, re.I):
+                    numbers.add(value.upper())
+    return sorted(numbers)
+
+
+def document_numbers(path):
+    with ProtectedWordPackageGateway().readable_copy(path) as src, ZipFile(src) as archive:
+        return report_numbers(archive)
+
+
 class WordHeaders:
-    def __init__(self, protected=None):
+    def __init__(self, protected=None, *, numbers=None):
+        self.numbers = numbers
         self.protected = protected or ProtectedWordPackageGateway()
 
     def inspect_archive(self, archive):
+        if self.numbers is not None:
+            self.numbers.extend(report_numbers(archive))
         return _Headers(archive).chapter()
 
     def inspect(self, source):

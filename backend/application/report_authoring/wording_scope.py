@@ -26,8 +26,9 @@ _DISCLOSES_FAILURE = re.compile(
     r'non[- ]?(?:compli\w*|conform\w*)|out(?:side| of) (?:the )?(?:limits?|specification|tolerance)|'
     r'exceed(?:s|ed)? (?:the )?(?:upper |specified |maximum )?limits?)\b|'
     r'不合格|失败|未通过|未满足|不符合|超(?:出)?限', re.I)
-_PASS = re.compile(POSITIVE_CLAIM.pattern + r'|\b(?:meet|satisfy)\b', re.I)
-_STEP_PASS = re.compile(r'(?:\bgroup ([^/;,]+?)\s*/\s*)?\bsteps? '
+_PASS = re.compile(POSITIVE_CLAIM.pattern + r'|\b(?:meet|satisfy)\b|'
+                   r'(?<![不未])(?:符合要求|满足要求|合格|(?:测试|试验|全部|均)(?:已)?通过)', re.I)
+_STEP_PASS = re.compile(r'(?:\bgroup #?([\w().-]+)(?:\s*[/,:]\s*| ))?\bsteps? #?'
                         r'([\w()*.-]+(?:(?:, | and )(?:step )?[\w()*.-]+)*)'
                         r'(?: (?:is|was|were|has|have|fully|successfully))* $', re.I)
 
@@ -43,18 +44,18 @@ def _pass_claims(text, rows, outcomes):
         # The generated list has already been checked by check_cited_outcomes.
         if (prefix.endswith('the following steps ') and
                 text[claim.start():].startswith('met the requirements: group ')):
-            yield True
+            yield 'cited'
             continue
-        citation = _STEP_PASS.search(prefix)
+        citation = _STEP_PASS.search(prefix.rstrip(' :：') + ' ')
         if not citation:
-            yield False
+            yield 'general'
             continue
         group, tokens = citation.groups()
         for token in re.split(r'(?:, | and )(?:step )?', tokens):
             matches = [outcome for row, outcome in zip(rows, outcomes)
                        if row['step_token'].casefold() == token
-                       and (not group or row['group_label'].casefold().removeprefix('group ') == group)]
-            yield matches == ['pass']
+                       and (not group or (row.get('group_label') or row['group_id']).casefold().removeprefix('group ') == group)]
+            yield 'cited' if matches == ['pass'] else 'invalid'
 
 
 def _check_summary_details(text, details):
@@ -81,6 +82,21 @@ def selected_rows(coverage, scope):
     return rows
 
 
+def measured_subset(text):
+    # Legacy Interim reports can refer exclusively to the measurements that
+    # follow. Additional clauses or a broad verdict need their own scope.
+    return re.fullmatch(r'(?:the )?(?:following|selected) measured results '
+                        r'(?:met|meet|satisfied) (?:their|the) (?:specified )?requirements\.?',
+                        ' '.join(text.lower().split())) is not None
+
+
+def mapping_pending(coverage, rows):
+    # Match the adopted scope used for final and Interim delivery. Unscoped
+    # mappings cannot be assumed to belong to an unrelated test.
+    return any(all(not mapping.get(key) or mapping[key] == row[key] for key in STEP_KEYS)
+               for mapping in coverage.get("pending_mappings", ()) for row in rows)
+
+
 def check_review(text, coverage, rows, details, state, context, *, rules=None, product='', basis=None):
     """Keep human citations available, but do not attest a known contradiction."""
     if not text.strip() or re.search(r'(?i)^\s*DRAFT\b|\[To be confirmed\]', text):
@@ -97,27 +113,37 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
         if ' / step ' in citation.casefold() and citation.casefold() != ' '.join(_passed_locations(rows, outcomes).split()).casefold():
             raise ValueError('The cited steps differ from the selected scope. Review the conclusion and its evidence.')
     all_claim = re.search(r'\ball (?:the )?(?:specified |applicable )?(?:test(?:ed)? )?'
-                          r'(?:items|tests|steps|samples|requirements)\b', text, re.I)
+                          r'(?:items|tests|steps|samples|requirements)\b|(?:全部|所有)(?:测试|试验|项目|步骤|样品)', text, re.I)
     claims = list(_pass_claims(text, rows, outcomes))
-    qualified = bool(claims)
-    blanket = all_claim or not all(claims)
+    denies_failure = _DENIES_FAILURE.search(text)
+    qualified = bool(claims or denies_failure)
+    blanket = all_claim or denies_failure or any(c != 'cited' for c in claims)
+    if qualified and (not rows or mapping_pending(coverage, rows)):
+        raise ValueError('Confirm the Matrix and resolve pending evidence mappings before claiming conformance.')
     if qualified and (reason := mismatch(rows, state, rules or {}, compliance=details.get('kind') != 'measurement')):
         raise ValueError(reason)
     if qualified:
         check_basis(text, rows, coverage['rows'], outcomes, basis, rules or {}, bool(all_claim))
+        if (len(rows) < len(coverage['rows']) and blanket and not all_claim
+                and not _SCOPED_ITEMS.search(' '.join(text.split()))
+                and not measured_subset(text)
+                and not re.search(r'\b(?:selected|specified scope|interim)\b', text, re.I)):
+            raise ValueError('Identify the selected steps in this partial conclusion.')
     if 'fail' in outcomes and (
-            (qualified and blanket) or _DENIES_FAILURE.search(text) or not _DISCLOSES_FAILURE.search(text)):
+            (qualified and blanket) or denies_failure or not _DISCLOSES_FAILURE.search(text)):
         steps = ', '.join(f"{row['group_label']} / {row['step_token']}"
                           for row, outcome in zip(rows, outcomes) if outcome == 'fail')
         raise ValueError(f'Address the failed steps ({steps}) before confirming this conclusion.')
+    if 'invalid' in claims:
+        raise ValueError('The cited step has no unique applied Pass in the selected scope.')
     scoped_pending = ('pass' in outcomes and not blanket and
                       re.search(r'\b(?:awaiting|pending|ongoing|in progress)\b', text, re.I))
     if qualified and set(outcomes) == {'not_applicable'}:
         raise ValueError('No applicable step has a confirmed pass.')
     if qualified and not scoped_pending and 'pending' in outcomes:
         pending = next(r for r, outcome in zip(rows, outcomes) if outcome == 'pending')
-        raise ValueError(f"Do not assert a pass for unresolved measurements. Check "
-                         f"{pending['group_label']} / {pending['step_token']} in Section 6.")
+        location = step_locations({pending.get('group_label') or pending['group_id']: [pending['step_token']]})
+        raise ValueError(f"Pass is unsupported by unresolved results. Check {location} in Section 6.")
     from .wording_measurements import check_measured_sentence
     return check_measured_sentence(text, state, context, rows, details, product=product, rules=rules)
 
@@ -215,6 +241,8 @@ def conclusion_facts(state, context, coverage, purpose, *, scope=None, details=N
     facts = dict(scenario='custom', values=values, purpose_scenario=purpose['scenario'], scope=selected)
     if not rows:
         return dict(facts,reason='Confirm the Matrix and apply Section 6 results.')
+    if mapping_pending(coverage, rows):
+        return dict(facts, reason='Resolve pending evidence mappings for the selected steps.')
     if reason := mismatch(rows, state, rules or {}, compliance=(details or {}).get('kind') != 'measurement'):
         return dict(facts, reason=reason, mismatched_result=True)
     details = details or {}

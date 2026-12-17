@@ -90,7 +90,8 @@ def test_fixed_verdict_and_old_values_cannot_be_reused(unsafe):
 def test_purpose_titles_highlight_the_clause_basis_and_conditions():
     starters = seed_templates(1)
     names = {item['id']: item['name'] for item in starters}
-    assert len(set(names.values())) == len(starters) == 12
+    assert len(set(names.values())) == len(starters) == 13
+    assert names['seed-p-method'] == 'Test · Section & test standard'
     assert names['seed-p01'] == 'Qualification · AFCI product specification'
     assert names['seed-p02'] == 'Test · AFCI product specification'
     assert names['seed-p03'] == 'Qualification · Specified section'

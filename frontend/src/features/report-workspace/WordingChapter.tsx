@@ -5,7 +5,7 @@ import { ActionBar, ActionButton, IconButton } from '../../components/common/Act
 import { applyRange, changedRange, protectedMessage, wordingBody, type Body, type Edits } from './wordingBody';
 import { WordingText } from './WordingText';
 import { FindWording } from './FindPurpose';
-import { composeWording, readablePurpose } from './purposeSearch';
+import { composeWording, purposeNeedsAmbientConfirmation, readablePurpose } from './purposeSearch';
 import { PurposeSession, usePurposeField } from './purposeSession';
 import { SaveWording, type TemplateDraft } from './SaveWording';
 import './wordingChapter.css';
@@ -174,6 +174,9 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     if (body.text === body.reusable && isRecordedTemplateDraft(
       blocks,original,edits,session?.fields.appliedPreview,templateUndo?.templateReplacement)) return item;
   }
+  const suggestion = context && !context.reason && !context.draft_stale && !reviewed &&
+    !chapter.result_issues?.length && !(purpose && purposeNeedsAmbientConfirmation(context)) &&
+    context.suggestion !== body.text ? context.suggestion : undefined;
   const editorContent = <div className="wording-chapter">
     <ActionBar label={label+' text'} className="purpose-editor-actions">
       <div className="purpose-editor-heading">
@@ -192,6 +195,14 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
       if (saving) close();
       onChange(next);
     }}/>
+    {suggestion && editable && !saving && (!body.protected || inPlaceOnly) &&
+      <div className="chapter-suggestion">
+        <span>{suggestion}</span>
+        <ActionButton icon="check" variant="quiet" size="compact" disabled={disabled || loading}
+          onClick={()=>apply(suggestion,context?.selected_id,'Draft from project information.')}>
+          Use suggested {label}
+        </ActionButton>
+      </div>}
     {error && <p role="alert">{error}</p>}
     {context?.reason && chapter.number === 1 && <div className="wording-row wording-warning">
       <p>{context.reason}</p>
@@ -212,6 +223,7 @@ export function WordingChapter({chapter, edits, projectId, outputId, revision, o
     {notice && <div role="status" className="wording-row wording-success">{notice}
       <IconButton label="Dismiss template notice" variant="quiet" icon="close" onClick={()=>setNotice('')}/></div>}
     {context && editable && <FindWording chapter={purpose ? 1 : 2} context={context} current={body.text}
+      draftOnly={!purpose && !!(chapter.conclusion_conflict || chapter.result_issues?.length)}
       selected={selected} disabled={disabled} apply={apply} protectedBody={body.protected} inPlaceOnly={inPlaceOnly}
       projectId={projectId} edit={(item,target)=>open(target,item)} refresh={refresh} libraryBusy={loading || saving}/>}
     {editable && !context && legacy}

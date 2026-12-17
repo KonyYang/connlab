@@ -7,7 +7,7 @@ from collections import Counter
 
 from backend.domain.report_authoring import ReportSource
 from .delivery_scope import step_key
-from .worksheet_adoption import Comparison, _active, _digest, _label, _signature, receipts
+from .worksheet_adoption import Comparison, _active, _digest, _label, _professional, _signature, receipts
 
 
 def stamp(service, state, context):
@@ -15,28 +15,51 @@ def stamp(service, state, context):
         return ''
     ws = service.worksheet()
     rows = ws.store.rows(state.project_id, context['matrix_id'])
-    changes = [_signature(r) for r in rows if not r.get('measurement_id')]
+    changes = [_signature(r) for r in rows]
     return _digest(changes) if changes else ''
 
 
 def _current(service, state, context, records):
     ws = service.worksheet()
     matrix = context['matrix_id']
-    originals = [d for d in ws.store.rows(state.project_id, matrix) if not d.get('measurement_id')]
-    if not originals:
-        return {}
+    originals = ws.store.rows(state.project_id, matrix)
+    store = getattr(service, 'measurement_store', None)
+    if not originals and not (store and store.reviews(state.project_id, matrix)):
+        return {}, {}
     plan = ws._plan(state.project_id, matrix)
-    drafts = ws.recover(state.project_id, matrix)['rows']
+    if store:
+        from .measurement_summary import recover_plan
+        result = recover_plan(ws, store, plan)
+    else:
+        result = ws.recover_plan(plan)
+    prior = {step_key(d): d for d in originals if not d.get('measurement_id')}
+    drafts = [d for d in result['rows'] if step_key(d) in prior]
     if state.outputs:
         try:
             source = ReportSource(**state.outputs[-1]['artifact'])
             data = service.assets.read(state.project_id, source)
         except (ValueError, LookupError, OSError):
             data = None
-        drafts = Comparison(ws, state, plan, data, source.sha256 if data else '').rows(drafts)
-    prior = {step_key(d): d for d in originals}
-    return {step_key(d): d for d in drafts if step_key(d) in prior and (
+        comparison = Comparison(ws, state, plan, data, source.sha256 if data else '')
+        drafts = comparison.rows(drafts)
+        _professional(result, comparison)
+    observations = {step_key(d): d for d in drafts if (
         d.get('word_state') or prior[step_key(d)].get('decision') or d.get('revocation') or step_key(d) in records)}
+    return observations, {step_key(item): item for item in result.get('measurements', ())}
+
+
+def _measurement_issue(row, measurement):
+    # A professional import without a Word adoption receipt must not fall back
+    # to an apparent Pass in a prior report. Keep independent adopted sources.
+    if row['applied_result_ids'] or row['result_ids']:
+        return
+    if measurement['status'] == 'confirmed':
+        code = 'measurement_not_written'
+        reason = 'Confirmed measurement. Its adoption in the current Word report is not verified.'
+    else:
+        code = 'measurement_review'
+        reason = 'Check the measurement, source version and current Word content.'
+    row.update(status='needs_review', measurement_issue=code, reasons=[reason, *row['reasons']])
 
 
 def _entry(row, draft, receipt):
@@ -67,8 +90,8 @@ def include(service, state, context, coverage, issues):
     if not getattr(service, 'worksheet', None) or not context.get('matrix_id'):
         return
     records = receipts(state)
-    current = _current(service, state, context, records)
-    if not current and not records:
+    current, measurements = _current(service, state, context, records)
+    if not current and not measurements and not records:
         return
     former = {(r['label'], r['step_token']): r for r in records.values() if r['matrix_id'] != context['matrix_id']}
     for row in coverage['rows']:
@@ -80,6 +103,8 @@ def include(service, state, context, coverage, issues):
             receipt = former.get((_label({'label': row.get('group_label', '')}), row['step_token']))
         if draft or receipt:
             _entry(row, draft, receipt)
+        if key in measurements:
+            _measurement_issue(row, measurements[key])
     rows = coverage['rows']
     coverage.update(counts=dict(Counter(row['status'] for row in rows)), complete=bool(rows)
                     and not issues and not coverage['pending_mappings'] and all(

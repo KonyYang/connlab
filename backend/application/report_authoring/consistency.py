@@ -121,6 +121,14 @@ def compare(state, output, path, information, scope, sections):
                                proposed=information.basis_review))
         template = information.template if structured else None
         try:
+            from .report_facts import discrepancies, wrong_numbers
+            from backend.infrastructure.office.report_authoring.word_headers import document_numbers
+            for number in wrong_numbers(information.report, document_numbers(path)):
+                items.append(_item('identity-' + number, 0, 'Correct the report number in the header or footer.',
+                                   number, information.report.report_number))
+            for chapter, note in dict.fromkeys(discrepancies(sections, information.report)):
+                items.append(_item('fact-' + digest([chapter, note]), chapter, note, blocking=False))
+            notices.extend(information.application_notes)
             if template:
                 template_hash = sha256(template.read_bytes()).hexdigest()
             plan = prepare_word(path, template, None, information.report, 'update', None,

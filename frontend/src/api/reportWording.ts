@@ -26,6 +26,7 @@ export const scenarioLabels: Record<string, string> = {
 export const variableLabels: Record<string, string> = {
   "product": "Product",
   "test_item": "Test item",
+  "group_scope": "Matrix groups",
   "specification": "Specification",
   "section": "Section",
   "test_standard": "Test standard",

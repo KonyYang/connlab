@@ -168,7 +168,7 @@ def _review_record(state, output):
     return None
 
 
-def _snapshot(service, state, context, scope, source_ids, version=2, *, coverage=None):
+def _snapshot(service, state, context, scope, source_ids, version=2, *, coverage=None, info=None):
     coverage = coverage or service.working_coverage(state, context)
     rows = {_key(row): row for row in coverage['rows']}
     results = {r['result_id']: r for r in state.results}
@@ -200,7 +200,7 @@ def _snapshot(service, state, context, scope, source_ids, version=2, *, coverage
         service.assets.read(state.project_id, source)
         refs.append([ident, source.sha256, latest.source_id])
     if version != 1 and service.read_information:
-        info = service.read_information(state.project_id,context)
+        info = info or service.read_information(state.project_id,context)
         from .wording_evidence import matrix_rules
         rules = matrix_rules(info)
         evidence.append([rules.get(key) for key in sorted({_key(step) for step in scope})])
@@ -256,18 +256,41 @@ def _unfilled(chapter, edits=()):
     return sorted({field for value in values for field in unfilled_variables(value)})
 
 
-def conclusion_status(service, state, context, output, chapter=None):
+def _conclusion_text(chapter, edits=()):
+    # A hand-written conclusion can also live in a retained table.
+    return ' '.join(text for kind, value in _word_contents(chapter, edits) for text in
+                    ([value] if kind == 'paragraph' else [cell for row in value for cell in row]))
+
+
+def conclusion_status(service, state, context, output, chapter=None, *, coverage=None, info=None):
     review = _review_record(state, output)
     if chapter is None and output.get('artifact', {}).get('file_name','').lower().endswith('.docx'):
         source = ReportSource(**output['artifact'])
         service.assets.read(state.project_id, source)
-        chapter = next((c for c in WordChapters().inspect(service.assets.path(state.project_id, source)) if c['number'] == 2), None)
+        matches = [c for c in WordChapters().inspect(service.assets.path(state.project_id, source)) if c['number'] == 2]
+        if len(matches) > 1:
+            return dict(status='stale', conflict='Multiple Conclusions sections require review.')
+        chapter = next(iter(matches), None)
+    if chapter:
+        from .conclusion_consistency import conflict
+        coverage = coverage or service.working_coverage(state, context)
+        if info is None and service.read_information:
+            info = service.read_information(state.project_id, context)
+    result = _review_status(service, state, context, chapter, review, coverage, info)
+    if chapter:
+        # Review lineage and semantic validity are independent. A current
+        # legacy fingerprint alone cannot clear an evidence conflict.
+        result['conflict'] = conflict(_conclusion_text(chapter), coverage, state, context, info, result)
+    return result
+
+
+def _review_status(service, state, context, chapter, review, coverage, info):
     fields = _unfilled(chapter) if chapter else []
     if not review:
         return {'status': 'unreviewed', 'scope': [], 'source_ids': [], 'note': '', 'unfilled_fields':fields}
     try:
         fingerprint, missing = _snapshot(service, state, context, review['scope'], review['source_ids'],
-                                         review.get('fingerprint_version',1))
+                                         review.get('fingerprint_version',1), coverage=coverage, info=info)
     except (OSError, ValueError, LookupError):
         fingerprint, missing = None, review['scope']
     same = (not review.get('needs_recheck') and chapter and review.get('word_fingerprint') ==
@@ -279,7 +302,8 @@ def conclusion_status(service, state, context, output, chapter=None):
 
 def directory(service, project_id, output_id, revision):
     state, context, output, path = _read(service, project_id, output_id, revision)
-    chapters = WordChapters().inspect(path, header_reader=WordHeaders(), table_objects=True)
+    numbers = []
+    chapters = WordChapters().inspect(path, header_reader=WordHeaders(numbers=numbers), table_objects=True)
     information = (service.read_information(project_id, context) if service.read_information
                    and any(chapter['number'] in (0, 1, 2, 4, 5) for chapter in chapters) else None)
     if information and any(c['number'] in (4, 5) for c in chapters):
@@ -303,10 +327,16 @@ def directory(service, project_id, output_id, revision):
                     if field.get('report_number_alias'):
                         field['editable'] = False
         if chapter['number'] == 2:
-            chapter['review'] = conclusion_status(service, state, context, output, chapter)
-        if chapter['number'] == 2 and information:
+            from .conclusion_consistency import result_issues
             from .wording_workflow import describe
-            chapter['wording'] = describe(service,state,context,output,chapter,information)
+            coverage = service.working_coverage(state, context)
+            review = conclusion_status(service, state, context, output, chapter, coverage=coverage, info=information)
+            chapter['conclusion_conflict'] = review.pop('conflict', '')
+            chapter['review'] = review
+            if information:
+                chapter['wording'] = describe(service, state, context, output, chapter, information, coverage=coverage)
+            scope = review['scope'] if review['status'] == 'current' else None
+            chapter['result_issues'] = list(result_issues(coverage, state, information, scope))
         if chapter['number'] == 1:
             if information:
                 original = next((block['text'] for block in chapter['blocks']
@@ -323,6 +353,9 @@ def directory(service, project_id, output_id, revision):
             if chapter['number'] == 1:
                 chapter['wording'] = describe(service, state, context, output, chapter, information,
                                               conditions=purpose_conditions(chapters))
+    if information:
+        from .report_facts import add_chapter_facts
+        add_chapter_facts(chapters, information, numbers)
     from .revision import initial_details
     initial = initial_details(service, state, output, chapters)
     if initial:
@@ -373,18 +406,18 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
             raise ValueError('Choose the current Matrix steps covered by this conclusion.')
         source_ids = list(dict.fromkeys(input_review['source_ids']))
         coverage = service.working_coverage(state, context)
-        fingerprint, missing = _snapshot(service, state, context, scope, source_ids, coverage=coverage)
+        info = service.read_information(state.project_id, context) if service.read_information else None
+        fingerprint, missing = _snapshot(service, state, context, scope, source_ids, coverage=coverage, info=info)
         note = input_review['note'].strip()
         from .wording_scope import evidence_details, selected_rows, check_review
         rows = selected_rows(coverage, scope)
         checked = evidence_details(service, state, rows, input_review.get('details'))
-        body = ' '.join(value for kind, value in _word_contents(chapter, edits) if kind == 'paragraph')
-        from .wording import purpose_facts
+        body = _conclusion_text(chapter, edits)
+        from .conclusion_basis import review_basis
         from .wording_evidence import matrix_rules
-        info = service.read_information(state.project_id, context) if service.read_information else None
         measured = check_review(body, coverage, rows, checked, state, context,
                                 rules=matrix_rules(info) if info else {},
-                                basis=purpose_facts(info.report) if info else None,
+                                basis=review_basis(info) if info else None,
                                 product=info.report.product_name if info else '')
         if checked.get('source_id') and checked['source_id'] not in source_ids:
             raise ValueError('Include the current supporting source in this review.')

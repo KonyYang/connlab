@@ -4,7 +4,18 @@ import re
 from .delivery_scope import step_key
 from .plan_review import _codes, _REV
 from .product_models import same_product_reference
-from .wording import _CLAUSE
+from .project_basis import citation, cited_specs, different_edition
+from .wording import _CLAUSE, purpose_facts
+
+
+def review_basis(info):
+    # A specific product clause can corroborate a named test, never a blanket claim.
+    facts = purpose_facts(info.report, basis_review=info.basis_review)
+    if not facts['reason'] and facts['scenario'] == 'test':
+        ref = citation(info.report)
+        if ref.scope and not ref.issue:
+            facts['named_section'] = ref.section
+    return facts
 
 
 def _clauses(row, rules):
@@ -46,8 +57,9 @@ def _check_specification(text, specification):
     current = {v.casefold() for v in _REV.findall(specification)}
     if (not specification or codes != _codes(specification) or len(codes) > 1
             or (revisions and revisions != current)
+            or any(different_edition(specification, ref) for ref in cited_specs(text))
             or (not codes and specification.casefold() not in text.casefold())):
-        raise ValueError('Check the specification number and revision against the current project.')
+        raise ValueError('Check the specification number, revision and date against the current project.')
 
 
 def check_basis(text, rows, all_rows, outcomes, basis, rules, all_claim):
@@ -56,6 +68,11 @@ def check_basis(text, rows, all_rows, outcomes, basis, rules, all_claim):
     limited = len(rows) != len(all_rows)
     if all_claim and 'not_applicable' in outcomes:
         raise ValueError('Limit the conclusion to the tested items in the selected scope.')
+    for row, outcome in zip(rows, outcomes):
+        name = _test_name(row.get('test_item', ''))
+        if (outcome != 'pass' and name and re.search(
+                rf'(?<!\w){re.escape(name)}(?: test)?(?:\s*[:：]\s*|\s+)pass(?:ed|es)?\b', text, re.I)):
+            raise ValueError('Check the named test item against its applied results.')
     if basis is not None:
         values = conclusion_values(basis, rows, rules)
         _check_specification(text, values.get('specification', ''))
@@ -65,14 +82,21 @@ def check_basis(text, rows, all_rows, outcomes, basis, rules, all_claim):
                 and not same_product_reference(subject[1], values['product'])):
             raise ValueError('Check the product in this conclusion against Basic Information.')
         single = re.search(r'\bsuccessfully completed the (.+?) test item\b', text, re.I)
-        if single and single[1].casefold() != values.get('test_name', '').casefold():
-            raise ValueError('Check the named test item against the selected Matrix steps.')
+        if single:
+            test = single[1].casefold()
+            verdicts = [outcome for row, outcome in zip(rows, outcomes)
+                        if _test_name(row.get('test_item', '')).casefold() == test]
+            if test != values.get('test_name', '').casefold() or set(verdicts) != {'pass'}:
+                raise ValueError('Check the named test item against the selected Matrix steps.')
 
         # "See Section 6" is a report cross-reference, not a qualification clause.
         scope = re.sub(r'\b(?:see|in|refer to|as shown in) section 6\b(?!\.\d)', '', text, flags=re.I)
         if re.search(r'\b(?:section|clause)\b', scope, re.I):
             citations = {c.casefold() for c in _CLAUSE.findall(scope)}
-            if not citations or citations != {values.get('section', '').casefold()}:
+            expected = values.get('section', '')
+            if single and not all_claim and not limited and not expected:
+                expected = basis.get('named_section', '')
+            if not citations or citations != {expected.casefold()}:
                 raise ValueError('Check the specified section against Basic Information and the Matrix.')
             if limited and all_claim:
                 # Partial release can only claim a whole clause with explicit step ownership.

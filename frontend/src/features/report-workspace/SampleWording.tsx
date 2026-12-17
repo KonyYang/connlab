@@ -34,6 +34,25 @@ type Props = {
   wording:(id:string)=>ReactNode;
 };
 
+export function SampleInspection({blocks,edits,edit,suggestion=inspection}: Pick<Props,'blocks'|'edits'|'edit'> & {suggestion?:string}) {
+  const wording = suggestion.trim();
+  const lines = blocks.map(block=>({block,text:edits[block.id]?.text ?? block.text}));
+  const receipts = lines.filter(({block})=>receiptLine.test(block.text));
+  if (!wording || receipts.length !== 1 || !receipts[0].block.editable) return null;
+  const {block,text} = receipts[0];
+  const parts = parseReceipt(text);
+  if (!parts?.dates.length || !parts.dates.every(d=>d.iso) || !/^\s*\./.test(parts.after)) return null;
+  if (lines.some(line=>line.text.includes(wording) ||
+      /magnification|unacceptable|rejected|damaged|inspection|examined|not acceptable/i.test(line.text))) return null;
+  // Insert into the saved paragraph, never the preview with provisional figure numbers.
+  const updated = text.slice(0,-parts.after.length)+parts.after.replace(/^(\s*\.)/,match=>match+' '+wording);
+  return <div className="chapter-suggestion">
+    <span>{wording}</span>
+    <ActionButton size="compact" variant="quiet" icon="reports" onClick={()=>edit(block.id,{text:updated})}>
+      Record acceptable low-magnification inspection</ActionButton>
+  </div>;
+}
+
 export function SampleWording({blocks,edits,edit,plan,wording}:Props) {
   const [wordingId,setWordingId] = useState('');
   const [manual,setManual] = useState('');
@@ -55,8 +74,6 @@ export function SampleWording({blocks,edits,edit,plan,wording}:Props) {
           : block.text.trim() === fixedNote ? 'Requestor statement' : 'Description text '+(++note);
         const parts = isReceipt ? parseReceipt(text) : undefined;
         const change = (value:string) => edit(block.id,{text:value});
-        const offerInspection = parts && parts.dates.every(d=>d.iso) && /^\s*\./.test(parts.after)
-          && !/magnification|unacceptable|rejected|damaged|inspection|not acceptable/i.test(text);
         const editing = block.editable && (manual===block.id || (isReceipt && !parts));
         return <div key={block.id} className="sample-paragraph">
           {editing ? <label>{label}<textarea rows={isCaption ? 1 : 3} value={raw}
@@ -65,9 +82,6 @@ export function SampleWording({blocks,edits,edit,plan,wording}:Props) {
             {(!isReceipt || parts) && <ActionButton icon={editing?'file':'edit'} variant="quiet" size="compact"
               aria-label={(editing?'Preview ':'Edit ')+label}
               onClick={()=>setManual(editing?'':block.id)}>{editing?'Preview':'Edit'}</ActionButton>}
-            {offerInspection && <ActionButton size="compact" variant="quiet" icon="reports" onClick={()=>
-              change(text.slice(0,-parts.after.length)+parts.after.replace(/^(\s*\.)/,'$1 '+inspection))}>
-              Record acceptable low-magnification inspection</ActionButton>}
             <ActionButton icon="library" size="compact" variant="quiet" aria-expanded={wordingId===block.id}
               aria-label={'Reuse wording for '+label} onClick={()=>{
                 setManual(block.id); setWordingId(wordingId===block.id?'':block.id);

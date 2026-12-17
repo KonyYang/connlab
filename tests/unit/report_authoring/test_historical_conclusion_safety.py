@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 from docx import Document
+from docx.oxml import OxmlElement
 
 from backend.application.report_authoring.chapters import preview_conclusion
 from backend.application.report_authoring.conclusion_draft import conclusion_draft
@@ -181,3 +182,46 @@ def test_a_scoped_waiver_is_not_a_force_measurement_or_a_pass():
                  profile={'applied_force_outcomes': {'unmating': 'pass'}})
     assert expected_verdict([first]) == 'Pending'
     assert expected_verdict([waiver, first]) == expected_verdict([first, waiver]) == 'Pending'
+
+
+@pytest.mark.parametrize("wrapper", ["plain", "row", "cell", "invalid", "single"])
+def test_thermal_shock_historical_preview_requires_one_unambiguous_visible_word_row(tmp_path, wrapper):
+    from backend.infrastructure.office.report_authoring.interim_scope import historical_step_outcomes
+
+    source = tmp_path / "historical.docx"
+    doc = Document()
+    doc.add_paragraph("6. TEST RESULTS")
+    doc.add_paragraph("Group 1 Test Results")
+    table = doc.add_table(rows=0, cols=6)
+    lines = [
+        ("Step", "Test", "Requirement", "Step Description", "Result", "Comment"),
+        ("2", "Thermal Shock", "No damage", "Thermal Shock", "No damage", "Pass"),
+    ]
+    if wrapper != "single":
+        lines.append(("2", "Thermal Shock", "No damage", "Thermal Shock", "Damage found", "Fail"))
+    for values in lines:
+        for cell, value in zip(table.add_row().cells, values):
+            cell.text = value
+    if wrapper != "plain":
+        row = table.rows[-1]
+        target = row.cells[0]._tc if wrapper == "cell" else row._tr
+        control = OxmlElement("w:sdt")
+        content = OxmlElement("w:sdtContent")
+        control.append(content)
+        target.addprevious(control)
+        content.append(target)
+        if wrapper == "invalid":
+            control.append(OxmlElement("w:sdtContent"))
+    doc.save(source)
+    original = source.read_bytes()
+    step = dict(STEP, test_item="Thermal Shock", group_label="1", step_token="2", status="missing",
+                inspection_plan=dict(condition="30minutes/dwell time, 100cycles"))
+    warnings = []
+    sentence = conclusion_draft([step], [step], warnings=warnings,
+                                read_word_outcomes=lambda rows: historical_step_outcomes(source, rows))
+    if wrapper == "single":
+        assert "met the requirements" in sentence and not warnings
+    else:
+        assert "awaiting confirmed results" in sentence and "met the requirements" not in sentence
+        assert "Step 2" in warnings[0]
+    assert source.read_bytes() == original

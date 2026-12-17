@@ -80,7 +80,7 @@ class ReportDocumentReview:
         review = self.inspect(project_id, output['output_id'], state.revision)
         return state, context, output, review
 
-    def inspect(self, project_id, output_id, expected_revision):
+    def inspect(self, project_id, output_id, expected_revision, *, coverage=None, conclusion=None):
         service = self.authoring
         state, context = service._editable(project_id, expected_revision)
         output = service._current_output(state, output_id)
@@ -119,10 +119,15 @@ class ReportDocumentReview:
         worksheet_stamp = stamp(service, state, context)
         verified_cells = set()
         if worksheet_stamp:
-            coverage = service.working_coverage(state, context)
+            coverage = coverage or service.working_coverage(state, context)
             findings.extend(checks(coverage))
             verified_cells = {(_label({'label': r['group_label']}), r['step_token']) for r in coverage['rows']
                        if any(k.startswith('worksheet:') for k in r['applied_result_ids'])}
+        if conclusion is None:
+            from .chapters import conclusion_status
+            conclusion = conclusion_status(service, state, context, output, coverage=coverage)
+        if conclusion.get('conflict'):
+            findings.append(dict(code='conclusion_conflict', location='Chapter 2', message=conclusion['conflict']))
         for region in report['regions']:
             value = region['text']
             conflicts = []
@@ -217,7 +222,7 @@ class ReportDocumentReview:
             'region_groups': groups,
             'review_sha256': digest(snapshot),
             'complete': not findings and all(item['status'] == 'verified' for item in report['regions'])
-                and service.coverage(project_id)['complete'],
+                and (coverage or service.coverage(project_id))['complete'],
             'notice': 'Structural checks do not confirm measurements, visual layout or formal release.'}
 
     def confirm_regions(self, project_id, request):
