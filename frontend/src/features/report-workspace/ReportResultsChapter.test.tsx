@@ -157,6 +157,19 @@ it('follows changed worksheet focus after browsing other evidence without reload
   act(()=>first.focus());
   expect(linked.getAttribute('aria-expanded')).toBe('true');
   expect(getReportCoverage).toHaveBeenCalledOnce();
+
+  fireEvent.click(screen.getByRole('button',{name:/Step 1 · Visual/}));
+  fireEvent.click(button('5. Test methods'));
+  await waitFor(()=>expect(button('5. Test methods').getAttribute('aria-current')).toBe('true'));
+  fireEvent.click(button('6. Test results'));
+  const restored=await result();
+  expect(document.activeElement).toBe(restored);
+  fireEvent.click(screen.getByText('Step evidence and Word differences'));
+  await screen.findByRole('button',{name:/Step 1 · Visual/,expanded:true});
+  act(()=>screen.getByRole('textbox',{name:'Step 1 Result'}).focus());
+  act(()=>restored.focus());
+  expect(screen.getByRole('button',{name:/Step 3\(a\)/,expanded:true})).toBeTruthy();
+  expect(getReportCoverage).toHaveBeenCalledTimes(2);
 });
 
 it.each(['no folder','no chapter'])('opens the selected step when there is %s',async scenario=>{

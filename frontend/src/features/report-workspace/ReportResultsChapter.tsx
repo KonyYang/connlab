@@ -3,7 +3,7 @@ import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import type {ReportSave} from './useWorksheetAdoption';
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
 import ResultsWorksheet from './ResultsWorksheet';
-import {ReportGroupSteps} from './ReportGroupSteps';
+import {ReportGroupSteps, type EvidencePosition} from './ReportGroupSteps';
 import type {LocateEvidence, StepLink} from './StepReportEvidence';
 import type {EvidenceActions} from './WordVerdictDifference';
 
@@ -28,7 +28,7 @@ type Props = {
   onPrepare?:()=>void;
   disabled: boolean;
   onPendingChange: (pending: boolean) => void;
-  evidence?: EvidenceActions & {onLocate: LocateEvidence};
+  evidence?: EvidenceActions & {onLocate: LocateEvidence; position?:EvidencePosition};
 };
 
 export function ReportResultsChapter({projectId, state, step, onStepChange, onPrepare, disabled, onPendingChange, evidence, reportSave, coverageToken}: Props) {

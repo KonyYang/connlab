@@ -33,6 +33,7 @@ import type { ReportIssueSection } from "./ReportIssueActions";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
 import { StepForceImport } from "./StepForceImport";
 import { ReportRevisionRecord } from "./ReportRevisionRecord";
+import type { EvidencePosition } from "./ReportGroupSteps";
 import type { StepLink } from "./StepReportEvidence";
 import { WordingImport } from "./WordingImport";
 import { ArchivedPurposeTemplates } from "./ArchivedPurposeTemplates";
@@ -179,6 +180,7 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
   const equipmentJump = showEquipment && chapters.find(item => item.number === 7);
   const lastStep = useRef(step);
+  const evidencePosition: EvidencePosition = useRef(null);
   const [group, setGroup] = useState<WorksheetGroup>();
   const fromStep = (requested === undefined || requested === 6) && !showHeader && !showEquipment && linkKey && linkKey !== handledLink && (!pending || !!stale);
   const resultsFallback = fromStep && currentChapters && !numberCounts.has(6);
@@ -414,7 +416,7 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
         coverageToken={coverageToken} reportSave={{slot:saveSlot,onApplied:onChanged,onReview:recordReview,
           blocked:dirty || held?'Save other edits first':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
             interruptedSave?'Recover the interrupted save first':!chapterReady?'Check the current Word headings first':undefined}}
-        evidence={{...toolProps, onLocate: locateEvidence}} />
+        evidence={{...toolProps, position:evidencePosition, onLocate: locateEvidence}} />
       <div hidden={!all && !metrics.has('force')}>
         <ResultTool tool="force" label="Mating and unmating force workbook"><StepForceImport {...toolProps} /></ResultTool>
       </div>
