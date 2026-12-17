@@ -1502,13 +1502,13 @@
   "tasks": {
     "TASK_UI_3DR2_UNIFIED_REPORT_NAVIGATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr2-261218\\connlab",
       "branch": "codex/ui3dr2-261218",
       "resources": [
         "r2-navigation-isolated-fixtures"
       ],
-      "integrated_head": null,
+      "integrated_head": "47f38de7e71e2f37674b3522662057ec616efa35",
       "task": {
         "task_id": "TASK_UI_3DR2_UNIFIED_REPORT_NAVIGATION",
         "summary": "3D-R2 统一 Report 入口与轻量导航",
@@ -1539,9 +1539,105 @@
         ],
         "activation_head": "de5d60fd6b1ed36aa610d417be8193a0d8f6664f",
         "started_at": "2026-12-17T15:58:19.154639Z",
-        "updated_at": "2026-12-17T15:58:19.154639Z",
+        "updated_at": "2026-12-17T16:39:32.370571Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR2_UNIFIED_REPORT_NAVIGATION",
+          "subject": "6b15b7c459d72076ad4b9580eacc5d0ce9b3562e",
+          "summary": "Unify Report navigation for Matrix and Chapter 6. Keep the no-sync step path with one checked Word and draft read, same editor, chapter sidebar, save controls, evidence and return safeguards. Local R2 only.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/report_authoring/measurement_summary.py",
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "docs/operational/ui3c_results_worksheet.md",
+            "frontend/src/App.test.tsx",
+            "frontend/src/App.tsx",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/report-workspace/MeasurementImport.test.tsx",
+            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportGroupSteps.tsx",
+            "frontend/src/features/report-workspace/ReportLayout.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WorksheetBatch.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/reportNavigation.css",
+            "frontend/src/features/report-workspace/stepLink.ts",
+            "frontend/src/features/report-workspace/useReportLeaveGuard.ts",
+            "frontend/src/features/report-workspace/useWorksheet.ts",
+            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
+            "frontend/src/features/report-workspace/worksheetCheck.testHelpers.ts",
+            "frontend/src/pages/ProjectReportWorkspacePage.tsx",
+            "tests/integration/test_worksheet_check.py"
+          ],
+          "validation": [
+            {
+              "check": "Read and navigation regressions",
+              "status": "passed",
+              "result": "Initial backend 5 failed before endpoint, frontend 5 failed before unified entry. Added malformed and historic links, parked chapter protection and guarded handoff. Development backend 614 passed. Independent QA found manual evidence restore problem. Reproduced with a loaded sheet, fixed and verified. A separate summary timing assertion now checks unknown then all six states. See check-red, r2-red, evidence-red/green, qa-front-projection and projection-green."
+            },
+            {
+              "check": "Chrome performance",
+              "status": "passed",
+              "result": "Chrome 159.0.8154.59 at 1366x768 with 2 warmups and 30 returns per case before and after: 003, 001, 002 suffix, Ab4, 244 steps. P95 visible 46.1-100.6 ms, no Word safely editable 116.1-220.9 ms. 003 ready 108 ms, manual 002 1270 to 837.5 ms (above stretch goal 800). Input 2.1 ms. Return focus 40.2-157.9 ms. API 5 to 4 on entry, 14 return. See pre/post-results.json, pre/post-input-results.json, profile002.log."
+            },
+            {
+              "check": "Browser and real isolated DOCX",
+              "status": "passed",
+              "result": "003 filtered Enter, persisted rail, reload, one confirmation then pinned return, one apply, old URL and direct reopen. 8 to 9 history rows, 3 written. XML verifies six cells Arial 11 pt, no Word rendering claim. 001 draft reload, import and read failure retry. Independent replay 001/002/003, cross-chapter evidence and return status verified. Clean separate smoke preserved 8 revisions. See business-qa, paths-results, qa-replay-xml, qa-evidence-results, smoke-qa."
+            },
+            {
+              "check": "Independent backend QA",
+              "status": "passed",
+              "result": "589 worksheet/R1 + 174 professional imports = 763 passed, 11 HTTP projection comparisons passed, Starlette httpx warning only. qa-read.log, qa-professional.log, qa-cross.log."
+            },
+            {
+              "check": "Independent frontend QA",
+              "status": "passed",
+              "result": "qa-front-accepted.log at 6b15b7c4: 83 files, 1054 passed, no skips. tsc -b and Vite passed per qa-build.log on identical production tree at 47643d2e. Last commit changes only excluded test. Two React act warnings in ChapterPatterns."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "detail": "Independent r2_plan checked the route, live sync and template side effects, visit identity and safe interaction design."
+            },
+            "developer": {
+              "status": "passed",
+              "detail": "Root and r2_read implemented one Report entry and one-request read checks. Local commits b01492ca, 47643d2e and test-only 6b15b7c4."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Independent r2_review covered pending chapters, malformed links, current step retained per visit, shared controls, professional tools, the evidence repair and timing regression through 6b15b7c4. No blockers."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "Independent r2_qa, r2_qa_read and r2_qa_browser verified frontend, Python, build, 11 HTTP contrasts, real Chrome step restore, XML and separate evidence selection. Scope and production paths unchanged in final test commit."
+            },
+            "integrator": {
+              "status": "passed",
+              "detail": "Independent r2_int verified clean primary 7363771a, task 6b15b7c4 based on de5d60fd, board digest and active slot, 30 reserved paths, diff checks, 1054 + 763 tests, build and 11 comparisons, 003 history, Chrome and performance evidence. Cleared for local guarded finish."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "6b15b7c459d72076ad4b9580eacc5d0ce9b3562e",
+            "primary_before": "7363771a88c29f5bc5734db9a2a6bac432a0eca6",
+            "integrated_head": "47f38de7e71e2f37674b3522662057ec616efa35",
+            "recovered": false
+          }
+        }
       }
     }
   }
