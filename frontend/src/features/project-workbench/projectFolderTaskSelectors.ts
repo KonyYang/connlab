@@ -342,7 +342,7 @@ function workflowDefinition(operation: PublicFolderWorkflowOperationType): {
   }
   return {
     key: "approved_folder",
-    title: "Back Closed",
+    title: "Backup Closed",
     iconName: "download",
     statusLabel: "Pull",
     summary: "",
