@@ -1,15 +1,19 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {ApiRequestError} from '../../api/client';
 import {
   getMeasurementReview, importSources, submitMeasurements,
   type ImportSelection, type MeasurementBlock, type MeasurementChoice, type MeasurementReview,
 } from '../../api/measurementImport';
+import {forceDeclarations,forceInputs} from './forceChoices';
 
 type PendingWrite={action:'sources'|'review'|'confirm'; run:()=>Promise<MeasurementReview>};
 type Changes=Map<string,MeasurementChoice>;
 const message=(e:unknown)=>e instanceof Error?e.message:'Unable to check measurements.';
-const choice=({id,target_id,reason,verify_scope,observation,excluded,allocation=0,specimens=[]}:MeasurementBlock):MeasurementChoice=>
-  ({id,target_id,reason,verify_scope,observation,excluded:!!excluded,allocation,specimens});
+function choice(row:MeasurementBlock):MeasurementChoice {
+  const {id,target_id,reason,verify_scope,observation,excluded,allocation=0,specimens=[]}=row;
+  return {id,target_id,reason,verify_scope,observation,excluded:!!excluded,allocation,specimens,
+    ...(row.metric==='force'?forceInputs(row):{})};
+}
 
 function transient(error:unknown) {
   if (!(error instanceof ApiRequestError) || !error.status || error.status>=500) return true;
@@ -25,6 +29,7 @@ function skippedInput(data:MeasurementReview,changes:Changes,message:string) {
   const location=[target && target.group_label+' · '+target.step_token,row.metric.toUpperCase(),
     data.sources.find(s=>s.id===row.source_id)?.name,row.sheet_name+'!'+row.anchor].filter(Boolean).join(' · ');
   const previous=input && [input.excluded?'Excluded':'',input.reason,
+    row.metric==='force' && forceDeclarations(input),
     input.allocation?'Part '+input.allocation+' · '+input.specimens.join(', '):'',
     input.verify_scope?'Verified sample coverage and test conditions':'',
     input.observation==='no_breakdown'?'No breakdown / flashover / arc-over':
@@ -71,6 +76,10 @@ export function useMeasurementReview(project:string,matrix:string,onSnapshot:(fa
   const posting=useRef(false);
   const latest=useRef(data);
   const dirty=!!edits.size;
+  const sourceChanged=useCallback(()=>{
+    block(true);
+    report('Sources changed. Reload and check the paired readings again.');
+  },[]);
   function receive(next:MeasurementReview) {
     if (next.project_id!==project || next.matrix_id!==matrix || !next.token)
       throw new Error('Project or Matrix changed. Reopen the worksheet.');
@@ -108,8 +117,11 @@ export function useMeasurementReview(project:string,matrix:string,onSnapshot:(fa
     notify('');
     setEdits(previous=>{
       const next=new Map(previous);
-      for (const row of rows) if (row.status!=='confirmed')
-        next.set(row.id,{...(next.get(row.id) ?? choice(row)),...patch});
+      for (const row of rows) if (row.status!=='confirmed') {
+        // A reassignment or exclusion never inherits the previous step's declarations.
+        const reset=row.metric==='force' && ('target_id' in patch || 'excluded' in patch);
+        next.set(row.id,{...(next.get(row.id) ?? choice(row)),...patch,...(reset?forceInputs():{})});
+      }
       return next;
     });
   }
@@ -140,7 +152,7 @@ export function useMeasurementReview(project:string,matrix:string,onSnapshot:(fa
     posting.current=true;
     const stamp=revision.current;
     const {action}=write;
-    setBusy(action==='sources'?'Retaining and reading workbooks…':action==='confirm'?'Confirming measurements…':'Saving review…');
+    setBusy(action==='sources'?'Retaining and reading files…':action==='confirm'?'Confirming measurements…':'Saving review…');
     report('');
     notify('');
     try {
@@ -186,6 +198,6 @@ export function useMeasurementReview(project:string,matrix:string,onSnapshot:(fa
     void send({action,run:()=>submitMeasurements(project,action,command)});
   }
   return {data,dirty,busy,retry:retry?()=>void send(retry):undefined,error,receipt,skipped,sourceRevision,conflict,
-    checking,reset,change,edits,retain,submit,wrote:wrote.current,
+    checking,reset,change,edits,retain,submit,sourceChanged,wrote:wrote.current,
     recheck:()=>{report('');check(true);setEdits(new Map(edits));}};
 }

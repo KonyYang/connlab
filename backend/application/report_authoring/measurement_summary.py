@@ -1,6 +1,7 @@
 """Load the small block index. Only legacy signatures need their workbook rechecked."""
 from backend.domain.report_authoring import ReportAuthoringConflict
 from .delivery_scope import step_key
+from .force_evidence import check_components, join_force
 from .resistance_review import baseline_applies
 from .resistance_targets import dataset_steps
 from .measurement_recheck import SourceChecks
@@ -35,6 +36,7 @@ def recover(ws, store, project, matrix, overview=False):
     blocked = {step_key(d) for d in result['blocked']}
     if identity_ok and any(b['metric'] == 'llcr' for s in sources for b in s['blocks']):
         blocked.update(dataset_steps(ws, project, matrix, targets))
+    join_force(canonical, targets)
     mapped = []
     for source in canonical.values():
         if not source['current']:
@@ -42,6 +44,8 @@ def recover(ws, store, project, matrix, overview=False):
         for block in source['blocks']:
             key = source['id'] + ':' + block['block_id']
             old = checks.previous(key, latest, links)
+            if old and block['metric'] == 'force' and old.get('source_fingerprint') != block.get('fingerprint'):
+                old = None
             row = bind(source, block, targets, old, {})
             mapped.append((source, row, old, block))
     claims = claim_counts(r for _, r, _, _ in mapped)
@@ -62,7 +66,7 @@ def recover(ws, store, project, matrix, overview=False):
         initial = verified.get(row.get('baseline_id'))
         if row.get('baseline_id') and not baseline_applies(initial, previous):
             valid = False
-        if valid and checks.issue(source, block['block_id'], block['fingerprint']):
+        if valid and check_components(checks, source, block, block['fingerprint']):
             valid = False
         if valid:
             verified[row['id']] = previous

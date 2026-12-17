@@ -2,6 +2,8 @@
 from datetime import datetime
 import re
 
+from backend.domain.force_import_layout import sample_parts
+
 INFO_FIELDS = ('LTR', 'Test Date', 'Tested By', 'Amb Temp. and Rel. Hum.',
                'Test Equipment ID', 'Test Condition', 'Item/Process', 'Remark')
 PROJECT = re.compile(r'DL-\d{4}-\d{2}-\d{3}[A-Za-z]?', re.I)
@@ -70,17 +72,6 @@ def source_information(text: str, project: str, kind: str) -> dict:
     if group:
         info['Item/Process'] += f' / {group}'
     return info
-
-
-def sample_parts(value: str) -> dict:
-    """Split only explicit labels; never assign by curve order or count."""
-    match = re.fullmatch(r'(#?\d+#?)[- _]+(Orange|Black|Rec|Receptacle|Header|Plug|Busbar|Board)', value, re.I)
-    if not match:
-        return {'sample': value, 'colour': '', 'part': ''}
-    label = match[2].capitalize()
-    return {'sample': '#' + match[1].strip('#'),
-            'colour': label if label in {'Orange', 'Black'} else '',
-            'part': ('Receptacle' if label == 'Rec' else label) if label not in {'Orange', 'Black'} else ''}
 
 
 def section_issues(section: dict) -> list[str]:

@@ -6,7 +6,7 @@ import type {ReportInventory} from '../../api/reportAuthoringBatch';
 function toggle(values:string[],key:string) {
   return values.includes(key)?values.filter(v=>v!==key):[...values,key];
 }
-const supported=(name:string)=>/\.(xlsx|zip)$/i.test(name);
+const supported=(name:string)=>/\.(xlsx|pdf|zip)$/i.test(name);
 type Props={
   data:MeasurementReview; locked:boolean; retain:(files:File[],selection:ImportSelection)=>void;
   onPending:(b:boolean)=>void;
@@ -50,7 +50,7 @@ export function MeasurementSources({data,locked,retain,onPending}:Props) {
     if (!locked) setFiles([...files,...Array.from(event.dataTransfer.files)]);
   }}>
     <ActionBar label="Measurement sources">
-      <input ref={input} hidden type="file" aria-label="Measurement workbooks" accept=".xlsx,.zip" multiple
+      <input ref={input} hidden type="file" aria-label="Measurement workbooks" accept=".xlsx,.pdf,.zip" multiple
         disabled={locked} onChange={e=>{
           setFiles([...files,...Array.from(e.target.files ?? [])]);
           e.target.value='';
@@ -58,7 +58,7 @@ export function MeasurementSources({data,locked,retain,onPending}:Props) {
       <ActionButton size="compact" icon="file" disabled={locked} onClick={()=>input.current?.click()}>Choose files</ActionButton>
       <ActionButton size="compact" icon="folder" disabled={locked || paths.length>0} busy={busy}
         onClick={inspect}>Scan project folder</ActionButton>
-      <span>Drop XLSX or Tools ZIP here</span>
+      <span>Drop XLSX, force PDF or Tools ZIP here</span>
       {count>0 && <>
         <span>Retain a copy and read all steps</span>
         <ActionButton size="compact" icon="tray-import" variant="primary" disabled={locked} onClick={read}>
@@ -99,6 +99,6 @@ export function MeasurementSources({data,locked,retain,onPending}:Props) {
       </div>)}</div>
     </details>}
     {(!data.rows.length || files.some(f=>/\.zip$/i.test(f.name)) || data.sources.some(s=>/\.zip$/i.test(s.name))) &&
-      <span className="c6-note">Import LLCR, CR, IR and DWV workbooks here. Review Tools packages in the full report.</span>}
+      <span className="c6-note">Import LLCR, CR, IR, DWV or force data, including Mechanical Summary and mechanical Tools ZIP files. Review other Tools packages in the full report.</span>}
   </div>;
 }

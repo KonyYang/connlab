@@ -5,6 +5,7 @@ from backend.application.confirmed_matrix_test_record_preview_service import pro
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.matrix_step_output_fields import report_results
 from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.domain.force_review_mapping import force_kind
 from .resistance_targets import step_metrics
 from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, inspection_intent, normal_inspection
 from .first_report import check_folder, preparing
@@ -28,6 +29,9 @@ def worksheet_plan(matrices, project_id):
             row = dict(row_id=step.confirmed_row_id, token=str(step.sequence) + (step.suffix_note or ''),
                        test=fields[1], requirement=fields[2], description=fields[3], qualitative=bool(criterion))
             metrics = metrics_for(step)
+            # A stated insertion load alone does not turn a qualitative check into a measurement.
+            if not criterion and force_kind(step) and not metrics:
+                metrics = ['force']
             if metrics:
                 row['metrics'] = metrics
             if criterion and step.condition:

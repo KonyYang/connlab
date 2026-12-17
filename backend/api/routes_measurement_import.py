@@ -38,6 +38,12 @@ class Choice(Strict):
     allocation: int = Field(default=0, strict=True, ge=0, le=50000)
     specimens: list[Identity] = Field(default_factory=list, max_length=50000)
     excluded: bool = Field(default=False, strict=True)
+    magnitude: bool = Field(default=False, strict=True)
+    button: Literal['', 'pressed', 'released'] = ''
+    force_observation: str = Field(default='', max_length=4096)
+    sample_map: dict[Identity, Identity] = Field(default_factory=dict, max_length=50000)
+    part_assignment: Literal['', 'peak_board', 'peak_cable'] = ''
+    hold_field: Literal['', 'end', 'end1'] = ''
 
 
 class Command(Strict):

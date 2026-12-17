@@ -5,6 +5,9 @@ import re
 from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
 from backend.application.matrix_test_points_authority import electrical_point_count
 from backend.domain.measurement_import import evaluate
+from backend.domain.force_review_mapping import force_kind, force_options, force_stage_issue
+from backend.domain.force_review import evaluate_force
+from .force_evidence import force_readings
 from backend.domain.resistance_review import evaluate_resistance, resistance_phase_issue
 from backend.domain.results_worksheet import _CURRENT_VERDICT, _execution_issue, _phrase
 from backend.domain.report_authoring import ReportAuthoringConflict
@@ -14,7 +17,8 @@ from .measurement_sources import project_mismatch
 from .worksheet_drafts import _check_original, _digest, _target
 
 BLANK = dict(target_id='', observation='', reason='', verify_scope=False, excluded=False,
-             allocation=0, specimens=[])
+             allocation=0, specimens=[], magnitude=False, button='', force_observation='',
+             sample_map={}, part_assignment='', hold_field='')
 EDIT = tuple(BLANK)
 
 
@@ -35,9 +39,11 @@ def electrical_targets(snapshot, plan, read_points=None):
             item = dict(group_label=group.group_label, group_id=display['id'], row_id=row['row_id'],
                         step_token=row['token'], test_item=step.test_item, condition=step.condition,
                         requirement=row['requirement'], description=row['description'], method=step.method,
-                        sample_note=notes[display['id']], samples=group.sample_quantity_expression, pairs=[] if resistance else pairs,
-                        counts={m: None if m in RESISTANCE else electrical_point_count(profile, m) for m in metrics},
+                        sample_note=notes[display['id']], samples=group.sample_quantity_expression, pairs=[] if resistance or "force" in metrics else pairs,
+                        counts={m: None if m in RESISTANCE or m == "force" else electrical_point_count(profile, m) for m in metrics},
                         metrics=metrics, combined=len(metrics) != 1)
+            if 'force' in metrics:
+                item['kind'] = force_kind(item)
             if resistance:
                 if contact is None:
                     contact = contact_plan(snapshot, plan, read_points)
@@ -48,6 +54,13 @@ def electrical_targets(snapshot, plan, read_points=None):
             targets[key] = dict(item, id=key)
             group_targets.append(targets[key])
         add_stage_numbers(group_targets)
+        sequences = {}
+        for item in group_targets:
+            if 'force' in item['metrics']:
+                sequences.setdefault(item['row_id'], []).append(item)
+        for sequence in sequences.values():
+            for index, item in enumerate(sequence):
+                item.update(stage_index=index, stage_count=len(sequence))
     return targets
 
 
@@ -66,6 +79,8 @@ def verify_original(plan, word, target, draft):
 
 
 def _different_stage(block, target):
+    if block['metric'] == 'force':
+        return force_stage_issue(block, target)
     if block['metric'] in RESISTANCE:
         return resistance_phase_issue(block, target)
 
@@ -77,7 +92,10 @@ def _different_stage(block, target):
 
 
 def bind(source, block, targets, previous, edits):
-    candidates, suggested, reason = options(block, list(targets.values()))
+    if block['metric'] == 'force':
+        candidates, suggested, reason = force_options(block, [t for t in targets.values() if 'force' in t['metrics']])
+    else:
+        candidates, suggested, reason = options(block, list(targets.values()))
     key = source['id'] + ':' + block['block_id']
     default = suggested['id'] if suggested else ''
     if suggested and _different_stage(block, suggested):
@@ -99,6 +117,14 @@ def bind(source, block, targets, previous, edits):
     row['sheet_group'] = block.get('sheet_group', '')
     if baseline := block.get('baseline_id'):
         row['baseline_id'] = source['id'] + ':' + baseline
+    if block['metric'] == 'force':
+        row.update(kind=block['kind'], condition=block.get('condition', ''),
+                   directions=block['directions'], curves=block.get('curves', []),
+                   component_sources=block.get('component_sources', []),
+                   needs_hold_field=bool(block.get('needs_hold_field')))
+        if not previous and key not in edits:
+            edit['magnitude'] = block.get('tools_magnitude', False)
+            edit['hold_field'] = block.get('tools_field', '')
     row.update(edit)
     row.update(facts=block.get('facts', {}), retest=bool(block.get('retest')),
                limit_warning='', sample_ids=[], allocations=[], scope_key='')
@@ -108,7 +134,7 @@ def bind(source, block, targets, previous, edits):
     if row['excluded']:
         row['issues'].append('Excluded from this review.' if row['reason'] else 'Record why this block is excluded.')
     elif row['target_id'] not in row['choices']:
-        row['issues'].append(reason or 'Choose an applicable electrical step.')
+        row['issues'].append(reason or 'Choose an applicable measurement step.')
     elif row['target_id'] != default and not row['reason']:
         # An unfinished reassignment must not release the previous step.
         row['claim_id'] = prior_claim or row['target_id']
@@ -121,6 +147,14 @@ def _scope_key(target, block, review):
     """Only offer to copy a checked assignment, never an observation or a decision."""
     if not review['can_share']:
         return ''
+    if block['metric'] == 'force':
+        if block.get('curves') or block.get('retest'):
+            return ''
+        scope = {k: target[k] for k in ('group_id', 'row_id', 'samples', 'sample_note', 'condition',
+                                       'method', 'requirement')}
+        positions = sorted(tuple(r.get(key, '') for key in ('direction', 'sample_id', 'colour', 'part', 'position'))
+                           for r in block['records'])
+        return _digest([scope, block['metric'], block.get('condition'), positions])
     if block['metric'] in RESISTANCE:
         actual = sorted((r['sample_id'], r['pair'], r['category'], str(r.get('current_a') or ''))
                         for r in block['records'])
@@ -136,7 +170,13 @@ def _scope_key(target, block, review):
 def assess(row, block, source, target, plan, word, draft, linked, dl):
     if not target or row['excluded'] or target['id'] not in row['choices']:
         return
-    if block['metric'] in RESISTANCE:
+    if block['metric'] == 'force':
+        review = evaluate_force(force_readings(block, row), target, row)
+        row.update({k: value for k, value in review.items() if k.startswith(('force_', 'needs_')) or k == 'preview'})
+        if row['needs_hold_field'] and not row['hold_field']:
+            row.update(force_summary=[], force_violations=[], preview='')
+            review.update(summary='', limit_warning='')
+    elif block['metric'] in RESISTANCE:
         review = evaluate_resistance(block, target, row)
         row.update(preview=review['preview'], statistics=review['statistics'],
                    expected_points=target['expected_points'], quantity=block.get('quantity', 'absolute'))
@@ -191,7 +231,7 @@ def assess(row, block, source, target, plan, word, draft, linked, dl):
                 break
     if block['metric'] not in RESISTANCE and _different_stage(block, target):
         row['issues'].append('The planned and measured stages conflict. Check the original source.')
-    if row['metric'] != 'dwv' and row['observation']:
+    if row['metric'] not in ('dwv', 'force') and row['observation']:
         row['issues'].append('A DWV observation cannot be applied to this measurement.')
     if not hard_before and len(row['issues']) == len(review['issues']):
         row.update(can_verify=review['can_verify'], can_declare=review['can_declare'])
@@ -207,7 +247,9 @@ def settle(rows):
     claims = claim_counts(rows)
     for row in rows:
         if row['target_id'] and not row['excluded'] and claims[row['target_id'],row['metric']] > 1:
-            row['issues'].append('Competing measurements. Reassign or exclude the alternative with a reason.')
+            row['issues'].insert(0, 'Competing measurements. Reassign or exclude the alternative with a reason.')
             row.update(can_verify=False, can_declare=False, scope_key='')
+        if row['issues'] and row['metric'] == 'force':
+            row['suggested'] = 'pending'
         if not row['issues'] and row['suggested'] in ('pass','fail'):
             row['status'] = 'ready' if row['suggested']=='pass' else 'fail'

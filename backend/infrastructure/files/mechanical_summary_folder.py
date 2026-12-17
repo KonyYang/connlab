@@ -94,7 +94,7 @@ def _effective_cells(rows: list[list]) -> tuple[list[dict], list[str]]:
     return cells, curves
 
 
-def _pdf_section(name: str, content: bytes) -> dict | None:
+def _pdf_section(name: str, content: bytes, *, trace=False) -> dict | None:
     with pdfplumber.open(BytesIO(content)) as document:
         if not 1 <= len(document.pages) <= 50:
             raise ValueError('Each instrument PDF must have between 1 and 50 pages.')
@@ -106,7 +106,13 @@ def _pdf_section(name: str, content: bytes) -> dict | None:
             raise ValueError('Mechanical record format is not recognized. Supply a readable instrument export or exclude this file explicitly.')
         return None
     parse_kind = 'hold' if kind == 'clamp' else kind
-    rows = [row for page in texts for row in parse_pdf_rows(page, parse_kind)]
+    rows = []
+    for number, page in enumerate(texts, 1):
+        parsed = parse_pdf_rows(page, parse_kind, trace=trace)
+        if trace:
+            for record in parsed:
+                record['page'] = number
+        rows.extend(parsed)
     if not rows:
         raise ValueError('The test was recognized but its result rows could not be read.')
     counts = {int(n) for n in re.findall(r'\bn\s*=\s*(\d+)', text)}
@@ -117,7 +123,7 @@ def _pdf_section(name: str, content: bytes) -> dict | None:
     for row in rows:
         row.update(sample_parts(row['sample']))
     fields = []
-    if kind in {'hold', 'clamp'}:
+    if not trace and kind in {'hold', 'clamp'}:
         other = [row for page in texts for row in parse_pdf_rows(page, 'hold_end1')]
         for row, end1 in zip(rows, other):
             row['end_section'] = row['value']; row['end_section1'] = end1['value']
