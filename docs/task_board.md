@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
+    "task_id": "TASK_WORKSPACE_FEE_YUAN_ICON_20261218",
     "tier": "micro",
-    "subject": "f65d2da0cec021494eb7490e6b2295e5839d9dfe",
-    "summary": "Open the verified Closed folder beside Submit for Approval after submission",
+    "subject": "bdd2592b03851545b926c01f89575b1385761e1f",
+    "summary": "Use a yuan symbol for the Workspace Fee button",
     "disposition": "completed",
-    "decision_ref": "User accepted the final Backup Closed and Encrypt Files revision and requested closure and remote synchronization on 2026-12-18",
-    "closed_at": "2026-12-17T23:29:33.304809Z"
+    "decision_ref": "User accepted the Fee yuan icon and requested closure and remote synchronization on 2026-12-18",
+    "closed_at": "2026-12-17T23:37:43.014510Z"
   },
   "retained_history": [
     {
@@ -1542,6 +1542,15 @@
       "disposition": "completed",
       "decision_ref": "User accepted 3D-R3-A and approved local close and R3-B only",
       "closed_at": "2026-12-17T22:56:26.600131Z"
+    },
+    {
+      "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
+      "tier": "micro",
+      "subject": "f65d2da0cec021494eb7490e6b2295e5839d9dfe",
+      "summary": "Open the verified Closed folder beside Submit for Approval after submission",
+      "disposition": "completed",
+      "decision_ref": "User accepted the final Backup Closed and Encrypt Files revision and requested closure and remote synchronization on 2026-12-18",
+      "closed_at": "2026-12-17T23:29:33.304809Z"
     }
   ],
   "tasks": {
@@ -1603,70 +1612,6 @@
         "updated_at": "2026-12-17T22:56:26.884010Z",
         "checkpoint": null,
         "report": null
-      }
-    },
-    "TASK_WORKSPACE_FEE_YUAN_ICON_20261218": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\fee-yuan-icon-261218\\connlab",
-      "branch": "codex/fee-yuan-icon-261218",
-      "resources": [
-        "workspace-fee-icon-checks"
-      ],
-      "integrated_head": "53fc202278ff105babc3181c3c8b1d604a625562",
-      "task": {
-        "task_id": "TASK_WORKSPACE_FEE_YUAN_ICON_20261218",
-        "summary": "Use a yuan symbol for the Workspace Fee button",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Add a matching yuan line icon to UiIcon and use it for the Workspace Fee button in the ordinary state. Keep the existing review bell, navigation and fee behavior.",
-        "scope_paths": [
-          "frontend/src/components/common/UiIcon.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "03d29e556888f34288207dc384cd22de77236a59",
-        "started_at": "2026-12-17T23:33:07.844625Z",
-        "updated_at": "2026-12-17T23:34:49.572170Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_FEE_YUAN_ICON_20261218",
-          "subject": "bdd2592b03851545b926c01f89575b1385761e1f",
-          "summary": "Use a yuan line icon for the ordinary Workspace Fee button and preserve the review bell.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/components/common/UiIcon.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx"
-          ],
-          "validation": [
-            {
-              "check": "Workbench layout tests",
-              "status": "passed",
-              "result": "107 tests passed, including Fee navigation, disabled and review states."
-            },
-            {
-              "check": "Frontend production build and exact diff review",
-              "status": "passed",
-              "result": "TypeScript and Vite build succeeded. Same-agent review verified only the shared icon and its Workspace Fee use."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed two reserved files."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "bdd2592b03851545b926c01f89575b1385761e1f",
-            "primary_before": "88ce7e2636a2fce0514e9e227880e25112a1f7a2",
-            "integrated_head": "53fc202278ff105babc3181c3c8b1d604a625562",
-            "recovered": false
-          }
-        }
       }
     }
   }
