@@ -1497,10 +1497,13 @@
         "scope": "Reuse existing folder button and workbench open action, preserve folder recovery and archive controls",
         "scope_paths": [
           "frontend/src/components/layout/ProjectFolderAction.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
           "frontend/src/features/project-workbench/ProjectFilesAction.tsx",
           "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
           "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
           "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchActiveMatrixWorkspace.tsx",
           "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
           "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
           "frontend/src/features/project-workbench/ProjectWorkbenchLifecycleSections.tsx",
@@ -1509,7 +1512,7 @@
         "risk_reasons": [],
         "activation_head": "e6d7caa7ebbbbc5d243110e936d11675a35b975d",
         "started_at": "2026-12-17T10:58:59.255321Z",
-        "updated_at": "2026-12-17T12:27:01.274819Z",
+        "updated_at": "2026-12-17T12:27:01.758657Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
