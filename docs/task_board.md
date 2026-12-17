@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
+    "task_id": "TASK_UI_3D1C_MECHANICAL_FORCE_MEASUREMENT_IMPORT",
     "tier": "high_risk",
-    "subject": "bcb0789ec0482377b47cebb8fe352200d7e2909e",
-    "summary": "3D-1B 第6章 LLCR、CR 专业测量统一导入、多阶段计算、统计核对及报告预览",
+    "subject": "392c83c00a571e5f27e8bcfba42d70eadf67300d",
+    "summary": "3D-1C 第6章机械力值测试数据统一导入与专业核对",
     "disposition": "completed",
-    "decision_ref": "User explicitly accepted final 3D-1B and authorized local CloseAndSubmit to 3D-1C on 2026-12-17",
-    "closed_at": "2026-12-17T07:21:05.427374Z"
+    "decision_ref": "User accepted 3D-1C after independent verification and requested local closure only. Wait for further instructions.",
+    "closed_at": "2026-12-17T08:47:40.076126Z"
   },
   "retained_history": [
     {
@@ -1461,169 +1461,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted Settings and LTR identification and explicitly requested formal closure per project workflow",
       "closed_at": "2026-12-16T11:43:03.432712Z"
+    },
+    {
+      "task_id": "TASK_UI_3D1B_LLCR_CR_MEASUREMENT_IMPORT",
+      "tier": "high_risk",
+      "subject": "bcb0789ec0482377b47cebb8fe352200d7e2909e",
+      "summary": "3D-1B 第6章 LLCR、CR 专业测量统一导入、多阶段计算、统计核对及报告预览",
+      "disposition": "completed",
+      "decision_ref": "User explicitly accepted final 3D-1B and authorized local CloseAndSubmit to 3D-1C on 2026-12-17",
+      "closed_at": "2026-12-17T07:21:05.427374Z"
     }
   ],
-  "tasks": {
-    "TASK_UI_3D1C_MECHANICAL_FORCE_MEASUREMENT_IMPORT": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3d1c-261217\\connlab",
-      "branch": "codex/ui3d1c-261217",
-      "resources": [
-        "mechanical-force-results",
-        "report-measurement-import"
-      ],
-      "integrated_head": "4d85f6323a43fe751d0cb5331ba148d7051203ab",
-      "task": {
-        "task_id": "TASK_UI_3D1C_MECHANICAL_FORCE_MEASUREMENT_IMPORT",
-        "summary": "3D-1C 第6章机械力值测试数据统一导入与专业核对",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Integrate force workbooks and applicable existing Tools results with the shared Chapter 6 import, traceable measurement checks, mapping, per-step decisions, safe recovery and preview. Preserve prior paths. No Word or real data writes, no 3D-1D or remote publication.",
-        "scope_paths": [
-          "backend/domain",
-          "backend/application/report_authoring",
-          "backend/application/mechanical_summary.py",
-          "backend/application/mechanical_summary_folder.py",
-          "backend/api",
-          "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/office/mechanical_summary_workbook.py",
-          "backend/infrastructure/files",
-          "backend/infrastructure/storage",
-          "backend/infrastructure/project_library",
-          "frontend/src/features/report-workspace",
-          "frontend/src/api",
-          "frontend/src/features/project-workbench/matrixProgress.ts",
-          "frontend/src/features/project-workbench/overviewReads.ts",
-          "frontend/src/pages/ReportWorkspacePage.tsx",
-          "tests/unit",
-          "tests/integration",
-          "docs/operational",
-          "docs/mechanical_summary_tool.md"
-        ],
-        "risk_reasons": [
-          "Force directions, requirement interpretation, raw units and step applicability",
-          "Shared evidence versioning, confirmation and project library restore"
-        ],
-        "activation_head": "9cfa31219e587f01c2c407b7f10c28fe50159fd0",
-        "started_at": "2026-12-17T07:21:05.635051Z",
-        "updated_at": "2026-12-17T08:31:01.939913Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3D1C_MECHANICAL_FORCE_MEASUREMENT_IMPORT",
-          "subject": "392c83c00a571e5f27e8bcfba42d70eadf67300d",
-          "summary": "Chapter 6 reuses shared measurement import, versioning and confirmation for force workbooks, instrument PDFs and mechanical Tools packages. Review direction, sample, component and observation evidence together. Protect competing records, prior signatures, edited drafts and portable restore. No schema, official Word or real project changes.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_measurement_import.py",
-            "backend/application/mechanical_summary.py",
-            "backend/application/mechanical_summary_folder.py",
-            "backend/application/report_authoring/force_evidence.py",
-            "backend/application/report_authoring/force_sources.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/measurement_sources.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/measurement_targets.py",
-            "backend/application/report_authoring/resistance_review.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/domain/force_import.py",
-            "backend/domain/force_import_checks.py",
-            "backend/domain/force_import_evidence.py",
-            "backend/domain/force_import_layout.py",
-            "backend/domain/force_import_tables.py",
-            "backend/domain/force_review.py",
-            "backend/domain/force_review_contacts.py",
-            "backend/domain/force_review_limits.py",
-            "backend/domain/force_review_mapping.py",
-            "backend/domain/force_review_observations.py",
-            "backend/domain/measurement_facts.py",
-            "backend/infrastructure/files/mechanical_summary_folder.py",
-            "backend/infrastructure/office/report_authoring/measurement_workbook.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "docs/operational/ui3d1c_force_import.md",
-            "frontend/src/api/measurementImport.ts",
-            "frontend/src/features/report-workspace/ForceImport.test.tsx",
-            "frontend/src/features/report-workspace/ForceMeasurements.tsx",
-            "frontend/src/features/report-workspace/ForceReadings.tsx",
-            "frontend/src/features/report-workspace/MeasurementImport.tsx",
-            "frontend/src/features/report-workspace/MeasurementSources.tsx",
-            "frontend/src/features/report-workspace/MeasurementTable.tsx",
-            "frontend/src/features/report-workspace/forceChoices.ts",
-            "frontend/src/features/report-workspace/measurementImport.css",
-            "frontend/src/features/report-workspace/useMeasurementReview.ts",
-            "tests/integration/test_measurement_force.py",
-            "tests/unit/test_force_import.py",
-            "tests/unit/test_force_review.py",
-            "tests/unit/test_force_review_composite.py"
-          ],
-          "validation": [
-            {
-              "check": "Regression protection and independent Python QA",
-              "status": "passed",
-              "result": "Two initial API failures and subsequent review reproducers covered by regressions. 42 targeted files: 1637 passed directly. One Windows error 3 in project folder preview also reproduced at baseline 9cfa3121 in sandbox, then passed separately with permission (1638 distinct passes). Optional IR-only sample unavailable, 8 Office cases deselected, one deprecation warning. QA started on 1adc4b74 and ended after a frontend-only commit. Backend, tests, configuration and fixture integrity independently verified."
-            },
-            {
-              "check": "Historical evidence",
-              "status": "passed",
-              "result": "392c83c0 read-only source checks matched 813 cells across 16 paths (15 distinct workbooks, 693 readings). 13 instrument PDFs, 75 readings. 21 electrical workbooks not misclassified. 021 and 031 also checked using isolated in-memory projections. Unassigned, competing or unsupported evidence needs review."
-            },
-            {
-              "check": "Project library restore",
-              "status": "passed",
-              "result": "Independent transport of isolated project A to B, originals, two versions, signature history, draft and projection consistency verified. Initial stayed confirmed, changed Final anomaly invalidated active approval. No database schema change."
-            },
-            {
-              "check": "UI and build",
-              "status": "passed",
-              "result": "Five frontend suites, 87 passed. tsc and Vite production build passed at 392c83c0. Force display regression first failed on repeated file names, then passed with compact source counts and expandable full statistics."
-            },
-            {
-              "check": "Isolation and scope",
-              "status": "passed",
-              "result": "git diff --check, all 40 changed paths in task scope and 26 relative links checked in two operational guides. No real project writes, formal Word update or push."
-            },
-            {
-              "check": "Browser and offline report",
-              "status": "passed",
-              "result": "Isolated Chrome 159 at 392c83c0. 018 twin PDF pairing, duplicate reuse, 07-013 competing Finals, 72-contact independent signoff, exclusions and reopen. Keyboard and pointer expand raw values without requests. Original hashes stable, no Office or formal report writes. 018 and 07-013 use test plans reconstructed from issued criteria in isolated copies only. Offline handoff verified at six widths."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "c_plan_mechanics independently checked scope, historical evidence, failure boundaries and the acceptance cases before development."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "Root with c_workbook_dev, c_domain_dev and c_ui_dev implemented parsing, source pairing, professional checks, worksheet UI and regressions. Reviewed fixes at 1adc4b74. Only force detail presentation and tests changed in 392c83c0."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "c_sem_review, c_app_review and c_ui_review independently identified and rechecked adverse notes, units, scope, identity and stale responses at 1adc4b74. c_review_polish independently reviewed the four-file presentation change at 392c83c0."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "c_python_qa verified 42 affected Python files and isolated retry. c_portable_qa independently verified A to B restore. c_browser_qa verified 87 UI checks, production build and real Chrome workflows including the final presentation change."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "c_integrator_final independently verified the clean registered 392c83c0 checkout, 40 scoped paths, reviewed evidence, QA logs, source hashes, Chrome and recovery evidence, and the board-only primary delta from 9cfa3121 to 404ca88d."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "392c83c00a571e5f27e8bcfba42d70eadf67300d",
-            "primary_before": "404ca88d90954ee01bb205301fb8a8ba1e7022ba",
-            "integrated_head": "4d85f6323a43fe751d0cb5331ba148d7051203ab",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
