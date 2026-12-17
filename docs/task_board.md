@@ -1553,13 +1553,14 @@
         "scope": "Show the existing read-only folder shortcut beside Submit for Approval only after successful submission, targeting Closed with full path and existing error dialog. Preserve submit, sync and approval behavior.",
         "scope_paths": [
           "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts"
         ],
         "risk_reasons": [],
         "activation_head": "e3f2a65d6b77f1f465892e3b4663da95df5f1b72",
         "started_at": "2026-12-17T22:45:24.603170Z",
-        "updated_at": "2026-12-17T23:21:20.133194Z",
+        "updated_at": "2026-12-17T23:21:33.371010Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
