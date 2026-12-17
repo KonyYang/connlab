@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_OPEN_PUBLIC_FOLDER_SHORTCUT_20261218",
-    "tier": "micro",
-    "subject": "e0a253b6fdab948b682341e5d0a9b1e399fccfbd",
-    "summary": "Open the current project's public directory from the Workspace dock",
+    "task_id": "TASK_UI_3DR3A_WORD_FORMAT_AND_LAYOUT_FIDELITY",
+    "tier": "high_risk",
+    "subject": "c510ab077cdd28ab27d02523d35d9c7dded5e0a8",
+    "summary": "3D-R3-A 公共 Word 格式及版式保护",
     "disposition": "completed",
-    "decision_ref": "User accepted the public folder shortcut and authorized remote synchronization on 2026-12-18",
-    "closed_at": "2026-12-17T22:42:00.741367Z"
+    "decision_ref": "User accepted 3D-R3-A and approved local close and R3-B only",
+    "closed_at": "2026-12-17T22:56:26.600131Z"
   },
   "retained_history": [
     {
@@ -1524,136 +1524,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted the micro task and requested workflow closure on 2026-12-18",
       "closed_at": "2026-12-17T22:29:32.115633Z"
+    },
+    {
+      "task_id": "TASK_OPEN_PUBLIC_FOLDER_SHORTCUT_20261218",
+      "tier": "micro",
+      "subject": "e0a253b6fdab948b682341e5d0a9b1e399fccfbd",
+      "summary": "Open the current project's public directory from the Workspace dock",
+      "disposition": "completed",
+      "decision_ref": "User accepted the public folder shortcut and authorized remote synchronization on 2026-12-18",
+      "closed_at": "2026-12-17T22:42:00.741367Z"
     }
   ],
   "tasks": {
-    "TASK_UI_3DR3A_WORD_FORMAT_AND_LAYOUT_FIDELITY": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr3a-261218\\connlab",
-      "branch": "codex/ui3dr3a-261218",
-      "resources": [],
-      "integrated_head": "392ea33fc5518192a6137b4bf50aea745d6d93f4",
-      "task": {
-        "task_id": "TASK_UI_3DR3A_WORD_FORMAT_AND_LAYOUT_FIDELITY",
-        "summary": "3D-R3-A 公共 Word 格式及版式保护",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Template and role aware DOCX report formatting for creation, matrix sync, chapter edits, results and controlled repair, protecting manual and historical layout. Isolated files only. No R3-B/C or publication.",
-        "scope_paths": [
-          "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/office/test_report_document_gateway.py",
-          "backend/application/report_authoring",
-          "backend/api/routes_report_authoring.py",
-          "backend/api/dependencies.py",
-          "backend/api/routes_worksheet_drafts.py",
-          "backend/domain/report_authoring",
-          "backend/infrastructure/files/report_authoring_assets.py",
-          "backend/interfaces",
-          "tests/unit/report_authoring",
-          "tests/unit/test_report_matrix_sync.py",
-          "tests/unit/test_test_report_document_gateway.py",
-          "tests/integration",
-          "tests/office",
-          "frontend/src/api",
-          "frontend/src/features/report-workspace",
-          "frontend/src/styles",
-          "docs/operational/ui3c_results_worksheet.md"
-        ],
-        "risk_reasons": [
-          "Authoritative DOCX writes and manual format protection across creation, edits and repair"
-        ],
-        "activation_head": "e9b88482293a3bc809735cbdd375c09ce5f5db00",
-        "started_at": "2026-12-17T22:20:05.068085Z",
-        "updated_at": "2026-12-17T22:46:34.925101Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR3A_WORD_FORMAT_AND_LAYOUT_FIDELITY",
-          "subject": "c510ab077cdd28ab27d02523d35d9c7dded5e0a8",
-          "summary": "Use template-aware table typography in new and edited Word reports and expose versioned, opt-in repair of missing legacy formatting. Verified 003 with Word and XML, no automatic repair, publication or follow-on work.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_report_authoring.py",
-            "backend/application/report_authoring/table_format.py",
-            "backend/infrastructure/office/report_authoring/cell_typography.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/electrical_components.py",
-            "backend/infrastructure/office/report_authoring/matrix_fields.py",
-            "backend/infrastructure/office/report_authoring/pagination.py",
-            "backend/infrastructure/office/report_authoring/project_word.py",
-            "backend/infrastructure/office/report_authoring/project_word_fields.py",
-            "backend/infrastructure/office/report_authoring/results_document.py",
-            "backend/infrastructure/office/report_authoring/sample_grid.py",
-            "backend/infrastructure/office/report_authoring/table_cells.py",
-            "backend/infrastructure/office/report_authoring/table_format.py",
-            "backend/infrastructure/office/report_authoring/worksheet_writer.py",
-            "backend/infrastructure/office/test_report_document_gateway.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/ReportTableFormat.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/reportWorkspaceControls.css",
-            "tests/integration/test_report_table_format.py",
-            "tests/unit/report_authoring/test_word_table_format.py"
-          ],
-          "validation": [
-            {
-              "check": "Typography and protected editing",
-              "status": "passed",
-              "result": "Before R2 6/43. Red tests for template inheritance, retained fonts and pagination. Fixed 5 intermediate electrical bookmark regressions. Final 1202 unit passed, 3 optional external workbook cases skipped. Post-review subset 252 passed. Additional isolated integration checks 285 passed, one TestClient deprecation warning. Logs in ConnLab-3DR3A."
-            },
-            {
-              "check": "Real Word and isolated workflows",
-              "status": "passed",
-              "result": "003 XML and Word 16.0: 43/43 repaired and new, 45/45 default seven columns. Both center alignments. 9 final pages. EK200 8 groups 16 pages unmodified. Separate symbol projection. SHA hashes and CSV in render/final-word-checks.json and render/*.csv."
-            },
-            {
-              "check": "Existing report and navigation",
-              "status": "passed",
-              "result": "Isolated Chrome verified step focus, existing wording, saving six cells, 39 eligible including headings, 0 after repeat, retained signers, cancellation and three written. Version restore, revoked decisions and stale clients via API. Frontend 589 and compact dialog retest 97 passed. Smoke at loopback port 49710."
-            },
-            {
-              "check": "Integration",
-              "status": "passed",
-              "result": "No overlapping code with concurrent micro tasks. git diff --check; 550 frontend and 34 backend tests plus production build passed after merging e3f2a65d. No push. Only R3-A ready for user acceptance."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "Independent r3a_plan traced template and subsequent report writes, sign-off and update hazards, preview and rollback boundaries."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "R3-A role-aware table text and pagination changes plus separate opt-in repair under the live report controls. Code 89cfa88f. Merged newer master e3f2a65d per workflow, subject c510ab07 with unchanged 23 task blobs."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Independent r3_review followed up empty styled runs, two-row repeated headers, shared electrical results and ownership bookmarks. All findings resolved, no blockers. Final dialog-only narrowing retested in Chrome and frontend suite."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Independent flow_qa exercised isolated no-Word creation with 003 and confirmed new report readback. word_render inspected installed Word 16.0 and XML on 003, seven-column variant and EK200. Chrome retained 8 to 9 worksheet versions and three signatures, one repair, repeat zero."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "Independent r3_int verified c510ab07 against e3f2a65d, 23 reserved paths, identical blobs to 89cfa88f, unit, API, frontend, Word and Chrome evidence and merged checks. Subsequent parallel submit 18280f7b changed only task board; finish protects current hash and slot."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "c510ab077cdd28ab27d02523d35d9c7dded5e0a8",
-            "primary_before": "18280f7b7a454a53b5b88ac2176026091cfb7d5f",
-            "integrated_head": "392ea33fc5518192a6137b4bf50aea745d6d93f4",
-            "recovered": false
-          }
-        }
-      }
-    },
     "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218": {
       "slot": "micro",
       "state": "ready_for_close",
@@ -1718,6 +1600,66 @@
             "recovered": false
           }
         }
+      }
+    },
+    "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr3b-261218\\connlab",
+      "branch": "codex/ui3dr3b-261218",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY",
+        "summary": "3D-R3-B 项目事实、Purpose、Conclusions 及跨章节一致性",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Use current project facts for Purpose, sample wording and chapter consistency. Require reliable adopted results and Word readback for successful Conclusions and release. Preserve history, formatting, sign-offs, navigation and partial drafts. Isolated QA only. No R3-C or follow-on features.",
+        "scope_paths": [
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/office/test_report_document_gateway.py",
+          "backend/application/report_authoring",
+          "backend/api/routes_report_authoring.py",
+          "backend/api/dependencies.py",
+          "backend/api/routes_worksheet_drafts.py",
+          "backend/infrastructure/files/report_authoring_assets.py",
+          "backend/interfaces",
+          "tests/unit/report_authoring",
+          "tests/unit/test_report_matrix_sync.py",
+          "tests/unit/test_test_report_document_gateway.py",
+          "tests/integration",
+          "tests/office",
+          "frontend/src/api",
+          "frontend/src/features/report-workspace",
+          "frontend/src/styles",
+          "docs/operational/ui3c_results_worksheet.md",
+          "backend/domain/report_authoring.py",
+          "backend/domain/report_result_semantics.py",
+          "backend/application/report_workspace_service.py",
+          "backend/application/test_report_draft_service.py",
+          "backend/application/project_customer_report_job_service.py",
+          "backend/application/customer_report_source_resolver.py",
+          "backend/application/current_report_update_service.py",
+          "backend/application/internal_report_generation_service.py",
+          "backend/infrastructure/office/report_purpose.py",
+          "backend/infrastructure/files/report_wording.py",
+          "backend/api/report_authoring_schemas.py",
+          "backend/api/routes_report_wording.py",
+          "backend/api/routes_report_workspace.py",
+          "backend/api/routes_report_delivery_history.py",
+          "frontend/src/pages/ProjectReportWorkspacePage.tsx",
+          "frontend/src/pages/ProjectReportWorkspacePage.test.tsx",
+          "tests/unit/test_test_report_draft_service.py",
+          "tests/unit/test_report_workspace_service.py"
+        ],
+        "risk_reasons": [
+          "Authoritative Word writes, cross-chapter facts, evidence, draft safety and review or delivery decisions"
+        ],
+        "activation_head": "153ba9ed1eefb26a92acac854e13dc8e6bcb3d18",
+        "started_at": "2026-12-17T22:56:26.884010Z",
+        "updated_at": "2026-12-17T22:56:26.884010Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
