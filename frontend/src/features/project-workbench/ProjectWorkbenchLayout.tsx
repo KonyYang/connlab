@@ -563,7 +563,7 @@ export function ProjectWorkbenchLayout({
           title={visibleFeeEvaluationButtonState.title}
           onClick={onOpenFeeEvaluation}
         >
-          Fee Evaluation
+          Fee
         </ActionButton>
         <ActionButton size="compact" icon="file" onClick={() => onOpenBasicInformation()}>
           Basic Information
