@@ -133,7 +133,7 @@ describe("deriveProjectFolderTasks", () => {
       "Project folder",
       "Sync to Open",
       "Move to Closed",
-      "Save Closed Copy",
+      "Back Closed",
     ]);
     expect(tasks.map((task) => task.actionLabel)).toEqual([
       "Open",
