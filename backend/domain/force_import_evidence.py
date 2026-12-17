@@ -2,9 +2,9 @@
 import re
 
 from backend.domain.electrical_workbook_blocks import addr, at, block, clean, group_label
-from backend.domain.force_import_checks import applies, finding
+from backend.domain.force_import_checks import finding, is_force_note
 from backend.domain.force_import_layout import _HOLD, _number
-from backend.domain.measurement_facts import is_verdict_note, record_note
+from backend.domain.measurement_facts import PROJECT_CODE
 
 
 _LABEL = re.compile(
@@ -12,7 +12,7 @@ _LABEL = re.compile(
     r"equipment(?: id)?|test equipment id|instrument(?: id)?|load cell|amb temp.*?hum\.?|"
     r"(?:test )?condition|item/process|remarks?|notes?|observations?|source|specification|"
     r"requirements?|limits?|仪器编号|设备编号|测试日期|测试条件|备注|要求)\s*[:：]\s*(.*)$", re.I | re.S)
-_PROJECT = re.compile(r"\bDL-\d{4}-\d{2}-\d{3}[a-z]?\b", re.I)
+
 
 
 def _new(sheet, row, col, kind, group="", stage=""):
@@ -35,7 +35,7 @@ def _reading(item, sheet, row, col, direction, unit, *, cells, **fields):
     if not unit:
         item["issues"].append(f"Check the source unit at {position}.")
     if note := record.get("observation"):
-        record_note(item, f"{sheet.sheet_name}!{cells['observation']}", note)
+        finding(item, f"{sheet.sheet_name}!{cells['observation']}", note)
     item["records"].append(record)
     return record
 
@@ -66,8 +66,12 @@ def _metadata(sheet, item, first, end):
                     item["specifications"][pos] = body
                 elif field == "item/process":
                     _group_hint(item, group_label(body), pos)
-                elif field.startswith(("ltr", "request")) and body and not _PROJECT.search(body):
+                elif field.startswith(("ltr", "request")) and body and not PROJECT_CODE.search(body):
                     item["project_labels"].append(body)
+            elif is_force_note(value):
+                finding(item, pos, value)
+                item["project_labels"].extend(PROJECT_CODE.findall(value))
+                continue
             elif group_label(value) and re.search(r"mm\s*/\s*min", value, re.I):
                 if not item["condition"]:
                     item["condition"] = value
@@ -87,14 +91,13 @@ def _metadata(sheet, item, first, end):
                             item["issues"].append(f"Check the component against the hold caption at {pos}.")
                 if not item["condition"]:
                     item["condition"] = value
-            elif not (_PROJECT.search(value) or is_verdict_note(value)):
+            elif not PROJECT_CODE.search(value):
                 continue
-            item["project_labels"].extend(_PROJECT.findall(value))
-            if is_verdict_note(value):
-                if not applies(item, value):
-                    continue
+            item["project_labels"].extend(PROJECT_CODE.findall(value))
+            if is_force_note(value):
                 finding(item, pos, value)
-            item["facts"][pos] = value
+            else:
+                item["facts"][pos] = value
     item["project_labels"] = list(dict.fromkeys(item["project_labels"]))
 
 

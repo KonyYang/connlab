@@ -180,7 +180,10 @@ class Review:
         info = [{k: s[k] for k in ('id','name','sha256','version','current','aliases','warnings')}
                 for s in self.canonical.values()]
         stamps = {k: _digest(r) for k, r in rows.items()}
-        token = _seal([self.common, stamps, len(self.history)])
+        # An auxiliary file can change without changing the primary row ID
+        # or writing a review. Bind preview edits to the evidence the user saw.
+        force = {k: row['source_fingerprint'] for k, row in rows.items() if row['metric'] == 'force'}
+        token = _seal([self.common, stamps, len(self.history), force])
         warnings = list(warnings) + [s['name'] + ' · ' + m for s in info if s['current']
                                      for m in s['warnings']]
         warnings.extend(coverage_warnings(rows, self.targets))
@@ -291,7 +294,7 @@ def submit(ws, store, project, action, command):
             return Review(ws, store, project, matrix).view(saved=prior['saved'], skipped=prior['skipped'])
         _assert_editable(ws, project)
     ctx = Review(ws, store, project, matrix, signing=signing)
-    common, stamps, revision = _open(command['token'])
+    common, stamps, revision, force = _open(command['token'])
     if ctx.common != common or ctx.leader != command['leader']:
         raise Conflict('Project, Matrix, Word or Project Leader changed. Review again.')
     edits = {r['id']: _settings(r) for r in command['rows']}
@@ -303,6 +306,9 @@ def submit(ws, store, project, action, command):
         ws._leader(command['leader'])
     base = ctx.compute({})
     missing = (edits.keys() | selected) - base.keys()
+    if action == 'preview' and any(
+            key in force and force[key] != base[key]['source_fingerprint'] for key in edits.keys() - missing):
+        raise Conflict('The mechanical evidence changed. Reload before editing the measurements.')
     if action == 'preview' and missing:
         raise Conflict('A source changed. Reopen this review before editing.')
     for key, edit in edits.items():

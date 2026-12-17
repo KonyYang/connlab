@@ -6,7 +6,7 @@ import re
 from backend.domain.electrical_workbook_blocks import addr, at, clean
 from backend.domain.force_import_layout import _number, statistics, text, unit
 from backend.domain.llcr_statistics import statistic_matches
-from backend.domain.measurement_facts import is_verdict_note, record_note
+from backend.domain.measurement_facts import _statements, is_verdict_note, outside_findings, record_note
 from backend.domain.resistance_import_statistics import FIELDS, stat_label, statistics_for
 from backend.domain.results_worksheet import _execution_issue
 
@@ -120,25 +120,61 @@ _KIND = {
 }
 
 
-def applies(item, note):
-    groups = {label.lower() for label in re.findall(r"\bgroup\s+([a-z0-9.-]+)", note, re.I)}
-    name = item["group"] or item["sheet_group"]
-    if name and groups and name.casefold() not in groups:
-        return False
-    source = {s.lower() for s in _PHASE.findall(item["stage"])}
-    phases = {s.lower() for s in _PHASE.findall(note)}
-    if source and phases and source.isdisjoint(phases):
-        return False
-    kinds = {name for name, expression in _KIND.items() if re.search(expression, note, re.I)}
-    return not kinds or item["kind"] in kinds
+_GROUP = re.compile(r"\bgroup\s+([a-z0-9]+(?:[.-][a-z0-9]+)*)", re.I)
+_DAMAGE = r"(?:damage|separation|breakage|slippage|disengagement)"
+_DAMAGE_SIGNAL = re.compile(rf"\b{_DAMAGE}\s+(?:(?:was|is)\s+)?(?:observed|detected|found|occurred)\b", re.I)
+_NO_DAMAGE = re.compile(
+    rf"\b(?:no|without)\s+(?:evidence of\s+)?(?:visible\s+)?{_DAMAGE}"
+    rf"(?:\s*(?:or|and|/)\s*(?:visible\s+)?{_DAMAGE})*\b", re.I)
+
+
+def is_force_note(note):
+    return is_verdict_note(note) or bool(_DAMAGE_SIGNAL.search(note))
+
+
+def _relevant(item, note):
+    # Split before applying the electrical reader's inherited metric. A preceding
+    # LLCR verdict must not convert a separately labelled Final MF into LLCR.
+    group, phases, kinds = set(), set(), set()
+    name = (item.get("group") or item.get("sheet_group") or "").casefold()
+    source = {s.casefold() for s in _PHASE.findall(item.get("stage", ""))}
+    for part in _statements(note):
+        labels = {label.casefold() for label in _GROUP.findall(part)}
+        if labels and labels != group:
+            group, phases, kinds = labels, set(), set()
+        phases = {s.casefold() for s in _PHASE.findall(part)} or phases
+        kinds = {key for key, pattern in _KIND.items() if re.search(pattern, part, re.I)} or kinds
+        if name and group and name not in group:
+            continue
+        if source and phases and source.isdisjoint(phases):
+            continue
+        if (not kinds or item["kind"] in kinds) and is_force_note(part):
+            yield part
 
 
 def finding(item, pos, note):
-    if not applies(item, note):
+    """Route individual clauses from workbook notes or a PDF line to the affected test."""
+    if not is_force_note(note):
         return
-    message = record_note(item, pos, note)
-    if message and _execution_issue(condition="", description=message, method="", sample_note=""):
-        item["issues"].append(f"Review incomplete mechanical test coverage at {pos}.")
+    messages = []
+    for part in _relevant(item, note):
+        if item["kind"] == "polarisation":
+            for metric, repeat, adverse in outside_findings(part):
+                if metric == "dwv":
+                    item["retest"] |= repeat
+                    if adverse:
+                        item["issues"].append(f"Review the dielectric finding for polarisation at {pos}.")
+                    messages.append(part)
+        message = record_note(item, pos, part)
+        if not message:
+            continue
+        messages.append(message)
+        if _execution_issue(condition="", description=message, method="", sample_note=""):
+            item["issues"].append(f"Review incomplete mechanical test coverage at {pos}.")
+        if _DAMAGE_SIGNAL.search(_NO_DAMAGE.sub(" ", message)):
+            item["issues"].append(f"Review the observed mechanical damage or separation at {pos}.")
+    if messages:
+        item["facts"][pos] = "; ".join(dict.fromkeys(messages))
 
 
 def check_notes(tables, blocks):
@@ -151,7 +187,7 @@ def check_notes(tables, blocks):
             if not texts:
                 continue
             note = " ".join(value for _, value in texts)
-            if not is_verdict_note(note):
+            if not is_force_note(note):
                 continue
             pos = f"{sheet.sheet_name}!{addr(row, texts[0][0])}"
             for item in blocks:

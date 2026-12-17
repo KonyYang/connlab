@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from backend.domain.resistance_evidence import extract_measurements
 from backend.domain.force_import import extract_force
+from backend.domain.measurement_facts import PROJECT_CODE
 from .force_evidence import index_force
 from backend.domain.report_authoring import ReportSource, ReportAuthoringConflict
 from .worksheet_drafts import _digest
@@ -17,7 +18,6 @@ FORCE_PROFILE = 'worksheet.force.v1'
 # remarks. Earlier IR/DWV versions cannot establish equivalent facts at all.
 RECHECK_PROFILES = ('worksheet.ir-dwv.v3', 'worksheet.resistance.v1', 'worksheet.resistance.v2')
 _LIMIT = 256 * 1024 * 1024
-_PROJECT = re.compile(r'DL-\d{4}-\d{2}-\d{3}(?:[a-z][a-z0-9]*)?(?![a-z0-9])', re.I)
 
 
 def valid_profile(source):
@@ -108,8 +108,8 @@ def inspect_source(authoring, read_tables, name, blob, dl, *, legacy_notes=None)
         # The worksheet resolves competing claims after matching the actual Matrix.
         # A parser-only warning here would also flag complementary Power/Signal evidence.
         mechanical = extract_force(tables, compare_scopes=False)
-        others = [s for s in tables if s.sheet_name not in mechanical['sheet_names']]
-        data = extract_measurements(others) if others else dict(blocks=[], warnings=[])
+        # Even a force sheet can hold a note about an IR, DWV or resistance stage.
+        data = extract_measurements(tables)
         if mechanical['blocks']:
             if not data['blocks']:
                 data['warnings'] = [w for w in data['warnings'] if not w.endswith('No supported IR/DWV block found.')]
@@ -144,13 +144,13 @@ def inspect_source(authoring, read_tables, name, blob, dl, *, legacy_notes=None)
 
 def project_mismatch(block, names, dl):
     labels = [*names, *block.get('project_labels', [])]
-    return any(m.casefold() != dl.casefold() for text in labels for m in _PROJECT.findall(text))
+    return any(m.casefold() != dl.casefold() for text in labels for m in PROJECT_CODE.findall(text))
 
 
 def _other_projects(name, dl):
     # Removing our own project prefix is a rename. A different project
     # identifier must remain separately reviewable even for identical bytes.
-    return {code.casefold() for code in _PROJECT.findall(name) if code.casefold() != dl.casefold()}
+    return {code.casefold() for code in PROJECT_CODE.findall(name) if code.casefold() != dl.casefold()}
 
 
 def _changes(old, data):

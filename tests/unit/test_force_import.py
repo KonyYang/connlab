@@ -331,3 +331,68 @@ def test_empty_row_between_records_flags_incomplete_coverage_before_statistics()
     item, = extract_force([table])["blocks"]
     assert len(item["records"]) == 4
     assert item["issues"] and any("4" in issue for issue in item["issues"])
+
+
+def _phases(*footer):
+    return sheet("Test", ["Unit: N", "Group 6a"], ["SN", "Initial", None, "Final"],
+                 [None, "MF", "UMF", "MF", "UMF"], ["#1", 25, 14, 27, 15],
+                 ["Min", 25, 14, 27, 15], *footer)
+
+
+@pytest.mark.parametrize("note", [
+    "Group 6a Initial LLCR passed, Final MF failed", "IR/DWV passed, Final UMF failed",
+    "Group 6a. Final MF failed", "Group 6a Initial MF passed, Final MF failed/retest",
+    "Group 6a Initial MF passed, Final MF retest", "Final MF failed to hold 100N",
+])
+def test_force_findings_follow_their_own_subject_and_phase(note):
+    for tables in ([_phases(), sheet("Notes", [note])], [_phases([note])]):
+        first, last = extract_force(tables, compare_scopes=False)["blocks"]
+        assert not first["issues"] and not first["retest"]
+        assert not any("Final MF" in v for v in first["facts"].values())
+        assert bool(last["issues"]) == ("failed" in note)
+        assert last["retest"] == ("retest" in note)
+
+
+def _polar_form(*footer):
+    return sheet("Polarisation & Mis-mating", ["Polarisation", None, "Board"],
+                 [None, None, "1#"], ["Cable", "1#", "Pass"], [None, "Curve", "1"],
+                 ["Specification", "Max", "Max"], [None, "[N]", "[mm]"], [1, 105, 4],
+                 ["Test Condition:", "100 N / 6 s; 1500 VDC"],
+                 ["Item/Process:", "Group Aa / Polarisation and coding"], [], *footer)
+
+
+@pytest.mark.parametrize("note", [
+    "Group Aa Step 3 Polarisation DWV failed", "Group Aa Polarisation 1500VDC breakdown observed",
+    "Group Aa Polarisation flashover observed", "Group Aa Polarisation: 击穿",
+    "Remarks: Group Aa Polarisation failed", "Group Aa: DWV failure",
+])
+def test_polarisation_keeps_adverse_dielectric_evidence_after_the_process_row(note):
+    for tables in ([_polar_form(), sheet("Notes", [note])], [_polar_form([note])]):
+        item, = extract_force(tables)["blocks"]
+        assert item["issues"]
+        assert any("A11" in issue or "Notes!A1" in issue for issue in item["issues"])
+
+
+@pytest.mark.parametrize("note", [
+    "Group Aa Polarisation no breakdown or flashover", "Group Aa Polarisation: 未发现击穿或闪络",
+    "Group Ab Polarisation: 击穿", "Group Aa Mis-mating failed", "Group Aa IR failed",
+    "No damage or separation observed", "Test not skipped", "No abnormality",
+])
+def test_polarisation_ignores_negations_and_other_scopes(note):
+    item, = extract_force([_polar_form([note]), sheet("Notes", [note])])["blocks"]
+    assert not item["issues"]
+
+
+@pytest.mark.parametrize("note", [
+    "Damage observed", "Separation observed", "Test skipped", "Not tested", "Test not performed",
+    "1/2 pcs tested", "未测", "Remarks: Damage observed", "Remarks: Not tested",
+])
+def test_force_damage_or_incomplete_testing_blocks_local_and_external_sources(note):
+    for tables in ([_phases(), sheet("Notes", [note])], [_phases([note])]):
+        items = extract_force(tables)["blocks"]
+        assert all(b["issues"] for b in items)
+
+
+def test_project_code_with_letter_and_digit_suffix_is_not_dropped():
+    first, last = extract_force([_phases(["Source: DL-2026-08-012A1"])])["blocks"]
+    assert first["project_labels"] == last["project_labels"] == ["DL-2026-08-012A1"]

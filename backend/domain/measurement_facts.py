@@ -6,6 +6,7 @@ from backend.domain.measurement_import_rules import _DIELECTRIC, _NONE
 from backend.domain.results_worksheet import _execution_issue
 
 
+PROJECT_CODE = re.compile(r'DL-\d{4}-\d{2}-\d{3}(?:[a-z][a-z0-9]*)?(?![a-z0-9])', re.I)
 _EQUIPMENT = re.compile(r"instrument(?: id| no\.?)?|gau?ge id|last cal\.?|cal due\.?|仪器(?:名称|编号)", re.I)
 _LABEL = re.compile(
     r"((?:start|finish|end|test) date|amb(?:ient)? temp|rel\.? hum\.?|instrument(?: id| no\.?)?|"

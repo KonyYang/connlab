@@ -2,6 +2,7 @@
 import re
 
 from backend.domain.electrical_workbook_blocks import addr, clean, group_label
+from backend.domain.force_import_checks import finding
 from backend.domain.force_import_evidence import _metadata, _new, _reading
 from backend.domain.force_import_layout import _SAMPLE, part_name, statistics, text, unit
 
@@ -189,10 +190,18 @@ def _polarisation(sheet):
         stop = len(sheet.rows) + 1
         for i, row in enumerate(sheet.rows, 1):
             if any("item/process" in clean(v).casefold() for v in row) and any(_POLAR.search(clean(v)) for v in row):
-                stop = i + 1
-                if i < len(sheet.rows) and any(clean(v).lower().startswith("remark") for v in sheet.rows[i]):
-                    stop += 1
+                # Figures and empty rows can separate a finding from its process.
+                # Only the next information form starts a new condition scope.
+                for j in range(i + 1, stop):
+                    if any(re.match(r"^(?:ltr|test date|test condition|item/process)\s*[:：]", clean(v), re.I)
+                           for v in sheet.rows[j - 1]):
+                        stop = j
+                        break
                 break
         _metadata(sheet, item, 1, stop)
+        for i in range(stop, len(sheet.rows) + 1):
+            for j, value in enumerate(sheet.rows[i - 1], 1):
+                if _POLAR.search(clean(value)):
+                    finding(item, f"{sheet.sheet_name}!{addr(i, j)}", clean(value))
         yield item
         return

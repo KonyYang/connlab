@@ -106,10 +106,11 @@ def _pdf_section(name: str, content: bytes, *, trace=False) -> dict | None:
             raise ValueError('Mechanical record format is not recognized. Supply a readable instrument export or exclude this file explicitly.')
         return None
     parse_kind = 'hold' if kind == 'clamp' else kind
-    rows = []
+    rows, pages = [], []
     for number, page in enumerate(texts, 1):
         parsed = parse_pdf_rows(page, parse_kind, trace=trace)
-        if trace:
+        if trace and parsed:
+            pages.append(page)
             for record in parsed:
                 record['page'] = number
         rows.extend(parsed)
@@ -128,7 +129,8 @@ def _pdf_section(name: str, content: bytes, *, trace=False) -> dict | None:
         for row, end1 in zip(rows, other):
             row['end_section'] = row['value']; row['end_section1'] = end1['value']
         fields = ['FEnd section', 'FEnd section 1']
-    return {'kind': kind, 'rows': rows, 'source_text': text, 'raw_cells': [], 'tables': [],
+    return {**({'result_pages': pages} if trace else {}),
+            'kind': kind, 'rows': rows, 'source_text': text, 'raw_cells': [], 'tables': [],
             'force_fields': fields, 'force_field': '', 'sheet': None}
 
 

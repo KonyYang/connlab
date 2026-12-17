@@ -143,3 +143,93 @@ def test_tools_zip_reuses_assignments_and_signed_values_but_needs_new_confirmati
     assert checked["rows"][0]["status"] == "ready", checked["rows"]
     assert ok(electrical.post(BASE + "/confirm", json=request))["saved"] == 1
     assert recovered(electrical)["measurements"][0]["outcome"] == "pass"
+
+
+def test_a_changed_secondary_cannot_take_over_an_unsubmitted_observation(electrical, lab):
+    _single(lab, "Connector Retention Force", "25 mm/min", "≥240 N")
+    peak = _pdf("Retention Force", "Fmax N mm", "1 #1 2760 5.7", "2 #2 2810 5.5")
+
+    def hold(value):
+        return _pdf("Test Condition : 25 mm/min 240N 6s", "FEnd section FEnd section 1 Fmax N N N mm",
+                    "1.1 #1 245 247.71 248 1.8", "1.2 #2 244 " + value + " 248 1.8")
+
+    first = upload(electrical, ("peak.pdf", peak), ("hold.pdf", hold("247.09")))
+    view, stale = check(electrical, first, hold_field="end1", part_assignment="peak_board",
+                        reason="Fixture checked", force_observation="Held for 6 s, no damage")
+    assert view["rows"][0]["status"] == "ready"
+    upload(electrical, ("hold.pdf", hold("246.89")))
+    stale["rows"][0]["reason"] = "Rechecked"
+    assert electrical.post(BASE + "/preview", json=command(view, stale["rows"])).status_code == 409
+    assert ok(electrical.post(BASE + "/confirm", json=stale))["saved"] == 0
+    assert not review(electrical)["rows"][0]["force_observation"]
+
+
+def test_instrument_axis_labels_units_and_remarks_are_confirmation_evidence(electrical, lab):
+    _single(lab, "Mating/Withdraw force", "50 mm/min", "MF ≤120N; UMF ≥150N")
+    normal = "MF UMF Fmax N N N mm"
+    cases = [(normal, "No failure observed", "ready"), (normal, "Not tested", "review"),
+             (normal, "Test not performed", "review"), (normal, "1/2 pcs tested", "review"),
+             (normal, "Test skipped", "review"), (normal, "Damage observed", "review"),
+             ("MF UMF Fmax kgf kgf N mm", "OK", "review"), ("UMF MF Fmax N N N mm", "OK", "review")]
+    states = []
+    for header, note, _ in cases:
+        data = _pdf(header, "Test Condition : 50mm/min", "72 1 107 -310 107 15.2",
+                    "73 1 109 -330 109 16.2", "Remarks: " + note)
+        view, _ = check(electrical, upload(electrical, ("MFUMF.pdf", data)), magnitude=True,
+                        sample_map={"72": "#1", "73": "#2"})
+        states.append(view["rows"][0]["status"])
+    assert states == [case[2] for case in cases], states
+
+
+def test_electrical_remarks_in_force_worksheet_are_not_lost(electrical, lab):
+    from openpyxl import load_workbook
+    from io import BytesIO
+    from tests.integration.test_measurement_api import book
+
+    wb = load_workbook(BytesIO(book()))
+    mf = wb.create_sheet("Test")
+    mf.append(["Unit: N", "Group G1"])
+    mf.append(["SN", "Initial", None, "Final"])
+    mf.append([None, "MF", "UMF", "MF", "UMF"])
+    mf.append(["#1", 60, 40, 66, 41])
+    mf.append(["Min", 60, 40, 66, 41])
+    mf.append(["Remarks: Group G1 IR test failed"])
+    rows = upload(electrical, ("mixed.xlsx", _bytes(wb)))["rows"]
+    assert {r["metric"] for r in rows} == {"force", "ir", "dwv"}
+    assert any("Test!A6" in issue for r in rows if r["metric"] == "ir" for issue in r["issues"])
+
+
+def test_instrument_changes_break_reuse_and_preserve_the_complete_project_code():
+    from backend.application.report_authoring.measurement_sources import inspect_source, project_mismatch
+    from backend.infrastructure.office.report_authoring.measurement_workbook import measurement_tables
+
+    def read(instrument="T-001", date="2026/09/01 12:00", step="2"):
+        data = _pdf("MF UMF Fmax N N N mm", "72 1 107 -310 107 15.2", "73 1 109 -330 109 16.2",
+                    "Instrument ID : " + instrument, "Test Date : " + date,
+                    "Item/Process : Group G1 Step " + step, "DL-2026-05-001A1")
+        return inspect_source(None, measurement_tables, "MFUMF.pdf", data, "DL-2026-05-001A")
+    source = read()
+    assert project_mismatch(source["blocks"][0], [], "DL-2026-05-001A")
+    assert "DL-2026-05-001A1" in source["blocks"][0]["project_labels"]
+    assert "Step 2" in source["blocks"][0]["stage"]
+    for changed in (read("T-002"), read(date="2026/09/02 12:00"), read(step="3")):
+        assert changed["index"][0]["fingerprint"] != source["index"][0]["fingerprint"]
+
+
+def test_tools_hold_field_survives_pairing(electrical, lab):
+    from tests.unit.test_report_tools_package import analyze_folder, service, workbook_bytes
+
+    _single(lab, "Connector Retention Force", "25 mm/min", "≥240 N")
+    peak = _pdf("Retention Force", "Fmax N mm", "1 #1 2760 5.7", "2 #2 2810 5.5")
+    held = _pdf("Test Condition : 25 mm/min 240N 6s", "FEnd section FEnd section 1 Fmax N N N mm",
+                "1.1 #1 239 247.71 248 1.8", "1.2 #2 239 247.09 248 1.8")
+    files = [("retention.pdf", peak), ("hold.pdf", held)]
+    analysis = analyze_folder(files)
+    hold = next(s for s in analysis["sections"] if s["kind"] == "hold")
+    options = {"project": analysis["project"], "sections": {hold["id"]: {"force_field": "FEnd section 1"}}}
+    package = service()
+    package.mechanical_renderer = workbook_bytes
+    view = upload(electrical, package.export_mechanical(files, options))
+    assert len(view["rows"]) == 1, view["warnings"]
+    row = view["rows"][0]
+    assert row["hold_field"] == "end1" and row["needs_hold_field"] and not row["confirmed_by"]

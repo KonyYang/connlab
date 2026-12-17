@@ -48,6 +48,8 @@ def _pair(owner, first, peer, second):
                                 peer['name'], *peer['aliases']],
                 retest=any(p.get('retest') for p in parts),
                 needs_hold_field=any(p.get('needs_hold_field') for p in parts),
+                tools_field=first.get('tools_field') or second.get('tools_field', ''),
+                tools_magnitude=any(p.get('tools_magnitude') for p in parts),
                 curves=list(dict.fromkeys(c for p in parts for c in p.get('curves', []))),
                 directions=sorted(directions(first) | directions(second)),
                 records=[dict(r, source_name=s['name']) for s, b in ((owner, first), (peer, second))
