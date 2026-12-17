@@ -1538,13 +1538,13 @@
   "tasks": {
     "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\approval-folder-shortcut-261218\\connlab",
       "branch": "codex/approval-folder-shortcut-261218",
       "resources": [
         "approval-closed-folder-shortcut-fixtures"
       ],
-      "integrated_head": "6db2099a5a0553056db59529cb31adbb53045d54",
+      "integrated_head": "34b4ca7e337e43e78f2eafcada726bf9adefb3f2",
       "task": {
         "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
         "summary": "Open the verified Closed folder beside Submit for Approval after submission",
@@ -1562,7 +1562,7 @@
         "risk_reasons": [],
         "activation_head": "e3f2a65d6b77f1f465892e3b4663da95df5f1b72",
         "started_at": "2026-12-17T22:45:24.603170Z",
-        "updated_at": "2026-12-17T23:26:04.885663Z",
+        "updated_at": "2026-12-17T23:27:14.845438Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1572,7 +1572,47 @@
           "summary": "User requested the exact title Back Closed for Save Closed Copy on 2026-12-18",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_OPEN_SUBMITTED_CLOSED_FOLDER_20261218",
+          "subject": "f65d2da0cec021494eb7490e6b2295e5839d9dfe",
+          "summary": "Use the final requested Workspace button and dialog labels Backup Closed and Encrypt Files.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.tsx",
+            "frontend/src/features/project-workbench/ProjectFileEncryptionAction.test.tsx"
+          ],
+          "validation": [
+            {
+              "check": "Workbench layout, folder selector and encryption action regression",
+              "status": "passed",
+              "result": "134 tests passed, including the final labels, backup dialog and encryption interaction."
+            },
+            {
+              "check": "Exact diff self-review",
+              "status": "passed",
+              "result": "Final source diff contains only the requested two UI label changes and related test expectations."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the title-only revision."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "f65d2da0cec021494eb7490e6b2295e5839d9dfe",
+            "primary_before": "e12d5cb81ac7e115f6dfd843cfdeb0d9bfd58267",
+            "integrated_head": "34b4ca7e337e43e78f2eafcada726bf9adefb3f2",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY": {
