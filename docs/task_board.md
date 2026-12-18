@@ -1779,6 +1779,31 @@
           }
         }
       }
+    },
+    "TASK_LTR_PROJECT_INFO_TOOLTIP": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\ltr-project-info-tooltip",
+      "branch": "codex/ltr-project-info-tooltip",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_LTR_PROJECT_INFO_TOOLTIP",
+        "summary": "Match the LTR Project Info tooltip to the page title",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Rename the Project Info tooltip in the LTR preview and check the existing navigation test.",
+        "scope_paths": [
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "566daed68d8cf6980dfaa5e20d6fd475e1667008",
+        "started_at": "2026-12-18T23:22:56.868640Z",
+        "updated_at": "2026-12-18T23:22:56.868640Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
