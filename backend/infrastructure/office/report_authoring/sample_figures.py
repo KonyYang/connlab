@@ -1,6 +1,7 @@
 """Number new E-3707 sample groups without renumbering existing Word content."""
 import re
 
+from .figure_references import REFERENCE, external_reference
 from .photo_slots import NS
 from .sample_content import TABLE_LEAD
 
@@ -35,7 +36,7 @@ def reference_warning(nodes):
     for node in nodes:
         for paragraph in node.xpath('self::w:p | .//w:p', namespaces=NS):
             text = _text(paragraph)
-            if _FIGURE.search(text):
+            if any(not external_reference(m) for m in REFERENCE.finditer(text)):
                 references.append(text[:90])
                 if len(references) == 3:
                     break
@@ -54,9 +55,9 @@ def _check_following(nodes, last):
             text = _text(paragraph)
             if re.match(r'^\d+[.)]\s*[A-Z]', text):
                 section = text[:60]
-            for match in _FIGURE.finditer(text):
-                if int(match[1]) <= last:
-                    raise ValueError(f'Figure {match[1]} is already referenced in {section or "a later chapter"} '
+            for match in REFERENCE.finditer(text):
+                if not external_reference(match) and int(match['first']) <= last:
+                    raise ValueError(f"Figure {match['first']} is already referenced in {section or 'a later chapter'} "
                                      f'({text[:90]}). Check numbering in Word before adding sample figures.')
             if any(re.search(r'\bSEQ\s+Figure\b', field, re.I)
                    for field in paragraph.xpath('.//w:instrText/text() | .//w:fldSimple/@w:instr', namespaces=NS)):

@@ -10,7 +10,8 @@ from PIL import Image, ImageOps
 
 from . import sample_photo_layout as layout
 from .photo_slots import NS, RELS, TYPES, _xml, archive_slot_nodes
-from .sample_photo_numbers import _REFERENCE, external_reference, figure_spans, renumber_methods
+from .figure_references import REFERENCE, external_reference, ambiguous_reference
+from .sample_photo_numbers import figure_spans, reference_location, renumber_methods
 from .sample_photos import SamplePhotos, _unsupported
 from .table_cells import _paragraph_text, _write_paragraph
 
@@ -85,6 +86,10 @@ class FigureReader:
             return False
         if not value.strip():
             return True
+        reference = REFERENCE.match(value.lstrip())
+        if reference and (external_reference(reference) or ambiguous_reference(reference)):
+            self.reset()
+            return False
         recognized = block and (_CAPTION.match(value) or
                                 paragraph.xpath('./w:pPr/w:pStyle[@w:val="Caption"]', namespaces=NS))
         if recognized:
@@ -101,7 +106,7 @@ _NEXT = re.compile(r'\s*(?:[,，、;；/]\s*(?:and\s+|&\s*)?|and\s+|[&和及]\s*
 
 def _numbers(text):
     # Ranges and lists have different meanings. Use the same set for deletion and numbering.
-    for match in _REFERENCE.finditer(text):
+    for match in REFERENCE.finditer(text):
         if external_reference(match):
             continue
         pos = match.start('first')
@@ -124,7 +129,8 @@ def _remove_group(group, nodes, media):
     numbers = set(_numbers(group['caption']))
     for p in media.root.iter(_W+'p'):
         if p is not caption and numbers.intersection(_numbers(_paragraph_text(p))):
-            raise ValueError('This method figure is still referenced. Update the reference in Word before removing it.')
+            raise ValueError(f'{reference_location(p)}. This method figure is still referenced. '
+                             'Update the reference in Word before removing it.')
     paragraphs = set()
     for item in group['images']:
         node = media.before[item['id']]
