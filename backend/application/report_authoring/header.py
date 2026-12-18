@@ -1,8 +1,7 @@
 """Project defaults and compatible Word targets for section 0."""
-import re
-
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.report_naming import suggested_title
+from backend.domain.report_revision import matches_report_number
 from .project_information import digest
 
 
@@ -18,8 +17,7 @@ def project_header_fields(report):
 
 
 def report_number_matches(current, registered):
-    return bool(re.fullmatch(re.escape(registered) + r'(?:\s+Rev\.?\s*[\w.-]+)?',
-                             current.strip(), re.I))
+    return matches_report_number(current, registered)
 
 
 def structured_value(value):

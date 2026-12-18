@@ -2,11 +2,10 @@
 import re
 
 from .report_authoring import customer_report_file_name, report_file_revision
+from .report_revision import REPORT_ID, filename_levels
 
 
 _FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
-_IDENTIFIER = re.compile(r'(?<![A-Z0-9])DL-\d{4}-\d{2}-\d{3}[A-Z0-9]*(?:-CR)?(?![A-Z0-9])', re.I)
-_REVISION = re.compile(r'(?:^|[ _-])Rev(?:ision)?[ ._-]+([a-z0-9]+)(?=[ ._-]|$)', re.I)
 # Keep arbitrary wording (including Retest, analyses and explicit "Test") intact.
 _TEST_FAMILIES = re.compile(
     r'(?:qualification|thermal shock|temperature (?:cycling|rise)|humidity|damp heat|'
@@ -45,7 +44,7 @@ def named_report(number: str, title: str) -> str:
     name = ' '.join(part for part in (number, title, 'Report_Rev_A.docx') if part)
     if len(customer_report_file_name(name).encode('utf-16-le')) > 510:
         raise FileNameReview(name, 'The report filename exceeds the Windows limit. Edit the filename before creating Word.')
-    if (_FORBIDDEN.search(title) or _IDENTIFIER.search(title) or re.search(
+    if (_FORBIDDEN.search(title) or REPORT_ID.search(title) or re.search(
             r'_Rev_|\.docx?\b|\b(?:customer report|test record)\b|\breport$', title, re.I)):
         raise FileNameReview(name, 'Edit the filename using only the product and test wording, without a path, number or version.')
     return name
@@ -57,14 +56,12 @@ def naming_issues(file_name: str, report_number: str, revision: str, title: str 
     role = 'Customer' if customer else 'Internal'
     expected = report_number + ('-CR' if customer else '')
     issues = []
-    ids = _IDENTIFIER.findall(file_name)
+    ids = REPORT_ID.findall(file_name)
     if any(value.casefold() != expected.casefold() for value in ids):
         issues.append((f'{role} filename does not belong to {expected}. Select the correct report.', True))
     level = report_file_revision(file_name)
-    # Product revisions in the title (e.g. "Housing Rev. C") are not report revisions.
-    _, _, suffix = file_name.casefold().rpartition('report')
-    markers = _REVISION.findall(suffix)
-    if revision and any(v.upper() != revision.upper() for v in markers):
+    markers = filename_levels(file_name)
+    if revision and any(v != revision.upper() for v in markers):
         issues.append((f'{role} filename and Chapter 8 disagree. Check Rev. {revision}.', True))
     if not ids or not level:
         issues.append((f'Check the {role.lower()} filename against {expected} and the revision record.', False))

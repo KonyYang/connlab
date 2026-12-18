@@ -10,6 +10,7 @@ from zipfile import BadZipFile
 from lxml.etree import XMLSyntaxError
 
 from .delivery_scope import resolve_delivery_scope, step_key
+from .equipment_review import equipment_advisory
 from .worksheet_coverage import stamp as worksheet_stamp
 from .chapters import conclusion_status, unfilled_variables
 from .interim_output import prepare_interim_preview, retained_interim_preview
@@ -380,6 +381,12 @@ class ReportDelivery:
                             f"/live/interim-preview/{interim_preview}")
             for item in public_workspace['files']:
                 item['preview_download_url'] = f"{preview_path}/{item['role']}?expected_revision={state.revision}"
+        # A possible missing type is not evidence of actual use or a difference requiring sign-off.
+        if scope['matrix_id']:
+            excluded = {step_key(row) for row in coverage['rows'] if row['status'] == 'not_applicable'}
+            advice = equipment_advisory(chapters, (s for s in scope['steps'] if step_key(s) not in excluded))
+            if advice:
+                comparison['notices'].append(advice)
         return {'can_save': can_save, 'issues': issues, 'consistency': comparison, 'output_id': output['output_id'],
             'output_sha256': output['artifact']['sha256'], 'customer_output_id': selected,
             'preview_sha256': preview_hash, 'review_sha256': review['review_sha256'],

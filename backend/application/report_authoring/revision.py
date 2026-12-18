@@ -3,6 +3,7 @@ from dataclasses import asdict, replace
 from datetime import date
 from pathlib import Path
 import re
+import unicodedata
 from tempfile import TemporaryDirectory
 
 from .delivery import digest
@@ -12,6 +13,7 @@ from backend.application.current_report_update_service import CurrentReportFileC
 from backend.domain.report_authoring import (
     ReportAuthoringConflict, ReportSource, report_draft_file_name, report_file_at_revision, report_file_revision,
 )
+from backend.domain.report_revision import matches_report_number
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.revision import WordReportRevision, is_revision_history_table
 from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
@@ -25,8 +27,25 @@ _DRAFT_DESCRIPTIONS = _DRAFT_PLACEHOLDERS | {
 }
 
 
+_UNRELEASED = re.compile(
+    r'(?:(?:initial )?draft |original release |草稿 ?|初稿 ?)?'
+    r'(?:not (?:yet )?(?:formally )?(?:released|issued)|unreleased|(?:尚|暂)?未(?:正式)?发行)'
+)
+_INTERIM = re.compile(r'(?:original release |首次发行 ?)?(?:interim(?: report| release)?|临时版(?:本)?|中期报告)')
+
+
 def _revision_marker(text):
-    return re.sub(r'\s*[-–—]\s*', ' - ', ' '.join(text.casefold().split())).strip(' .')
+    # A status occupies the description, unlike a change note mentioning an older draft.
+    normalized = unicodedata.normalize('NFKC', text).casefold()
+    marker = re.sub(r'\s*[-–—]\s*', ' - ', ' '.join(normalized.split())).strip(' .。')
+    if marker in _DRAFT_DESCRIPTIONS:
+        return marker
+    words = re.sub(r'[\s()\[\]\-:,;]+', ' ', marker).strip()
+    if _UNRELEASED.fullmatch(words) or words in {'initial draft', 'draft', '草稿', '初稿'}:
+        return 'draft'
+    if _INTERIM.fullmatch(words):
+        return 'original release interim'
+    return marker
 
 
 def _display_date(issue_date):
@@ -73,8 +92,7 @@ def _initial_target(service, state, output, chapters):
     numbers = _first_page_values(chapters, 'report_number')
     if not registered:
         return None
-    if (numbers or bound(state)) and (len(numbers) != 1 or not re.fullmatch(
-            re.escape(registered) + r'(?:\s+Rev\.?\s*A)?', numbers[0], re.IGNORECASE | re.ASCII)):
+    if (numbers or bound(state)) and (len(numbers) != 1 or not matches_report_number(numbers[0], registered, 'A')):
         return None
     revision_chapters = [chapter for chapter in chapters if chapter['number'] == 8]
     if len(revision_chapters) != 1:

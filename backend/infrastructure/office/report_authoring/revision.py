@@ -6,6 +6,7 @@ from zipfile import ZipFile
 
 from lxml import etree
 
+from backend.domain.report_revision import continuation_conflict, matches_report_number
 from .chapters import NS, PART, W, _directory, _replace, _root
 from .word_headers import _Headers
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
@@ -52,9 +53,7 @@ class _RevisionDocument:
         if len(numbers) != 1 or len(dates) != 1 or any(not item['editable'] for item in (*numbers, *dates)):
             raise ValueError('Check the report number and issue date in the first-page header.')
         self.number, self.report_date = numbers[0], dates[0]
-        observed = re.fullmatch(re.escape(registered_number) + r'(?:\s+Rev\.?\s*([A-Z]+))?',
-                                self.number['text'].strip(), re.IGNORECASE | re.ASCII)
-        if not observed or (observed[1] or 'A').upper() != current_level:
+        if not matches_report_number(self.number['text'], registered_number, current_level):
             raise ValueError('The first-page report number does not match the current project and revision.')
         continuation = [block for block in fields if block['header_area'] == 'continuation']
         registered_token = re.compile(r'(?<![\w-])' + re.escape(registered_number) + r'(?![\w-])',
@@ -63,7 +62,8 @@ class _RevisionDocument:
                 not block.get('linked_field_id') and
                 (block['field_key'] == 'report_number' or block.get('report_number_alias')
                  or re.match(r'^\s*report\s*(?:no\b|number\b|#)', block['text'], re.I)
-                 or registered_token.search(block['text']))
+                 or registered_token.search(block['text'])
+                 or continuation_conflict(block['text'], registered_number, current_level))
                 for block in continuation):
             raise ValueError('Check the report number in the continuation header before creating a revision.')
         self.test_dates = [field for field in first if field['field_key'] == 'dates_tested']

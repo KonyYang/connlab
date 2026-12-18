@@ -27,6 +27,7 @@ from docx.table import Table
 from lxml import etree
 from backend.application.test_report_template_resource import discover_test_report_template, TestReportTemplateResourceError
 from backend.application.customer_report_projection_service import CustomerReportReadError
+from backend.domain.report_revision import split_revision
 from backend.infrastructure.files.project_folder_required_forms_gateway import _move_without_replace
 
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
@@ -1433,13 +1434,7 @@ def _customer_report_number(value: str) -> str:
     report_number = _clean_text(value)
     if not report_number:
         raise ValueError("Internal report number is blank.")
-    match = re.search(r"\s+Rev\.\s*[A-Z]+$", report_number, flags=re.IGNORECASE | re.ASCII)
-    if match:
-        base = report_number[: match.start()]
-        suffix = report_number[match.start() :]
-    else:
-        base = report_number
-        suffix = ""
+    base, suffix = split_revision(report_number)
     if not base.upper().endswith("-CR"):
         base = f"{base}-CR"
     return f"{base}{suffix}"
