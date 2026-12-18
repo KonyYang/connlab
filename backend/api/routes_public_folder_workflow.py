@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, StrictBool, StrictStr
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 
 from backend.api.dependencies import get_public_folder_conflict_service, get_public_folder_context_service, get_public_folder_workflow_service
@@ -94,6 +94,8 @@ class PublicFolderWorkflowContextResponse(BaseModel):
     local_official_folder_available: bool = False
     public_open_folder_available: bool = False
     public_closed_folder_available: bool = False
+    closed_archive_status: Literal["found", "missing", "blocked"] = "blocked"
+    submit_resume_available: bool = False
 
 
 class PublicFolderWorkflowExecuteRequest(BaseModel):
@@ -104,7 +106,13 @@ class PublicFolderWorkflowExecuteRequest(BaseModel):
     confirm_directory_creation: bool = False
     confirm_existing_public_folder: bool = False
     confirm_updates: StrictBool = False
+    replace_paths: list[StrictStr] = Field(default_factory=list)
     operator: str | None = None
+
+
+class ClosedArchiveRecoveryRequest(BaseModel):
+    preview_hash: str = Field(min_length=1)
+    confirmed: StrictBool
 
 
 class PublicFolderAutoSyncRequest(BaseModel):
@@ -217,6 +225,21 @@ def execute_sync(
     return _result_route(lambda: service.execute_sync(project_id, _execute_command(request)))
 
 
+@router.post("/sync/open-backups")
+def open_backups(
+    project_id: str,
+    service: PublicFolderWorkflowService = Depends(get_public_folder_workflow_service),
+):
+    """Open the registered project's local backup directory."""
+    try:
+        open_sync_conflict_target(service.sync_backup_folder(project_id), "public_parent")
+        return {"message": "Opened local sync backups."}
+    except PublicFolderWorkflowNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 class MissingFileSelection(BaseModel):
     relative_path: str = Field(min_length=1)
     restore_token: str = Field(pattern="^[0-9a-f]{64}$")
@@ -283,6 +306,27 @@ def inspect_conflict(project_id: str, request: InspectConflictRequest,
         path = service.inspect_conflict(project_id, request.relative_path, request.location)
         return {"message": open_sync_conflict_target(path, request.location)}
     except PublicFolderWorkflowNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/closed/preview")
+def preview_closed_archive(project_id: str, service=Depends(get_public_folder_conflict_service)):
+    try:
+        return service.closed_archive_preview(project_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/closed/recover", dependencies=[Depends(require_project_folder_write_slot)])
+def recover_closed_archive(project_id: str, request: ClosedArchiveRecoveryRequest,
+                           service=Depends(get_public_folder_conflict_service)):
+    try:
+        return service.recover_closed_archive(project_id, request.preview_hash, request.confirmed)
+    except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except (ValueError, OSError, RuntimeError) as exc:
         raise HTTPException(409, str(exc)) from exc
@@ -357,6 +401,7 @@ def _execute_command(request: PublicFolderWorkflowExecuteRequest) -> PublicFolde
         confirm_directory_creation=request.confirm_directory_creation,
         confirm_existing_public_folder=request.confirm_existing_public_folder,
         confirm_updates=request.confirm_updates,
+        replace_paths=tuple(request.replace_paths),
         operator=request.operator,
     )
 
@@ -380,6 +425,8 @@ def _context_response(context: PublicFolderWorkflowContext) -> PublicFolderWorkf
         local_official_folder_available=context.local_official_folder_available,
         public_open_folder_available=context.public_open_folder_available,
         public_closed_folder_available=context.public_closed_folder_available,
+        closed_archive_status=context.closed_archive_status,
+        submit_resume_available=context.submit_resume_available,
     )
 
 

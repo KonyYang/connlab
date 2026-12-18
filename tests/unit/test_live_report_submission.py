@@ -63,18 +63,30 @@ def test_interrupted_submit_never_certifies_different_closed_bytes(tmp_path, mon
     service, repo, proof = synced(tmp_path)
     preview = service.preview_submit('P1')
     move = service._gateway.move_directory_no_overwrite
+    name = proof['files'][1]['relative_path']
+
     def changed(source, target):
         move(source, target)
-        (target / proof['files'][1]['relative_path']).write_bytes(b'changed')
-    monkeypatch.setattr(service._gateway, 'move_directory_no_overwrite', changed)
-    result = service.execute_submit('P1', PublicFolderWorkflowExecuteCommand(preview.preview_hash, True))
+        if target == preview.public_closed_path:
+            (target / name).write_bytes(b'changed')
+
+    with monkeypatch.context() as move_patch:
+        move_patch.setattr(service._gateway, 'move_directory_no_overwrite', changed)
+        result = service.execute_submit('P1', PublicFolderWorkflowExecuteCommand(preview.preview_hash, True))
+
     assert result.status == 'failed'
-    assert report_protection(repo.get_state('P1'))
+    state = repo.get_state('P1')
+    assert not state.submitted_at and not state.sync_locked
+    assert 'approved_reports' not in json.loads(state.binding_json)
+    assert not preview.public_closed_path.exists()
+    assert (preview.public_open_path / name).read_bytes() == b'changed'
     assert service.preview_submit('P1').blockers
-    name = proof['files'][1]['relative_path']
-    (preview.public_closed_path / name).write_bytes(name.encode())
-    recovery = service.preview_submit('P1')
-    assert service.execute_submit('P1', PublicFolderWorkflowExecuteCommand(recovery.preview_hash, True)).status == 'completed'
+
+    (preview.public_open_path / name).write_bytes(name.encode())
+    retry = service.preview_submit('P1')
+    assert service.execute_submit('P1', PublicFolderWorkflowExecuteCommand(retry.preview_hash, True)).status == 'completed'
+    assert report_protection(repo.get_state('P1'))
+    assert (preview.public_closed_path / name).read_bytes() == name.encode()
 
 
 def test_technical_report_files_never_travel_in_a_reviewed_package(tmp_path):

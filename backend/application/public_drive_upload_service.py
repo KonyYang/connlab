@@ -91,15 +91,6 @@ class PublicDriveUploadGatewayPort(Protocol):
     def copy_new_file(self, source: Path, target: Path) -> None:
         """Copy a file when the public target does not already exist."""
 
-    def replace_managed_file(
-        self,
-        source: Path,
-        target: Path,
-        *,
-        expected_public_fingerprint: str | None,
-    ) -> None:
-        """Replace a managed public file after verifying its current fingerprint."""
-
 
 @dataclass(frozen=True, slots=True)
 class PublicDriveUploadFileRecord:
@@ -208,17 +199,17 @@ class PublicDriveUploadService:
         return self._build_preview(project_id, workspace, folder_check)
 
     def upload(self, project_id: str) -> PublicDriveUploadResult:
-        """Execute add/update items from a fresh preview."""
+        """Copy new items from a fresh preview."""
         preview = self.preview(project_id)
         if preview.status == "blocked":
             detail = preview.blockers[0] if preview.blockers else "Public-drive upload is blocked."
             raise PublicDriveUploadBlockedError(detail)
         if preview.status == "conflict":
-            raise PublicDriveUploadConflictError("Resolve public-drive conflicts before upload.")
+            first_conflict = next(item for item in preview.items if item.action == "conflict")
+            raise PublicDriveUploadConflictError(f"{first_conflict.relative_path}: {first_conflict.message}")
 
         operation_id = uuid4().hex
         copied: list[PublicDriveUploadItem] = []
-        updated: list[PublicDriveUploadItem] = []
         skipped = [item for item in preview.items if item.action == "skip"]
         failed: list[PublicDriveUploadItem] = []
         errors: list[str] = []
@@ -229,41 +220,28 @@ class PublicDriveUploadService:
                 except OSError as exc:
                     failed.append(_failed_item(item, str(exc)))
                     errors.append(str(exc))
-                    return self._partial_result(project_id, copied, updated, skipped, failed, errors)
+                    return self._partial_result(project_id, copied, [], skipped, failed, errors)
                 copied.append(item)
                 continue
-            if item.kind != "file" or item.action not in {"add", "update"}:
+            if item.kind != "file" or item.action != "add":
                 continue
             assert item.local_path is not None
             try:
-                if item.action == "add":
-                    self._gateway.copy_new_file(item.local_path, item.public_path)
-                else:
-                    previous = self._upload_repository.get_file(project_id, item.relative_path)
-                    self._gateway.replace_managed_file(
-                        item.local_path,
-                        item.public_path,
-                        expected_public_fingerprint=(
-                            previous.public_fingerprint if previous else None
-                        ),
-                    )
+                self._gateway.copy_new_file(item.local_path, item.public_path)
             except (OSError, PublicDriveUploadTargetChangedError) as exc:
                 failed.append(_failed_item(item, str(exc)))
                 errors.append(str(exc))
-                return self._partial_result(project_id, copied, updated, skipped, failed, errors)
+                return self._partial_result(project_id, copied, [], skipped, failed, errors)
             record = self._uploaded_record(project_id, item, operation_id)
             self._upload_repository.save_file(record)
-            if item.action == "add":
-                copied.append(item)
-            else:
-                updated.append(item)
+            copied.append(item)
 
         after = self.preview(project_id)
         return PublicDriveUploadResult(
             project_id=project_id,
             upload_status="completed",
             copied=tuple(copied),
-            updated=tuple(updated),
+            updated=(),
             skipped=tuple(skipped),
             conflicts=tuple(),
             failed=tuple(),
@@ -280,8 +258,15 @@ class PublicDriveUploadService:
         public_folder = self._public_project_folder(workspace)
         items: list[PublicDriveUploadItem] = []
         warnings = list(folder_check.warnings)
-        local_directories = self._gateway.list_directories(workspace.official_folder_path)
-        local_files = self._gateway.list_files(workspace.official_folder_path)
+        local_root = workspace.official_folder_path
+        local_directories = tuple(
+            path for path in self._gateway.list_directories(local_root)
+            if path.relative_to(local_root).parts[0].casefold() != "history"
+        )
+        local_files = tuple(
+            path for path in self._gateway.list_files(local_root)
+            if path.relative_to(local_root).parts[0].casefold() != "history"
+        )
         planned_relatives = {
             path.relative_to(workspace.official_folder_path) for path in local_directories
         } | {path.relative_to(workspace.official_folder_path) for path in local_files}
@@ -404,9 +389,9 @@ class PublicDriveUploadService:
             relative_path=relative,
             local_path=local_path,
             public_path=public_path,
-            action="update",
-            status="ready",
-            message="Will be updated.",
+            action="conflict",
+            status="conflict",
+            message="This upload cannot replace files. Use Sync to Open to review replacements.",
         )
 
     def _public_project_folder(self, workspace: OfficialWorkspaceRecord) -> Path:

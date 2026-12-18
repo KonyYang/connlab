@@ -268,7 +268,7 @@ export type ProjectWorkbenchModel = {
   ) => Promise<void>;
   onOpenLocalProjectFolder: () => Promise<void>;
   onConfirmPublicFolderWorkflowOperation: (
-    operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean
+    operation: PublicFolderWorkflowOperationType, replacePaths?: string[]
   ) => Promise<void>;
   onRestorePublicSyncMissing?: (items: PublicSyncRestoreSelection[]) => Promise<PublicSyncRestoreResult | null>;
   onCancelPublicFolderWorkflowOperation: (
@@ -1000,7 +1000,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
           && !preview.required_confirmations.includes("confirm_updates")
           && !preview.items.some(item => item.action === "update" || (item.relative_path === "." && item.action === "add"))
           && preview.items.some(item => item.action === "add" || item.action === "reconcile")) {
-        await executeReviewedPublicFolderOperation(operation, preview, epoch, request, false);
+        await executeReviewedPublicFolderOperation(operation, preview, epoch, request, []);
         return;
       }
       setPublicFolderWorkflowConfirmingOperation(operation);
@@ -1021,7 +1021,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
   }
 
   async function onConfirmPublicFolderWorkflowOperation(
-    operation: PublicFolderWorkflowOperationType, approveUpdates = false
+    operation: PublicFolderWorkflowOperationType, replacePaths: string[] = []
   ): Promise<void> {
     if (publicFolderExecutionRef.current) return;
     setPublicFolderWorkflowFeedbackOperation(operation);
@@ -1037,7 +1037,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     setPublicFolderWorkflowError(null);
     setPublicFolderWorkflowMessage(null);
     try {
-      await executeReviewedPublicFolderOperation(operation, preview, epoch, request, approveUpdates);
+      await executeReviewedPublicFolderOperation(operation, preview, epoch, request, replacePaths);
     } catch (err) {
       if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;
       setPublicFolderWorkflowError(
@@ -1051,7 +1051,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
 
   async function executeReviewedPublicFolderOperation(
     operation: PublicFolderWorkflowOperationType, preview: PublicFolderWorkflowPreview,
-    epoch: number, request: number, approvedUpdates: boolean
+    epoch: number, request: number, replacePaths: string[]
   ): Promise<void> {
     const result = await executePublicFolderWorkflowOperation(projectId, operation, {
       preview_hash: preview.preview_hash!,
@@ -1060,7 +1060,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
         "create_missing_public_directories"
       ),
       ...(preview.required_confirmations.includes("confirm_existing_public_folder") ? { confirm_existing_public_folder: true } : {}),
-      ...(operation === "sync" && approvedUpdates && preview.required_confirmations.includes("confirm_updates") ? { confirm_updates: true } : {}),
+      ...(operation === "sync" ? { replace_paths: replacePaths } : {}),
       operator: null,
     });
     if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current || result.project_id !== projectId) return;
@@ -1073,7 +1073,11 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
       [operation]: result.preview,
     }));
     setPublicFolderWorkflowConfirmingOperation(null);
-    if (result.status === "completed" && result.operation_type === operation && !result.errors.length) {
+    const syncCopiedFiles = operation === "sync" && result.status === "partial" &&
+      result.items?.some(item => item.status === "unconfirmed") &&
+      !result.items.some(item => item.status === "conflict") &&
+      ((result.counts.add ?? 0) > 0 || (result.counts.update ?? 0) > 0);
+    if ((result.status === "completed" || syncCopiedFiles) && result.operation_type === operation && !result.errors.length) {
       await openCompletedFolder(operation, epoch, request);
     }
     if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;

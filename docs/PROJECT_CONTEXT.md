@@ -24,6 +24,21 @@ the base number's annual sheet. Revalidate the confirmed target/base state under
 transaction; a missing base, duplicate target, or stale row blocks the write. An associated append
 never replaces the base row.
 
+### Public project folders
+
+Configure Public Project locations at the parent shared folder. The network layout uses
+Open projects and Closed Projects beneath Lab Projects Folder, with the year from the full
+registered LTR. The development layout uses Open and Closed.
+
+Sync to Open requires an explicit selection for each replacement. It verifies the former public
+contents in the project's local `History\Sync backups` before replacement, preserving the relative
+file path in a dated operation folder. The project's History directory is excluded from public sync.
+
+An existing Closed archive blocks another synchronization or approval move. A missing archive
+can be restored only from the recorded local Backup Closed copy when its full file and directory
+manifest matches the prior approval. An ambiguous, inaccessible or unverifiable archive requires
+manual review. The existing Backup Closed command retains its local destination behavior.
+
 ## Request materials and independent planning
 
 New Project now uses **Save materials**, not Create Temporary Project. The Settings

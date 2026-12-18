@@ -101,15 +101,21 @@ def test_public_folder_sync_api_exposes_conflicts_and_existing_folder_confirmati
 
 
 @pytest.mark.parametrize(
-    ("extra", "expected_status", "approved"),
-    [({}, 200, False), ({"confirm_updates": True}, 200, True), ({"confirm_updates": "yes"}, 422, None)],
+    ("extra", "expected_status", "selected"),
+    [
+        ({}, 200, ()),
+        ({"confirm_updates": True}, 200, ()),
+        ({"replace_paths": ["folder/record.docx"]}, 200, ("folder/record.docx",)),
+        ({"replace_paths": [2]}, 422, None),
+        ({"replace_paths": "record.docx"}, 422, None),
+    ],
 )
-def test_public_folder_file_update_requires_explicit_approval(extra, expected_status, approved) -> None:
-    permissions = []
+def test_public_folder_sync_passes_only_explicitly_selected_paths(extra, expected_status, selected) -> None:
+    selections = []
 
     class RecordingService(_FakeService):
         def execute_sync(self, project_id, command):
-            permissions.append(command.confirm_updates)
+            selections.append(command.replace_paths)
             return super().execute_sync(project_id, command)
 
     app.dependency_overrides[get_public_folder_workflow_service] = lambda: RecordingService()
@@ -121,7 +127,27 @@ def test_public_folder_file_update_requires_explicit_approval(extra, expected_st
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == expected_status, response.text
-    assert permissions == ([] if approved is None else [approved])
+    assert selections == ([] if selected is None else [selected])
+
+
+def test_sync_backup_shortcut_opens_only_the_server_resolved_folder(tmp_path, monkeypatch):
+    from backend.api import routes_public_folder_workflow as routes
+
+    history = tmp_path / "History" / "Sync backups"
+    history.mkdir(parents=True)
+    opened = []
+
+    class BackupService:
+        def sync_backup_folder(self, project_id):
+            assert project_id == "P1"
+            return history
+
+    monkeypatch.setitem(app.dependency_overrides, get_public_folder_workflow_service, BackupService)
+    monkeypatch.setattr(routes, "open_sync_conflict_target", lambda folder, side: opened.append(folder))
+    response = TestClient(app).post("/api/projects/P1/public-folder-workflow/sync/open-backups",
+                                    json={"path": str(tmp_path / "outside")})
+    assert response.status_code == 200
+    assert opened == [history]
 
 
 def test_public_folder_workflow_auto_sync_api_returns_persisted_state() -> None:

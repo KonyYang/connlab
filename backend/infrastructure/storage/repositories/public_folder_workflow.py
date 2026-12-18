@@ -150,6 +150,14 @@ class PublicFolderWorkflowRepository:
             row.updated_at = updated_at
         self._session.flush()
 
+    def recorded_closed_backup(self, project_id: str, operation_id: str) -> Path | None:
+        """Return only a completed local Closed pull recorded for this project."""
+        row = self._session.get(ProjectPublicFolderWorkflowOperationModel, operation_id)
+        if (row is None or row.project_id != project_id or row.operation_type != "pull"
+                or row.status != "completed" or row.target_path is None):
+            return None
+        return Path(row.target_path)
+
     def save_operation(
         self,
         record: PublicFolderWorkflowOperationRecord,

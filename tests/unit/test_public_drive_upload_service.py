@@ -133,7 +133,7 @@ def test_preview_warns_for_non_colliding_extra_public_file(tmp_path: Path) -> No
     assert "extra unmanaged files" in preview.warnings[0]
 
 
-def test_preview_allows_update_when_public_file_matches_last_connlab_upload(
+def test_legacy_upload_refuses_replacement_even_when_public_copy_matches_record(
     tmp_path: Path,
 ) -> None:
     official = _official_folder(tmp_path, files={"Submitted Material/app.docx": "new"})
@@ -160,40 +160,24 @@ def test_preview_allows_update_when_public_file_matches_last_connlab_upload(
 
     preview = service.preview("P1")
 
-    assert preview.status == "ready"
-    assert _item(preview.items, "Submitted Material/app.docx").action == "update"
+    assert preview.status == "conflict"
+    assert _item(preview.items, "Submitted Material/app.docx").action == "conflict"
+    with pytest.raises(PublicDriveUploadConflictError, match="Sync to Open"):
+        service.upload("P1")
+    assert public_path.read_text(encoding="utf-8") == "old"
 
 
-def test_upload_rechecks_public_fingerprint_before_update(tmp_path: Path) -> None:
-    official = _official_folder(tmp_path, files={"Submitted Material/app.docx": "new"})
-    public_root = _public_folder(tmp_path, official, files={"Submitted Material/app.docx": "old"})
-    public_path = _planned_public_path(public_root, official, "Submitted Material/app.docx")
-    repository = _UploadRepository()
-    repository.save_file(
-        PublicDriveUploadFileRecord(
-            project_id="P1",
-            relative_path=Path("Submitted Material/app.docx"),
-            public_path=public_path,
-            local_fingerprint=_sha_text("old"),
-            public_fingerprint=_sha_text("old"),
-            uploaded_at="2026-06-13T00:00:00Z",
-            operation_id="op1",
-        )
-    )
-    gateway = _MutatesPublicFileBeforeReplaceGateway(public_path, "human")
-    service = _service(
-        tmp_path,
-        workspace=_workspace(tmp_path, official),
-        public_root=public_root,
-        upload_repository=repository,
-        gateway=gateway,
-    )
+def test_legacy_upload_excludes_local_history(tmp_path: Path) -> None:
+    official = _official_folder(tmp_path, files={
+        "HISTORY/Sync backups/private.docx": "previous public file",
+        "Submitted Material/app.docx": "input",
+    })
+    public_root = _public_folder(tmp_path, official, files={})
+    service = _service(tmp_path, workspace=_workspace(tmp_path, official), public_root=public_root)
 
-    result = service.upload("P1")
-
-    assert result.upload_status == "partial"
-    assert result.failed or result.conflicts
-    assert public_path.read_text(encoding="utf-8") == "human"
+    assert service.upload("P1").upload_status == "completed"
+    assert not _planned_public_path(public_root, official, "HISTORY").exists()
+    assert _planned_public_path(public_root, official, "Submitted Material/app.docx").exists()
 
 
 def test_gateway_refuses_new_file_when_public_target_appears_before_final_create(
@@ -390,44 +374,6 @@ class _UploadRepository:
     def save_file(self, record: PublicDriveUploadFileRecord) -> PublicDriveUploadFileRecord:
         self.records[(record.project_id, record.relative_path)] = record
         return record
-
-
-class _MutatesPublicFileBeforeReplaceGateway:
-    def __init__(self, public_path: Path, content: str) -> None:
-        from backend.infrastructure.files.public_drive_upload_gateway import PublicDriveUploadGateway
-
-        self._delegate = PublicDriveUploadGateway()
-        self._public_path = public_path
-        self._content = content
-
-    def fingerprint(self, path: Path) -> str:
-        return self._delegate.fingerprint(path)
-
-    def list_files(self, root: Path) -> tuple[Path, ...]:
-        return self._delegate.list_files(root)
-
-    def list_directories(self, root: Path) -> tuple[Path, ...]:
-        return self._delegate.list_directories(root)
-
-    def create_directory(self, target: Path) -> None:
-        self._delegate.create_directory(target)
-
-    def copy_new_file(self, source: Path, target: Path) -> None:
-        self._delegate.copy_new_file(source, target)
-
-    def replace_managed_file(
-        self,
-        source: Path,
-        target: Path,
-        *,
-        expected_public_fingerprint: str | None,
-    ) -> None:
-        self._public_path.write_text(self._content, encoding="utf-8")
-        self._delegate.replace_managed_file(
-            source,
-            target,
-            expected_public_fingerprint=expected_public_fingerprint,
-        )
 
 
 class _CreatesPublicTargetBeforeFinalCreateGateway:

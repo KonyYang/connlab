@@ -476,9 +476,9 @@ export function ProjectWorkbenchLayout({
   }
 
   function handleProjectFolderTaskConfirm(
-    operation: PublicFolderWorkflowOperationType, approveUpdates = false
+    operation: PublicFolderWorkflowOperationType, replacePaths?: string[]
   ): void {
-    void onConfirmPublicFolderWorkflowOperation(operation, approveUpdates);
+    void onConfirmPublicFolderWorkflowOperation(operation, replacePaths);
   }
 
   function handleProjectFolderTaskCancel(
@@ -717,6 +717,7 @@ export function ProjectWorkbenchLayout({
             }}
             onTaskAction={handleProjectFolderTaskAction}
             onTaskConfirm={handleProjectFolderTaskConfirm}
+            onArchiveChange={() => { void runtimeModel.onRefreshPublicFolderWorkflowContext("browse_only"); }}
             readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
           >
             {activeMatrixPreview && (

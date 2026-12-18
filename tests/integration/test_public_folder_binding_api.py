@@ -105,7 +105,7 @@ def test_only_verified_approval_folder_can_be_opened_before_and_after_submission
         opened = public / "Open" / "2026" / "DL-2026-09-002A Confirmed name"
         closed = public / "Closed" / "2026" / opened.name
         opened.mkdir()
-        closed.mkdir(parents=True)
+        closed.parent.mkdir(parents=True)
         prefix = "/api/projects/P1/public-folder-workflow"
         browse = "/api/projects/P1/folder/"
         def ctx():
@@ -123,7 +123,6 @@ def test_only_verified_approval_folder_can_be_opened_before_and_after_submission
         assert client.post(browse + "open-closed").json()["status"] == "blocked"
         assert launched == [opened]
 
-        closed.rmdir()
         sync = client.post(prefix + "/sync/preview").json()
         synced = client.post(prefix + "/sync/execute", json={
             "preview_hash": sync["preview_hash"], "confirmed": True, "confirm_directory_creation": True})
@@ -194,6 +193,7 @@ def test_submit_restart_recovers_only_proven_closed_directory_metadata(tmp_path,
         monkeypatch.setattr(PublicFolderWorkflowRepository, "save_state", original)
         interrupted = client.get(prefix + "/context").json()
         assert not interrupted["public_open_folder_available"] and not interrupted["public_closed_folder_available"]
+        assert interrupted["sync_locked"] and interrupted["submit_resume_available"]
         assert client.post("/api/projects/P1/folder/open-closed").json()["status"] == "blocked"
         assert client.post(prefix + "/sync/preview").json()["blockers"]
         restarted = client.post(prefix + "/submit/preview").json()

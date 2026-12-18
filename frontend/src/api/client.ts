@@ -743,10 +743,22 @@ export type PublicFolderWorkflowContext = {
   local_official_folder_available: boolean;
   public_open_folder_available?: boolean;
   public_closed_folder_available?: boolean;
+  closed_archive_status?: "found" | "missing" | "blocked";
+  submit_resume_available?: boolean;
   public_open_path: string | null;
   public_closed_path: string | null;
   blockers: string[];
   warnings: string[];
+};
+
+export type PublicClosedArchiveReview = {
+  status: "found" | "missing" | "recoverable" | "blocked";
+  paths: string[];
+  message: string;
+  source_path?: string | null;
+  target_path?: string | null;
+  preview_hash?: string | null;
+  resume?: boolean;
 };
 
 export type PublicFolderWorkflowState = {
@@ -766,7 +778,7 @@ export type PublicFolderWorkflowExecuteInput = {
   confirmed: boolean;
   confirm_directory_creation?: boolean;
   confirm_existing_public_folder?: boolean;
-  confirm_updates?: boolean;
+  replace_paths?: string[];
   operator?: string | null;
 };
 
@@ -4732,6 +4744,24 @@ export function executePublicFolderWorkflowSync(
       body: JSON.stringify(input),
     }
   );
+}
+
+export function openPublicSyncBackups(projectId: string): Promise<{ message: string }> {
+  return requestJson<{ message: string }>(
+    publicFolderWorkflowPath(projectId, "/sync/open-backups"),
+    { method: "POST" }
+  );
+}
+
+export function previewPublicClosedArchive(projectId: string): Promise<PublicClosedArchiveReview> {
+  return requestJson<PublicClosedArchiveReview>(publicFolderWorkflowPath(projectId, "/closed/preview"));
+}
+
+export function recoverPublicClosedArchive(projectId: string, previewHash: string): Promise<PublicClosedArchiveReview> {
+  return requestJson<PublicClosedArchiveReview>(publicFolderWorkflowPath(projectId, "/closed/recover"), {
+    method: "POST",
+    body: JSON.stringify({ preview_hash: previewHash, confirmed: true }),
+  });
 }
 
 export function restorePublicSyncMissing(

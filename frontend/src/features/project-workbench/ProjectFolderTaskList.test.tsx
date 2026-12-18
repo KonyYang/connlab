@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ProjectFolderActionsSurface, ProjectFolderTaskList } from "./ProjectFolderTaskList";
+import { ProjectFolderActionsSurface, ProjectFolderTaskList, WorkspaceFolderActions } from "./ProjectFolderTaskList";
 import * as api from "../../api/client";
 import type {
   ProjectFolderTaskActionTarget,
@@ -55,14 +55,62 @@ describe("ProjectFolderTaskList", () => {
     expect(screen.getByRole("button", { name: "Confirm folder and sync" })).toBeTruthy();
   });
 
-  it("offers copying only additions alongside explicit backup approval for a mixed sync", async () => {
+  it("keeps every public file by default and authorizes only the selected replacements", async () => {
     const onTaskConfirm = vi.fn();
+    const openVersion = vi.spyOn(api, "inspectPublicSyncConflict").mockResolvedValue({ message: "Opened" });
     const user = userEvent.setup();
-    render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], confirming: true, confirmUpdates: true,
-      allowAddOnly: true, confirmLabel: "备份并更新" }]} onTaskConfirm={onTaskConfirm} />);
-    await user.click(screen.getByRole("button", { name: "仅复制新增" }));
-    await user.click(screen.getByRole("button", { name: "备份并更新" }));
-    expect(onTaskConfirm.mock.calls).toEqual([["sync", false], ["sync", true]]);
+    const changed = { kind: "file", local_path: null, public_path: null, message: null, status: "ready" };
+    const plan = { projectId: "P1", previewHash: "latest", targetPath: "X:/Open/P1", createsFolder: false,
+      additions: ["new.txt"], replacements: [
+        { ...changed, action: "update", relative_path: "doc/local-edit.txt" },
+        { ...changed, action: "conflict", reason: "content_differs", relative_path: "public-edit.txt" },
+      ] };
+    render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], confirming: true, syncPlan: plan }]}
+      onTaskConfirm={onTaskConfirm} />);
+    const local = screen.getByRole<HTMLInputElement>("checkbox", { name: "Replace doc/local-edit.txt" });
+    const conflict = screen.getByRole<HTMLInputElement>("checkbox", { name: "Replace public-edit.txt" });
+    expect(local.checked).toBe(false);
+    expect(conflict.checked).toBe(false);
+    expect(conflict.disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Copy 1 new" }));
+    await user.click(local);
+    await user.click(screen.getByRole("button", { name: "Copy 1 new and Replace 1" }));
+    expect(onTaskConfirm.mock.calls).toEqual([["sync", []], ["sync", ["doc/local-edit.txt"]]]);
+    const conflictRow = within(conflict.closest("li")!);
+    await user.click(conflictRow.getByText("Compare before replacing"));
+    await user.click(conflictRow.getByRole("button", { name: "View local copy" }));
+    await user.click(conflictRow.getByRole("button", { name: "View public copy" }));
+    expect(conflict.disabled).toBe(false);
+    expect(conflictRow.getByText("Opened")).toBeTruthy();
+    expect(openVersion.mock.calls).toEqual([["P1", "public-edit.txt", "local_file"], ["P1", "public-edit.txt", "public_file"]]);
+    openVersion.mockRestore();
+  });
+
+  it("offers a separate confirmed archive recovery when a submitted folder cannot be opened", async () => {
+    const review = vi.spyOn(api, "previewPublicClosedArchive").mockResolvedValue({
+      status: "recoverable", paths: [], message: "A verified local copy is available.",
+      source_path: "D:/local/verified-copy", target_path: "X:/Closed/P1", preview_hash: "closed-plan",
+    });
+    const recover = vi.spyOn(api, "recoverPublicClosedArchive").mockResolvedValue({
+      status: "found", paths: ["X:/Closed/P1"], message: "The archive has been restored.",
+    });
+    const onArchiveChange = vi.fn();
+    render(<WorkspaceFolderActions tasks={[{ ...tasks[1], title: "Move to Closed", operation: "submit",
+      dockActionDisabledReason: "Already moved", dockFolderShortcut: { label: "Open Closed Folder",
+        location: "closed", projectId: "P1", available: false, canReviewArchive: true } }]}
+      dialogOperation={null} dialogSuspended={false} onOpenDialog={vi.fn()} onCloseDialog={vi.fn()}
+      onTaskAction={vi.fn()} onTaskConfirm={vi.fn()} onArchiveChange={onArchiveChange} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Check Closed archive" }));
+    expect(recover).not.toHaveBeenCalled();
+    const restore = await screen.findByRole("button", { name: "Restore to Closed" });
+    expect(screen.getByText("Restore to: X:/Closed/P1")).toBeTruthy();
+    await user.click(restore);
+    expect(recover).toHaveBeenCalledWith("P1", "closed-plan");
+    expect(await screen.findByRole("button", { name: "Open Closed folder" })).toBeTruthy();
+    expect(onArchiveChange).toHaveBeenCalledOnce();
+    review.mockRestore();
+    recover.mockRestore();
   });
 
   it("does not offer cancellation or a second confirmation while a write is running", () => {

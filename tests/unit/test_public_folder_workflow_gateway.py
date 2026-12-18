@@ -4,6 +4,7 @@ from pathlib import Path
 import os
 import errno
 import shutil
+import stat
 
 import pytest
 
@@ -172,24 +173,126 @@ def test_windows_share_uses_exclusive_copy_only_when_rename_is_unsupported(tmp_p
         assert not target.exists()
 
 
-def test_gateway_replace_managed_file_requires_expected_fingerprint(tmp_path: Path) -> None:
+def _sync_replacement(tmp_path: Path):
+    local = tmp_path / "local"
+    public = tmp_path / "public"
+    project = public / "Open" / "2026" / "project"
+    local.mkdir()
+    project.mkdir(parents=True)
+    source = local / "report.docx"
+    target = project / source.name
+    source.write_bytes(b"new local")
+    target.write_bytes(b"first")
+    backup = local / "History" / "Sync backups" / "run" / source.name
+    info = project.stat()
     gateway = PublicFolderWorkflowGateway()
-    source = tmp_path / "local.txt"
-    target = tmp_path / "public.txt"
-    source.write_text("new", encoding="utf-8")
-    target.write_text("old", encoding="utf-8")
+    arguments = dict(local_root=local, public_root=public, public_project_root=(project, (info.st_dev, info.st_ino)),
+                     backup_path=backup, expected_public_fingerprint=gateway.fingerprint(target),
+                     expected_source_fingerprint=gateway.fingerprint(source))
+    return gateway, source, target, backup, arguments
 
-    with pytest.raises(PublicFolderWorkflowTargetChangedError):
-        gateway.replace_managed_file(
-            source,
-            target,
-            expected_public_fingerprint="not-current",
-            expected_source_fingerprint=gateway.fingerprint(source),
-            backup_path=tmp_path / "Sync backups" / "archive",
-            public_root=tmp_path,
-        )
 
-    assert target.read_text(encoding="utf-8") == "old"
+def test_gateway_replace_managed_file_requires_expected_fingerprint(tmp_path: Path) -> None:
+    gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
+    arguments["expected_public_fingerprint"] = "not-current"
+
+    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="content changed"):
+        gateway.replace_managed_file(source, target, **arguments)
+    assert target.read_bytes() == b"first"
+    assert not backup.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows read-only attribute")
+@pytest.mark.parametrize("changed_on_capture", [False, True])
+def test_windows_readonly_public_file_is_retained(tmp_path: Path, monkeypatch, changed_on_capture) -> None:
+    import backend.infrastructure.files.public_folder_workflow_gateway as gateway_module
+
+    gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
+    original = gateway_module._rename_directory_no_replace
+
+    def mark_readonly_before_capture(old, new):
+        if old == target:
+            target.chmod(stat.S_IREAD)
+        original(old, new)
+
+    if changed_on_capture:
+        monkeypatch.setattr(gateway_module, "_rename_directory_no_replace", mark_readonly_before_capture)
+    else:
+        target.chmod(stat.S_IREAD)
+    try:
+        with pytest.raises(PublicFolderWorkflowTargetChangedError, match="read-only"):
+            gateway.replace_managed_file(source, target, **arguments)
+        assert target.read_bytes() == b"first"
+        assert target.stat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY
+        assert backup.exists() == changed_on_capture
+        assert not list(arguments["public_root"].rglob(".connlab-sync-*"))
+    finally:
+        if target.exists():
+            target.chmod(stat.S_IWRITE)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows read-only attribute")
+def test_disposable_readonly_incoming_copy_is_cleaned_after_conflict(tmp_path: Path, monkeypatch) -> None:
+    import backend.infrastructure.files.public_folder_workflow_gateway as gateway_module
+
+    gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
+    source.chmod(stat.S_IREAD)
+    original = gateway_module._rename_directory_no_replace
+
+    def competing_install(old, new):
+        if old.name == "incoming" and new == target:
+            target.write_bytes(b"colleague's edit")
+        original(old, new)
+
+    monkeypatch.setattr(gateway_module, "_rename_directory_no_replace", competing_install)
+    try:
+        with pytest.raises(PublicFolderWorkflowTargetChangedError, match="retained locally"):
+            gateway.replace_managed_file(source, target, **arguments)
+        assert target.read_bytes() == b"colleague's edit"
+        assert backup.read_bytes() == b"first"
+        assert source.stat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY
+        assert not list(arguments["public_root"].rglob(".connlab-sync-*"))
+    finally:
+        source.chmod(stat.S_IWRITE)
+
+
+def test_backup_failure_blocks_public_replace(tmp_path: Path, monkeypatch) -> None:
+    gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
+    original = gateway.copy_new_file
+
+    def backup_failed(old, new, **kwargs):
+        if new == backup:
+            raise PermissionError("History unavailable")
+        original(old, new, **kwargs)
+
+    monkeypatch.setattr(gateway, "copy_new_file", backup_failed)
+    with pytest.raises(PermissionError, match="History unavailable"):
+        gateway.replace_managed_file(source, target, **arguments)
+    assert target.read_bytes() == b"first"
+    assert not list(arguments["public_root"].rglob(".connlab-sync-*"))
+
+
+def test_sync_cannot_write_backup_inside_public_tree(tmp_path: Path) -> None:
+    gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
+    arguments["backup_path"] = arguments["public_root"] / "Sync backups" / source.name
+
+    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="local project"):
+        gateway.replace_managed_file(source, target, **arguments)
+    assert target.read_bytes() == b"first"
+    assert not arguments["backup_path"].exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows volume classification")
+@pytest.mark.parametrize("volume_type", [0, 4])
+def test_sync_backup_rejects_unknown_or_network_mapped_drive(tmp_path: Path, monkeypatch, volume_type) -> None:
+    import ctypes
+
+    gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
+    monkeypatch.setattr(ctypes.windll.kernel32, "GetDriveTypeW", lambda drive: volume_type)
+    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="on a local drive"):
+        gateway.replace_managed_file(source, target, **arguments)
+    assert target.read_bytes() == b"first"
+    assert not backup.exists()
 
 
 def test_gateway_moves_directory_without_overwrite(tmp_path: Path) -> None:
@@ -309,46 +412,50 @@ def test_gateway_pull_uses_unique_history_target(tmp_path: Path) -> None:
 
 def test_backup_update_never_replaces_public_file_arriving_during_install(tmp_path: Path, monkeypatch) -> None:
     import backend.infrastructure.files.public_folder_workflow_gateway as module
-    gateway = PublicFolderWorkflowGateway()
-    target = tmp_path / "open" / "report.docx"
-    source = tmp_path / "local.docx"
-    archive = tmp_path / "Sync backups" / "run" / "report.docx"
-    target.parent.mkdir()
-    target.write_bytes(b"first")
-    source.write_bytes(b"new local")
+    gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
     rename = module._rename_directory_no_replace
+
     def concurrent_write(old, new):
-        if new == target:
+        if new == target and old.name == "incoming":
+            assert backup.read_bytes() == b"first"
             target.write_bytes(b"colleague")
         rename(old, new)
+
     monkeypatch.setattr(module, "_rename_directory_no_replace", concurrent_write)
-    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="backup"):
-        gateway.replace_managed_file(source, target, expected_public_fingerprint=gateway.fingerprint(target),
-            expected_source_fingerprint=gateway.fingerprint(source), backup_path=archive, public_root=tmp_path)
+    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="retained locally"):
+        gateway.replace_managed_file(source, target, **arguments)
     assert target.read_bytes() == b"colleague"
-    assert archive.read_bytes() == b"first"
+    assert backup.read_bytes() == b"first"
+    assert not list(arguments["public_root"].rglob(".connlab-sync-*"))
 
 
-def test_captured_public_edit_restored_if_it_changed_during_backup(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("competing_install", [False, True])
+def test_captured_public_edit_preserved_after_concurrent_changes(tmp_path: Path, monkeypatch, competing_install) -> None:
     import backend.infrastructure.files.public_folder_workflow_gateway as module
 
-    gateway = PublicFolderWorkflowGateway()
-    target = tmp_path / "open" / "report.docx"
-    source = tmp_path / "local.docx"
-    archive = tmp_path / "Sync backups" / "run" / "report.docx"
-    target.parent.mkdir()
-    target.write_bytes(b"first")
-    source.write_bytes(b"new local")
+    gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
+    edited = b"colleague changed at capture"
+    separate_file = b"other colleague"
     rename = module._rename_directory_no_replace
 
-    def change_during_backup(old, new):
-        if old == target:
-            target.write_bytes(b"colleague changed at capture")
+    def change_during_capture(old, new):
+        if old == target and new.name == "previous":
+            target.write_bytes(edited)
+            rename(old, new)
+            if competing_install:
+                target.write_bytes(separate_file)
+            return
         rename(old, new)
 
-    monkeypatch.setattr(module, "_rename_directory_no_replace", change_during_backup)
-    with pytest.raises(PublicFolderWorkflowTargetChangedError, match="restored"):
-        gateway.replace_managed_file(source, target, expected_public_fingerprint=gateway.fingerprint(target),
-            expected_source_fingerprint=gateway.fingerprint(source), backup_path=archive, public_root=tmp_path)
-    assert target.read_bytes() == b"colleague changed at capture"
-    assert not archive.exists()
+    monkeypatch.setattr(module, "_rename_directory_no_replace", change_during_capture)
+    expected = "retained locally" if competing_install else "restored"
+    with pytest.raises(PublicFolderWorkflowTargetChangedError, match=expected):
+        gateway.replace_managed_file(source, target, **arguments)
+    assert backup.read_bytes() == b"first"
+    if competing_install:
+        assert target.read_bytes() == separate_file
+        recovered, = backup.parent.glob("Concurrent public version - */report.docx")
+        assert recovered.read_bytes() == edited
+    else:
+        assert target.read_bytes() == edited
+    assert not list(arguments["public_root"].rglob(".connlab-sync-*"))
