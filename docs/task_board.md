@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR4_GROUP_PHOTOS_AND_FIGURES",
+    "task_id": "TASK_UI_3DR3C_FIX_RELEASE_VALIDATION",
     "tier": "high_risk",
-    "subject": "39e88063920e88a6e970527f473c9216495538f9",
-    "summary": "3D-R4 Group 测试照片、图组、图注模板及全篇图片编号优化",
+    "subject": "f85e72349147adfa54b3c98958623fdfac43cc01",
+    "summary": "3D-R3-C-FIX 报告修订、版本、设备及发行保护补充修复",
     "disposition": "completed",
-    "decision_ref": "User accepted R4 Revise and authorized local close only and R3-C-FIX as independent high-risk main task. No push.",
-    "closed_at": "2026-12-18T06:47:28.924521Z"
+    "decision_ref": "用户已验收 3D-R3-C-FIX，明确批准仅本地关闭 TASK_UI_3DR3C_FIX_RELEASE_VALIDATION，不推送、不接续新任务，保留验收资料和运行环境。",
+    "closed_at": "2026-12-18T07:57:56.509825Z"
   },
   "retained_history": [
     {
@@ -1596,132 +1596,18 @@
       "disposition": "completed",
       "decision_ref": "User approved local R3-C close and R4 handoff in this thread",
       "closed_at": "2026-12-18T05:02:47.547573Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR4_GROUP_PHOTOS_AND_FIGURES",
+      "tier": "high_risk",
+      "subject": "39e88063920e88a6e970527f473c9216495538f9",
+      "summary": "3D-R4 Group 测试照片、图组、图注模板及全篇图片编号优化",
+      "disposition": "completed",
+      "decision_ref": "User accepted R4 Revise and authorized local close only and R3-C-FIX as independent high-risk main task. No push.",
+      "closed_at": "2026-12-18T06:47:28.924521Z"
     }
   ],
-  "tasks": {
-    "TASK_UI_3DR3C_FIX_RELEASE_VALIDATION": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr3c-fix-261218\\connlab",
-      "branch": "codex/ui3dr3c-fix-261218",
-      "resources": [],
-      "integrated_head": "88739e0d73c533a47f9be56f67a5a85c514edcf4",
-      "task": {
-        "task_id": "TASK_UI_3DR3C_FIX_RELEASE_VALIDATION",
-        "summary": "3D-R3-C-FIX 报告修订、版本、设备及发行保护补充修复",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Final and Interim revision, report identity and equipment validation for internal/customer pairs. Reuse release review and only isolated simulated deliveries. Preserve R4 figures.",
-        "scope_paths": [
-          "backend/application/report_authoring",
-          "backend/domain/report_authoring.py",
-          "backend/domain/report_equipment.py",
-          "backend/domain/report_naming.py",
-          "backend/domain/report_revision.py",
-          "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/files/report_delivery_workspace.py",
-          "backend/infrastructure/office/customer_report_document_gateway.py",
-          "backend/api/routes_report_authoring.py",
-          "backend/api/report_authoring_schemas.py",
-          "frontend/src/features/report-workspace",
-          "frontend/src/api",
-          "frontend/src/types",
-          "tests/unit/report_authoring",
-          "tests/unit/test_scoped_report_delivery.py",
-          "tests/integration/test_live_report_delivery.py",
-          "tests/integration/test_report_delivery_api.py",
-          "tests/integration/test_report_revision.py",
-          "tests/integration/test_report_r3c.py",
-          "tests/integration/test_report_r3c_naming.py",
-          "tests/integration/test_report_r3c_equipment.py",
-          "tests/integration/test_report_release_validation.py",
-          "docs/PROJECT_CONTEXT.md",
-          "docs/operational/ui3c_results_worksheet.md"
-        ],
-        "risk_reasons": [
-          "Report identity, equipment and revision validations on the authoritative Final and Interim delivery path."
-        ],
-        "activation_head": "d9f840a7641a898ecc1401eea03e4766051a09a2",
-        "started_at": "2026-12-18T06:47:29.207489Z",
-        "updated_at": "2026-12-18T07:17:09.863406Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR3C_FIX_RELEASE_VALIDATION",
-          "subject": "f85e72349147adfa54b3c98958623fdfac43cc01",
-          "summary": "R3-C-FIX 分别核实内外稿修订状态与版号，保护历史引用、校准规则和升版。设备编号占位符阻断，可能缺型只做一次可选提醒。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/equipment_review.py",
-            "backend/application/report_authoring/header.py",
-            "backend/application/report_authoring/interim_output.py",
-            "backend/application/report_authoring/release_consistency.py",
-            "backend/application/report_authoring/revision.py",
-            "backend/domain/report_equipment.py",
-            "backend/domain/report_naming.py",
-            "backend/domain/report_revision.py",
-            "backend/infrastructure/office/customer_report_document_gateway.py",
-            "backend/infrastructure/office/report_authoring/revision.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "tests/integration/test_report_delivery_api.py",
-            "tests/integration/test_report_r3c_naming.py",
-            "tests/integration/test_report_release_validation.py",
-            "tests/unit/report_authoring/test_equipment_review.py",
-            "tests/unit/report_authoring/test_release_identity.py"
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "cfixplan traced the review, version and Interim boundaries and non-blocking Matrix advisory path."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "Lead, cfixidentity and cfixequipment reproduced on the 003 R4 acceptance copy. Updated revision, number, equipment and paired delivery checks with isolated regression coverage."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "cfixreview found compound statuses, history and delimited-number cases. Corrected and independently rechecked on f85e7234."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "cfixqa ran 395 tests in 20 affected files on clean f85e7234 and cross-checked the 003, Chrome, EK500 and Word artifacts."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "cfixint verified local clean 883a60a0, base d9f840a7, subject f85e7234, 17 scoped paths, evidence digests and QA. Primary finish only, no publication."
-            }
-          },
-          "validation": [
-            {
-              "check": "Affected regression",
-              "status": "passed",
-              "result": "395 passed in 179.48 s, 0 failures or skips. Includes Final/Interim, revision, retry, simulated save and Office. Starlette deprecation warning. No frontend change."
-            },
-            {
-              "check": "003 and browser",
-              "status": "passed",
-              "result": "Real Chrome, seven photos. Restored exact original hash, three signatures and adoption receipts, 43 Arial 11pt cells, two equipment rows. Missing chamber advisory and three separate release blockers checked. EK500 photo IDs preserved."
-            },
-            {
-              "check": "Office",
-              "status": "passed",
-              "result": "Conversion returned 200 and needs_review. Internal/customer Word export 4 pages each. 42 negative DOCX pairs and 13 header checks passed. Isolated review and simulated delivery only. COM teardown RPC diagnostics recorded."
-            }
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "f85e72349147adfa54b3c98958623fdfac43cc01",
-            "primary_before": "883a60a062629368546d54c0cf6e3644f571ad40",
-            "integrated_head": "88739e0d73c533a47f9be56f67a5a85c514edcf4",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
