@@ -1628,13 +1628,13 @@
   "tasks": {
     "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b1",
       "branch": "codex/r4b1-contract",
       "resources": [
         "report-authoring-b1"
       ],
-      "integrated_head": null,
+      "integrated_head": "d2e14d7f4ba9d5917c86dc78fc1a5946eb64c2e6",
       "task": {
         "task_id": "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT",
         "summary": "3D-R4-B1 统一报告状态、写入范围与预览契约",
@@ -1660,9 +1660,108 @@
         ],
         "activation_head": "a9c07e2f9f974f542bdd17eeca044697c1754737",
         "started_at": "2026-12-18T13:33:21.088764Z",
-        "updated_at": "2026-12-18T13:33:21.088764Z",
+        "updated_at": "2026-12-18T14:10:18.274227Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT",
+          "subject": "876f530569e881c5f6b4255ee9a9e4c312f0c688",
+          "summary": "B1 reviewed worksheet preview and write scope, manual protection, signature invalidation and current release locks. No reader, redesign or real issuance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/report_authoring/assembly.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/delivery.py",
+            "backend/application/report_authoring/document_review.py",
+            "backend/application/report_authoring/electrical_workbooks.py",
+            "backend/application/report_authoring/figure_receipts.py",
+            "backend/application/report_authoring/force_adoption.py",
+            "backend/application/report_authoring/force_workbook.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/photo_plan.py",
+            "backend/application/report_authoring/revision.py",
+            "backend/application/report_authoring/service.py",
+            "backend/application/report_authoring/submission.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/application/report_authoring/worksheet_coverage.py",
+            "backend/application/report_authoring/worksheet_publish.py",
+            "docs/operational/report_b1_contract.md",
+            "frontend/src/api/measurementImport.ts",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/api/reportAuthoringBatch.ts",
+            "frontend/src/api/reportEvidenceChanges.test.ts",
+            "frontend/src/api/reportEvidenceChanges.ts",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "frontend/src/features/project-workbench/overviewReads.ts",
+            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportCustomerCopy.tsx",
+            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
+            "frontend/src/features/report-workspace/ReportDelivery.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/reportAccess.ts",
+            "frontend/src/features/report-workspace/useLiveReport.ts",
+            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
+            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
+            "frontend/src/features/report-workspace/worksheetState.test.ts",
+            "frontend/src/features/report-workspace/worksheetState.ts",
+            "tests/integration/test_live_report_delivery.py",
+            "tests/integration/test_report_revision.py",
+            "tests/integration/test_worksheet_write_plan.py"
+          ],
+          "validation": [
+            {
+              "check": "1425 unit and 472 integration passed. Three optional workbook tests skipped, one installed Office test deselected.",
+              "status": "passed"
+            },
+            {
+              "check": "1093 Vitest cases, 10 LTR follow-up checks, production build. Report chunk warning.",
+              "status": "passed"
+            },
+            {
+              "check": "Isolated 003 dual-tab Chrome, matching write plan and receipt, 6 DOCX cells. Earlier 8 worksheet records preserved. Stale read rejected, observer loaded new chapter version.",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "qa": {
+              "context": "b1_ind_qa",
+              "status": "passed"
+            },
+            "planner": {
+              "context": "plan_b1now",
+              "status": "passed"
+            },
+            "reviewer": {
+              "context": "ind_review_b1 fixes and followup, independent LTR text-only changes checked",
+              "status": "passed"
+            },
+            "developer": {
+              "context": "root, dev_b1ui, dev_b1release",
+              "status": "passed"
+            },
+            "integrator": {
+              "context": "b1_integrator_final verified reviewed subject, 46 scoped files, clean trees, QA and isolated DOCX evidence",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "876f530569e881c5f6b4255ee9a9e4c312f0c688",
+            "primary_before": "fe1b9a8bd9374c4d87f69286933bacb3c0f9d4e2",
+            "integrated_head": "d2e14d7f4ba9d5917c86dc78fc1a5946eb64c2e6",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_LTR_BASIC_INFO_BUTTON": {
