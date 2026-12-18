@@ -73,8 +73,8 @@ export function ProjectRecordIdentity({project}: {project: ProjectRegistryEntry}
 }
 
 /** Shared project management confirmation: focus, keyboard and scroll ownership. */
-export function ProjectManagementDialog({ title, children, busy = false, onCancel, className = "" }: {
-  title: string; children: ReactNode; busy?: boolean; onCancel: () => void; className?: string;
+export function ProjectManagementDialog({ title, children, busy = false, onCancel, className = "", showTitle = true }: {
+  title: string; children: ReactNode; busy?: boolean; onCancel: () => void; className?: string; showTitle?: boolean;
 }): ReactElement {
   const titleId = useId();
   const container = useRef<HTMLDivElement>(null);
@@ -121,8 +121,9 @@ export function ProjectManagementDialog({ title, children, busy = false, onCance
   }, []);
   return createPortal(<div className="project-management-dialog-backdrop">
     <div ref={container} className={`project-management-dialog ${className}`.trim()} role="dialog" aria-modal="true"
-      aria-labelledby={titleId} aria-busy={busy} tabIndex={-1}>
-      <h2 id={titleId}>{title}</h2>{children}
+      aria-labelledby={showTitle ? titleId : undefined} aria-label={showTitle ? undefined : title}
+      aria-busy={busy} tabIndex={-1}>
+      {showTitle && <h2 id={titleId}>{title}</h2>}{children}
     </div>
   </div>, document.body);
 }

@@ -2981,8 +2981,6 @@
 .runtime-console-ltr-sync-panel {
   display: grid;
   gap: 8px;
-  border-top: 1px solid var(--color-border);
-  padding-top: 10px;
 }
 
 .runtime-console-ltr-sync-heading {

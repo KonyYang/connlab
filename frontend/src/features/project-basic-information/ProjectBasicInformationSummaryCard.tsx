@@ -156,7 +156,7 @@ export function LtrWorkbookAction({
       </ActionButton>
       {error && <span role="alert" className="ltr-workbook-action-error">{error}</span>}
       {dialogOpen && (
-        <ProjectManagementDialog title="LTR update preview" onCancel={closePreview}
+        <ProjectManagementDialog title="LTR update preview" showTitle={false} onCancel={closePreview}
           busy={ltrCommitLoading || ltrOpenLoading}>
           <section className="runtime-console-basic-information" aria-label="LTR Information">
             {readonlyReason && <p role="status">{readonlyReason}</p>}
