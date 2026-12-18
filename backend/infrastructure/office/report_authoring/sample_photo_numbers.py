@@ -89,8 +89,12 @@ _STANDARD = r'(?:EIA|IEC|ISO|ASTM|DIN|SAE(?:/USCAR)?|JIS|MIL|IEEE|UL|GB/T|EN|ANS
 _EXTERNAL_AFTER = re.compile(
     r'(?:\s*[（(]\s*(?:(?:see|per)\s+)?|\s+(?:of|from|in|per)\s+)(?:the\s+)?(?:' + _STANDARD
     + r'|(?:customer\s+)?(?:specification|standard|drawing)\b)', re.I)
+# Do not consume a local figure in the next sentence or a later clause.
+# Periods inside an identifier, revision or clause are not sentence endings.
 _EXTERNAL_BEFORE = re.compile(
-    _STANDARD + r'(?:[\w ./–§-]*[,，:]\s*|[\w/–.-]*(?:\s+Rev\.?\s*[\w.]+)?\s+)$', re.I)
+    _STANDARD + r'[\w/–-]*(?:\.[\w/–-]+)*'
+    r'(?:[ \t]+(?:Rev(?:ision)?\.?|Section|Sec\.?|Clause|Part|§)[ \t]*[\w–-]+(?:\.[\w–-]+)*)*'
+    r'(?:[ \t]*[,，:][ \t]*|[ \t]+)$', re.I)
 _NEXT_NUMBER = re.compile(
     r'\s*(?:(?P<span>[~～–—至-]|to)|[,，、;；/](?:\s*(?:&|and|or))?|[和及或&+]|and|or)\s*(?P<number>\d+)', re.I)
 _COMPLEX = re.compile(r'^(?:[a-z]|\s*\([a-z0-9]\)|\.\d+|' + _NEXT_NUMBER.pattern + r')', re.I)

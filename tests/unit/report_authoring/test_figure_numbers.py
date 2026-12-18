@@ -222,3 +222,7 @@ def test_draft_reference_check_uses_old_numbers_and_skips_external_standards():
     assert not has_changed_reference('Fig. 2 (IEC 60512-1) and Figure 3.', changes)
     assert not has_changed_reference('See Figure 4 of EIA-364 and Figure 2 (SAE/USCAR-2 Rev.7).', changes)
     assert not has_changed_reference('No damage, 2 samples.', changes)
+    assert not has_changed_reference('Per IEC 60512-1.2 Rev. 2, Figure 2.', changes)
+    assert has_changed_reference('Tested to IEC 60512. Figure 2 shows damage.', changes)
+    assert has_changed_reference('Sample per IEC 60512. For details, Figure 2 shows wear.', changes)
+    assert has_changed_reference('Test per SAE/USCAR-2 Rev.7. Figure 2.', changes)

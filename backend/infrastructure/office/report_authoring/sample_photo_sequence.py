@@ -194,7 +194,8 @@ def replace_groups(owner, ident, groups, edited):
                 space = marker.getnext()
                 spacing = space.find('w:pPr/w:spacing', NS)
                 if (spacing is not None and spacing.get(W+'lineRule') == 'auto'
-                        and spacing.get(W+'line') == '360' and len(space[0]) == 1):
+                        and spacing.get(W+'line') == '360'
+                        and all(child.tag in {W+'spacing', W+'rPr'} for child in space[0])):
                     # Leave room for a second gallery without squeezing pictures
                     # or disturbing page breaks and authored paragraph styles.
                     spacing.attrib.update({W+'line': '120', W+'lineRule': 'exact'})
