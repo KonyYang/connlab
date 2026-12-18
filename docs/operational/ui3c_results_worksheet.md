@@ -10,7 +10,7 @@
 
 回归使用[模板写入与保护测试](../../tests/unit/report_authoring/test_word_table_format.py)和[版本及签认测试](../../tests/integration/test_report_table_format.py)。隔离验收分别核对 003 五列样品表的 10、7、8、18 个数据格，或标准七列样品表实际非空的 12、7、8、18 格。检查 XML 后应另用安装版 Word 核对字体、特殊符号、表头重复、分页和逐页显示。历史多组报告验证人工格式与图片保留。
 
-R3-B 处理项目事实与跨章节结论，R3-C 处理设备、标题、命名、修订及发行保护，另行授权。
+R3-B 处理项目事实与跨章节结论。R3-C 的[设备、标题和发行核对](report_release_consistency.md)沿用完整 Report，在准备首稿、更新设备和审核交付时分别检查当前依据。
 
 ## 3D-R2-B · 所有入口进入完整 Report（取代 R2 的独立轻量页面）
 
