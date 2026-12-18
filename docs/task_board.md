@@ -1664,6 +1664,34 @@
         "checkpoint": null,
         "report": null
       }
+    },
+    "TASK_LTR_BASIC_INFO_BUTTON": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-basic-info-button\\connlab",
+      "branch": "codex/ltr-basic-info-button",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
+        "summary": "Link the LTR comparison header to Basic Information",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Add a navigation button to the Basic Information column of the LTR preview. Reuse shell navigation outside the active main task's reserved paths.",
+        "scope_paths": [
+          "frontend/src/components/layout/AppNavigationContext.ts",
+          "frontend/src/components/layout/AppShell.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+          "frontend/src/workbench.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "20a3c2f99e3a3c5c335a1fb031891b953b999018",
+        "started_at": "2026-12-18T13:52:46.823891Z",
+        "updated_at": "2026-12-18T13:52:46.823891Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
