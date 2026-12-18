@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE",
+    "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
     "tier": "high_risk",
-    "subject": "e24d3c78f9c6999ae670e531060b65bf00cd8723",
-    "summary": "3D-R2-B 删除轻量报告页面，统一完整 Report 入口及编辑流程",
+    "subject": "9cad4daf2229e22129d9e529d8213546b934389d",
+    "summary": "Per-file public sync approvals, local backups and authoritative Closed archive safeguards",
     "disposition": "completed",
-    "decision_ref": "用户正式批准 R2-B 本地关闭，侧边窗口独立验收通过，接受当前性能，目标行可见时间留待后续专项优化。不推送，不接续新任务。",
-    "closed_at": "2026-12-18T02:23:00.288724Z"
+    "decision_ref": "User accepted the Sync to Open revision and authorized completed close and fast-forward publication to origin/master.",
+    "closed_at": "2026-12-18T03:32:24.193784Z"
   },
   "retained_history": [
     {
@@ -1569,120 +1569,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted 3D-R3-B and approved local close and R2-B only",
       "closed_at": "2026-12-18T00:41:02.699817Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE",
+      "tier": "high_risk",
+      "subject": "e24d3c78f9c6999ae670e531060b65bf00cd8723",
+      "summary": "3D-R2-B 删除轻量报告页面，统一完整 Report 入口及编辑流程",
+      "disposition": "completed",
+      "decision_ref": "用户正式批准 R2-B 本地关闭，侧边窗口独立验收通过，接受当前性能，目标行可见时间留待后续专项优化。不推送，不接续新任务。",
+      "closed_at": "2026-12-18T02:23:00.288724Z"
     }
   ],
-  "tasks": {
-    "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\public-sync-safeguards-261218\\connlab",
-      "branch": "codex/public-sync-safeguards-261218",
-      "resources": [
-        "public-sync-and-closed-archive-filesystem-contract",
-        "public-sync-archive-isolated-validation"
-      ],
-      "integrated_head": "9bf1d1b92d7c6561c1a8cd5168f857cf7c38e193",
-      "task": {
-        "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
-        "summary": "Per-file public sync approvals, local backups and authoritative Closed archive safeguards",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Require explicit per-file consent to overwrite public Open content with a verified recoverable dated backup under the registered local project history. Check authoritative Closed identity and full LTR before sync or submission, prevent duplicate archives, and support explicit evidence-bound archive recovery after confirmed absence. Verify only in isolated workspaces, databases and shares.",
-        "scope_paths": [
-          "AGENTS.md",
-          "backend/api/routes_public_folder_workflow.py",
-          "backend/application/public_folder_workflow_service.py",
-          "frontend/src/api/client.ts",
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "frontend/src/features/project-workbench/PublicSyncReview.tsx",
-          "frontend/src/features/project-workbench/workbenchShell.css",
-          "tests/integration/test_public_folder_workflow_api.py",
-          "tests/unit/test_public_folder_workflow_service.py"
-        ],
-        "risk_reasons": [
-          "Authoritative shared-drive writes, recovery and preservation of the previous public file",
-          "Cross-computer archive recognition and repeat submission prevention"
-        ],
-        "activation_head": "1e9d5b6688f4c33bb7fbdb145be804058c158c2d",
-        "started_at": "2026-12-18T02:27:49.009563Z",
-        "updated_at": "2026-12-18T03:27:27.203733Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User-approved acceptance revision for the selected simplified Sync to Open design and root AGENTS.md visual acceptance guidance",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
-          "subject": "9cad4daf2229e22129d9e529d8213546b934389d",
-          "summary": "Acceptance revision of Sync to Open review, per-file comparison, one selected replacement, verified local History output, and approved AGENTS.md visual acceptance guidance.",
-          "scope_ok": true,
-          "changed_paths": [
-            "AGENTS.md",
-            "backend/api/routes_public_folder_workflow.py",
-            "backend/application/public_folder_workflow_service.py",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/PublicSyncReview.tsx",
-            "frontend/src/features/project-workbench/workbenchShell.css",
-            "tests/integration/test_public_folder_workflow_api.py",
-            "tests/unit/test_public_folder_workflow_service.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "158 isolated Python sync, Closed, approval and binding cases passed."
-            },
-            {
-              "status": "passed",
-              "summary": "202 Vitest tests passed. TypeScript/Vite build passed."
-            },
-            {
-              "status": "passed",
-              "summary": "Independent real ConnLab Edge QA used isolated SQLite/backend/share and five genuine historical file versions. Four screenshots at 1240x768 and 569x821, two-open replace gate, one addition and one selected replacement, exact dated local backup SHA-256, unchanged unselected/public items and source hashes. Native launcher was stubbed only after target validation."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Independent Planner validated the approved screenshots and interactive HTML interaction."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented the approved visual and interaction revision with backend/dock integration and targeted regressions."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent Reviewer passed visual and backend review."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent QA passed the exact bundle in real ConnLab Edge and isolated backend and frontend checks."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Independent verification of exact accepted revision, amended reservation, clean worktrees, board-only changes since prior integrated subject and unchanged remote tracking."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "9cad4daf2229e22129d9e529d8213546b934389d",
-            "primary_before": "b9e1e66dde5352827f7ee6b393734cb33b64b3de",
-            "integrated_head": "9bf1d1b92d7c6561c1a8cd5168f857cf7c38e193",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
