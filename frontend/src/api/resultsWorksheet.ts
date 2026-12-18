@@ -33,6 +33,7 @@ export type WorksheetBase = {basis: string; base_result: string; base_comment: s
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
   version: number; manual_candidate?:boolean; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;
   revocation?: {confirmed_by: string; confirmed_at: string; version: number};
+  undo_of?: string; undone_by?: string; undone_at?: string;
   word_state?: 'ready' | 'written' | 'outdated' | 'conflict'; word_reason?: string;
   decision: {outcome: Outcome; confirmed_by: string; confirmed_at: string} | null;
 };
@@ -69,9 +70,10 @@ export const confirmWorksheetResult = (id: string, data: WorksheetConfirmation) 
     .then(value => { resultChanged(id); return value; });
 
 export type WorksheetReviewAction = 'suggest' | 'confirm' | 'remove' | 'accept' | 'revoke';
-export type WorksheetBatchAction = WorksheetReviewAction | 'save';
+export type WorksheetBatchAction = WorksheetReviewAction | 'save' | 'undo';
 export type WorksheetBatch = {
   batch_id: string; review_token?: string; action: WorksheetBatchAction; rows: WorksheetWrite[]; confirmed_by?: string;
+  group_accept?: boolean; undo_batch_id?: string;
 };
 export type WorksheetSkip = WorksheetIdentity & {reason: string};
 export type WorksheetBatchResult = {

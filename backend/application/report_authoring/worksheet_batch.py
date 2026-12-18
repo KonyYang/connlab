@@ -2,14 +2,23 @@
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import check_normal_observation
 from .delivery_scope import STEP_KEYS, step_key
-from .results_worksheet import worksheet_word
+from .results_worksheet import read_word_source
 from .worksheet_drafts import (
-    WorksheetLocked, _check_original, current_decision, _digest, draft_baseline, _target, _validate, _values, reviewed_scope,
+    WorksheetLocked, _check_original, current_decision, _digest, draft_baseline, preserve_withdrawal, _target,
+    _validate, _values, reviewed_scope,
 )
+from .worksheet_undo import remember_accept, undo_accept
 
 
 def _check_scope(service, project_id, command):
     rows = command['rows']
+    undo = command['action'] == 'undo'
+    if undo != bool(command.get('undo_batch_id')) or command.get('undo_batch_id') == command['batch_id']:
+        raise ValueError('Use a fresh Undo request for one original confirmation batch.')
+    if command.get('group_accept') and command['action'] != 'accept':
+        raise ValueError('Group selection is for normal confirmations only.')
+    if (undo or command.get('group_accept')) and len({item['group_id'] for item in rows}) != 1:
+        raise Conflict('Select a single group.')
     if command['action'] == 'revoke' and len(rows) != 1:
         raise ValueError('Withdraw one decision at a time.')
     matrix_ids = {item['matrix_id'] for item in rows}
@@ -28,11 +37,16 @@ def _check_scope(service, project_id, command):
 
 def _source(service, plan, command):
     if command['action'] == 'save':
-        return None  # Typing must never parse Word.
-    word = worksheet_word(service.authoring, service.reader, plan['project_id'], plan['matrix_id'], confirming=True)
+        return None, None  # Typing must never parse Word.
+    word, state, _ = read_word_source(service.authoring, service.reader, plan['project_id'],
+                                      plan['matrix_id'], confirming=True)
     if not word['basis'] or any(item['basis'] != word['basis'] for item in command['rows']):
         raise Conflict('The original Word changed. Recheck the worksheet before continuing.')
-    return word
+    if command['action'] not in {'accept', 'undo'}:
+        return word, None
+    output_id = state.outputs[-1].get('output_id') if state.outputs else None
+    return word, _digest([command['review_token'], state.revision, output_id,
+                          word['status'], word['file_name'], word['basis']])
 
 
 def _normal_values(action, item, previous, row, batch_id):
@@ -45,7 +59,7 @@ def _normal_values(action, item, previous, row, batch_id):
     if action == 'suggest':
         if values['result'] != row['normal_result'] or values['comment'] != 'Pass':
             raise ValueError('Review this step separately. Only the planned normal wording is eligible.')
-        if previous and (previous['decision'] or previous['basis'] != item['basis']
+        if previous and (previous['decision'] or previous.get('revocation') or previous['basis'] != item['basis']
                          or any(previous[k] for k in ('result', 'comment', 'observation', 'base_result', 'base_comment'))):
             raise ValueError('This step already has content or a different Word baseline.')
         return dict(values, suggestion_id=batch_id)
@@ -118,6 +132,7 @@ def _row_change(item, current, *, action, batch_id, plan, group, row, word, link
         values = _values(item)
         if previous and _values(previous) == values:
             return current_decision(previous, row, linked), False
+        preserve_withdrawal(values, previous)
     else:
         _check_original(plan, group, row, word, item, normal=action != 'revoke')
         if step_key(item) in linked:
@@ -151,11 +166,14 @@ def save_batch(service, project_id, command):
         requested = {item['request_id']: _digest(item) for item in command['rows']}
         if any(requested.get(key) != value for key, value in history.items()):
             raise Conflict('This save request changed. Check the latest draft.')
-    word = _source(service, plan, command)
+    word, context = _source(service, plan, command)
     linked = store.associated_steps(project_id, matrix_id)
-    signing = action in {'accept', 'revoke', 'confirm'}
+    signing = action in {'accept', 'revoke', 'confirm', 'undo'}
     signer = service._leader(command.get('confirmed_by')) if signing and not history else None
-    individual = len(command['rows']) == 1
+    if action == 'undo':
+        return undo_accept(store, command, plan, current, word, context, linked, signer,
+                           service.authoring._now(), history, digest)
+    individual = len(command['rows']) == 1 and not command.get('group_accept')
     managed = {}
     if action == 'revoke' and not history and command['rows'][0]['basis'] != 'none':
         from .worksheet_adoption import receipts
@@ -183,10 +201,14 @@ def save_batch(service, project_id, command):
                     raise Conflict('This step was skipped or has a newer version. Review it separately.')
                 saved, changed = current_decision(prior[2], row, linked), False
             else:
+                if command.get('group_accept') and prior[2] and prior[2].get('observation_mode') == 'separate':
+                    raise Conflict('Review the independent observation separately.')
                 saved, changed = _row_change(item, prior, action=action, batch_id=batch_id, plan=plan,
                                              group=group, row=row, word=word, linked=linked,
                                              signer=signer, timestamp=timestamp,
                                              individual=individual, managed=managed)
+                if action == 'accept':
+                    remember_accept(saved, prior[2], context)
         except (Conflict, ValueError) as exc:
             skipped.append({**dict(zip(STEP_KEYS, key)), 'reason': str(exc)})
             continue

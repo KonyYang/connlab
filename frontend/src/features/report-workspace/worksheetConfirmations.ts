@@ -6,7 +6,7 @@ import {rowKey, type Entry, type Row} from './worksheetEdits';
 
 type Comparison=ReturnType<typeof compareGroup>;
 export type ConfirmTarget={
-  key:string; token:string; signed:boolean; reason:string; current:Row; proposal?:Row; individual?:boolean;
+  key:string; token:string; signed:boolean; reason:string; current:Row; proposal?:Row; individual?:boolean; direct?:boolean;
 };
 const normalize=(s:string)=>s.trim().toLowerCase().replace(/[.。]+$/,'').trim();
 
@@ -32,11 +32,17 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     const professional=measured(key);
     const state=resultState(draft,professional);
     if (blocked.has(key) || professional) return {...item,signed:professional && state.signed,reason:'Professional evidence'};
+    const normal=[step.normal_result,...(step.normal_alternatives ?? [])];
+    const approved=(text:string)=>normal.some(example=>!!example && normalize(example)===normalize(text));
     if (draft?.decision) {
       if (state.review) return {...item,reason:'Check Word'};
       if (!state.signed) return {...item,reason:'Pending review'};
       if (step.execution_issue && draft.decision.outcome!=='not_applicable') return {...item,reason:'Incomplete testing'};
-      return {...item,signed:true,reason:''};
+      const direct=state.outcome==='pass' && step.qualitative && !step.metrics?.length &&
+        !state.written && !base.result && !base.comment && !match.differences.includes(3) &&
+        draft.observation_mode==='result' && current.result===current.observation &&
+        approved(current.result) && normalize(current.comment)==='pass';
+      return {...item,signed:true,direct,reason:''};
     }
     if (!step.qualitative || step.metrics?.length) return {...item,reason:'Professional evidence'};
     if (!step.normal_result) return {...item,reason:'Individual review'};
@@ -47,8 +53,7 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
       return {...item,reason:'Check Word'};
     }
     const result=current.result || step.normal_result;
-    const approved=[step.normal_result,...(step.normal_alternatives ?? [])].some(text=>normalize(text)===normalize(result));
-    if (current.observation_mode==='separate' || !approved || (current.comment && normalize(current.comment)!=='pass') ||
+    if (current.observation_mode==='separate' || !approved(result) || (current.comment && normalize(current.comment)!=='pass') ||
         (current.observation && current.observation!==current.result)) return {...item,reason:'Review individually'};
     const proposal:Row={...current,result,comment:current.comment || 'Pass',observation:result,observation_mode:'result'};
     return {...item,reason:'',proposal,individual};
