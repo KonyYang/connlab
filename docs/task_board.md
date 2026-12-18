@@ -1655,6 +1655,32 @@
         "checkpoint": null,
         "report": null
       }
+    },
+    "TASK_LTR_WORKBOOK_PATH_TOOLTIP": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-workbook-path-tooltip\\connlab",
+      "branch": "codex/ltr-workbook-path-tooltip",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_LTR_WORKBOOK_PATH_TOOLTIP",
+        "summary": "Move the LTR workbook path into its button tooltip",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Use the existing workbook button tooltip to display the full path and remove the redundant path row in the LTR preview.",
+        "scope_paths": [
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+          "frontend/src/workbench.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "c56972fd11f827475a62b02fb8b64355a83e9817",
+        "started_at": "2026-12-18T13:44:52.062236Z",
+        "updated_at": "2026-12-18T13:44:52.062236Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
