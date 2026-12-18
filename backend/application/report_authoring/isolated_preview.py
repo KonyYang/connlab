@@ -22,7 +22,9 @@ def _snapshot(preparation, project_id):
     live = service.live.status(state, context=context)
     if live['status'] not in ('current', 'preparing', 'new'):
         raise Conflict(live.get('message') or 'Review the current Word source before previewing.')
-    if live.get('replacement_pending') or (state.live or {}).get('selected_legacy'):
+    binding = state.live or {}
+    if (live.get('replacement_pending') or live.get('creation_replace_sha256')
+            or binding.get('replacement') or binding.get('selected_legacy')):
         raise Conflict('Resolve the template replacement or file selection before previewing.')
     matrix = context.get('matrix_id')
     ws = service.worksheet()
@@ -74,12 +76,14 @@ def _project(preparation, snapshot):
     # draft can provide a ticket for the existing first-creation path.
     result = ws.recover_plan(plan)
     ticket = creation_ticket(ws, state, result)
+    if status == 'preparing' and not live.get('can_create'):
+        return data, dict(info, mode='source_only', reason=live.get('message'))
+    content, records, scope = worksheet_publish.creation_projection(ws, state, plan, result, data, ticket)
     if status == 'preparing':
-        info.update(worksheet_review=ticket, creation_review=live.get('creation_review', ''))
-        if not live.get('can_create'):
-            info.update(mode='source_only', reason=live.get('message'))
-            return data, info
-    content, _, scope = worksheet_publish.creation_projection(ws, state, plan, result, data, ticket)
+        if ticket and not records:
+            info.update(mode='source_only', reason=worksheet_publish.NO_CREATION_MATCH)
+        else:
+            info.update(worksheet_review=ticket, creation_review=live.get('creation_review', ''))
     return content, {**info, **scope}
 
 

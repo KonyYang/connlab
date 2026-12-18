@@ -160,3 +160,41 @@ def test_retained_draft_change_during_export_rejects_pdf(lab, isolated):
     recorder.on_render = lambda: asset.write_bytes(b'corrupt test fixture')
     with pytest.raises(ValueError, match='retained evidence'):
         report.render('P1')
+
+
+def test_pending_collision_never_offers_a_creation_ticket(lab, isolated):
+    from tests.integration.test_report_authoring_api import docx_bytes
+    report, recorder = isolated
+    folder, _ = empty(lab)
+    state = begin(lab['client'])
+    ok(lab['client'].post(CONFIRM, json=confirm(result='No damage')))
+    path = folder / state['live']['file_name']
+    data = docx_bytes()
+    path.write_bytes(data)
+    with pytest.raises(ReportAuthoringConflict):
+        report.render('P1')
+    assert not recorder.docs and path.read_bytes() == data
+
+
+def test_incompatible_prepared_conditions_are_source_only(lab, isolated):
+    from backend.api.routes_report_chapters import read_chapters, write_tables, TableWrite
+    report, recorder = isolated
+    empty(lab)
+    state = begin(lab['client'])
+    ok(lab['client'].post(CONFIRM, json=confirm(result='No damage')))
+    with lab['factory']() as db:
+        service = get_report_authoring_service(db, lab['settings'])
+        output = state['outputs'][-1]['output_id']
+        chapters = read_chapters('P1', output, state['revision'], service)['chapters']
+        chapter = next(c for c in chapters if c['number'] == 5)
+        table = next(b for b in chapter['blocks'] if b['kind'] == 'table')
+        rows = table['rows']
+        rows[1][2] = 'Different test conditions'
+        update = TableWrite(expected_revision=state['revision'], chapters=[
+            dict(chapter_id=chapter['id'], edits=[dict(id=table['id'], rows=rows)])])
+        write_tables('P1', output, update, service)
+        db.commit()
+    result = report.render('P1')
+    assert result['mode'] == 'source_only' and result['reason']
+    assert not result['targets'] and 'worksheet_review' not in result
+    assert cells(recorder.docs[-1]) == ['', '']

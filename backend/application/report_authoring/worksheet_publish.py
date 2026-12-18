@@ -74,6 +74,9 @@ def _prepare(ws, state, path, request_id, token, content, records, plan_id, manu
     return replace(state, outputs=(*state.outputs, record))
 
 
+NO_CREATION_MATCH = 'No matching empty Word result rows. Check the template and Matrix before creating.'
+
+
 def for_creation(service, state, path, review, *, replacing=False):
     if not getattr(service, 'worksheet', None):
         return state, None
@@ -93,7 +96,7 @@ def for_creation(service, state, path, review, *, replacing=False):
     data = service.assets.read(state.project_id, latest(state))
     content, records, _ = creation_projection(ws, state, plan, result, data, token)
     if not records:
-        raise Conflict('No matching empty Word result rows. Check the template and Matrix before creating.')
+        raise Conflict(NO_CREATION_MATCH)
     return (_prepare(ws, state, path, 'first-' + token, token, content, records, _digest([token, records])),
             _guard(ws, plan, result['rows']))
 
