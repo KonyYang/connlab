@@ -41,6 +41,7 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     if (!step.qualitative || step.metrics?.length) return {...item,reason:'Professional evidence'};
     if (!step.normal_result) return {...item,reason:'Individual review'};
     if (step.execution_issue) return {...item,reason:'Incomplete testing'};
+    if (normalize(current.comment)==='pending') return {...item,reason:'Pending review'};
     const individual=!!draft?.revocation;
     if (match.differences.includes(3) || (!individual && (base.result || base.comment || draft?.word_state==='outdated'))) {
       return {...item,reason:'Check Word'};

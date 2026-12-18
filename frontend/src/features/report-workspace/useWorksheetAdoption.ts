@@ -10,6 +10,8 @@ import {readPending} from './pendingChapter';
 import {sameText} from './worksheetReplies';
 
 type View=Map<string,Entry>;
+type ManualWrite = {manual_review:string; plan_id:string; output_id:string; revision:number};
+type Publication = {body:WorksheetApply; original?:ManualWrite};
 type Check={view:View; approval?:WorksheetAdoption; issue?:string; projection?:View};
 
 // The token binds decisions, managed Word rows and conflicts. Typing a new,
@@ -41,6 +43,7 @@ function project(view:View,remote:Approved):Check {
 }
 type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
 export type ReportSave={
+  progressSlot?:HTMLElement|null;
   reloadReport?:()=>void;
   slot:HTMLElement|null; blocked?:string;
   onApplied?:(state:ReportAuthoringState)=>void;
@@ -68,6 +71,7 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
   const [conflict,setConflict]=useState(false);
   const [applied,setApplied]=useState(false);
   const request=useRef<WorksheetApply | undefined>(undefined);
+  const [uncertain,setUncertain]=useState<Publication>();
   const initial=useRef<View | undefined>(undefined);
   const mounted=useRef(false);
   const data=edits?.data;
@@ -100,39 +104,68 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
     });
     return ()=>abort.abort();
   },[data,refresh,view]);
-  async function save() {
-    if (data && readPending(data.project_id,undefined,-1)) {
+  function save() {
+    if (!data || !approval?.can_save || !approval.token) return;
+    if (request.current?.token!==approval.token) {
+      request.current={matrix_id:data.matrix_id,token:approval.token,request_id:crypto.randomUUID()};
+    }
+    return submit({body:request.current});
+  }
+
+  // can_save applies only to the ordinary ready rows. A manual change needs
+  // its own scoped plan, even when those rows are empty or separately writable.
+  const manual=active && approval?.token && !approval.write_blocker && !conflict && !report?.blocked ? {
+    project:data.project_id, matrix:data.matrix_id, token:approval.token,
+    replace:(original:ManualWrite)=>submit({original,body:{
+      matrix_id:data.matrix_id,token:approval.token,request_id:crypto.randomUUID(),
+      manual_review:original.manual_review,plan_id:original.plan_id,
+    }}),
+  }:undefined;
+
+  async function submit(publication:Publication) {
+    const {body,original}=publication;
+    if (!edits || !data || conflict || report?.blocked || pending || (applied && uncertain!==publication)) return;
+    if (readPending(data.project_id,undefined,-1)) {
       setProblem('Check unsaved chapter changes in this project before saving Word.');
       return;
     }
-    if (conflict || !approval?.can_save || !approval.token || !edits || !data || report?.blocked || !edits.beginApply(view)) return;
-    const {project_id,matrix_id}=data;
-    if (request.current?.token!==approval.token) request.current={matrix_id,token:approval.token,request_id:crypto.randomUUID()};
+    if (!edits.beginApply(view)) return;
+    const {project_id}=data;
+    setUncertain(undefined);
     setProblem('');
     let responded=false;
     let snapshot:boolean|undefined;
     try {
-      const receipt=await applyWorksheetResults(project_id,request.current);
+      const receipt=await applyWorksheetResults(project_id,body);
       responded=true;
       snapshot=receipt?.snapshot_failed;
-      if (!receipt?.plan_id || !receipt.output_id || receipt.token!==approval.token) {
+      const oneRow=receipt?.saved===1 || (receipt?.saved===0 && publication===uncertain);
+      if (!receipt?.plan_id || !receipt.output_id || receipt.token!==body.token ||
+          (original && (!oneRow || receipt.plan_id!==original.plan_id || !Number.isSafeInteger(receipt.revision) ||
+            receipt.revision<=original.revision || receipt.output_id===original.output_id))) {
         if (mounted.current) setApplied(true);
         throw new Error('Check the latest report in this project.');
       }
       if (!mounted.current) return;
       setApplied(true);
-      if (report?.onApplied) {
+      if (report?.onApplied || original) {
         const next=await getReportAuthoring(project_id);
         if (!mounted.current) return;
-        if (!next.live || next.live.status!=='current' || !matchesPublication(receipt,next,project_id,approval.token)) {
+        if (!next.live || next.live.status!=='current' || !matchesPublication(receipt,next,project_id,body.token)) {
           throw new Error('Check the latest report in this project.');
         }
-        report.onApplied(next);
+        report?.onApplied?.(next);
       }
       reload();
     } catch (cause) {
       if (!mounted.current) return;
       if (cause instanceof ApiRequestError && cause.status===409) setConflict(true);
+      // A lost manual receipt may mean Word already changed. Block all other
+      // edits and retry only that same authorization and request id.
+      else if (original && !responded && (!(cause instanceof ApiRequestError) || cause.status>=500)) {
+        setApplied(true);
+        setUncertain(publication);
+      }
       setProblem((responded?'Could not verify the Word receipt. Reload Report before editing. ':'')+
         (cause instanceof Error?cause.message:'Could not verify the save. Check Word and retry.'));
     } finally {
@@ -140,5 +173,6 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
     }
   }
   const projection=current?.projection ?? view;
-  return {save,approval,projection,refresh,applied,issue:problem || current?.issue,stale:conflict || !!current?.issue};
+  const retryManual=uncertain ? ()=>submit(uncertain) : undefined;
+  return {save,manual,retryManual,approval,projection,refresh,applied,issue:problem || current?.issue,stale:conflict || !!current?.issue};
 }

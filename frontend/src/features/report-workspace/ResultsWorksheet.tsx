@@ -3,13 +3,15 @@ import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorksheetAdoption, type ReportSave} from './useWorksheetAdoption';
 import {useWorksheetLeader} from './WorksheetLeader';
-import {groupTargets} from './worksheetConfirmations';
-import {WorksheetConfirm} from './WorksheetConfirm';
+import {worksheetProgress,worksheetComparisons} from './worksheetProgress';
+import {ManualWorksheetReview} from './ManualWorksheetReview';
+import {WorksheetLeader} from './WorksheetLeader';
+import {WorksheetConfirm,GroupNavigation,GroupExceptions,ReportCounts} from './WorksheetConfirm';
 import type {Outcome, WorksheetGroup, WorksheetRow as Step, WordGroup} from '../../api/resultsWorksheet';
 import {ActionBar, ActionButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
 import type {StepLink} from './stepLink';
-import {compareGroup, locateTarget} from './worksheetComparison';
+import {locateTarget} from './worksheetComparison';
 import {initialStep, rememberStep, useWorksheet} from './useWorksheet';
 import {rowKey, type Entry} from './worksheetEdits';
 import {identify, WorksheetRow, WorksheetTools} from './WorksheetCells';
@@ -23,6 +25,7 @@ type Props = {
   onPendingChange?:(pending:boolean)=>void; onStepChange?:(step:StepLink, group:WorksheetGroup)=>void;
   startAtTarget?:boolean;
   photoEditor?:ResultPhotoEditor;
+  openEvidence?:()=>void;
 };
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
@@ -40,7 +43,7 @@ function statusOf(entries:Map<string,Entry>,outcome?:Outcome) {
     outcome?decisionStatus[outcome]:Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
   return {problem,label,pending:issues.length>0};
 }
-function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor}: Props & {retry:()=>void}) {
+function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor,openEvidence}: Props & {retry:()=>void}) {
   const [origin]=useState(target);
   const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId);
   const [chosen,choose]=useState<StepLink>();
@@ -57,7 +60,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const selected=chosen ?? initial;
   const location=useMemo(()=>plan && locateTarget(plan,selected ?? null),[plan,selected]);
   const group=location?.group;
-  const comparison=useMemo(()=>plan && group && compareGroup(plan,group,word),[plan,group,word]);
+  const comparisons=useMemo(()=>plan && worksheetComparisons(plan,word),[plan,word]);
+  const comparison=group && comparisons?.byGroup.get(group.id);
   const active=comparison?.rows.find(row=>row.step===location?.row);
   const activeKey=group && active && rowKey(identify(group.id,active));
   const current=activeKey?entries.get(activeKey):undefined;
@@ -68,44 +72,13 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const [importMode,openImport]=useState<'step'|'all'>();
   const importing=!!importMode;
   const blocked=useMemo(()=>new Set(edits?.data.blocked?.map(rowKey)),[edits]);
-  const measurements=useMemo(()=>{
-    const data=edits?.data;
-    if (!data?.measurements?.length || !group || !comparison) return;
-    const versions=new Map(data.rows.map(row=>[rowKey(row),row.version]));
-    const matches=new Map(comparison.rows.map(match=>[rowKey(identify(group.id,match)),match]));
-    return new Map(data.measurements.map(row=>{
-      const key=rowKey(row);
-      return [key,{row,version:versions.get(key) ?? 0,match:matches.get(key)}];
-    }));
-  },[edits,group,comparison]);
-  function measurementCurrent(key:string,expected?:number) {
-    const measurement=measurements?.get(key);
-    if (!measurement || measurement.row.status!=='confirmed' || blocked.has(key)) return false;
-    const {row,version,match}=measurement;
-    const entry=entries.get(key);
-    return match && !!word?.basis && row.basis===word.basis && !match.unmatched &&
-      !match.differences.includes(2) && !match.step.execution_issue &&
-      (expected===undefined || expected===version) && (entry?.saved?.version ?? 0)===version &&
-      !entry?.needsRefresh && !entry?.status && (!entry || entry.value.basis===word.basis &&
-        entry.value.base_result===match.values[4] && entry.value.base_comment===match.values[5]);
-  }
-  function measurementFor(key:string) {
-    const row=measurements?.get(key)?.row;
-    if (!row || row.status!=='confirmed') return row;
-    // The signed ΔR depends on one exact initial revision, including no draft (v0).
-    const initial=row.baseline;
-    return measurementCurrent(key) && (!initial || measurementCurrent(rowKey(initial),initial.draft_version))?
-      row:{...row,status:'review' as const};
-  }
   const writeLocked=importing || !!(edits?.applying || edits?.batchBusy || edits?.batchRetryable || edits?.snapshotBusy);
   const adoption=useWorksheetAdoption(edits,entries,unsaved || writeLocked,retry,reportSave);
   const {approval,projection}=adoption;
   const leader=useWorksheetLeader(edits?.batchIssue);
-  const targets=useMemo(()=>group && comparison && word && edits?.data.adoption && groupTargets(
-    group,comparison,word,projection,blocked,key=>{
-      const evidence=measurementFor(key);
-      return evidence?.status==='confirmed' && evidence.outcome!=='pending';
-    }),[group,comparison,word,projection,edits,blocked,measurements]);
+  const progress=useMemo(()=>plan && worksheetProgress(plan,word,edits?.data,projection,blocked,comparisons),
+    [plan,word,edits,projection,blocked,comparisons]);
+  const targets=group && progress?.groups.get(group.id)?.targets;
   const pending=unsaved || writeLocked || adoption.refresh;
   const [batch,setBatch]=useState<'fill'|'review'>();
   const [receipt,showReceipt]=useState('');
@@ -113,7 +86,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const closeBatch=useCallback((message='')=>{setBatch(undefined);showReceipt(message);},[]);
   const normal=useMemo(()=>plan?.groups.some(g=>g.rows.some(r=>r.normal_result)),[plan]);
   const suggestions=Array.from(entries.values()).some(e=>e.saved?.suggestion_id && !e.saved.decision && !e.status && !e.needsRefresh);
-  const tab=useRef<HTMLButtonElement>(null);
+  const [detail,setDetail]=useState<{key:string; mode:'review'|'source'|'withdraw'; snapshot?:Map<string,Entry>}>();
+  const [wide,setWide]=useState(false);
+  const positions=useRef(new Map<string,{row:Step;top:number;left:number}>());
+  const focusNext=useRef(false);
   const table=useRef<HTMLDivElement>(null);
   const state=error?'unavailable':word?.status ?? 'loading';
   const callbacks=useRef({onPendingChange,onStepChange});
@@ -126,6 +102,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     callbacks.current.onStepChange?.(selected,group);
   },[plan,selected,origin,group]);
   const selectStep=useCallback((next:WorksheetGroup,row:Step)=>{
+    setDetail(undefined);
     if (plan) choose({projectId,matrix:plan.matrix_id,group:next.id,row:row.row_id,token:row.token});
   },[plan,projectId]);
   const select=useCallback(({step}:{step:Step})=>{
@@ -133,10 +110,18 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   },[group,location,selectStep]);
   useLayoutEffect(()=>{
     if (!group) return;
-    tab.current?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+    const previous=positions.current.get(group.id);
+    if (previous && table.current && !focusNext.current) {
+      table.current.scrollTop=previous.top;
+      table.current.scrollLeft=previous.left;
+      return;
+    }
     const cell=table.current?.querySelector<HTMLElement>('tr.is-target td[data-result]');
-    if (!chosen) cell?.focus({preventScroll:true});
-    cell?.scrollIntoView?.({block:chosen?'nearest':'center',inline:'nearest'});
+    if (!chosen || focusNext.current) {
+      (cell?.querySelector<HTMLTextAreaElement>('textarea:enabled') ?? cell)?.focus({preventScroll:true});
+      focusNext.current=false;
+    }
+    cell?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   },[group]);
   useLayoutEffect(()=>{
     // A late read can enable the requested field but must never reclaim focus.
@@ -146,6 +131,26 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       cell.scrollIntoView?.({block:'nearest',inline:'nearest'});
     }
   },[word]);
+  function navigate(next:WorksheetGroup,index?:number) {
+    if (!group || !location || !table.current || (next!==group && photoEditor?.photos.dirty)) return;
+    positions.current.set(group.id,{row:location.row,top:table.current.scrollTop,left:table.current.scrollLeft});
+    const step=index===undefined ? positions.current.get(next.id)?.row ?? next.rows[0] : next.rows[index];
+    if (!step) return;
+    selectStep(next,step);
+    if (index===undefined) return;
+    if (next!==group) {focusNext.current=true;return;}
+    const row=table.current.querySelectorAll('tbody tr')[index];
+    row?.scrollIntoView?.({block:'nearest'});
+    (row?.querySelector<HTMLTextAreaElement>('textarea:enabled') ??
+      row?.querySelector<HTMLElement>('td[data-result]'))?.focus({preventScroll:true});
+  }
+  function nextPending() {
+    if (!plan || !progress || !group) return;
+    const rows=plan.groups.flatMap(g=>(progress.groups.get(g.id)?.targets ?? []).map((item,index)=>({g,item,index})));
+    const current=rows.findIndex(({item})=>item.key===activeKey);
+    const next=rows.slice(current+1).concat(rows.slice(0,current+1)).find(({item})=>!item.signed);
+    if (next) navigate(next.g,next.index);
+  }
   function closeImport(reload:boolean) {
     openImport(undefined);
     if (reload) retry();
@@ -159,9 +164,26 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const sign=useCallback((index:number)=>{
     const target=targets?.[index];
     if (!canSign || !edits || !target || target.reason || edits.snapshot!==entries) return;
-    if (target.signed) void edits.batch('revoke',[target.current],leader.signer);
+    if (target.signed) {
+      if (group) selectStep(group,group.rows[index]);
+      setDetail({key:target.key,mode:'withdraw',snapshot:entries});
+    }
     else if (target.proposal) void edits.batch('accept',[target.proposal],leader.signer);
-  },[canSign,leader.signer,entries,edits,targets]);
+  },[canSign,leader.signer,entries,edits,targets,selectStep,group]);
+  const inspect=useCallback((index:number,mode:'review'|'source')=>{
+    if (!group || !comparison) return;
+    const key=rowKey(identify(group.id,comparison.rows[index]));
+    selectStep(group,group.rows[index]);
+    setDetail({key,mode});
+  },[group,comparison,selectStep]);
+  const open=detail && detail.key===activeKey ? detail : undefined;
+  const targetRow=targets?.find(t=>t.key===activeKey);
+  const withdraw=open?.mode==='withdraw' && open.snapshot===entries && targetRow?.signed && !targetRow.reason;
+  const undo=()=>{
+    if (!edits || edits.snapshot!==entries || !canSign || !withdraw || !targetRow) return;
+    setDetail(undefined);
+    void edits.batch('revoke',[targetRow.current],leader.signer);
+  };
   const needsWord=state==='none' || state==='preparing';
   const publication=worksheetAction(approval,word?.status,!!(readOnly || pending || batch || adoption.stale || reportSave?.blocked));
   const saveBlocked=publication.action!=='write';
@@ -170,23 +192,21 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     title={reportSave?.blocked || approval?.message || 'Write confirmed results to Word'}
     onClick={()=>{if (!saveBlocked) void adoption.save();}}>Save report</ActionButton>;
   const feedback=reportSave?.blocked || (adoption.refresh?'Checking results…':publication.feedback);
+  const overview=word && progress && <div className="c6-summary">
+    {targets && <ReportCounts counts={progress.counts}/>}
+    {!readOnly && edits?.data.adoption && <span>{feedback}</span>}
+    {label && <span className={confirmed && !unsaved ? "c6-assist" : "c6-status"} role="status" data-error={!!problem}>{label}</span>}
+  </div>;
   return <section className="c6-page" aria-label="Chapter 6 · Test Results">
     <div className="c6-sheet" data-worksheet="" data-word-state={state} data-batch-busy={!!edits?.batchBusy}>
-      <div className="c6-title">
-        {plan && <span>Matrix Rev.{plan.revision}</span>}
-        {word && <span className="c6-source"><UiIcon name={word.groups.length?'file':'grid'}/>
-          {state==='none'?'No project Word report':state==='preparing'?'No published Word report':
-            word.groups.length?'Word text · '+word.file_name:'Matrix plan only'}</span>}
-        {readOnly ? <span className="c6-readonly"><UiIcon name="lock"/>Read only</span> :
-          word && <span className="c6-state">
-            <span className="c6-status" role="status" data-error={!!problem}>{edits?.batchBusy?'Saving batch…':label}</span>
-            {current?.saved && <span>v{current.saved.version}</span>}
-            {edits?.data.adoption ? <span>{feedback}</span> : <span>Word unchanged</span>}
-            {approval?.ready && !approval.can_save && state==='current' ?
-              <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>Recheck Word</ActionButton> : null}
-            {edits?.data.adoption && !reportSave && !needsWord && saveButton}
-          </span>}
-      </div>
+      {word && <div className="c6-title">
+        {readOnly && <span className="c6-readonly"><UiIcon name="lock"/>Read only</span>}
+        {needsWord && !reportSave && <span>{state==='none'?'No project Word report':'No published Word report'}</span>}
+        {edits?.batchBusy && <span role="status">Saving batch…</span>}
+        {!readOnly && !reportSave && edits?.data.adoption && !needsWord && saveButton}
+        {approval?.ready && !approval.can_save && state==='current' ?
+          <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>Recheck Word</ActionButton> : null}
+      </div>}
       {reportSave?.slot && word && createPortal(saveButton,reportSave.slot)}
       {approval && approval.ready>0 && approval.can_save && (approval.outdated>0 || approval.conflicts>0) &&
         <div className="c6-warning" role="status">Only confirmed changes will be saved.
@@ -195,6 +215,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         Word changed outside ConnLab. Check the current Word file before saving.
       </div>}
       {adoption.issue && <div className="c6-warning" role="alert">{adoption.issue}
+        {adoption.retryManual && <ActionButton size="compact" icon="refresh" disabled={pending || !!disabled || !!reportSave?.blocked}
+          onClick={adoption.retryManual}>Retry Word replacement</ActionButton>}
         {adoption.applied && reportSave?.reloadReport && <ActionButton icon="refresh" size="compact"
           disabled={pending} onClick={reportSave.reloadReport}>Reload report</ActionButton>}
         {!adoption.applied && <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>Recheck project</ActionButton>}
@@ -202,11 +224,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {error && <div role="alert" className="c6-warning">{error}
         <ActionButton size="compact" icon="refresh" onClick={retry}>Retry</ActionButton></div>}
       {!plan && !error && <div role="status">Loading test results…</div>}
-      {plan && group && comparison && active && activeKey && <>
-        {!importing && <ActionBar className="c6-groups" label="Result groups">
-          {plan.groups.map(g=><button type="button" key={g.id} ref={g===group?tab:undefined}
-            disabled={importing || !g.rows.length || !!photoEditor?.photos.dirty} aria-pressed={g===group} onClick={()=>{if(g!==group) selectStep(g,g.rows[0]);}}>{g.label}</button>)}
-        </ActionBar>}
+      {plan && progress && group && comparison && active && activeKey && <>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
         {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing || !!edits.applying} retry={retry}/>}
@@ -227,55 +245,63 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
             choose({projectId,matrix:plan.matrix_id,group:local.group_id,row:local.row_id,token:local.step_token});
           }}>Review unsaved step {problem.value.step_token}</ActionButton>
         </div>}
-        {!importing && <div className="c6-label"><h3>{/^group\s/i.test(group.label)?group.label:'Group '+group.label} Test Results</h3>
-          {targets && edits && !batch && !readOnly && groupTitle ?
-            <WorksheetConfirm group={groupTitle} items={targets} leader={leader} disabled={pending || adoption.stale || adoption.applied}
-              accept={rows=>{if (canSign && edits.snapshot===entries) void edits.batch('accept',rows,leader.signer);}}
-              locate={index=>{
-                selectStep(group,group.rows[index]);
-                const row=table.current?.querySelectorAll('tbody tr')[index];
-                row?.scrollIntoView?.({block:'nearest'});
-                row?.querySelector<HTMLElement>('textarea:enabled, td[data-result]')?.focus({preventScroll:true});
-              }}/> : <span>{group.rows.length} {group.rows.length===1?'step':'steps'}</span>}
+        {!importing && <ActionBar label="Result groups" className="c6-label">
+          <GroupNavigation groups={plan.groups} group={group} progress={progress}
+            locked={!!photoEditor?.photos.dirty} go={navigate}/>
           {!batch && <>
-            {!targets && <span className="c6-keys">Enter ↓ · Shift + Enter new line · Tab → · Ctrl + Z undo</span>}
+            {receipt && !pending && <span className="c6-receipt" role="status">{receipt}</span>}
+            <span className="c6-space"/>
+            {plan.groups.length>1 && targets && <ActionButton icon="arrow-right" variant="quiet" size="compact"
+              disabled={!progress.counts.pending || !!photoEditor?.photos.dirty} onClick={nextPending}>Next pending</ActionButton>}
             {word && !readOnly && <>
-              {receipt && !pending && <span className="c6-receipt" role="status">{receipt}</span>}
+              {targets && !leader.signer && <WorksheetLeader leader={leader} locked={pending}/>}
               {importAvailable && <ActionButton icon="tray-import" size="compact" disabled={pending}
                 onClick={()=>openImport('all')}>Import data</ActionButton>}
-              {normal && <ActionButton icon="insert" size="compact" disabled={pending}
-                onClick={()=>setBatch('fill')}>Fill normal results</ActionButton>}
+              {normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending}
+                title="Prepare results across groups" aria-label="Fill normal results" onClick={()=>setBatch('fill')}>
+                <span>Fill normal results</span></ActionButton>}
               {suggestions && <ActionButton icon="list" size="compact" disabled={pending}
                 onClick={()=>setBatch('review')}>Review suggestions</ActionButton>}
             </>}
           </>}
-        </div>}
-        {[...new Set(group.rows.map(row=>row.condition_review).filter(Boolean))].map(note=>
-          <div key={note} className="c6-warning" role="status">{note}</div>)}
+        </ActionBar>}
+        {targets && !batch && !importing && !readOnly && <GroupExceptions items={targets} group={group}
+          locked={!canSign} locate={index=>navigate(group,index)}/>}
         {comparison.uncertain && <div className="c6-warning" role="alert">Word rows differ or cannot be matched uniquely. Unmatched steps show the plan only.</div>}
         {batch && edits && word && <WorksheetBatch edits={edits} plan={plan} group={group}
-          word={word} blocked={blocked} initial={batch} pending={!!disabled || pending} close={closeBatch}/>}
+          word={word} blocked={progress.reserved} initial={batch} pending={!!disabled || pending} close={closeBatch}/>}
         {importing && selected && edits && <MeasurementImport project={projectId} matrix={plan.matrix_id}
           step={selected} stepOnly={importMode==='step'} close={closeImport}
           snapshot={failed=>edits.importSnapshot(failed)} disabled={!!disabled || edits.snapshotBusy}/>}
         <div hidden={importing} className="c6-editor">
-        <WorksheetTools key={activeKey+batch} batchOpen={!!batch || importing}
-          measurements={measurementFor(activeKey)} openImport={pending?undefined:()=>openImport('step')} writeLocked={writeLocked || adoption.applied}
-          match={active} group={group.id} word={word} edits={edits}
-          disabled={disabled} blocked={blocked.has(activeKey)} entry={projection.get(activeKey)}/>
-        <div className="c6-scroll" ref={table} key={group.id}>
+        <div className="c6-scroll c6-grid" ref={table} key={group.id} data-full={wide}
+          role="region" aria-label="Group test results" tabIndex={0}>
           <table aria-label={'Test results for '+group.label}>
-            <TableHeader headers={comparison.headers}/>
+            <thead><tr>{comparison.headers.map((label,i)=><th key={i} scope="col">{label}</th>)}
+              <th scope="col">{targets && groupTitle ?
+                <WorksheetConfirm group={groupTitle} items={targets} signer={leader.signer}
+                  disabled={!canSign} accept={rows=>{if (canSign && edits && edits.snapshot===entries)
+                    void edits.batch('accept',rows,leader.signer);}}/>:'Confirm'}</th>
+            </tr></thead>
             <tbody>{comparison.rows.map((match,index)=>{
               const key=rowKey(identify(group.id,match));
               return <WorksheetRow key={index} match={match} group={group.id} word={word} edits={edits}
-                entry={projection.get(key)} measurements={measurementFor(key)} blocked={blocked.has(key)} selected={match===active}
+                entry={projection.get(key)} inspect={inspect} measurements={progress.measurementFor(key)} blocked={progress.reserved.has(key)} selected={match===active}
                 index={index} signed={targets?.[index]?.signed} reason={targets?.[index]?.reason}
                 suggest={!!targets?.[index]?.proposal} sign={canSign?sign:undefined}
                 select={select} disabled={disabled} writeLocked={writeLocked || adoption.applied}/>;
             })}</tbody>
           </table>
         </div>
+        <WorksheetTools key={activeKey+batch} batchOpen={!!batch || importing} openEvidence={openEvidence}
+          open={open} full={wide} toggleFull={()=>setWide(v=>!v)} closeDetail={()=>setDetail(undefined)}
+          signable={!!targetRow?.proposal && !targetRow.individual} withdraw={withdraw && canSign ? undo : undefined}
+          measurements={progress.measurementFor(activeKey)} openImport={pending?undefined:()=>openImport('step')} writeLocked={writeLocked || adoption.applied}
+          match={active} group={group.id} word={word} edits={edits}
+          disabled={disabled} blocked={progress.reserved.has(activeKey)} entry={projection.get(activeKey)}/>
+        <ManualWorksheetReview adoption={adoption} entry={projection.get(activeKey)}
+          disabled={!!(readOnly || pending || batch || importing || adoption.stale || reportSave?.blocked)}/>
+        {reportSave?.progressSlot ? createPortal(overview,reportSave.progressSlot) : overview}
         {photoEditor && word && <ResultPhotos editor={photoEditor} group={group}
           locked={!!(pending || batch || readOnly || adoption.stale || !['current','preparing'].includes(state))}/>}
         {comparison.uncertain && <OriginalTables key={'source:'+group.id} groups={comparison.sources}/>}

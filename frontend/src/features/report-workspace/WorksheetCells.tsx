@@ -2,6 +2,7 @@ import {resultState} from './worksheetState';
 import {memo, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react';
 import type {Outcome, WorksheetIdentity, WorksheetWord, WorksheetMeasurement} from '../../api/resultsWorksheet';
 import {ActionButton, IconButton} from '../../components/common/Actions';
+import {UiIcon} from '../../components/common/UiIcon';
 import {WorksheetLeader, useWorksheetLeader} from './WorksheetLeader';
 import type {compareGroup} from './worksheetComparison';
 import {rowKey, type Entry, type Row, type WorksheetEdits} from './worksheetEdits';
@@ -21,9 +22,6 @@ function localTime(iso:string) {
   const date=new Date(iso);
   return Number.isFinite(date.valueOf()) ? date.toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'}) : iso;
 }
-function baseIsWord(word?:WorksheetWord) {
-  return !!word?.basis && word.basis!=='none';
-}
 function blockedDecision(step:Match['step'],outcome?:string) {
   return !!step.execution_issue && (outcome==='pass' || outcome==='fail');
 }
@@ -39,7 +37,7 @@ function context({match,group,word,edits,disabled,entry,blocked,writeLocked}:Com
   const base=original(group,match,word);
   const raw=entry?.value ?? base;
   // Legacy independent observations stay independent even if the wording happens to match.
-  const value=match.step.qualitative && !raw.observation_mode && !raw.observation && !raw.base_result && !raw.base_comment
+  const value=match.step.qualitative && !raw.observation_mode && !raw.observation && (!entry || (!raw.base_result && !raw.base_comment))
     ? {...raw,observation_mode:'result' as const} : raw;
   const stale=!!entry && (value.basis!==base.basis || value.base_result!==base.result || value.base_comment!==base.comment);
   const allowed=!!(edits?.data.editable && !disabled && word?.basis && word.status!=='unavailable' && !match.unmatched);
@@ -76,7 +74,7 @@ function CellInput({field,value,edits,locked,hint}:{field:Field;hint?:string;val
   const key=rowKey(value);
   useLayoutEffect(()=>{
     const node=input.current;
-    if (!node) return;
+    if (!node || window.CSS?.supports?.('field-sizing','content')) return;
     const resize=()=>{
       node.style.height='auto';
       node.style.height=(node.scrollHeight+2)+'px';
@@ -97,7 +95,7 @@ function CellInput({field,value,edits,locked,hint}:{field:Field;hint?:string;val
 export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   selected:boolean; select:(match:Match)=>void;
   // Keep row props primitive so editing one cell doesn't invalidate the whole table.
-  index:number; signed?:boolean; reason?:string; suggest:boolean; sign?:(index:number)=>void;
+  inspect:(index:number,mode:'review'|'source')=>void; index:number; signed?:boolean; reason?:string; suggest:boolean; sign?:(index:number)=>void;
 }) {
   const {match,selected,edits,entry}=props;
   const {step,values,baseline,differences,unmatched}=match;
@@ -110,7 +108,16 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   const decision=entry?.saved?.decision;
   const checkMatrix=step.execution_issue && (!decision || blockedDecision(step,decision.outcome));
   const verdict=checkMatrix?'':review || entry?.saved?.word_state==='conflict' ? (decision?'Review again':'') : outcome(entry);
-  return <tr className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
+  const written=!!entry && resultState(entry.saved).written && !!signed && !measurement;
+  const manual=!!(values[4] || values[5]) && !written && !previous && !unmatched && !measurement && !signed;
+  const documentState=written?'Verified in Word':previous?'Previous result in Word':manual?'Word original':
+    fresh?'Professional result not adopted':signed?'Ready for Word':'Not written';
+  const flag=unmatched || stale || entry?.saved?.word_state==='conflict';
+  const specialist=props.blocked || !!step.metrics?.length;
+  const showReview=flag || manual || (specialist && !signed);
+  const approve=()=>props.inspect(props.index,'review');
+  return <tr data-outcome={fresh?labels[measurement.outcome]:signed || signed===undefined?verdict:undefined}
+    data-suggested={suggest} className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
     {values.map((text,i)=>{
       const field=i===4?'result':i===5?'comment':undefined;
       const showInput=field && edits && allowed;
@@ -118,37 +125,46 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         tabIndex={i===4?-1:undefined}
         aria-label={i===4?'Step '+step.token+' Result':undefined}
         onClick={event=>{if (event.target===event.currentTarget) props.select(match);}}>
-        {i===0 && signed!==undefined && <label className="c6-row-check" title={reason ||
-          (signed?'Withdraw this confirmation and retain its text':'Confirm the displayed observation and Pass')}>
-          <input type="checkbox" checked={signed}
-            aria-label={(signed?'Withdraw confirmation for step ':'Confirm step ')+step.token}
-            disabled={!props.sign || !!reason || !allowed || locked}
-            onChange={()=>props.sign?.(props.index)}/>
-        </label>}
         {field && edits && allowed ? <CellInput field={field} value={value} edits={edits} locked={locked}
           hint={suggest?(field==='result'?step.normal_result:'Pass'):undefined}/> :
           field && entry && !unmatched ? value[field] : text}
-        {field && entry && !unmatched && baseIsWord(props.word) && (text || stale) && (text!==value[field] || stale) &&
-          <details className="c6-note"><summary>Word original</summary>{text || '(blank)'}</details>}
-        {i===4 && suggest && (!value.result || !value.comment) && !entry?.saved?.suggestion_id &&
-          <span className="c6-suggested">Suggested</span>}
         {i===4 && previous && <span className="c6-difference">Previous result in Word · Review again</span>}
         {i===4 && entry?.saved?.word_state==='conflict' && <span className="c6-difference">
           {entry.saved.word_reason || 'Word conflict · Review again'}</span>}
         {i===4 && unmatched && <span className="c6-difference">Unmatched</span>}
         {i===5 && measurement && <span className="c6-verdict" title={measurement.source_name}
-          data-outcome={fresh?labels[measurement.outcome]:undefined}>
-          {fresh?'Measured · '+labels[measurement.outcome]:'Review data'}
+          data-specialist={fresh}>
+          {fresh?<><span className="c6-assist">Measured · {labels[measurement.outcome]}</span>Not adopted</>:'Review data'}
         </span>}
         {i===5 && checkMatrix && !unmatched && <span className="c6-verdict" title={step.execution_issue}>Check Matrix</span>}
+        {i===5 && entry?.saved?.revocation && !decision && !previous && <span className="c6-verdict">Withdrawn</span>}
+        {i===5 && manual && !entry && <span className="c6-verdict">Word original</span>}
         {i===5 && !checkMatrix && entry?.saved?.suggestion_id && !entry.status && !unmatched && !decision &&
           <span className="c6-verdict">Suggested draft</span>}
-        {i===5 && verdict && <span className="c6-verdict" data-outcome={verdict}
+        {i===5 && verdict && <span className={verdict==='Review again' || !value.comment?'c6-verdict':'c6-assist'} data-outcome={verdict}
           title={decision ? decision.confirmed_by+' · '+decision.confirmed_at : undefined}>{verdict==='Review again'?verdict:'Decision · '+verdict}</span>}
         {differences.includes(i) && <details className="c6-difference"><summary>Matrix differs</summary>
           <span>{baseline[i] || '(blank)'}</span></details>}
       </td>;
     })}
+    <td className="c6-sign">
+      <div>
+        {!props.word ? null : showReview ? <IconButton icon={flag?'warning':specialist?'sheet':allowed?'edit':'lock'} variant="quiet"
+          label={'Review step '+step.token+(manual?' · Word original':'')} onClick={approve}/> :
+          <label className="c6-row-check" title={reason || (signed?'Review confirmation':'Confirm the displayed observation and Pass')}>
+            <input type="checkbox" checked={!!signed}
+              aria-label={(signed?'Withdraw confirmation for step ':'Confirm step ')+step.token}
+              disabled={!props.sign || !!reason || !allowed || locked}
+              onChange={()=>props.sign?.(props.index)}/>
+          </label>}
+        <button type="button" className="c6-document" data-state={written?'verified':previous || flag?'warning':signed?'ready':'none'}
+          title={documentState} aria-label={'Step '+step.token+' · '+documentState}
+          onClick={()=>props.inspect(props.index,'source')}>
+          <UiIcon name={flag?'warning':fresh?'lock':signed && !written?'file-export':'file'}/>
+          {written && <UiIcon name="check"/>}
+        </button>
+      </div>
+    </td>
   </tr>;
 });
 
@@ -156,6 +172,8 @@ function ObservationReview({value,match,locked,ready,entry,edits}:{
   value:Row;match:Match;locked:boolean;ready:boolean;entry?:Entry;edits:WorksheetEdits;
 }) {
   const leader=useWorksheetLeader(entry?.message);
+  const review=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{review.current?.scrollIntoView?.({block:'nearest'});},[]);
   const [choice,choose]=useState<Outcome|''>('');
   const [separate,showSeparate]=useState(false);
   const key=rowKey(value);
@@ -166,7 +184,7 @@ function ObservationReview({value,match,locked,ready,entry,edits}:{
   const observation=independent ? (follows?'':value.observation) : value.result;
   const status=entry?.status;
   const confirming=status==='confirming';
-  return <div className="c6-review">
+  return <div className="c6-review" ref={review}>
     <div className="c6-criteria">
       <strong>Requirement</strong> {match.step.requirement || 'Not specified'}
       {match.step.condition && <> · <strong>Condition</strong> {match.step.condition}</>}
@@ -209,10 +227,16 @@ function ObservationReview({value,match,locked,ready,entry,edits}:{
   </div>;
 }
 
-export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=>void}) {
+export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=>void;signable:boolean;full:boolean;toggleFull:()=>void;
+  open?:{mode:'withdraw'|'review'|'source'};closeDetail:()=>void;withdraw?:()=>void;openEvidence?:()=>void;}) {
   const {edits,entry,match,blocked}=props;
   const {value,key,base,locked,review,allowed,stale}=context(props);
-  const [expanded,expand]=useState(false);
+  const [reviewing,expand]=useState(false);
+  const expanded=reviewing || props.open?.mode==='review';
+  const reviewArea=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if (props.open && props.open.mode!=='review') reviewArea.current?.scrollIntoView?.({block:'nearest'});
+  },[props.open,reviewing]);
   const [shortcut,remember]=useState<{before:Row;after:Row}>();
   function replace(field:Field,text:string) {
     if (!text || !edits || value[field]===text) return;
@@ -227,14 +251,35 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
   const latest=entry?.latest;
   const note=blocked && !props.measurements?'Professional data linked. Check the source in Step evidence and Word differences.':
     match.differences.includes(2)?'Requirements differ. Check the Matrix and Word before confirming.':'';
+  const blank=!(value.result || value.observation || value.base_result || value.base_comment ||
+    decision || entry?.saved?.revocation || entry?.saved?.suggestion_id);
+  const defer=blank && ready && props.signable && !value.comment;
+  const restore=blank && ready && !match.step.execution_issue && match.step.normal_result &&
+    value.comment==='Pending' && value.observation_mode==='result' && !match.differences.includes(3);
   if (!edits) return null;
   return <>
-    {!props.batchOpen && <div className="c6-tools">
-      <span className="c6-step-name"><strong>Step {match.step.token}</strong> · {match.step.test}</span>
+    {!props.batchOpen && <div className="c6-tools" ref={reviewArea}>
+      <span className="c6-step-name"><strong>Step {match.step.token} · {match.step.test}</strong>
+        <span className="c6-compact-details">{match.step.requirement} · {match.step.description}</span>
+        {!expanded && match.step.condition && <span>{match.step.condition}</span>}
+      </span>
+      {(defer || restore) && <ActionButton size="compact" icon={restore?'undo':'clock'} variant="quiet"
+        disabled={!!status} onClick={()=>edits.change({...value,comment:restore?'':'Pending'})}>
+        {restore?'Restore suggestion':'Pending'}</ActionButton>}
+      <ActionButton size="compact" icon="columns" className="c6-width" onClick={props.toggleFull}>
+        {props.full?'Compact':'Full table'}</ActionButton>
       {(!!match.step.metrics?.length || props.measurements) && allowed && <ActionButton size="compact" icon="tray-import"
         disabled={locked || !props.openImport} onClick={props.openImport}>
         {props.measurements?'Review data':'Import for step'} · {match.step.token}
       </ActionButton>}
+      {allowed && match.step.qualitative && !review &&
+        <ActionButton icon="edit" size="compact" variant="quiet"
+          aria-expanded={expanded} disabled={locked} onClick={()=>{props.closeDetail();expand(!expanded);}}>
+          {expanded?'Close review':'Review step'}
+        </ActionButton>}
+      {props.openEvidence && <ActionButton icon="list" variant="quiet" size="compact"
+        onClick={props.openEvidence}>Evidence</ActionButton>}
+      {expanded && <div className="c6-tools c6-choices">
       {allowed && !locked && shortcut && value.result===shortcut.after.result &&
         value.comment===shortcut.after.comment && value.observation===shortcut.after.observation &&
         value.observation_mode===shortcut.after.observation_mode &&
@@ -254,12 +299,21 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
       }}>
         <option value="">Comment…</option><option>Pass</option><option>Fail</option><option>N/A</option>
       </select>}
-      {allowed && match.step.qualitative && !review &&
-        <ActionButton icon="edit" size="compact" variant="secondary"
-          aria-expanded={expanded} disabled={locked} onClick={()=>expand(!expanded)}>
-          {expanded?'Close review':'Confirm result'}
-        </ActionButton>}
+      </div>}
     </div>}
+    {!props.batchOpen && props.withdraw && <div className="c6-withdraw">
+      <span>Keep the text and withdraw the confirmation?{entry?.saved?.word_state==='written'?' The previous result stays in Word.':''}</span>
+      <ActionButton icon="undo" size="compact" variant="risk" onClick={props.withdraw}>Withdraw step {value.step_token}</ActionButton>
+      <ActionButton icon="close" size="compact" onClick={props.closeDetail}>Cancel</ActionButton>
+    </div>}
+    {!props.batchOpen && (props.open?.mode==='source' || (expanded && (base.result || base.comment))) &&
+      <div className="c6-source" role="region" aria-label="Compare Word">
+        <span>Word original · {base.result || '(blank)'} · {base.comment || '(blank)'}</span>
+        <span>Worksheet · {value.result || '(blank)'} · {value.comment || '(blank)'}</span>
+        {entry?.saved && <span>v{entry.saved.version}</span>}
+        <span>{props.word?.file_name}</span>
+        {props.open?.mode==='source' && <ActionButton icon="close" size="compact" onClick={props.closeDetail}>Close comparison</ActionButton>}
+      </div>}
     {!props.batchOpen && props.measurements && <div className="c6-note">
       {props.measurements.source_name} · {props.measurements.summary}
       {props.measurements.basis===props.word?.basis && props.measurements.status==='confirmed' && !pending && !stale ?
@@ -269,7 +323,7 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
     {!props.batchOpen && match.step.execution_issue && <div className="c6-warning" role="status">
       {match.step.execution_issue}
     </div>}
-    {decision && !pending && !review && entry?.saved?.word_state!=='conflict' && !blockedDecision(match.step,decision.outcome) && <div className="c6-note">
+    {(expanded || props.open) && decision && !pending && !review && entry?.saved?.word_state!=='conflict' && !blockedDecision(match.step,decision.outcome) && <div className="c6-note">
       {labels[decision.outcome]} · {decision.confirmed_by} · {localTime(decision.confirmed_at)} · {value.observation}
     </div>}
     {expanded && !props.batchOpen && allowed && !review &&
