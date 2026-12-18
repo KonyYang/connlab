@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PROJECT_INFO_REVIEW_ENTRY",
+    "task_id": "TASK_LTR_PROJECT_INFO_TOOLTIP",
     "tier": "micro",
-    "subject": "ab0dc3db49ed63c1373af81d662d88458fe52b74",
-    "summary": "Merge the source review reminder into Project Info",
+    "subject": "476f8cc03e286707663d2465bbe1b409a2a8bbd9",
+    "summary": "Match the LTR Project Info tooltip to the page title",
     "disposition": "completed",
-    "decision_ref": "User accepted Project Info reminder and requested local-only closure",
-    "closed_at": "2026-12-18T23:21:17.668050Z"
+    "decision_ref": "User accepted the LTR Project Info tooltip and requested local-only closure",
+    "closed_at": "2026-12-18T23:27:22.617840Z"
   },
   "retained_history": [
     {
@@ -1668,6 +1668,15 @@
       "disposition": "completed",
       "decision_ref": "User accepted P1; close locally and start only B2-T",
       "closed_at": "2026-12-18T22:13:21.140793Z"
+    },
+    {
+      "task_id": "TASK_PROJECT_INFO_REVIEW_ENTRY",
+      "tier": "micro",
+      "subject": "ab0dc3db49ed63c1373af81d662d88458fe52b74",
+      "summary": "Merge the source review reminder into Project Info",
+      "disposition": "completed",
+      "decision_ref": "User accepted Project Info reminder and requested local-only closure",
+      "closed_at": "2026-12-18T23:21:17.668050Z"
     }
   ],
   "tasks": {
@@ -1775,66 +1784,6 @@
             "subject": "49bbec79e25403940ac0de40319ebf66f2d5aeb6",
             "primary_before": "50bd235a1fd60383ea2acbeb7bb90eaa7ffa0eb4",
             "integrated_head": "2ad28b0579e69d2b877e64f820369c8158c147f9",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_LTR_PROJECT_INFO_TOOLTIP": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\ltr-project-info-tooltip",
-      "branch": "codex/ltr-project-info-tooltip",
-      "resources": [],
-      "integrated_head": "59c572be7b95085aca54de92a758ff2da698f090",
-      "task": {
-        "task_id": "TASK_LTR_PROJECT_INFO_TOOLTIP",
-        "summary": "Match the LTR Project Info tooltip to the page title",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Rename the Project Info tooltip in the LTR preview and check the existing navigation test.",
-        "scope_paths": [
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "566daed68d8cf6980dfaa5e20d6fd475e1667008",
-        "started_at": "2026-12-18T23:22:56.868640Z",
-        "updated_at": "2026-12-18T23:23:41.061440Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_LTR_PROJECT_INFO_TOOLTIP",
-          "subject": "476f8cc03e286707663d2465bbe1b409a2a8bbd9",
-          "summary": "Use Project Information in the LTR preview header button tooltip.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx"
-          ],
-          "validation": [
-            {
-              "name": "ProjectBasicInformationSummaryCard Vitest suite, 10 passed",
-              "status": "passed"
-            },
-            {
-              "name": "Exact diff self-review and whitespace checks",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Updated the tooltip literal and verified it in the existing navigation and no-commit regression."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "476f8cc03e286707663d2465bbe1b409a2a8bbd9",
-            "primary_before": "e8338251d7da2515e4c545e09edb8871c2e0444c",
-            "integrated_head": "59c572be7b95085aca54de92a758ff2da698f090",
             "recovered": false
           }
         }
