@@ -10,7 +10,7 @@ export type ReportDeliveryOperation = { operation_id: string; status: string;
   items: { role: string; file_name: string; status: string; download_url?: string; sha256?: string }[]; formal_release?: boolean };
 export type ReportConsistency = {
   sha256:string; notices?:string[];
-  items:{id:string;chapter:number|null;label:string;current:string;proposed:string;blocking:boolean;reason:string}[];
+  items:{id:string;chapter:number|null;usage_window?:string[];label:string;current:string;proposed:string;blocking:boolean;reason:string}[];
 };
 export type ReportDeliveryPreview = { consistency?:ReportConsistency | null; can_save: boolean; issues: { code: string; message: string }[];
   output_id?: string; output_sha256?: string; customer_output_id?: string | null;

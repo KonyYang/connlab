@@ -261,7 +261,7 @@ class LiveReports:
             if not state.outputs or latest(state).sha256 == sha256(data).hexdigest():
                 self._attach(state, location, path, data)
 
-    def _new_path(self, state, location, importing=None):
+    def _check_available(self, location, importing=None):
         found, uncertain = self._discover(location)
         if importing and importing.file_name in uncertain:
             original = location.path(importing.file_name)
@@ -270,6 +270,9 @@ class LiveReports:
             uncertain.remove(importing.file_name)
         if found or uncertain:
             raise Conflict('Other project reports need review. Select the current report or keep older files outside the approval folder and retry.')
+
+    def _new_path(self, state, location, importing=None):
+        self._check_available(location, importing)
         context = self.service.project_context(state.project_id)
         info = self.service.read_information(state.project_id, context)
         return location.path(self.filename(info.report))

@@ -39,6 +39,7 @@ export type ReportAuthoringOutput = {
     result_id?: string; equipment_source_id?: string | null; references_text?: string | null; selection_sha256?: string | null;
     equipment_seed_ids?: string[];
     statistics?: Extract<EquipmentListOneClickResult, { status: "completed" }>["statistics"] & {
+      calibration_notes?: Record<string, string>;
       cell_issues?: Record<string, Partial<Record<'item' | 'manufacturer' | 'last_calibration' | 'calibration_due', string>>>;
     };
   };
@@ -164,6 +165,10 @@ export const pickReportSource = (projectId:string,revision:number) =>
   });
 export const syncLiveReport = (projectId:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/sync', {method:'POST',body:'{}'});
+export const saveDraftReportName = (projectId:string, expected_revision:number, output_id:string, title:string) =>
+  requestJson<ReportAuthoringState>(base(projectId) + '/live/draft-name', {
+    method:'POST',body:JSON.stringify({expected_revision,output_id,title}),
+  });
 export const getLiveStatus = (projectId:string) =>
   requestJson<{revision:number;status:string;message:string;busy?:boolean;protected?:boolean;file_name?:string;can_create?:boolean;creation_review?:string; worksheet_review?:string;creation_replace_sha256?:string; replacement_pending?:boolean; replacement_changed?:boolean}>(base(projectId) + '/live/status');
 export type LiveAction = 'begin'|'create'|'backup'|'restore'|'preview'|'folder'|'migrate';
@@ -280,16 +285,24 @@ export const updateWorkingCopyLlcr = (projectId: string, request: {
   expected_revision: number; expected_sha256: string; dataset_revision_id: string;
 }) => requestJson<ReportAuthoringState>(base(projectId) + '/working-copy/llcr', { method: 'POST', body: JSON.stringify(request) });
 export function updateWorkingCopyEquipment(projectId: string, request: { expected_revision: number; expected_sha256: string },
-  input?: { file?: File; referencesText?: string; reportIds?: string[] }) {
+  input?: { file?: File; referencesText?: string; reportIds?: string[]; catalogSha256?: string; replaceReviewed?: boolean }) {
   const body = new FormData();
   body.set('expected_revision', String(request.expected_revision)); body.set('expected_sha256', request.expected_sha256);
   if (input?.file) body.set('file', input.file);
   if (input?.referencesText) body.set('references_text', input.referencesText);
   if (input?.reportIds) body.set('report_ids', JSON.stringify(input.reportIds));
+  if (input?.catalogSha256) body.set('catalog_sha256', input.catalogSha256);
+  if (input?.replaceReviewed) body.set('replace_reviewed', 'true');
   return requestJson<ReportAuthoringState | { status: 'source_required'; project_id: string }>(base(projectId) + '/working-copy/equipment', { method: 'POST', body });
 }
+type EquipmentCandidate = { id: string; category: string; fields: string[]; notice: string };
+export type EquipmentReview = {
+  ids: string[]; catalog_sha256?: string; catalog_error?: string; period?: string; conflicts?: string[];
+  categories?: string[]; candidates?: EquipmentCandidate[]; selected?: EquipmentCandidate[];
+  changes?: (EquipmentCandidate & { can_replace: boolean })[];
+};
 export const getReportEquipmentSeed = (projectId: string, revision: number) =>
-  requestJson<{ids: string[]}>(base(projectId) + '/working-copy/equipment?expected_revision=' + revision);
+  requestJson<EquipmentReview>(base(projectId) + '/working-copy/equipment?review=true&expected_revision=' + revision);
 export function inspectReportEquipmentIds(projectId: string, file: File) {
   const body = new FormData();
   body.set('file', file);

@@ -30,7 +30,7 @@ def _iso_report_date(value):
     try:
         if re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
             return date.fromisoformat(value).isoformat()
-        match = re.fullmatch(r'([0-9]{1,2})/([A-Za-z]{3})/([0-9]{4})', value)
+        match = re.fullmatch(r'([0-9]{1,2})[ /-]([A-Za-z]{3})[ /-]([0-9]{4})', value)
         if match:
             day, month, year = match.groups()
             return date(int(year), _MONTHS.index(month.title()) + 1, int(day)).isoformat()
@@ -105,12 +105,12 @@ def initial_details(service, state, output, chapters):
         return None
     chapter, table = target
     _, _, description, release_date = (value.strip() for value in table['rows'][1])
+    dates = _first_page_values(chapters, 'report_date')
+    chapter['cover_date'] = _iso_report_date(dates[0]) if len(dates) == 1 else ''
     if not description or (not release_date and ' '.join(description.casefold().split()) in _DRAFT_PLACEHOLDERS):
         description = 'Original Release'
     if not release_date:
-        header_dates = _first_page_values(chapters, 'report_date')
-        if len(header_dates) == 1:
-            release_date = header_dates[0]
+        release_date = chapter['cover_date']
     return chapter, {'table_id': table['id'], 'row_index': 1, 'description': description,
                      'release_date': _iso_report_date(release_date)}
 

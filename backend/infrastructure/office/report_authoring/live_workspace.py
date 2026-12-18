@@ -1,11 +1,11 @@
 """Resolve a single report inside the registered official folder, never a browser-supplied path."""
 from dataclasses import dataclass
 from pathlib import Path
-import re
 from zipfile import is_zipfile
 
 from backend.application.report_authoring.report_candidates import _eligible
 from backend.domain.report_authoring import ReportAuthoringConflict, interim_file_number, is_draft_report_file
+from backend.domain.report_naming import file_words, named_report, suggested_title
 from backend.infrastructure.files.report_delivery_receipt import safe_path
 from backend.infrastructure.files.report_submission_materials import is_lab_report, is_technical
 from backend.infrastructure.files.report_publication_gateway import _is_internal_report_name
@@ -83,12 +83,8 @@ def resolve(workspace, project_id):
 
 
 def official_name(report):
-    parts = (report.report_number, report.product_name, report.test_description)
-    clean = [re.sub(r'[<>:"/\\|?*\x00-\x1f]+', '-', ' '.join(value.split())).strip(' .') for value in parts]
-    name = ' '.join([*(value for value in clean if value), 'Report_Rev_A.docx'])
-    if len(name.encode('utf-16-le')) > 510:
-        raise ValueError('The official filename exceeds the Windows limit. Review product and test wording before creating it.')
-    return name
+    title = suggested_title(report.product_name, report.test_description)
+    return named_report(report.report_number, file_words(title))
 
 
 def has_project_report(folder, number):

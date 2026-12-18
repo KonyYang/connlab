@@ -106,3 +106,22 @@
 
 .report-equipment-editor p { margin: 0; }
 .report-equipment-editor [role="alert"] { color: var(--color-danger); }
+
+.report-equipment-review {
+  display: grid;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+
+.report-equipment-review :is(div, label) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.report-equipment-review summary { cursor: pointer; }
+.report-equipment-review details > div { margin-block-start: 4px; }
+.report-equipment-review .report-equipment-differences { display: grid; color: var(--color-text); }

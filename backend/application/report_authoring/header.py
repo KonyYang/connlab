@@ -2,6 +2,7 @@
 import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.domain.report_naming import suggested_title
 from .project_information import digest
 
 
@@ -12,7 +13,7 @@ _UNASSIGNED_TITLES = {'', '[to be confirmed]', '[to be assigned]', 'tbd'}
 
 def project_header_fields(report):
     return {'report_number': report.report_number,
-            'title': f'{report.product_name} {report.test_description}'.strip(),
+            'title': suggested_title(report.product_name, report.test_description),
             'requestor': report.requestor}
 
 

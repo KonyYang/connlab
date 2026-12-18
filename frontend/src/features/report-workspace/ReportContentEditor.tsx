@@ -34,6 +34,7 @@ import type { ReportIssueSection } from "./ReportIssueActions";
 import { ElectricalWorkbookImport } from "./ElectricalWorkbookImport";
 import { StepForceImport } from "./StepForceImport";
 import { ReportRevisionRecord } from "./ReportRevisionRecord";
+import { DraftReportName } from "./DraftReportName";
 import type { EvidencePosition } from "./ReportGroupSteps";
 import type { StepLink } from "./StepReportEvidence";
 import { WordingImport } from "./WordingImport";
@@ -558,6 +559,9 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
               <span title={reportFileName}>{reportFileName}</span>
             </div>
             <ActionBar label="Internal Word actions">
+            {creating && <DraftReportName key={'name:' + output.output_id + ':' + state.revision} state={state} header={header}
+              disabled={disabled || !!stale || !!toolEdited || dirty || interruptedSave || revisionEditing || !chapterReady}
+              beginOperation={beginOperation} onChanged={onChanged} />}
             {chapter?.number === 3 && !customer && <SamplePreview key={output.output_id+':'+state.revision}
               disabled={disabled || !!stale || !!toolEdited || !chapterReady || interruptedSave}
               getEditor={()=>saveRef.current}/>}

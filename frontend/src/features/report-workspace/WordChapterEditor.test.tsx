@@ -92,6 +92,14 @@ function renderHeader(chapter:api.ReportChapter,disabled=false) {
   return {changed,dirty};
 }
 
+it('offers a project title without replacing the actual Word title until requested',()=>{
+  renderHeader(sourcedHeader());
+  expect(screen.getByDisplayValue('Old project')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Use project title'}));
+  expect(screen.getByDisplayValue('Current project')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Use project title'})).toBeNull();
+});
+
 it('keeps continuation numbers and notes off the live header form',()=>{
   const chapter=sourcedHeader();
   chapter.blocks.push({id:'alias',kind:'paragraph',editable:true,field_key:'header_text',label:'Report no.',

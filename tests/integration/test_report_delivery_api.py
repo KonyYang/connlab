@@ -120,10 +120,16 @@ def ready_pair(lab, monkeypatch, *, first_step_only=False, customer_note=None):
     class Converter:
         def generate_customer_report(self, *, source_path, template_path, output_path, lineage_sha256):
             output_path.write_bytes(source_path.read_bytes())
-            if customer_note:
+            if customer_note or first_step_only:
                 from docx import Document
                 customer = Document(output_path)
-                customer.add_paragraph(customer_note)
+                if first_step_only:
+                    # Model the real converter's role-specific DL in the scoped pair.
+                    for header in customer.sections[0].header.paragraphs:
+                        if header.text.strip() == 'DL-2026-05-001':
+                            header.text = 'DL-2026-05-001-CR'
+                if customer_note:
+                    customer.add_paragraph(customer_note)
                 customer.save(output_path)
     monkeypatch.setattr(deps, 'CustomerReportDocumentGateway', Converter)
     monkeypatch.setattr(WordReportPreview, 'render', lambda self, content, review: {
@@ -407,7 +413,8 @@ def test_delivery_reports_missing_copy_and_cannot_accept_a_client_pass(lab):
     assert lab['client'].get(BASE).json() == before
 
 
-def test_interim_preview_save_and_pair_download_through_project_routes(lab, monkeypatch):
+@pytest.mark.parametrize('draft', [True, False])
+def test_interim_preview_save_and_pair_download_through_project_routes(lab, monkeypatch, draft):
     from docx import Document
     from io import BytesIO
     from hashlib import sha256
@@ -425,7 +432,8 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
             document.add_paragraph('8. REVISION RECORD')
             table = document.add_table(rows=2, cols=4)
             for row, columns in zip(table.rows, (('Revision Level', 'Affected Pages', 'Description', 'Revision Date'),
-                                                 ('A', 'All', 'Initial draft - not released', ''))):
+                                                 ('A', 'All', 'Initial draft - not released', '') if draft else
+                                                 ('A', 'All', 'Original Release', '15/Dec/2026'))):
                 for cell, value in zip(row.cells, columns):
                     cell.text = value
             stream = BytesIO()
@@ -470,7 +478,7 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
                 local_preview = lab['client'].get(item['preview_download_url'])
                 assert local_preview.is_success, local_preview.text
                 selected_files[item['role']] = local_preview.content
-            assert all(Document(BytesIO(content)).tables[-1].cell(1, 2).text == 'Original Release Interim'
+            assert all(Document(BytesIO(content)).tables[-1].cell(1, 2).text == ('Original Release Interim' if draft else 'Original Release')
                        for content in selected_files.values())
         save = {**ident, 'preview_sha256': preview.json()['preview_sha256'], 'confirmed_by': 'QA'}
         saved = lab['client'].post(BASE + '/delivery/save', json=save)
@@ -521,14 +529,21 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
     assert outside.status_code == 200 and any(issue['code'] == 'interim_word_scope' for issue in outside.json()['issues'])
     state = save_scoped(state, scope)
     assert previous == official.read_bytes()
-    state = save_scoped(state, None)
-    assert previous != official.read_bytes()
+    if draft:
+        blocked = client.get(BASE + '/delivery').json()
+        assert not blocked['can_save']
+        assert any(i['chapter'] == 8 and i['blocking'] for i in blocked['consistency']['items'])
+        assert previous == official.read_bytes()
+    else:
+        state = save_scoped(state, None)
+        assert previous != official.read_bytes()
     assert len(list((local / 'Interim Reports').rglob('*.docx'))) == 4
     history = lab['client'].get(BASE + '/delivery/history')
     assert history.status_code == 200, history.text
+    expected = [] if draft else [('final', 2)]
     assert [(row['scope']['kind'], len(row['scope']['steps'])) for row in history.json()] == [
-        ('final', 2), ('interim', 2), ('interim', 1)]
-    assert [entry.get('interim_number') for entry in history.json()] == [None, 2, 1]
+        *expected, ('interim', 2), ('interim', 1)]
+    assert [entry.get('interim_number') for entry in history.json()] == ([2, 1] if draft else [None, 2, 1])
     for entry in history.json():
         assert entry['revision_id'] == 'R0001' and entry['scope']['matrix_id'] == state['context']['matrix_id']
         for file in entry['items']:

@@ -14,7 +14,8 @@
 .report-revision-table td { overflow-wrap: anywhere; }
 .report-revision-table td :is(input, textarea) { width: 100%; min-width: 0; }
 .report-revision-table textarea { vertical-align: top; }
-.report-revision-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.report-revision-path { overflow-wrap: anywhere; margin: 0; }
+.report-revision-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .report-revision-record .report-revision-error { color: var(--color-danger-text, #a12222); }
 @media (max-width: 480px) {
   .report-revision-table th:first-child { width: 3.5rem; }

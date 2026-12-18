@@ -31,7 +31,8 @@ export function ConsistencyReview({review,chapterLinks,disabled,onSubmit,onEditi
   const eligible = review.items.filter(item => !item.blocking);
   const checkBasis = eligible.some(item => item.id === 'specification-basis');
   const checkModels = eligible.some(item=>modelDifference(item.id));
-  const checkWording = eligible.some(item => item.id !== 'specification-basis' && !modelDifference(item.id));
+  const checkUsage = eligible.some(item => item.usage_window);
+  const checkWording = eligible.some(item => !item.usage_window && item.id !== 'specification-basis' && !modelDifference(item.id));
   const initial = Object.fromEntries(eligible.map(item => [item.id,item.reason || '']));
   const [reasons,setReasons] = useState<Record<string,string>>(initial);
   const [confirmed,setConfirmed] = useState(false);
@@ -71,8 +72,10 @@ export function ConsistencyReview({review,chapterLinks,disabled,onSubmit,onEditi
             <ModelReason value={reasons[item.id]} update={value=>update({...reasons,[item.id]:value})}/>
             {item.reason && reasons[item.id]===item.reason && <small>Recorded for this comparison</small>}
           </fieldset> :
-          <label>{item.id === 'specification-basis' ? 'Applicable specification, source and reason' : 'Reason for keeping ' + item.label}
+          <label>{item.usage_window ? 'Actual dates used | certificate or log reference' :
+            item.id === 'specification-basis' ? 'Applicable specification, source and reason' : 'Reason for keeping ' + item.label}
             <textarea disabled={disabled} rows={2} value={reasons[item.id]}
+              placeholder={item.usage_window ? 'YYYY-MM-DD to YYYY-MM-DD | source' : undefined}
               onChange={event => update({...reasons,[item.id]:event.target.value})} />
             {item.reason && reasons[item.id] === item.reason && <small>Recorded for this comparison</small>}
           </label>}
@@ -83,6 +86,7 @@ export function ConsistencyReview({review,chapterLinks,disabled,onSubmit,onEditi
       <label className="report-batch-check"><input type="checkbox" disabled={disabled} checked={confirmed}
         onChange={event => setConfirmed(event.target.checked)} />
         {checkBasis && 'I checked the original documents and verified the applicable specification. '}
+        {checkUsage && 'I verified the dates of use and calibration evidence. '}
         {checkModels && 'I verified the model differences against the cited sources. '}
         {checkWording && 'I confirm the retained wording is equivalent to the current requirements.'}
       </label>

@@ -37,11 +37,19 @@ class ToolsEquipmentReportService:
         self._writer = report_writer
         self._today = today
 
+    def catalog_for_review(self):
+        tracked = {}
+        path, catalog = self._read_catalog(tracked)
+        _require_unchanged(tracked)
+        return catalog.rows, tracked[path], self._today()
+
     def update(
         self, *, source_path: Path, output_path: Path,
         equipment_path: Path | None = None,
         references_text: str | None = None,
         report_ids: tuple[str, ...] | None = None,
+        catalog_sha256: str | None = None,
+        replace_reviewed: bool = False,
     ) -> ToolsEquipmentReportResult:
         source, output = Path(source_path), Path(output_path)
         if source.suffix.lower() != ".docx" or not source.is_file():
@@ -56,12 +64,19 @@ class ToolsEquipmentReportService:
         output.parent.mkdir(parents=True, exist_ok=True)
         tracked = {source: _sha256(source)}
         references = report_ids if report_ids is not None else self._selection(output, equipment_path, references_text, tracked)
-        catalog_path, rows = None, []
+        catalog_path, rows, review_notes = None, [], {}
         if references:
             catalog_path, catalog = self._read_catalog(tracked)
-            rows, _warnings = resolve_equipment_rows(references, catalog.rows, today=self._today(),
-                                                    preserve_partial_dates=report_ids is not None,
-                                                    catalog_ids_only=report_ids is not None)
+            if report_ids is not None and (catalog_sha256 or replace_reviewed) and tracked[catalog_path] != catalog_sha256:
+                from backend.domain.report_authoring import ReportAuthoringConflict
+                raise ReportAuthoringConflict("The calibration workbook changed. Check equipment again.")
+            today = self._today()
+            if report_ids is not None:
+                from backend.application.report_authoring.equipment_review import working_rows
+                rows, review_notes = working_rows(source, references, catalog.rows, today=today,
+                                                  replace_reviewed=replace_reviewed)
+            else:
+                rows, _warnings = resolve_equipment_rows(references, catalog.rows, today=today)
         _require_unchanged(tracked)
         try:
             write_options = {"allow_empty": True} if report_ids == () else {}
@@ -85,7 +100,10 @@ class ToolsEquipmentReportService:
         revalidate_catalog = None
         if report_ids is not None:
             statistics["cell_issues"] = _report_cell_issues(rows)
+            if review_notes:
+                statistics["calibration_notes"] = review_notes
             if catalog_path is not None:
+                statistics["catalog_sha256"] = tracked[catalog_path]
                 revalidate_catalog = partial(self._require_current_catalog, catalog_path, tracked[catalog_path])
         return ToolsEquipmentReportResult(output, statistics, revalidate_catalog)
 

@@ -257,12 +257,12 @@ class WorkingReportPreparation:
         if same_template:
             raise ReportAuthoringConflict('The approved template changed during selection. Choose it again.')
         if current is None:
-            from .first_report import preparing
+            from .first_report import preparing, proposed_name
             if preparing(state):
                 location = service.live._location(state)
                 replacement = state.live.get('replacement')
                 target = (location.bound(replacement['binding']) if replacement else
-                          location.path(service.live.filename(inputs.information.report)))
+                          location.path(proposed_name(service.live, state, inputs.information.report)))
                 if target.exists() and path.samefile(target):
                     raise ValueError('This is the Word report in the project folder. Use Advanced import to continue it.')
         name = path.name
@@ -344,7 +344,8 @@ class WorkingReportPreparation:
             raise ReportAuthoringConflict('The template preview is out of date. Choose the template again.')
         check_template_import(service.live, current)
         binding = current.state.live.get('replacement', {}).get('binding', current.state.live)
-        name = binding.get('relative_path') or service.live.filename(current.information.report)
+        from .first_report import retained_name
+        name = binding.get('relative_path') or retained_name(service.live, current.state, current.information.report)
         artifact = ReportSource(uuid4().hex, 'working_copy', name, sha256(content).hexdigest(),
                                 len(content), service._now(), current.context['dl_number'])
         service.assets.open_preview(project_id, artifact, content)
@@ -486,7 +487,8 @@ class WorkingReportPreparation:
         result = service.drafts.update(project_id, context['dl_number'], path, generate, revalidate,
                                        matrix_id=context['matrix_id'], make_current=False)
         content = result.file_path.read_bytes()
-        name = service.live.filename(info.report) if state.live is not None else result.file_name
+        from .first_report import retained_name
+        name = retained_name(service.live, state, info.report) if state.live is not None else result.file_name
         artifact = ReportSource(result.report_revision_id, 'working_copy', name,
             sha256(content).hexdigest(), len(content), service._now(), context['dl_number'])
         service.assets.retain(project_id, artifact, content)

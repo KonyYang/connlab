@@ -158,6 +158,10 @@ def _write_field(cell: _Cell, value: str) -> None:
 
 def replace_equipment_rows(table: Table, values: tuple[tuple[str, ...], ...]) -> None:
     """Remove all old records, retaining only reusable row/cell formatting."""
+    if table._tbl.xpath(".//w:fldSimple | .//w:fldChar | .//w:instrText | .//w:hyperlink | .//w:sdt | "
+                        ".//w:drawing | .//w:pict | .//w:object | .//w:sym | .//w:commentReference | "
+                        ".//w:footnoteReference | .//w:tbl | .//m:oMath"):
+        raise ValueError("The Chapter 7 table contains protected Word content. Review it in Word before updating.")
     grid_width = len(table._tbl.tblGrid.gridCol_lst)
     templates = [deepcopy(row._tr) for row in table.rows[1:] if _usable_row(row, grid_width)]
     fallback = templates[0] if templates else deepcopy(table.rows[0]._tr)
@@ -169,5 +173,8 @@ def replace_equipment_rows(table: Table, values: tuple[tuple[str, ...], ...]) ->
         for marker in row.xpath("./w:trPr/w:tblHeader"):
             marker.getparent().remove(marker)
         table._tbl.append(row)
-        for cell, value in zip(equipment_row_cells(table.rows[-1]), fields, strict=True):
-            _write_field(cell, value)
+        cells = equipment_row_cells(table.rows[-1])
+        same_record = index < len(templates) and fields[2] == cells[2].text.strip()
+        for cell, value in zip(cells, fields, strict=True):
+            if not same_record or cell.text.strip() != value:
+                _write_field(cell, value)

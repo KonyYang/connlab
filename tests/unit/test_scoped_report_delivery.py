@@ -33,7 +33,7 @@ class ReviewedAuthoring:
             'step_token': '2', 'test_item': 'CR', 'status': 'ready', 'applied_result_ids': ['cr' + label]}
             for label in ('6a', '2')]
         self.current_coverage = {'matrix_id': 'M1', 'rows': self.rows, 'pending_mappings': []}
-        self.document_review = SimpleNamespace(inspect=lambda *_: {'regions': [], 'numbering': {'ready': True},
+        self.document_review = SimpleNamespace(inspect=lambda *_, **kwargs: {'regions': [], 'numbering': {'ready': True},
             'findings': [], 'base_role': 'layout_reference', 'complete': True, 'review_sha256': '1' * 64},
             inspector=ReportDocumentInspector(), _ancestors=lambda state, report: [report])
         self.new_pair('group 6a')
@@ -156,7 +156,7 @@ def selection(authoring, count=1):
 def reviewed_conclusions(monkeypatch):
     # These journal tests supply reviewed pairs. Chapter review itself is exercised
     # through the API, including stale scope and missing confirmation.
-    def reviewed(service, state, context, output, chapter):
+    def reviewed(service, state, context, output, chapter, *, coverage, info):
         return {'status': 'current', 'scope': service.reviewed_scope or service.rows}
     monkeypatch.setattr('backend.application.report_authoring.delivery.conclusion_status', reviewed)
 
@@ -245,8 +245,10 @@ def test_two_interims_final_and_resume_keep_verified_pairs(tmp_path, monkeypatch
         original = authoring.read('P1', ReportSource(**source['artifact']))
         assert Document(BytesIO(original)).tables[-1].rows[1].cells[2].text == 'Initial draft - not released'
     for wording, scope in [('new group 6a', selection(authoring)), ('all groups final', None)]:
-        authoring.new_pair(wording)
-        if not scope:
+        if scope:
+            authoring.new_pair(wording)
+        else:
+            authoring.new_pair(wording, revision_row=('A', 'All', 'Original Release', '18/Dec/2025'))
             authoring.rows[1]['status'] = 'ready'
         req = request(authoring, scope)
         preview = service.preview('P1', req)
@@ -270,7 +272,7 @@ def test_two_interims_final_and_resume_keep_verified_pairs(tmp_path, monkeypatch
             name, data = reopened.history_file('P1', row['operation_id'], item['role'])
             assert name.endswith('.docx') and item['sha256'] == sha256(data).hexdigest()
     # A later Final must leave both original Final bytes reachable through their receipt.
-    authoring.new_pair('replacement final')
+    authoring.new_pair('replacement final', revision_row=('A', 'All', 'Updated', '19/Dec/2025'))
     req = request(authoring, None)
     reopened.save('P1', {**req, 'preview_sha256': reopened.preview('P1', req)['preview_sha256']})
     assert Document(BytesIO(reopened.history_file('P1', history[0]['operation_id'], 'customer')[1])).paragraphs[0].text == 'customer all groups final'
@@ -445,6 +447,7 @@ def test_restored_project_without_local_receipts_lists_metadata_and_only_verifie
 def test_manually_archived_final_needs_one_original_file_identity_and_hash(tmp_path, monkeypatch):
     import os, shutil
     authoring = ReviewedAuthoring(tmp_path)
+    authoring.new_pair('all groups final', revision_row=('A', 'All', 'Original Release', '18/Dec/2025'))
     files = ReportPublicationGateway()
     workspace, local = registered_workspace(tmp_path / 'project', files)
     service = ReportDelivery(authoring, workspace, ReportDeliveryReceipts(tmp_path / 'receipts'), files)

@@ -1276,7 +1276,8 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   expect(screen.queryByLabelText('Report file actions')).toBeNull();
   const openWord=screen.getByRole('button',{name:'Open report in Word'});
   const fileControls=within(openWord.closest('.report-editor-filename') as HTMLElement).getAllByRole('button');
-  expect(fileControls).toEqual([screen.getByRole('button',{name:'Import Word template…'}),openWord]);
+  const fileNameActions=current ? [] : [screen.getByRole('button',{name:'Edit draft filename'})];
+  expect(fileControls).toEqual([screen.getByRole('button',{name:'Import Word template…'}),...fileNameActions,openWord]);
   expect(screen.queryByLabelText('Project information and template')).toBeNull();
   expect(screen.queryByRole('button',{name:'Check chapter consistency'})?.closest('.report-file-options') ?? null)
     .toBe(current ? screen.getByLabelText('More tools').closest('details') : null);
@@ -1860,7 +1861,7 @@ it('defaults and edits the unpublished first A record in place while keeping ver
   vi.mocked(authoring.getReportAuthoring).mockResolvedValue(state);
   vi.mocked(getReportChapters).mockImplementation(async (_id, output_id, revision) => ({
     output_id, revision, chapters:[{id:'revision-record',number:8,title:'8. REVISION RECORD',
-      initial_revision:{table_id:'revisions',row_index:1,description:'Original Release',release_date:'2026-12-01'},
+      cover_date:'2026-12-01', initial_revision:{table_id:'revisions',row_index:1,description:'Original Release',release_date:'2026-12-01'},
       blocks:[{id:'revisions',kind:'table',editable:false,layout:[],editable_cells:[],
         rows:[['RevisionLevel','AffectedPages','Description','RevisionDate'],revision===4
           ? ['A','All','Initial draft - not released',''] : ['A','All','Reviewed original release','03/Dec/2026']]}]}],
@@ -1873,6 +1874,9 @@ it('defaults and edits the unpublished first A record in place while keeping ver
   expect(initial.getByText('A')).toBeTruthy();
   expect(initial.queryByRole('textbox',{name:'Version'})).toBeNull();
   expect(initial.getByLabelText('Change description')).toHaveProperty('value','Original Release');
+  expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
+  fireEvent.change(initial.getByLabelText('Release date'),{target:{value:'2026-12-03'}});
+  fireEvent.click(screen.getByRole('button',{name:/Use report date/}));
   expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
   expect(screen.getByText('Initial draft - not released')).toBeTruthy();

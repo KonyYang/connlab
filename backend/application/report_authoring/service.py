@@ -408,6 +408,8 @@ class ReportAuthoringService:
                     retained = True
                     break
         plan = self.sections.equipment(project_id, content=content, references_text=references_text,
+                                       catalog_sha256=request.get('catalog_sha256'),
+                                       replace_reviewed=request.get('replace_reviewed', False),
                                        retained=retained, report_ids=report_ids)
         if plan is None:
             return None
