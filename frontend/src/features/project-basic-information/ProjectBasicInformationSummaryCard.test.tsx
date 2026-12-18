@@ -1,4 +1,4 @@
-﻿import { render, screen } from "@testing-library/react";
+﻿import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectBasicInformationResponse } from "../../api/client";
@@ -133,7 +133,7 @@ describe("LtrWorkbookAction", () => {
 
     expect(previewLtrWorkbookBasicInformationSyncMock).toHaveBeenCalledWith("P1");
     expect(await screen.findByText("DL-2026-05-011")).toBeTruthy();
-    expect(screen.getByText("P:\\LTR\\LTR.xlsx")).toBeTruthy();
+    expect(screen.queryByText("P:\\LTR\\LTR.xlsx")).toBeNull();
     expect(screen.getByText("Coolpower HDF 3.40mm pin")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Confirm update" }).hasAttribute("disabled")).toBe(true);
     expect(commitLtrWorkbookBasicInformationSyncMock).not.toHaveBeenCalled();
@@ -344,14 +344,16 @@ describe("LtrWorkbookAction", () => {
     const dialog = screen.getByRole("dialog", { name: "LTR update preview" });
     const previewHeading = dialog.querySelector(".runtime-console-ltr-sync-heading");
     expect(previewHeading?.textContent).toContain("DL-2026-05-011");
-    expect(screen.getByText("P:\\LTR\\LTR.xlsx")).toBeTruthy();
+    expect(screen.queryByText("P:\\LTR\\LTR.xlsx")).toBeNull();
     expect(screen.queryByText("2026 row 42")).toBeNull();
-    const contextLabels = Array.from(
-      dialog.querySelectorAll(".runtime-console-ltr-sync-context dt")
-    ).map((item) => item.textContent);
-    expect(contextLabels).toEqual(["Open read-only workbook"]);
-    await user.click(screen.getByRole("button", { name: "Open read-only workbook" }));
-    expect(openLtrWorkbookBasicInformationSyncReadonlyMock).toHaveBeenCalledWith("P1");
+    const workbookHeader = within(dialog).getByRole("columnheader", { name: "LTR workbook" });
+    const workbookButton = within(workbookHeader).getByRole("button", { name: "LTR workbook" });
+    expect(workbookButton.title).toMatch(/read-only/);
+    expect(workbookButton.title).toContain("P:\\LTR\\LTR.xlsx");
+    expect(within(dialog).queryByRole("button", { name: "Open read-only workbook" })).toBeNull();
+    await user.click(workbookButton);
+    expect(openLtrWorkbookBasicInformationSyncReadonlyMock).toHaveBeenCalledExactlyOnceWith("P1");
+    expect(commitLtrWorkbookBasicInformationSyncMock).not.toHaveBeenCalled();
     expect(
       screen.queryByText("Review the current LTR workbook row before updating it.")
     ).toBeNull();

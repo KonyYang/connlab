@@ -3014,54 +3014,21 @@
   gap: 2px;
 }
 
-.runtime-console-ltr-sync-context,
 .runtime-console-ltr-sync-values {
   display: grid;
   gap: 6px;
   margin: 0;
 }
 
-.runtime-console-ltr-sync-context {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.runtime-console-ltr-sync-context div,
 .runtime-console-ltr-sync-values div {
   display: grid;
   gap: 2px;
 }
 
-.runtime-console-ltr-sync-context dt,
 .runtime-console-ltr-sync-values dt {
   color: var(--color-ink-muted);
   font-size: 11px;
   font-weight: 800;
-}
-
-.runtime-console-basic-information .runtime-console-ltr-sync-workbook-button {
-  justify-self: start;
-  min-height: 34px;
-  padding: 7px 12px;
-  border: 1px solid #a8c7f1;
-  border-radius: 6px;
-  background: #eef5ff;
-  color: var(--color-brand-strong);
-  font-size: 12px;
-  font-weight: 800;
-  text-align: left;
-  box-shadow: 0 1px 1px rgba(15, 23, 42, 0.04);
-}
-
-.runtime-console-basic-information .runtime-console-ltr-sync-workbook-button:not(:disabled):hover {
-  border-color: #75a7e8;
-  background: #e4f0ff;
-}
-
-.runtime-console-basic-information .runtime-console-ltr-sync-workbook-button:disabled {
-  border-color: var(--color-border);
-  background: #f5f7fb;
-  color: var(--color-ink-soft);
-  box-shadow: none;
 }
 
 .runtime-console-ltr-sync-values dt {
@@ -3076,7 +3043,6 @@
   font-weight: 700;
 }
 
-.runtime-console-ltr-sync-context dd,
 .runtime-console-ltr-sync-values dd {
   margin: 0;
   overflow-wrap: anywhere;
@@ -3104,6 +3070,15 @@
   color: var(--color-ink-muted);
   font-size: 11px;
   font-weight: 800;
+  vertical-align: middle;
+}
+
+.runtime-console-ltr-sync-comparison .runtime-console-ltr-sync-workbook-button {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: inherit;
+  text-align: left;
+  white-space: normal;
 }
 
 .runtime-console-ltr-sync-comparison tbody th {

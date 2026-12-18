@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR3C_FIX_RELEASE_VALIDATION",
-    "tier": "high_risk",
-    "subject": "f85e72349147adfa54b3c98958623fdfac43cc01",
-    "summary": "3D-R3-C-FIX 报告修订、版本、设备及发行保护补充修复",
+    "task_id": "TASK_LTR_WORKBOOK_PATH_TOOLTIP",
+    "tier": "micro",
+    "subject": "b788ce940ba62c9189e05f43563c2b0223a6587e",
+    "summary": "Move the LTR workbook path into its button tooltip",
     "disposition": "completed",
-    "decision_ref": "用户已验收 3D-R3-C-FIX，明确批准仅本地关闭 TASK_UI_3DR3C_FIX_RELEASE_VALIDATION，不推送、不接续新任务，保留验收资料和运行环境。",
-    "closed_at": "2026-12-18T07:57:56.509825Z"
+    "decision_ref": "User accepted the result and requested local-only closure of this micro task.",
+    "closed_at": "2026-12-18T13:48:51.789369Z"
   },
   "retained_history": [
     {
@@ -1605,75 +1605,92 @@
       "disposition": "completed",
       "decision_ref": "User accepted R4 Revise and authorized local close only and R3-C-FIX as independent high-risk main task. No push.",
       "closed_at": "2026-12-18T06:47:28.924521Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR3C_FIX_RELEASE_VALIDATION",
+      "tier": "high_risk",
+      "subject": "f85e72349147adfa54b3c98958623fdfac43cc01",
+      "summary": "3D-R3-C-FIX 报告修订、版本、设备及发行保护补充修复",
+      "disposition": "completed",
+      "decision_ref": "用户已验收 3D-R3-C-FIX，明确批准仅本地关闭 TASK_UI_3DR3C_FIX_RELEASE_VALIDATION，不推送、不接续新任务，保留验收资料和运行环境。",
+      "closed_at": "2026-12-18T07:57:56.509825Z"
+    },
+    {
+      "task_id": "TASK_LTR_PREVIEW_TITLE",
+      "tier": "micro",
+      "subject": "b42c9341092de7b31c53208a3445e35524493c06",
+      "summary": "Remove redundant LTR preview heading",
+      "disposition": "completed",
+      "decision_ref": "User accepted the revision and explicitly requested local-only closure.",
+      "closed_at": "2026-12-18T13:42:27.646825Z"
     }
   ],
   "tasks": {
-    "TASK_LTR_PREVIEW_TITLE": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-preview-title\\connlab",
-      "branch": "codex/ltr-preview-title",
-      "resources": [],
-      "integrated_head": "923f3da6b19a7984a07bdb5e81c042f8f9019d9b",
+    "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b1",
+      "branch": "codex/r4b1-contract",
+      "resources": [
+        "report-authoring-b1"
+      ],
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_LTR_PREVIEW_TITLE",
-        "summary": "Remove redundant LTR preview heading",
+        "task_id": "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT",
+        "summary": "3D-R4-B1 统一报告状态、写入范围与预览契约",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Rev2.1 B1 shared report facts and operations, reviewed all-ready worksheet publication and preview, photo dependencies, manual Word safeguards, release lock and invalidation with focused tests and handoff. No reader or UI redesign.",
+        "scope_paths": [
+          "backend/application/report_authoring",
+          "backend/api",
+          "backend/domain/report_authoring.py",
+          "backend/infrastructure/office/report_authoring",
+          "frontend/src/api",
+          "frontend/src/features/report-workspace",
+          "frontend/src/features/project-workbench",
+          "frontend/src/App.tsx",
+          "frontend/src/pages",
+          "tests/integration",
+          "tests/unit/report_authoring",
+          "docs/operational"
+        ],
+        "risk_reasons": [
+          "Word publication, signed results and release protection"
+        ],
+        "activation_head": "a9c07e2f9f974f542bdd17eeca044697c1754737",
+        "started_at": "2026-12-18T13:33:21.088764Z",
+        "updated_at": "2026-12-18T13:33:21.088764Z",
+        "checkpoint": null,
+        "report": null
+      }
+    },
+    "TASK_LTR_BASIC_INFO_BUTTON": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-basic-info-button\\connlab",
+      "branch": "codex/ltr-basic-info-button",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
+        "summary": "Link the LTR comparison header to Basic Information",
         "tier": "micro",
         "route": "sol_direct",
-        "scope": "Only the LTR update preview heading and adjacent spacing. Preserve the dialog's accessible name and existing interactions.",
+        "scope": "Add a navigation button to the Basic Information column of the LTR preview. Reuse shell navigation outside the active main task's reserved paths.",
         "scope_paths": [
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+          "frontend/src/components/layout/AppNavigationContext.ts",
+          "frontend/src/components/layout/AppShell.tsx",
           "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
-          "frontend/src/features/projects-registry/ProjectRegistryManagementDialog.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
           "frontend/src/workbench.css"
         ],
         "risk_reasons": [],
-        "activation_head": "c6303855fb69f9328ebfbef4f0272fe7064b3726",
-        "started_at": "2026-12-18T13:29:00.366775Z",
-        "updated_at": "2026-12-18T13:31:03.365688Z",
+        "activation_head": "20a3c2f99e3a3c5c335a1fb031891b953b999018",
+        "started_at": "2026-12-18T13:52:46.823891Z",
+        "updated_at": "2026-12-18T13:52:46.823891Z",
         "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_LTR_PREVIEW_TITLE",
-          "subject": "ba22583980056984cc417c248e3994175b637b0b",
-          "summary": "Remove the visible LTR preview heading and its divider; preserve the dialog's accessible name and actions.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
-            "frontend/src/features/projects-registry/ProjectRegistryManagementDialog.tsx",
-            "frontend/src/workbench.css"
-          ],
-          "validation": [
-            {
-              "name": "Targeted Vitest: 127 passed in three suites",
-              "status": "passed"
-            },
-            {
-              "name": "TypeScript tsc -b",
-              "status": "passed"
-            },
-            {
-              "name": "Exact task diff and whitespace review",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed the localized UI change."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "ba22583980056984cc417c248e3994175b637b0b",
-            "primary_before": "c38e01efaa5b7c02a6415be6a28d76e64466c729",
-            "integrated_head": "923f3da6b19a7984a07bdb5e81c042f8f9019d9b",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
