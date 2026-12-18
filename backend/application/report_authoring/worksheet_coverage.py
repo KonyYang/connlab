@@ -16,6 +16,15 @@ def stamp(service, state, context):
     ws = service.worksheet()
     rows = ws.store.rows(state.project_id, context['matrix_id'])
     changes = [_signature(r) for r in rows]
+    # Reviews and source revisions are append-only. A mapping or a replacement
+    # can invalidate a measurement without producing a Word or worksheet row.
+    store = getattr(service, 'measurement_store', None)
+    if store:
+        reviews = [c['request_id'] for c in store.reviews(state.project_id, context['matrix_id']) if c['rows']]
+        if reviews:
+            sources = [(s['id'], s['version']) for s in store.sources(state.project_id, details=False)
+                       if not s.get('ref_id')]
+            changes.append([reviews, sources])
     return _digest(changes) if changes else ''
 
 

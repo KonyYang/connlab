@@ -1,3 +1,4 @@
+import {resultState} from './worksheetState';
 import type {WorksheetGroup, WorksheetWord} from '../../api/resultsWorksheet';
 import type {compareGroup} from './worksheetComparison';
 import {original} from './WorksheetCells';
@@ -28,9 +29,12 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
       draft?.word_state==='conflict';
     if (entry?.status || entry?.needsRefresh) return {...item,reason:'Check draft'};
     if (review) return {...item,reason:'Check Word'};
-    if (blocked.has(key) || measured(key)) return {...item,signed:measured(key),reason:'Professional evidence'};
+    const professional=measured(key);
+    const state=resultState(draft,professional);
+    if (blocked.has(key) || professional) return {...item,signed:professional && state.signed,reason:'Professional evidence'};
     if (draft?.decision) {
-      if (draft.decision.outcome==='pending') return {...item,reason:'Pending review'};
+      if (state.review) return {...item,reason:'Check Word'};
+      if (!state.signed) return {...item,reason:'Pending review'};
       if (step.execution_issue && draft.decision.outcome!=='not_applicable') return {...item,reason:'Incomplete testing'};
       return {...item,signed:true,reason:''};
     }

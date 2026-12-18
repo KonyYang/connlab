@@ -5,6 +5,30 @@ from backend.application.public_folder_binding import PublicFolderBinding
 from backend.domain.report_authoring import ReportAuthoringConflict
 
 
+def current_issue(state, history):
+    """A review, a public-folder lock or an Interim export is not a formal issue.
+
+    External edits and restores do not supersede a release. Only the explicit
+    successor operation starts a new, independently writable revision.
+    """
+    start = next((i for i in range(len(state.outputs) - 1, -1, -1)
+                  if state.outputs[i]['operation'] == 'new_report_revision'), 0)
+    previous = {item['output_id'] for item in state.outputs[:start]}
+    for item in (state.delivery or {}, *history):
+        if (item.get('formal_release') is not True or item.get('status') != 'completed'
+                or (item.get('scope') or {}).get('kind') == 'interim'):
+            continue
+        ref = item.get('output_id')
+        if ref:
+            if ref not in previous:
+                return True
+        elif not start or item is state.delivery:
+            # Retained initial records may predate output identities. A current
+            # unkeyed release must still lock any later revision.
+            return True
+    return False
+
+
 def report_protection(state):
     try:
         binding = PublicFolderBinding._read(state) or {}

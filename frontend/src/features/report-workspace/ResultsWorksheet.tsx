@@ -1,3 +1,4 @@
+import {worksheetAction} from './worksheetState';
 import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorksheetAdoption, type ReportSave} from './useWorksheetAdoption';
@@ -162,18 +163,13 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     else if (target.proposal) void edits.batch('accept',[target.proposal],leader.signer);
   },[canSign,leader.signer,entries,edits,targets]);
   const needsWord=state==='none' || state==='preparing';
-  const saveBlocked=!!(readOnly || pending || batch || adoption.stale || needsWord || state!=='current' || !approval?.can_save || !approval.token || reportSave?.blocked);
+  const publication=worksheetAction(approval,state,!!(readOnly || pending || batch || adoption.stale || reportSave?.blocked));
+  const saveBlocked=publication.action!=='write';
   const saveButton=<ActionButton icon="save" aria-label="Save report" type="button"
     disabled={saveBlocked} variant={saveBlocked?'secondary':'primary'} busy={edits?.applying}
     title={reportSave?.blocked || approval?.message || 'Write confirmed results to Word'}
     onClick={()=>{if (!saveBlocked) void adoption.save();}}>Save report</ActionButton>;
-  const feedback=reportSave?.blocked || (adoption.refresh?'Checking results…':approval &&
-    (needsWord && approval.ready ? 'Create report to write confirmed results' :
-    approval.ready && approval.can_save?approval.ready+' ready to write':
-    approval.ready && approval.message?approval.message:
-    approval.outdated?'Previous results in Word · Review again':
-    approval.conflicts?'Review Word differences before saving':
-    approval.written?approval.written+' written to Word':approval.message || 'Confirm a result first.'));
+  const feedback=reportSave?.blocked || (adoption.refresh?'Checking results…':publication.feedback);
   return <section className="c6-page" aria-label="Chapter 6 · Test Results">
     <div className="c6-sheet" data-worksheet="" data-word-state={state} data-batch-busy={!!edits?.batchBusy}>
       <div className="c6-title">

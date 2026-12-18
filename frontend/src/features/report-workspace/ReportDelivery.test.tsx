@@ -293,3 +293,16 @@ it('reviews the saved Word conclusion once at release and preserves the selected
   expect(chapters.saveWordChapter).toHaveBeenLastCalledWith('P1','internal',7,'c2',[],
     {scope:[{group_id:'g',row_id:'r',step_token:'4'}],source_ids:['test'],note:'A / 4'});
 });
+
+it('removes a previously actionable release review when this output becomes protected',async()=>{
+  const reviewed={can_save:false,preview_sha256:null,operation:null,
+    issues:[{code:'coverage_incomplete',message:'Group A pending review'}]};
+  vi.mocked(api.getReportDelivery).mockResolvedValue(reviewed);
+  const props={projectId:'P1',state,disabled:false,onChanged:vi.fn()};
+  const view=render(<ReportDelivery {...props}/>);
+  await screen.findByText('Group A pending review');
+  const locked={...state,live:{status:'current' as const,protected:true,issued:true,message:'',versions:[],legacy_purpose:'',file_name:'Internal.docx'}};
+  view.rerender(<ReportDelivery {...props} state={locked}/>);
+  expect(screen.queryByText('Group A pending review')).toBeNull();
+  expect(screen.getByText(/Issued · Protected/)).toBeTruthy();
+});

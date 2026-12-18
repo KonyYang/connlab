@@ -1,3 +1,4 @@
+import {reportAccess} from './reportAccess';
 import {ReportHeader} from "./ReportLayout";
 import { ActionBar, ActionButton } from "../../components/common/Actions";
 import {downloadBlob} from './downloadBlob';
@@ -129,7 +130,8 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing || worksheetPending,unsaved,discardPending);
   const authoringState = session.state;
   const live = authoringState?.live;
-  const blocked = !!session.notice || !live || live.protected || ['blocked','changed','folder'].includes(live.status);
+  const access = reportAccess(live);
+  const blocked = !!session.notice || !live || access.locked || ['blocked','changed','folder'].includes(live.status);
   const preparing = live?.status==='preparing';
   const workingCopy = preparing || live?.status === 'current' ? authoringState?.outputs.at(-1) : undefined;
   const navigationBusy = !!busyAction || session.loading || !!collision;
@@ -142,7 +144,10 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   },[session.accept]);
 
   function beginAuthoringOperation() {
-    if (!mounted.current || locked || pageActionRef.current || authoringOperation.current) return null;
+    return locked ? null : acquireOperation();
+  }
+  function acquireOperation() {
+    if (!mounted.current || pageActionRef.current || authoringOperation.current) return null;
     const token = {};
     authoringOperation.current = token;
     setAuthoringBusy(true);
@@ -154,6 +159,10 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   }
 
   const interruptedSave = !!authoringState?.delivery && authoringState.delivery.status !== 'completed';
+  // Grant narrow operations to Chapter 8 or interrupted save only, never unlock the editor.
+  const protectedOperation = access.locked && !session.notice && !navigationBusy && !worksheetPending
+    && !dirty && !toolEdited && (interruptedSave ? !live?.issued : access.successorOnly)
+    ? acquireOperation : undefined;
   const preparationLocked = dirty || locked || interruptedSave;
   const templateImportLocked = held || locked || interruptedSave || revisionEditing || toolEdited || (dirty && !(equipmentEdited && retained));
   const preparation = useReportPreparation(projectId,authoringState,preparationLocked,beginAuthoringOperation,acceptAuthoringState,setError,closeImport,templateImportLocked);
@@ -197,7 +206,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   function offerCreationReplacement(current:ReportAuthoringState,trigger:HTMLButtonElement) {
     const target=current.live;
     const outputId=current.outputs.at(-1)?.output_id;
-    if (!outputId || target?.status!=='preparing' || target.protected || !target.can_create || !target.creation_replace_sha256) return false;
+    if (!outputId || target?.status!=='preparing' || reportAccess(target).locked || !target.can_create || !target.creation_replace_sha256) return false;
     setError(null);
     setCollision({trigger,revision:current.revision,outputId,name:target.file_name,
       hash:target.creation_replace_sha256,review:target.creation_review,externalChange:target.replacement_changed});
@@ -420,9 +429,9 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
             </div>);
 
   const unavailableTarget = preparing && live?.replacement_pending && (!live.can_create || !live.creation_replace_sha256);
-  const liveMessage = session.notice?.message || (session.advisory ?? live?.message) ||
+  const liveMessage = session.notice?.message || (session.advisory ?? live?.message) || access.reason ||
     (unavailableTarget ? 'Check the original Word file before saving this draft.' : '');
-  const canStart = live && ['new','choose','legacy'].includes(live.status) && !live.protected;
+  const canStart = live && ['new','choose','legacy'].includes(live.status) && !access.locked;
   const canChange = !preparationLocked && !unsaved;
   const customerDraftSource = authoringState?.customer_outputs?.at(-1);
 
@@ -467,7 +476,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     {error && !importing && error !== liveMessage && <ErrorMessage message={error} />}
     {message && <p role="status">{message}</p>}
     {(liveMessage || blocked && !session.loading) && <div className="report-live-notice" role={blocked ? 'alert' : 'status'}>
-      <span>{liveMessage || (live?.protected ? 'This report is protected. Follow the project revision process before editing.' : 'Check the project report before continuing.')}</span>
+      <span>{liveMessage || (access.locked ? 'This report is protected. Follow the project revision process before editing.' : 'Check the project report before continuing.')}</span>
       {live?.status==='folder' && <ActionButton icon="folder" type="button" onClick={() => leave(onBack)}>Open project · Folder Actions → Create folder</ActionButton>}
       {blocked && <ActionButton icon="refresh" size="compact" type="button" disabled={!!busyAction || session.loading || modal || worksheetPending}
         onClick={() => {setError(null);session.reload();}}>{unsaved ? 'Reload and discard edits…' : 'Check again'}</ActionButton>}
@@ -510,6 +519,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={navigationBusy || worksheetPending}
         worksheetDisabled={blocked || navigationBusy || interruptedSave} onWorksheetPendingChange={setWorksheetPending}
         disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
+        protectedOperation={protectedOperation} resultEpoch={session.resultEpoch}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
         importActions={hasStaleEdits=><ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
@@ -569,7 +579,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         ? <section className="report-entry" aria-label="Test results">
             <ReportResultsChapter key={JSON.stringify(evidenceStep)} projectId={projectId}
               state={authoringState} step={evidenceStep} onPendingChange={setWorksheetPending}
-              disabled={navigationBusy || !!live?.protected || interruptedSave} />
+              disabled={navigationBusy || access.locked || interruptedSave} />
           </section>
         : <ActionBar label="Matrix results"><ActionButton icon="reports" onClick={() => setShowWorksheet(true)}>
             6. Test results
@@ -602,7 +612,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
       })}/>}
     {formatting && <ReportTableFormat review={formatting} busy={!!busyAction} current={currentFormat && (canChange || !!busyAction)}
       close={() => setFormatting(undefined)} apply={repairTableFormat}/>}
-    {history && live && <ReportHistory live={live} busy={!!busyAction} canRestore={canChange && !!workingCopy || Boolean(live.can_restore_missing && !live.protected && !session.notice && !unsaved)}
+    {history && live && <ReportHistory live={live} busy={!!busyAction} canRestore={canChange && !!workingCopy || Boolean(live.can_restore_missing && !access.locked && !session.notice && !unsaved)}
       error={historyError} close={() => setHistory(false)} action={fileAction}/>}
     {importing && authoringState && !preparation.review && <ReportImport projectId={projectId}
       trigger={importing.trigger} template={preparation.information?.template_name} sources={authoringState.sources}

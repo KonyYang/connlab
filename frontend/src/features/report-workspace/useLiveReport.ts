@@ -1,3 +1,5 @@
+import {reportAccess} from './reportAccess';
+import {watchResultChanges} from '../../api/reportEvidenceChanges';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {getLiveStatus, liveReportAction, syncLiveReport, type ReportAuthoringState} from '../../api/reportAuthoring';
 
@@ -9,7 +11,7 @@ type Entry = ReportAuthoringState & {beginError?:string};
 const inFlight = new Map<string,Promise<Entry>>();
 async function discover(projectId:string):Promise<Entry> {
   const state = await syncLiveReport(projectId);
-  if (state.live?.status !== 'new' || state.live.protected || state.live.legacy_source) return state;
+  if (state.live?.status !== 'new' || reportAccess(state.live).locked || state.live.legacy_source) return state;
   try {
     const prepared = await liveReportAction(projectId,'begin',state.revision);
     if (!prepared?.live) throw new Error('Unable to load the standard template.');
@@ -33,10 +35,20 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
   const [advisory,setAdvisory] = useState<string>();
   const [loading,setLoading] = useState(true);
   const [reset,setReset] = useState(0);
+  const [resultEpoch,setResultEpoch] = useState(0);
+  const [external,setExternal] = useState<Notice>();
   const current = useRef({busy,dirty,request:0,epoch:0,revision:-1,active:false,pending:false,live:undefined as ReportAuthoringState["live"]});
   const guard = current.current;
   guard.busy = busy;
   guard.dirty = dirty;
+
+  useEffect(()=>watchResultChanges(projectId,()=>{
+    if (guard.busy || guard.dirty) {
+      setExternal({message:'Results changed in another window. Your input is retained. Copy unsaved edits before reloading.'});
+    } else {
+      setResultEpoch(value=>value+1);
+    }
+  }),[guard,projectId]);
 
   const accept = useCallback((next:ReportAuthoringState) => {
     if (!guard.active || next.project_id !== projectId || next.revision < guard.revision) return;
@@ -65,6 +77,9 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
         const different = status.revision !== guard.revision || status.status === 'changed'
           || status.status !== guard.live?.status
           || (status.protected !== undefined && status.protected !== guard.live?.protected)
+          || (status.issued !== undefined && status.issued !== guard.live?.issued)
+          || (status.can_revise !== undefined && status.can_revise !== guard.live?.can_revise)
+          || (status.protection_reason !== undefined && status.protection_reason !== guard.live?.protection_reason)
           || (status.status === 'preparing' && (status.can_create !== guard.live?.can_create ||
             !!status.replacement_pending !== !!guard.live?.replacement_pending ||
             !!status.replacement_changed !== !!guard.live?.replacement_changed ||
@@ -74,7 +89,7 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
         if (status.status === 'current' || status.status === 'preparing') setAdvisory(status.message);
         if (guard.dirty) {
           if (different && status.status==='preparing' && guard.live?.status==='preparing' &&
-              status.revision===guard.revision && !status.protected) {
+              status.revision===guard.revision && !status.protected && !status.issued) {
             const live={...guard.live,...status,status:'preparing' as const,creation_review:status.creation_review,
               creation_replace_sha256:status.creation_replace_sha256,
               replacement_pending:status.replacement_pending,replacement_changed:status.replacement_changed};
@@ -98,7 +113,7 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
       if (!valid()) return;
       if (!next.live || next.project_id !== projectId) throw new Error('Unable to verify the current report. Retry after checking the project folder.');
       if (guard.dirty && (!explicit || ['blocked','changed'].includes(next.live.status))) {
-        if (next.revision === guard.revision && ['current','preparing'].includes(next.live.status) && !next.live.protected) {
+        if (next.revision === guard.revision && ['current','preparing'].includes(next.live.status) && !reportAccess(next.live).locked) {
           setAdvisory(next.live.message);
           return;
         }
@@ -108,6 +123,10 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
       if (explicit && guard.dirty) {
         discardPending?.();
         setReset(value => value+1);
+      }
+      if (explicit) {
+        setExternal(undefined);
+        setResultEpoch(value=>value+1);
       }
       accept(next);
     } catch (cause) {
@@ -134,5 +153,5 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
       document.removeEventListener('visibilitychange',focus);
     };
   },[check,guard]);
-  return {state,notice,advisory,loading,reset,accept,reload:() => void check('reload')};
+  return {state,notice:external ?? notice,advisory,loading,reset,resultEpoch,accept,reload:() => void check('reload')};
 }

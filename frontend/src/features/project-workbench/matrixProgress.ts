@@ -1,3 +1,4 @@
+import {resultState} from "../report-workspace/worksheetState";
 import type {GroupCompletion} from "../../api/client";
 import type {WorksheetDraft, WorksheetDrafts, WorksheetIdentity} from "../../api/resultsWorksheet";
 import {tokenIdentity, type MatrixProjectionTokenCell, type MatrixProjectionViewModel} from "./projectWorkbenchMatrixProjectionSelectors";
@@ -43,11 +44,12 @@ function identity(matrix: string, key: WorksheetIdentity) {
 function recordStatus(record?: WorksheetDraft): ReportState {
   if (!record) return "none";
   // Older overviews carry no verified per-row Word state.
-  if (record.word_state === "written" && record.decision) return "word";
-  if (record.word_state === "conflict" || record.word_state === "outdated" ||
+  const state=resultState(record);
+  if (state.written) return "word";
+  if (state.review ||
       (!record.word_state && record.basis !== "none")) return "word_review";
-  if (record.decision) return record.decision.outcome;
-  if (record.suggestion_id) return "suggestion";
+  if (state.outcome) return state.outcome;
+  if (state.source==="suggestion") return "suggestion";
   return record.result || record.comment || record.observation ? "draft" : "none";
 }
 

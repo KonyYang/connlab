@@ -162,7 +162,12 @@ class Comparison:
             if owned and receipt['signature'] == _signature(draft):
                 return dict(updated, word_state='written')
             if not owned and any(values) and values != _cells(draft):
-                return dict(updated, word_state='conflict', word_reason='Protected manual Word result. Review in Report.')
+                # Only a fresh, individual engineering decision on this exact original
+                # can be offered for a separate, explicit manual replacement.
+                return dict(updated, word_state='conflict', word_reason='Protected manual Word result. Review in Report.',
+                            manual_candidate=(draft['basis'] == self.basis and not draft.get('batch_id')
+                                              and not draft.get('measurement_id') and not receipt
+                                              and all(t.strip() for t in _cells(draft))))
             if not all(text.strip() for text in _cells(draft)):
                 return dict(updated, word_state='conflict', word_reason='Complete Result and Comment before saving.')
             return dict(updated, word_state='ready')
@@ -218,7 +223,7 @@ def measurement_comparison(ws, plan, basis):
 
 
 def _ticket(state, result, basis):
-    return _digest([state.project_id, state.revision, result['review_token'], basis,
+    return _digest([state.project_id, state.revision, result['review_token'], basis, result.get('blocked', []),
                     [(step_key(d), d['version'], _signature(d), d.get('word_state')) for d in result['rows']
                      if _active(d) or d.get('word_state')]])
 
@@ -307,9 +312,14 @@ def _project(service, result, state, source, *, overview=False, plan=None, curre
         reason = reason or message or 'Open Report and check or create the project Word first.'
     elif path and service.authoring.live.files.busy(path):
         reason = reason or 'Save and close the report in Word, then retry.'
+    write_blocker = reason
+    token = _ticket(state, result, basis)
+    # A professional review can change independently of Word and of ordinary
+    # publication. It invalidates coverage, never grants a worksheet write.
+    evidence_token = _digest([token, result.get('measurements', [])])
     if not ready:
         reason = reason or ('Review the flagged steps first.' if stats['conflict'] + stats['outdated']
                             else 'No confirmed changes to save.')
-    return dict(result, adoption=dict(token=_ticket(state, result, basis), basis=basis,
+    return dict(result, adoption=dict(token=token, basis=basis, evidence_token=evidence_token,
                 worksheet_review=creation_ticket(service, state, result), ready=ready, written=stats['written'],
-                conflicts=stats['conflict'], outdated=stats['outdated'], can_save=not reason, message=reason))
+                conflicts=stats['conflict'], outdated=stats['outdated'], can_save=not reason, write_blocker=write_blocker, message=reason))

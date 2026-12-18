@@ -1,3 +1,4 @@
+import {reportAccess} from './reportAccess';
 import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useRef, useState } from 'react';
 import { createReportRevision, previewReportRevision, saveInitialReportRevision,
@@ -30,7 +31,8 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
     && block.rows[0].every((cell, index) => cell.toLowerCase().replace(/[^a-z]/g, '') === recordHeadings[index]));
   const table = tables.length === 1 ? tables[0] : undefined;
   const history = table?.kind === 'table' ? table.rows.slice(1) : [];
-  const initial = chapter.initial_revision?.table_id === table?.id ? chapter.initial_revision : undefined;
+  const initial = !reportAccess(state.live).locked && chapter.initial_revision?.table_id === table?.id
+    ? chapter.initial_revision : undefined;
   const [editing, setEditing] = useState<EditingMode>();
   const editingInitial = editing === 'initial';
   const [review, setReview] = useState<ReportRevisionPreview>();
@@ -127,7 +129,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
   }
 
   function save() {
-    if (!output || !editing || !canSave) return;
+    if (!output || !editing || !canSave || (editingInitial && !initial)) return;
     const source = {expected_revision: state.revision, output_id: output.output_id};
     const values = {description: description.trim(), revision_date: releaseDate};
     void run(async () => {

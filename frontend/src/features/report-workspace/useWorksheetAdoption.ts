@@ -1,3 +1,4 @@
+import {matchesPublication} from './worksheetState';
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {ApiRequestError} from '../../api/client';
 import {getReportAuthoring, type ReportAuthoringState} from '../../api/reportAuthoring';
@@ -80,7 +81,7 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
   const notifying=report?.onReview;
   useLayoutEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   useLayoutEffect(()=>{
-    if (active) notifying?.(approval?.worksheet_review || '',approval?.token,refresh);
+    if (active) notifying?.(approval?.worksheet_review || '',approval?.evidence_token ?? approval?.token,refresh);
   },[active,approval,notifying,refresh]);
   useEffect(()=>{
     if (!refresh || !data?.adoption) return;
@@ -118,7 +119,7 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
       if (report?.onApplied) {
         const next=await getReportAuthoring(project_id);
         if (!mounted.current) return;
-        if (next.project_id!==project_id || next.revision<receipt.revision || !next.live) {
+        if (!next.live || next.live.status!=='current' || !matchesPublication(receipt,next,project_id)) {
           throw new Error('Check the latest report in this project.');
         }
         report.onApplied(next);

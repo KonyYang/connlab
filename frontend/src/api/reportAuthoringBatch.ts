@@ -1,5 +1,5 @@
 import { requestJson } from './client';
-import { getRuntimeEnvironment } from '../runtimeEnvironment';
+import { shareCoverage } from './reportEvidenceChanges';
 import type { FactPreview, ReportAuthoringState, ReportMapping, ReportMatrixStep, ReportSourceRole } from './reportAuthoring';
 
 export type ReportInventoryItem = {
@@ -60,17 +60,10 @@ export type ReportAssemblyPlan = {
 export type ReportBatchState = ReportAuthoringState;
 const base = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}/report-workspace/authoring`;
 export const getReportInventory = (projectId: string) => requestJson<ReportInventory>(base(projectId) + '/inventory');
-const pendingCoverage = new Map<string, Promise<ReportCoverage>>();
 export function getReportCoverage(projectId: string, revision?: number) {
   const read = () => requestJson<ReportCoverage>(base(projectId) + '/coverage');
   if (revision === undefined) return read();
-  const instance = getRuntimeEnvironment();
-  const key = JSON.stringify([instance?.environment, instance?.instance_id, projectId, revision]);
-  const pending = pendingCoverage.get(key);
-  if (pending) return pending;
-  const result = read().finally(() => pendingCoverage.delete(key));
-  pendingCoverage.set(key, result);
-  return result;
+  return shareCoverage(projectId,revision,read);
 }
 export const retainReportInventory = (projectId: string, request: {
   expected_revision: number; root_token: string;

@@ -1,3 +1,4 @@
+import {reportAccess} from './reportAccess';
 import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -69,6 +70,8 @@ export function ReportCustomerCopy(props: Props) {
     });
   }
   if (!checkOnly && interrupted) return <ReportDelivery {...props} />;
+  const access = reportAccess(state.live);
+  if (access.locked) return checkOnly ? null : <p role="status">{access.label}</p>;
   if (!output) return null;
   const checked = customer?.status === 'package_checked' && customer.audit?.passed;
   const reviewContextChanged = customer?.audit?.issues.some(issue => issue.code === 'review_context_changed') ?? false;

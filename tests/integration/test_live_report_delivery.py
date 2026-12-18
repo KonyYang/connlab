@@ -102,6 +102,30 @@ def test_open_and_check_the_exact_customer_file_in_the_project_folder(lab, monke
     assert path.read_bytes() == b'Edited externally'
 
 
+def test_signing_change_between_delivery_preview_and_commit_rejects_review(lab, monkeypatch):
+    from backend.application.report_authoring import delivery as review
+    from backend.infrastructure.files.report_delivery_receipt import ReportDeliveryReceipts
+
+    state, internal, _ = live_pair(lab, monkeypatch)
+    client = lab['client']
+    preview = ok(client.get(BASE + '/delivery'))
+    assert preview['can_save']
+    before = internal.read_bytes()
+    prepare = ReportDeliveryReceipts.prepare
+
+    def prepare_then_withdraw(*args):
+        prepared = prepare(*args)
+        # Simulate the worksheet changing after the last plan check without changing the Word revision.
+        monkeypatch.setattr(review, 'worksheet_stamp', lambda *_: 'withdrawn')
+        return prepared
+
+    monkeypatch.setattr(ReportDeliveryReceipts, 'prepare', prepare_then_withdraw)
+    response = client.post(BASE + '/delivery/save', json=delivery.save_request(state, preview))
+    assert response.status_code == 409 and internal.read_bytes() == before
+    assert ok(client.get(BASE))['revision'] == state['revision']
+    assert not ok(client.get(BASE + '/delivery/history'))
+
+
 def test_final_delivery_does_not_replace_either_project_file_and_tracks_issued_bytes(lab, monkeypatch):
     state, internal, _ = live_pair(lab, monkeypatch)
     client = lab['client']

@@ -78,7 +78,7 @@ it('previews the three unconfirmed suggestions without writes, then signs all on
 
 it('keeps original signatures, accepts only the saved environmental result and rechecks the save token before Word',async()=>{
   drafts={...drafts,rows:restored(),adoption:{...drafts.adoption!,ready:2,can_save:true}};
-  let finish!:(v:{saved:number;written:number;revision:number})=>void;
+  let finish!:(v:import('../../api/resultsWorksheet').WorksheetReceipt)=>void;
   vi.mocked(applyWorksheetResults).mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText('2/3 confirmed');
@@ -92,7 +92,7 @@ it('keeps original signatures, accepts only the saved environmental result and r
   expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('disabled',true);
   expect(save().disabled).toBe(true);
   drafts={...drafts,adoption:{...drafts.adoption!,token:'written',written:3,ready:0,can_save:false}};
-  await act(async()=>finish({saved:3,written:3,revision:2}));
+  await act(async()=>finish({saved:3,written:3,revision:2,output_id:'v2',plan_id:'p'}));
   await screen.findByText(/3 written to Word/);
   expect(save().disabled).toBe(true);
   expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);

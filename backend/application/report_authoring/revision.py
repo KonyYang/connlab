@@ -80,11 +80,6 @@ def _require_initial_writable(service, state):
     receipts = service.delivery.receipts
     if receipts and receipts.active(state.project_id):
         raise ReportAuthoringConflict('Finish the interrupted delivery before editing the revision record.')
-    # A completed local review is distinct from formal issuance. Older portable
-    # snapshots can retain an explicit formal release even when it is no longer current.
-    deliveries = service.repository.completed_deliveries(state.project_id)
-    if any(item.get('formal_release') is True for item in (state.delivery or {}, *deliveries)):
-        raise ReportAuthoringConflict('This report has been issued. Create a new revision to update the record.')
 
 
 def _first_page_values(chapters, field):
@@ -230,7 +225,7 @@ def _plan(service, project_id, revision, output_id, *, revision_level=None):
     live = service.live
     if not bound(state) or preparing(state):
         raise ReportAuthoringConflict('Connect and save the current Internal Report before creating a revision.')
-    live.require_write(state)
+    live.require_write(state, new_revision=True)
     location = live._location(state)
     current = location.bound(state.live)
     current_level = report_file_revision(current.name)
@@ -278,10 +273,15 @@ def create(service, project_id, request):
               'live_reason': f'Created report revision {details["next_level"]}',
               'evidence': {'chapter': 8, 'previous_revision': details['current_level'],
                            'new_revision': details['next_level']}}
-    updated = replace(state, live={**state.live, **location.binding(target)}, outputs=(*state.outputs, record))
+    # A portable legacy issue with no output ID otherwise follows the new
+    # output forever. Retain the old receipt on its immutable predecessor.
+    prior = state.delivery or {}
+    retire_unkeyed = prior.get('formal_release') is True and not prior.get('output_id')
+    updated = replace(state, live={**state.live, **location.binding(target)}, outputs=(*state.outputs, record),
+                      delivery=None if retire_unkeyed else state.delivery)
 
     def publish():
-        live.require_write(state)
+        live.require_write(state, new_revision=True)
         if live._location(state) != location or _next_destination(service, project_id, target) != destination:
             raise ReportAuthoringConflict('The report location changed. Cancel the new row and choose Add revision again.')
         live.ensure_current(state)

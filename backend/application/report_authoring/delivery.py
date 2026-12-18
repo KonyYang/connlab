@@ -115,11 +115,16 @@ class ReportDelivery:
 
         return service.repository.save_with_file(updated, request['expected_revision'], publish)
 
-    def _content_stamp(self, state, context, review):
+    def _facts_stamp(self, state, context):
+        service = self.authoring
+        return service._review_context_sha256(state, context, service._llcr_review_context(state, context),
+                                              worksheet_stamp(service, state, context))
+
+    @staticmethod
+    def _content_stamp(facts, review):
         # Unused retained candidates do not revoke an otherwise unchanged content
         # review. Actual consumed sources are re-read separately before saving.
-        return digest({'facts': self.authoring._review_context_sha256(state, context,
-            self.authoring._llcr_review_context(state, context), worksheet_stamp(self.authoring, state, context)),
+        return digest({'facts': facts,
             'regions': [{'id': item['region_id'], 'sha256': item['sha256'], 'status': item['status'],
                          'reasons': item['reasons']} for item in review['regions']],
             'findings': review['findings'], 'numbering': review['numbering']})
@@ -195,6 +200,7 @@ class ReportDelivery:
             if reviewed and reviewed['signature'] != information.signature:
                 issue('project_information_changed', 'Use Update project information to review the current project and Matrix before delivery.')
         service.assets.read(project_id, ReportSource(**output['artifact']))
+        fingerprint = self._facts_stamp(state, context)
         coverage = service.coverage(project_id)
         selection = request.get('delivery_scope')
         scope, blockers, outside = resolve_delivery_scope(coverage, selection)
@@ -231,7 +237,7 @@ class ReportDelivery:
         if review['base_role'] == 'layout_reference':
             if not review['complete']:
                 issue('inherited_content', 'Check inherited content against the project evidence before delivery.')
-        elif not incomplete and output.get('content_review', {}).get('content_sha256') != self._content_stamp(state, context, review):
+        elif not incomplete and output.get('content_review', {}).get('content_sha256') != self._content_stamp(fingerprint, review):
             issue('content_review_required', 'Review the retained content of this exact project report.')
         if not self._visual(output):
             issue('internal_visual_required', 'Inspect every page of this exact Internal Report Word preview.')
@@ -260,8 +266,6 @@ class ReportDelivery:
                     issue('content_incomplete', f"Customer Word ({region['region_id']}): complete "
                           + ', '.join(sorted(fields)) + ' before delivery.')
             audit = customer.get('audit') or {}
-            fingerprint = service._review_context_sha256(state, context, service._llcr_review_context(state, context),
-                                                         worksheet_stamp(service, state, context))
             if not audit.get('passed') or audit.get('output_sha256') != customer['artifact']['sha256'] or audit.get('review_context_sha256') != fingerprint:
                 issue('customer_disclosure_required', 'Run the current customer content and confidentiality check; unresolved items cannot be waived here.')
             if not self._visual(customer):
@@ -341,7 +345,7 @@ class ReportDelivery:
                 issue('workspace_unavailable', str(exc))
         # Display labels duplicate existing evidence. Keep old save receipts replayable.
         basis = {**coverage, 'rows': [{k:v for k,v in row.items() if k != 'evidence'} for row in coverage['rows']]}
-        context_hash = digest({'review': self._content_stamp(state, context, review), 'coverage': basis,
+        context_hash = digest({'review': self._content_stamp(fingerprint, review), 'coverage': basis,
             'internal': output['artifact']['sha256'], 'internal_visual': output.get('visual_preview'),
             'customer': customer, 'context': context})
         if comparison['items']:
@@ -352,6 +356,10 @@ class ReportDelivery:
         active = self.receipts.active(project_id) if self.receipts else None
         operation = self._public_receipt(active) if active else self.public_projection(state.delivery)
         pending_projection = state.delivery and state.delivery.get('status') != 'completed'
+        if state.live is not None:
+            release = service.live.release(state, recovering=bool(pending_projection))
+            if release['protected']:
+                issue('report_protected', release['protection_reason'])
         operation_matches = bool(operation and operation.get('output_id') == output['output_id']
             and operation.get('customer_output_id') == selected and operation.get('basis_sha256') == context_hash)
         if operation_matches and operation.get('status') == 'completed':
@@ -393,7 +401,7 @@ class ReportDelivery:
             'context_sha256': context_hash, 'workspace': public_workspace,
             'operation': operation, 'operation_matches_current': operation_matches,
             'scope': scope, 'revision_id': revision_id, 'outside_pending': outside,
-            'expected_revision': state.revision, '_workspace': workspace}
+            'expected_revision': state.revision, '_workspace': workspace, '_review_facts': fingerprint}
 
     def interim_preview_file(self, project_id, expected_revision, role, preview_sha256):
         service = self.authoring
@@ -530,10 +538,11 @@ class ReportDelivery:
         if review['findings'] or not review['numbering']['ready']:
             raise ValueError('Resolve detected content conflicts before recording retained-content review.')
         record = {'review_sha256': review['review_sha256'], 'confirmed_by': request['confirmed_by'],
-            'confirmed_at': service._now(), 'notes': request['notes'], 'content_sha256': self._content_stamp(state, context, review)}
+            'confirmed_at': service._now(), 'notes': request['notes'],
+            'content_sha256': self._content_stamp(self._facts_stamp(state, context), review)}
         return service.document_review._save_output(state, output, content_review=record)
 
-    def _record_live(self, state, record):
+    def _record_live(self, state, record, reviewed_facts):
         service = self.authoring
         approved = record['context']
         projection = self._public_receipt(record)
@@ -545,6 +554,10 @@ class ReportDelivery:
 
         def verify():
             service.live.require_write(state)
+            # Signatures can change without a new Word revision. Check them under
+            # the database write reservation before recording a delivery receipt.
+            if self._facts_stamp(state, service.project_context(state.project_id)) != reviewed_facts:
+                raise ReportAuthoringConflict('Report evidence changed during review. Check the latest results again.')
             current = self.workspace.live_snapshot(state.project_id, state.live['relative_path'])
             if current != approved['workspace']:
                 raise ReportAuthoringConflict('The project files changed during review. Check the current reports again.')
@@ -629,7 +642,8 @@ class ReportDelivery:
                     raise ReportAuthoringConflict('This Interim revision directory already exists. Inspect it before saving.')
             if current['_workspace'].get('live'):
                 approved['verify_only'] = True
-                return self._record_live(state, self.receipts.prepare(project_id, operation_id, approved, items))
+                prepared = self.receipts.prepare(project_id, operation_id, approved, items)
+                return self._record_live(state, prepared, current['_review_facts'])
             record = self.receipts.prepare(project_id, operation_id, approved, items)
             state = service.repository.save_durable(replace(state, delivery={**self._public_receipt(record),
                 'intent_sha256': record['intent_sha256'], 'approved_intent': record}), state.revision)

@@ -421,7 +421,7 @@ it('saves confirmed worksheet results with the full report footer and refreshes 
   vi.mocked(worksheet.getWorksheetDrafts).mockResolvedValue({
     project_id:'P',matrix_id:'M',editable:true,reason:'',rows:[liveDraft],review_token:'plan',adoption,
   });
-  vi.mocked(worksheet.applyWorksheetResults).mockResolvedValue({revision:8,saved:1,written:1});
+  vi.mocked(worksheet.applyWorksheetResults).mockResolvedValue({revision:8,saved:1,written:1,output_id:'W',plan_id:'p'});
   vi.mocked(getReportAuthoring).mockResolvedValue({...report,revision:8});
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   await result();
