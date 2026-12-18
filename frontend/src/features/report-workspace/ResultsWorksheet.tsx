@@ -163,7 +163,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     else if (target.proposal) void edits.batch('accept',[target.proposal],leader.signer);
   },[canSign,leader.signer,entries,edits,targets]);
   const needsWord=state==='none' || state==='preparing';
-  const publication=worksheetAction(approval,state,!!(readOnly || pending || batch || adoption.stale || reportSave?.blocked));
+  const publication=worksheetAction(approval,word?.status,!!(readOnly || pending || batch || adoption.stale || reportSave?.blocked));
   const saveBlocked=publication.action!=='write';
   const saveButton=<ActionButton icon="save" aria-label="Save report" type="button"
     disabled={saveBlocked} variant={saveBlocked?'secondary':'primary'} busy={edits?.applying}
