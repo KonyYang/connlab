@@ -1770,6 +1770,31 @@
           }
         }
       }
+    },
+    "TASK_PROJECT_INFO_REVIEW_ENTRY": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\project-info-review-entry",
+      "branch": "codex/project-info-review-entry",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PROJECT_INFO_REVIEW_ENTRY",
+        "summary": "Merge the source review reminder into Project Info",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Project Workbench command only. Merge the separate source review shortcut into Project Info and retain the existing field navigation.",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "749e953d41c47c45d6bdb35a77d4c72adf2210fc",
+        "started_at": "2026-12-18T23:11:43.947459Z",
+        "updated_at": "2026-12-18T23:11:43.947459Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
