@@ -1,4 +1,5 @@
 """Compare actual retained Chapter 2 against the exact adopted Chapter 6 results."""
+import pytest
 from docx import Document
 
 from tests.integration.test_live_report import BASE, lab, sync, ok
@@ -54,6 +55,27 @@ def test_an_early_success_cannot_bypass_document_delivery_or_customer_checks(lab
     assert conflict in {i['code'] for i in ok(client.get(BASE + '/delivery'))['issues']}
     response = client.post(BASE + '/customer/generate', json=customer_request(state))
     assert response.status_code == 409 and 'Chapter 2' in response.text, response.text
+
+
+
+@pytest.mark.parametrize("statement", [
+    "All tests were successful.",
+    "The Thermal Shock test was successful.",
+    "All requirements were fulfilled.",
+])
+def test_word_success_requires_the_same_evidence_at_all_release_checks(lab, statement):
+    client = lab['client']
+    with_conclusion(lab, statement)
+    view = chapter(client)
+    findings = review(lab)['findings']
+    issues = ok(client.get(BASE + '/delivery'))['issues']
+    response = client.post(BASE + '/customer/generate', json=customer_request(sync(client)))
+    assert view['blocks'][0]['text'] == statement
+    observed = dict(chapter=bool(view['conclusion_conflict']),
+                    document=any(f['code'] == 'conclusion_conflict' for f in findings),
+                    delivery=any(i['code'] == 'conclusion_conflict' for i in issues),
+                    customer=response.status_code == 409 and 'Chapter 2' in response.text)
+    assert all(observed.values()), observed
 
 
 def test_unwritten_professional_results_do_not_credit_old_word(electrical, lab):

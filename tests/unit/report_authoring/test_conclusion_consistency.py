@@ -170,3 +170,196 @@ def test_unlabelled_results_after_chapter_two_distinguish_verdict_from_claim(
     state = ReportAuthoringState('p', outputs=(output,))
     status = conclusion_status(service, state, {}, output, chapter, info=info)
     assert bool(status['conflict']) == conflict_expected
+
+
+@pytest.mark.parametrize("claim", [
+    "All tests passed.",
+    "All tests were successful.",
+    "The Thermal Shock test was successful.",
+    "All requirements were fulfilled.",
+    "The specified requirements have been fully satisfied.",
+    "The product fulfils the specified requirements.",
+    "Testing was completed successfully.",
+])
+@pytest.mark.parametrize("missing", ["unconfirmed", "not_written", "withdrawn", "fail", "accept"])
+def test_claims_rely_on_current_written_evidence(claim, missing):
+    state, info, coverage = thermal_project()
+    rows = coverage["rows"]
+    step = rows[1]
+    if missing == "unconfirmed":
+        step.update(status="missing", evidence=[], applied_result_ids=[])
+    elif missing == "not_written":
+        step["applied_result_ids"] = []
+    elif missing == "withdrawn":
+        step["evidence"][0]["status"] = "stale"
+    else:
+        step["evidence"][0]["outcome"] = missing
+    assert conflict(claim, coverage, state, {}, info, dict(status="unreviewed"))
+    with pytest.raises(ValueError):
+        check_review(claim, coverage, rows, {}, state, {}, basis=purpose_facts(info.report))
+    issue, = result_issues(coverage, state, info, None)
+    assert issue["step_token"] == "2"
+
+
+@pytest.mark.parametrize("claim", [
+    "The Thermal Shock test passed.",
+    "The Thermal Shock test met the requirements.",
+    "The Thermal Shock test was passed.",
+    "Thermal Shock testing has been successful.",
+    "Thermal Shock: compliant.",
+    "Thermal Shock and Visual Examination were successful.",
+    "The requirements for Thermal Shock were fulfilled.",
+    "The samples passed the Thermal Shock test.",
+    "Visual Examination passed. Thermal Shock was also successful.",
+    "Step 2 has been successful.",
+    "All requirements were fulfilled.",
+])
+def test_other_written_results_cannot_replace_a_named_test(claim):
+    state, info, coverage = thermal_project()
+    rows = coverage["rows"]
+    assert not conflict(claim, coverage, state, {}, info, dict(status="unreviewed"))
+    rows[1]["status"] = rows[1]["evidence"][0]["outcome"] = "not_applicable"
+    assert conflict(claim, coverage, state, {}, info, dict(status="unreviewed"))
+    with pytest.raises(ValueError):
+        check_review(claim, coverage, rows, {}, state, {}, basis=purpose_facts(info.report))
+
+
+@pytest.mark.parametrize("text", [
+    "The Thermal Shock test was not successful.",
+    "The Thermal Shock test was not passed.",
+    "The requirements have not been fully met.",
+    "Not all tests were successful.",
+    "Not all tests passed. Visual Examination passed. Thermal Shock is pending.",
+    "The requirements were not fulfilled.",
+    "No test passed.",
+    "The Thermal Shock test was unsuccessful.",
+    "The test did not meet the requirements.",
+    "Thermal Shock is pending. Group A / Step 1 was successful.",
+])
+def test_non_success_and_explicit_scoped_pass_do_not_claim_pending_test(text):
+    state, info, coverage = thermal_project()
+    coverage["rows"][1].update(status="missing", evidence=[], applied_result_ids=[])
+    review = dict(status="unreviewed")
+    assert not conflict(text, coverage, state, {}, info, review)
+    assert conflict(text + " All tests were successful.", coverage, state, {}, info, review)
+
+
+def test_interim_cannot_assign_a_pass_to_an_unselected_test():
+    state, info, coverage = thermal_project()
+    first, _, last = coverage["rows"]
+    interim = dict(status="current", scope=[first, last], details=dict(kind="interim", cutoff_date="2026-12-16"))
+    for claim in ("Thermal Shock met the requirements.", "The Salt Spray test was successful.",
+                  "Group A / Step 2 passed.", "All tests were successful."):
+        assert conflict("Interim report. " + claim, coverage, state, {}, info, interim)
+    assert not conflict("Interim report. Visual Examination was successful.", coverage, state, {}, info, interim)
+    assert not conflict("Group A / Step 1 met the requirements.", coverage, state, {}, info, interim)
+
+
+@pytest.mark.parametrize("claim", [
+    "The samples successfully completed the Thermal Shock test.",
+    "The Thermal Shock test requirements were met.",
+    "The samples met the requirements for the Thermal Shock test.",
+    "The samples met the Thermal Shock requirements.",
+    "The samples met the requirements specified for Thermal Shock.",
+    "The Thermal Shock test was a success.",
+    "The Thermal Shock test succeeded.",
+    "Thermal Shock (Group A) passed.",
+    "Thermal Shock did not fail.",
+])
+def test_named_subject_or_object_is_not_a_general_pass(claim):
+    state, info, coverage = thermal_project()
+    review = dict(status="unreviewed")
+    assert not conflict(claim, coverage, state, {}, info, review)
+    step = coverage["rows"][1]
+    step["status"] = step["evidence"][0]["outcome"] = "not_applicable"
+    assert conflict(claim, coverage, state, {}, info, review)
+
+
+def test_explicit_group_step_and_test_must_identify_the_same_applied_results():
+    state, info, coverage = thermal_project()
+    rows = coverage["rows"]
+    review = dict(status="unreviewed")
+    for claim in ("Thermal Shock: Step 1 passed.", "Group A / Step 1 passed the Thermal Shock test.",
+                  "Group B Thermal Shock test passed."):
+        assert conflict(claim, coverage, state, {}, info, review)
+    other = dict(rows[1], group_id="B", group_label="Group B",
+                 evidence=[rows[1]["evidence"][0].copy()])
+    rows.append(other)
+    rows[1]["status"] = rows[1]["evidence"][0]["outcome"] = "not_applicable"
+    for claim in ("Group A Thermal Shock test passed.", "Thermal Shock (Group A) passed.",
+                  "Thermal Shock passed.", "Step 2 passed."):
+        assert conflict(claim, coverage, state, {}, info, review)
+    for claim in ("Group B Thermal Shock test passed.", "Thermal Shock (Group B) met the requirements.",
+                  "Group B / Step 2 passed the Thermal Shock test."):
+        assert not conflict(claim, coverage, state, {}, info, review)
+
+
+@pytest.mark.parametrize("denial", [
+    "The Thermal Shock test failed to meet the requirements.",
+    "The test was not performed successfully.",
+    "No success was reported.",
+    "There is no evidence of successful completion.",
+    "No Thermal Shock test passed.",
+])
+def test_denials_do_not_suppress_independent_affirmative_clauses(denial):
+    state, info, coverage = thermal_project()
+    coverage["rows"][1]["evidence"][0]["outcome"] = "fail"
+    review = dict(status="unreviewed")
+    assert not conflict(denial, coverage, state, {}, info, review)
+    assert conflict(denial + " However, the Thermal Shock test succeeded.", coverage, state, {}, info, review)
+
+
+@pytest.mark.parametrize("name", ["Polarisation and Coding", "Mating and Withdraw Force"])
+def test_matrix_name_with_conjunction_is_one_subject(name):
+    state, info, coverage = thermal_project()
+    step = coverage["rows"][1]
+    step["test_item"] = name
+    # A force test needs both directions. This assertion isolates subject binding.
+    from backend.application.report_authoring.conclusion_claims import claim_scopes
+    claim = f"The {name} test was successful."
+    for outcome, expected in (("pass", "cited"), ("not_applicable", "invalid_name")):
+        assert list(claim_scopes(claim, [step], [outcome], coverage["rows"])) == [expected]
+
+
+def test_disclosing_one_failure_does_not_turn_its_neighbour_into_a_blanket_claim():
+    state, info, coverage = thermal_project()
+    coverage["rows"][1]["evidence"][0]["outcome"] = "fail"
+    review = dict(status="unreviewed")
+    text = "Visual Examination passed and the Thermal Shock test failed."
+    assert not conflict(text, coverage, state, {}, info, review)
+    assert conflict(text.replace("failed", "was successful"), coverage, state, {}, info, review)
+    assert conflict("Thermal Shock passed and Visual Examination failed.", coverage, state, {}, info, review)
+
+
+@pytest.mark.parametrize("citation", [
+    "Thermal Shock (Step 2) passed.", "Step 2 (Thermal Shock) passed.",
+    "The Thermal Shock test (Step 2) met the requirements.", "The samples passed Step 2.",
+])
+def test_parentheses_do_not_hide_an_explicit_step_or_strip_its_suffix(citation):
+    state, info, coverage = thermal_project()
+    step = coverage["rows"][1]
+    review = dict(status="unreviewed")
+    assert not conflict(citation, coverage, state, {}, info, review)
+    step["step_token"] = "2(a)"
+    assert conflict(citation, coverage, state, {}, info, review)
+    assert not conflict(citation.replace("Step 2", "Step 2(a)"), coverage, state, {}, info, review)
+    step["status"] = step["evidence"][0]["outcome"] = "not_applicable"
+    assert conflict(citation.replace("Step 2", "Step 2(a)"), coverage, state, {}, info, review)
+    assert not conflict("Step 1 (Visual Examination) was successful.", coverage, state, {}, info, review)
+
+
+@pytest.mark.parametrize("claim", [
+    "Thermal Shock test results met the requirements.",
+    "The Thermal Shock test results were satisfactory.",
+    "Thermal Shock results were successful.",
+    "Step 2 results were successful.",
+    "The results of the Thermal Shock test were satisfactory.",
+])
+def test_results_noun_preserves_the_test_it_refers_to(claim):
+    state, info, coverage = thermal_project()
+    review = dict(status="unreviewed")
+    assert not conflict(claim, coverage, state, {}, info, review)
+    step = coverage["rows"][1]
+    step["status"] = step["evidence"][0]["outcome"] = "not_applicable"
+    assert conflict(claim, coverage, state, {}, info, review)
+    assert not conflict("Visual Examination results were successful.", coverage, state, {}, info, review)

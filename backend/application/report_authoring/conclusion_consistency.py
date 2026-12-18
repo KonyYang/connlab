@@ -3,7 +3,8 @@ from .conclusion_draft import _outcome
 from .delivery_scope import STEP_KEYS
 from .conclusion_basis import review_basis
 from .wording_evidence import matrix_rules, mismatch
-from .wording_scope import _DENIES_FAILURE, _pass_claims, check_review, mapping_pending, measured_subset, selected_rows
+from .conclusion_claims import affirmations
+from .wording_scope import _DENIES_FAILURE, check_review, mapping_pending, measured_subset, selected_rows
 
 
 def _reason(row, outcome, coverage, state, rules, results):
@@ -40,8 +41,7 @@ def conflict(text, coverage, state, context, info, review):
     """Draft text may be retained. Only an assertion of success needs this guard."""
     current = review.get('status') == 'current'
     rows = selected_rows(coverage, review.get('scope') if current else None)
-    outcomes = [_outcome(row) for row in rows]
-    if not list(_pass_claims(text, rows, outcomes)) and not _DENIES_FAILURE.search(text):
+    if not any(affirmations(text, coverage["rows"])) and not _DENIES_FAILURE.search(text):
         return ''
     # A customer review copy can precede the explicit Interim scope check.
     # The actual delivery still requires a current review and an exact step set.

@@ -6,7 +6,8 @@ from .wording_evidence import matrix_rules, mismatch
 from .thermal_conditions import TEMPERATURE_RISE, thermal_rows, received_treatment
 from .conclusion_draft import _outcome, check_cited_outcomes, conclusion_draft, step_locations
 from .delivery_scope import step_key, STEP_KEYS
-from .wording import POSITIVE_CLAIM, choose, purpose_facts
+from .wording import choose, purpose_facts
+from .conclusion_claims import claim_scopes
 from .conclusion_basis import check_basis, conclusion_values
 
 
@@ -22,40 +23,11 @@ _DENIES_FAILURE = re.compile(
 # Step suffixes such as 10(a) are part of the citation, not its closing delimiter.
 _SCOPED_ITEMS = re.compile(r'\btested items\s*\((Group (?:[^()]|\([^()]*\))+)\)', re.I)
 _DISCLOSES_FAILURE = re.compile(
-    r'\b(?:fail(?:ed|s|ures?)?|not (?:meet|met|pass|passed|comply|compliant|conform|satisfied|acceptable)|'
+    r'\b(?:fail(?:ed|s|ures?)?|unsuccessful|not (?:been )?(?:fully )?(?:meet|met|pass|passed|'
+    r'successful|fulfil(?:l|led)?|comply|compliant|conform|satisfied|acceptable)|'
     r'non[- ]?(?:compli\w*|conform\w*)|out(?:side| of) (?:the )?(?:limits?|specification|tolerance)|'
     r'exceed(?:s|ed)? (?:the )?(?:upper |specified |maximum )?limits?)\b|'
     r'不合格|失败|未通过|未满足|不符合|超(?:出)?限', re.I)
-_PASS = re.compile(POSITIVE_CLAIM.pattern + r'|\b(?:meet|satisfy)\b|'
-                   r'(?<![不未])(?:符合要求|满足要求|合格|(?:测试|试验|全部|均)(?:已)?通过)', re.I)
-_STEP_PASS = re.compile(r'(?:\bgroup #?([\w().-]+)(?:\s*[/,:]\s*| ))?\bsteps? #?'
-                        r'([\w()*.-]+(?:(?:, | and )(?:step )?[\w()*.-]+)*)'
-                        r'(?: (?:is|was|were|has|have|fully|successfully))* $', re.I)
-
-
-def _pass_claims(text, rows, outcomes):
-    """Check the subject of each affirmative claim, even alongside a disclosed failure."""
-    text = ' '.join(text.split()).casefold()
-    text = re.sub(r'\bno deviations? from (?:the )?(?:test )?(?:method|procedure)s?\b', '', text)
-    for claim in _PASS.finditer(text):
-        prefix = text[:claim.start()]
-        if re.search(r"(?:\bnot |n['’]t |\bnon[- ]?)$", prefix):
-            continue
-        # The generated list has already been checked by check_cited_outcomes.
-        if (prefix.endswith('the following steps ') and
-                text[claim.start():].startswith('met the requirements: group ')):
-            yield 'cited'
-            continue
-        citation = _STEP_PASS.search(prefix.rstrip(' :：') + ' ')
-        if not citation:
-            yield 'general'
-            continue
-        group, tokens = citation.groups()
-        for token in re.split(r'(?:, | and )(?:step )?', tokens):
-            matches = [outcome for row, outcome in zip(rows, outcomes)
-                       if row['step_token'].casefold() == token
-                       and (not group or (row.get('group_label') or row['group_id']).casefold().removeprefix('group ') == group)]
-            yield 'cited' if matches == ['pass'] else 'invalid'
 
 
 def _check_summary_details(text, details):
@@ -112,9 +84,9 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
     for citation in _SCOPED_ITEMS.findall(' '.join(text.split())):
         if ' / step ' in citation.casefold() and citation.casefold() != ' '.join(_passed_locations(rows, outcomes).split()).casefold():
             raise ValueError('The cited steps differ from the selected scope. Review the conclusion and its evidence.')
-    all_claim = re.search(r'\ball (?:the )?(?:specified |applicable )?(?:test(?:ed)? )?'
-                          r'(?:items|tests|steps|samples|requirements)\b|(?:全部|所有)(?:测试|试验|项目|步骤|样品)', text, re.I)
-    claims = list(_pass_claims(text, rows, outcomes))
+    all_claim = re.search(r'(?<!\bnot )\ball (?:the )?(?:specified |applicable )?(?:test(?:ed)? )?'
+                          r'(?:items|tests|steps|samples|requirements)\b|(?:全部|所有)(?:测试|试验|项目|步骤|样品)', ' '.join(text.split()), re.I)
+    claims = list(claim_scopes(text, rows, outcomes, coverage['rows']))
     denies_failure = _DENIES_FAILURE.search(text)
     qualified = bool(claims or denies_failure)
     blanket = all_claim or denies_failure or any(c != 'cited' for c in claims)
@@ -134,6 +106,8 @@ def check_review(text, coverage, rows, details, state, context, *, rules=None, p
         steps = ', '.join(f"{row['group_label']} / {row['step_token']}"
                           for row, outcome in zip(rows, outcomes) if outcome == 'fail')
         raise ValueError(f'Address the failed steps ({steps}) before confirming this conclusion.')
+    if 'invalid_name' in claims:
+        raise ValueError('Check the named test item against its applied results in the selected scope.')
     if 'invalid' in claims:
         raise ValueError('The cited step has no unique applied Pass in the selected scope.')
     scoped_pending = ('pass' in outcomes and not blanket and
