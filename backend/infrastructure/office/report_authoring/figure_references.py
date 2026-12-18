@@ -21,11 +21,12 @@ _PREFIX = re.compile(
     rf'(?:{_STANDARD}|(?:{_DOCUMENT})(?:\s*{_IDENT})?)'
     rf'(?:[ \t]*(?:[,，][ \t]*)?(?:{_REVISION}|{_PART}|{_DATE}))*'
     r'(?:\s*[,，:：、]\s*|\s+|\s*(?:中|中所示|所示|中所列|之|的)的?\s*)\Z', re.I)
-_LOCAL = re.compile(r'\s*(?:(?:of|in)\s+(?:this|the present)\s+report\b|[（(]本报告[）)])', re.I)
+_CLAUSE = r'(?:(?:Section|Sec\.?|Clause|§)\s*\d+(?:\.\d+)*\s+(?:of|in)\s+)?'
+_LOCAL = re.compile(rf'\s*(?:(?:of|in)\s+{_CLAUSE}(?:this|the present)\s+report\b|[（(]本报告[）)])', re.I)
 _MODIFIER = r"(?!(?:or|and|fig(?:ure)?s?|per|for|as|in|of|from|see|to|report)\b)[a-z0-9-]{1,24}(?:['’]s)?\s+"
 _SUFFIX = re.compile(
     r'(?:\s*[（(]\s*(?:(?:see|per|from|in)\s+|参?见|参考|依据)?|\s+(?:of|from|in|per|as per|according to)\s+)'
-    rf'\s*(?:the\s+)?(?:{_STANDARD}|(?:{_MODIFIER}){{0,3}}?(?:{_DOCUMENT}))', re.I)
+    rf'\s*{_CLAUSE}(?:the\s+)?(?:{_STANDARD}|(?:{_MODIFIER}){{0,3}}?(?:{_DOCUMENT}))', re.I)
 _UNCLEAR = re.compile(
     r'\s*(?:(?:of|in|from|per)\s+(?:the\s+)?(?:annex|appendix|section|clause|document|manual|spec\.|'
     r'(?!this report\b)[a-z]+[-_]\d)|[（(]\s*(?:见|参见|标准|规范|图纸|附录|annex|appendix|spec\.|[a-z]+[-_]\d))', re.I)

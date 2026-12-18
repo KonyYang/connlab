@@ -233,6 +233,7 @@ def test_draft_reference_check_uses_old_numbers_and_skips_external_standards():
 
 @pytest.mark.parametrize('reference', [
     'Figure 3 of product specification GS-12-2226',
+    'Figure 3 in Section 8.3 of the product specification GS-12-2226',
     'Figure 3 of the test specification GS-12-2226',
     'Figure 3 in the AFCI product specification GS-12-2226 (Rev.1, 2025/12/18)',
     'SAE/USCAR-2 (Rev.7, February 2020), Figure 3',
@@ -263,6 +264,7 @@ def test_each_citation_is_scoped_independently_for_word_and_drafts(tmp_path, ref
     'Per SAE/USCAR-2, Figure 3 of this report shows the setup.',
     'See Figure 3 of the test setup per IEC 60512.',
     'See Figure 3 of samples per IEC 60512.',
+    'See Figure 3 in Section 6.1 of this report.',
 ])
 def test_local_photo_qualified_by_a_test_method_still_moves_and_cannot_be_deleted(tmp_path, local):
     from backend.infrastructure.office.report_authoring.sample_photo_numbers import has_changed_reference
