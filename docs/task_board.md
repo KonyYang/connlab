@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT",
-    "tier": "high_risk",
-    "subject": "876f530569e881c5f6b4255ee9a9e4c312f0c688",
-    "summary": "3D-R4-B1 统一报告状态、写入范围与预览契约",
+    "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
+    "tier": "micro",
+    "subject": "650156d2627a5945323fee352e9ea4e3727e530e",
+    "summary": "Link the LTR comparison header to Basic Information",
     "disposition": "completed",
-    "decision_ref": "User approved local closure of 3D-R4-B1 after independent acceptance, no publication or successor",
-    "closed_at": "2026-12-18T14:19:53.501538Z"
+    "decision_ref": "User explicitly accepted and requested completed closure.",
+    "closed_at": "2026-12-18T14:29:05.460899Z"
   },
   "retained_history": [
     {
@@ -1632,81 +1632,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted the result and requested local-only closure of this micro task.",
       "closed_at": "2026-12-18T13:48:51.789369Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT",
+      "tier": "high_risk",
+      "subject": "876f530569e881c5f6b4255ee9a9e4c312f0c688",
+      "summary": "3D-R4-B1 统一报告状态、写入范围与预览契约",
+      "disposition": "completed",
+      "decision_ref": "User approved local closure of 3D-R4-B1 after independent acceptance, no publication or successor",
+      "closed_at": "2026-12-18T14:19:53.501538Z"
     }
   ],
-  "tasks": {
-    "TASK_LTR_BASIC_INFO_BUTTON": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-basic-info-button\\connlab",
-      "branch": "codex/ltr-basic-info-button",
-      "resources": [],
-      "integrated_head": "7e1ea7d31e738b391ed32251bddc269269edae95",
-      "task": {
-        "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
-        "summary": "Link the LTR comparison header to Basic Information",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Add a navigation button to the Basic Information column of the LTR preview. Reuse shell navigation outside the active main task's reserved paths.",
-        "scope_paths": [
-          "frontend/src/App.tsx",
-          "frontend/src/components/layout/AppNavigationContext.ts",
-          "frontend/src/components/layout/AppShell.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
-          "frontend/src/workbench.css"
-        ],
-        "risk_reasons": [],
-        "activation_head": "20a3c2f99e3a3c5c335a1fb031891b953b999018",
-        "started_at": "2026-12-18T13:52:46.823891Z",
-        "updated_at": "2026-12-18T14:27:11.091631Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requested a left-aligned bold project number in the Project Information top bar.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
-          "subject": "650156d2627a5945323fee352e9ea4e3727e530e",
-          "summary": "Left-align the project number in the Project Information top bar and set its font weight to 700.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/workbench.css"
-          ],
-          "validation": [
-            {
-              "name": "66 targeted workspace and TopBar Vitest cases",
-              "status": "passed"
-            },
-            {
-              "name": "Exact scoped CSS diff check",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed the page-specific CSS adjustment."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "650156d2627a5945323fee352e9ea4e3727e530e",
-            "primary_before": "033be1250ee2e606433cc227038efc9f17b03122",
-            "integrated_head": "7e1ea7d31e738b391ed32251bddc269269edae95",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
