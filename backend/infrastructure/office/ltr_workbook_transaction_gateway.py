@@ -21,6 +21,11 @@ from backend.infrastructure.office.excel_com_ltr_workbook_gateway import (
     LtrWorkbookWriteError,
 )
 from backend.infrastructure.office.office_facade import OfficeFacade
+from backend.infrastructure.office.saved_ltr_xlsx_preview import (
+    SavedLtrXlsxPreview,
+    SavedLtrXlsxPreviewUnavailable,
+    read_saved_ltr_xlsx_preview,
+)
 
 
 T = TypeVar("T")
@@ -72,7 +77,7 @@ class LtrWorkbookTransactionContext:
 class LtrWorkbookReadOnlyTransactionContext:
     """Open workbook read-only state returned to preview callers."""
 
-    session: ExcelComLTRWorkbookWriteSession
+    session: ExcelComLTRWorkbookWriteSession | SavedLtrXlsxPreview
     workbook_path: Path
 
 
@@ -117,6 +122,22 @@ class LtrWorkbookTransactionGateway:
             office=self._office,
             config=self._config,
         )
+
+    def run_basic_information_preview(
+        self,
+        sheet_name: str,
+        operation: Callable[[LtrWorkbookReadOnlyTransactionContext], T],
+    ) -> T:
+        """Prefer the saved XLSX data for the Workspace comparison."""
+        workbook_path = _validated_read_only_workbook_path(self._config)
+        if workbook_path.suffix.lower() == ".xlsx":
+            try:
+                session = read_saved_ltr_xlsx_preview(workbook_path, sheet_name)
+                return operation(LtrWorkbookReadOnlyTransactionContext(session, workbook_path))
+            except SavedLtrXlsxPreviewUnavailable:
+                pass
+        with self.open_read_only_transaction() as context:
+            return operation(context)
 
     def run_short_transaction(
         self,

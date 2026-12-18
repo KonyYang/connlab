@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+from openpyxl import Workbook
 
 from backend.infrastructure.office import (
     LtrWorkbookBackupError,
@@ -226,6 +227,37 @@ def test_ltr_workbook_read_only_transaction_does_not_lock_backup_or_save(
     ]
     assert office.handle.saved is False
     assert office.handle.closed is True
+
+
+@pytest.mark.parametrize("scenario", ["xls", "encrypted_package", "formula_dl", "formula_comparison"])
+def test_basic_information_preview_retains_excel_fallback(tmp_path: Path, scenario: str) -> None:
+    workbook_path = tmp_path / ("LTR.xls" if scenario == "xls" else "LTR.xlsx")
+    if scenario in {"xls", "encrypted_package"}:
+        workbook_path.write_bytes(b"OLE package")
+    else:
+        workbook = Workbook()
+        annual_sheet = workbook.active
+        annual_sheet.title = "2026"
+        annual_sheet["D2"] = "DL-2026-04-030"
+        if scenario == "formula_dl":
+            annual_sheet["D9"] = '="DL-2026-04-030"'
+        else:
+            annual_sheet["P2"] = "=100+200"
+        workbook.save(workbook_path)
+    office = _FakeOfficeFacade()
+    gateway = LtrWorkbookTransactionGateway(office, _config(workbook_path, tmp_path))
+
+    def read_preview(context):
+        dl_cells = context.session.read_ltr_number_cells("2026")
+        values = context.session.read_registration_row("2026", dl_cells[0][0])
+        return values[3]
+
+    assert gateway.run_basic_information_preview("2026", read_preview) == "DL-2026-04-030"
+    assert office.open_calls == [
+        {"path": workbook_path.resolve(), "modify_password": None, "read_only": True}
+    ]
+    assert office.handle.closed and not office.handle.saved
+    assert not (tmp_path / "backups").exists()
 
 
 def _config(
