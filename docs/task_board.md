@@ -1637,7 +1637,7 @@
   "tasks": {
     "TASK_LTR_BASIC_INFO_BUTTON": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-basic-info-button\\connlab",
       "branch": "codex/ltr-basic-info-button",
       "resources": [],
@@ -1659,51 +1659,17 @@
         "risk_reasons": [],
         "activation_head": "20a3c2f99e3a3c5c335a1fb031891b953b999018",
         "started_at": "2026-12-18T13:52:46.823891Z",
-        "updated_at": "2026-12-18T14:22:46.752341Z",
+        "updated_at": "2026-12-18T14:25:42.399938Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
           "stage": "revision",
           "status": "running",
-          "summary": "User requested changing the project information page heading after the main task released App.tsx.",
+          "summary": "User requested a left-aligned bold project number in the Project Information top bar.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
-          "subject": "593c246cde7fbaafa90adafe405db0b7c099c01d",
-          "summary": "Rename the project Basic Information route's top-bar heading to Project Information.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/App.tsx"
-          ],
-          "validation": [
-            {
-              "name": "Targeted App and TopBar Vitest tests",
-              "status": "passed"
-            },
-            {
-              "name": "Exact one-line diff and whitespace review",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed the localized title revision."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "593c246cde7fbaafa90adafe405db0b7c099c01d",
-            "primary_before": "a666ac507d8d86394cbb794fa7e85a6622bd4b27",
-            "integrated_head": "ca16555635e9ba68543617e3800b747c756fa5fc",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
