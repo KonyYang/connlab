@@ -1655,13 +1655,13 @@
   "tasks": {
     "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\p1",
       "branch": "codex/r4-b2-p1",
       "resources": [
         "isolated-word-preview-p1"
       ],
-      "integrated_head": null,
+      "integrated_head": "7afe9bbb6b195a2cf7675966a8ca9ed28863de14",
       "task": {
         "task_id": "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW",
         "summary": "3D-R4-B2-P1 真实 Word 隔离预览技术验证",
@@ -1683,9 +1683,71 @@
         ],
         "activation_head": "7c76b48982a6f8cfceeae15d4e7c96496225231d",
         "started_at": "2026-12-18T14:51:53.594083Z",
-        "updated_at": "2026-12-18T14:51:53.594083Z",
+        "updated_at": "2026-12-18T15:16:09.057004Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW",
+          "subject": "9a1a9d07b0bcb6f26af5df5003e2439852eefe2c",
+          "summary": "B2-P1 isolated Word preview with B1 plan binding and read-back, existing source protection and owned Office cleanup. No viewer or publication.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/isolated_preview.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/worksheet_publish.py",
+            "backend/infrastructure/office/report_authoring/visual_preview.py",
+            "backend/infrastructure/office/word_document_gateway.py",
+            "docs/operational/report_b2_p1.md",
+            "tests/integration/test_isolated_report_preview.py",
+            "tests/integration/test_preview_template.py",
+            "tests/unit/report_authoring/test_visual_preview.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "evidence": "ConnLab-3DR4-B2-P1/qa.log",
+              "summary": "13 targeted files: 110 integration and 28 unit tests passed"
+            },
+            {
+              "status": "passed",
+              "evidence": "ConnLab-3DR4-B2-P1/audit.json, compare.json, B2-P1-review.html",
+              "summary": "003 installed Word: 16 previews, 3 controlled failure paths. All 19 before/after business snapshots equal. Four approved pages with identical text and seven original images."
+            }
+          ],
+          "roles": {
+            "integrator": {
+              "status": "passed",
+              "context": "p1integration",
+              "summary": "Subject and reserved scope verified, clean primary and task worktree, board-only master changes and evidence checked"
+            },
+            "developer": {
+              "status": "passed",
+              "context": "root, p1_template, p1_renderer"
+            },
+            "qa": {
+              "status": "passed",
+              "context": "p1qa"
+            },
+            "planner": {
+              "status": "passed",
+              "context": "p1plan"
+            },
+            "reviewer": {
+              "status": "passed",
+              "context": "p1review",
+              "summary": "Both corrections reviewed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "9a1a9d07b0bcb6f26af5df5003e2439852eefe2c",
+            "primary_before": "67fa3adb718f18be1551ec403e1ccacc81350dd0",
+            "integrated_head": "7afe9bbb6b195a2cf7675966a8ca9ed28863de14",
+            "recovered": false
+          }
+        }
       }
     }
   }
