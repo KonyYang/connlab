@@ -1592,11 +1592,11 @@
   "tasks": {
     "TASK_UI_3DR4_GROUP_PHOTOS_AND_FIGURES": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr4-261218\\connlab",
       "branch": "codex/ui3dr4-261218",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "04870d516d6fa8615d1124565f8228b2c6b1ed81",
       "task": {
         "task_id": "TASK_UI_3DR4_GROUP_PHOTOS_AND_FIGURES",
         "summary": "3D-R4 Group 测试照片、图组、图注模板及全篇图片编号优化",
@@ -1632,9 +1632,114 @@
         ],
         "activation_head": "87ff1248ebc4490df14b663dc69881249951e900",
         "started_at": "2026-12-18T05:02:47.812836Z",
-        "updated_at": "2026-12-18T05:02:47.812836Z",
+        "updated_at": "2026-12-18T05:41:47.736698Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4_GROUP_PHOTOS_AND_FIGURES",
+          "subject": "68dc602bcc73700642dd60d8de84fb867d8905a6",
+          "summary": "R4 组别照片、三图排版、图注模板及跨章节图号与引用保护。003 七张原图和 EK500 异常引用复核，独立验收副本，未发行。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_authoring.py",
+            "backend/api/routes_report_chapters.py",
+            "backend/api/sample_photo_plan.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/figure_receipts.py",
+            "backend/application/report_authoring/group_photos.py",
+            "backend/application/report_authoring/photo_evidence.py",
+            "backend/application/report_authoring/sample_photos.py",
+            "backend/application/report_authoring/service.py",
+            "backend/application/report_authoring/tables.py",
+            "backend/application/report_authoring/worksheet_batch.py",
+            "backend/infrastructure/office/report_authoring/chapters.py",
+            "backend/infrastructure/office/report_authoring/group_photos.py",
+            "backend/infrastructure/office/report_authoring/photo_editor.py",
+            "backend/infrastructure/office/report_authoring/photo_slots.py",
+            "backend/infrastructure/office/report_authoring/results_worksheet.py",
+            "backend/infrastructure/office/report_authoring/sample_photo_groups.py",
+            "backend/infrastructure/office/report_authoring/sample_photo_layout.py",
+            "backend/infrastructure/office/report_authoring/sample_photo_numbers.py",
+            "backend/infrastructure/office/report_authoring/sample_photo_sequence.py",
+            "backend/infrastructure/office/report_authoring/sample_photos.py",
+            "backend/infrastructure/office/report_authoring/table_document.py",
+            "backend/infrastructure/office/report_authoring/table_objects_figures.py",
+            "docs/operational/ui3c_results_worksheet.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/api/reportChapters.ts",
+            "frontend/src/api/sampleGallery.ts",
+            "frontend/src/features/report-workspace/PhotoCaptionTemplates.tsx",
+            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
+            "frontend/src/features/report-workspace/ResultPhotos.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/SampleGallery.tsx",
+            "frontend/src/features/report-workspace/SampleGalleryEditor.test.tsx",
+            "frontend/src/features/report-workspace/SampleGalleryPhoto.tsx",
+            "frontend/src/features/report-workspace/SamplePhotoField.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/pendingChapter.ts",
+            "frontend/src/features/report-workspace/sampleGallery.css",
+            "frontend/src/features/report-workspace/sampleGalleryModel.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
+            "frontend/src/features/report-workspace/worksheetReplies.ts",
+            "tests/integration/test_report_group_photos.py",
+            "tests/integration/test_worksheet_adoption.py",
+            "tests/unit/report_authoring/test_figure_numbers.py",
+            "tests/unit/report_authoring/test_group_photos.py"
+          ],
+          "validation": [
+            {
+              "check": "Backend",
+              "status": "passed",
+              "result": "Independent 118 targeted passes, final 11 figure tests and 169 tail tests passed (overlap). Optional initial run interrupted in configuration, 5 skipped, 14 failures separately passed with isolated configuration, link permissions and final code. EK200/EK500 protected copies and source identity verified."
+            },
+            {
+              "check": "Frontend",
+              "status": "passed",
+              "result": "630 report tests and production build passed. Chrome confirmed three groups on 003, local and project picker, ordering and 409 recovery with separate browser contexts. Report chunk 545.38 kB warning."
+            },
+            {
+              "check": "Office",
+              "status": "passed",
+              "result": "Isolated 003 Chrome manuscript rendered by Word 16.0.20625. All 4 pages checked vs approved, 2+2+3 photos, 01/03/02, captions, 43/43 data cells Arial 11. 0/7/30 photo performance. No automatic N/P corner annotations or issuance."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "detail": "Independent r4_plan traced shared photo and figure paths, constraints, workflow and isolated checks."
+            },
+            "developer": {
+              "status": "passed",
+              "detail": "Separate r4_ui, r4_docx and r4_numbers contexts with application, API, integration fixtures and rendered verification by lead."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Independent r4review reproduced reference, manual node and duplicate risks. Fixes reviewed through 68dc602b, IEC and internal references 8/8 verified."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "Independent r4qa reviewed interface boundaries and reran targeted failures. Chrome recovery and installed Word comparisons in isolated copies by lead. Evidence in ConnLab-3DR4."
+            },
+            "integrator": {
+              "status": "passed",
+              "detail": "Independent r4int verified 26708f05, 87ff1248 and 68dc602b, 49 reserved paths, clean trees and evidence. Expected integration tree 81002bd7ecdc9b1ad69022355dd26e6e7106742e. Local only."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "68dc602bcc73700642dd60d8de84fb867d8905a6",
+            "primary_before": "26708f0561915e96c14ee3b8137cd5142514c8d1",
+            "integrated_head": "04870d516d6fa8615d1124565f8228b2c6b1ed81",
+            "recovered": false
+          }
+        }
       }
     }
   }
