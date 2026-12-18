@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_LTR_PREVIEW_SPEED",
-    "tier": "standard",
-    "subject": "4c5f1e353b743e21375f8cf0f4a521502b3df5a7",
-    "summary": "Speed up the read-only Workspace LTR preview",
+    "task_id": "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW",
+    "tier": "high_risk",
+    "subject": "9a1a9d07b0bcb6f26af5df5003e2439852eefe2c",
+    "summary": "3D-R4-B2-P1 真实 Word 隔离预览技术验证",
     "disposition": "completed",
-    "decision_ref": "User confirmed: close LTR preview performance task",
-    "closed_at": "2026-12-18T14:50:22.528214Z"
+    "decision_ref": "User accepted P1; close locally and start only B2-T",
+    "closed_at": "2026-12-18T22:13:21.140793Z"
   },
   "retained_history": [
     {
@@ -1650,104 +1650,50 @@
       "disposition": "completed",
       "decision_ref": "User explicitly accepted and requested completed closure.",
       "closed_at": "2026-12-18T14:29:05.460899Z"
+    },
+    {
+      "task_id": "TASK_LTR_PREVIEW_SPEED",
+      "tier": "standard",
+      "subject": "4c5f1e353b743e21375f8cf0f4a521502b3df5a7",
+      "summary": "Speed up the read-only Workspace LTR preview",
+      "disposition": "completed",
+      "decision_ref": "User confirmed: close LTR preview performance task",
+      "closed_at": "2026-12-18T14:50:22.528214Z"
     }
   ],
   "tasks": {
-    "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW": {
+    "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\p1",
-      "branch": "codex/r4-b2-p1",
-      "resources": [
-        "isolated-word-preview-p1"
-      ],
-      "integrated_head": "7afe9bbb6b195a2cf7675966a8ca9ed28863de14",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\bt",
+      "branch": "codex/r4-b2-t",
+      "resources": [],
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW",
-        "summary": "3D-R4-B2-P1 真实 Word 隔离预览技术验证",
+        "task_id": "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION",
+        "summary": "3D-R4-B2-T 第6章紧凑结果表格及签认交互",
         "tier": "high_risk",
         "route": "full_chain",
-        "scope": "Read-only report composition, B1 binding and private Word PDF render, safety and regression verification without reader UI.",
+        "scope": "Rev2.1 Chapter 6 table, interactions and state in the single full report, B1 Word protection and evidence, regression checks and handoff.",
         "scope_paths": [
+          "frontend/src/features/report-workspace",
+          "frontend/src/api",
+          "frontend/src/pages/ProjectReportWorkspacePage.tsx",
+          "frontend/src/styles",
           "backend/application/report_authoring",
-          "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/office/word_document_gateway.py",
           "backend/api",
-          "tests/unit/report_authoring",
-          "tests/integration",
-          "tests/unit/test_word_document_gateway.py",
-          "docs/operational/report_b2_p1.md"
+          "tests/integration/test_worksheet_write_plan.py",
+          "tests/integration/test_results_worksheet.py",
+          "docs/operational/report_b2_t.md"
         ],
         "risk_reasons": [
-          "Installed Office isolation, existing document and approval protection"
+          "Engineering decisions, single-row manual Word replacement, cross-group confirmation safety"
         ],
-        "activation_head": "7c76b48982a6f8cfceeae15d4e7c96496225231d",
-        "started_at": "2026-12-18T14:51:53.594083Z",
-        "updated_at": "2026-12-18T15:16:09.057004Z",
+        "activation_head": "c0ed550d6701639580ac95aaa467534e431a06da",
+        "started_at": "2026-12-18T22:13:22.303595Z",
+        "updated_at": "2026-12-18T22:13:22.303595Z",
         "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW",
-          "subject": "9a1a9d07b0bcb6f26af5df5003e2439852eefe2c",
-          "summary": "B2-P1 isolated Word preview with B1 plan binding and read-back, existing source protection and owned Office cleanup. No viewer or publication.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/isolated_preview.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/worksheet_publish.py",
-            "backend/infrastructure/office/report_authoring/visual_preview.py",
-            "backend/infrastructure/office/word_document_gateway.py",
-            "docs/operational/report_b2_p1.md",
-            "tests/integration/test_isolated_report_preview.py",
-            "tests/integration/test_preview_template.py",
-            "tests/unit/report_authoring/test_visual_preview.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "ConnLab-3DR4-B2-P1/qa.log",
-              "summary": "13 targeted files: 110 integration and 28 unit tests passed"
-            },
-            {
-              "status": "passed",
-              "evidence": "ConnLab-3DR4-B2-P1/audit.json, compare.json, B2-P1-review.html",
-              "summary": "003 installed Word: 16 previews, 3 controlled failure paths. All 19 before/after business snapshots equal. Four approved pages with identical text and seven original images."
-            }
-          ],
-          "roles": {
-            "integrator": {
-              "status": "passed",
-              "context": "p1integration",
-              "summary": "Subject and reserved scope verified, clean primary and task worktree, board-only master changes and evidence checked"
-            },
-            "developer": {
-              "status": "passed",
-              "context": "root, p1_template, p1_renderer"
-            },
-            "qa": {
-              "status": "passed",
-              "context": "p1qa"
-            },
-            "planner": {
-              "status": "passed",
-              "context": "p1plan"
-            },
-            "reviewer": {
-              "status": "passed",
-              "context": "p1review",
-              "summary": "Both corrections reviewed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "9a1a9d07b0bcb6f26af5df5003e2439852eefe2c",
-            "primary_before": "67fa3adb718f18be1551ec403e1ccacc81350dd0",
-            "integrated_head": "7afe9bbb6b195a2cf7675966a8ca9ed28863de14",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
