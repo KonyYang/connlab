@@ -1773,11 +1773,11 @@
     },
     "TASK_PROJECT_INFO_REVIEW_ENTRY": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\project-info-review-entry",
       "branch": "codex/project-info-review-entry",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "a20d6e2e8a15512cdbd3eb022a91c65463b08440",
       "task": {
         "task_id": "TASK_PROJECT_INFO_REVIEW_ENTRY",
         "summary": "Merge the source review reminder into Project Info",
@@ -1791,9 +1791,48 @@
         "risk_reasons": [],
         "activation_head": "749e953d41c47c45d6bdb35a77d4c72adf2210fc",
         "started_at": "2026-12-18T23:11:43.947459Z",
-        "updated_at": "2026-12-18T23:11:43.947459Z",
+        "updated_at": "2026-12-18T23:14:14.401277Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECT_INFO_REVIEW_ENTRY",
+          "subject": "ab0dc3db49ed63c1373af81d662d88458fe52b74",
+          "summary": "Merge the source review reminder into Project Info and retain navigation to the first changed field.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
+          ],
+          "validation": [
+            {
+              "name": "Workbench and Project Information Vitest suites, 164 passed",
+              "status": "passed"
+            },
+            {
+              "name": "Frontend TypeScript and Vite build",
+              "status": "passed"
+            },
+            {
+              "name": "Exact diff self-review and whitespace checks",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the consolidated command. Verified default and focused navigation, singular and plural reminders, and the absence of a second action."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "ab0dc3db49ed63c1373af81d662d88458fe52b74",
+            "primary_before": "3d43630261376a2632d857d78d13eb3416061b75",
+            "integrated_head": "a20d6e2e8a15512cdbd3eb022a91c65463b08440",
+            "recovered": false
+          }
+        }
       }
     }
   }
