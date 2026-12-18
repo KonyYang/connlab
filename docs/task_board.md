@@ -1565,7 +1565,7 @@
   "tasks": {
     "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr2b-261218\\connlab",
       "branch": "codex/ui3dr2b-261218",
       "resources": [],
@@ -1605,91 +1605,17 @@
         ],
         "activation_head": "d2b701c30bbc08375db6a7541e7adc36e7a04df1",
         "started_at": "2026-12-18T00:41:03.119926Z",
-        "updated_at": "2026-12-18T01:09:47.177204Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-18T01:32:49.690433Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE",
-          "subject": "b51a2078368f0c71c8a97627b6d336f8d7e0f270",
-          "summary": "Unify Workspace step links and normal entry in the existing full Report editor with one navigation, sync, preparation and recovery lifecycle. Retire the light assembly, retain precise targets and reuse only content-verified Word body parsing.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/word_headers.py",
-            "backend/infrastructure/office/report_authoring/word_projection.py",
-            "backend/infrastructure/office/report_authoring/worksheet_writer.py",
-            "docs/operational/ui3a_step_semantics.md",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/App.test.tsx",
-            "frontend/src/App.tsx",
-            "frontend/src/features/project-workbench/MatrixStep.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/worksheetNavigation.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportLayout.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/pages/ProjectReportWorkspacePage.tsx",
-            "tests/unit/report_authoring/test_r1_word.py"
-          ],
-          "validation": [
-            {
-              "check": "Navigation",
-              "status": "passed",
-              "result": "9 original failures plus a retained wording regression fixed. 174 final affected frontend tests passed and production build passed. Legacy links, no template, ambiguity and unsaved guards covered."
-            },
-            {
-              "check": "Python",
-              "status": "passed",
-              "result": "1552 initial passes. 2 denied actions and a junction skip passed on scoped rerun, 1555 unique passes, 3 optional external workbook cases skipped. Installed Word conversion passed with RPC diagnostic during cleanup."
-            },
-            {
-              "check": "Chrome",
-              "status": "passed",
-              "result": "5 pairs on identical projects, each 12 measured warm entries per path. Identical aligned screenshots and controls. 003: 8 to 9 history rows, one signature, one apply, six Arial 11 pt cells and stable reload. 002 manual suffix, missing-template draft, professional group and 244 steps covered."
-            },
-            {
-              "check": "Performance measurement",
-              "status": "passed",
-              "result": "The same complete lifecycle includes one sync and no repeated begin on warm entry. Faster than old full reports on large matrices. Former lightweight timing goals not all reached, including force return outlier; see ConnLab-3DR2B offline results."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "Independent r2bplan verified duplicate routes, operation ownership, identity and fallback behavior."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "Retired separate page, destination and footer. Preserve legacy links and safe drafts. Bounded Word XML projections do not store approval state."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Independent r2b_review verified fixes to pending Purpose/Conclusions, incomplete documentation, and double Back prompts."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Independent r2b_qa: 1049 Vitest checks. Developer rechecked 174 affected tests, build, isolated browser, actual Word output, backend and performance."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "Independent r2b_integrate verified high-risk authority, clean worktrees, task head, checked 21 paths, base, guarded board and regression evidence. Local finish only."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b51a2078368f0c71c8a97627b6d336f8d7e0f270",
-            "primary_before": "fccf3dac6a4b8a42a80bf396833366c48715503d",
-            "integrated_head": "152b3398138075f60ac6a4f437a806f852f635dc",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User feedback R2-B: optimize first template preparation and daily unified full Report loading, measure 30 visits per route and preserve all safety checks.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
