@@ -10,6 +10,7 @@ export function acceptedBatch(request:WorksheetBatch, result:WorksheetBatchResul
       result.rows.some(row=>row.group_id!==group || row.base_result || row.base_comment ||
         row.observation_mode!=='result' || row.word_state==='written')) return;
   const before=new Map(result.rows.map(row=>[rowKey(row),entries.get(rowKey(row))?.saved]));
+  if (Array.from(before.values()).some(row=>row && row.observation_mode!=='result' && row.observation)) return;
   return {id:request.batch_id,leader:request.confirmed_by,group,rows:result.rows,before};
 }
 export type Acceptance=NonNullable<ReturnType<typeof acceptedBatch>>;

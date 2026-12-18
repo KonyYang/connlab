@@ -53,7 +53,8 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
       return {...item,reason:'Check Word'};
     }
     const result=current.result || step.normal_result;
-    if (current.observation_mode==='separate' || !approved(result) || (current.comment && normalize(current.comment)!=='pass') ||
+    const independent=current.observation_mode==='separate' || (current.observation && current.observation_mode!=='result');
+    if (independent || !approved(result) || (current.comment && normalize(current.comment)!=='pass') ||
         (current.observation && current.observation!==current.result)) return {...item,reason:'Review individually'};
     const proposal:Row={...current,result,comment:current.comment || 'Pass',observation:result,observation_mode:'result'};
     return {...item,reason:'',proposal,individual};

@@ -5,7 +5,7 @@ from .worksheet_drafts import _check_original, _target, _values, current_decisio
 
 
 def remember_accept(saved, previous, context):
-    if saved['base_result'] or saved['base_comment'] or (previous and previous.get('observation_mode') == 'separate'):
+    if saved['base_result'] or saved['base_comment']:
         return
     # Store only the changed inputs. Never nest the previous version, audit or signature.
     before = previous or dict(result='', comment='', observation='', observation_mode='result')

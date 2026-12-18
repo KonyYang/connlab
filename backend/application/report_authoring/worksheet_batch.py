@@ -60,6 +60,7 @@ def _normal_values(action, item, previous, row, batch_id):
         if values['result'] != row['normal_result'] or values['comment'] != 'Pass':
             raise ValueError('Review this step separately. Only the planned normal wording is eligible.')
         if previous and (previous['decision'] or previous.get('revocation') or previous['basis'] != item['basis']
+                         or previous.get('observation_mode') == 'separate'
                          or any(previous[k] for k in ('result', 'comment', 'observation', 'base_result', 'base_comment'))):
             raise ValueError('This step already has content or a different Word baseline.')
         return dict(values, suggestion_id=batch_id)
@@ -83,6 +84,9 @@ def _accept(item, previous, row, individual, managed):
     if any(original) and not (withdrawn and individual and managed.get(step_key(item)) == original):
         raise Conflict('Original Word content is protected. Check this result separately.')
     if previous:
+        # Older drafts did not record a link. Equal wording is not consent to replace a separate fact.
+        if previous['observation'] and previous.get('observation_mode') != 'result':
+            raise Conflict('Review the independent observation or explicitly save it linked to Result first.')
         if previous['decision'] or previous.get('measurement_id'):
             raise Conflict('Check the existing decision or measurement separately.')
         if (previous['base_result'], previous['base_comment']) != original:
@@ -201,6 +205,7 @@ def save_batch(service, project_id, command):
                     raise Conflict('This step was skipped or has a newer version. Review it separately.')
                 saved, changed = current_decision(prior[2], row, linked), False
             else:
+                # An automatic group action must respect even a blank independent observation.
                 if command.get('group_accept') and prior[2] and prior[2].get('observation_mode') == 'separate':
                     raise Conflict('Review the independent observation separately.')
                 saved, changed = _row_change(item, prior, action=action, batch_id=batch_id, plan=plan,

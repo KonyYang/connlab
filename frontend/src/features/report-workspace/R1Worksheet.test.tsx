@@ -224,6 +224,18 @@ it('excludes Fail, a withdrawn row, linked data, incomplete tests and a measurem
   }));
 });
 
+it('protects legacy observations even when the words match the normal result',async()=>{
+  const independent={...restored()[1],observation_mode:undefined};
+  drafts={...drafts,rows:[independent]};
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  expect(check('Confirm step 2').disabled).toBe(true);
+  fireEvent.click(check(group));
+  await screen.findByText('2/3 confirmed');
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['1','3']);
+  expect(drafts.rows[0]).toEqual(independent);
+});
+
 it('retries a lost save acknowledgement with the identical authorized request',async()=>{
   drafts={...drafts,rows:restored(),adoption:{...drafts.adoption!,can_save:true,ready:2}};
   vi.mocked(applyWorksheetResults).mockRejectedValue(new Error('Connection interrupted'));

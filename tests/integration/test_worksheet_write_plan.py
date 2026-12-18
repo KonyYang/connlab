@@ -341,6 +341,51 @@ def test_undo_independent_observation_and_other_report_revision_are_protected(la
     assert current['1'] == independent and count(lab)[0] == 3
 
 
+@pytest.mark.parametrize('prior', [
+    {'observation': 'No damage'},  # Legacy separate observation, coincidentally equal to Result.
+    {'observation_mode': 'separate', 'observation': 'No damage'},
+])
+def test_undo_protects_independent_observation_until_explicit_saved_relink(lab, prior):
+    client = lab['client']
+    token = scope(lab)
+    original_draft = ok(client.post(DRAFTS, json=edit(result='No damage', **prior)))
+    single = _accept(token, ('1',), 1)
+    assert not ok(client.post(BATCH, json=single))['rows']
+    legacy = _accept(token, ('1', '10(a)'))
+    legacy['rows'][0]['expected_version'] = 1
+    reply = ok(client.post(BATCH, json=legacy))
+    assert [r['step_token'] for r in reply['rows']] == ['10(a)']
+    assert [r['step_token'] for r in reply['skipped']] == ['1']
+    recovered = {r['step_token']: r for r in ok(client.get(RECOVER))['rows']}
+    assert recovered['1'] == original_draft
+    relinked = edit(1, result='No damage', observation='No damage', observation_mode='result')
+    draft = ok(client.post(DRAFTS, json=relinked))
+    assert draft['version'] == 2 and not draft['decision']
+    accept = _accept(token, ('1',), 2)
+    checked = ok(client.post(BATCH, json=accept))
+    assert checked['rows'][0]['decision']['outcome'] == 'pass'
+    restored, = ok(client.post(BATCH, json=_undo(accept, checked)))['rows']
+    assert restored['observation_mode'] == 'result' and restored['observation'] == 'No damage'
+
+
+def test_undo_restores_explicit_blank_observation_from_legacy_batch_and_blocks_automatic_fill(lab):
+    client = lab['client']
+    token = scope(lab)
+    blank = edit(result='', comment='', observation='', observation_mode='separate')
+    ok(client.post(DRAFTS, json=blank))
+    suggestion = prepare(token, 'suggest', ('1',), 1)
+    assert not ok(client.post(BATCH, json=suggestion))['rows']
+    assert not ok(client.post(BATCH, json=dict(_accept(token, ('1',), 1), group_accept=True)))['rows']
+    # Legacy R1 callers may explicitly supply a new observation for an empty field.
+    legacy = _accept(token, ('1', '10(a)'))
+    legacy['rows'][0]['expected_version'] = 1
+    checked = ok(client.post(BATCH, json=legacy))
+    assert len(checked['rows']) == 2
+    restored = ok(client.post(BATCH, json=_undo(legacy, checked)))['rows']
+    assert [r['observation_mode'] for r in restored] == ['separate', 'result']
+    assert not any(r['observation'] for r in restored)
+
+
 def test_original_exact_confirmation_and_external_conflict(lab):
     client = lab['client']
     path, base = manual(lab)
