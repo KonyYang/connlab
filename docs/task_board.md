@@ -1652,7 +1652,43 @@
       "closed_at": "2026-12-18T14:29:05.460899Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\p1",
+      "branch": "codex/r4-b2-p1",
+      "resources": [
+        "isolated-word-preview-p1"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW",
+        "summary": "3D-R4-B2-P1 真实 Word 隔离预览技术验证",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Read-only report composition, B1 binding and private Word PDF render, safety and regression verification without reader UI.",
+        "scope_paths": [
+          "backend/application/report_authoring",
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/office/word_document_gateway.py",
+          "backend/api",
+          "tests/unit/report_authoring",
+          "tests/integration",
+          "tests/unit/test_word_document_gateway.py",
+          "docs/operational/report_b2_p1.md"
+        ],
+        "risk_reasons": [
+          "Installed Office isolation, existing document and approval protection"
+        ],
+        "activation_head": "7c76b48982a6f8cfceeae15d4e7c96496225231d",
+        "started_at": "2026-12-18T14:51:53.594083Z",
+        "updated_at": "2026-12-18T14:51:53.594083Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
