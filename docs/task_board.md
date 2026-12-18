@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
+    "task_id": "TASK_UI_3DR3C_REPORT_EQUIPMENT_NAMING_AND_RELEASE",
     "tier": "high_risk",
-    "subject": "9cad4daf2229e22129d9e529d8213546b934389d",
-    "summary": "Per-file public sync approvals, local backups and authoritative Closed archive safeguards",
+    "subject": "fa79a465d0b97e8fc1b2aaa8a15f0cb601e4714b",
+    "summary": "3D-R3-C 报告设备、标题命名、修订及发行一致性优化",
     "disposition": "completed",
-    "decision_ref": "User accepted the Sync to Open revision and authorized completed close and fast-forward publication to origin/master.",
-    "closed_at": "2026-12-18T03:32:24.193784Z"
+    "decision_ref": "User approved local R3-C close and R4 handoff in this thread",
+    "closed_at": "2026-12-18T05:02:47.547573Z"
   },
   "retained_history": [
     {
@@ -1578,174 +1578,63 @@
       "disposition": "completed",
       "decision_ref": "用户正式批准 R2-B 本地关闭，侧边窗口独立验收通过，接受当前性能，目标行可见时间留待后续专项优化。不推送，不接续新任务。",
       "closed_at": "2026-12-18T02:23:00.288724Z"
+    },
+    {
+      "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
+      "tier": "high_risk",
+      "subject": "9cad4daf2229e22129d9e529d8213546b934389d",
+      "summary": "Per-file public sync approvals, local backups and authoritative Closed archive safeguards",
+      "disposition": "completed",
+      "decision_ref": "User accepted the Sync to Open revision and authorized completed close and fast-forward publication to origin/master.",
+      "closed_at": "2026-12-18T03:32:24.193784Z"
     }
   ],
   "tasks": {
-    "TASK_UI_3DR3C_REPORT_EQUIPMENT_NAMING_AND_RELEASE": {
+    "TASK_UI_3DR4_GROUP_PHOTOS_AND_FIGURES": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr3c-261218\\connlab",
-      "branch": "codex/ui3dr3c-261218",
-      "resources": [
-        "report-authoring",
-        "report-delivery",
-        "report-equipment"
-      ],
-      "integrated_head": "1817b4f66dd30dd29782b83672b347fd5a638d18",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr4-261218\\connlab",
+      "branch": "codex/ui3dr4-261218",
+      "resources": [],
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UI_3DR3C_REPORT_EQUIPMENT_NAMING_AND_RELEASE",
-        "summary": "3D-R3-C 报告设备、标题命名、修订及发行一致性优化",
+        "task_id": "TASK_UI_3DR4_GROUP_PHOTOS_AND_FIGURES",
+        "summary": "3D-R4 Group 测试照片、图组、图注模板及全篇图片编号优化",
         "tier": "high_risk",
         "route": "full_chain",
-        "scope": "C1 project equipment and calibration at test time, C2 editable title and safe file/version identity, C3 initial, interim, revision and delivery review in the unified Report. Isolated verification only. No publish or R4.",
+        "scope": "Full Report group photos, controlled cross-chapter figures and links, original reuse, caption presets, safe DOCX save and rendering. Isolated QA only, no issuance or R5.",
         "scope_paths": [
           "backend/application/report_authoring",
           "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/office/equipment_report_table.py",
-          "backend/infrastructure/office/equipment_id_document_reader.py",
-          "backend/application/equipment_report_update_service.py",
-          "backend/application/tools_equipment_report_service.py",
-          "backend/application/report_workspace_service.py",
-          "backend/application/test_report_draft_service.py",
-          "backend/infrastructure/files/report_delivery_workspace.py",
-          "backend/infrastructure/files/report_publication_gateway.py",
           "backend/domain/report_authoring.py",
-          "backend/domain/report_equipment.py",
-          "backend/domain/report_naming.py",
-          "backend/api/report_authoring_schemas.py",
-          "backend/api/routes_live_report.py",
           "backend/api/routes_report_chapters.py",
           "backend/api/routes_report_authoring.py",
-          "backend/api/report_information_dependencies.py",
+          "backend/api/report_authoring_schemas.py",
+          "backend/api/sample_photo_plan.py",
+          "backend/api/routes_live_report.py",
+          "backend/api/routes_report_photos.py",
           "frontend/src/features/report-workspace",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/api/reportChapters.ts",
-          "frontend/src/api/reportAuthoringDelivery.ts",
-          "frontend/src/api/reportAuthoringDelivery.test.ts",
+          "frontend/src/api",
           "frontend/src/types",
           "tests/unit/report_authoring",
-          "tests/unit/test_scoped_report_delivery.py",
-          "tests/unit/test_equipment_report_update_service.py",
-          "tests/unit/test_report_delivery_receipt.py",
-          "tests/integration/test_report_revision.py",
-          "tests/integration/test_live_report_delivery.py",
-          "tests/integration/test_report_delivery_api.py",
-          "tests/integration/test_report_document_review_api.py",
-          "tests/integration/test_report_first_entry.py",
-          "tests/integration/test_report_r3c.py",
-          "tests/integration/test_report_r3c_naming.py",
-          "tests/integration/test_report_r3c_equipment.py",
+          "tests/integration/test_report_group_photos.py",
+          "tests/integration/test_report_figures.py",
+          "tests/integration/test_report_chapter_edit.py",
+          "tests/integration/test_report_sample_chapter.py",
+          "tests/integration/test_report_tables.py",
+          "tests/integration/test_worksheet_adoption.py",
           "docs/operational/ui3c_results_worksheet.md",
-          "docs/operational/report_release_consistency.md"
+          "docs/operational/report_group_photos.md",
+          "docs/PROJECT_CONTEXT.md"
         ],
         "risk_reasons": [
-          "Authoritative Word authoring, calibration history and release controls across multiple layers"
+          "Authoritative Word version updates and cross-chapter photo identity and reference retention"
         ],
-        "activation_head": "d468e6a8d78269d8fed5bc2d74021a35ed433990",
-        "started_at": "2026-12-18T03:37:06.650037Z",
-        "updated_at": "2026-12-18T04:18:18.409568Z",
+        "activation_head": "87ff1248ebc4490df14b663dc69881249951e900",
+        "started_at": "2026-12-18T05:02:47.812836Z",
+        "updated_at": "2026-12-18T05:02:47.812836Z",
         "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR3C_REPORT_EQUIPMENT_NAMING_AND_RELEASE",
-          "subject": "fa79a465d0b97e8fc1b2aaa8a15f0cb601e4714b",
-          "summary": "R3-C: verified equipment and calibration periods, suggested titles and editable initial names, safe revision records, internal/customer and Interim/Final consistency in full Report.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_live_report.py",
-            "backend/api/routes_report_authoring.py",
-            "backend/application/report_authoring/consistency.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/equipment_review.py",
-            "backend/application/report_authoring/first_report.py",
-            "backend/application/report_authoring/header.py",
-            "backend/application/report_authoring/interim_output.py",
-            "backend/application/report_authoring/live.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/release_consistency.py",
-            "backend/application/report_authoring/revision.py",
-            "backend/application/report_authoring/sections.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/tools_equipment_report_service.py",
-            "backend/domain/report_equipment.py",
-            "backend/domain/report_naming.py",
-            "backend/infrastructure/office/equipment_report_table.py",
-            "backend/infrastructure/office/report_authoring/live_workspace.py",
-            "docs/operational/report_release_consistency.md",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/api/reportAuthoringDelivery.ts",
-            "frontend/src/features/report-workspace/ConsistencyReview.tsx",
-            "frontend/src/features/report-workspace/DraftReportName.test.tsx",
-            "frontend/src/features/report-workspace/DraftReportName.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
-            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
-            "frontend/src/features/report-workspace/reportContentEditor.css",
-            "frontend/src/features/report-workspace/reportEquipmentEditor.css",
-            "frontend/src/features/report-workspace/reportRevisionRecord.css",
-            "tests/integration/test_report_delivery_api.py",
-            "tests/integration/test_report_r3c.py",
-            "tests/integration/test_report_r3c_equipment.py",
-            "tests/integration/test_report_r3c_naming.py",
-            "tests/unit/report_authoring/test_equipment_review.py",
-            "tests/unit/report_authoring/test_release_consistency.py",
-            "tests/unit/report_authoring/test_report_naming.py",
-            "tests/unit/test_scoped_report_delivery.py"
-          ],
-          "validation": [
-            {
-              "check": "Backend",
-              "status": "passed",
-              "result": "1642 distinct passes (independent 1549, plus 117 minus 24 overlapping). 3 optional workbook cases skipped. Release chronology, legacy, interrupted and scoped delivery, R1/R3A/R3B. Word COM release diagnostics during teardown, exit 0; independent conversion and readback passed."
-            },
-            {
-              "check": "Frontend",
-              "status": "passed",
-              "result": "612 Vitest tests and production build passed (Report chunk warning). Real Chrome 003 new, existing, external draft, equipment, A to B and delivery blocks. 30 warm visits, P95 visible/edit/back 266.8/307.5/53.2 ms, 9/14 API calls. 200 ms visible target remains open."
-            },
-            {
-              "check": "Office",
-              "status": "passed",
-              "result": "Microsoft Word 16.0.20625 and DOCX verified. Internal A/B and customer A each 43/43 Arial 11 centered. 003 historical copy retained 8 records. Isolated calibration fixtures based on approved values. No formal issue. See ConnLab-3DR3C."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "Independent r3c_planner traced report, calibration, naming, revision, conversion and protected release entry points."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "C1 and C2 in scoped contexts, C3 and real isolated workflows by lead. Corrected draft projection, chronology, continuation ID and row formatting."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Independent r3c_review verified findings including 13 focused checks and exact final subject. No blockers."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Independent r3c_qa ran backend suites, frontend and build and read back actual Word and Chrome evidence. Reused verified code at d0cc8735 for documentation-only followups on fa79a465."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "Independent r3c_integrator verified base d468e6a8, primary 3fbe158d, exact subject fa79a465, 44 reserved changes, clean trees, Word hashes, test logs and QA. Guarded local integration through the primary writer."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "fa79a465d0b97e8fc1b2aaa8a15f0cb601e4714b",
-            "primary_before": "3fbe158dada666c3b52a4873f78fc3e8a6bd69aa",
-            "integrated_head": "1817b4f66dd30dd29782b83672b347fd5a638d18",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
