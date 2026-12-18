@@ -68,11 +68,6 @@ def check_basis(text, rows, all_rows, outcomes, basis, rules, all_claim):
     limited = len(rows) != len(all_rows)
     if all_claim and 'not_applicable' in outcomes:
         raise ValueError('Limit the conclusion to the tested items in the selected scope.')
-    for row, outcome in zip(rows, outcomes):
-        name = _test_name(row.get('test_item', ''))
-        if (outcome != 'pass' and name and re.search(
-                rf'(?<!\w){re.escape(name)}(?: test)?(?:\s*[:：]\s*|\s+)pass(?:ed|es)?\b', text, re.I)):
-            raise ValueError('Check the named test item against its applied results.')
     if basis is not None:
         values = conclusion_values(basis, rows, rules)
         _check_specification(text, values.get('specification', ''))

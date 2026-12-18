@@ -120,7 +120,7 @@ _CUSTOM = re.compile(r"\bcustomer(?:['’]s)?[\s-]+(?:(?:specific|special|additi
 _CLAUSE = re.compile(r'\b(?:section|clause)\s*(\d+(?:\.\d+)*[a-z]?)\b', re.I)
 _STANDARD = re.compile(r'\b(?:IEC|EIA|ISO|EN|SAE)\s*[\d.-]+(?:\s*[-:]\s*\d+)?\b', re.I)
 POSITIVE_CLAIM = re.compile(
-    r'\b(?:pass(?:ed|es)?|met|meets|successfully|compl(?:y|ies|iant|ied)|conform(?:s|ed)?|'
+    r'\b(?:pass(?:ed|es)?|met|meets|success(?:ful(?:ly)?)?|succeed(?:s|ed)?|fulfil(?:ls?|s|led)?|compl(?:y|ies|iant|ied)|conform(?:s|ed)?|'
     r'in (?:full |complete |strict )?(?:compliance|conformance|conformity)|no deviations?|'
     r'qualified|approved|satisf(?:ies|ied|actory)|acceptable|within (?:the )?limits?|no failures?)\b', re.I)
 _VERDICT = re.compile(
