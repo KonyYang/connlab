@@ -34,7 +34,7 @@ export function initialStep(plan:WorksheetPlan,target:StepLink|null):StepLink|un
   if (row && group) return {projectId:plan.project_id,matrix:plan.matrix_id,group:group.id,row:row.row_id,token:row.token};
 }
 
-export function useWorksheet(projectId:string, target:StepLink|null) {
+export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:string) {
   const [read,setRead]=useState<Read>({});
   useEffect(()=>{
     const controller=new AbortController();
@@ -43,15 +43,27 @@ export function useWorksheet(projectId:string, target:StepLink|null) {
     async function load() {
       let plan: WorksheetPlan|undefined;
       try {
-        plan=await getWorksheet(projectId,signal);
+        // The full report has already synchronized and resolved its Word headings.
+        // Both reads can start now. Neither response by itself authorizes editing.
+        const reading=getWorksheet(projectId,signal);
+        const checking=matrixId && (!target || target.matrix===matrixId)
+          ? checkWorksheet(projectId,matrixId,signal).then(value=>({value}),error=>({error}))
+          : undefined;
+        plan=await reading;
         if (signal.aborted) return;
+        if (matrixId && plan.matrix_id!==matrixId) {
+          setRead({error:'The Matrix changed during the check. Reopen this step from Workbench.'});
+          return;
+        }
         if (plan.project_id!==projectId || !locateTarget(plan,initialStep(plan,target) ?? null) ||
             (target && !locateTarget(plan,target))) {
           setRead({error:'This step is no longer unique in the current Matrix. Return to Workbench and select a current step.'});
           return;
         }
         setRead({plan});
-        const {word,drafts}=await checkWorksheet(projectId,plan.matrix_id,signal);
+        const checked=await checking;
+        if (checked && 'error' in checked) throw checked.error;
+        const {word,drafts}=checked?.value ?? await checkWorksheet(projectId,plan.matrix_id,signal);
         if (signal.aborted) return;
         if ([word,drafts].some(data=>data.project_id!==projectId || data.matrix_id!==plan?.matrix_id)) {
           setRead({error:'The Matrix changed during the check. Reopen this step from Workbench.'});
@@ -82,7 +94,7 @@ export function useWorksheet(projectId:string, target:StepLink|null) {
     }
     void load();
     return ()=>{controller.abort();edits?.stop();};
-  },[projectId,target]);
+  },[projectId,target,matrixId]);
   const entries=useSyncExternalStore(read.edits?.subscribe ?? idle,()=>read.edits?.snapshot ?? empty);
   return {...read,entries};
 }

@@ -3,7 +3,7 @@ from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
 import re
-from zipfile import ZipFile
+from zipfile import ZipFile, is_zipfile
 
 from lxml import etree
 
@@ -297,11 +297,45 @@ def _block_remap(body, originals, written):
 
 
 _body_directory = LastWordProjection()
+_report_outline = LastWordProjection()
+
+
+def _annotate_tables(archive, root, chapters, table_objects, method_sources=False):
+    if any(c['number'] == 3 for c in chapters):
+        SamplePhotos(archive, root, chapters)
+    if method_sources:
+        _method_sources(root.find('w:body', NS), chapters)
+    if table_objects:
+        from .table_objects import inspect_objects
+        inspect_objects(archive, root, chapters)
 
 
 class WordChapters:
     def __init__(self, protected=None):
         self.protected = protected or ProtectedWordPackageGateway()
+
+    def report_outline(self, source, data):
+        """Only project verified package bytes. Recompute all business annotations afterwards."""
+        from .word_headers import WordHeaders
+
+        stream = BytesIO(data)
+        if not is_zipfile(stream):
+            # The protected reader owns decryption. Never retain its projection here.
+            numbers = []
+            return self.inspect(source, header_reader=WordHeaders(numbers=numbers), table_objects=True), numbers
+        with ZipFile(stream) as archive:
+            def project():
+                numbers = []
+                root = _root(archive)
+                chapters = _directory(root.find('w:body', NS))
+                _annotate_tables(archive, root, chapters, True)
+                chapters.insert(0, WordHeaders(numbers=numbers).inspect_archive(archive, document=root))
+                return chapters, numbers
+
+            # All package parts matter here, including headers, images and relationships.
+            if sum(part.file_size for part in archive.infolist()) > 8 * 1024 * 1024:
+                return project()
+            return _report_outline.read(data, project)
 
     def inspect(self, source, *, header_reader=None, table_objects=False, method_sources=False):
         with self.protected.readable_copy(source) as readable, ZipFile(readable) as archive:
@@ -313,13 +347,7 @@ class WordChapters:
 
             # A decrypted temporary copy must never populate the shared projection.
             chapters = _body_directory.read(xml, project) if readable == source else project()
-            if any(c['number'] == 3 for c in chapters):
-                SamplePhotos(archive, root, chapters)
-            if method_sources:
-                _method_sources(root.find('w:body', NS), chapters)
-            if table_objects:
-                from .table_objects import inspect_objects
-                inspect_objects(archive, root, chapters)
+            _annotate_tables(archive, root, chapters, table_objects, method_sources)
             if header_reader is not None:
                 chapters.insert(0, header_reader.inspect_archive(archive))
             return chapters

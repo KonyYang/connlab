@@ -541,3 +541,17 @@ it('checks the exact initial draft version even if both steps arrive confirmed',
   expect(measurementStatus('10(b)').getByText('Review data')).toBeTruthy();
   expect(measurementStatus('11').getByText('Measured · Pass')).toBeTruthy();
 });
+
+it('unmounts the old editor immediately when only the Matrix changes', async () => {
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
+  const page=render(<ResultsWorksheet {...props} matrixId="M6" reportRevision={7}/>);
+  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
+  let release!:(next:typeof plan)=>void;
+  vi.mocked(getWorksheet).mockReturnValueOnce(new Promise(resolve=>{release=resolve;}));
+  page.rerender(<ResultsWorksheet {...props} matrixId="M7" reportRevision={7}/>);
+  expect(screen.queryByRole('textbox',{name:'Step 10(b) Result'})).toBeNull();
+  await act(async()=>release({...plan,matrix_id:'M7'}));
+  await screen.findByText(/no longer unique/);
+  expect(getWorksheetWord).toHaveBeenCalledOnce();
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+});

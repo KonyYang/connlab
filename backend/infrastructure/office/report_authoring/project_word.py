@@ -92,10 +92,11 @@ def _read_document(path):
 
 def prepare_word(source: Path, template: Path | None, target: Path | None, report, mode: str,
                  selected: set[str] | None, baseline: dict, *, reference: Path | None = None,
-                 approver: tuple[str, str] | None = None, prepared_title: str | None = None) -> dict:
+                 approver: tuple[str, str] | None = None, prepared_title: str | None = None,
+                 initial_tables=None) -> dict:
     """Preview field choices or apply reviewed IDs to a caller-owned staging destination."""
     try:
-        return _prepare(source, template, target, report, mode, selected, baseline, reference, approver, prepared_title)
+        return _prepare(source, template, target, report, mode, selected, baseline, reference, approver, prepared_title, initial_tables)
     except OfficeProtectedDocumentError as exc:
         raise ValueError('Check Word protection on the report and template, then retry with a readable copy. '
                          + str(exc)) from exc
@@ -103,7 +104,7 @@ def prepare_word(source: Path, template: Path | None, target: Path | None, repor
         raise ValueError('Repair the report or template in Word and select a valid Word .docx copy.') from exc
 
 
-def _prepare(source, template, target, report, mode, selected, baseline, reference, approver, prepared_title):
+def _prepare(source, template, target, report, mode, selected, baseline, reference, approver, prepared_title, initial_tables):
     if mode not in {'standard', 'similar', 'update', 'import', 'samples'} or (target is None) != (selected is None):
         raise ValueError('Choose a report source and review changes before applying them.')
     if mode == 'similar' and template is None:
@@ -186,6 +187,7 @@ def _prepare(source, template, target, report, mode, selected, baseline, referen
             matrix_changes, warnings = sync_matrix(
                 document, pristine, report, selected, initial=plan.initial, invalidated_steps=invalidated,
                 blocking_issues=blocking_issues, proposed_methods=proposed_methods,
+                initial_tables=initial_tables if mode == 'standard' else None,
             )
             plan.changes.extend(matrix_changes)
             plan.warnings.extend(warnings)

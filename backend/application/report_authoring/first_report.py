@@ -24,10 +24,7 @@ def begin(preparation, project_id, request):
     service.live.require_write(state)
     if service.live.status(state)['status'] != 'new':
         raise Conflict('Check the project folder and any existing reports before starting.')
-    preview = preparation.preview(project_id, request)
-    selected = initialization_choices(preview)
-    apply = replace(request, selected=tuple(selected), preview_sha256=preview['preview_sha256'])
-    preparation.apply(project_id, apply, defer_creation=True)
+    preparation.apply(project_id, request, defer_creation=True)
 
 
 @dataclass(frozen=True)
@@ -103,9 +100,10 @@ def check_folder(state, location):
         raise Conflict('The project folder or report number changed. Check the original registration before creating.')
 
 
-def readiness(live, state, location, *, include_file_digest=False):
+def readiness(live, state, location, *, include_file_digest=False, context=None):
     check_folder(state, location)
-    context = live.service.project_context(state.project_id)
+    if context is None:
+        context = live.service.project_context(state.project_id)
     info = live.service.read_information(state.project_id, context)
     pending = state.live.get('replacement')
     target = location.bound(pending['binding']) if pending else location.path(live.filename(info.report))
@@ -142,8 +140,8 @@ def readiness(live, state, location, *, include_file_digest=False):
     previous = last_sync(state)
     review = ''
     if previous or replacement:
-        current = info.summary(state)
-        actual = (info.signature, current['template_sha256'], context['matrix_id'])
+        checksum, _ = info.template_identity()
+        actual = (info.signature, checksum, context['matrix_id'])
     if previous:
         baseline = (previous.get('signature'), (previous.get('template') or {}).get('sha256'), previous.get('matrix_id'))
         if baseline != actual:

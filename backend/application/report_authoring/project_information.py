@@ -66,6 +66,14 @@ class ProjectInformation:
         reason = self.report.wording_reason
         return list(dict.fromkeys([*self.warnings, *([reason] if reason else [])]))
 
+    def template_identity(self):
+        try:
+            checksum = sha256(self.template.read_bytes()).hexdigest() if self.template else None
+            return checksum, self.template_error
+        except OSError as exc:
+            # A disconnected template share must not prevent drafting Purpose.
+            return None, f'Cannot read the approved template. Check Settings and reload. {exc}'
+
     def summary(self, state):
         report = self.report
         fields = [
@@ -74,13 +82,7 @@ class ProjectInformation:
             ('Specification', purpose_specification(report.applicable_specification)), ('Requestor', report.requestor),
         ]
         previous = last_sync(state)
-        template_error = self.template_error
-        try:
-            checksum = sha256(self.template.read_bytes()).hexdigest() if self.template else None
-        except OSError as exc:
-            # A disconnected template share must not prevent drafting Purpose.
-            checksum = None
-            template_error = f'Cannot read the approved template. Check Settings and reload. {exc}'
+        checksum, template_error = self.template_identity()
         return {
             **self.startup(checksum), 'template_sha256': checksum,
             'suggested_purpose': ('' if report.purpose_revision and not report.purpose_text.strip()
@@ -206,10 +208,12 @@ class WorkingReportPreparation:
             return self.authoring.assets.path(inputs.state.project_id, inputs.reference)
         return None
 
-    def _preview(self, inputs, mode):
+    def _preview(self, inputs, mode, *, initial_tables=None):
         info, source = inputs.information, inputs.source
         path = self.authoring.assets.path(inputs.state.project_id, source) if source else info.template
         extra = {'reference': self._import_source(inputs)} if mode == 'import' else {}
+        if initial_tables is not None:
+            extra['initial_tables'] = initial_tables
         plan = self.prepare_word(path, None if mode == 'samples' else info.template, None, info.report_for_preparation(mode), mode, None, inputs.baseline,
                                  approver=info.approver, prepared_title=info.prepared_title, **extra)
         identifiers = [entry['id'] for item in plan['changes'] for entry in (item, *item.get('fields', []))]
@@ -352,7 +356,23 @@ class WorkingReportPreparation:
         template_bytes, source = inputs.template_bytes, inputs.source
         samples = getattr(request, 'scope', None) == 'samples'
         word_mode = 'samples' if samples else request.mode
-        preview = self._preview(inputs, word_mode)
+        # Only automatic first entry makes the choices and applies them in one
+        # request. Preview the same frozen bytes as generate, never a moving path.
+        options = {}
+        if defer_creation:
+            from .first_report import initialization_choices
+            if word_mode != 'standard' or state.outputs or not template_bytes:
+                raise ReportAuthoringConflict('Refresh before preparing a new standard report.')
+            options['initial_tables'] = {}
+            with TemporaryDirectory(prefix='report-preview-') as directory:
+                frozen = Path(directory) / info.template.name
+                frozen.write_bytes(template_bytes)
+                preview = self._preview(replace(inputs, information=replace(info, template=frozen)),
+                                        word_mode, **options)
+            request = replace(request, selected=tuple(initialization_choices(preview)),
+                              preview_sha256=preview['preview_sha256'])
+        else:
+            preview = self._preview(inputs, word_mode)
         if preview['preview_sha256'] != request.preview_sha256:
             raise ReportAuthoringConflict('The report, template or project information changed. Preview again.')
         selected = set(request.selected)
@@ -371,10 +391,10 @@ class WorkingReportPreparation:
         equipment = inputs.equipment
         if initialize:
             from .first_report import check_template_import
-            options = self._initialization_options(inputs, preview, request.mode)
-            if selected != set(options['selected']):
+            initialization = self._initialization_options(inputs, preview, request.mode)
+            if selected != set(initialization['selected']):
                 raise ReportAuthoringConflict('The initialization choices changed. Start initialization again.')
-            if options['unchanged']:
+            if initialization['unchanged']:
                 return state
             if equipment:
                 current_ids, imported_ids = equipment['current_ids'], equipment['imported_ids']
@@ -438,7 +458,7 @@ class WorkingReportPreparation:
                             carry_reviewed_cells(chapter, ancestors, preview['changes'], selected, evidence)
             result = self.prepare_word(path, template, target, info.report_for_preparation(request.mode),
                                        word_mode, selected, inputs.baseline,
-                                       approver=info.approver, prepared_title=info.prepared_title)
+                                       approver=info.approver, prepared_title=info.prepared_title, **options)
             sync['baseline'] = result['baseline']
             evidence['matrix_invalidated_steps'] = result['matrix_invalidated_steps']
             if samples:

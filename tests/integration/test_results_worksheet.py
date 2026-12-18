@@ -347,3 +347,30 @@ def test_automatic_result_descriptions_keep_suffix_and_explicit_overrides():
         ('3a', 'Durability (a)'), ('3*', 'Durability (*)'), ('3(a)', 'Manual ((a))'),
         ('3(a)', ''), ('3(a)', 'LLCR'),
     ]
+
+
+def test_same_matrix_id_does_not_reuse_changed_notes_or_previous_edits(lab):
+    from backend.application.report_authoring.results_worksheet import worksheet_plan
+    from backend.infrastructure.storage.repositories.confirmed_matrix_authority import ConfirmedMatrixAuthorityRepository
+
+    with lab['factory']() as session:
+        source = ConfirmedMatrixAuthorityRepository(session).get_active_by_project('P1')
+
+    class Matrices:
+        current = source
+
+        def get_active_by_project(self, project_id):
+            return self.current
+
+    matrices = Matrices()
+    def first():
+        return worksheet_plan(matrices, 'P1')['groups'][0]['rows'][0]
+
+    original = deepcopy(first())
+    first()['description'] = 'Local annotation'
+    assert first() == original
+    group = replace(source.groups[0], sample_note='Test not performed')
+    matrices.current = replace(source, groups=(group, *source.groups[1:]))
+    assert first()['execution_issue']
+    matrices.current = source
+    assert first() == original

@@ -1,5 +1,9 @@
 """Chapter 6 has a plan even without a Word. Neither read adopts files or results."""
+from copy import deepcopy
+from functools import lru_cache
 from hashlib import sha256
+
+from backend.domain.confirmed_matrix_authority_models import ConfirmedMatrixSnapshot
 
 from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
 from backend.application.current_report_update_service import CurrentReportFileConflictError
@@ -17,10 +21,31 @@ def worksheet_plan(matrices, project_id, *, read_transfer=None):
     snapshot = matrices.get_active_by_project(project_id)
     if snapshot is None:
         raise LookupError('No confirmed Matrix.')
+    # Only the pure planning projection is reusable. The complete immutable
+    # snapshot (including notes and overrides) must compare equal, never just
+    # the project/version id. Read external prompts and decisions independently.
+    if isinstance(snapshot, ConfirmedMatrixSnapshot):
+        plan, shocks = deepcopy(_last_projection(snapshot))
+    else:
+        plan, shocks = _project_plan(snapshot)
+    if shocks and read_transfer and (transfer := read_transfer()):
+        for row in shocks:
+            row['condition_review'] = (
+                f'Application form: transfer time {transfer}. Verify the Matrix and the actual transfer time.'
+            )
+    return plan
+
+
+@lru_cache(maxsize=1)
+def _last_projection(snapshot):
+    return _project_plan(snapshot)
+
+
+def _project_plan(snapshot):
     preview = project_confirmed_matrix(snapshot)
     allocations = {g.confirmed_group_id: g.sample_note for g in snapshot.groups if g.sample_note}
     groups = []
-    transfer = None
+    shocks = []
     metrics_for = step_metrics(snapshot)
     for group in preview.groups:
         rows = []
@@ -45,14 +70,8 @@ def worksheet_plan(matrices, project_id, *, read_transfer=None):
             if criterion == 'environment':
                 row['condition_review'] = 'Verify exposure conditions against the application form and the actual test.'
                 if 'shock' in row['test'].lower() or '冲击' in row['test']:
-                    if transfer is None and read_transfer:
-                        transfer = read_transfer()
-                    # The application is a prompt to check applicability, never
-                    # a silent change to the approved plan or evidence of execution.
-                    row['condition_review'] = (
-                        f'Application form: transfer time {transfer}. Verify the Matrix and the actual transfer time.'
-                        if transfer else 'Check transfer time against the application form and the actual test.'
-                    )
+                    row['condition_review'] = 'Check transfer time against the application form and the actual test.'
+                    shocks.append(row)
             if step.condition:
                 row['condition'] = step.condition
             if criterion in ENGAGEMENT_WORDINGS:
@@ -66,7 +85,7 @@ def worksheet_plan(matrices, project_id, *, read_transfer=None):
             rows.append(row)
         groups.append(dict(id=group.steps[0].confirmed_group_id, label=group.group_label, rows=rows))
     return dict(project_id=preview.project_id, matrix_id=preview.confirmed_matrix_id,
-                revision=snapshot.version.confirmed_revision, groups=groups)
+                revision=snapshot.version.confirmed_revision, groups=groups), shocks
 
 
 def _unbound_source(authoring, state, *, preparing_first=False):

@@ -101,7 +101,8 @@ def _placeholder(body, anchors):
 
 
 class _Plan:
-    def __init__(self, selected):
+    def __init__(self, selected, initial_tables=None):
+        self.initial_tables = initial_tables
         self.selected = selected
         self.invalidated = []
         self.method_dependencies = {}
@@ -278,6 +279,19 @@ def _retain_summary_content(number, current, proposed):
     return all(previous.count(values) == fresh.count(values) == 1 for values in previous)
 
 
+class _SequenceTable(Table):
+    """Access the generated grid by row. Table.cell rebuilds every row on each call."""
+
+    def cell(self, row_idx, col_idx):
+        # Re-read the row after resizing and merges. Leave irregular legacy grids
+        # to python-docx rather than assuming an omitted grid cell has a value.
+        row = self.rows[row_idx]
+        cells = row.cells
+        if len(cells) != len(self.columns):
+            return super().cell(row_idx, col_idx)
+        return cells[col_idx]
+
+
 def _summary(plan, chapter, number, source, report, proposed_methods=None):
     label = "4. Test description" if number == 4 else "5. Test methods and requirements"
     if not chapter:
@@ -302,12 +316,18 @@ def _summary(plan, chapter, number, source, report, proposed_methods=None):
         return None
 
     current = candidates[0] if candidates else None
-    new = deepcopy(source._tbl)
-    table = Table(new, source._parent)
-    if number == 4:
-        gateway._fill_test_description_table(table, report)
+    tables = plan.initial_tables
+    if tables is not None and number in tables:
+        new = deepcopy(tables[number])
     else:
-        gateway._fill_method_table(table, report)
+        new = deepcopy(source._tbl)
+        if number == 4:
+            gateway._fill_test_description_table(_SequenceTable(new, source._parent), report)
+        else:
+            gateway._fill_method_table(Table(new, source._parent), report)
+        if tables is not None:
+            tables[number] = deepcopy(new)
+    if number == 5:
         # Historical choices must match the actual Word rows, including combined requirements.
         if proposed_methods is not None:
             proposed_methods.extend(_rows(new)[1:])
@@ -552,7 +572,13 @@ def _sync_results(plan, chapter, anchors, report, methods):
         if not all(tokens) or len(set(tokens)) != len(tokens):
             plan.issue(6, f"Group {key} has repeated or empty Matrix steps. Review the confirmed Matrix.", key)
             continue
-        heading, fresh = _fresh_result(anchors, group)
+        tables = plan.initial_tables
+        if tables is not None and key in tables:
+            heading, fresh = deepcopy(tables[key])
+        else:
+            heading, fresh = _fresh_result(anchors, group)
+            if tables is not None:
+                tables[key] = deepcopy((heading, fresh))
         ident = "6:group:" + quote(key, safe="")
         if key in existing:
             if existing[key]:
@@ -638,8 +664,8 @@ def _dependencies(plan, report, selected):
         raise ValueError("Check the affected Chapter 6 rows before changing Chapter 5. " + issue["message"])
 
 
-def _compare(chapters, anchors, report, selected, proposed_methods=None):
-    plan = _Plan(selected)
+def _compare(chapters, anchors, report, selected, proposed_methods=None, *, initial_tables=None):
+    plan = _Plan(selected, initial_tables)
     _summary(plan, chapters.get(4), 4, anchors.description_table, report)
     # Identify links on the still-attached, original Word table. Once detached
     # or edited it can no longer describe the scope of the existing evidence.
@@ -650,7 +676,7 @@ def _compare(chapters, anchors, report, selected, proposed_methods=None):
 
 
 def sync_matrix(document, template, report, selected=None, *, initial=False, invalidated_steps=None,
-                blocking_issues=None, proposed_methods=None):
+                blocking_issues=None, proposed_methods=None, initial_tables=None):
     """Return selectable changes and outstanding reviews. Preview leaves both inputs intact."""
     if template is None:
         if initial:
@@ -678,13 +704,15 @@ def sync_matrix(document, template, report, selected=None, *, initial=False, inv
         return [], []
     chapters = _chapters(body)
     # Validate dependencies against the previous methods before editing any XML.
-    preview = _compare(chapters, anchors, report, None, proposed_methods)
+    # The caller can share detached prototypes across one frozen standard
+    # initialization. Decisions and dependencies always use the actual document.
+    preview = _compare(chapters, anchors, report, None, proposed_methods, initial_tables=initial_tables)
     _dependencies(preview, report, selected)
     if blocking_issues is not None:
         blocking_issues.extend(preview.issues)
     if selected is None:
         return preview.changes, preview.warnings
-    plan = _compare(chapters, anchors, report, selected)
+    plan = _compare(chapters, anchors, report, selected, initial_tables=initial_tables)
     if plan.invalidated and not initial:
         from backend.application.report_authoring.matrix_evidence import word_step
         from backend.infrastructure.office.report_authoring.force_document import retire_force_links

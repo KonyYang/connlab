@@ -29,11 +29,15 @@ def _hash(value):
 
 
 def _read(service, project_id, output_id, revision):
+    return _checked_output(service, project_id, output_id, revision)[:4]
+
+
+def _checked_output(service, project_id, output_id, revision):
     state, context = service._editable(project_id, revision)
     output = service._current_output(state, output_id)
     source = ReportSource(**output['artifact'])
-    service.assets.read(project_id, source)
-    return state, context, output, service.assets.path(project_id, source)
+    data = service.assets.read(project_id, source)
+    return state, context, output, service.assets.path(project_id, source), data
 
 
 def _original_outcomes(service, project_id, context, path, rows):
@@ -321,9 +325,8 @@ def _review_status(service, state, context, chapter, review, coverage, info):
 
 
 def directory(service, project_id, output_id, revision):
-    state, context, output, path = _read(service, project_id, output_id, revision)
-    numbers = []
-    chapters = WordChapters().inspect(path, header_reader=WordHeaders(numbers=numbers), table_objects=True)
+    state, context, output, path, data = _checked_output(service, project_id, output_id, revision)
+    chapters, numbers = WordChapters().report_outline(path, data)
     information = (service.read_information(project_id, context) if service.read_information
                    and any(chapter['number'] in (0, 1, 2, 4, 5) for chapter in chapters) else None)
     if information and any(c['number'] in (4, 5) for c in chapters):
@@ -381,7 +384,10 @@ def directory(service, project_id, output_id, revision):
     if initial:
         chapter, details = initial
         chapter['initial_revision'] = details
-    return {'output_id': output_id, 'revision': revision, 'chapters': chapters}
+    result = {'output_id': output_id, 'revision': revision, 'chapters': chapters}
+    if information:
+        result['information'] = information.summary(state)
+    return result
 
 
 def save_chapter(service, project_id, output_id, request, *, files=()):

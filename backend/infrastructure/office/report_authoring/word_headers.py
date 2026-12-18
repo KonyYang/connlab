@@ -374,8 +374,9 @@ class WordHeaders:
         self.numbers = numbers
         self.protected = protected or ProtectedWordPackageGateway()
 
-    def inspect_archive(self, archive):
-        document = _xml(archive, 'word/document.xml')
+    def inspect_archive(self, archive, *, document=None):
+        if document is None:
+            document = _xml(archive, 'word/document.xml')
         if self.numbers is not None:
             self.numbers.extend(report_numbers(archive, document))
         return _Headers(archive, document).chapter()
