@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useContext, useEffect, useRef, useState, type ReactElement } from "react";
 import {
   commitLtrWorkbookBasicInformationSync,
   openLtrWorkbookBasicInformationSyncReadonly,
@@ -8,6 +8,7 @@ import {
   type ProjectBasicInformationResponse,
 } from "../../api/client";
 import { ActionButton } from "../../components/common/Actions";
+import { AppNavigationContext } from "../../components/layout/AppNavigationContext";
 import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
 
 type LtrWorkbookActionProps = {
@@ -27,6 +28,7 @@ export function LtrWorkbookAction({
   error,
   readonlyReason,
 }: LtrWorkbookActionProps): ReactElement {
+  const navigate = useContext(AppNavigationContext);
   const [dialogOpen, setDialogOpen] = useState(false);
   const pendingPreview = useRef<symbol | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -144,6 +146,12 @@ export function LtrWorkbookAction({
     setLtrSyncResult(null);
   }
 
+  function openBasicInformation() {
+    if (!navigate || ltrCommitLoading || ltrOpenLoading) return;
+    closePreview();
+    navigate(`/projects/${encodeURIComponent(projectId)}/basic-information`);
+  }
+
   return (
     <>
       <ActionButton ref={trigger} size="compact" icon="list" aria-haspopup="dialog"
@@ -170,6 +178,7 @@ export function LtrWorkbookAction({
               canCommit={canCommitLtrPreview}
               onCommit={handleCommitLtrSync}
               onOpenWorkbook={handleOpenLtrWorkbookReadonly}
+              onOpenBasicInformation={navigate ? openBasicInformation : undefined}
               onCancel={closePreview}
             />
           </section>
@@ -189,6 +198,7 @@ type LtrWorkbookSyncPanelProps = {
   canCommit: boolean;
   onCommit: () => void;
   onOpenWorkbook: () => void;
+  onOpenBasicInformation?: () => void;
   onCancel: () => void;
 };
 
@@ -202,6 +212,7 @@ function LtrWorkbookSyncPanel({
   canCommit,
   onCommit,
   onOpenWorkbook,
+  onOpenBasicInformation,
   onCancel,
 }: LtrWorkbookSyncPanelProps): ReactElement {
 
@@ -268,7 +279,7 @@ function LtrWorkbookSyncPanel({
                       <ActionButton
                         size="compact"
                         icon="sheet"
-                        className="runtime-console-ltr-sync-workbook-button"
+                        className="runtime-console-ltr-sync-header-button"
                         onClick={onOpenWorkbook}
                         disabled={!canOpenWorkbook || commitLoading}
                         busy={openLoading}
@@ -279,7 +290,20 @@ function LtrWorkbookSyncPanel({
                         {openLoading ? "Opening read-only..." : "LTR workbook"}
                       </ActionButton>
                     </th>
-                    <th scope="col">LTR of Basic Info</th>
+                    <th scope="col">
+                      {onOpenBasicInformation ? (
+                        <ActionButton
+                          size="compact"
+                          icon="file"
+                          className="runtime-console-ltr-sync-header-button"
+                          onClick={onOpenBasicInformation}
+                          disabled={commitLoading || openLoading}
+                          title="Open Basic Information for this project."
+                        >
+                          LTR of Basic Info
+                        </ActionButton>
+                      ) : "LTR of Basic Info"}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>

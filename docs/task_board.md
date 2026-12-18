@@ -1667,11 +1667,11 @@
     },
     "TASK_LTR_BASIC_INFO_BUTTON": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-basic-info-button\\connlab",
       "branch": "codex/ltr-basic-info-button",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "5d5aa7e69aa81c4243bbd4503747c1ee6c0d5c0d",
       "task": {
         "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
         "summary": "Link the LTR comparison header to Basic Information",
@@ -1688,9 +1688,47 @@
         "risk_reasons": [],
         "activation_head": "20a3c2f99e3a3c5c335a1fb031891b953b999018",
         "started_at": "2026-12-18T13:52:46.823891Z",
-        "updated_at": "2026-12-18T13:52:46.823891Z",
+        "updated_at": "2026-12-18T13:59:24.536830Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
+          "subject": "e62b53d2aa5eb99bc06580dbf458c925f0079e74",
+          "summary": "Navigate from the LTR comparison header to the same project's Basic Information through the existing app navigation.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/components/layout/AppNavigationContext.ts",
+            "frontend/src/components/layout/AppShell.tsx",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+            "frontend/src/workbench.css"
+          ],
+          "validation": [
+            {
+              "name": "126 targeted Vitest cases",
+              "status": "passed"
+            },
+            {
+              "name": "TypeScript and exact diff review",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the button, navigation, and workbook safety test."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "e62b53d2aa5eb99bc06580dbf458c925f0079e74",
+            "primary_before": "4e696cad2cce217c869e2efe05855acb7739001d",
+            "integrated_head": "5d5aa7e69aa81c4243bbd4503747c1ee6c0d5c0d",
+            "recovered": false
+          }
+        }
       }
     }
   }
