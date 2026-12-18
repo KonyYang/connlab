@@ -1580,7 +1580,75 @@
       "closed_at": "2026-12-18T02:23:00.288724Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_3DR3C_REPORT_EQUIPMENT_NAMING_AND_RELEASE": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr3c-261218\\connlab",
+      "branch": "codex/ui3dr3c-261218",
+      "resources": [
+        "report-authoring",
+        "report-delivery",
+        "report-equipment"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3DR3C_REPORT_EQUIPMENT_NAMING_AND_RELEASE",
+        "summary": "3D-R3-C 报告设备、标题命名、修订及发行一致性优化",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "C1 project equipment and calibration at test time, C2 editable title and safe file/version identity, C3 initial, interim, revision and delivery review in the unified Report. Isolated verification only. No publish or R4.",
+        "scope_paths": [
+          "backend/application/report_authoring",
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/office/equipment_report_table.py",
+          "backend/infrastructure/office/equipment_id_document_reader.py",
+          "backend/application/equipment_report_update_service.py",
+          "backend/application/tools_equipment_report_service.py",
+          "backend/application/report_workspace_service.py",
+          "backend/application/test_report_draft_service.py",
+          "backend/infrastructure/files/report_delivery_workspace.py",
+          "backend/infrastructure/files/report_publication_gateway.py",
+          "backend/domain/report_authoring.py",
+          "backend/domain/report_equipment.py",
+          "backend/domain/report_naming.py",
+          "backend/api/report_authoring_schemas.py",
+          "backend/api/routes_live_report.py",
+          "backend/api/routes_report_chapters.py",
+          "backend/api/routes_report_authoring.py",
+          "backend/api/report_information_dependencies.py",
+          "frontend/src/features/report-workspace",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/api/reportChapters.ts",
+          "frontend/src/api/reportAuthoringDelivery.ts",
+          "frontend/src/api/reportAuthoringDelivery.test.ts",
+          "frontend/src/types",
+          "tests/unit/report_authoring",
+          "tests/unit/test_scoped_report_delivery.py",
+          "tests/unit/test_equipment_report_update_service.py",
+          "tests/unit/test_report_delivery_receipt.py",
+          "tests/integration/test_report_revision.py",
+          "tests/integration/test_live_report_delivery.py",
+          "tests/integration/test_report_delivery_api.py",
+          "tests/integration/test_report_document_review_api.py",
+          "tests/integration/test_report_first_entry.py",
+          "tests/integration/test_report_r3c.py",
+          "tests/integration/test_report_r3c_naming.py",
+          "tests/integration/test_report_r3c_equipment.py",
+          "docs/operational/ui3c_results_worksheet.md",
+          "docs/operational/report_release_consistency.md"
+        ],
+        "risk_reasons": [
+          "Authoritative Word authoring, calibration history and release controls across multiple layers"
+        ],
+        "activation_head": "d468e6a8d78269d8fed5bc2d74021a35ed433990",
+        "started_at": "2026-12-18T03:37:06.650037Z",
+        "updated_at": "2026-12-18T03:37:06.650037Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
