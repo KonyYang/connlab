@@ -65,13 +65,18 @@ def _package(source: Path):
     if len(raw) > 60 * 1024 * 1024:
         raise ValueError("Report exceeds the photo-update size limit.")
     with ZipFile(BytesIO(raw)) as archive:
-        items = archive.infolist()
-        if len(items) > 4000 or sum(item.file_size for item in items) > 200 * 1024 * 1024:
-            raise ValueError("Report package is too large to inspect safely.")
-        if len({item.filename for item in items}) != len(items):
-            raise ValueError("Report contains duplicate package parts.")
+        items = _safe_parts(archive)
         parts = {item.filename: archive.read(item) for item in items}
     return raw, items, parts
+
+
+def _safe_parts(archive):
+    items = archive.infolist()
+    if len(items) > 4000 or sum(item.file_size for item in items) > 200 * 1024 * 1024:
+        raise ValueError("Report package is too large to inspect safely.")
+    if len({item.filename for item in items}) != len(items):
+        raise ValueError("Report contains duplicate package parts.")
+    return items
 
 
 def _relationship_target(relationship):
@@ -149,16 +154,40 @@ def inspect_photo_slots(source: Path) -> tuple[PhotoSlot, ...]:
     return tuple(slot for slot, _, _ in _slots(parts)[2])
 
 
-def read_photo_slot(source: Path, slot_id: str) -> tuple[bytes, str]:
-    _, _, parts = _package(source)
-    for slot, _, target in _slots(parts)[2]:
-        if slot.slot_id == slot_id:
-            if not slot.supported or target is None:
-                raise ValueError(slot.reason or "Unsupported photo slot.")
-            content = parts[target]
-            _, _, mime = _image(content, normalize=False)
-            return content, mime
+def read_photo_slot(source: Path, slot_id: str, *, thumbnail=False) -> tuple[bytes, str]:
+    # A visible thumbnail should never inflate and hash all other photographs.
+    if Path(source).stat().st_size > 60 * 1024 * 1024:
+        raise ValueError("Report exceeds the photo-update size limit.")
+    with ZipFile(source) as archive:
+        _safe_parts(archive)
+        for slot, _, target in archive_slot_nodes(archive, _xml(archive.read(DOCUMENT))):
+            if slot.slot_id == slot_id:
+                if not slot.supported or target is None:
+                    raise ValueError(slot.reason or "Unsupported photo slot.")
+                if archive.getinfo(target).file_size > 20 * 1024 * 1024:
+                    raise ValueError("Choose a photo smaller than 20 MB.")
+                content = archive.read(target)
+                if thumbnail:
+                    return _thumbnail(content)
+                _, _, mime = _image(content, normalize=False)
+                return content, mime
     raise ValueError("Photo slot is no longer present; refresh the report preview.")
+
+
+def _thumbnail(content):
+    try:
+        with Image.open(BytesIO(content)) as image:
+            if image.format not in {"PNG", "JPEG"} or image.width * image.height > 40_000_000:
+                raise ValueError("Choose a PNG or JPEG photo of at most 40 megapixels.")
+            image.draft("RGB", (480, 480))
+            image.thumbnail((480, 480))
+            upright = ImageOps.exif_transpose(image)
+            buffer = BytesIO()
+            upright.convert('RGBA' if 'A' in upright.getbands() or 'transparency' in upright.info else 'RGB').save(
+                buffer, format='PNG', compress_level=1)
+            return buffer.getvalue(), "image/png"
+    except (OSError, Image.DecompressionBombError) as exc:
+        raise ValueError("Photo could not be read safely; choose a PNG or JPEG.") from exc
 
 
 def _image(content: bytes, *, normalize: bool):

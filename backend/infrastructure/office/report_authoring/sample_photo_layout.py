@@ -1,4 +1,4 @@
-"""Native, two-across sample photographs with editable captions."""
+"""Native, proportionally fitted report photographs with shared captions."""
 
 from docx.oxml.shape import CT_Inline
 from lxml import etree
@@ -25,7 +25,12 @@ def _paragraph(parent, value='', *, group=False):
     else:
         _w(props, 'keepNext')
     _w(props, 'keepLines')
-    _w(props, 'spacing').set(W+'after', '60')
+    spacing = _w(props, 'spacing')
+    spacing.set(W+'after', '60')
+    if group:
+        spacing.attrib.update({W+'line': '360', W+'lineRule': 'auto'})
+    else:
+        spacing.set(W+'before', '60')
     _w(props, 'jc', 'center')
     if value:
         run = _w(p, 'r')
@@ -33,7 +38,7 @@ def _paragraph(parent, value='', *, group=False):
             # E-3707 does not define a Caption style. Keep its report captions
             # readable even if the destination Word installation has no such style.
             fmt = _w(run, 'rPr')
-            _w(fmt, 'rFonts').attrib.update({W+'ascii': 'Arial', W+'hAnsi': 'Arial'})
+            _w(fmt, 'rFonts').attrib.update({W+k: 'Arial' for k in ('ascii', 'hAnsi', 'eastAsia', 'cs')})
             _w(fmt, 'b')
             _w(fmt, 'sz', 22)
             _w(fmt, 'u', 'single')
@@ -62,7 +67,7 @@ def _width(anchor):
 
 
 def _new_row(anchor, count=2):
-    width = _width(anchor) // 2
+    width = _width(anchor) // max(2, count)
     table = etree.Element(W+'tbl')
     props = _w(table, 'tblPr')
     _w(props, 'tblW').attrib.update({W+'w':str(width*count), W+'type':'dxa'})
@@ -75,7 +80,9 @@ def _new_row(anchor, count=2):
     for _ in range(count):
         _w(grid, 'gridCol').set(W+'w', str(width))
         cell = _w(row, 'tc')
-        _w(_w(cell, 'tcPr'), 'tcW').attrib.update({W+'w':str(width), W+'type':'dxa'})
+        props = _w(cell, 'tcPr')
+        _w(props, 'tcW').attrib.update({W+'w':str(width), W+'type':'dxa'})
+        _w(props, 'vAlign', 'center')
         _paragraph(cell)
     anchor.addprevious(table)
     return row.find('w:tc', NS)
@@ -123,36 +130,49 @@ def add_group(anchor, caption):
     return paragraph
 
 
-def row_sizes(count, layout):
+def row_sizes(count, layout, *, results=False):
+    if layout == 'triples' or (results and layout == 'auto' and count == 3):
+        return [min(count-i, 3) for i in range(0, count, 3)]
     if layout == 'single':
         return [1] * count
     head = int(layout == 'first' or (layout == 'auto' and count % 2))
     return [1] * head + [2] * ((count-head)//2) + [1] * ((count-head) % 2)
 
 
-def row_cells(anchor, count, layout):
-    # Word coalesces adjacent tables. A half-width leading table would constrain
-    # both following cells to half their intended size and clip the photographs.
-    first = _new_row(anchor, 2)
-    row = first.getparent()
-    if count == 1:
-        row.remove(first.getnext())
-        props = first.find(W+'tcPr')
-        size = props.find(W+'tcW')
-        size.set(W+'w', str(int(size.get(W+'w')) * 2))
-        _w(props, 'gridSpan', 2)
+def row_cells(anchor, count, layout, *, columns):
+    # Word coalesces adjacent tables. Share the grid between rows so a final pair
+    # or singleton occupies the full width below a three-across row.
+    row = _new_row(anchor, columns).getparent()
+    if count < columns:
+        cells = row.findall(W+'tc')
+        for cell in cells[count:]:
+            row.remove(cell)
+        span = columns // count
+        for cell in cells[:count]:
+            props = cell.find(W+'tcPr')
+            size = props.find(W+'tcW')
+            size.set(W+'w', str(int(size.get(W+'w')) * span))
+            props.insert(1, etree.Element(W+'gridSpan', {VAL: str(span)}))
     props = row.getparent().find(W+'tblPr')
     _w(props, 'tblDescription', layout)
     return row.findall(W+'tc')
 
 
-def place(cell, *, shape_id, rid, size, image, label, rows):
+def place(cell, *, shape_id, rid, size, image, label, rows, rotation=0, results=False):
     """Move an existing drawing intact or add a proportionally fitted inline picture."""
     width = int(cell.find('w:tcPr/w:tcW', NS).get(W+'w'))
-    if cell.find('w:tcPr/w:gridSpan', NS) is not None and rows > 1:
+    cells = len(cell.getparent().findall(W+'tc'))
+    if cells == 1 and rows > 1:
         width //= 2
-    height = min(2200000, 5150000 // min(rows, 3))
-    cx, cy = fit(size, (max(240, width-300)*635, height))
+    # Two views fit in the approved 6.48 cm result frame. For three views
+    # use a 5 cm square bound, including portrait photos, within the actual grid.
+    height = min(2331720 if results else 2200000, 5150000 // min(rows, 3))
+    box = (max(240, width-300)*635, height)
+    if cells == 3:
+        box = tuple(min(edge, 1800000) for edge in box)
+    # Word stores the unrotated drawing frame. Fit its displayed bounds, retaining
+    # the original JPEG/PNG and the true aspect ratio across repeated turns.
+    cx, cy = fit(size, box[::-1] if rotation % (180 * 60000) else box)
     run = _w(cell.find(W+'p'), 'r')
     if image is None:
         drawing = _w(run, 'drawing')
@@ -165,6 +185,11 @@ def place(cell, *, shape_id, rid, size, image, label, rows):
         for extent in (drawing.find('wp:inline/wp:extent', NS), drawing.find('.//pic:spPr/a:xfrm/a:ext', NS)):
             extent.set('cx', str(cx))
             extent.set('cy', str(cy))
+    transform = drawing.find('.//pic:spPr/a:xfrm', NS)
+    if rotation:
+        transform.set('rot', str(rotation))
+    else:
+        transform.attrib.pop('rot', None)
     props = drawing.find('wp:inline/wp:docPr', NS)
     if label:
         props.set('descr', label)

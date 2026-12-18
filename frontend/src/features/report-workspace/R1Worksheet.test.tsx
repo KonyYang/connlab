@@ -188,6 +188,66 @@ it('does not re-read Word, refresh unrelated signatures or submit implicit Pass 
   expect(submitWorksheetBatch).not.toHaveBeenCalled();
 });
 
+function renumberedReferences() {
+  const first:WorksheetDraft={...restored()[0],result:'See Figure 3',comment:'Accept. Figure 4',
+    observation:'See Figure 3',base_result:'See Figure 4',base_comment:'Accept. Figure 5',word_state:'written'};
+  const second:WorksheetDraft={...restored()[1],result:'My correction',comment:'Pending',
+    base_result:'See Figure 6',base_comment:'Accept. Figure 7',word_state:'outdated'};
+  const original=word.groups[0];
+  const saved=[first,second];
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...original,rows:original.rows.map((r,i)=>
+    i<saved.length?[...r.slice(0,4),saved[i].base_result,saved[i].base_comment]:r)}]});
+  drafts={...drafts,rows:saved,adoption:{...drafts.adoption!,written:1}};
+  return first;
+}
+
+it('keeps the verified references on withdrawal without submitting changes to the signed text or a pending draft',async()=>{
+  const first=renumberedReferences();
+  vi.mocked(submitWorksheetBatch).mockImplementationOnce(async(_,request)=>{
+    const saved={...request.rows[0],result:first.base_result,comment:first.base_comment,observation:first.base_result,
+      batch_id:request.batch_id,version:4,decision:null,
+      revocation:{confirmed_by:'Engineer',confirmed_at:'2026-12-18',version:3}};
+    drafts={...drafts,rows:[{...saved,word_state:'outdated'},drafts.rows[1]],
+      adoption:{...drafts.adoption!,written:0,outdated:2}};
+    return {batch_id:request.batch_id,rows:[saved],skipped:[]};
+  });
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('1/3 confirmed');
+  expect(screen.getByRole('textbox',{name:'Step 1 Result'})).toHaveProperty('value','See Figure 4');
+  expect(screen.getByRole('textbox',{name:'Step 1 Comment'})).toHaveProperty('value','Accept. Figure 5');
+  expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('value','My correction');
+  expect(screen.getByRole('textbox',{name:'Step 2 Comment'})).toHaveProperty('value','Pending');
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  fireEvent.click(check('Withdraw confirmation for step 1'));
+  await screen.findByText('0/3 confirmed');
+  expect(submitWorksheetBatch).toHaveBeenCalledExactlyOnceWith('R1',expect.objectContaining({
+    action:'revoke',rows:[expect.objectContaining({result:first.result,comment:first.comment,observation:first.observation})],
+  }));
+  expect(screen.getByRole('textbox',{name:'Step 1 Result'})).toHaveProperty('value',first.base_result);
+  expect(screen.getByRole('textbox',{name:'Step 1 Comment'})).toHaveProperty('value',first.base_comment);
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+});
+
+it.each(['Result','Comment'])('retains the other renumbered cell when editing %s after publication',async field=>{
+  const first=renumberedReferences();
+  vi.mocked(saveWorksheetDraft).mockImplementationOnce(async(_,row)=>{
+    const next={...row,version:4,decision:null};
+    drafts={...drafts,rows:[{...next,word_state:'outdated'},drafts.rows[1]]};
+    return next;
+  });
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('1/3 confirmed');
+  const result=first.base_result+(field==='Result'?' (detail)':'');
+  const comment=first.base_comment+(field==='Comment'?' (detail)':'');
+  const input=screen.getByRole('textbox',{name:'Step 1 '+field});
+  fireEvent.change(input,{target:{value:field==='Result'?result:comment}});
+  fireEvent.blur(input);
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledExactlyOnceWith('R1',expect.objectContaining({
+    result,comment,observation:result,expected_version:3,base_result:first.base_result,base_comment:first.base_comment,
+  })));
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+});
+
 it('shows that old Word text survives withdrawal and excludes the withdrawn step from a normal group',async()=>{
   const first={...restored()[0],result:'No detriment',observation:'No detriment',base_result:'No detriment',base_comment:'Pass',
     word_state:'written' as const};

@@ -81,7 +81,7 @@ def _accept(item, previous, row, individual, managed):
     return values
 
 
-def _revoke(item, previous, row, signer, timestamp):
+def _revoke(item, previous, row, signer, timestamp, receipt):
     if (not previous or previous.get('measurement_id')
             or not current_decision(previous, row, set())['decision']):
         raise Conflict('No current observation to withdraw. Review the saved result.')
@@ -89,6 +89,16 @@ def _revoke(item, previous, row, signer, timestamp):
     if any(previous.get(key) != values.get(key)
            for key in ('result', 'comment', 'observation', 'observation_mode')):
         raise Conflict('Withdraw the existing decision before changing the observation or report text.')
+    # Carry only the verified display renumbering into the withdrawn draft.
+    # Preserve both the original signed version and any independent observation.
+    if receipt:
+        from .worksheet_adoption import _cells, _signature
+        if (receipt['signature'] == _signature(previous)
+                and receipt['matrix_id'] == item['matrix_id']
+                and _cells(receipt) == (item['base_result'], item['base_comment'])):
+            values['result'], values['comment'] = _cells(receipt)
+            if values.get('observation_mode') == 'result':
+                values['observation'] = values['result']
     values['revocation'] = dict(confirmed_by=signer, confirmed_at=timestamp, version=previous['version'])
     return values
 
@@ -115,7 +125,7 @@ def _row_change(item, current, *, action, batch_id, plan, group, row, word, link
         if action == 'accept':
             values = _accept(item, previous, row, individual, managed)
         elif action == 'revoke':
-            values = _revoke(item, previous, row, signer, timestamp)
+            values = _revoke(item, previous, row, signer, timestamp, managed.get(step_key(item)))
         else:
             values = _normal_values(action, item, previous, row, batch_id)
         if action in {'accept', 'confirm'}:
@@ -147,6 +157,9 @@ def save_batch(service, project_id, command):
     signer = service._leader(command.get('confirmed_by')) if signing and not history else None
     individual = len(command['rows']) == 1
     managed = {}
+    if action == 'revoke' and not history and command['rows'][0]['basis'] != 'none':
+        from .worksheet_adoption import receipts
+        managed = receipts(service.authoring.repository.get(project_id))
     if action == 'accept' and individual and not history:
         candidate = command['rows'][0]
         if candidate['base_result'] or candidate['base_comment']:

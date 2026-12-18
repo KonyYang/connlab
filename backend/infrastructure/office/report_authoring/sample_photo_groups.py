@@ -1,4 +1,4 @@
-"""Recognize Chapter 3 photo rows without guessing ownership of mixed Word material."""
+"""Recognize photo rows without guessing ownership of mixed Word material."""
 
 from dataclasses import dataclass
 import re
@@ -8,7 +8,7 @@ from .sample_photo_layout import W, is_photo_table
 
 _TITLE = re.compile(
     r'^(?P<prefix>\s*(?:fig(?:ure)?s?\.?|图)\s*(?P<first>\d+)'
-    r'(?:\s*(?:[~～–&-]|and|to)\s*(?P<last>\d+))?\s*[:：]\s*)(?P<caption>.*)$', re.I | re.S)
+    r'(?:\s*(?:[~～–—&至-]|and|to)\s*(?P<last>\d+))?\s*[:：]\s*)(?P<caption>.*)$', re.I | re.S)
 
 
 @dataclass
@@ -67,6 +67,15 @@ def _protected_row(node, images, targets):
                   '|.//w:pageBreakBefore|.//w:br[@w:type]|.//*[local-name()="AlternateContent"]',
                   namespaces=NS):
         return True
+    # Reflow moves the drawing, not arbitrary neighbouring run contents.
+    # Preserve symbols, footnotes, tracked moves and unknown Word extensions.
+    if node.xpath('descendant-or-self::w:p/*[not(self::w:pPr or self::w:r or self::w:proofErr)]'
+                  '|.//w:r/*[not(self::w:rPr or self::w:t or self::w:drawing or self::w:lastRenderedPageBreak)]'
+                  '|.//w:tc/*[not(self::w:tcPr or self::w:p)]'
+                  '|.//w:tr/*[not(self::w:trPr or self::w:tc or self::w:tblPrEx)]'
+                  '|.//w:pPrChange|.//w:rPrChange|.//w:tcPrChange|.//w:trPrChange|.//w:tblPrChange',
+                  namespaces=NS):
+        return True
     if len(node.xpath('.//w:drawing', namespaces=NS)) != len(images):
         return True
     # Legacy ConnLab labels are bookmarked text below an individual image. Keep
@@ -77,8 +86,10 @@ def _protected_row(node, images, targets):
 def _layout(rows, sizes):
     if rows and is_photo_table(rows[0]):
         recorded = rows[0].find('w:tblPr/w:tblDescription', NS)
-        if recorded is not None and recorded.get(W+'val') in ('auto', 'first', 'pairs', 'single'):
+        if recorded is not None and recorded.get(W+'val') in ('auto', 'first', 'pairs', 'single', 'triples'):
             return recorded.get(W+'val')
+    if sizes == [3]:
+        return 'triples'
     if len(sizes) <= 1:
         return 'auto'
     if set(sizes) == {1}:
@@ -118,8 +129,9 @@ def _group(rows, title, match, images, targets, locked):
     return Group(rows, title, match['prefix'] if match else '', count, view)
 
 
-def read_groups(chapter, body, start, stop, images, targets):
-    blocks = {body[int(b['id'].removeprefix('after-').split('-')[0])]: b for b in chapter['blocks']}
+def read_groups(chapter, body, start, stop, images, targets, *, blocks=None):
+    if blocks is None:
+        blocks = {body[int(b['id'].removeprefix('after-').split('-')[0])]: b for b in chapter['blocks']}
     ids, rows, groups = set(), [], []
     first, number = None, None
     locked = False

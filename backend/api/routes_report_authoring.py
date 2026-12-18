@@ -568,9 +568,10 @@ def photo_slots(project_id: str, output_id: str, expected_revision: int, service
 
 
 @router.get('/outputs/{output_id}/photos/{slot_id}')
-def photo_content(project_id: str, output_id: str, slot_id: str, service=Depends(get_report_authoring_service)):
+def photo_content(project_id: str, output_id: str, slot_id: str, thumbnail: bool = False,
+                  service=Depends(get_report_authoring_service)):
     try:
-        content, mime = service.photo_content(project_id, output_id, slot_id)
+        content, mime = service.photo_content(project_id, output_id, slot_id, thumbnail=thumbnail)
         return Response(content, media_type=mime, headers={'X-Content-Type-Options': 'nosniff'})
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc

@@ -135,7 +135,7 @@ def _block(node, index, number):
         if number == 2 and node.xpath('.//w:tr[not(parent::w:tbl)] | .//w:tc[not(parent::w:tr)]'
                                       ' | .//w:trPr/w:del | .//w:trPr/w:moveFrom | .//w:tcPr/w:cellDel', namespaces=NS):
             return _protected_conclusion_table(node, ident)
-        if number == 3 and is_photo_table(node):
+        if number in (3, 6) and is_photo_table(node):
             return None
         if number in (4, 5):
             rows = visible_rows(node)
@@ -301,7 +301,7 @@ _report_outline = LastWordProjection()
 
 
 def _annotate_tables(archive, root, chapters, table_objects, method_sources=False):
-    if any(c['number'] == 3 for c in chapters):
+    if any(c['number'] in (3, 6) for c in chapters):
         SamplePhotos(archive, root, chapters)
     if method_sources:
         _method_sources(root.find('w:body', NS), chapters)
@@ -360,7 +360,11 @@ class WordChapters:
             chapters = _directory(body)
             photos = SamplePhotos(archive, root, chapters) if sample_photos else None
             chapter = next((c for c in chapters if c['id'] == chapter_id), None)
-            if not chapter or chapter['number'] not in EDITABLE:
+            result_photos = isinstance(sample_photos, dict) and 'group_label' in sample_photos
+            if result_photos:
+                if not chapter or chapter['number'] != 6 or edits:
+                    raise ValueError('Only Group photos can be saved in Chapter 6 through this editor.')
+            elif not chapter or chapter['number'] not in EDITABLE or (photos and chapter['number'] != 3):
                 raise ValueError('Select an editable chapter from the current Word copy.')
             if chapter['number'] in (4, 5):
                 from .table_objects import inspect_objects, write_objects

@@ -687,12 +687,15 @@ class ReportAuthoringService:
         self.assets.read(project_id, artifact)
         return {'output_sha256': artifact.sha256, 'slots': self.photos.inspect(self.assets.path(project_id, artifact))}
 
-    def photo_content(self, project_id, output_id, slot_id):
+    def photo_content(self, project_id, output_id, slot_id, *, thumbnail=False):
         state, _ = self.state(project_id)
         output = self._current_output(state, output_id)
         artifact = ReportSource(**output['artifact'])
         self.assets.read(project_id, artifact)
-        return self.photos.read(self.assets.path(project_id, artifact), slot_id)
+        path = self.assets.path(project_id, artifact)
+        if thumbnail:
+            return self.photos.read(path, slot_id, thumbnail=True)
+        return self.photos.read(path, slot_id)
 
     def apply_photos(self, project_id, request):
         state, context = self._editable(project_id, request['expected_revision'])
@@ -1026,6 +1029,9 @@ class ReportAuthoringService:
             selected_slots = {item['slot_id'] for item in evidence['assignments']}
             slots = self.photos.inspect(result.file_path)
             evidence['applied_photo_slots'] = [slot for slot in slots if slot['slot_id'] in selected_slots]
+            if 'result_group' in evidence:
+                from .group_photos import check_media
+                check_media(slots, evidence['result_group']['slot_ids'], selected_slots)
             if len(evidence['applied_photo_slots']) != len(evidence['assignments']):
                 raise ValueError('The saved Word photo positions changed. Reload the chapter and review the images.')
         # Selecting equipment or a new LLCR authority is durable even if its

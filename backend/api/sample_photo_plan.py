@@ -17,6 +17,7 @@ class PlannedPhoto(BaseModel):
     replaced_slot_id: Slot | None = None
     source_id: str | None = Field(default=None, min_length=1, max_length=100)
     file_index: int | None = Field(default=None, ge=0, lt=40)
+    rotation_degrees: Literal[0, 90, 180, 270] = 0
     sample_rows: list[LinkedSample] = Field(default_factory=list, max_length=249)
     caption: str = Field(default='', max_length=500)
 
@@ -31,7 +32,7 @@ class PlannedPhoto(BaseModel):
 
 class PhotoGroup(BaseModel):
     caption: str = Field(default='', max_length=2000)
-    layout: Literal['auto', 'single', 'pairs', 'first'] = 'auto'
+    layout: Literal['auto', 'single', 'pairs', 'first', 'triples'] = 'auto'
     photos: list[PlannedPhoto] = Field(min_length=1, max_length=40)
 
 

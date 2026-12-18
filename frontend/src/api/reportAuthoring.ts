@@ -233,7 +233,8 @@ export const saveReportMapping = (projectId: string, mapping: ReportMappingInput
   requestJson<ReportAuthoringState>(base(projectId) + "/mappings", { method: "POST", body: JSON.stringify(mapping) });
 export const selectReportBase = (projectId: string, sourceId: string, revision: number, confirmReplace?: boolean) =>
   requestJson<ReportAuthoringState>(base(projectId) + "/base", { method: "POST", body: JSON.stringify({ source_id: sourceId, expected_revision: revision, confirm_replace:confirmReplace }) });
-export const downloadReportArtifact = (url: string) => requestBlobResponse(url);
+export const downloadReportArtifact = (url: string, signal?:AbortSignal) =>
+  signal ? requestBlobResponse(url,{signal}) : requestBlobResponse(url);
 export const openReportOutput = (projectId: string, outputId: string) =>
   requestJson<{ status: 'opened' }>(base(projectId) + `/outputs/${encodeURIComponent(outputId)}/open`, { method: 'POST' });
 
@@ -437,14 +438,26 @@ export function saveSampleChapter(projectId: string, outputId: string, revision:
     {method: 'POST', body:sampleForm(revision, chapter, edits, drafts, plan)});
 }
 
+export function saveGroupPhotos(projectId:string, outputId:string, expected_revision:number, chapter_id:string,
+  matrix_id:string, group_id:string, plan:PhotoPlan) {
+  const body = new FormData();
+  body.set('request', JSON.stringify({expected_revision,chapter_id,edits:[],matrix_id,group_id,
+    photo_plan:appendPhotoPlan(body,plan)}));
+  return requestJson<ReportAuthoringState>(base(projectId) + '/outputs/' + encodeURIComponent(outputId) + '/chapters/group-photos',
+    {method:'POST',body});
+}
+
 export function previewSampleChapter(projectId: string, outputId: string, revision: number,
   chapter: string, edits: ChapterEdit[], drafts: SamplePhotoDraft[], plan?: PhotoPlan) {
   return requestBlobResponse(base(projectId) + '/outputs/' + encodeURIComponent(outputId) + '/chapters/sample-preview',
     {method: 'POST', body:sampleForm(revision, chapter, edits, drafts, plan)});
 }
 
-export const getReportPhotoImage = (projectId: string, outputId: string, slotId: string) =>
-  requestBlobResponse(base(projectId) + `/outputs/${encodeURIComponent(outputId)}/photos/${encodeURIComponent(slotId)}`);
+export function getReportPhotoImage(projectId:string, outputId:string, slotId:string,
+  options?:{thumbnail?:boolean; signal?:AbortSignal}) {
+  const url=base(projectId) + `/outputs/${encodeURIComponent(outputId)}/photos/${encodeURIComponent(slotId)}`;
+  return options?.thumbnail ? requestBlobResponse(url+'?thumbnail=true',{signal:options.signal}) : requestBlobResponse(url);
+}
 export const applyReportPhotos = (projectId: string, request: { expected_revision: number; output_id: string; output_sha256: string;
   assignments: { slot_id: string; source_id: string; crop_mode: 'preserve' | 'centre_crop'; accept_slot_transform: boolean }[] }) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/photos/apply', { method: 'POST', body: JSON.stringify(request) });

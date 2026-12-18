@@ -1,5 +1,6 @@
 import { requestBlobResponse, requestJson } from './client';
 import type { ReportAuthoringState, ReportMatrixStep, ReportProjectInformation } from './reportAuthoring';
+import type { PhotoPlan } from './sampleGallery';
 import type { WordingContext } from './reportWording';
 
 export type ScopeStep = Pick<ReportMatrixStep, 'group_id' | 'row_id' | 'step_token'>;
@@ -49,6 +50,8 @@ export type ReportChapter = { table_notice?:string; purpose_suggestions?:{label:
   fact_sources?: string[];
   inspection_suggestion?: string;
   result_issues?: ResultIssue[];
+  result_photos?: {group_label:string; group_id?:string; photo_plan?:PhotoPlan; issue?:string}[];
+  result_photos_warning?: string;
   conclusion_conflict?: string;
   review?: ConclusionReview & {status: 'current' | 'stale' | 'unreviewed'} };
 export type ChapterEdit = { notes?:ReportTableNote[]; figures?:MethodFigure[]; keep?:TablePosition[]; sample_grid?:SampleGridState; id: string; pattern_id?: string; text?: string; paragraphs?: string[]; rows?: string[][];

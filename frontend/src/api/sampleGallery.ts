@@ -9,6 +9,8 @@ export type GallerySample = SampleRowLink & {
 export type GalleryPhoto = {
   slot_id?: string;
   source_id?: string;
+  // Source identity for an existing Word slot, never an insertion request.
+  linked_source_id?: string;
   file?: File;
   missing_file?: string;
   replaced_slot_id?: string;
@@ -16,6 +18,8 @@ export type GalleryPhoto = {
   sample_rows?: SampleRowLink[];
   links_changed?: boolean;
   rotation?: number;
+  // Increment since the last Word read. Never resend the stored DrawingML transform.
+  rotation_degrees?: 0 | 90 | 180 | 270;
   flip_horizontal?: boolean;
   flip_vertical?: boolean;
   preview_unavailable?: boolean;
@@ -24,7 +28,7 @@ export type GalleryPhoto = {
 };
 
 export type PhotoGroup = {
-  layout: 'auto' | 'single' | 'pairs' | 'first';
+  layout: 'auto' | 'single' | 'pairs' | 'triples' | 'first';
   caption: string;
   photos: GalleryPhoto[];
   locked?: boolean;
@@ -76,7 +80,7 @@ export function appendPhotoPlan(body: FormData, plan: PhotoPlan) {
   const empty = plan.groups.findIndex(group => !group.photos.length && group.caption.trim());
   if (empty !== -1) throw new Error('Add photos to group ' + (empty+1) + ' or remove its empty caption.');
   if (plan.groups.some(group => group.caption.length > 2000)) {
-    throw new Error('Shorten each sample caption to 2,000 characters before saving.');
+    throw new Error('Shorten each caption to 2,000 characters before saving.');
   }
   let index = 0;
   return {groups: plan.groups.filter(group => group.photos.length).map(({layout, caption, photos}) => ({
@@ -85,12 +89,13 @@ export function appendPhotoPlan(body: FormData, plan: PhotoPlan) {
       if (photo.missing_file) throw new Error('Choose ' + photo.missing_file + ' again or remove the photo.');
       const {slot_id, source_id, replaced_slot_id, sample_rows, file} = photo;
       if ([slot_id, source_id, file].filter(Boolean).length !== 1) {
-        throw new Error('Select a file or project image for each sample photo.');
+        throw new Error('Select a file or project image for each photo.');
       }
       if (file) body.append('files', file);
       return {
         slot_id, source_id, file_index:file ? index++ : undefined, replaced_slot_id,
-        caption:photo.caption, sample_rows:sample_rows?.length ? sample_rows : undefined,
+        caption:photo.caption, rotation_degrees:photo.rotation_degrees || undefined,
+        sample_rows:sample_rows?.length ? sample_rows : undefined,
       };
     }),
   }))};

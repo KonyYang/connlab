@@ -13,6 +13,7 @@ import {initialStep, rememberStep, useWorksheet} from './useWorksheet';
 import {rowKey, type Entry} from './worksheetEdits';
 import {identify, WorksheetRow, WorksheetTools} from './WorksheetCells';
 import {BatchNotice, WorksheetBatch} from './WorksheetBatch';
+import {ResultPhotos, type ResultPhotoEditor} from './ResultPhotos';
 import {MeasurementImport} from './MeasurementImport';
 import './resultsWorksheet.css';
 
@@ -20,6 +21,7 @@ type Props = {
   projectId:string; target:StepLink|null; reportSave?:ReportSave; reportRevision?:number|string; matrixId?:string; disabled?:boolean;
   onPendingChange?:(pending:boolean)=>void; onStepChange?:(step:StepLink, group:WorksheetGroup)=>void;
   startAtTarget?:boolean;
+  photoEditor?:ResultPhotoEditor;
 };
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
@@ -37,12 +39,20 @@ function statusOf(entries:Map<string,Entry>,outcome?:Outcome) {
     outcome?decisionStatus[outcome]:Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
   return {problem,label,pending:issues.length>0};
 }
-function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave}: Props & {retry:()=>void}) {
+function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor}: Props & {retry:()=>void}) {
   const [origin]=useState(target);
   const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId);
   const [chosen,choose]=useState<StepLink>();
+  const [restorePhotos]=useState(photoEditor?.photos.draft?.id);
   // An explicit chapter issue jump takes precedence over an earlier visit to the same link.
-  const initial=useMemo(()=>plan && (startAtTarget && origin ? origin : initialStep(plan,origin)),[plan,origin,startAtTarget]);
+  const initial=useMemo(()=>{
+    if (!plan) return;
+    const previous=startAtTarget && origin ? origin : initialStep(plan,origin);
+    const restored=restorePhotos && restorePhotos!==previous?.group && plan.groups.find(item=>item.id===restorePhotos);
+    if (!restored || !restored.rows.length) return previous;
+    const row=restored.rows[0];
+    return {projectId,matrix:plan.matrix_id,group:restored.id,row:row.row_id,token:row.token};
+  },[plan,origin,startAtTarget,restorePhotos,projectId]);
   const selected=chosen ?? initial;
   const location=useMemo(()=>plan && locateTarget(plan,selected ?? null),[plan,selected]);
   const group=location?.group;
@@ -197,7 +207,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {plan && group && comparison && active && activeKey && <>
         {!importing && <ActionBar className="c6-groups" label="Result groups">
           {plan.groups.map(g=><button type="button" key={g.id} ref={g===group?tab:undefined}
-            disabled={importing || !g.rows.length} aria-pressed={g===group} onClick={()=>{if(g!==group) selectStep(g,g.rows[0]);}}>{g.label}</button>)}
+            disabled={importing || !g.rows.length || !!photoEditor?.photos.dirty} aria-pressed={g===group} onClick={()=>{if(g!==group) selectStep(g,g.rows[0]);}}>{g.label}</button>)}
         </ActionBar>}
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
@@ -268,6 +278,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
             })}</tbody>
           </table>
         </div>
+        {photoEditor && word && <ResultPhotos editor={photoEditor} group={group}
+          locked={!!(pending || batch || readOnly || adoption.stale || !['current','preparing'].includes(state))}/>}
         {comparison.uncertain && <OriginalTables key={'source:'+group.id} groups={comparison.sources}/>}
         {comparison.extra.length>0 && <details className="c6-original c6-warning">
           <summary>Word tables outside this Matrix · {comparison.extra.length}</summary>

@@ -30,6 +30,19 @@ export function checkWrite(saved:WorksheetDraft, request:WorksheetWrite | Worksh
       (!unchanged && saved.version!==request.expected_version+1)) mismatch();
 }
 
+// Withdrawal is submitted against the signed text, but the next draft can
+// inherit renumbered references from the verified Word cells of that version.
+function matchesWrittenWithdrawal(request:WorksheetBatch, row:WorksheetWrite, saved:WorksheetDraft, prior?:WorksheetDraft) {
+  const receipt=saved.revocation;
+  if (request.rows.length!==1 || !request.confirmed_by || !receipt?.confirmed_at ||
+      receipt.confirmed_by!==request.confirmed_by || receipt.version!==row.expected_version ||
+      prior?.word_state!=='written' || !prior.decision || prior.decision.outcome==='pending' ||
+      prior.version!==row.expected_version || rowKey(prior)!==rowKey(row) || !sameText(prior,row) ||
+      !row.basis || row.basis==='none' || (row.result===row.base_result && row.comment===row.base_comment)) return false;
+  return sameText({...row,result:row.base_result,comment:row.base_comment,
+    observation:row.observation_mode==='result'?row.base_result:row.observation},saved);
+}
+
 // The server may skip individual conflicts. Account for every requested identity
 // exactly once before publishing any acknowledgement to the editor.
 export function checkBatch(result:WorksheetBatchResult, request:WorksheetBatch, prior:(key:string)=>WorksheetDraft|undefined) {
@@ -46,7 +59,9 @@ export function checkBatch(result:WorksheetBatchResult, request:WorksheetBatch, 
       const decisionOK=request.action==='confirm' || request.action==='accept'
         ? saved.decision?.outcome==='pass' && saved.decision.confirmed_by===request.confirmed_by
         : !saved.decision;
-      if (saved.version!==row.expected_version+1 || !sameText(returned,saved) || !decisionOK ||
+      const textOK=sameText(returned,saved) ||
+        (request.action==='revoke' && matchesWrittenWithdrawal(request,row,saved,prior(key)));
+      if (saved.version!==row.expected_version+1 || !textOK || !decisionOK ||
           saved.batch_id!==request.batch_id ||
           (request.action==='suggest' ? saved.suggestion_id!==request.batch_id : !!saved.suggestion_id)) mismatch();
     }

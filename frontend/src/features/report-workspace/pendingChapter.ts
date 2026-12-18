@@ -10,6 +10,7 @@ export type PendingChapter = {
   edits:Record<string,ChapterEdit>; methodCells:MethodCell[];
   photos:SamplePhotoDraft[]; missingPhotos:string[];
   photoPlan?:PhotoPlan;
+  photoGroup?:{id:string; matrix:string};
   // Pre-release editor versions retained these in the tab's uncommitted copy.
   scope?:ScopeStep[]; details?:ConclusionDetails;
 };

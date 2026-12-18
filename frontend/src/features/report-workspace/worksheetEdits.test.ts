@@ -46,6 +46,34 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.useRealTimers();sessionStorage.clear();});
 
+it.each(['verified','wrong leader','wrong version','no receipt','changed Word','changed observation','unsigned','unwritten'])(
+  'validates renumbered revocation replies with separate observation · %s',async scenario=>{
+    const previous:WorksheetDraft={...row(1),basis:'word',result:'See Figure 1',comment:'Accept. Figure 2',
+      base_result:'See Figure 2',base_comment:'Accept. Figure 3',version:2,
+      observation_mode:'separate',observation:'Observed condition',
+      word_state:scenario==='unwritten'?'ready':'written',
+      decision:scenario==='unsigned'?null:{outcome:'pass',confirmed_by:'Original',confirmed_at:'2026-12-16'}};
+    const edits=store([previous]);
+    vi.mocked(submitWorksheetBatch).mockImplementationOnce(async(_,request)=>{
+      const result=reply(request);
+      result.rows[0]={...result.rows[0],result:scenario==='changed Word'?'See Figure 8':previous.base_result,
+        comment:previous.base_comment,observation:scenario==='changed observation'?'Other':previous.observation,
+        revocation:scenario==='no receipt'?undefined:{confirmed_by:scenario==='wrong leader'?'Other':'Current',
+          confirmed_at:'2026-12-18',version:scenario==='wrong version'?1:2}};
+      return result;
+    });
+    await edits.batch('revoke',[previous],'Current');
+    const saved=edits.snapshot.get(rowKey(previous))?.saved;
+    if (scenario==='verified') {
+      expect(edits.batchIssue).toBe('');
+      expect(saved).toMatchObject({decision:null,version:3,result:previous.base_result,
+        comment:previous.base_comment,observation:previous.observation});
+    } else {
+      expect(edits.batchIssue).toMatch(/does not match/);
+      expect(saved).toEqual(previous);
+    }
+  });
+
 it('shares one idle window across ten consecutive Result/Enter edits, including the full token and independent IDs',async()=>{
   const edits=store();
   for(let i=1;i<=10;i++) {

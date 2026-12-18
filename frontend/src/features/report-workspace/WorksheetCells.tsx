@@ -44,7 +44,13 @@ function context({match,group,word,edits,disabled,entry,blocked,writeLocked}:Com
   const allowed=!!(edits?.data.editable && !disabled && word?.basis && word.status!=='unavailable' && !match.unmatched);
   const locked=writeLocked || entry?.needsRefresh || stale || entry?.status==='confirming' || entry?.status==='conflict';
   const review=!word?.basis || stale || blocked || match.unmatched || match.differences.includes(2);
-  return {base,value,stale,allowed,locked,review,key:rowKey(base)};
+  // A verified Word receipt can carry renumbered figure references. Present
+  // those exact cells while keeping the original signed values for withdrawal.
+  const written=word?.status==='current' && entry?.saved?.word_state==='written' && entry.saved.decision &&
+    !entry.status && !entry.needsRefresh && !stale && !match.unmatched && !match.differences.includes(2);
+  const shown=written ? {...value,result:base.result,comment:base.comment,
+    observation:value.observation_mode==='result' ? base.result : value.observation} : value;
+  return {base,value:shown,stale,allowed,locked,review,key:rowKey(base)};
 }
 function move(event:KeyboardEvent<HTMLTextAreaElement>,column:string,composing:boolean) {
   if (composing || event.nativeEvent.isComposing || event.keyCode===229) return;

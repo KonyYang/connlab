@@ -1,4 +1,4 @@
-"""Locate and write only explicitly selected Chapter 3 photographs."""
+"""Locate and write only explicitly selected sample or results group photographs."""
 from collections import defaultdict
 from hashlib import sha256
 import re
@@ -29,7 +29,9 @@ def _unsupported(slot, node):
     if not slot.supported:
         return slot.reason
     shape = node.xpath('ancestor::wp:inline', namespaces=NS)
-    if (not shape or slot.rotation or slot.flip_horizontal or slot.flip_vertical
+    table = node.xpath('ancestor::w:tbl[1]', namespaces=NS)
+    managed_turn = table and layout.is_photo_table(table[0]) and slot.rotation % (90 * 60000) == 0
+    if (not shape or (slot.rotation and not managed_turn) or slot.flip_horizontal or slot.flip_vertical
             or min(slot.width_emu, slot.height_emu) <= 0
             or node.xpath('ancestor::w:sdt|ancestor::w:object|ancestor::w:ins|ancestor::w:txbxContent'
                           '|ancestor::w:hyperlink|ancestor::*[local-name()="AlternateContent"]', namespaces=NS)
@@ -53,6 +55,8 @@ class SamplePhotos:
         self.targets = {}
         self.overviews = {}
         self.sections = {}
+        self.group_tables = {}
+        self.figure_changes = {}
         self.before = photo_occurrences(root)
         self.prior_slots = {}
         self.paragraphs = root.xpath("//w:p", namespaces=NS)
@@ -70,12 +74,16 @@ class SamplePhotos:
                     parent = parent.getparent()
                 images[parent].append((slot, node))
         for index, chapter in enumerate(chapters):
-            if chapter['number'] != 3:
+            if chapter['number'] not in (3, 6):
                 continue
             stop = _index(chapters[index+1]['id']) if index+1 < len(chapters) else len(body)
             if stop == len(body) and len(body) and body[-1].tag == W+'sectPr':
                 stop -= 1
-            self._chapter(chapter, body, stop, images)
+            if chapter['number'] == 3:
+                self._chapter(chapter, body, stop, images)
+            else:
+                from .group_photos import result_photos
+                result_photos(self, chapter, body, stop, images, _unsupported)
 
     def _chapter(self, chapter, body, stop, images):
         targets = self.targets[chapter['id']] = {}
@@ -162,7 +170,14 @@ class SamplePhotos:
         self.rels = _xml(self.archive.read(RELS))
         self.types = _xml(self.archive.read(TYPES))
         if isinstance(requests, dict):
+            if 'group_label' in requests:
+                chapter_id = (chapter_id, requests['group_label'])
+                if chapter_id not in self.group_tables:
+                    raise ValueError('Select one unambiguous Group in the current Word report.')
             written = replace_groups(self, chapter_id, requests['groups'], edited)
+            if self.group_tables:
+                from .group_photos import protect_result_openings
+                protect_result_openings(self.group_tables.values())
         else:
             written = self._write_targets(chapter_id, requests, edited)
         return self._result(written)
@@ -228,11 +243,12 @@ class SamplePhotos:
                   'remap': {old: after[node] for old, node in self.before.items() if node not in self.replaced}}
         if changes := self._slot_changes():
             result['slot_changes'] = changes
+        result.update(self.figure_changes)
         return result
 
     def _slot_changes(self):
-        # Capture only presentation changes on the same drawing object. Never
-        # substitute hashes, rotation or any other part of the approval snapshot.
+        # Capture presentation changes on the same drawing object, including
+        # requested quarter turns. Never substitute media or source hashes.
         changes = {}
         if not self.prior_slots:
             return changes
@@ -241,7 +257,7 @@ class SamplePhotos:
             if not before or node in self.replaced:
                 continue
             delta = {key: [getattr(before, key), getattr(current, key)]
-                     for key in ('width_emu', 'height_emu', 'caption')
+                     for key in ('width_emu', 'height_emu', 'caption', 'rotation')
                      if getattr(before, key) != getattr(current, key)}
             if delta:
                 changes[before.slot_id] = delta

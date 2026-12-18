@@ -115,8 +115,9 @@ def _result_table(headers, *, follows_group):
     return False
 
 
-def _groups(root, *, physical_tables=None):
-    groups, label, active, seen = [], '', False, False
+def _result_grids(root, *, copy_tables=True):
+    """Locate verified headings and grids without interpreting individual results."""
+    heading_node, label, active, seen = None, '', False, False
     body = root.find('w:body', NS)
     if body is None:
         raise ValueError('Missing Word body.')
@@ -131,7 +132,7 @@ def _groups(root, *, physical_tables=None):
             if active and (group := _GROUP_HEADING.fullmatch(value)):
                 if block.find('.//w:sym', NS) is not None:
                     raise ValueError('Cannot verify the Group identity.')
-                label = group[1].strip()
+                heading_node, label = block, group[1].strip()
                 continue
             if active and re.match(r'^(?:[\d.()]+\s+)?group\b', value, re.I):
                 continue
@@ -151,7 +152,7 @@ def _groups(root, *, physical_tables=None):
         # Project symbols and revisions on a disposable copy for writers. Keep a
         # reference to the untouched table; never save a flattened read projection.
         original = block
-        if physical_tables is not None:
+        if copy_tables:
             block = deepcopy(block)
         rows = _visible_table(block)
         if not rows:
@@ -163,13 +164,19 @@ def _groups(root, *, physical_tables=None):
                 or block.xpath('./w:tr/w:tc/w:tcPr/*[self::w:vMerge or self::w:hMerge '
                                'or self::w:gridSpan[@w:val!="1"]]', namespaces=NS)):
             raise ValueError('Unidentified or merged result rows require Word review.')
+        yield label, heading_node, original, rows
+        label = ''
+
+
+def _groups(root, *, physical_tables=None):
+    groups = []
+    for label, _, original, rows in _result_grids(root, copy_tables=physical_tables is not None):
         headers = [_result_text(cell).strip() for cell in rows[0]]
         # Preserve duplicate labels and rows. Only a unique identity can be reconciled.
         if physical_tables is not None:
             physical_tables.append(original)
         groups.append(dict(label=label, headers=headers,
                            rows=[[_result_text(cell) for cell in row] for row in rows[1:]]))
-        label = ''
     return groups
 
 
