@@ -8,7 +8,7 @@ import type {
   RequestMaterialPreview,
 } from "../../api/client";
 import { PublicSyncConflictReview } from "./PublicSyncConflictReview";
-import { PublicSyncBackupHistory, PublicSyncReview } from "./PublicSyncReview";
+import { PublicSyncBackupHistory, PublicSyncReview, SyncPlanClose } from "./PublicSyncReview";
 import { PublicClosedArchiveDialog } from "./PublicClosedArchiveDialog";
 import { openProjectFolderAfterAction, ProjectFolderRowHeading } from "./ProjectFolderRowHeading";
 import { UiIcon } from "../../components/common/UiIcon";
@@ -348,11 +348,7 @@ function FolderOperation({
   }
 
   const plan = task.syncPlan;
-  const controls = plan ? (
-    <PublicSyncReview key={plan.projectId + "/" + plan.previewHash} plan={plan}
-      busy={Boolean(task.confirmationBusy || readonlyReason)} onApply={paths => onTaskConfirm?.("sync", paths)}
-      onCancel={() => dialog ? closeDialog() : onTaskCancel?.("sync")} />
-  ) : (
+  const controls = (
       <div className="runtime-console-folder-operation-controls">
         {task.confirming && task.operation ? (
           <div className="runtime-console-folder-operation-confirmation">
@@ -412,7 +408,19 @@ function FolderOperation({
           projectId={archiveProjectId} onCancel={() => setArchiveProjectId(null)}
           onChange={() => onArchiveChange?.()} />}
         {dialog.visible && (
-          <ProjectManagementDialog title={task.title} onCancel={closeDialog} busy={busy}>
+          <ProjectManagementDialog title={task.title} onCancel={closeDialog} busy={busy}
+            className={plan ? "public-sync-operation-dialog" : undefined}>
+            {plan ? <div className="sync-plan-frame" ref={dialogBody}>
+              <SyncPlanClose busy={busy} onCancel={closeDialog} />
+              <PublicSyncReview key={plan.projectId + "/" + plan.previewHash} plan={plan}
+                busy={Boolean(task.confirmationBusy || readonlyReason)} historyProjectId={task.syncHistoryProjectId}
+                onApply={paths => onTaskConfirm?.("sync", paths)} onCancel={closeDialog}>
+                {busy && <p role="status">Working…</p>}
+                {issue && <p role="alert">{issue}</p>}
+                {review}
+                {messages.length > 0 && <ul>{messages.map(message => <li key={message}>{message}</li>)}</ul>}
+              </PublicSyncReview>
+            </div> : <>
             <div ref={dialogBody} className="folder-action-feedback" aria-live="polite">
               {busy && <p role="status">Working…</p>}
               {issue && <p role="alert">{issue}</p>}
@@ -436,6 +444,7 @@ function FolderOperation({
                 Close
               </ActionButton>
             )}
+            </>}
           </ProjectManagementDialog>
         )}
       </>
@@ -476,7 +485,9 @@ function FolderOperation({
           </ul>
         ) : null}
       </div>
-      {controls}
+      {plan ? <PublicSyncReview key={plan.projectId + "/" + plan.previewHash} plan={plan}
+        busy={Boolean(task.confirmationBusy || readonlyReason)}
+        onApply={paths => onTaskConfirm?.("sync", paths)} onCancel={() => onTaskCancel?.("sync")} /> : controls}
     </article>
   );
 }

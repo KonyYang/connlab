@@ -73,6 +73,12 @@ commits if publication blocks. Never force a retry.
 
 ## Verify the result
 
+- User-approved visual designs and interaction prototypes are the implementation and acceptance
+  reference. Reopen and check the approved files before implementation. After implementation,
+  compare screenshots of the running product with the approved design across the relevant
+  interaction states and window sizes. Tests and builds do not replace visual acceptance.
+  Correct clear discrepancies and verify again. Deliver comparison evidence and explain any
+  remaining differences.
 - Check the exact diff against the request, caller behavior, safety and scope. For substantive behavior
   changes, cover regressions at a practical public boundary and keep meaningful failing/passing evidence.
   Group related cases. For documentation check links and commands. Avoid tests tied to private details.

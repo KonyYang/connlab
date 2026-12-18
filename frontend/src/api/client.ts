@@ -687,6 +687,11 @@ export type PublicFolderWorkflowItem = {
   message: string | null;
   reason?: string | null;
   restore_token?: string | null;
+  local_modified_at?: string | null;
+  public_modified_at?: string | null;
+  local_size_bytes?: number | null;
+  public_size_bytes?: number | null;
+  change_kind?: "local_only" | "public_only" | "both_changed" | "unknown" | null;
 };
 
 export type PublicSyncRestoreSelection = {

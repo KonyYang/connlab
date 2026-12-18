@@ -574,6 +574,71 @@ def test_same_size_public_edit_with_restored_mtime_is_still_a_conflict(tmp_path:
     assert public.read_bytes() == b"other"
 
 
+def test_sync_preview_describes_file_versions_against_last_common_content(tmp_path: Path) -> None:
+    service, _, paths = _service(tmp_path)
+    local = paths["local"]
+    for name in ("local.txt", "public.txt", "both.txt", "same.txt"):
+        (local / name).write_bytes(b"baseline")
+    initial = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(initial.preview_hash, True, True))
+    public = initial.public_open_path
+    changes = (
+        ("local.txt", b"local revision", b"baseline", "local_only", "update"),
+        ("public.txt", b"baseline", b"public revision", "public_only", "conflict"),
+        ("both.txt", b"local revision", b"public revision", "both_changed", "conflict"),
+        ("unknown.txt", b"local version", b"public version", "unknown", "conflict"),
+    )
+    for name, local_bytes, public_bytes, _, _ in changes:
+        (local / name).write_bytes(local_bytes)
+        (public / name).write_bytes(public_bytes)
+        os.utime(local / name, (1704067200, 1704067200))
+        os.utime(public / name, (1704153600, 1704153600))
+    (local / "new.txt").write_bytes(b"only one copy")
+
+    preview = service.preview_sync("P1")
+    rows = {item.relative_path.as_posix(): item for item in preview.items}
+    for name, local_bytes, public_bytes, change_kind, action in changes:
+        row = rows[name]
+        assert (row.change_kind, row.action) == (change_kind, action)
+        assert row.local_size_bytes == len(local_bytes)
+        assert row.public_size_bytes == len(public_bytes)
+        assert row.local_modified_at == "2024-01-01T00:00:00+00:00"
+        assert row.public_modified_at == "2024-01-02T00:00:00+00:00"
+    for name in ("new.txt", "same.txt"):
+        assert rows[name].change_kind is None
+        assert rows[name].local_size_bytes is None
+        assert rows[name].public_modified_at is None
+
+    os.utime(public / "both.txt", (1704240000, 1704240000))
+    refreshed = service.preview_sync("P1")
+    assert refreshed.preview_hash == preview.preview_hash
+    assert next(row for row in refreshed.items if row.relative_path.name == "both.txt").public_modified_at == "2024-01-03T00:00:00+00:00"
+
+
+def test_sync_preview_omits_file_metadata_when_the_version_changes_during_read(tmp_path: Path, monkeypatch) -> None:
+    service, _, paths = _service(tmp_path)
+    local = paths["local"] / "raced.txt"
+    local.write_bytes(b"baseline")
+    initial = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(initial.preview_hash, True, True))
+    public = initial.public_open_path / local.name
+    public.write_bytes(b"first public revision")
+    fingerprint = service._gateway.fingerprint
+
+    def change_during_read(path):
+        digest = fingerprint(path)
+        if path == public:
+            path.write_bytes(b"different size after fingerprint")
+        return digest
+
+    monkeypatch.setattr(service._gateway, "fingerprint", change_during_read)
+    row, = service.preview_sync("P1").items
+    assert (row.action, row.reason, row.change_kind) == ("conflict", "content_differs", "unknown")
+    assert row.local_size_bytes == len(b"baseline")
+    assert row.public_size_bytes is None
+    assert row.public_modified_at is None
+
+
 def test_managed_existing_file_update_is_skipped_without_overwriting(tmp_path: Path) -> None:
     service, repository, paths = _service(tmp_path)
     source = paths["local"] / "old.txt"
