@@ -77,7 +77,8 @@ def write_tables(source, target, changes, evidence):
         if not changes.keys() <= by_id.keys():
             raise ValueError('The Word tables have changed. Reload the report.')
         parts, removed, changed = {}, set(), False
-        for chapter in reversed(chapters):
+        # Resolve Method illustration numbers after all Description edits, including unchanged cell text.
+        for chapter in sorted(by_id.values(), key=lambda c: c['number']):
             if chapter['id'] in changes:
                 changed |= _apply_table(archive, root, chapter, changes[chapter['id']], nodes, parts, removed, evidence)
         if changed:

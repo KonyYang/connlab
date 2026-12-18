@@ -687,12 +687,15 @@ class ReportAuthoringService:
         self.assets.read(project_id, artifact)
         return {'output_sha256': artifact.sha256, 'slots': self.photos.inspect(self.assets.path(project_id, artifact))}
 
-    def photo_content(self, project_id, output_id, slot_id):
+    def photo_content(self, project_id, output_id, slot_id, *, thumbnail=False):
         state, _ = self.state(project_id)
         output = self._current_output(state, output_id)
         artifact = ReportSource(**output['artifact'])
         self.assets.read(project_id, artifact)
-        return self.photos.read(self.assets.path(project_id, artifact), slot_id)
+        path = self.assets.path(project_id, artifact)
+        if thumbnail:
+            return self.photos.read(path, slot_id, thumbnail=True)
+        return self.photos.read(path, slot_id)
 
     def apply_photos(self, project_id, request):
         state, context = self._editable(project_id, request['expected_revision'])

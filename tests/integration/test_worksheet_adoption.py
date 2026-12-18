@@ -200,6 +200,36 @@ def test_professional_basis_follows_only_unchanged_rows(electrical, lab):
     assert [r['status'] for r in review(electrical)['rows']] == ['review', 'confirmed']
     assert [r['status'] for r in ok(electrical.get(RECOVER))['measurements']] == ['review', 'confirmed']
 
+def test_renumbering_follows_photo_identity_without_resigning(lab):
+    from tests.integration.test_report_group_photos import FILES, chapter, write
+
+    client = lab['client']
+    signed = ok(client.post(CONFIRM, json=confirm(result='No damage. See Figure 1.')))
+    path = original(lab)
+    state = ok(client.get(BASE))
+    pair = [dict(caption='Inspection', photos=[dict(file_index=i) for i in range(2)])]
+    ok(write(client, state, pair, FILES[:2]))
+    ok(adopt(client, command(client)))
+    published = ok(client.get(BASE))
+    groups = chapter(client, published)['result_photos'][0]['photo_plan']['groups']
+    groups[0]['photos'].reverse()
+    updated = ok(write(client, published, groups))
+    assert updated['revision'] == published['revision'] + 1
+    tables = Document(path).tables
+    assert len(tables) >= 2, [(len(t.rows), len(t.columns)) for t in tables]
+    assert next(t for t in tables if len(t.columns) == 6).rows[1].cells[4].text == 'No damage. See Figure 2.'
+    row, = ok(client.get(RECOVER))['rows']
+    assert row['decision'] == signed['decision'] and row['version'] == signed['version']
+    assert row['word_state'] == 'written' and row['base_result'].endswith('Figure 2.')
+    assert coverage(client)['applied_result_ids']
+    assert ok(adopt(client, command(client)))['saved'] == 0
+    before = path.read_bytes()
+    groups = chapter(client, updated)['result_photos'][0]['photo_plan']['groups']
+    groups[0]['photos'].pop()
+    assert write(client, updated, groups).status_code in (409, 422)
+    assert path.read_bytes() == before
+
+
 def test_human_clear_after_adoption_does_not_reactivate_pre_word_signature(lab):
     client = lab['client']
     ok(client.post(CONFIRM, json=confirm(result='No damage')))

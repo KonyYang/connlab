@@ -9,6 +9,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict, ReportSourc
 from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
 from .sample_photos import prepare_photos, show_sample_links, record_sample_links, record_sample_photos
 from .sample_grid import restore_grid, record_grid
+from .group_photos import bind_groups, show_sources, reviewed_target, prepare_group, verify_group
 from .conclusion_draft import conclusion_draft
 from .purpose_wording import purpose_suggestions
 from .header import apply_header_source, check_header_source, header_view
@@ -334,6 +335,10 @@ def directory(service, project_id, output_id, revision):
         compare_tables(chapters, information.report.groups, information.table_signature,
                        retained(service.document_review._ancestors(state, output)))
     for chapter in chapters:
+        if chapter['number'] == 6:
+            bind_groups(chapter, context)
+        if chapter['number'] in (3, 6):
+            show_sources(service, state, output, chapter)
         if chapter['number'] == 5:
             from .methods import method_search_aliases
             for table in chapter['blocks']:
@@ -454,7 +459,8 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         if checked:
             record['details'] = checked
     photos = request.get('photo_plan') or request.get('photos', [])
-    if photos and chapter['number'] != 3:
+    group = reviewed_target(chapter, context, request) if request.get('group_id') else None
+    if photos and chapter['number'] != 3 and not group:
         raise ValueError('Choose a photo location in Sample description.')
     if not edits and not photos and record is None and not header_token:
         raise ValueError('Choose a chapter edit or confirm the conclusion scope.')
@@ -512,14 +518,26 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
             raise ReportAuthoringConflict('Referenced result evidence changed while saving the conclusion.')
 
     if photos:
-        state, images, assignments, retain_and_check = prepare_photos(
-            service, state, context, output, photos, files, chapter, edits)
+        if group:
+            prepared = prepare_group(service, state, context, output, group, photos, files)
+            if prepared is None:
+                return state
+            state, images, assignments, retain_and_check = prepared
+            evidence['result_group'] = dict(group_id=group['group_id'], group_label=group['group_label'],
+                                            matrix_id=context['matrix_id'])
+        else:
+            state, images, assignments, retain_and_check = prepare_photos(
+                service, state, context, output, photos, files, chapter, edits)
 
         def generate(source, target):
             result = {}
             changed = writer.apply(source, target, chapter['id'], edits,
                                    sample_photos=images, photo_result=result)
-            record_sample_photos(evidence, assignments, result)
+            if group:
+                verify_group(writer, target, group, images, result)
+            record_sample_photos(evidence, assignments, result, group=bool(group))
+            from .figure_receipts import record_references
+            record_references(service, state, context, source, target, result, evidence)
             retain_and_check()
             return changed
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { requestBlobResponse } from '../../api/client';
 import type { ReportSource } from '../../api/reportAuthoring';
 import { alignPhotoPlan, appendPhotoPlan, type PhotoPlan } from '../../api/sampleGallery';
@@ -21,11 +21,13 @@ const original: PhotoPlan = {groups:[{
   layout:'auto',caption:'Power connectors',photos:[{slot_id:'photo-2',caption:'Assembly'}],
 }]};
 
-function show(initial: PhotoPlan, sources: ReportSource[] = []) {
+function show(initial: PhotoPlan, sources: ReportSource[] = [], results=false) {
   const changed = vi.fn();
   function Harness() {
     const [plan,setPlan] = useState(initial);
-    return <SampleGallery projectId="project" outputId="rev" plan={plan} samples={samples} sources={sources}
+    return <SampleGallery resultGroup={results ? {id:'group',label:'1',rows:['Visual Examination','Thermal Shock'].map(test=>
+      ({test,row_id:test,token:'1',description:'',requirement:'',qualitative:true}))} : undefined}
+      product={results ? 'CPI-500 Rec' : undefined} projectId="project" outputId="rev" plan={plan} samples={samples} sources={sources}
       change={next => { setPlan(next); changed(next); }} />;
   }
   render(<Harness />);
@@ -47,6 +49,88 @@ beforeEach(() => {
   vi.mocked(requestBlobResponse).mockResolvedValue({blob:local[0],fileName:'preview.png'});
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it('chooses real test wording, keeps manual captions on undo, rotates with Word and moves a whole group',async()=>{
+  const {plan}=show({start:3,groups:[{layout:'auto',caption:'Manual setup',photos:[
+    {slot_id:'photo-3',caption:'Setup',rotation:5400000},{slot_id:'photo-4',caption:'Rack'},
+  ]}]},[],true);
+  const setup='Setup of Thermal Shock Testing';
+  const after='Visual Examination of Samples after Thermal Shock Testing';
+  const template=(group:number,text:string)=>fireEvent.change(screen.getByLabelText('Caption template for photo group '+group),{target:{value:text}});
+  expect(screen.getByLabelText('Figures 3&4:')).toHaveProperty('value','Manual setup');
+  template(1,setup);
+  expect(plan().groups[0].caption).toBe(setup);
+  click('Undo');
+  expect(plan().groups[0].caption).toBe('Manual setup');
+  template(1,setup);
+  click('Options for Figure 3');
+  click('Rotate Figure 3 clockwise');
+  expect((await screen.findByAltText('Figure 3 · Setup')).parentElement!.style.getPropertyValue('--photo-angle')).toBe('180deg');
+  click('Add group');
+  fireEvent.change(screen.getByLabelText('Local result photos'),{target:{files:local}});
+  template(2,after);
+  expect(screen.getByText('Auto · 3')).toBeTruthy();
+  expect(screen.getByLabelText('Figures 5~7:')).toHaveProperty('value',after);
+  click('Move photo group 2 up');
+  await screen.findByAltText('Figure 6 · Setup');
+  expect(screen.getByLabelText('Figures 3~5:')).toHaveProperty('value',after);
+  const saved=appendPhotoPlan(new FormData(),plan());
+  expect(saved.groups[1]).toMatchObject({caption:setup,photos:[{slot_id:'photo-3',rotation_degrees:90},{slot_id:'photo-4'}]});
+  expect(saved.groups[1].photos[0]).not.toHaveProperty('rotation');
+});
+
+it('requests only nearby Word thumbnails and cancels a pending read when leaving the group',async()=>{
+  let near!:()=>void;
+  const disconnect=vi.fn();
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(callback:(entries:{isIntersecting:boolean}[])=>void) {
+      near=()=>callback([{isIntersecting:true}]);
+    }
+    observe() {}
+    disconnect=disconnect;
+  });
+  vi.mocked(requestBlobResponse).mockReturnValueOnce(new Promise(()=>{}));
+  show(original,[],true);
+  expect(requestBlobResponse).not.toHaveBeenCalled();
+  await act(async()=>near());
+  expect(requestBlobResponse).toHaveBeenCalledOnce();
+  const [url,options]=vi.mocked(requestBlobResponse).mock.calls[0];
+  expect(url).toMatch(/outputs\/rev\/photos\/photo-2\?thumbnail=true$/);
+  expect(disconnect).toHaveBeenCalledOnce();
+  cleanup();
+  expect(options?.signal?.aborted).toBe(true);
+});
+
+it('shows the retained source on reopen but keeps the Word slot instead of inserting or submitting the source again',async()=>{
+  const saved:PhotoPlan={groups:[{layout:'auto',caption:'Test setup',photos:[
+    {slot_id:'photo-3',caption:'',linked_source_id:'source-0'},
+  ]}]};
+  const {changed}=show(saved,project,true);
+  await screen.findByAltText('Figure 1 · Top.jpg');
+  click('Add photos');
+  fireEvent.click(screen.getByLabelText('Top.jpg'));
+  click('Add selected (1)');
+  expect(screen.getByRole('alert').textContent).toMatch(/already/);
+  expect(changed).not.toHaveBeenCalled();
+  const body=new FormData();
+  const encoded=JSON.parse(JSON.stringify(appendPhotoPlan(body,saved)));
+  expect(encoded.groups[0].photos).toEqual([{slot_id:'photo-3',caption:''}]);
+  expect(body.has('files')).toBe(false);
+});
+
+it('rejects a duplicate source or local photo before changing the current test group',async()=>{
+  const {changed}=show({groups:[]},project,true);
+  click('Add photos');
+  fireEvent.click(screen.getByLabelText('Top.jpg'));
+  click('Add selected (1)');
+  await screen.findByAltText('Figure 1 · Top.jpg');
+  click('Add photos');
+  fireEvent.click(screen.getByLabelText('Top.jpg'));
+  click('Add selected (1)');
+  expect(screen.getByRole('alert').textContent).toMatch(/already/);
+  fireEvent.change(screen.getByLabelText('Local result photos'),{target:{files:[local[0],local[0]]}});
+  expect(changed).toHaveBeenCalledOnce();
+});
 
 it('adds a local batch, links multiple samples, switches the Word layout and splits or merges captions', async () => {
   const {plan} = show({groups:[]});

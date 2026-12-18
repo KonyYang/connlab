@@ -60,6 +60,9 @@ def save_tables(service, project_id, output_id, request):
 
     def generate(source, target):
         changed = write_tables(source, target, changes, evidence)
+        if changed and evidence.get('figure_remap'):
+            from .figure_receipts import record_references
+            record_references(service, state, context, source, target, evidence, evidence)
         if changed and groups and 5 in evidence['affected_chapters']:
             guard_method_edit(source, target, info.report)
         return changed

@@ -151,6 +151,15 @@ class SampleWrite(ChapterWrite):
     photo_plan: PhotoPlan | None = None
 
 
+class GroupPhotoWrite(BaseModel, extra='forbid'):
+    expected_revision: int = Field(ge=0)
+    chapter_id: str = Field(min_length=1, max_length=100)
+    matrix_id: str = Field(min_length=1, max_length=200)
+    group_id: str = Field(min_length=1, max_length=200)
+    edits: list[BlockEdit] = Field(default_factory=list, max_length=0)
+    photo_plan: PhotoPlan
+
+
 class Pattern(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     conditions: str = Field(default='', max_length=2000)
@@ -262,6 +271,10 @@ def _sample_request(request, files, *, preview=False):
             or (not preview and not change.photos and change.photo_plan is None)
             or len(files) > (40 if change.photo_plan is not None else len(change.photos))):
         raise ValueError('Submit only sample edits and their selected images.')
+    return change.model_dump(), _photo_files(files)
+
+
+def _photo_files(files):
     uploads = []
     remaining = MAX_BATCH_BYTES
     for file in files:
@@ -270,7 +283,20 @@ def _sample_request(request, files, *, preview=False):
             raise ValueError('Use photos up to 20 MB each and 50 MB in total.')
         remaining -= len(content)
         uploads.append((file.filename or '', content))
-    return change.model_dump(), uploads
+    return uploads
+
+
+@router.post('/outputs/{output_id}/chapters/group-photos', dependencies=write)
+def write_group_photos(project_id: str, output_id: str, request: str = Form(...),
+                       files: list[UploadFile] = File(default=[]), service=Depends(get_report_authoring_service)):
+    try:
+        change = GroupPhotoWrite.model_validate_json(request)
+        if len(files) > 40:
+            raise ValueError('Select up to 40 photographs at a time.')
+        save_chapter(service, project_id, output_id, change.model_dump(), files=_photo_files(files))
+        return _state(service, project_id)
+    except (LookupError, ValueError, OSError, RuntimeError) as exc:
+        raise _error(exc) from exc
 
 
 @router.post('/outputs/{output_id}/chapters/sample-preview')

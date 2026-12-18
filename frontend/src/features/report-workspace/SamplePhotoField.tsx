@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   downloadReportArtifact, getReportPhotoImage, type ReportSource, type SamplePhotoDraft, type SamplePhotoTarget, type SampleRowLink,
 } from '../../api/reportAuthoring';
@@ -12,27 +12,39 @@ export function PhotoPreview({image, alt}: {image:ImageInput;alt:string}) {
   const [src, setSrc] = useState('');
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  const placeholder = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
   useEffect(() => {
-    let current = true;
+    if (visible || !placeholder.current) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry=>entry.isIntersecting)) setVisible(true);
+    }, {rootMargin:'180px'});
+    observer.observe(placeholder.current);
+    return () => observer.disconnect();
+  }, [visible]);
+  useEffect(() => {
+    if (!visible) return;
+    const controller = new AbortController();
+    const {signal} = controller;
     let objectUrl = '';
     setSrc('');
     setFailed(false);
     async function load() {
-      const blob = file ?? (url ? await downloadReportArtifact(url)
-        : await getReportPhotoImage(projectId!, outputId!, slot!)).blob;
-      if (current) {
+      const blob = file ?? (url ? await downloadReportArtifact(url,signal)
+        : await getReportPhotoImage(projectId!, outputId!, slot!, {thumbnail:true,signal})).blob;
+      if (!signal.aborted) {
         objectUrl = URL.createObjectURL(blob);
         setSrc(objectUrl);
       }
     }
-    load().catch(() => { if (current) setFailed(true); });
+    load().catch(() => { if (!signal.aborted) setFailed(true); });
     return () => {
-      current = false;
+      controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [file,url,projectId,outputId,slot,retry]);
+  }, [file,url,projectId,outputId,slot,retry,visible]);
   if (failed) return <p role="alert">Could not display {alt}. <button type="button" onClick={() => setRetry(n => n+1)}>Retry preview</button></p>;
-  return src ? <img src={src} alt={alt} draggable={false} onError={() => setFailed(true)} /> : <small>Loading {alt}…</small>;
+  return src ? <img src={src} alt={alt} draggable={false} onError={() => setFailed(true)} /> : <small ref={placeholder}>Loading {alt}…</small>;
 }
 
 function name(photo: SamplePhotoDraft['photo']) {

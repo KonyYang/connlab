@@ -2,6 +2,7 @@ import {useState, type ReactNode} from 'react';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import type {ReportSave} from './useWorksheetAdoption';
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
+import type {ResultPhotoEditor} from './ResultPhotos';
 import ResultsWorksheet from './ResultsWorksheet';
 import {ReportGroupSteps, type EvidencePosition} from './ReportGroupSteps';
 import type {LocateEvidence, StepLink} from './StepReportEvidence';
@@ -22,6 +23,7 @@ type Props = {
   projectId: string;
   state: ReportAuthoringState | null;
   reportSave?: ReportSave;
+  photoEditor?:ResultPhotoEditor;
   coverageToken?:string;
   step?: StepLink | null;
   startAtTarget?: boolean;
@@ -31,7 +33,7 @@ type Props = {
   evidence?: EvidenceActions & {onLocate: LocateEvidence; position?:EvidencePosition};
 };
 
-export function ReportResultsChapter({projectId, state, step, startAtTarget, onStepChange, disabled, onPendingChange, evidence, reportSave, coverageToken}: Props) {
+export function ReportResultsChapter({projectId, state, step, startAtTarget, onStepChange, disabled, onPendingChange, evidence, reportSave, coverageToken, photoEditor}: Props) {
   // A deep link is consumed by the chapter navigator once. Hold that initial
   // destination for this visit while the worksheet owns subsequent focus.
   const [target] = useState(step ?? null);
@@ -40,7 +42,7 @@ export function ReportResultsChapter({projectId, state, step, startAtTarget, onS
   return <>
     <div className="report-results-worksheet">
       <ResultsWorksheet projectId={projectId} target={target} startAtTarget={startAtTarget}
-        matrixId={state?.context.matrix_id} reportRevision={state?.revision} reportSave={reportSave} disabled={disabled}
+        matrixId={state?.context.matrix_id} reportRevision={state?.revision} reportSave={reportSave} photoEditor={photoEditor} disabled={disabled}
         onPendingChange={onPendingChange} onStepChange={(next,group)=>{ setCurrent(next); onStepChange?.(next,group); }} />
     </div>
     {state && <ResultTool label="Step evidence and Word differences">

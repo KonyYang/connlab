@@ -1,4 +1,4 @@
-"""Method illustrations remain ordinary inline drawings with their original figure references."""
+"""Method illustrations remain ordinary inline drawings in the shared report sequence."""
 import base64
 from collections import defaultdict
 from io import BytesIO
@@ -10,6 +10,7 @@ from PIL import Image, ImageOps
 
 from . import sample_photo_layout as layout
 from .photo_slots import NS, RELS, TYPES, _xml, archive_slot_nodes
+from .sample_photo_numbers import _REFERENCE, external_reference, figure_spans, renumber_methods
 from .sample_photos import SamplePhotos, _unsupported
 from .table_cells import _paragraph_text, _write_paragraph
 
@@ -94,15 +95,16 @@ class FigureReader:
         return bool(recognized)
 
 
-_FIGURE = re.compile(r'(?:\bfig(?:ure)?s?\.?\s*|图\s*)(?=\d)', re.I)
 _ITEM = re.compile(r'(\d+)(?:\s*(?:[~～–—-]|to|至)\s*(\d+))?', re.I)
 _NEXT = re.compile(r'\s*(?:[,，、;；/]\s*(?:and\s+|&\s*)?|and\s+|[&和及]\s*)', re.I)
 
 
 def _numbers(text):
     # Ranges and lists have different meanings. Use the same set for deletion and numbering.
-    for match in _FIGURE.finditer(text):
-        pos = match.end()
+    for match in _REFERENCE.finditer(text):
+        if external_reference(match):
+            continue
+        pos = match.start('first')
         while item := _ITEM.match(text, pos):
             first = int(item[1])
             last = int(item[2] or first)
@@ -167,16 +169,13 @@ def _replace_group(original, updated, nodes, media):
     return changed
 
 
-def _add_group(after, group, media):
+def _add_group(after, group, media, added):
     pictures = group['images']
     if not pictures or any(not i['id'].startswith('local-') for i in pictures):
         raise ValueError('Choose one or more local pictures for this method illustration.')
     caption = group['caption'].strip()
     if '\n' in caption or _CAPTION.match(caption):
-        raise ValueError('Enter a single description without a figure number. Word numbering is preserved.')
-    # Never renumber existing figures or the body references of later chapters.
-    number = max((n for p in media.root.iter(_W+'p') for n in _numbers(_paragraph_text(p))), default=0) + 1
-    title = f'Figure {number}' + (f': {caption}' if caption else '')
+        raise ValueError('Enter a single description without a figure number.')
     marker = etree.Element(_W+'p')
     after.addnext(marker)
     shape_id = max(map(int, media.root.xpath('//wp:docPr/@id', namespaces=NS)), default=0)
@@ -192,12 +191,13 @@ def _add_group(after, group, media):
         inline = CT_Inline.new_pic_inline(shape_id, rid, f'Method {shape_id}', cx, cy)
         drawing = etree.SubElement(etree.SubElement(p, _W+'r'), _W+'drawing')
         drawing.append(etree.fromstring(etree.tostring(inline)))
-    added = layout.add_group(marker, title)
+    title = layout.add_group(marker, 'Figure')
+    added[title] = f': {caption}' if caption else ''
     marker.getparent().remove(marker)
-    return added
+    return title
 
 
-def _apply_table(table, groups, nodes, media):
+def _apply_table(table, groups, nodes, media, added):
     existing = {g['id']: g for g in table['figures']}
     wanted = {g['id']: g for g in groups}
     if (len(groups) != len(wanted) or
@@ -222,7 +222,7 @@ def _apply_table(table, groups, nodes, media):
                     if p.tag != _W+'p' or _heading(p) or not _paragraph_text(p).strip() or _PROTECTED(p):
                         break
                     anchor = p
-            anchor = _add_group(anchor, group, media)
+            anchor = _add_group(anchor, group, media, added)
             changed = True
     return changed
 
@@ -234,12 +234,17 @@ def write_figures(archive, root, edits, nodes, parts, removed, photo_result):
     media = SamplePhotos(archive, root, [])
     media.rels = _xml(archive.read(RELS))
     media.types = _xml(archive.read(TYPES))
-    changed = False
+    structural = any([f['id'] for f in table['figures']] != [f['id'] for f in groups]
+                     for table, groups in edits)
+    captions = figure_spans(root) if structural else {}
+    changed, added = False, {}
     for table, groups in edits:
-        changed |= _apply_table(table, groups, nodes, media)
+        changed |= _apply_table(table, groups, nodes, media, added)
     if changed:
+        changes = renumber_methods(root, captions, added)
         result = media._result([])
         if photo_result is not None:
+            photo_result.update(changes)
             photo_result['photo_slot_remap'] = result['remap']
             if result.get('slot_changes'):
                 photo_result['sample_slot_changes'] = result['slot_changes']

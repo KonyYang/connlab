@@ -1,4 +1,4 @@
-"""Recognize Chapter 3 photo rows without guessing ownership of mixed Word material."""
+"""Recognize photo rows without guessing ownership of mixed Word material."""
 
 from dataclasses import dataclass
 import re
@@ -8,7 +8,7 @@ from .sample_photo_layout import W, is_photo_table
 
 _TITLE = re.compile(
     r'^(?P<prefix>\s*(?:fig(?:ure)?s?\.?|图)\s*(?P<first>\d+)'
-    r'(?:\s*(?:[~～–&-]|and|to)\s*(?P<last>\d+))?\s*[:：]\s*)(?P<caption>.*)$', re.I | re.S)
+    r'(?:\s*(?:[~～–—&至-]|and|to)\s*(?P<last>\d+))?\s*[:：]\s*)(?P<caption>.*)$', re.I | re.S)
 
 
 @dataclass
@@ -77,8 +77,10 @@ def _protected_row(node, images, targets):
 def _layout(rows, sizes):
     if rows and is_photo_table(rows[0]):
         recorded = rows[0].find('w:tblPr/w:tblDescription', NS)
-        if recorded is not None and recorded.get(W+'val') in ('auto', 'first', 'pairs', 'single'):
+        if recorded is not None and recorded.get(W+'val') in ('auto', 'first', 'pairs', 'single', 'triples'):
             return recorded.get(W+'val')
+    if sizes == [3]:
+        return 'triples'
     if len(sizes) <= 1:
         return 'auto'
     if set(sizes) == {1}:
@@ -118,8 +120,9 @@ def _group(rows, title, match, images, targets, locked):
     return Group(rows, title, match['prefix'] if match else '', count, view)
 
 
-def read_groups(chapter, body, start, stop, images, targets):
-    blocks = {body[int(b['id'].removeprefix('after-').split('-')[0])]: b for b in chapter['blocks']}
+def read_groups(chapter, body, start, stop, images, targets, *, blocks=None):
+    if blocks is None:
+        blocks = {body[int(b['id'].removeprefix('after-').split('-')[0])]: b for b in chapter['blocks']}
     ids, rows, groups = set(), [], []
     first, number = None, None
     locked = False

@@ -8,7 +8,7 @@ import { editPhoto, movePhoto, neighbor, splitGroup, type Position } from './sam
 
 type Props = {
   projectId: string; outputId: string; plan: PhotoPlan; at: Position; number: number; single: boolean;
-  samples: GallerySample[]; sources: ReportSource[];
+  samples: GallerySample[]; sources: ReportSource[]; resultPhoto?:boolean;
   pick: (trigger: HTMLElement) => void;
   change: (next: PhotoPlan, notice?: string, focus?: number | GalleryPhoto) => void;
   onDragStart: (event: DragEvent) => void; onDragEnd: () => void; onDrop: (event: DragEvent) => void;
@@ -17,7 +17,7 @@ type Props = {
 // Word stores rotation in 60,000ths of a degree. Rotate the full preview only,
 // leaving the original media and any overlaid Word shapes untouched.
 function previewOrientation(photo: GalleryPhoto) {
-  const degrees = (photo.rotation ?? 0) / 60000;
+  const degrees = (photo.rotation ?? 0) / 60000 + (photo.rotation_degrees ?? 0);
   const side = degrees % 90 ? 'diagonal' : degrees % 180 ? 'quarter' : 'normal';
   const style = {
     '--photo-angle':degrees + 'deg',
@@ -56,11 +56,11 @@ export function SampleGalleryPhoto(props: Props) {
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const [over, setOver] = useState(false);
-  const source = sources.find(item => item.source_id === photo.source_id);
+  const source = sources.find(item => item.source_id === (photo.linked_source_id ?? photo.source_id));
   const image = photo.slot_id ? {projectId,outputId,slot:photo.slot_id} :
     photo.file ? {file:photo.file} : source ? {url:source.download_url} : undefined;
   const name = photo.caption || selected.map(item => item.description || item.part).join(' & ') ||
-    source?.file_name || photo.file?.name || photo.missing_file || 'Sample view';
+    source?.file_name || photo.file?.name || photo.missing_file || (props.resultPhoto ? 'Word photo' : 'Sample view');
   const label = 'Figure ' + number;
   const edit = (patch: Partial<GalleryPhoto>) => change(editPhoto(plan,at,patch));
 
@@ -92,13 +92,13 @@ export function SampleGalleryPhoto(props: Props) {
       onDragStart={props.onDragStart} onDragEnd={props.onDragEnd}>
       {photo.preview_unavailable ? <small>Preview this drawing in Word.</small> :
         image ? <PhotoPreview image={image} alt={label + ' · ' + name} /> :
-        <p role="alert">Choose {name} again or remove this photo.</p>}
+        <p role="alert">Choose {photo.missing_file ?? name} again or remove this photo.</p>}
     </div>
     <div className="sample-gallery-meta">
       {draggable && <span className="sample-gallery-grip" draggable="true" title="Drag to reorder"
         onDragStart={props.onDragStart} onDragEnd={props.onDragEnd}><UiIcon name="grip" /></span>}
       <b>{number}</b>
-      <span title={selected.map(item => item.part).join(', ') || undefined}>{name}</span>
+      <span title={selected.map(item => item.part).join(', ') || source?.file_name}>{name}</span>
       <IconButton ref={toggle} variant="quiet" icon="more" label={'Options for ' + label} data-photo-options
         aria-expanded={expanded} onClick={() => setExpanded(open => !open)} />
     </div>
@@ -119,6 +119,10 @@ export function SampleGalleryPhoto(props: Props) {
             onClick={() => { setExpanded(false); change(splitGroup(plan,{...at,index:at.index + 1}),'Group split.',photo); }}>
             Split after this photo
           </ActionButton>}
+          <ActionButton size="compact" icon="refresh" aria-label={'Rotate ' + label + ' clockwise'} onClick={() => {
+            const turns = [0,90,180,270] as const;
+            edit({rotation_degrees:turns[((photo.rotation_degrees ?? 0)/90 + 1) % 4]});
+          }}>Rotate 90°</ActionButton>
           <ActionButton size="compact" icon="image" onClick={event => props.pick(event.currentTarget)}>Replace</ActionButton>
           <ActionButton size="compact" variant="risk" icon="trash" onClick={() =>
             change(movePhoto(plan,at), label + ' removed from this report.',number-(plan.start ?? 1))}>Remove</ActionButton>

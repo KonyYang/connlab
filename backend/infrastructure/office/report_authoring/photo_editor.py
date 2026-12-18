@@ -17,9 +17,9 @@ class ReportPhotoEditor:
         with self.protected.readable_copy(source) as readable:
             return [asdict(slot) for slot in inspect_photo_slots(readable)]
 
-    def read(self, source, slot_id):
+    def read(self, source, slot_id, *, thumbnail=False):
         with self.protected.readable_copy(source) as readable:
-            return read_photo_slot(readable, slot_id)
+            return read_photo_slot(readable, slot_id, thumbnail=thumbnail)
 
     def update(self, source, output, replacements):
         if output.exists():

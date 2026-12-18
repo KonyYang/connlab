@@ -58,7 +58,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   },[failed,onFinderError]);
   const [restored] = useState(() => {
     const entry=preparing || purposeKey ? readPending(projectId,output?.output_id,state.revision) : undefined;
-    if (!entry || entry.revision!==state.revision || entry.output!==output?.output_id || entry.chapter!==chapter.id ||
+    if (!entry || entry.photoGroup || entry.revision!==state.revision || entry.output!==output?.output_id || entry.chapter!==chapter.id ||
       !!entry.liveWord===preparing || (entry.purposeKey && entry.purposeKey!==purposeKey)) return;
     return entry;
   });

@@ -3,7 +3,7 @@ import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/
 import {beforeEach, expect, it, vi} from 'vitest';
 import {fetchReportWorkspace, type Project} from '../../api/client';
 import {getReportChapters, saveReportTables, saveWordChapter, type ReportChapter} from '../../api/reportChapters';
-import {getReportAuthoring, getLiveStatus, liveReportAction, syncLiveReport, type ReportAuthoringState} from '../../api/reportAuthoring';
+import {getReportAuthoring, getLiveStatus, liveReportAction, syncLiveReport, saveGroupPhotos, getReportPhotoImage, type ReportAuthoringState} from '../../api/reportAuthoring';
 import {getReportCoverage} from '../../api/reportAuthoringBatch';
 import * as worksheet from '../../api/resultsWorksheet';
 import {ProjectReportWorkspacePage} from '../../pages/ProjectReportWorkspacePage';
@@ -18,7 +18,7 @@ vi.mock('../../api/reportChapters', async importOriginal => ({
 }));
 vi.mock('../../api/reportAuthoring', async importOriginal => ({
   ...await importOriginal<typeof import('../../api/reportAuthoring')>(),
-  getReportAuthoring:vi.fn(), syncLiveReport:vi.fn(), getLiveStatus:vi.fn(), liveReportAction:vi.fn(),
+  saveGroupPhotos:vi.fn(), getReportPhotoImage:vi.fn(), getReportAuthoring:vi.fn(), syncLiveReport:vi.fn(), getLiveStatus:vi.fn(), liveReportAction:vi.fn(),
   getReportProjectInformation:vi.fn(async () => ({fields:[], warnings:[], update_available:false})),
 }));
 vi.mock('../../api/reportAuthoringBatch', async importOriginal => ({
@@ -92,6 +92,104 @@ const edit=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(l
 const result=()=>screen.findByRole('textbox',{name:'Step 3(a) Result'});
 const button=(name:string)=>screen.getByRole('button',{name});
 const unload=()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}));
+
+function photosChapter(preparing=false) {
+  const groups:ReportChapter['result_photos']=[
+    {group_id:'a',group_label:'A',issue:'Check unmatched images in Word.'},
+    {group_id:'b',group_label:'B',photo_plan:{start:3,groups:[]}},
+  ];
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W',revision:7,
+    chapters:[...chapters.slice(0,2),{...chapters[2],result_photos:groups}]});
+  if (preparing) vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,status:'preparing'}});
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({
+    project_id:'P',matrix_id:'M',status:preparing?'preparing':'current',basis:'verified',file_name:'Project.docx',notice:'',
+    groups:['A','B'].map(label=>({label,headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+      rows:['1','3(a)'].map(token=>[token,'Visual inspection','No damage','Examine sample','',''])})),
+  });
+  return groups;
+}
+
+it('saves one group under its table, protects pending photos and signatures, and retries once after failure',async()=>{
+  photosChapter();
+  vi.mocked(saveGroupPhotos).mockRejectedValueOnce(new Error('Word is busy.'));
+  const visit=render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const local=await screen.findByLabelText('Local result photos');
+  const files=['left.png','right.png'].map(name=>new File(['img'],name));
+  fireEvent.change(local,{target:{files}});
+  edit('Figures 3&4:','Current setup');
+  expect(button('A')).toHaveProperty('disabled',true);
+  expect(button('5. Test methods')).toHaveProperty('disabled',true);
+  expect(screen.queryByRole('button',{name:'Save report'})).toBeNull();
+  expect(unload()).toBe(false);
+  fireEvent.click(button('Save photos'));
+  await screen.findByText('Word is busy.');
+  expect(saveGroupPhotos).toHaveBeenCalledExactlyOnceWith('P','W',7,'six','M','b',
+    {start:3,groups:[{caption:'Current setup',layout:'auto',photos:files.map(file=>({file,caption:''}))}]});
+  expect(screen.getByLabelText('Figures 3&4:')).toHaveProperty('value','Current setup');
+  let accept!:(state:ReportAuthoringState)=>void;
+  vi.mocked(saveGroupPhotos).mockImplementationOnce(()=>new Promise(resolve=>{accept=resolve;}));
+  const save=button('Save photos');
+  fireEvent.click(save);
+  fireEvent.click(save);
+  expect(saveGroupPhotos).toHaveBeenCalledTimes(2);
+  const saved={...report,revision:8,outputs:[{...report.outputs[0],output_id:'W2'}]};
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W2',revision:8,chapters});
+  await act(async()=>accept(saved));
+  await result();
+  expect(unload()).toBe(true);
+  expect(screen.queryByText('Save photos')).toBeNull();
+  expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
+  expect(worksheet.submitWorksheetBatch).not.toHaveBeenCalled();
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  expect((await import('./pendingChapter')).readPending('P','W',7)).toBeUndefined();
+  visit.unmount();
+});
+
+it.each([true,false])('restores only the reviewed group and requires missing local files again (preparing=%s)',async preparing=>{
+  photosChapter(preparing);
+  const visit=render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  fireEvent.change(await screen.findByLabelText('Local result photos'),{target:{files:[new File(['img'],'setup.png')]}});
+  edit('Figure 3:','Manual setup caption');
+  visit.unmount();
+  sessionStorage.clear();
+  history.replaceState({},'');
+  render(<ReportWorkspace projectId="P" onBack={vi.fn()}/>);
+  await screen.findByText(/Choose setup.png again/);
+  expect(button('Save photos')).toHaveProperty('disabled',true);
+  expect(screen.getByLabelText('Figure 3:')).toHaveProperty('value','Manual setup caption');
+  expect(button('B').getAttribute('aria-pressed')).toBe('true');
+  expect(unload()).toBe(false);
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  expect(saveGroupPhotos).not.toHaveBeenCalled();
+  expect(liveReportAction).not.toHaveBeenCalled();
+});
+
+it('blocks photo changes while Word is externally modified and preserves the in-progress caption',async()=>{
+  photosChapter();
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  fireEvent.change(await screen.findByLabelText('Local result photos'),{target:{files:[new File(['img'],'trial.png')]}});
+  edit('Figure 3:','Setup photo in progress');
+  vi.mocked(getLiveStatus).mockResolvedValue({status:'changed',message:'External change',revision:7});
+  await act(async()=>{window.dispatchEvent(new Event('focus'));});
+  expect(await screen.findByText(/The project report changed/)).toBeTruthy();
+  expect(button('Save photos')).toHaveProperty('disabled',true);
+  expect(screen.getByLabelText('Figure 3:')).toHaveProperty('value','Setup photo in progress');
+  expect(saveGroupPhotos).not.toHaveBeenCalled();
+});
+
+it('keeps imported Word captions read-only, allows new groups and explains unmapped photos without writing',async()=>{
+  const groups=photosChapter();
+  groups[1].photo_plan!.groups=[{layout:'auto',locked:true,caption:'Manual caption',photos:[{slot_id:'photo-3',caption:''}]}];
+  vi.mocked(getReportPhotoImage).mockResolvedValue({blob:new Blob(['photo']),fileName:'test.png'});
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  expect(await screen.findByLabelText('Figure 3:')).toHaveProperty('readOnly',true);
+  expect(screen.queryByLabelText('Caption template for photo group 1')).toBeNull();
+  expect(button('Add group')).toBeTruthy();
+  fireEvent.click(button('A'));
+  await screen.findByText('Check unmatched images in Word.');
+  expect(screen.queryByLabelText('Local result photos')).toBeNull();
+  expect(saveGroupPhotos).not.toHaveBeenCalled();
+});
 
 it('follows a conclusion issue to the exact group and suffixed result without losing edited wording',async()=>{
   const conclusion: ReportChapter = {id:'summary',number:2,title:'2. Conclusions',

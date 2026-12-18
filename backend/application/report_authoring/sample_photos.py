@@ -104,20 +104,21 @@ def _prepare_plan(service, state, context, output, plan, files, chapter, edits):
                 decisions.append(_validate_links(item, rows))
             else:
                 image, assignment = next(generated)
-                photos.append({**image, 'replaced_slot_id': item.get('replaced_slot_id')})
+                photos.append({**image, 'replaced_slot_id': item.get('replaced_slot_id'),
+                               'rotation_degrees': item.get('rotation_degrees', 0)})
                 decisions.append(assignment)
         groups.append({**group, 'photos': photos})
     return state, {'groups': groups}, decisions, check
 
 
-def record_sample_photos(evidence, assignments, result):
+def record_sample_photos(evidence, assignments, result, *, group=False):
     remap = result['remap']
     links = {remap[s]: value for s, value in evidence.pop('sample_links', {}).items() if s in remap}
     uploaded = []
     for assignment, slot_id in zip(assignments, result['slot_ids'], strict=True):
         if 'source_id' in assignment:
             uploaded.append({**assignment, 'slot_id': slot_id})
-        else:
+        elif not group:
             links[slot_id] = assignment
     if links:
         evidence['sample_links'] = links
@@ -153,8 +154,14 @@ def _prepare_uploads(service, state, context, output, selections, files, chapter
                 source = next(s for s in reversed(state.sources)
                               if service._source_family(s) == ('photo', name.casefold(), ''))
             else:
-                state = service._with_source(state, source)
-                pending[source.source_id] = content
+                # Reuse a renamed copy only if it does not replace a named version.
+                origins = {service._source_family(s): s for s in state.sources if s.role == 'photo'}
+                alias = next((s for s in origins.values() if s.sha256 == source.sha256), None)
+                if alias and service._source_family(source) not in origins:
+                    source = alias
+                else:
+                    state = service._with_source(state, source)
+                    pending[source.source_id] = content
         if source.role != 'photo' or Path(source.file_name).suffix.lower() not in {'.png', '.jpg', '.jpeg'}:
             raise ValueError('Select a retained project photo or upload a PNG or JPEG.')
         total += source.size_bytes

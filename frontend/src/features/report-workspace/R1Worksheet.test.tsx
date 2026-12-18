@@ -188,6 +188,30 @@ it('does not re-read Word, refresh unrelated signatures or submit implicit Pass 
   expect(submitWorksheetBatch).not.toHaveBeenCalled();
 });
 
+it('shows verified Word figure references without changing a pending draft or the original signature on withdrawal',async()=>{
+  const first:WorksheetDraft={...restored()[0],result:'See Figure 3',comment:'Accept. Figure 4',
+    observation:'See Figure 3',base_result:'See Figure 4',base_comment:'Accept. Figure 5',word_state:'written'};
+  const second:WorksheetDraft={...restored()[1],result:'My correction',comment:'Pending',
+    base_result:'See Figure 6',base_comment:'Accept. Figure 7',word_state:'outdated'};
+  const original=word.groups[0];
+  const saved=[first,second];
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...original,rows:original.rows.map((r,i)=>
+    i<saved.length?[...r.slice(0,4),saved[i].base_result,saved[i].base_comment]:r)}]});
+  drafts={...drafts,rows:saved,adoption:{...drafts.adoption!,written:1}};
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('1/3 confirmed');
+  expect(screen.getByRole('textbox',{name:'Step 1 Result'})).toHaveProperty('value','See Figure 4');
+  expect(screen.getByRole('textbox',{name:'Step 1 Comment'})).toHaveProperty('value','Accept. Figure 5');
+  expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('value','My correction');
+  expect(screen.getByRole('textbox',{name:'Step 2 Comment'})).toHaveProperty('value','Pending');
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  fireEvent.click(check('Withdraw confirmation for step 1'));
+  await screen.findByText('0/3 confirmed');
+  expect(submitWorksheetBatch).toHaveBeenCalledExactlyOnceWith('R1',expect.objectContaining({
+    action:'revoke',rows:[expect.objectContaining({result:first.result,comment:first.comment,observation:first.observation})],
+  }));
+});
+
 it('shows that old Word text survives withdrawal and excludes the withdrawn step from a normal group',async()=>{
   const first={...restored()[0],result:'No detriment',observation:'No detriment',base_result:'No detriment',base_comment:'Pass',
     word_state:'written' as const};

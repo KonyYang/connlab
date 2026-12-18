@@ -1,14 +1,17 @@
-"""Adjust only understood Figure references in the saved Chapter 3 branch."""
+"""Follow Word picture identities through sample, method and Group edits."""
+from collections import Counter
 from dataclasses import dataclass
 import re
 
+from .narrative import W, _BREAKS, _VISIBLE, accepted_text
 from .photo_slots import NS
 from .sample_content import TABLE_LEAD
 from .sample_figures import _range
+from .table_cells import cell_text, visible_rows
 
 _REFERENCE = re.compile(
     r'(?P<label>\bfig(?:ure)?s?\.?\s*|图\s*)(?P<first>\d+)'
-    r'(?:(?P<separator>\s*(?:[~～–&-]|and|to)\s*)(?P<last>\d+))?', re.I)
+    r'(?:(?P<separator>\s*(?:[~～–—&至-]|and|to)\s*)(?P<last>\d+))?', re.I)
 _LEAD = re.compile(re.escape(TABLE_LEAD) + r'(?: and illustrated in '
                    + _REFERENCE.pattern + r')?\.', re.I)
 
@@ -19,9 +22,10 @@ class Numbering:
     old: int
     new: int
     moved: dict[int, int]
+    known: set[int]
 
     @classmethod
-    def build(cls, original, groups):
+    def build(cls, original, groups, captions):
         known = [p['slot_id'] for g in original.groups for p in g.view['photos']]
         items = [p for group in groups for p in group['photos']]
         count = sum(g.count for g in original.groups)
@@ -30,16 +34,27 @@ class Numbering:
         if not known:
             # Empty template figure labels reserve numbers but have no media identity.
             moved = {original.start+i: original.start+i for i in range(min(count, len(items)))}
-        return cls(original.start, count, len(items), moved)
+        numbers = {n for span in captions.values() for n in span}
+        numbers.update(range(original.start, original.start + count))
+        return cls(original.start, count, len(items), moved, numbers)
 
-    def number(self, n):
+    def changes(self):
+        return {str(n): self._mapped(n) for n in sorted(self.known) if self._mapped(n) != n}
+
+    def _mapped(self, n):
         if n < self.start:
             return n
         if n >= self.start + self.old:
             return n + self.new - self.old
-        if n not in self.moved:
+        return self.moved.get(n)
+
+    def number(self, n):
+        if n not in self.known and n >= self.start and self.old != self.new:
+            raise ValueError(f'Check the unrecognized figure reference to Figure {n} in Word.')
+        mapped = self._mapped(n)
+        if mapped is None:
             raise ValueError(f'Figure {n} is still referenced. Update the reference in Word before removing the photo.')
-        return self.moved[n]
+        return mapped
 
     def reference(self, match):
         first = int(match['first'])
@@ -48,13 +63,17 @@ class Numbering:
             number = self.number(first)
             return match[0] if number == first else match['label'] + str(number)
         if match['separator'].strip().lower() in {'&', 'and'}:
-            return (match['label'] + str(self.number(first)) + match['separator']
-                    + str(self.number(last)))
+            left, right = self.number(first), self.number(last)
+            if left == first and right == last:
+                return match[0]
+            return match['label'] + str(left) + match['separator'] + str(right)
         if last < first or last-first > 5000:
             raise ValueError(f'Check the figure range {match[0]} in Word before regrouping.')
         numbers = sorted(self.number(n) for n in range(first, last+1))
         if numbers[-1] - numbers[0] != last-first:
             raise ValueError(f'Check the nonconsecutive references to {match[0]} in Word.')
+        if numbers[0] == first and numbers[-1] == last:
+            return match[0]
         return match['label'] + str(numbers[0]) + match['separator'] + str(numbers[-1])
 
     def lead(self, match):
@@ -66,27 +85,73 @@ class Numbering:
         return TABLE_LEAD + ' and illustrated in ' + _range(self.start, self.start+self.new-1) + '.'
 
 
-def _paragraphs(nodes):
-    for node in nodes:
-        yield from node.xpath('self::w:p | .//w:p', namespaces=NS)
-
-
-_STANDARD = r'(?:EIA|IEC|ISO|ASTM|DIN|SAE|JIS|MIL|IEEE|UL|GB/T|EN|ANSI|USCAR)[\s/-]*\d'
+_STANDARD = r'(?:EIA|IEC|ISO|ASTM|DIN|SAE(?:/USCAR)?|JIS|MIL|IEEE|UL|GB/T|EN|ANSI|USCAR|GS|DL)[\s/-]*\d'
 _EXTERNAL_AFTER = re.compile(
     r'\s+(?:of|from|in|per)\s+(?:the\s+)?(?:' + _STANDARD
     + r'|(?:customer\s+)?(?:specification|standard|drawing)\b)', re.I)
-_EXTERNAL_BEFORE = re.compile(_STANDARD + r'[\w ./–-]*[,，:]\s*$', re.I)
-_COMPLEX = re.compile(r'^(?:[a-z]|\s*\([a-z0-9]\)|\s*(?:,|/|[~～–&-]|and|to)\s*\d+|\.\d+)', re.I)
+_EXTERNAL_BEFORE = re.compile(
+    _STANDARD + r'(?:[\w ./–§-]*[,，:]\s*|[\w/–.-]*(?:\s+Rev\.?\s*[\w.]+)?\s+)$', re.I)
+_COMPLEX = re.compile(
+    r'^(?:[a-z]|\s*\([a-z0-9]\)|\s*(?:[,，、;；/](?:\s*(?:&|and|or))?|[和及或~～–—&至+-]|and|or|to)\s*\d+|\.\d+)', re.I)
+
+
+def external_reference(match):
+    return (_EXTERNAL_AFTER.match(match.string[match.end():])
+            or _EXTERNAL_BEFORE.search(match.string[:match.start()]))
 
 
 def _reference(match, numbering):
-    value = match.string
-    suffix = value[match.end():]
-    if _EXTERNAL_AFTER.match(suffix) or _EXTERNAL_BEFORE.search(value[:match.start()]):
+    if external_reference(match):
         return match[0]
-    if _COMPLEX.match(suffix):
-        raise ValueError(f'Check this special figure reference in Word: {value[:90]}')
+    if _COMPLEX.match(match.string[match.end():]):
+        raise ValueError(f'Check this special figure reference in Word: {match.string[:90]}')
     return numbering.reference(match)
+
+
+def figure_spans(root):
+    """Only caption numbers reserve positions. A composite method view can use one label."""
+    captions = {}
+    previous, drawing = 0, False
+    for node in root.find('w:body', NS):
+        drawing |= node.find('.//w:drawing', NS) is not None
+        if node.tag != W+'p':
+            continue
+        value = accepted_text(node).strip()
+        if not value:
+            continue
+        match = _REFERENCE.match(value)
+        if match and not external_reference(match) and (
+                drawing or re.match(r'\s*[:：]', value[match.end():])
+                or node.find('w:pPr/w:pStyle[@w:val="Caption"]', NS) is not None):
+            first = int(match['first'])
+            last = int(match['last'] or first)
+            if (first <= previous or last < first or last-first > 5000
+                    or _COMPLEX.match(value[match.end():])
+                    or (last-first > 1 and match['separator'].strip().lower() in {'&', 'and'})):
+                raise ValueError(f'Check these figure numbers in Word before regrouping: {value[:90]}')
+            captions[node] = range(first, last+1)
+            previous = last
+        drawing = False
+    return captions
+
+
+def figure_index(root):
+    """Compute all Group starts once per chapter projection."""
+    captions = figure_spans(root)
+    result, start = {}, 1
+    for node in root.find('w:body', NS):
+        if node in captions:
+            start = captions[node].stop
+        result[node] = start
+    return result
+
+
+def figure_start(root, anchor, *, index=None):
+    if index is None:
+        index = figure_index(root)
+    if anchor not in index:
+        raise ValueError('Check the Group table position in Word before adding figures.')
+    return index[anchor]
 
 
 def _mixed_reference(p, numbering):
@@ -95,15 +160,17 @@ def _mixed_reference(p, numbering):
     Change only the number digits in accepted text runs. Never regenerate the
     surrounding paragraph or rewrite a field result, old revision or text box.
     """
-    tokens = p.xpath('.//w:t[not(ancestor::w:del or ancestor::w:moveFrom)]', namespaces=NS)
-    value = ''.join(t.text or '' for t in tokens)
+    tokens = _VISIBLE(p)
+    value = ''.join(_BREAKS.get(t.tag, t.text or '') for t in tokens)
     replacements = []
     for match in _REFERENCE.finditer(value):
         after = _reference(match, numbering)
         if after == match[0]:
             continue
         updated = _REFERENCE.fullmatch(after)
-        if updated is None or p.xpath('.//w:fldChar|.//w:fldSimple|.//w:instrText|.//w:sdt', namespaces=NS):
+        if updated is None or p.xpath('.//w:fldChar|.//w:fldSimple|.//w:instrText|.//w:sdt'
+                                      '|ancestor::w:sdt|.//w:vanish|.//w:hyperlink|.//w:commentRangeStart'
+                                      '|.//w:commentRangeEnd|.//w:commentReference', namespaces=NS):
             raise ValueError(f'Check the protected figure reference in Word: {value[:90]}')
         for number in ('first', 'last'):
             if match[number] and updated[number] != match[number]:
@@ -111,66 +178,142 @@ def _mixed_reference(p, numbering):
     for start, stop, digits in reversed(replacements):
         offset = 0
         for token in tokens:
-            text = token.text or ''
+            text = _BREAKS.get(token.tag, token.text or '')
             end = offset + len(text)
             if start < end and stop > offset:
                 run = token.getparent()
                 container = run.getparent()
-                if run.tag != '{' + NS['w'] + '}r' or (container is not p and not (
-                        container.tag == '{' + NS['w'] + '}ins' and container.getparent() is p)):
+                if run.tag != W+'r' or (container is not p and not (
+                        container.tag == W+'ins' and container.getparent() is p)):
                     raise ValueError(f'Check the protected figure reference in Word: {value[:90]}')
                 token.text = text[:max(0, start-offset)] + digits + text[stop-offset:]
                 token.set('{http://www.w3.org/XML/1998/namespace}space', 'preserve')
                 digits = ''
             offset = end
+    return bool(replacements)
 
 
 def _rewrite(p, numbering, *, sample=False, edited=False):
-    # Reuse the chapter writer: only the changed characters get new Word runs.
-    from .chapters import _plain, _replace, _value
-    if not sample and not _REFERENCE.search(''.join(p.itertext())):
-        return
-    if not sample and not _plain(p):
-        _mixed_reference(p, numbering)
-        return
-    value = _value(p)
-    lead = _LEAD.search(value) if sample else None
+    from .chapters import _plain, _replace
+
+    if not sample:
+        return _mixed_reference(p, numbering)
+    value = accepted_text(p)
+    lead = _LEAD.search(value)
     if edited:
-        # A custom reference is authored against the new figures. Only expand
-        # the original standard sentence if the author kept it in this save.
-        if not lead:
-            return
-        if lead['first'] and (int(lead['first']) != numbering.start or
-                int(lead['last'] or lead['first']) != numbering.start + numbering.old - 1):
-            return
-    if lead:
-        changed = value[:lead.start()] + numbering.lead(lead) + value[lead.end():]
-    else:
-        if not _REFERENCE.search(value):
-            return
-        changed = _REFERENCE.sub(lambda match: _reference(match, numbering), value)
-    if changed != value:
-        if not _plain(p):
-            raise ValueError(f'Check the protected figure reference in Word: {value[:90]}')
-        _replace(p, changed)
+        # User-edited prose already refers to the new layout. Only expand the
+        # stock lead if the author kept the original reference in this save.
+        if not lead or (lead['first'] and (int(lead['first']) != numbering.start or
+                int(lead['last'] or lead['first']) != numbering.start + numbering.old - 1)):
+            return False
+    if not lead:
+        return _mixed_reference(p, numbering)
+    before, after = value[:lead.start()], value[lead.end():]
+    if not edited:
+        before, after = (_REFERENCE.sub(lambda m: _reference(m, numbering), fragment)
+                         for fragment in (before, after))
+    changed = before + numbering.lead(lead) + after
+    if changed == value:
+        return False
+    if not _plain(p) or p.find('.//w:vanish', NS) is not None:
+        raise ValueError(f'Check the protected figure reference in Word: {value[:90]}')
+    _replace(p, changed)
+    return True
 
 
-def renumber(original, groups, sections, edited):
-    numbering = Numbering.build(original, groups)
+def _result_changes(root, cells):
+    """Use the worksheet's own Group boundaries without rewriting its read projection."""
+    from .results_worksheet import _result_grids
+
+    if not cells:
+        return []
+    result = []
+    grids = list(_result_grids(root))
+    labels = Counter(label.casefold() for label, *_ in grids)
+    for label, _, table, rows in grids:
+        physical = visible_rows(table)
+        if not any(cell in cells for row in physical for cell in row):
+            continue
+        if labels[label.casefold()] != 1 or len(physical) != len(rows) or any(len(row) != 6 for row in physical):
+            raise ValueError('Review the structured Group table in Word before changing figure references.')
+        steps = [cell_text(row[0]).strip() for row in physical[1:]]
+        counts = Counter(step.casefold() for step in steps)
+        for step, row in zip(steps, physical[1:], strict=True):
+            for name, cell in zip(('result', 'comment'), row[4:], strict=True):
+                if cell in cells:
+                    if not step or counts[step.casefold()] != 1:
+                        raise ValueError(f'Check the step for a figure reference in Group {label}.')
+                    result.append(dict(group_label=label, step=step, field=name,
+                                       before=cells[cell], after=cell_text(cell)))
+    return result
+
+
+def _rewrite_document(root, numbering, skip, *, sample=None, edited=()):
+    cells = {}
+    for p in root.find('w:body', NS).iter(W+'p'):
+        if p in skip:
+            continue
+        in_sample = sample is not None and p in sample.body_ids
+        text = ''.join(p.itertext())
+        if (not in_sample and not _REFERENCE.search(accepted_text(p)) and not _REFERENCE.search(text)
+                and p.find('.//w:instrText', NS) is None and p.find('.//w:fldSimple', NS) is None):
+            continue
+        if p.xpath('ancestor::w:moveFrom|ancestor::w:del|ancestor::w:tr[w:trPr/w:del or '
+                   'w:trPr/w:moveFrom]|ancestor::w:tc[w:tcPr/w:cellDel]', namespaces=NS):
+            continue
+        fields = ''.join(p.xpath('.//w:instrText/text() | .//w:fldSimple/@w:instr', namespaces=NS))
+        if re.search(r'\bSEQ\s+(?:Figure\b|图)', fields, re.I):
+            raise ValueError('Check automatic Word Figure fields before changing figure numbers.')
+        if p.xpath('ancestor::w:txbxContent | .//w:txbxContent | .//w:vanish', namespaces=NS):
+            if _REFERENCE.sub(lambda m: _reference(m, numbering), text) != text:
+                raise ValueError(f'Check the protected figure reference in Word: {text[:90]}')
+        cell = p.getparent()
+        before = cell_text(cell) if cell.tag == W+'tc' else None
+        if _rewrite(p, numbering, sample=in_sample, edited=in_sample and sample.body_ids[p] in edited):
+            if before is not None:
+                cells.setdefault(cell, before)
+    return dict(figure_remap=numbering.changes(), figure_result_changes=_result_changes(root, cells))
+
+
+def renumber(original, groups, edited, *, root, results):
+    captions = figure_spans(root)
+    numbering = Numbering.build(original, groups, captions)
     if (numbering.old == numbering.new == len(numbering.moved)
             and all(n == k for k, n in numbering.moved.items())
             and not any(not g.view['photos'] for g in original.groups)):
-        return
-    nodes, following = sections
-    for node in nodes:
-        if original.body_ids.get(node) in original.ids:
-            continue
-        if node.tag == '{' + NS['w'] + '}p':
-            _rewrite(node, numbering, sample=True, edited=original.body_ids.get(node) in edited)
-    for p in _paragraphs(following):
-        if p.xpath('ancestor::w:moveFrom|ancestor::w:del', namespaces=NS):
-            continue
-        fields = ''.join(p.xpath('.//w:instrText/text() | .//w:fldSimple/@w:instr', namespaces=NS))
-        if re.search(r'\bSEQ\s+Figure\b', fields, re.I):
-            raise ValueError('Check automatic Word Figure fields before changing sample numbering.')
-        _rewrite(p, numbering)
+        return {}
+    # Only these captions are rebuilt by replace_groups. The current Group's
+    # results table precedes its pictures, and other chapters can refer forward.
+    skip = {g.title for g in original.groups}
+    # A second reference inside an old hand-written title cannot be silently
+    # dropped by the layout writer regenerating the title prefix.
+    kept = {g['caption'] for g in groups}
+    for old in original.groups:
+        label = old.view['caption']
+        if label in kept and _REFERENCE.sub(lambda m: _reference(m, numbering), label) != label:
+            raise ValueError(f'Check the figure reference in this photo caption in Word: {label[:90]}')
+    return _rewrite_document(root, numbering, skip, sample=None if results else original, edited=edited)
+
+
+def renumber_methods(root, captions, added):
+    """Resolve all table edits together so no old reference is renumbered twice."""
+    from .chapters import _replace
+
+    removed = {n for node, span in captions.items() if node.getparent() is None for n in span}
+    if not added and not removed:
+        return {}
+    moved, inserted, start = {}, 0, 1
+    for node in root.find('w:body', NS):
+        if node in added:
+            _replace(node, f'Figure {start}' + added[node])
+            inserted += 1
+            start += 1
+        elif node in captions:
+            span = captions[node]
+            offset = inserted - sum(n < span.start for n in removed)
+            moved.update({n: n + offset for n in span})
+            start = span.stop + offset
+    known = set(moved) | removed
+    last = max(known, default=0)
+    numbering = Numbering(1, last, last + inserted - len(removed), moved, known)
+    return _rewrite_document(root, numbering, added)
